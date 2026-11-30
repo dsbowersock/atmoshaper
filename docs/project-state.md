@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## November 30 web practice and background purchase checkpoint
+
+The first batch of web practice spec #138 is integrated locally on `codex/web-practice-138`, based on `origin/main` at `366e90ec`. #139 adds private independent practice setup through Calendar, saves the account’s reusable practitioner profile, and records pay at the appointment without a merchant connection. #151 keeps the individual background purchase flow and verifies the returned order and its active ownership before confirming access. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Practice setup #139](https://github.com/dsbowersock/atmoshaper/issues/139) · [Individual backgrounds #151](https://github.com/dsbowersock/atmoshaper/issues/151) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)
+
+#140 and #153 have their prerequisites on this branch. Their GitHub blockers remain open pending release review. #152 also depends on #150. Draft publication awaits authorization because GitHub pushes can trigger Vercel Preview. The additive Calendar migration remains unapplied. [Teammate invitations #140](https://github.com/dsbowersock/atmoshaper/issues/140) · [Permanent collection #153](https://github.com/dsbowersock/atmoshaper/issues/153) · [Background-only subscription #152](https://github.com/dsbowersock/atmoshaper/issues/152)
+
 ## November 25 native Android Stage 1 closeout
 
 Native Android Stage 1 under [#82](https://github.com/dsbowersock/atmoshaper/issues/82) is complete. PR #135 delivered #87 and #92. The remaining timer, audio, downloads, station catalog, and offline background access work merged into `main` through PR #136 as `9a3811de0aeb70ac7eb43dd310f19906ddeeb569`. Post-merge Android and web CI both passed on that commit. [PR #136](https://github.com/dsbowersock/atmoshaper/pull/136) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676106) · [Web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676078)

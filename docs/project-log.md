@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## November 30 web practice and background purchase batch 1
+
+Verified the live 18-ticket graph for #138 and started from `366e90ec` on `origin/main`. Separate ticket worktrees delivered #139 and #151 to `codex/web-practice-138`. The grouped local review correction gave self-founded practice workspaces precedence, required confirmation and exact workspace revalidation for legacy reuse, and checked the signed-in buyer’s exact order and linked ownership independently of recent purchase history. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)
+
 ## November 25 native Android Stage 1 CodeRabbit corrections
 
 CodeRabbit completed the authorized Stage 1 source range through 9aeef6e. Review follow-up correlates each transport reply with its own transition, preserves the live audio state when a command is rejected, and closes an idle service after a late Resume. Clock reads reject a null current appearance, a ready effect survives its startup deadline, and incomplete WebView setup releases the renderer. The legacy activity retries one renderer replacement when an access receipt is still queued. Aisatsana and Downloads fixtures invalidate old success receipts before new checks, and Downloads can reopen its guarded connection to clean up its owned test row. The [#94 evidence record](audits/2026-11-24-native-android-stage-1-acceptance.md) records each finding and the bounds of its validation.
