@@ -22,6 +22,7 @@ const setupSource = await read("app/calendar/actions/setup.ts")
 const setup = load(setupSource + "\nexport { lockPracticeSlugAllocation }", "app/calendar/actions/setup.lock-test.ts", {
   "server-only": {}, "next/cache": {}, "next/navigation": {}, "@/lib/prisma": {},
   "@/lib/calendar": {}, "@/lib/calendar-readiness": {}, "@/lib/membership": {},
+  "@/lib/independent-practice-setup": {},
   "@/lib/service-catalog": {}, "@/lib/account-surface-data": {}, "./access": {},
 })
 const ids = load(await read("lib/public-request-id.ts"), "lib/public-request-id.lock-test.ts")

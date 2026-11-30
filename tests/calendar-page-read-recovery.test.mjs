@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createCompiledModuleLoader, createElement, elementText, findElement, renderFunctionComponents } from "./helpers/compiled-module.mjs"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
+import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
 import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "../lib/calendar-workspace.js"
 
 const load = createCompiledModuleLoader(import.meta.url)
@@ -47,6 +48,7 @@ function fixture(options = {}) {
     "@/app/calendar/actions": { completePracticeSetupAction: () => { throw new Error("WRITES_ARE_FORBIDDEN_IN_THIS_FIXTURE") } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => read("readiness", options.ready !== false) },
     "@/lib/calendar-preferences": { normalizeCalendarPreferences },
+    "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/calendar-workspace": { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey },
     "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },

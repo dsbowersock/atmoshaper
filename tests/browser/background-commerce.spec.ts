@@ -1212,7 +1212,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
     const response = await route.fetch()
     const document = await response.text()
     const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
-      ? document : projectDatabaseFreeAccountBootstrap(document, fixture.sessionIdentity.id)
+      ? document : projectDatabaseFreeAccountBootstrap(document, { user: fixture.sessionIdentity })
     const readiness = String.raw`\"backgroundPurchasesAvailable\":false`
     expect(signedInDocument.split(readiness)).toHaveLength(2)
     await route.fulfill({
