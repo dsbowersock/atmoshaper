@@ -32,6 +32,7 @@ function fixture(options = {}) {
         : read("providers", options.providers ?? [provider], args),
     },
     calendarEvent: { findMany: (args) => read("events", options.events ?? [], args) },
+    userProfile: { findUnique: (args) => read("profile", options.profile ?? null, args) },
     userPreference: { findUnique: (args) => read("preferences", options.preferences ?? null, args) },
     therapistAvailabilityRule: { findMany: (args) => read("availability", options.availability ?? [], args) },
     calendarAvailabilityScheduleInterval: { findMany: (args) => read("intervals", options.intervals ?? [], args) },
@@ -43,7 +44,7 @@ function fixture(options = {}) {
     "next/link": { default: pass },
     "lucide-react": { Plus: pass },
     "@/lib/rsc-session": { getCurrentRscSession: async () => options.anonymous ? null : { user: { id: userId } } },
-    "@/app/calendar/actions": { createPracticeAction: () => { throw new Error("WRITES_ARE_FORBIDDEN_IN_THIS_FIXTURE") } },
+    "@/app/calendar/actions": { completePracticeSetupAction: () => { throw new Error("WRITES_ARE_FORBIDDEN_IN_THIS_FIXTURE") } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => read("readiness", options.ready !== false) },
     "@/lib/calendar-preferences": { normalizeCalendarPreferences },
     "@/lib/calendar-workspace": { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey },
@@ -63,11 +64,14 @@ function fixture(options = {}) {
     calls,
     async run(params = {}) {
       const tree = await page({ searchParams: Promise.resolve(params) })
+      const rendered = renderFunctionComponents(tree)
       return {
-        text: elementText(renderFunctionComponents(tree)),
+        text: elementText(rendered),
+        setupLink: findElement(tree, (node) => node.props.href === "/calendar?setup=independent")?.props.href ?? null,
+        professionalName: findElement(rendered, (node) => node.props.name === "therapistName")?.props.defaultValue ?? null,
         workspace: findElement(tree, (node) => node.type === nodes.CalendarWorkspace)?.props ?? null,
         workspaceKey: findElement(tree, (node) => node.type === nodes.CalendarWorkspace)?.key ?? null,
-        personal: findElement(renderFunctionComponents(tree), (node) => node.type === "personal-calendar")?.props ?? null,
+        personal: findElement(rendered, (node) => node.type === "personal-calendar")?.props ?? null,
       }
     },
   }
@@ -124,7 +128,22 @@ test("explicit practice setup still offers creation without workspace queries", 
   const result = await input.run({ setup: "practice" })
   assert.match(result.text, /Create a practice calendar/)
   assert.equal(result.workspace, null)
-  assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership"])
+  assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership", "profile"])
+})
+
+test("members can open independent setup from Calendar and reuse their account profile", async () => {
+  const input = fixture({
+    memberships: [{ practiceId, role: "THERAPIST", practice: { id: practiceId, name: "Example Team" } }],
+    profile: { therapistName: "Example Professional Name" },
+  })
+  const calendar = await input.run({ practice: practiceId, setup: "practice" })
+  assert.ok(calendar.workspace)
+  assert.equal(calendar.setupLink, "/calendar?setup=independent")
+  const setup = await input.run({ setup: "independent" })
+  assert.equal(setup.workspace, null)
+  assert.equal(setup.professionalName, "Example Professional Name")
+  assert.match(setup.text, /Pay at the appointment, including cash/)
+  assert.doesNotMatch(setup.text, /Example Team/)
 })
 
 test("a successful genuinely empty calendar still renders with normalized preferences", async () => {

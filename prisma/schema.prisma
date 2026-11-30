@@ -2562,6 +2562,10 @@ model AccountSecurityEmailIntent {
   @@index([userId, createdAt])
 }
 
+enum PracticeBookingPaymentMode {
+  PAY_AT_APPOINTMENT
+}
+
 model Practice {
   id                String                     @id @default(cuid())
   slug              String                     @unique
@@ -2572,6 +2576,7 @@ model Practice {
   publicLongitude   Float?
   publicBookingStateSlug String?
   publicBookingSlug String?
+  bookingPaymentMode PracticeBookingPaymentMode?
   createdById       String?
   createdAt         DateTime                   @default(now())
   updatedAt         DateTime                   @updatedAt
