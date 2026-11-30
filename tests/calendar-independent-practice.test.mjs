@@ -14,10 +14,12 @@ import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 
 const load = createCompiledModuleLoader(import.meta.url)
-const [source, accessSource, actionsSource, pageSource] = await Promise.all(
-  ["actions/setup.ts", "actions/access.ts", "actions.ts", "page.tsx"].map((file) =>
+const [source, accessSource, actionsSource, pageSource, selectionSource] = await Promise.all([
+  ...["actions/setup.ts", "actions/access.ts", "actions.ts", "page.tsx"].map((file) =>
     readFile(new URL(`../app/calendar/${file}`, import.meta.url), "utf8")),
-)
+  readFile(new URL("../lib/independent-practice-setup.ts", import.meta.url), "utf8"),
+])
+const selection = load(selectionSource, "lib/independent-practice-setup.ts", {})
 const actorId = "example-practitioner"
 const otherId = "example-team-owner"
 const teamId = "example-team"
@@ -26,7 +28,7 @@ class Redirect extends Error {}
 const navigation = { redirect(path) { throw new Redirect(path) } }
 
 /** Synthetic persistence and session boundaries for the real authenticated setup action. */
-function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, subscriptions = [] } = {}) {
+function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [] } = {}) {
   const getCurrentSession = async () => signedIn ? { user: { id: actorId } } : null
   let state = {
     practices: [{ id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
@@ -34,6 +36,11 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     memberships: [{ userId: actorId, practiceId: teamId, role: existingOwner ? "OWNER" : "THERAPIST" },
       { userId: otherId, practiceId: teamId, role: "OWNER" }],
     profiles: { [actorId]: { therapistName: "Previous profile", licenseNumber: "EXAMPLE-LICENSE" } },
+  }
+  if (selfFounded) {
+    state.practices.push({ id: "self-founded", name: "Example Solo", slug: "example-solo",
+      publicBookingSlug: null, bookingPaymentMode: null, createdById: actorId })
+    state.memberships.push({ userId: actorId, role: "OWNER", practiceId: "self-founded" })
   }
   const matches = (rows, where) => rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value))
   const readEntitlements = {
@@ -46,12 +53,9 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     ...readEntitlements,
     $queryRaw: async () => [],
     practiceMembership: {
-      findFirst: async ({ where: { practice, ...where } }) => {
-        const rows = matches(data.memberships, where).map((row) => ({
-          ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
-        }))
-        return rows.find((row) => !practice || practice.OR.some(({ createdById }) => row.practice.createdById === createdById)) ?? null
-      },
+      findMany: async ({ where }) => matches(data.memberships, where).map((row) => ({
+        ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
+      })),
       count: async ({ where }) => matches(data.memberships, where).length,
     },
     practice: {
@@ -108,6 +112,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
     "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
+    "@/lib/independent-practice-setup": selection,
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {
@@ -144,8 +149,9 @@ test("a member elsewhere can complete private independent setup with payment at 
 test("a legacy owned workspace is reused without changing its public address, and replay does not create another", async () => {
   const app = fixture({ existingOwner: true })
   const redirected = { message: `/calendar?practice=${teamId}&setup=complete` }
-  await assert.rejects(app.actions.completePracticeSetupAction(form()), redirected)
-  await assert.rejects(app.actions.completePracticeSetupAction(form({ name: "Different name" })), redirected)
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ reusePracticeId: teamId })), /Confirm the workspace/)
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ reusePracticeId: teamId, confirmLegacyReuse: "yes" })), redirected)
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ name: "Different name", reusePracticeId: teamId, confirmLegacyReuse: "yes" })), redirected)
   assert.deepEqual(app.state.practices, [{
     id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
     bookingPaymentMode: "PAY_AT_APPOINTMENT", createdById: null,
@@ -153,10 +159,25 @@ test("a legacy owned workspace is reused without changing its public address, an
   await assert.rejects(app.actions.createPracticeAction(form()), /Free calendars include one solo workspace/)
 })
 
+test("independent setup prefers the self-founded workspace and rejects stale or cross-owner reuse", async () => {
+  const app = fixture({ existingOwner: true, selfFounded: true })
+  const before = app.state
+  for (const reusePracticeId of [teamId, "missing"]) {
+    await assert.rejects(app.actions.completePracticeSetupAction(form({ reusePracticeId, confirmLegacyReuse: "yes" })), /workspace is no longer available/)
+    assert.deepEqual(app.state, before)
+  }
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ reusePracticeId: "self-founded" })), {
+    message: "/calendar?practice=self-founded&setup=complete",
+  })
+  assert.equal(app.state.practices[0].bookingPaymentMode, null)
+  assert.equal(app.state.practices[1].bookingPaymentMode, "PAY_AT_APPOINTMENT")
+})
+
 test("another founder’s workspace cannot receive the independent setup write, and the basic ownership quota still applies", async () => {
   const app = fixture({ existingOwner: true, existingFounder: otherId })
   const before = app.state
-  await assert.rejects(app.actions.completePracticeSetupAction(form({ practiceId: teamId })), /Free calendars include one solo workspace/)
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ reusePracticeId: teamId, confirmLegacyReuse: "yes" })), /workspace is no longer available/)
+  await assert.rejects(app.actions.completePracticeSetupAction(form()), /Free calendars include one solo workspace/)
   assert.deepEqual(app.state, before)
 })
 
@@ -171,7 +192,7 @@ test("missing authentication, invalid payment choice and a failed profile write 
   for (const [options, input, message] of [
     [{ signedIn: false }, form(), "/login"],
     [{}, form({ bookingPaymentMode: "FULL_PREPAYMENT" }), "Choose payment at the appointment to complete setup."],
-    [{ existingOwner: true, profileFailure: true }, form(), "Synthetic profile write failed"],
+    [{ existingOwner: true, profileFailure: true }, form({ reusePracticeId: teamId, confirmLegacyReuse: "yes" }), "Synthetic profile write failed"],
   ]) {
     const app = fixture(options)
     const before = app.state
@@ -196,6 +217,7 @@ function fixturePage(app) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/independent-practice-setup": selection,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
     "@/components/ui/button": { Button: button },
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },

@@ -7,6 +7,7 @@ import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
 import { prisma } from "@/lib/prisma"
 import { dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
 import { FREE_CALENDAR_LIMITS } from "@/lib/service-catalog"
 import {
@@ -161,6 +162,7 @@ export async function createPractice(formData: FormData, { independentSetup = fa
     therapistLocation: fieldString(formData, "therapistLocation"),
   } : null
   const bookingPaymentMode = independentSetup ? "PAY_AT_APPOINTMENT" as const : undefined
+  const reusePracticeId = independentSetup ? fieldString(formData, "reusePracticeId") : ""
 
   if (!independentSetup && !name) {
     throw new Error("Practice name is required.")
@@ -178,24 +180,37 @@ export async function createPractice(formData: FormData, { independentSetup = fa
     await lockPracticeCreationOwner(tx, userId)
 
     if (profile) {
-      // Current ownership grants access; creator provenance keeps another founder's practice out of this setup.
-      // Legacy owner workspaces can lack creator provenance and remain eligible.
-      const existing = await tx.practiceMembership.findFirst({
-        where: { userId, role: "OWNER", practice: { OR: [{ createdById: userId }, { createdById: null }] } },
+      const memberships = await tx.practiceMembership.findMany({
+        where: { userId, role: "OWNER" },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { practice: { select: { id: true, bookingPaymentMode: true } } },
+        select: { role: true, practice: { select: { id: true, createdById: true, bookingPaymentMode: true } } },
       })
-      if (existing) {
+      const existing = selectIndependentSetupPractice(memberships, userId)
+      if (reusePracticeId) {
+        if (!existing || existing.practice.id !== reusePracticeId) {
+          throw new Error("The selected workspace is no longer available for setup. Reopen setup to continue.")
+        }
+        if (existing.requiresConfirmation && fieldString(formData, "confirmLegacyReuse") !== "yes") {
+          throw new Error("Confirm the workspace you want to use for independent setup.")
+        }
         // Reusing a workspace preserves its name, publication and any configured policy.
         if (existing.practice.bookingPaymentMode === null) {
           await tx.practice.update({
-            where: { id: existing.practice.id, bookingPaymentMode: null, memberships: { some: { userId, role: "OWNER" } } },
+            where: {
+              id: reusePracticeId,
+              createdById: existing.practice.createdById,
+              bookingPaymentMode: null,
+              memberships: { some: { userId, role: "OWNER" } },
+            },
             data: { bookingPaymentMode },
           })
         }
         await savePracticeSetupProfile(tx, userId, profile)
         return existing.practice
       }
+      // A concurrent or repeated create can discover a new self-founded workspace.
+      // Ask for a fresh preview before turning that submission into a reuse.
+      if (existing) throw new Error("A workspace is available. Reopen setup to confirm which workspace to use.")
       if (!name || name.length > 120) {
         throw new Error("Enter a practice name of up to 120 characters.")
       }

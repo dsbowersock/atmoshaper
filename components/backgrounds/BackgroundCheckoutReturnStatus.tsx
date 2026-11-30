@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY } from "@/components/backgrounds/BackgroundCheckoutReview"
@@ -17,38 +17,59 @@ import {
 
 type StoredCheckoutReturn = {
   returnPath: string
-  backgroundIds: string[]
   orderId: string | null
+}
+
+type CheckoutReturn = {
+  returnPath: string | null
+  status: string
+  accessReady: boolean
+  accessIssue: string | null
 }
 
 const MAX_AUTOMATIC_CHECKS = 6
 
-/**
- * Parses checkout return intent and accepts only same-origin Clock or Chimer
- * paths; malformed or redirect-capable values fail closed.
- */
+/** Accepts only a same-origin Clock or Chimer destination. */
+function safeReturnPath(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null
+  try {
+    const url = new URL(value, window.location.origin)
+    if (url.origin !== window.location.origin || !/^\/(clock|chimer)(\/|$)/.test(url.pathname)) return null
+    return `${url.pathname}${url.search}`
+  } catch {
+    return null
+  }
+}
+
 function readStoredReturn(): StoredCheckoutReturn | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY) ?? "null")
     if (!value || typeof value !== "object" || Array.isArray(value)) return null
-    const returnPath = typeof value.returnPath === "string" ? value.returnPath : ""
-    const backgroundIds: string[] = Array.isArray(value.backgroundIds)
-      ? (value.backgroundIds as unknown[]).filter((id): id is string => typeof id === "string")
-      : []
-    const parsed = new URL(returnPath, window.location.origin)
-    if (
-      parsed.origin !== window.location.origin
-      || (!parsed.pathname.startsWith("/clock") && !parsed.pathname.startsWith("/chimer"))
-    ) {
-      return null
-    }
+    const returnPath = safeReturnPath(value.returnPath)
+    if (!returnPath) return null
     return {
-      returnPath: `${parsed.pathname}${parsed.search}`,
-      backgroundIds: [...new Set(backgroundIds)],
+      returnPath,
       orderId: typeof value.orderId === "string" ? value.orderId : null,
     }
   } catch {
     return null
+  }
+}
+
+/** Only the verified owner’s exact order can attest a purchase return. */
+async function readCheckoutReturn(orderId: string, signal: AbortSignal): Promise<CheckoutReturn | null> {
+  const query = new URLSearchParams({ returnOrderId: orderId })
+  const response = await fetch(`/api/background-commerce/state?${query}`, {
+    credentials: "same-origin", cache: "no-store", signal, headers: { Accept: "application/json" },
+  })
+  if (!response.ok) return null
+  const value = await response.json()
+  if (typeof value?.status !== "string") return null
+  return {
+    status: value.status,
+    returnPath: safeReturnPath(value.returnPath),
+    accessReady: value.status === "PAID" && value.accessReady === true,
+    accessIssue: typeof value.accessIssue === "string" ? value.accessIssue : null,
   }
 }
 
@@ -62,58 +83,83 @@ function returnUrl(path: string, status: "success" | "cancelled", orderId: strin
 
 export function BackgroundCheckoutReturnStatus() {
   const pathname = usePathname() ?? ""
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const { state, ensureSnapshot, refresh } = useBackgroundCommerce()
   const result = searchParams.get("backgroundPurchase")
   const orderId = searchParams.get("orderId")
-  const [storedReturn, setStoredReturn] = useState<StoredCheckoutReturn | null>()
+  if (result !== "success" && result !== "cancelled") return null
+  if (result === "cancelled" && pathname !== "/account") return null
+  // The app shell outlives navigation. Retry, dismissal and verified order
+  // state all belong to a single callback and must be reset together.
+  return <CheckoutReturnDialog key={JSON.stringify([result, orderId])} {...{ result, orderId, pathname }} />
+}
+
+function CheckoutReturnDialog({ result, orderId, pathname }: {
+  result: "success" | "cancelled"
+  orderId: string | null
+  pathname: string
+}) {
+  const router = useRouter()
+  const { ensureSnapshot, refresh } = useBackgroundCommerce()
+  const [storedReturn, setStoredReturn] = useState<StoredCheckoutReturn | null>(null)
+  const [returnedOrder, setReturnedOrder] = useState<CheckoutReturn | null>(null)
   const [checks, setChecks] = useState(0)
-  const [checking, setChecking] = useState(false)
+  const [checking, setChecking] = useState(Boolean(orderId))
   const [dismissed, setDismissed] = useState(false)
 
   useEffect(() => {
-    if (result !== "success" && result !== "cancelled") return
     setStoredReturn(readStoredReturn())
-    void ensureSnapshot()
-  }, [ensureSnapshot, result])
-
-  const returnIntent = orderId && storedReturn?.orderId !== orderId ? null : storedReturn
-  const expectedIds = returnIntent?.backgroundIds ?? []
-  const returnedOrder = orderId
-    ? state.snapshot?.recentOrders.find((order) => order.id === orderId)
-    : null
-  const resolvedReturnPath = storedReturn === undefined
-    ? null
-    : returnIntent?.returnPath ?? returnedOrder?.returnPath ?? null
-  const ownsExpectedBackgrounds = expectedIds.length > 0
-    && expectedIds.every((id) => state.snapshot?.ownedBackgroundIds.includes(id))
-  // An older acquisition can satisfy the stored IDs while the returned order
-  // is still pending. When the return identifies an order, require its paid state.
-  const fulfilled = orderId
-    ? returnedOrder?.status === "PAID" && (expectedIds.length === 0 || ownsExpectedBackgrounds)
-    : ownsExpectedBackgrounds
-  const manualReview = returnedOrder?.status === "REVIEW_REQUIRED"
-  const stillProcessing = result === "success" && !fulfilled && !manualReview
-
-  const checkAgain = useCallback(async () => {
-    setChecking(true)
-    try {
-      await refresh()
-    } catch {
-      // The provider exposes refresh failures in shared state; retry timing must
-      // still advance so a rejected refresh cannot stall this dialog forever.
-    } finally {
-      setChecks((value) => value + 1)
-      setChecking(false)
-    }
-  }, [refresh])
+    if (!orderId) void ensureSnapshot()
+  }, [ensureSnapshot, orderId])
 
   useEffect(() => {
-    if (!stillProcessing || checks >= MAX_AUTOMATIC_CHECKS) return
-    const timer = window.setTimeout(() => { void checkAgain() }, checks === 0 ? 250 : 2000)
+    if (!orderId && checks === 0) return
+    const controller = new AbortController()
+    async function read() {
+      try {
+        if (orderId) {
+          const order = await readCheckoutReturn(orderId, controller.signal)
+          if (!controller.signal.aborted) setReturnedOrder(order)
+        } else {
+          await refresh()
+        }
+      } catch {
+        if (!controller.signal.aborted) setReturnedOrder(null)
+      } finally {
+        if (!controller.signal.aborted) setChecking(false)
+      }
+    }
+    void read()
+    return () => controller.abort()
+  }, [checks, orderId, refresh])
+
+  const returnIntent = storedReturn?.orderId === orderId ? storedReturn : null
+  const serverPath = returnedOrder?.returnPath
+  const storedPath = returnIntent?.returnPath
+  // The marker can restore rich panel options for the verified return path.
+  // Its pre-checkout cart contents cannot attest what the server sold.
+  const matchingStoredPath = serverPath && storedPath?.split("?")[0] === serverPath.split("?")[0] ? storedPath : null
+  const resolvedReturnPath = orderId ? matchingStoredPath ?? serverPath : storedPath
+  const fulfilled = returnedOrder?.accessReady === true
+  const manualReview = returnedOrder?.status === "REVIEW_REQUIRED"
+  const accessUnavailable = (returnedOrder?.status === "PAID" && !fulfilled)
+    || returnedOrder?.status === "REFUNDED" || returnedOrder?.status === "PARTIALLY_REFUNDED"
+  const stillProcessing = result === "success" && !fulfilled && !manualReview && !accessUnavailable
+
+  function checkAgain() {
+    setChecking(true)
+    setChecks((value) => value + 1)
+  }
+
+  useEffect(() => {
+    if (!stillProcessing || checking || checks >= MAX_AUTOMATIC_CHECKS) return
+    const timer = window.setTimeout(checkAgain, checks === 0 ? 250 : 2000)
     return () => window.clearTimeout(timer)
-  }, [checkAgain, checks, stillProcessing])
+  }, [checking, checks, stillProcessing])
+
+  useEffect(() => {
+    // Refresh the ordinary picker state on an already-open tool surface.
+    if (fulfilled && pathname !== "/account") void refresh().catch(() => undefined)
+  }, [fulfilled, pathname, refresh])
 
   useEffect(() => {
     if (!resolvedReturnPath || pathname !== "/account") return
@@ -128,16 +174,13 @@ export function BackgroundCheckoutReturnStatus() {
     }
   }, [fulfilled, orderId, pathname, resolvedReturnPath, result, returnIntent, router])
 
-  const exceptionMessage = useMemo(() => {
-    const statuses = new Set(state.snapshot?.ownerships.map((ownership) => ownership.status) ?? [])
-    if (statuses.has("refund_pending")) return "A background has a refund pending; only that access is paused while it is reviewed."
-    if (statuses.has("dispute_suspended")) return "A background is dispute suspended; your account and other access remain available."
-    if (statuses.has("retired")) return "A retired background remains in your history and may include a replacement credit."
-    return null
-  }, [state.snapshot?.ownerships])
-
-  if (result !== "success" && result !== "cancelled") return null
-  if (result === "cancelled" && pathname !== "/account") return null
+  const exceptionMessage = returnedOrder?.accessIssue === "REFUND_PENDING"
+    ? "A background in this order has a refund pending."
+    : returnedOrder?.accessIssue === "DISPUTE_SUSPENDED"
+      ? "A background in this order is dispute suspended."
+      : returnedOrder?.accessIssue === "RETIRED"
+        ? "A retired background remains in your history and may include a replacement credit."
+        : null
 
   return (
     <Dialog
@@ -159,6 +202,7 @@ export function BackgroundCheckoutReturnStatus() {
               ? "Returning to your cart..."
               : fulfilled
                 ? "Purchase confirmed"
+                : accessUnavailable ? "Purchase access unavailable"
                 : "Confirming purchase..."}
           </DialogTitle>
           <DialogDescription>
@@ -168,6 +212,7 @@ export function BackgroundCheckoutReturnStatus() {
                 ? "Server-confirmed permanent access is ready."
                 : manualReview
                   ? "Payment needs manual review before access can be fulfilled."
+                  : accessUnavailable ? "Permanent access is unavailable for at least one background in this order."
                   : "Your payment is still processing. Access appears only after server confirmation."}
           </DialogDescription>
         </DialogHeader>
@@ -181,11 +226,11 @@ export function BackgroundCheckoutReturnStatus() {
 
         <DialogFooter>
           {stillProcessing ? (
-            <Button type="button" variant="outline" disabled={checking} onClick={() => void checkAgain()}>
+            <Button type="button" variant="outline" disabled={checking} onClick={checkAgain}>
               {checking ? "Checking..." : "Check again"}
             </Button>
           ) : null}
-          {(manualReview || (stillProcessing && checks >= MAX_AUTOMATIC_CHECKS)) ? (
+          {(manualReview || accessUnavailable || (stillProcessing && checks >= MAX_AUTOMATIC_CHECKS)) ? (
             <Button asChild>
               <Link href="/support?topic=purchase-background-access">Contact support</Link>
             </Button>

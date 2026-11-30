@@ -1,3 +1,5 @@
+import type { PrismaClient } from "@prisma/client"
+import { findBackgroundDefinition } from "../../components/backgrounds/backgroundRegistry.ts"
 import type { CommerceCartSnapshot } from "./cart-service.ts"
 import { COMMERCE_ERROR_CODES, CommerceError, asPublicCommerceError } from "./errors.ts"
 
@@ -27,6 +29,36 @@ export type BackgroundCommerceSnapshot = {
 export type CommerceRouteIdentityDependencies = {
   getSessionUserId: () => Promise<string | null>
   loadUser: (userId: string) => Promise<{ id: string; emailVerified: Date | null } | null>
+}
+
+/** Reads an exact owner-scoped return without loading history or reconciling the cart. */
+export async function getBackgroundCheckoutReturn(
+  prismaClient: Pick<PrismaClient, "commerceOrder">,
+  userId: string,
+  orderId: string,
+) {
+  const order = await prismaClient.commerceOrder.findUnique({
+    where: { id: orderId, userId },
+    select: {
+      status: true,
+      returnPath: true,
+      items: { select: { productType: true, productKey: true, ownership: { select: { status: true } } } },
+    },
+  })
+  if (!order) return null
+
+  // The order-item relation attests this purchase's access even when another
+  // acquisition or subscription would let the account use the same background.
+  const ownershipStatuses = order.items.map((item) => item.ownership?.status)
+  return {
+    status: order.status,
+    returnPath: order.returnPath,
+    accessReady: order.status === "PAID" && order.items.length > 0
+      && order.items.every((item) => item.productType === "background"
+        && item.ownership?.status === "ACTIVE" && findBackgroundDefinition(item.productKey)?.enabled),
+    accessIssue: (["REFUND_PENDING", "DISPUTE_SUSPENDED", "RETIRED"] as const)
+      .find((status) => ownershipStatuses.includes(status)) ?? null,
+  }
 }
 
 export async function requireVerifiedCommerceRouteUser(

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { getBackgroundCommerceSnapshot } from "../lib/commerce/snapshot-service.ts"
+import { getBackgroundCheckoutReturn, getBackgroundCommerceSnapshot } from "../lib/commerce/snapshot-service.ts"
 import { createBackgroundCommerceStateGetHandler } from "../app/api/background-commerce/state/handlers.ts"
 import { createBackgroundCommerceRedeemPostHandler } from "../app/api/background-commerce/credits/redeem/handlers.ts"
 import { createBackgroundCommerceCartHandlers } from "../app/api/background-commerce/cart/handlers.ts"
@@ -256,6 +256,44 @@ function routeDeps(overrides = {}) {
     ...overrides,
   }
 }
+
+it("reads an exact verified owner's return outside the recent window and checks its own active item", async () => {
+  const item = { productType: "background", productKey: "massage-lab-aurora", ownership: { status: "ACTIVE" } }
+  const order = { id: "old-order", userId: USER_ID, status: "PAID", returnPath: "/clock", items: [item] }
+  const newerOrders = Array.from({ length: 10 }, (_, index) => ({ id: `new-order-${index}`, userId: USER_ID }))
+  const orders = [...newerOrders, order, { ...order, id: "other-order", userId: "other-owner" }]
+  const database = {
+    commerceOrder: {
+      findUnique: async ({ where }) => orders.find(({ id, userId }) => id === where.id && userId === where.userId) ?? null,
+    },
+  }
+  const handler = createBackgroundCommerceStateGetHandler(routeDeps({
+    getSessionUserId: async () => USER_ID,
+    loadUser: async (id) => ({ id, emailVerified: new Date() }),
+    getSnapshot: async () => ({ recentOrders: newerOrders }),
+    getReturn: (userId, orderId) => getBackgroundCheckoutReturn(database, userId, orderId),
+  }))
+  const readReturn = (id) => handler(new Request(`https://massagelab.test/api/background-commerce/state?returnOrderId=${id}`))
+
+  const response = await readReturn(order.id)
+  assert.equal(response.headers.get("cache-control"), "private, no-store")
+  assert.deepEqual(await response.json(), { status: "PAID", returnPath: "/clock", accessReady: true, accessIssue: null })
+  assert.equal((await readReturn("other-order")).status, 404)
+  assert.equal((await readReturn("missing")).status, 404)
+
+  order.items.push({ ...item, productKey: "unavailable-background" })
+  assert.equal((await (await readReturn(order.id)).json()).accessReady, false)
+  order.items.pop()
+  item.ownership.status = "REFUND_PENDING"
+  assert.deepEqual(await (await readReturn(order.id)).json(), {
+    status: "PAID", returnPath: "/clock", accessReady: false, accessIssue: "REFUND_PENDING",
+  })
+  item.ownership.status = "DISPUTE_SUSPENDED"
+  assert.equal((await (await readReturn(order.id)).json()).accessReady, false)
+  order.status = "REFUNDED"
+  item.ownership.status = "REFUND_REVOKED"
+  assert.equal((await (await readReturn(order.id)).json()).accessReady, false)
+})
 
 it("requires a signed-in database-verified user on every commerce route", async () => {
   const cases = [

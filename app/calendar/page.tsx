@@ -3,6 +3,7 @@ import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
 import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
 import { prisma } from "@/lib/prisma"
@@ -78,9 +79,7 @@ export default async function CalendarPage({
   }
 
   if (params?.setup === "independent" || (memberships.length === 0 && params?.setup === "practice")) {
-    // Match the setup action's owner and creator checks, including legacy practices with no creator.
-    const ownPractice = memberships.find(({ role, practice }) => role === "OWNER"
-      && (practice.createdById === session.user.id || practice.createdById === null))?.practice
+    const reuse = selectIndependentSetupPractice(memberships, session.user.id)
     let profile
     try {
       profile = await prisma.userProfile.findUnique({
@@ -90,7 +89,7 @@ export default async function CalendarPage({
     } catch {
       return <CalendarShell><CalendarUnavailableNotice /></CalendarShell>
     }
-    return <CalendarShell><IndependentPracticeSetup practice={ownPractice} profile={profile} /></CalendarShell>
+    return <CalendarShell><IndependentPracticeSetup reuse={reuse} profile={profile} /></CalendarShell>
   }
 
   if (memberships.length === 0) return personalFallback()
@@ -171,20 +170,30 @@ export default async function CalendarPage({
 }
 
 /** Shows only the signed-in account's professional metadata and an owned workspace. */
-function IndependentPracticeSetup({ practice, profile }: {
-  practice?: { name: string; bookingPaymentMode: string | null }
+function IndependentPracticeSetup({ reuse, profile }: {
+  reuse: { practice: { id: string; name: string; bookingPaymentMode: string | null }; requiresConfirmation: boolean } | null
   profile: { therapistName: string | null; therapistLocation: string | null } | null
 }) {
+  const practice = reuse?.practice
   return (
     <Card className={appSurfaceClassName}>
       <CardHeader>
         <CardTitle><h1>{practice ? "Set up your independent practice" : "Create a practice calendar"}</h1></CardTitle>
         <CardDescription>
-          {practice ? `You’ll use your existing workspace, ${practice.name}.` : "Your new workspace stays private until you publish a booking page."}
+          {reuse?.requiresConfirmation
+            ? "Confirm that you want to use the existing workspace shown below."
+            : practice ? `You’ll use your existing workspace, ${practice.name}.` : "Your new workspace stays private until you publish a booking page."}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form action={completePracticeSetupAction} className="grid max-w-lg gap-4">
+          {practice && <input type="hidden" name="reusePracticeId" value={practice.id} />}
+          {practice && reuse.requiresConfirmation && (
+            <div className="flex items-center gap-2">
+              <input type="checkbox" id="confirm-legacy-reuse" name="confirmLegacyReuse" value="yes" required />
+              <Label htmlFor="confirm-legacy-reuse">Use {practice.name} for independent practice setup</Label>
+            </div>
+          )}
           {!practice && (
             <div className="space-y-2">
               <Label htmlFor="practice-name">Practice name</Label>

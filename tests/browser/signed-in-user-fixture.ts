@@ -18,8 +18,8 @@ const databaseFreeSessionRouteContexts = new WeakSet<BrowserContext>()
 const anonymousAccountBootstrapSource = '\\"initialBootstrap\\":{\\"ownerKey\\":null,\\"syncEnabled\\":false,\\"preferenceStatus\\":\\"anonymous\\"'
 
 /** Leaves non-layout HTML unchanged and projects only the shared root layout's single account bootstrap. */
-function projectDatabaseFreeAccountBootstrap(body: string, identity: BrowserUserFixtureIdentity) {
-  const signedInAccountBootstrapSource = `\\"initialBootstrap\\":{\\"ownerKey\\":\\"${identity.user.id}\\",\\"syncEnabled\\":true,\\"preferenceStatus\\":\\"failed\\"`
+export function projectDatabaseFreeAccountBootstrap(body: string, userId: string) {
+  const signedInAccountBootstrapSource = `\\"initialBootstrap\\":{\\"ownerKey\\":\\"${userId}\\",\\"syncEnabled\\":true,\\"preferenceStatus\\":\\"failed\\"`
   const occurrences = body.split(anonymousAccountBootstrapSource).length - 1
   if (occurrences === 0) return body
   if (occurrences !== 1) {
@@ -94,7 +94,7 @@ async function installDatabaseFreeSessionRoute(
     const body = await response.text()
     await route.fulfill({
       response,
-      body: projectDatabaseFreeAccountBootstrap(body, currentIdentity),
+      body: projectDatabaseFreeAccountBootstrap(body, currentIdentity.user.id),
     })
   })
 }

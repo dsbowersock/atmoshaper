@@ -381,7 +381,7 @@ describe("background purchase fulfillment", () => {
     seed.order.subtotalCents = 100
     seed.order.totalCents = 100
     seed.cartItems = [{ ...seed.cartItems[0], productKey: purchased.productKey }]
-    seed.subscriptions = [{ status: "active", membershipLevel: "SUPPORTER", currentPeriodEnd: null }]
+    seed.subscriptions = [{ status: "active", membershipLevel: "SUPPORTER", currentPeriodEnd: new Date("2099-01-01") }]
     const { prismaClient, state } = createPrismaDouble(seed)
     const access = (backgroundId) => resolveBackgroundAccessForUser({
       prismaClient, userId: seed.order.userId, backgroundId,
@@ -405,7 +405,7 @@ describe("background purchase fulfillment", () => {
     assert.equal((await access(purchased.productKey)).accessSource, "ownership")
     assert.equal((await webhook.deliver()).status, 200)
 
-    state.subscriptions[0].status = "canceled"
+    state.subscriptions[0].currentPeriodEnd = new Date("2000-01-01")
     const after = await access(purchased.productKey)
     assert.equal(after.isPermanentlyOwned, true)
     assert.equal(after.accessSource, "ownership")
