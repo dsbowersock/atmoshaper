@@ -96,6 +96,11 @@ export async function createPracticeAction(formData: FormData) {
   return createPractice(formData)
 }
 
+/** Finishes the signed-in owner's workspace, professional profile and payment setup together. */
+export async function completePracticeSetupAction(formData: FormData) {
+  return createPractice(formData, { independentSetup: true })
+}
+
 export async function createAvailabilityRuleAction(formData: FormData) {
   return createAvailabilityRule(formData)
 }

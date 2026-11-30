@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { createPracticeAction } from "@/app/calendar/actions"
+import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
 import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
@@ -66,7 +66,7 @@ export default async function CalendarPage({
       include: {
         practice: true,
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
   } catch {
     if (initialScope !== "practice") return personalFallback(true)
@@ -77,31 +77,23 @@ export default async function CalendarPage({
     )
   }
 
-  if (memberships.length === 0) {
-    if (params?.setup !== "practice") return personalFallback()
-    return (
-      <CalendarShell>
-        <Card className={appSurfaceClassName}>
-          <CardHeader>
-            <CardTitle>Create a practice calendar</CardTitle>
-            <CardDescription>This creates a small-practice scheduling workspace with you as owner.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form action={createPracticeAction} className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="name">Practice name</Label>
-                <Input id="name" name="name" placeholder="AtmoShaper Studio" required />
-              </div>
-              <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">
-                <Plus className="mr-2 h-4 w-4" />
-                Create
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </CalendarShell>
-    )
+  if (params?.setup === "independent" || (memberships.length === 0 && params?.setup === "practice")) {
+    // Match the setup action's owner and creator checks, including legacy practices with no creator.
+    const ownPractice = memberships.find(({ role, practice }) => role === "OWNER"
+      && (practice.createdById === session.user.id || practice.createdById === null))?.practice
+    let profile
+    try {
+      profile = await prisma.userProfile.findUnique({
+        where: { userId: session.user.id },
+        select: { therapistName: true, therapistLocation: true },
+      })
+    } catch {
+      return <CalendarShell><CalendarUnavailableNotice /></CalendarShell>
+    }
+    return <CalendarShell><IndependentPracticeSetup practice={ownPractice} profile={profile} /></CalendarShell>
   }
+
+  if (memberships.length === 0) return personalFallback()
 
   // A supplied workspace must be an actual membership; never silently substitute
   // another practice when a stale or forged workspace ID is requested.
@@ -146,6 +138,14 @@ export default async function CalendarPage({
 
   return (
     <CalendarShell>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
+        <Button asChild size="sm" variant="outline">
+          <Link href="/calendar?setup=independent">Independent practice setup</Link>
+        </Button>
+        {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
+          <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>
+        )}
+      </div>
       <CalendarGuidanceNotice
         noticeKey="operator-privacy"
         title="Scheduling metadata only"
@@ -167,6 +167,57 @@ export default async function CalendarPage({
         selectedPracticeId={practice.id}
       />
     </CalendarShell>
+  )
+}
+
+/** Shows only the signed-in account's professional metadata and an owned workspace. */
+function IndependentPracticeSetup({ practice, profile }: {
+  practice?: { name: string; bookingPaymentMode: string | null }
+  profile: { therapistName: string | null; therapistLocation: string | null } | null
+}) {
+  return (
+    <Card className={appSurfaceClassName}>
+      <CardHeader>
+        <CardTitle><h1>{practice ? "Set up your independent practice" : "Create a practice calendar"}</h1></CardTitle>
+        <CardDescription>
+          {practice ? `You’ll use your existing workspace, ${practice.name}.` : "Your new workspace stays private until you publish a booking page."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action={completePracticeSetupAction} className="grid max-w-lg gap-4">
+          {!practice && (
+            <div className="space-y-2">
+              <Label htmlFor="practice-name">Practice name</Label>
+              <Input id="practice-name" name="name" maxLength={120} required />
+            </div>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="therapist-name">Professional name</Label>
+            <Input id="therapist-name" name="therapistName" defaultValue={profile?.therapistName ?? ""} maxLength={120} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="therapist-location">Professional location (optional)</Label>
+            <Input id="therapist-location" name="therapistLocation" defaultValue={profile?.therapistLocation ?? ""} maxLength={120} />
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Payment for appointments</legend>
+            <div className="flex items-center gap-2">
+              <input type="radio" id="pay-at-appointment" name="bookingPaymentMode" value="PAY_AT_APPOINTMENT"
+                defaultChecked={practice?.bookingPaymentMode === "PAY_AT_APPOINTMENT"} required aria-describedby="pay-at-appointment-help" />
+              <Label htmlFor="pay-at-appointment">Pay at the appointment, including cash</Label>
+            </div>
+            <p id="pay-at-appointment-help" className="text-sm text-muted-foreground">You can finish setup without connecting a payment account.</p>
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">
+              {!practice && <Plus aria-hidden="true" className="mr-2 h-4 w-4" />}
+              Finish setup
+            </Button>
+            <Button variant="outline" asChild><Link href="/calendar">Back to Calendar</Link></Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   )
 }
 

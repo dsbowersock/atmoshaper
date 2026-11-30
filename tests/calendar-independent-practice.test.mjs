@@ -1,0 +1,268 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import test from "node:test"
+import { chromium, expect } from "@playwright/test"
+import { renderToStaticMarkup } from "react-dom/server"
+import { jsx, jsxs } from "react/jsx-runtime"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as calendar from "../lib/calendar.js"
+import * as flows from "../lib/calendar-flows.js"
+import * as membership from "../lib/membership.js"
+import * as catalog from "../lib/service-catalog.js"
+import * as calendarPreferences from "../lib/calendar-preferences.js"
+import * as calendarWorkspace from "../lib/calendar-workspace.js"
+
+const load = createCompiledModuleLoader(import.meta.url)
+const [source, accessSource, actionsSource, pageSource] = await Promise.all(
+  ["actions/setup.ts", "actions/access.ts", "actions.ts", "page.tsx"].map((file) =>
+    readFile(new URL(`../app/calendar/${file}`, import.meta.url), "utf8")),
+)
+const actorId = "example-practitioner"
+const otherId = "example-team-owner"
+const teamId = "example-team"
+
+class Redirect extends Error {}
+const navigation = { redirect(path) { throw new Redirect(path) } }
+
+/** Synthetic persistence and session boundaries for the real authenticated setup action. */
+function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, subscriptions = [] } = {}) {
+  const getCurrentSession = async () => signedIn ? { user: { id: actorId } } : null
+  let state = {
+    practices: [{ id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
+      bookingPaymentMode: null, createdById: existingFounder }],
+    memberships: [{ userId: actorId, practiceId: teamId, role: existingOwner ? "OWNER" : "THERAPIST" },
+      { userId: otherId, practiceId: teamId, role: "OWNER" }],
+    profiles: { [actorId]: { therapistName: "Previous profile", licenseNumber: "EXAMPLE-LICENSE" } },
+  }
+  const matches = (rows, where) => rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value))
+  const readEntitlements = {
+    membershipSubscription: { findMany: async () => subscriptions },
+    studentAccess: { findUnique: async () => null },
+    temporaryFeatureGrant: { findMany: async () => [] },
+    userRole: { findFirst: async () => null },
+  }
+  const repository = (data) => ({
+    ...readEntitlements,
+    $queryRaw: async () => [],
+    practiceMembership: {
+      findFirst: async ({ where: { practice, ...where } }) => {
+        const rows = matches(data.memberships, where).map((row) => ({
+          ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
+        }))
+        return rows.find((row) => !practice || practice.OR.some(({ createdById }) => row.practice.createdById === createdById)) ?? null
+      },
+      count: async ({ where }) => matches(data.memberships, where).length,
+    },
+    practice: {
+      findUnique: async ({ where }) => matches(data.practices, where)[0] ?? null,
+      update: async ({ where: { memberships, ...where }, data: update }) => {
+        const practice = matches(data.practices, where).find(({ id: practiceId }) =>
+          matches(data.memberships, { practiceId, ...memberships.some }).length)
+        if (!practice) throw new Error("Synthetic practice access denied")
+        Object.assign(practice, update)
+        return practice
+      },
+      create: async ({ data: input }) => {
+        const { memberships, serviceTypes, ...fields } = input
+        const practice = { id: `example-practice-${data.practices.length}`, publicBookingSlug: null,
+          ...fields, bookingPaymentMode: fields.bookingPaymentMode ?? null }
+        assert.ok(serviceTypes.create.variants.create.name)
+        data.practices.push(practice)
+        data.memberships.push({ ...memberships.create, practiceId: practice.id })
+        return practice
+      },
+    },
+    userProfile: {
+      upsert: async ({ where, create, update }) => {
+        if (profileFailure) throw new Error("Synthetic profile write failed")
+        const profile = data.profiles[where.userId]
+        data.profiles[where.userId] = profile ? { ...profile, ...update } : create
+      },
+    },
+  })
+  const emptyRows = { findMany: async () => [] }
+  const prisma = {
+    practiceMembership: {
+      findMany: async ({ where }) => where.userId ? matches(state.memberships, where).map((row) => ({
+        ...row, practice: state.practices.find(({ id }) => id === row.practiceId),
+      })) : [],
+    },
+    userProfile: { findUnique: async ({ where }) => state.profiles[where.userId] ?? null },
+    userPreference: { findUnique: async () => null },
+    calendarEvent: emptyRows,
+    therapistAvailabilityRule: emptyRows,
+    calendarAvailabilityScheduleInterval: emptyRows,
+    async $transaction(run) {
+      const draft = structuredClone(state)
+      const result = await run(repository(draft))
+      state = draft
+      return result
+    },
+  }
+  const access = load(accessSource, "app/calendar/actions/access.ts", {
+    "server-only": {}, "next/navigation": navigation, "@/auth": { getCurrentSession },
+    "@/lib/prisma": { prisma }, "@/lib/calendar-flows": flows,
+  })
+  const setup = load(source, "app/calendar/actions/setup.ts", {
+    "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
+    "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
+    "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
+    "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
+  })
+  const actions = load(actionsSource, "app/calendar/actions.ts", {
+    "./actions/setup": setup, "./actions/booking": {}, "./actions/public-booking": {}, "./actions/preferences": {},
+    "./actions/events": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
+  })
+  return { prisma, actions, getCurrentSession, get state() { return structuredClone(state) } }
+}
+
+function form(fields = {}) {
+  const input = new FormData()
+  for (const [key, value] of Object.entries({
+    name: "Example Solo", therapistName: "Example Therapist", therapistLocation: "Example City",
+    bookingPaymentMode: "PAY_AT_APPOINTMENT", ...fields,
+  })) input.set(key, value)
+  return input
+}
+
+test("a member elsewhere can complete private independent setup with payment at the appointment", async () => {
+  const app = fixture()
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ practiceId: teamId, userId: otherId })), {
+    name: "Error", message: "/calendar?practice=example-practice-1&setup=complete",
+  })
+  assert.deepEqual(app.state.profiles[actorId], {
+    therapistName: "Example Therapist", therapistLocation: "Example City", licenseNumber: "EXAMPLE-LICENSE",
+  })
+  assert.equal(app.state.profiles[otherId], undefined)
+  assert.equal(app.state.practices[0].publicBookingSlug, "existing-public-booking")
+  assert.equal(app.state.practices[1].publicBookingSlug, null)
+  assert.equal(app.state.practices[1].bookingPaymentMode, "PAY_AT_APPOINTMENT")
+  assert.ok(app.state.memberships.some(({ userId, role, practiceId }) => userId === actorId && role === "OWNER" && practiceId === "example-practice-1"))
+})
+
+test("a legacy owned workspace is reused without changing its public address, and replay does not create another", async () => {
+  const app = fixture({ existingOwner: true })
+  const redirected = { message: `/calendar?practice=${teamId}&setup=complete` }
+  await assert.rejects(app.actions.completePracticeSetupAction(form()), redirected)
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ name: "Different name" })), redirected)
+  assert.deepEqual(app.state.practices, [{
+    id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
+    bookingPaymentMode: "PAY_AT_APPOINTMENT", createdById: null,
+  }])
+  await assert.rejects(app.actions.createPracticeAction(form()), /Free calendars include one solo workspace/)
+})
+
+test("another founder’s workspace cannot receive the independent setup write, and the basic ownership quota still applies", async () => {
+  const app = fixture({ existingOwner: true, existingFounder: otherId })
+  const before = app.state
+  await assert.rejects(app.actions.completePracticeSetupAction(form({ practiceId: teamId })), /Free calendars include one solo workspace/)
+  assert.deepEqual(app.state, before)
+})
+
+test("existing full scheduling access can create an independent practice alongside a workspace founded by someone else", async () => {
+  const app = fixture({ existingOwner: true, existingFounder: otherId, subscriptions: [{ status: "active", membershipLevel: "THERAPIST" }] })
+  await assert.rejects(app.actions.completePracticeSetupAction(form()), { message: "/calendar?practice=example-practice-1&setup=complete" })
+  assert.equal(app.state.practices[0].bookingPaymentMode, null)
+  assert.equal(app.state.practices[1].createdById, actorId)
+})
+
+test("missing authentication, invalid payment choice and a failed profile write cannot finish setup", async () => {
+  for (const [options, input, message] of [
+    [{ signedIn: false }, form(), "/login"],
+    [{}, form({ bookingPaymentMode: "FULL_PREPAYMENT" }), "Choose payment at the appointment to complete setup."],
+    [{ existingOwner: true, profileFailure: true }, form(), "Synthetic profile write failed"],
+  ]) {
+    const app = fixture(options)
+    const before = app.state
+    await assert.rejects(app.actions.completePracticeSetupAction(input), { message })
+    assert.deepEqual(app.state, before)
+  }
+})
+
+/** Renders the real Calendar page and exercises its real action over local HTTP with a synthetic session and repository. */
+function fixturePage(app) {
+  const container = (props) => jsx("div", props)
+  const button = ({ asChild, children, type }) => asChild ? children : jsx("button", { type, children })
+  const renderElement = (render) => (type, props, key) => type === "form" && props.action === app.actions.completePracticeSetupAction
+    ? render(type, { ...props, action: "/calendar/setup", method: "post" }, key)
+    : render(type, props, key)
+  return load(pageSource, "app/calendar/page.tsx", {
+    "react/jsx-runtime": { jsx: renderElement(jsx), jsxs: renderElement(jsxs) },
+    "next/link": (props) => jsx("a", props),
+    "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
+    "@/app/calendar/actions": app.actions,
+    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/calendar-preferences": calendarPreferences,
+    "@/lib/calendar-workspace": calendarWorkspace,
+    "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
+    "@/components/ui/button": { Button: button },
+    "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
+    "@/components/ui/label": { Label: (props) => jsx("label", props) },
+    "@/components/ui/input": { Input: (props) => jsx("input", props) },
+    "./calendar-guidance-notice": { CalendarGuidanceNotice: () => null },
+    "./calendar-operator-shell": { CalendarOperatorShell: ({ children }) => jsx("main", { children }) },
+    "./calendar-workspace": { CalendarWorkspace: ({ practiceOptions, selectedPracticeId }) => jsx("h1", {
+      children: practiceOptions.find(({ id }) => id === selectedPracticeId)?.name,
+    }) },
+    "@/components/wellness/personal-calendar-home": { PersonalCalendarHome: () => null },
+  }).default
+}
+
+test("signed-in browser flow creates and reopens an independent cash-ready workspace", { timeout: 30_000 }, async () => {
+  const app = fixture()
+  const pageRoute = fixturePage(app)
+  const server = createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url, "http://localhost")
+      if (request.method === "GET" && url.pathname === "/calendar") {
+        const page = await pageRoute({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) })
+        response.setHeader("Content-Type", "text/html; charset=utf-8")
+        response.end(renderToStaticMarkup(page))
+      } else if (request.method === "POST" && url.pathname === "/calendar/setup") {
+        const body = []
+        for await (const chunk of request) body.push(chunk)
+        const fields = new FormData()
+        for (const [key, value] of new URLSearchParams(Buffer.concat(body).toString())) fields.append(key, value)
+        await app.actions.completePracticeSetupAction(fields)
+      } else {
+        response.writeHead(404).end()
+      }
+    } catch (error) {
+      if (error instanceof Redirect) response.writeHead(303, { Location: error.message }).end()
+      else response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  let browser
+  try {
+    browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const origin = `http://127.0.0.1:${server.address().port}`
+    await page.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await page.goto(`${origin}/calendar?setup=practice`)
+    await expect(page.getByRole("heading", { name: "Example Team" })).toBeVisible()
+    await page.getByRole("link", { name: "Independent practice setup" }).click()
+    await expect(page.getByRole("heading", { name: "Create a practice calendar" })).toBeVisible()
+    await expect(page.getByLabel("Professional name")).toHaveValue("Previous profile")
+    await page.getByLabel("Practice name").fill("Example Solo")
+    await page.getByLabel("Professional name").fill("Example Therapist")
+    await page.getByLabel("Professional location (optional)").fill("Example City")
+    const cash = page.getByRole("radio", { name: "Pay at the appointment, including cash" })
+    await expect(cash).not.toBeChecked()
+    await cash.check()
+    await page.getByRole("button", { name: "Finish setup" }).click()
+    await expect(page.getByRole("heading", { name: "Example Solo" })).toBeVisible()
+    await expect(page.getByRole("status")).toContainText("Practice setup saved")
+    await page.getByRole("link", { name: "Independent practice setup" }).click()
+    await expect(page.getByText("You’ll use your existing workspace, Example Solo.")).toBeVisible()
+    await expect(page.getByLabel("Professional name")).toHaveValue("Example Therapist")
+    await expect(cash).toBeChecked()
+    await page.getByRole("button", { name: "Finish setup" }).click()
+    await expect(page.getByRole("heading", { name: "Example Solo" })).toBeVisible()
+    assert.equal(app.state.practices.length, 2)
+  } finally {
+    try { await browser?.close() } finally { await new Promise((resolve) => server.close(resolve)) }
+  }
+})

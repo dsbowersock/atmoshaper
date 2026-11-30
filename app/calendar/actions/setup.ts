@@ -3,6 +3,7 @@ import "server-only"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
+import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
 import { prisma } from "@/lib/prisma"
 import { dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -141,22 +142,67 @@ export async function createAvailabilityOverride(formData: FormData) {
   revalidatePath("/calendar/availability")
 }
 
-export async function createPractice(formData: FormData) {
+/** Keeps professional metadata on the individual account, including when the practice already exists. */
+async function savePracticeSetupProfile(tx: Prisma.TransactionClient, userId: string, profile: { therapistName: string; therapistLocation: string }) {
+  await tx.userProfile.upsert({
+    where: { userId },
+    create: { userId, ...profile },
+    update: profile,
+  })
+}
+
+/** Independent setup reuses an owned workspace under the same lock that serializes its creation. */
+export async function createPractice(formData: FormData, { independentSetup = false } = {}) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const name = fieldString(formData, "name")
+  const profile = independentSetup ? {
+    therapistName: fieldString(formData, "therapistName"),
+    therapistLocation: fieldString(formData, "therapistLocation"),
+  } : null
+  const bookingPaymentMode = independentSetup ? "PAY_AT_APPOINTMENT" as const : undefined
 
-  if (!name) {
+  if (!independentSetup && !name) {
     throw new Error("Practice name is required.")
   }
-
-  const entitlements = await getUserEntitlementState(prisma, userId)
-  const hasFullScheduling = entitlements.hasFeature(FEATURE_KEYS.calendarFullScheduling)
+  if (profile && (!profile.therapistName || profile.therapistName.length > 120 || profile.therapistLocation.length > 120)) {
+    throw new Error("Enter a professional name and use up to 120 characters per profile field.")
+  }
+  if (independentSetup && fieldString(formData, "bookingPaymentMode") !== bookingPaymentMode) {
+    throw new Error("Choose payment at the appointment to complete setup.")
+  }
 
   const baseSlug = slugify(name) || "practice"
 
   const practice = await prisma.$transaction(async (tx) => {
     await lockPracticeCreationOwner(tx, userId)
+
+    if (profile) {
+      // Current ownership grants access; creator provenance keeps another founder's practice out of this setup.
+      // Legacy owner workspaces can lack creator provenance and remain eligible.
+      const existing = await tx.practiceMembership.findFirst({
+        where: { userId, role: "OWNER", practice: { OR: [{ createdById: userId }, { createdById: null }] } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { practice: { select: { id: true, bookingPaymentMode: true } } },
+      })
+      if (existing) {
+        // Reusing a workspace preserves its name, publication and any configured policy.
+        if (existing.practice.bookingPaymentMode === null) {
+          await tx.practice.update({
+            where: { id: existing.practice.id, bookingPaymentMode: null, memberships: { some: { userId, role: "OWNER" } } },
+            data: { bookingPaymentMode },
+          })
+        }
+        await savePracticeSetupProfile(tx, userId, profile)
+        return existing.practice
+      }
+      if (!name || name.length > 120) {
+        throw new Error("Enter a practice name of up to 120 characters.")
+      }
+    }
+
+    const entitlements = await getUserEntitlementState(tx, userId)
+    const hasFullScheduling = entitlements.hasFeature(FEATURE_KEYS.calendarFullScheduling)
     await lockPracticeSlugAllocation(tx)
 
     if (!hasFullScheduling) {
@@ -176,11 +222,14 @@ export async function createPractice(formData: FormData) {
       suffix += 1
     }
 
+    if (profile) await savePracticeSetupProfile(tx, userId, profile)
+
     return tx.practice.create({
       data: {
         name,
         slug,
         createdById: userId,
+        bookingPaymentMode,
         memberships: {
           create: {
             userId,
@@ -208,8 +257,12 @@ export async function createPractice(formData: FormData) {
     })
   })
 
+  if (profile) {
+    clearAccountSurfaceDataCache(userId, "profile")
+    revalidatePath("/account")
+  }
   revalidatePath("/calendar")
-  redirect(`/calendar?practice=${practice.id}`)
+  redirect(`/calendar?practice=${practice.id}${independentSetup ? "&setup=complete" : ""}`)
 }
 
 export async function createAvailabilityRule(formData: FormData) {
