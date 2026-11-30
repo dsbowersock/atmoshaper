@@ -43,7 +43,17 @@ type CommerceSnapshot = {
     currency: "usd"
     notices: Array<{ code: string; productKey: string }>
   }
-  recentOrders: Array<{ id: string; status: string; returnPath: string }>
+  recentOrders: Array<{
+    id: string
+    status: string
+    returnPath: string
+    createdAt: string
+    itemCount: number
+    subtotalAmount: number
+    taxAmount: number
+    totalAmount: number
+    currency: "usd"
+  }>
 }
 
 const PRODUCTS: Record<string, CartItem> = {
@@ -99,7 +109,6 @@ async function installCommerceFixture({
   initialSnapshot = emptySnapshot(),
   featureKeys = [],
   appSettings = {},
-  fulfillAfterReads,
   failRedemptionRefresh = false,
   startPreferenceAccessUnavailable = false,
   installServerSessionCookie = true,
@@ -113,7 +122,6 @@ async function installCommerceFixture({
   initialSnapshot?: CommerceSnapshot
   featureKeys?: string[]
   appSettings?: Record<string, unknown>
-  fulfillAfterReads?: number
   failRedemptionRefresh?: boolean
   startPreferenceAccessUnavailable?: boolean
   installServerSessionCookie?: boolean
@@ -141,6 +149,7 @@ async function installCommerceFixture({
   let preferenceRequestsBeforeSessionCompletion = 0
   let preferenceAccessUnavailable = startPreferenceAccessUnavailable
   let currentAppSettings = { ...appSettings }
+  let currentFeatureKeys = featureKeys
   const checkoutBodies: Array<Record<string, unknown>> = []
 
   // Signed-in shell links may prefetch Account routes, whose server loaders are
@@ -188,7 +197,7 @@ async function installCommerceFixture({
       contentType: "application/json",
       body: JSON.stringify({
         accessAuthoritative: true,
-        features: featureKeys,
+        features: currentFeatureKeys,
         ownedBackgroundIds: snapshot.ownedBackgroundIds,
         chimerSettings,
         // Return the fixture's current shell settings for signed-in hydration.
@@ -222,19 +231,6 @@ async function installCommerceFixture({
         redemptionRefreshFailures += 1
         await route.fulfill({ status: 503, contentType: "application/json", body: "{}" })
         return
-      }
-      if (fulfillAfterReads && snapshotReads >= fulfillAfterReads) {
-        snapshot.ownedBackgroundIds = [AURORA_ID]
-        snapshot.ownerships = [{
-          backgroundId: AURORA_ID,
-          source: "purchase",
-          status: "active",
-          acquiredAt: "2026-07-22T12:00:00.000Z",
-        }]
-        snapshot.cart.items = []
-        snapshot.cart.reservedOrder = null
-        snapshot.recentOrders = [{ id: "order-safe", status: "PAID", returnPath: "/clock?panel=background" }]
-        recalculateCart(snapshot)
       }
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(snapshot) })
       return
@@ -306,6 +302,7 @@ async function installCommerceFixture({
     getSessionResponseCompletions: () => sessionResponseCompletions,
     getPreferenceRequestsBeforeSessionCompletion: () => preferenceRequestsBeforeSessionCompletion,
     restorePreferenceAccess: () => { preferenceAccessUnavailable = false },
+    endMembership: () => { currentFeatureKeys = [] },
     setAppSettings: async (patch: Record<string, unknown>) => {
       // Always update the intercepted response state; persist the patch only
       // when the explicit disposable Browser-QA database gate passes.
@@ -831,7 +828,7 @@ test("cancel return reopens the originating Background panel with the account ca
     sessionStorage.setItem(key, JSON.stringify(value))
   }, {
     key: RETURN_STORAGE_KEY,
-    value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID] },
+    value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID], orderId: "order-safe" },
   })
 
   await page.goto("/clock?panel=background&backgroundPurchase=cancelled", {
@@ -1170,14 +1167,15 @@ test("global account cart appears after explicit cart intent and stays hidden on
   await expect(trigger).toHaveCount(0)
 })
 
-test("success return waits for a refreshed server snapshot before confirming ownership", async ({ context, page }, testInfo) => {
+test("Clock waits for verified checkout and keeps the purchase usable after membership ends", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
   const fixture = await installCommerceFixture({
     context,
     page,
     baseURL,
     projectName: testInfo.project.name,
-    fulfillAfterReads: 3,
+    featureKeys: ["premium_backgrounds"],
     initialSnapshot: emptySnapshot({
       creditBalance: 0,
       cart: {
@@ -1190,23 +1188,70 @@ test("success return waits for a refreshed server snapshot before confirming own
         currency: "usd",
         notices: [],
       },
-      recentOrders: [{ id: "order-safe", status: "AWAITING_PAYMENT", returnPath: "/clock?panel=background" }],
+      recentOrders: [{
+        id: "order-safe",
+        status: "AWAITING_PAYMENT",
+        returnPath: "/clock?panel=background",
+        createdAt: "2026-07-22T12:00:00.000Z",
+        itemCount: 1,
+        subtotalAmount: 100,
+        taxAmount: 0,
+        totalAmount: 100,
+        currency: "usd",
+      }],
     }),
   })
+  await openClockBackground(page)
+  const included = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(included.getByText("Included with membership")).toBeVisible()
+  await expect(included.getByRole("button", {
+    name: `Open permanent ownership options for ${AURORA_NAME}`,
+  })).toBeVisible()
+
   await page.addInitScript(({ key, value }) => {
     sessionStorage.setItem(key, JSON.stringify(value))
   }, {
     key: RETURN_STORAGE_KEY,
     value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID] },
   })
-  await page.goto("/clock?backgroundPurchase=success&orderId=order-safe", {
+  await page.goto("/clock?panel=background&backgroundPurchase=success&orderId=order-safe", {
     waitUntil: "domcontentloaded",
   })
-  const returnDialog = page.getByRole("dialog")
+  const returnDialog = page.getByRole("dialog").filter({ hasText: /Confirming purchase|Purchase confirmed/ })
   await expect(returnDialog.getByRole("heading", { name: "Confirming purchase..." })).toBeVisible()
   await expect(returnDialog).toContainText("Access appears only after server confirmation.")
-  await expect(returnDialog.getByRole("heading", { name: "Purchase confirmed" })).toBeVisible({ timeout: 10_000 })
-  expect(fixture.getSnapshotReads()).toBeGreaterThanOrEqual(3)
+  // Advance the synthetic server response only after observing the pending state.
+  fixture.snapshot.ownedBackgroundIds.push(AURORA_ID)
+  fixture.snapshot.ownerships.push({
+    backgroundId: AURORA_ID,
+    source: "purchase",
+    status: "active",
+    acquiredAt: "2026-07-22T12:00:00.000Z",
+  })
+  fixture.snapshot.cart.items = []
+  fixture.snapshot.cart.reservedOrder = null
+  recalculateCart(fixture.snapshot)
+  fixture.snapshot.recentOrders[0].status = "PAID"
+  await expect(returnDialog.getByRole("heading", { name: "Purchase confirmed" })).toBeVisible({ timeout: 15_000 })
   await expect(returnDialog).toContainText("Server-confirmed permanent access is ready.")
   expect(page.url()).not.toMatch(/session_id|payment_intent|charge|dispute/i)
+  await page.keyboard.press("Escape")
+  const ownedWhileSubscribed = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(ownedWhileSubscribed).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await expect(ownedWhileSubscribed).toContainText("Purchased")
+
+  fixture.endMembership()
+  await openClockBackground(page, "/clock?panel=background")
+  const nowLocked = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
+  await expect(nowLocked.getByText("Locked · no credit", { exact: true })).toBeVisible()
+  const owned = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(owned.getByRole("img", { name: `${AURORA_NAME} is permanently owned` })).toBeVisible()
+  await owned.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+
+  await openMusicBackground(page)
+  const ownedInMusic = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(ownedInMusic).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await ownedInMusic.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
 })

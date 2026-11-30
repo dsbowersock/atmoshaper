@@ -18,6 +18,7 @@ import {
 type StoredCheckoutReturn = {
   returnPath: string
   backgroundIds: string[]
+  orderId: string | null
 }
 
 const MAX_AUTOMATIC_CHECKS = 6
@@ -44,6 +45,7 @@ function readStoredReturn(): StoredCheckoutReturn | null {
     return {
       returnPath: `${parsed.pathname}${parsed.search}`,
       backgroundIds: [...new Set(backgroundIds)],
+      orderId: typeof value.orderId === "string" ? value.orderId : null,
     }
   } catch {
     return null
@@ -65,7 +67,7 @@ export function BackgroundCheckoutReturnStatus() {
   const { state, ensureSnapshot, refresh } = useBackgroundCommerce()
   const result = searchParams.get("backgroundPurchase")
   const orderId = searchParams.get("orderId")
-  const [storedReturn, setStoredReturn] = useState<StoredCheckoutReturn | null>(null)
+  const [storedReturn, setStoredReturn] = useState<StoredCheckoutReturn | null>()
   const [checks, setChecks] = useState(0)
   const [checking, setChecking] = useState(false)
   const [dismissed, setDismissed] = useState(false)
@@ -76,16 +78,21 @@ export function BackgroundCheckoutReturnStatus() {
     void ensureSnapshot()
   }, [ensureSnapshot, result])
 
-  const expectedIds = storedReturn?.backgroundIds ?? []
+  const returnIntent = orderId && storedReturn?.orderId !== orderId ? null : storedReturn
+  const expectedIds = returnIntent?.backgroundIds ?? []
   const returnedOrder = orderId
     ? state.snapshot?.recentOrders.find((order) => order.id === orderId)
     : null
-  const resolvedReturnPath = storedReturn?.returnPath ?? returnedOrder?.returnPath ?? null
-  const fulfilled = (
-    expectedIds.length > 0
-      ? expectedIds.every((id) => state.snapshot?.ownedBackgroundIds.includes(id))
-      : returnedOrder?.status === "PAID"
-  )
+  const resolvedReturnPath = storedReturn === undefined
+    ? null
+    : returnIntent?.returnPath ?? returnedOrder?.returnPath ?? null
+  const ownsExpectedBackgrounds = expectedIds.length > 0
+    && expectedIds.every((id) => state.snapshot?.ownedBackgroundIds.includes(id))
+  // An older acquisition can satisfy the stored IDs while the returned order
+  // is still pending. When the return identifies an order, require its paid state.
+  const fulfilled = orderId
+    ? returnedOrder?.status === "PAID" && (expectedIds.length === 0 || ownsExpectedBackgrounds)
+    : ownsExpectedBackgrounds
   const manualReview = returnedOrder?.status === "REVIEW_REQUIRED"
   const stillProcessing = result === "success" && !fulfilled && !manualReview
 
@@ -116,10 +123,10 @@ export function BackgroundCheckoutReturnStatus() {
       return
     }
     if (result === "success" && fulfilled) {
-      sessionStorage.removeItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY)
+      if (returnIntent) sessionStorage.removeItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY)
       router.replace(returnUrl(resolvedReturnPath, "success", orderId))
     }
-  }, [fulfilled, orderId, pathname, resolvedReturnPath, result, router])
+  }, [fulfilled, orderId, pathname, resolvedReturnPath, result, returnIntent, router])
 
   const exceptionMessage = useMemo(() => {
     const statuses = new Set(state.snapshot?.ownerships.map((ownership) => ownership.status) ?? [])

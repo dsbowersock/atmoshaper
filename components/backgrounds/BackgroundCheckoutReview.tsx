@@ -76,15 +76,22 @@ export function BackgroundCheckoutReview({
     setSubmitting(true)
     setErrorMessage("")
     try {
-      sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify({
+      const returnIntent = {
         returnPath,
         backgroundIds: cart.items.map((item) => item.productKey),
-      }))
+      }
+      sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify(returnIntent))
       await startCheckout({
         acceptedLegalDocuments: documents.map(legalDocumentAcceptanceId),
         combinedConsentAccepted: consentAccepted,
         purchaseCountry: "US",
         returnPath,
+      }, (orderId) => {
+        try {
+          sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify({ ...returnIntent, orderId }))
+        } catch {
+          // Checkout can still return using the order's server-stored path.
+        }
       })
     } catch (error) {
       setSubmitting(false)
