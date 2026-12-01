@@ -8,7 +8,12 @@ import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 function moduleWith(relative, dependencies) {
-  return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, dependencies)
+  return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
+    "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
+    "./booking-prepayment": {},
+    "./booking-prepayment-service": {},
+    ...dependencies,
+  })
 }
 
 const attemptId = "b1996376-c9f6-4976-aa02-65fd172f9718"

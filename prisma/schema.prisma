@@ -2584,6 +2584,7 @@ model AccountSecurityEmailIntent {
 }
 
 enum PracticeBookingPaymentMode {
+  FULL_PREPAYMENT
   PAY_AT_APPOINTMENT
 }
 
@@ -2648,6 +2649,7 @@ model PracticeInvitation {
 }
 
 model PracticeMembership {
+  prepaymentPolicyKey String?
   id         String       @id @default(cuid())
   practiceId String
   userId     String
@@ -2876,6 +2878,7 @@ model CalendarBlock {
 }
 
 model Appointment {
+  bookingPrepaymentAnchor BookingPrepayment?
   id               String            @id @default(cuid())
   eventId          String            @unique
   practiceId       String
@@ -3066,7 +3069,34 @@ model ProviderBookingCapacityRule {
   @@index([providerUserId, period, dayOfWeek])
 }
 
+enum BookingPrepaymentState {
+  AWAITING_APPROVAL
+  AWAITING_PAYMENT
+  CONFIRMED
+  RELEASED
+  PAID_REVIEW
+}
+
+model BookingPrepayment {
+  bookingGroupId       String                 @id
+  anchorAppointmentId  String                 @unique
+  itemCount            Int
+  policyVersion        String
+  merchantRef          String
+  merchantAccountId    String
+  sellerIdentityKey    String
+  livemode             Boolean
+  amountCents          Int
+  state                BookingPrepaymentState
+  expiresAt            DateTime?
+  bookingGroup         BookingGroup           @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade, map: "BookingPrepayment_group_fkey")
+  anchorAppointment    Appointment            @relation(fields: [anchorAppointmentId], references: [id], onDelete: NoAction, map: "BookingPrepayment_anchor_fkey")
+
+  @@index([state, expiresAt])
+}
+
 model BookingGroup {
+  prepayment            BookingPrepayment?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
@@ -3503,6 +3533,7 @@ model AppointmentStripePayment {
 }
 
 model AppointmentStripeCheckoutAttempt {
+  bookingExpiresAt  DateTime?
   id String @id @default(uuid())
   appointmentId String
   state AppointmentStripeCheckoutState @default(RESERVED)

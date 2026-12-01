@@ -11,6 +11,7 @@ import {
 import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-conflicts"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
+import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { hasResourceConflict } from "@/lib/service-catalog"
 import { assertCanManageTherapistSchedule, lockCalendarOperatorAccess } from "./access"
 
@@ -219,6 +220,12 @@ export async function lockAppointmentSchedulingRows(
     assertCanManageTherapistSchedule(membership.role, operator.userId, therapistId)
   }
 
+  await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
+    startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
+      { therapistId },
+      { event: { resourceBookings: { some: { resourceId: { in: uniqueResourceIds } } } } },
+    ],
+  } } } })
   const memberships = await tx.$queryRaw<Array<{ role: string }>>`
     SELECT role::text AS role
     FROM "PracticeMembership"

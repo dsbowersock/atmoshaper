@@ -2,6 +2,7 @@ import type { PracticeAppointmentDepartureState, Prisma } from "@prisma/client"
 import { departureNoticeTokenId, departureNoticeUnexpired, validDepartureAccessToken } from "./practice-departure-capability"
 import { appointmentHandoffState, ownsDepartureNotice, type AppointmentHandoffTerms } from "./practice-departure-policy"
 import { lockPractitionerCalendar } from "./practitioner-calendar-lock"
+import { releasePractitionerPrepaymentHolds } from "./practice-payments/booking-prepayment-service"
 
 type Db = Prisma.TransactionClient
 export type DepartureActor = { id: string; email: string | null; emailVerified: boolean }
@@ -126,6 +127,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     return { status: operation === "offer" ? "ownership-offered" : "ownership-reset", noticeIds: [] }
   }
 
+  await releasePractitionerPrepaymentHolds(tx, practiceId, memberId)
   await tx.practiceMembership.delete({ where: { id: member.id } })
   await tx.providerBookingPolicy.updateMany({
     where: { practiceId, providerUserId: memberId },

@@ -44,6 +44,8 @@ export default async function ReceptionPayments({ searchParams }: {
   if (appointmentId) {
     const appointment = await loadPaymentAppointment(userId, appointmentId, prisma, { practiceId, receiptMode })
     if (!appointment) notFound()
+    const hold = appointment.bookingGroup?.prepayment
+    if (hold && (hold.anchorAppointmentId !== appointment.id || !appointment.stripePayment?.paidAt)) notFound()
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
     const amount = payment?.amountCents ?? appointmentStripeAmount(appointment)
@@ -62,6 +64,7 @@ export default async function ReceptionPayments({ searchParams }: {
             <dd>{amount === null ? "Unavailable" : money.format(amount / 100)}</dd></div>
         </dl>
         {payment?.paidAt && <p role="status">Stripe confirmed payment{payment.sellerName ? " to " + payment.sellerName : ""}.</p>}
+        {hold?.state === "PAID_REVIEW" && <p role="status">Payment needs merchant review. The booking hold was released.</p>}
         {outstanding && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
         {!payment?.paidAt && check && outstanding && <Link className="underline" href={check}>Check payment with Stripe</Link>}
         {status === "checkout-unavailable" && <p role="status">Checkout could not be opened. Review the amount and collecting business before trying again.</p>}

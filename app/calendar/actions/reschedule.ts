@@ -29,6 +29,7 @@ const RESCHEDULE_EVENT_INCLUDE = {
   appointment: {
     include: {
       practiceClient: { select: { userId: true } },
+      bookingGroup: { select: { prepayment: { select: { state: true } } } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
     },
   },
@@ -118,6 +119,10 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
 
     if (!currentEvent) {
       throw new Error("Choose a valid calendar event.")
+    }
+    const prepayment = currentEvent.appointment?.bookingGroup?.prepayment
+    if (prepayment?.state === "AWAITING_APPROVAL" || prepayment?.state === "AWAITING_PAYMENT") {
+      throw new Error("Decline the pending booking before changing its time.")
     }
     if (currentEvent.appointment?.departures.length) {
       throw new Error("Resolve this appointment from Appointment handoffs.")

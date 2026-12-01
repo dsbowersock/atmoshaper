@@ -10,6 +10,8 @@ import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { practiceRequiresFullPrepayment, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
+import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import {
   buildCalendarCreationPlan,
   canCreateCalendarFlow,
@@ -588,6 +590,9 @@ export async function requestAppointment(formData: FormData) {
 
   await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
+    if (await practiceRequiresFullPrepayment(tx, practiceId)) {
+      throw new Error("Use this practice’s public booking page to review and accept full prepayment.")
+    }
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
       throw new Error("Client scheduling is unavailable for this practice.")
@@ -713,6 +718,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       },
       practice: { select: { slug: true } },
       practiceClient: { select: { userId: true } },
+      bookingGroup: { select: { prepayment: { select: { bookingGroupId: true } } } },
       serviceType: { select: { name: true } },
     },
   })
@@ -724,6 +730,19 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const membership = await assertPracticeAccess(appointment.practiceId, userId, STAFF_ROLES)
   if (membership.role === "THERAPIST" && appointment.therapistId !== userId) {
     throw new Error("You can only review requests for your own schedule.")
+  }
+
+  const prepayment = appointment.bookingGroup?.prepayment
+  if (prepayment) {
+    if (nextStatus === "CONFIRMED" && !appointmentStripeCreationConfig()) {
+      throw new Error("Online prepayment is unavailable.")
+    }
+    await prisma.$transaction(async (tx) => {
+      const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, STAFF_ROLES)
+      await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role, nextStatus === "CONFIRMED")
+    })
+    revalidateCalendarRoutes(appointment.practice.slug)
+    redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)
   }
 
   const auditAction = nextStatus === "CONFIRMED" ? "calendar.appointment.confirm" : "calendar.appointment.decline"

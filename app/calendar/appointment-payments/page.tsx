@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button"
 import { beginAppointmentStripePayment } from "@/app/calendar/actions/stripe-appointment"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import {
-  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
+  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateClientCheckoutReturn, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
+import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentCheckoutAttemptId, stripeCheckoutId } from "@/lib/practice-payments/stripe-appointment-checkout"
 
 function dateLabel(value: Date, timeZone: string) {
@@ -38,6 +39,8 @@ export default async function AppointmentPayments({ searchParams }: {
     redirect("/login?callbackUrl=" + encodeURIComponent(callback))
   }
   if (cancelReturn) {
+    const buyer = await locateClientCheckoutReturn(userId, receiptConfig.livemode, cancelReturn).catch(() => null)
+    if (buyer) redirect(APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(buyer))
     const reception = await locateReceptionCheckoutReturn(userId, receiptConfig.livemode, cancelReturn).catch(() => null)
     if (reception) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, reception.practiceId, { appointment: reception.appointmentId }))
   }
@@ -50,6 +53,7 @@ export default async function AppointmentPayments({ searchParams }: {
     if (reception) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, reception.practiceId, { appointment: reception.appointmentId }))
   }
   const appointmentId = returned || (typeof params.appointment === "string" ? params.appointment : "")
+  await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceClient: { userId } } })
   if (!appointmentId) {
     const appointments = await prisma.appointment.findMany({
       where: {
@@ -57,7 +61,8 @@ export default async function AppointmentPayments({ searchParams }: {
         OR: [
           ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, OR: [
             { practice: { stripeMerchant: { accountId: { not: null } } } }, { originalStripeMerchantId: { not: null } },
-          ] }] : []),
+          ], AND: [{ OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } }] }] }] : []),
+          { bookingPrepaymentAnchor: { isNot: null } },
           { stripePayment: { isNot: null } },
         ],
       },
@@ -82,6 +87,10 @@ export default async function AppointmentPayments({ searchParams }: {
   if (!appointment) notFound()
   const payment = appointment.stripePayment
   const attempt = payment?.attempts[0]
+  const hold = appointment.bookingGroup?.prepayment
+  if (hold && hold.anchorAppointmentId !== appointment.id) {
+    redirect(APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(hold.anchorAppointmentId))
+  }
   const quote = creation && appointmentStripeQuote(appointment)
   const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
   const summary = dateLabel(appointment.startsAt, appointment.practice.timezone)
@@ -99,8 +108,13 @@ export default async function AppointmentPayments({ searchParams }: {
           Stripe confirmed a payment of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
           {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
         </p>}
-        {!payment?.paidAt && unresolved && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
-        {attempt?.state === "FAILED" && <p role="status">Stripe reported that payment failed. You can try again if online payment is available.</p>}
+        {hold?.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before payment opens.</p>}
+        {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">Your time is held until {dateLabel(hold.expiresAt, appointment.practice.timezone)}. Stripe must verify full payment before confirmation.</p>}
+        {hold?.state === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
+        {hold?.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
+        {hold?.state === "PAID_REVIEW" && <p role="status">A verified payment needs review by the collecting business. The appointment was not confirmed.</p>}
+        {!payment?.paidAt && unresolved && (!hold || hold.state === "AWAITING_PAYMENT") && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
+        {attempt?.state === "FAILED" && <p role="status">{hold ? "Stripe reported that payment failed." : "Stripe reported that payment failed. You can try again if online payment is available."}</p>}
         {attempt?.state === "EXPIRED" && <p role="status">The previous Stripe Checkout expired.</p>}
         {attempt?.state === "VOIDED" && <p role="status">The previous Checkout was closed before it reached Stripe.</p>}
         {!payment?.paidAt && statusLink && (waiting || params.status === "unavailable") && (
@@ -120,7 +134,8 @@ export default async function AppointmentPayments({ searchParams }: {
             <Button type="submit">{waiting ? "Return to Stripe Checkout" : "Pay with Stripe"}</Button>
           </form>
         )}
-        {!seller && !payment?.paidAt && !unresolved && <p>Online payment is unavailable. Contact the practice about paying at the appointment.</p>}
+        {!seller && !payment?.paidAt && !unresolved && (!hold || hold.state === "AWAITING_PAYMENT")
+          && <p>{hold ? "Online prepayment is unavailable for this hold." : "Online payment is unavailable. Contact the practice about paying at the appointment."}</p>}
       </div>
     </AppSurface>
   )

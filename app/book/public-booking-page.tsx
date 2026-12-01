@@ -7,6 +7,7 @@ import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -59,6 +60,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         publicLocationLabel: true,
         publicLatitude: true,
         publicLongitude: true,
+        bookingPaymentMode: true,
         bookingPolicy: {
           select: {
             enabled: true,
@@ -140,6 +142,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   }
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const requiresPrepayment = practice.bookingPaymentMode === "FULL_PREPAYMENT"
   const currentBookingPath = lookup.kind === "branded"
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
     : lookup.kind === "therapist"
@@ -189,7 +192,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     service.bookingRole === "PRIMARY"
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
-  if (!viewerUserId && (policy.requireClientAccount || therapist?.requireClientAccount)) {
+  if (!viewerUserId && (requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>
         <BookingShellSection>
@@ -218,6 +221,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     policy: {
       approvalMode: (policy.approvalMode === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL") as "AUTO_CONFIRM" | "MANUAL",
       anyProviderEnabled: policy.anyProviderEnabled,
+      prepaymentPolicyVersion: requiresPrepayment ? FULL_PREPAYMENT_POLICY : undefined,
       requireClientAccount: policy.requireClientAccount,
     },
     primaryServices: primaryServices.map((service) => ({

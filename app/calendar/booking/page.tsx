@@ -7,6 +7,9 @@ import {
   saveProviderCapacityRulesAction,
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
+import { acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -52,7 +55,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
   const membership = await prisma.practiceMembership.findFirst({
     where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
-    include: { practice: true },
+    include: { practice: true, practitionerMerchant: { include: { practice: { select: { name: true } } } } },
     orderBy: { createdAt: "asc" },
   })
 
@@ -86,6 +89,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   }
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const merchant = membership.practitionerMerchant
+  const prepaymentPolicyKey = merchant && practitionerPrepaymentKey(merchant)
+  const paymentAvailable = Boolean(appointmentStripeCreationConfig() && prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const published = practice.bookingPolicy?.enabled === true
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
   const canManagePublicBookingUrl = canManagePracticePolicy || (membership.role === "THERAPIST" && practice.memberships.length === 1)
@@ -135,6 +141,34 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
         </TabsList>
 
         <TabsContent value="booking-rules" className="space-y-4">
+          {(membership.role === "OWNER" || prepaymentPolicyKey) && (
+            <Card className={appSurfaceClassName}>
+              <CardHeader>
+                <CardTitle>Booking payment</CardTitle>
+                <CardDescription>Full prepayment confirms an appointment after Stripe verifies the complete payment. Manual requests open payment after approval.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {membership.role === "OWNER" && <form action={savePracticeBookingPaymentMode} className="space-y-3">
+                  <input type="hidden" name="practiceId" value={practice.id} />
+                  <Label htmlFor="booking-payment-mode">Payment required when booking</Label>
+                  <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
+                    <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
+                    <option value="FULL_PREPAYMENT" disabled={!paymentAvailable}>Full prepayment</option>
+                  </select>
+                  {!paymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
+                  <Button type="submit">Save payment policy</Button>
+                </form>}
+                {merchant && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
+                  <input type="hidden" name="practiceId" value={practice.id} />
+                  <input type="hidden" name="policyKey" value={prepaymentPolicyKey} />
+                  <p className="text-sm">For bookings paid to {merchant.practice.name}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>
+                  {membership.prepaymentPolicyKey === prepaymentPolicyKey
+                    ? <p role="status">Prepayment policy accepted.</p>
+                    : <Button type="submit">Accept prepayment policy</Button>}
+                </form>}
+              </CardContent>
+            </Card>
+          )}
           {canManagePracticePolicy ? (
             <Card className={appSurfaceClassName}>
               <CardHeader>

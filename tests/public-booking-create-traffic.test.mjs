@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
@@ -441,6 +442,9 @@ function loadBookingCreateAction({
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
       "server-only": {},
+      "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
+      "@/lib/practice-payments/booking-prepayment-service": { practiceRequiresFullPrepayment: async () => false },
+      "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {
         async headers() {
           events.push("headers")

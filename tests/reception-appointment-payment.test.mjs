@@ -7,7 +7,13 @@ import { createCompiledModuleLoader, findElement } from "./helpers/compiled-modu
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 
 function load(relative, dependencies = {}) {
-  return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, dependencies)
+  return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
+    "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
+    "./booking-prepayment": {},
+    "./booking-prepayment-service": {},
+    "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: async () => {} },
+    ...dependencies,
+  })
 }
 
 test("bookings in one practice freeze two charging businesses independently of appointment ownership", async () => {
@@ -284,6 +290,7 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
     "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
     "@/lib/rsc-session": { getCurrentRscSession: async () => userId && ({ user: { id: userId } }) },
     "@/lib/practice-payments/appointment-stripe-service": {
+      locateClientCheckoutReturn: async () => null,
       locateReceptionCheckoutReturn: async (actor, livemode, attemptId) => {
         assert.equal(livemode, false)
         assert.equal(attemptId, reference)

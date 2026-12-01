@@ -83,6 +83,7 @@ type BookingOptionModel = {
   policy: {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
+    prepaymentPolicyVersion?: string
     requireClientAccount: boolean
   }
   viewer: {
@@ -337,6 +338,18 @@ export function BookingPicker({
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const awaitsAvailabilityRecheck = sequenceHasSuppressedOption && sequenceOptions.length === 0
+  const requiresPrepayment = Boolean(model.policy.prepaymentPolicyVersion)
+  const terms = selectedSequenceOption?.items.map((item) => ({
+    variant: [...model.primaryServices, ...model.addOnServices].flatMap((service) => service.variants)
+      .find((variant) => variant.id === item.serviceVariantId),
+    business: model.merchants?.[item.providerUserId]?.reviewKey,
+  })) ?? []
+  const prepaidTotal = requiresPrepayment && terms.length > 0 && terms.every(({ variant, business }) =>
+    business && business === terms[0].business && variant?.currency?.toLowerCase() === "usd"
+    && variant.priceCents !== null && variant.priceCents >= 0)
+    ? terms.reduce((sum, { variant }) => sum + (variant?.priceCents ?? 0), 0)
+    : null
+  const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && (prepaidTotal === null || prepaidTotal < 50 || prepaidTotal > 99_999_999)
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(
@@ -761,7 +774,10 @@ export function BookingPicker({
                   Choose a time
                 </CardTitle>
                 <CardDescription>
-                  {displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
+                  {requiresPrepayment
+                    ? (displayedBookingStatus === "CONFIRMED"
+                      ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
+                    : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
             </div>
@@ -837,6 +853,12 @@ export function BookingPicker({
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
+                    {requiresPrepayment && <>
+                      <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
+                      <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
+                      {prepaymentUnavailable ? <p role="status">This selection cannot be prepaid together. Choose services priced in USD from one collecting business.</p>
+                        : prepaidTotal !== null && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                    </>}
                     {selectedSequenceOption?.items.map((item) => {
                       const merchant = model.merchants?.[item.providerUserId]
                       return merchant && <div key={item.sortOrder} className="text-sm">
@@ -859,14 +881,14 @@ export function BookingPicker({
                     <Button
                       type="submit"
                       className="bg-primary hover:bg-brand-orange-glow"
-                      disabled={!selectedSequenceOption || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0 || visibleBookingActionState.status === "SELECTION_UNAVAILABLE"}
+                      disabled={!selectedSequenceOption || Boolean(prepaymentUnavailable) || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0 || visibleBookingActionState.status === "SELECTION_UNAVAILABLE"}
                     >
                       {bookingPending
                         ? "Submitting request..."
                         : bookingRetrySeconds > 0
                           ? `Try again in ${bookingRetrySeconds}s`
                           : selectedSequenceOption?.status === "CONFIRMED"
-                            ? "Book selected time"
+                            ? (requiresPrepayment ? "Continue to payment" : "Book selected time")
                             : "Request selected time"}
                     </Button>
                   </form>
@@ -878,7 +900,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
                 {previewOptionsAction ? (
                   <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
-                ) : (
+                ) : requiresPrepayment ? null : (
                 <form action={waitlistFormAction} aria-busy={waitlistPending} className="mt-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />

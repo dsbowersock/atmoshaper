@@ -43,6 +43,7 @@ export type PublicBookingSequenceContext = {
     id: string
     slug: string
     timezone: string
+    bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | null
   }
   policy: {
     enabled: boolean

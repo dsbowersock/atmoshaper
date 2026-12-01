@@ -61,6 +61,7 @@ const departureSource = await readFile(new URL("../lib/practice-departures.ts", 
 const load = createCompiledModuleLoader(import.meta.url)
 const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
+  "./practice-payments/booking-prepayment-service": { releasePractitionerPrepaymentHolds: async () => {} },
   "./practice-departure-capability": capability,
   "./practitioner-calendar-lock": { lockPractitionerCalendar: async (tx, ids) => tx.revisionWrites.push(...ids) },
 })
@@ -161,6 +162,8 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   const booking = load(operatorActionSources[1], "booking.ts", { ...deps, "@/lib/public-booking-url": publicBookingUrl })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
+    "@/lib/practice-payments/booking-prepayment-service": {},
+    "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
     "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {}, "./availability": {}, "./service-catalog": {},
     "./audit": { writeCalendarAuditAndNotifications: async () => writes.push("notification") },

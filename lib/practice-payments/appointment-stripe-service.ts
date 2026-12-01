@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { canDispatchPrepayment } from "./booking-prepayment"
+import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import {
   appointmentCheckoutAttemptId, appointmentCheckoutState, buildAppointmentCheckout, stripeCheckoutId,
 } from "./stripe-appointment-checkout"
@@ -18,6 +21,7 @@ const paymentAppointment = {
   practiceClient: { select: { displayName: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
+  bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   departures: {
     where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
@@ -99,7 +103,8 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
     where: { practiceId, ...(receiptMode !== undefined ? { stripePayment: { livemode: receiptMode } } : {}), AND: [
       { OR: merchantScopes },
       { OR: [
-        { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } } },
+        { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
+          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } }] },
         { stripePayment: { paidAt: { not: null } } },
       ] },
     ] },
@@ -131,7 +136,13 @@ export function appointmentStripeQuote(appointment: PaymentAppointment, receptio
   // A proposal freezes new checkout, but a dispatch claim can still recover
   // its original key while that appointment and charging business remain current.
   const recovering = activeCheckout(current) && Boolean(current?.dispatchStartedAt)
-  if ((appointment.status !== "CONFIRMED" && !(reception && appointment.status === "COMPLETED"))
+  const hold = appointment.bookingGroup?.prepayment
+  if (hold && (reception || hold.anchorAppointmentId !== appointment.id || hold.state !== "AWAITING_PAYMENT"
+    || !hold.expiresAt || hold.expiresAt <= new Date() || appointment.status !== "REQUESTED"
+    || !merchant || hold.merchantRef !== merchant.id || hold.merchantAccountId !== merchant.accountId
+    || hold.livemode !== merchant.livemode || hold.sellerIdentityKey !== merchant.sellerIdentityKey
+    || (!current?.sessionId && !current?.dispatchStartedAt && !canDispatchPrepayment(hold.expiresAt)))) return null
+  if ((!hold && appointment.status !== "CONFIRMED" && !(reception && appointment.status === "COMPLETED"))
     || !originalMerchantLabel || merchant?.practiceId !== originalMerchantPracticeId
     || !merchant?.accountId || merchant.collectionEnabled === false || stripePayment?.paidAt
     || (reception && appointment.departures.some((departure) => departure.state === "TRANSFERRED"))
@@ -139,7 +150,7 @@ export function appointmentStripeQuote(appointment: PaymentAppointment, receptio
       && ((departure.proposedMerchantPracticeId && departure.proposedMerchantPracticeId !== originalMerchantPracticeId)
       || (departure.proposedMerchantLabel && departure.proposedMerchantLabel !== originalMerchantLabel)))) return null
 
-  const amountCents = appointmentStripeAmount(appointment)
+  const amountCents = hold?.amountCents ?? appointmentStripeAmount(appointment)
   if (amountCents === null
     || (stripePayment && (stripePayment.merchantAccountId !== merchant.accountId
       || stripePayment.livemode !== merchant.livemode || stripePayment.amountCents !== amountCents
@@ -205,11 +216,13 @@ async function verifyCheckoutSeller(quote: CheckoutQuote, consent: CheckoutConse
 /** Match practice ownership locking order used by departure, booking and scheduling operations. */
 async function lockAppointmentCheckout(tx: Prisma.TransactionClient, userId: string, appointmentId: string, reception?: ReceptionScope) {
   const scope = await tx.appointment.findFirst({
-    where: checkoutAppointmentWhere(userId, appointmentId, reception), select: { practiceId: true, originalMerchantPracticeId: true },
+    where: checkoutAppointmentWhere(userId, appointmentId, reception),
+    select: { practiceId: true, originalMerchantPracticeId: true, bookingGroupId: true },
   })
   if (!scope) return null
   const merchantPracticeId = scope.originalMerchantPracticeId ?? scope.practiceId
   await tx.$queryRaw`SELECT id FROM "Practice" WHERE id IN (${scope.practiceId}, ${merchantPracticeId}) ORDER BY id FOR NO KEY UPDATE`
+  if (scope.bookingGroupId) await lockBookingPrepayment(tx, scope.bookingGroupId)
   await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
   await lockPaymentReceipt(tx, appointmentId)
   const appointment = await loadPaymentAppointment(userId, appointmentId, tx, reception)
@@ -223,7 +236,7 @@ async function lockPaymentReceipt(tx: Prisma.TransactionClient, appointmentId: s
 type CheckoutAttempt = Prisma.AppointmentStripeCheckoutAttemptGetPayload<{ include: { payment: true } }>
 
 function attemptScope(attempt: CheckoutAttempt) {
-  return { ...attempt.payment, id: attempt.id, sessionId: attempt.sessionId }
+  return { ...attempt.payment, id: attempt.id, sessionId: attempt.sessionId, bookingExpiresAt: attempt.bookingExpiresAt }
 }
 
 /** Persist one confirmed receipt. In-flight, delayed and failed deliveries never regress paid state. */
@@ -238,7 +251,7 @@ async function persistStripeSession(tx: Prisma.TransactionClient, attempt: Check
     if (result.state === "PAID" && attempt.payment.paymentIntentId !== result.paymentIntentId) {
       throw new Error("Stripe returned conflicting payment receipts.")
     }
-    return
+    return []
   }
   if (result.state === "PAID") {
     await tx.appointmentStripePayment.update({
@@ -248,10 +261,16 @@ async function persistStripeSession(tx: Prisma.TransactionClient, attempt: Check
     })
   }
   // A delayed snapshot cannot reopen an expired or definitively failed attempt.
-  if ((attempt.state === "EXPIRED" || attempt.state === "FAILED") && result.state !== "PAID") return
+  if ((attempt.state === "EXPIRED" || attempt.state === "FAILED") && result.state !== "PAID") return []
   await tx.appointmentStripeCheckoutAttempt.update({
     where: { id: attempt.id }, data: { state: result.state, sessionId: session.id, firstDispatchToken: null },
   })
+  if (!attempt.bookingExpiresAt) return []
+  const hold = await tx.bookingPrepayment.findUnique({ where: { anchorAppointmentId: attempt.appointmentId } })
+  if (!hold || hold.expiresAt?.getTime() !== attempt.bookingExpiresAt.getTime()
+    || hold.merchantAccountId !== attempt.payment.merchantAccountId || hold.amountCents !== attempt.payment.amountCents
+    || hold.livemode !== attempt.payment.livemode) throw new Error("Stripe Checkout does not match the saved booking hold.")
+  return settleBookingPrepayment(tx, hold, result.state)
 }
 
 function retrieveStripeSession(stripe: Stripe, accountId: string, sessionId: string) {
@@ -268,6 +287,10 @@ export async function startAppointmentCheckout(
     const current = appointment?.stripePayment?.attempts[0]
     const previousActive = current && activeCheckout(current) ? current : null
     if (previousActive && matchesSeller(previousActive, consent)) return previousActive
+    const hold = appointment?.bookingGroup?.prepayment
+    if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
+      throw new Error("The booking payment window is unavailable.")
+    }
     if (previousActive?.dispatchStartedAt) throw new Error("The original Checkout requires reconciliation.")
     const seller = await verifyCheckoutSeller(quote, consent, config)
     if (previousActive) {
@@ -281,7 +304,7 @@ export async function startAppointmentCheckout(
     }
     return tx.appointmentStripeCheckoutAttempt.create({
       data: { appointmentId, returnUrl: config.origin + APPOINTMENT_PAYMENT_PATH, scopedCancelReturn: true,
-        sequence: (current?.sequence ?? 0) + 1, ...seller },
+        sequence: (current?.sequence ?? 0) + 1, bookingExpiresAt: hold?.expiresAt, ...seller },
     })
   }, { timeout: 21_000 })
 
@@ -338,7 +361,10 @@ export async function startAppointmentCheckout(
 
     let sessionId = attempt.sessionId
     if (!sessionId) {
-      if (Date.now() - attempt.dispatchStartedAt.getTime() >= SAME_KEY_RETRY_MS) throw new Error("The original Checkout requires reconciliation.")
+      if (Date.now() - attempt.dispatchStartedAt.getTime() >= SAME_KEY_RETRY_MS
+        || (attempt.bookingExpiresAt && !canDispatchPrepayment(attempt.bookingExpiresAt))) {
+        throw new Error("The original Checkout requires reconciliation.")
+      }
       const { params, options } = buildAppointmentCheckout(attemptScope(attempt), attempt.returnUrl, attempt.scopedCancelReturn)
       let createError: { error: unknown } | undefined
       try {
@@ -367,10 +393,13 @@ export async function startAppointmentCheckout(
     } catch (error) {
       return { error }
     }
-    await persistStripeSession(tx, attempt, session)
-    return { url: session.status === "open" ? stripeHostedUrl(session.url, "checkout.stripe.com") : null }
+    const confirmedEventIds = await persistStripeSession(tx, attempt, session)
+    return { confirmedEventIds, url: session.status === "open"
+      && (!attempt.bookingExpiresAt || attempt.bookingExpiresAt > new Date())
+      ? stripeHostedUrl(session.url, "checkout.stripe.com") : null }
   }, { timeout: 29_000 })
   if (outcome && "error" in outcome) throw outcome.error
+  await Promise.all((outcome?.confirmedEventIds ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
   return outcome?.url ?? null
 }
 
@@ -386,11 +415,16 @@ export async function reconcileAppointmentCheckout(stripe: Stripe, livemode: boo
   const session = await retrieveStripeSession(stripe, signal.merchantAccountId, signal.sessionId)
   if (session.id !== signal.sessionId) throw new Error("Stripe did not return the requested Checkout Session.")
 
-  await prisma.$transaction(async (tx) => {
+  const confirmedEventIds = await prisma.$transaction(async (tx) => {
+    if (attempt.bookingExpiresAt) {
+      const hold = await tx.bookingPrepayment.findUnique({ where: { anchorAppointmentId: attempt.appointmentId } })
+      if (hold) await lockBookingPrepayment(tx, hold.bookingGroupId)
+    }
     await lockPaymentReceipt(tx, attempt.appointmentId)
     const current = await tx.appointmentStripeCheckoutAttempt.findUniqueOrThrow({ where: { id: attempt.id }, include: { payment: true } })
-    await persistStripeSession(tx, current, session, signal.type)
+    return persistStripeSession(tx, current, session, signal.type)
   })
+  await Promise.all(confirmedEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
 }
 
 /** Return query parameters have no authority unless they match the signed-in client's saved Session. */
@@ -431,6 +465,16 @@ async function findReceptionCheckoutReturn(userId: string, livemode: boolean, at
     include: { payment: true },
   })
   return attempt && { practiceId, attempt }
+}
+
+/** A buyer cancel redirect can locate the request. Releasing a hold uses the deadline or a verified Stripe outcome. */
+export async function locateClientCheckoutReturn(userId: string, livemode: boolean, attemptId: string) {
+  if (!appointmentCheckoutAttemptId(attemptId)) return null
+  const attempt = await prisma.appointmentStripeCheckoutAttempt.findFirst({
+    where: { id: attemptId, bookingExpiresAt: { not: null }, sessionId: { not: null }, payment: { livemode, appointment: { practiceClient: { userId } } } },
+    select: { appointmentId: true },
+  })
+  return attempt?.appointmentId ?? null
 }
 
 /** A cancellation return only locates the authorized appointment and never records a payment outcome. */

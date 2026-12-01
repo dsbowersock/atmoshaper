@@ -4,6 +4,7 @@ import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { AppInset, AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -44,6 +45,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     return <RequestsShell><Notice title="No request review access" description="Owners, staff, and assigned therapists can review appointment requests." /></RequestsShell>
   }
 
+  await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })
   const [requests, waitlistEntries, providers] = await Promise.all([
     prisma.appointment.findMany({
       where: {
@@ -56,6 +58,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         event: true,
         practiceClient: true,
         serviceType: true,
+        bookingGroup: { select: { prepayment: true, appointments: { select: { therapistId: true } } } },
         therapist: { select: { name: true, email: true } },
       },
       orderBy: { startsAt: "asc" },
@@ -112,14 +115,17 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {request.bookingGroup?.prepayment?.state === "AWAITING_PAYMENT" && <p role="status">Awaiting full prepayment</p>}
+                  {(!request.bookingGroup?.prepayment || (request.bookingGroup.prepayment.state === "AWAITING_APPROVAL"
+                    && (membership.role !== "THERAPIST" || request.bookingGroup.appointments.every((item) => item.therapistId === session.user.id)))) && (
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CONFIRMED" />
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">
                       <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Confirm
+                      {request.bookingGroup?.prepayment ? "Approve for payment" : "Confirm"}
                     </Button>
-                  </form>
+                  </form>)}
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CANCELLED" />
@@ -143,7 +149,9 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             <Clock className="h-5 w-5 text-brand-orange" />
             Waitlist
           </CardTitle>
-          <CardDescription>Convert capacity waitlist entries into confirmed appointments when a sequence opens up.</CardDescription>
+          <CardDescription>{membership.practice.bookingPaymentMode === "FULL_PREPAYMENT"
+            ? "Waitlist conversion is unavailable while this practice requires full prepayment."
+            : "Convert capacity waitlist entries into confirmed appointments when a sequence opens up."}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {waitlistEntries.length > 0 ? waitlistEntries.map((entry) => {
@@ -165,7 +173,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       Pressure preference: {entry.requestedPressureLevel}
                     </p>
                   </div>
-                  <form action={convertWaitlistEntryAction} className="grid gap-3">
+                  {membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>
@@ -190,7 +198,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       </select>
                     </div>
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">Convert to appointment</Button>
-                  </form>
+                  </form>}
                 </div>
               </AppInset>
             )
