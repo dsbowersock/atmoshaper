@@ -41,7 +41,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   const clientConfirmation = handoff.role === "client" && handoff.state === "AWAITING_CLIENT"
   const notice = handoff.notice
   return (
-    <AppSurface title={handoff.serviceName} description={descriptions[handoff.state]}>
+    <AppSurface id={handoff.id} title={handoff.serviceName} description={descriptions[handoff.state]}>
       <div className="grid gap-4">
         <p className="text-sm">{handoff.sourceName}{handoff.clientName && ` · ${handoff.clientName}`}</p>
         <section aria-label="Original appointment">

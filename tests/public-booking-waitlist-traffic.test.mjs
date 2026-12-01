@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
@@ -446,6 +447,8 @@ function loadWaitlistAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,

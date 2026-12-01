@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import test from "node:test"
@@ -102,6 +103,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     userProfile: { findUnique: async ({ where }) => state.profiles[where.userId] ?? null },
     userPreference: { findUnique: async () => null },
     calendarEvent: emptyRows,
+    practiceAppointmentDeparture: emptyRows,
     therapistAvailabilityRule: emptyRows,
     calendarAvailabilityScheduleInterval: emptyRows,
     async $transaction(run) {
@@ -161,7 +163,7 @@ test("a legacy owned workspace is reused without changing its public address, an
   await assert.rejects(app.actions.completePracticeSetupAction(form({ name: "Different name", reusePracticeId: teamId, confirmLegacyReuse: "yes" })), redirected)
   assert.deepEqual(app.state.practices, [{
     id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
-    bookingPaymentMode: "PAY_AT_APPOINTMENT", createdById: null,
+    bookingPaymentMode: "PAY_AT_APPOINTMENT", createdById: null, independentOwnerId: actorId,
   }])
   await assert.rejects(app.actions.createPracticeAction(form()), /Free calendars include one solo workspace/)
 })
@@ -224,6 +226,8 @@ function fixturePage(app) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
+    "@/lib/calendar-flows": flows,
     "@/lib/independent-practice-setup": selection,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
     "@/components/ui/button": { Button: button },

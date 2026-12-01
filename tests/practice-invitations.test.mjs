@@ -260,9 +260,13 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
   const actions = await compile("app/calendar/team/actions.ts", {
     ...shared,
     "@/auth": { getCurrentSession },
+    "@/lib/prisma": { prisma: {} },
+    "@/lib/practice-departures": {},
+    "@/lib/practice-departure-mail": {},
     "@/lib/practice-invitation-transaction": { withPracticeInvitationTransaction: f.dependencies.transaction },
     "@/lib/sidebar-calendar-context": { clearSidebarCalendarContextCache() {} },
     "../actions/access": { fieldString: (form, key) => form.get(key)?.trim() ?? "" },
+    "../actions/revalidation": { revalidateCalendarRoutes() {} },
     "next/cache": { revalidatePath() {} },
     "next/navigation": { redirect(path) { throw new Redirect(path) } },
   })
@@ -283,7 +287,7 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/lib/rsc-session": { getCurrentRscSession: getCurrentSession },
     "@/lib/prisma": { prisma: {
       ...f.entitlementReads,
-      practiceMembership: { findFirst: async ({ where }) => {
+      practiceMembership: { findMany: async () => [], findFirst: async ({ where }) => {
         const row = f.state().memberships.find(({ userId, practiceId }) =>
           userId === where.userId && (!where.practiceId || where.practiceId === practiceId))
         return row && { ...row, practice: { name: practices[row.practiceId], timezone: "UTC" } }

@@ -46,7 +46,7 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
       const startsAt = handoff.originalStartsAt
       const endsAt = handoff.originalEndsAt
       await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: member.practice.timezone })
-      await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
+      await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
     },
   }))
   revalidateCalendarRoutes()

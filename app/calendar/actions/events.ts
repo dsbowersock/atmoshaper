@@ -185,7 +185,7 @@ async function createAppointmentMutation(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     const currentOperator = await tx.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId } } })
     if (!currentOperator || (currentOperator.role === "THERAPIST" && userId !== therapistId)) {
@@ -200,7 +200,7 @@ async function createAppointmentMutation(formData: FormData) {
       timezone: practice.timezone,
       allowOutsideAvailability,
     })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const practiceClient = await ensureAppointmentPracticeClient(tx, {
@@ -349,8 +349,8 @@ export async function createPersonalEvent(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds: [], startsAt, endsAt })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds: [], startsAt, endsAt, requirePracticeTherapist: true })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
     createdEventId = event.id
@@ -426,9 +426,9 @@ export async function createClass(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: instructorId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
@@ -578,7 +578,7 @@ export async function requestAppointment(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
       throw new Error("Client scheduling is unavailable for this practice.")
@@ -591,7 +591,7 @@ export async function requestAppointment(formData: FormData) {
       throw new Error("Client scheduling is unavailable for this practice.")
     }
     await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const practiceClient = await tx.practiceClient.upsert({
@@ -728,7 +728,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       resourceIds,
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
+      eventIds: [appointment.eventId],
     })
+    // Recheck both the request and the actor after any concurrent departure or scheduling write.
     const [current, currentMembership] = await Promise.all([
       tx.appointment.findFirst({
         where: {
@@ -747,7 +749,6 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     if (nextStatus === "CONFIRMED") {
       await assertNoCalendarEventConflict({
         db: tx,
-        practiceId: appointment.practiceId,
         ownerUserId: appointment.therapistId,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,

@@ -16,6 +16,7 @@ const CALENDAR_MODEL_DELEGATES = [
   "calendarAvailabilityOverride",
   "calendarAvailabilityOverrideInterval",
   "calendarEvent",
+  "practitionerCalendarRevision",
   "calendarBlock",
   "appointment",
   "appointmentServiceItem",
@@ -58,6 +59,23 @@ async function loadCalendarDatabaseReadiness() {
       SELECT COALESCE(
         bool_and(to_regclass(format('%I.%I', 'public', table_name)) IS NOT NULL),
         false
+      ) AND NOT EXISTS (
+        SELECT 1
+        FROM (VALUES
+          ('Practice', 'independentOwnerId'),
+          ('PracticeMembership', 'practitionerOwnershipOfferedAt'),
+          ('PracticeMembership', 'practitionerOwnershipAcceptedAt'),
+          ('Appointment', 'bookingOwnership'),
+          ('Appointment', 'bookingLocation'),
+          ('Appointment', 'originalMerchantPracticeId'),
+          ('Appointment', 'originalMerchantLabel')
+        ) AS ownership_columns(table_name, column_name)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pg_attribute a
+          WHERE a.attrelid = to_regclass(format('%I.%I', 'public', ownership_columns.table_name))
+            AND a.attname = ownership_columns.column_name
+            AND a.attnum > 0 AND NOT a.attisdropped
+        )
       ) AS "ready"
       FROM unnest(ARRAY[
         'Practice',
@@ -74,6 +92,7 @@ async function loadCalendarDatabaseReadiness() {
         'CalendarAvailabilityOverride',
         'CalendarAvailabilityOverrideInterval',
         'CalendarEvent',
+        'PractitionerCalendarRevision',
         'CalendarBlock',
         'Appointment',
         'AppointmentServiceItem',
@@ -106,6 +125,7 @@ async function loadCalendarDatabaseReadiness() {
           'CalendarAvailabilityOverride',
           'CalendarAvailabilityOverrideInterval',
           'CalendarEvent',
+          'PractitionerCalendarRevision',
           'CalendarBlock',
           'Appointment',
           'AppointmentServiceItem',

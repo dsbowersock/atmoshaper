@@ -63,6 +63,7 @@ const DIAGNOSTIC_OPERATION_ALLOWLIST = {
   EMAIL_PUBLIC_AUTH: true,
   EMAIL_SECURITY: true,
   EMAIL_PRACTICE_INVITATION: true,
+  EMAIL_PRACTICE_HANDOFF: true,
 } satisfies Record<OperationalRateLimitRequest["operation"], true>
 const DIAGNOSTIC_OPERATIONS = new Set<string>(Object.keys(DIAGNOSTIC_OPERATION_ALLOWLIST))
 const emittedFailureDiagnostics = new Set<string>()

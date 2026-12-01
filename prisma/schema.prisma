@@ -599,6 +599,7 @@ model User {
   providerBookingPolicies ProviderBookingPolicy[] @relation("ProviderBookingPolicyProvider")
   providerBookingCapacityRules ProviderBookingCapacityRule[] @relation("ProviderBookingCapacityRuleProvider")
   ownedCalendarEvents   CalendarEvent[]          @relation("CalendarEventOwner")
+  practitionerCalendarRevision PractitionerCalendarRevision?
   createdCalendarEvents CalendarEvent[]          @relation("CalendarEventCreator")
   calendarBlocks        CalendarBlock[]          @relation("CalendarBlockTherapist")
   calendarConnections   CalendarConnection[]     @relation("CalendarConnectionUser")
@@ -3097,6 +3098,12 @@ model BookingWaitlistEntry {
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+}
+
+model PractitionerCalendarRevision {
+  userId   String @id
+  revision BigInt @default(0)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model CalendarEvent {

@@ -5,8 +5,10 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
-import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
+import { listTransferredPracticeCalendarAppointments } from "@/lib/practice-departure-calendar"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -117,15 +119,33 @@ export default async function CalendarPage({
     )
   }
 
-  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks } = workspaceData
+  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments } = workspaceData
   const preferences = normalizeCalendarPreferences(preferenceRow?.calendarPreferences ?? {})
   const providers = therapists.map((therapist) => ({
     id: therapist.userId,
     label: therapist.user.name ?? therapist.user.email ?? "Provider",
   }))
   const workspaceEvents = [
-    ...events.map((event) => buildCalendarWorkspaceEvent(event, preferences)),
+    ...events.map((event) => {
+      const workspaceEvent = buildCalendarWorkspaceEvent(event, preferences)
+      return event.appointment?.departures?.length ? { ...workspaceEvent, editable: false } : workspaceEvent
+    }),
+    ...transferredAppointments.map((handoff) => ({
+      ...buildCalendarWorkspaceEvent({
+        id: `handoff-${handoff.id}`,
+        kind: "APPOINTMENT",
+        title: handoff.serviceName,
+        startsAt: handoff.proposedStartsAt,
+        endsAt: handoff.proposedEndsAt,
+        status: handoff.appointment.status,
+        ownerUserId: handoff.practitionerId,
+        appointment: { practiceClient: { displayName: handoff.clientName } },
+      }, preferences),
+      editable: false,
+      url: `/calendar/handoffs?practice=${encodeURIComponent(practice.id)}#${handoff.id}`,
+    })),
     ...externalBusyBlocks.map((busyBlock) => buildExternalCalendarBusyWorkspaceEvent(busyBlock)),
+    ...crossPracticeBusyBlocks.map(buildCrossPracticeBusyWorkspaceEvent),
   ]
   const providerAvailability = [
     ...availabilityRules.map((rule) => ({
@@ -253,7 +273,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
   // A validated deep link or practice switch can display a distant day. Read
   // around that day so missing out-of-window data never looks like free time.
   const { start: windowStart, end: windowEnd } = calendarWorkspaceReadWindow(requestedDate)
-  const [events, therapists, preferenceRow, availabilityRules, scheduleIntervals] = await Promise.all([
+  const [events, therapists, preferenceRow, availabilityRules, scheduleIntervals, transferredAppointments] = await Promise.all([
     prisma.calendarEvent.findMany({
       where: {
         practiceId,
@@ -264,6 +284,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         owner: { select: { name: true, email: true } },
         appointment: {
           include: {
+            departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,
@@ -311,10 +332,11 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         schedule: { select: { therapistId: true } },
       },
     }),
+    listTransferredPracticeCalendarAppointments(prisma, { practiceId, practitionerId: userId, windowStart, windowEnd }),
   ])
   const providerIds = therapists.map((therapist) => therapist.userId)
-  const externalBusyBlocks = providerIds.length > 0
-    ? await prisma.externalCalendarBusyBlock.findMany({
+  const [externalBusyBlocks, crossPracticeBusyBlocks] = providerIds.length > 0
+    ? await Promise.all([prisma.externalCalendarBusyBlock.findMany({
       where: {
         ownerUserId: { in: providerIds },
         status: "BUSY",
@@ -331,14 +353,29 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       },
       take: 501,
       orderBy: { startsAt: "asc" },
-    })
-    : []
+    }), prisma.calendarEvent.findMany({
+      where: {
+        // The owner sees an authorized appointment projection for these exact source events.
+        id: { notIn: transferredAppointments.map(({ appointment }) => appointment.eventId) },
+        practiceId: { not: practiceId },
+        ownerUserId: { in: providerIds },
+        blocksAvailability: true,
+        status: { in: [...CALENDAR_BLOCKING_STATUSES] },
+        kind: { not: "REMINDER" },
+        startsAt: { lt: windowEnd },
+        endsAt: { gt: windowStart },
+      },
+      select: { ownerUserId: true, startsAt: true, endsAt: true },
+      take: 501,
+      orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
+    })])
+    : [[], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.
-  if (events.length > 500 || externalBusyBlocks.length > 500) {
+  if (events.length > 500 || externalBusyBlocks.length > 500 || crossPracticeBusyBlocks.length > 500 || transferredAppointments.length > 500) {
     throw new Error("Calendar snapshot exceeds its complete-read limit.")
   }
-  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks,
+  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments,
     loadedPracticeWindow: { start: windowStart.toISOString(), end: windowEnd.toISOString() } }
 }
 

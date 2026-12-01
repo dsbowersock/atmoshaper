@@ -4,7 +4,10 @@ import test from "node:test"
 import { createCompiledModuleLoader, createElement, elementText, findElement, renderFunctionComponents } from "./helpers/compiled-module.mjs"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
 import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
-import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "../lib/calendar-workspace.js"
+import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
+import { CALENDAR_BLOCKING_STATUSES } from "../lib/calendar-flows.js"
+import * as calendarWorkspace from "../lib/calendar-workspace.js"
+const { calendarWorkspaceOwnerKey } = calendarWorkspace
 
 const load = createCompiledModuleLoader(import.meta.url)
 const source = await readFile(new URL("../app/calendar/page.tsx", import.meta.url), "utf8")
@@ -32,7 +35,12 @@ function fixture(options = {}) {
         ? read("membership", options.memberships ?? [{ practiceId, role: "OWNER", practice: { id: practiceId } }], args)
         : read("providers", options.providers ?? [provider], args),
     },
-    calendarEvent: { findMany: (args) => read("events", options.events ?? [], args) },
+    calendarEvent: { findMany: (args) => args.where.practiceId?.not
+      ? read("crossPracticeBusy", options.crossPracticeBusy ?? [], args)
+      : read("events", options.events ?? [], args) },
+    practiceAppointmentDeparture: {
+      findMany: (args) => read("transferredAppointments", options.transferredAppointments ?? [], args),
+    },
     userProfile: { findUnique: (args) => read("profile", options.profile ?? null, args) },
     userPreference: { findUnique: (args) => read("preferences", options.preferences ?? null, args) },
     therapistAvailabilityRule: { findMany: (args) => read("availability", options.availability ?? [], args) },
@@ -49,7 +57,9 @@ function fixture(options = {}) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => read("readiness", options.ready !== false) },
     "@/lib/calendar-preferences": { normalizeCalendarPreferences },
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
-    "@/lib/calendar-workspace": { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey },
+    "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
+    "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
@@ -116,12 +126,12 @@ test("membership read failure preserves the existing unavailable surface", async
   assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership"])
 })
 
-for (const stage of ["events", "providers", "preferences", "availability", "intervals", "busy"]) {
+for (const stage of ["events", "providers", "preferences", "availability", "intervals", "transferredAppointments", "busy", "crossPracticeBusy"]) {
   test(`${stage} read failure shows generic unavailability and never a partial workspace`, async () => {
     const input = fixture({ fail: stage })
     assertUnavailable(await input.run())
     assert.ok(input.calls.some((call) => call.name === stage))
-    if (stage !== "busy") assert.equal(input.calls.some((call) => call.name === "busy"), false)
+    if (stage !== "busy" && stage !== "crossPracticeBusy") assert.equal(input.calls.some((call) => call.name === "busy"), false)
   })
 }
 
@@ -163,7 +173,7 @@ test("a requested distant day bounds both practice events and external busy read
   const input = fixture(), day = new Date("2030-02-12T12:00:00")
   const result = await input.run({ date: "2030-02-12" })
   assert.equal(result.workspace.initialDate, "2030-02-12")
-  for (const name of ["events", "busy"]) {
+  for (const name of ["events", "busy", "crossPracticeBusy"]) {
     const query = input.calls.find((call) => call.name === name).args.where
     assert.ok(query.startsAt.lt > day, `${name} must include the displayed day`)
     assert.ok(query.endsAt.gt <= day, `${name} must begin before the displayed day`)
@@ -221,10 +231,54 @@ test("successful reads preserve event mapping, provider availability and generic
   assert.equal(busyQuery.take, 501)
 })
 
-for (const kind of ["events", "busy"]) {
+test("the selected calendar sees only intervals for its providers' other practice bookings", async () => {
+  const input = fixture({
+    crossPracticeBusy: [{
+      id: "private-origin-id", practiceId: "private-origin-practice", title: "Private service",
+      ownerUserId: userId, startsAt: new Date("2026-10-25T15:00:00Z"), endsAt: new Date("2026-10-25T16:00:00Z"),
+    }],
+  })
+  const result = await input.run({ date: "2026-10-25", view: "practice" })
+  const [event] = result.workspace.events
+  assert.equal(event.title, "Busy")
+  assert.equal(event.extendedProps.ownerUserId, userId)
+  assert.equal(event.start, "2026-10-25T15:00:00.000Z")
+  assert.equal(event.end, "2026-10-25T16:00:00.000Z")
+  assert.doesNotMatch(JSON.stringify(event), /private-origin|Private service/)
+  const query = input.calls.find((call) => call.name === "crossPracticeBusy").args
+  assert.deepEqual(query.where.practiceId, { not: practiceId })
+  assert.deepEqual(query.where.ownerUserId, { in: [userId] })
+  assert.deepEqual(query.select, { ownerUserId: true, startsAt: true, endsAt: true })
+})
+
+test("the independent Calendar displays a transferred booking without source identifiers or duplicate busy time", async () => {
+  const input = fixture({ transferredAppointments: [{
+    id: "handoff-projection", practitionerId: userId, serviceName: "Massage appointment", clientName: "Synthetic guest",
+    proposedStartsAt: new Date("2026-10-25T15:00:00Z"), proposedEndsAt: new Date("2026-10-25T16:00:00Z"),
+    appointment: { eventId: "private-origin", status: "CONFIRMED" },
+  }] })
+  const result = await input.run({ date: "2026-10-25", view: "practice" })
+  assert.equal(result.workspace.events.length, 1)
+  const [event] = result.workspace.events
+  assert.equal(event.title, "Massage appointment")
+  assert.equal(event.editable, false)
+  assert.equal(event.extendedProps.clientLabel, "Synthetic guest")
+  assert.doesNotMatch(JSON.stringify(event), /private-origin/)
+  assert.deepEqual(input.calls.find((call) => call.name === "crossPracticeBusy").args.where.id, { notIn: ["private-origin"] })
+  assert.equal(input.calls.find((call) => call.name === "transferredAppointments").args.where.independentPractice.independentOwnerId, userId)
+})
+
+for (const kind of ["events", "busy", "crossPracticeBusy", "transferredAppointments"]) {
   test(`${kind} sentinel refuses a truncated snapshot but permits exactly 500 rows`, async () => {
-    const rows = Array.from({ length: 501 }, (_, i) => ({ id: `fictional-${i}`, kind: "APPOINTMENT", status: "CONFIRMED", ownerUserId: userId,
-      startsAt: new Date("2026-11-20T13:00:00Z"), endsAt: new Date("2026-11-20T14:00:00Z") }))
+    const rows = Array.from({ length: 501 }, (_, i) => {
+      const startsAt = new Date("2026-11-20T13:00:00Z")
+      const endsAt = new Date("2026-11-20T14:00:00Z")
+      return {
+        id: `fictional-${i}`, kind: "APPOINTMENT", status: "CONFIRMED", ownerUserId: userId, startsAt, endsAt,
+        practitionerId: userId, serviceName: "Synthetic service", proposedStartsAt: startsAt, proposedEndsAt: endsAt,
+        appointment: { eventId: `synthetic-source-${i}`, status: "CONFIRMED" },
+      }
+    })
     const complete = fixture({ [kind]: rows.slice(0, 500) })
     const result = await complete.run()
     assert.ok(result.workspace.loadedPracticeWindow)
@@ -258,7 +312,7 @@ test("a stale or unowned practice cannot block the independently owned personal 
 test("personal and together views retain the owner when practice reads fail", async () => {
   for (const view of ["personal", "together"]) {
     assert.equal((await fixture().run({ view })).workspace.initialScope, view)
-    for (const fail of ["membership", "events", "providers", "preferences", "availability", "intervals", "busy"]) {
+    for (const fail of ["membership", "events", "providers", "preferences", "availability", "intervals", "busy", "crossPracticeBusy"]) {
       const result = await fixture({ fail }).run({ view })
       assert.equal(result.workspace, null)
       assert.equal(result.personal.ownerId, userId)

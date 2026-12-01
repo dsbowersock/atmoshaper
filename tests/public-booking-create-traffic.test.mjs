@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
@@ -244,6 +245,9 @@ function loadBookingCreateAction({
       },
     },
     practiceMembership: {
+      async findUnique() {
+        return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null } }
+      },
       async findMany() {
         events.push("staff-read")
         return [{ userId: "staff-1" }]
@@ -548,6 +552,10 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/practitioner-calendar-lock": {
+        async lockPractitionerCalendar() { events.push("practitioner-lock") },
+      },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
