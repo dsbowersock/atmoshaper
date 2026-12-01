@@ -54,9 +54,12 @@ export async function reconcileSupporterSponsorship(
       return offer.beneficiaryUserId
     }
     if (offer.state !== "CHECKOUT_PENDING" && offer.state !== "FIRST_PAYMENT_FAILED") return null
+    if (offer.scheduledStartAt && (!offer.scheduledDispatchAt || !offer.scheduledCardReadyAt
+      || offer.scheduledDispatchAt < offer.scheduledStartAt)) return null
     const outcome = sponsorshipInvoiceOutcome(eventType, offer, invoice, subscription)
     if (!outcome || (offer.firstInvoiceId && offer.firstInvoiceId !== outcome.invoiceId)
       || (offer.stripeSubscriptionId && offer.stripeSubscriptionId !== outcome.subscriptionId)) return null
+    if (outcome.kind === "paid" && offer.scheduledStartAt && outcome.startsAt < offer.scheduledStartAt) return null
 
     const stripeIdentity = { firstInvoiceId: outcome.invoiceId, stripeSubscriptionId: outcome.subscriptionId }
     if (outcome.kind === "failed") {
@@ -73,7 +76,9 @@ export async function reconcileSupporterSponsorship(
 
     const funding = await tx.supporterFundingClaim.findUnique({ where: { userId: offer.beneficiaryUserId } })
     if (funding?.sponsorshipId !== offer.id) throw new Error("Sponsorship funding claim needs reconciliation.")
-    if (offer.invitation) {
+    // A payment from an already committed dispatch can arrive after departure. Preserve its paid coverage,
+    // and leave renewal stop queued without recreating a revoked workspace role.
+    if (offer.invitation && !offer.renewalStopRequestedAt) {
       if (!offer.roleAcceptedAt || offer.invitation.revokedAt || offer.invitation.practiceId !== offer.practiceId
         || offer.invitation.role !== "THERAPIST") throw new Error("Sponsored invitation needs reconciliation.")
       await activateSponsoredPracticeRole(tx, {

@@ -3805,6 +3805,7 @@ model PracticeSupporterSponsorship {
   replacesSelfCustomerId  String?
   replacesSelfPriceId     String?
   scheduledCardReadyAt    DateTime?
+  scheduledSelfStopAuthorizedAt DateTime?
   scheduledDispatchAt     DateTime?
   renewalCheckedAt        DateTime?
   practice                Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)

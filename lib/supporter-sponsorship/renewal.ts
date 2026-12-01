@@ -1,15 +1,17 @@
 import type { PracticeSupporterSponsorship, Prisma, PrismaClient } from "@prisma/client"
 import type Stripe from "stripe"
 import { canManageSupporterSponsorship, cancelUnstartedSponsorship } from "./offers.ts"
-import { SPONSORED_RECOVERY_MS, SPONSORSHIP_PURPOSE, sponsorshipInvoiceSubscription } from "./payment.ts"
+import { closeUnfundedSponsorshipCheckout, readSponsorshipCheckout } from "./checkout.ts"
+import { processorId, SPONSORED_RECOVERY_MS, SPONSORSHIP_PURPOSE, sponsorshipInvoiceSubscription } from "./payment.ts"
 import { reconcileSupporterSponsorship } from "./settlement.ts"
+import { DISPATCH_KEY_SAFE_MS, originalTakeoverFundingEnded, readTakeoverCustomer } from "./takeover.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
 
 type Sponsorship = Pick<PracticeSupporterSponsorship,
   "id" | "state" | "beneficiaryUserId" | "paidThrough" | "renewalStopRequestedAt" | "providerEndedAt">
 
 /** Leave the funding claim in place until the provider confirms the old payer can no longer be charged. */
-async function recordRenewalEnd(tx: Prisma.TransactionClient, offer: Sponsorship, now: Date) {
+export async function recordRenewalEnd(tx: Prisma.TransactionClient, offer: Sponsorship, now: Date) {
   if (offer.renewalStopRequestedAt || offer.providerEndedAt) return
   if (offer.state === "OFFERED" || offer.state === "ACCEPTED") {
     await cancelUnstartedSponsorship(tx, offer.id)
@@ -46,50 +48,64 @@ export async function endSponsorshipOnDeparture(tx: Prisma.TransactionClient, pr
   for (const offer of offers) await recordRenewalEnd(tx, offer, now)
 }
 
-export function processorId(value: string | { id: string } | null | undefined) {
-  return typeof value === "string" ? value : value?.id
-}
-
 const TERMINAL_STATUSES = new Set(["canceled", "incomplete_expired"])
+
+/** Release an empty dispatch only after all POSTs are fenced by both deadlines and fresh provider reads. */
+async function closeEmptyTakeoverDispatch(db: Pick<PrismaClient, "$transaction">, stripe: Stripe,
+  offer: PracticeSupporterSponsorship, now: Date) {
+  if (!offer.scheduledStartAt || !(offer.scheduledDispatchAt || offer.scheduledSelfStopAuthorizedAt)
+    || now.getTime() < Math.max((offer.scheduledDispatchAt?.getTime() ?? 0) + DISPATCH_KEY_SAFE_MS,
+      offer.scheduledStartAt.getTime() + SPONSORED_RECOVERY_MS)
+    || !(await readTakeoverCustomer(stripe, offer)) || !(await originalTakeoverFundingEnded(stripe, offer))) return null
+  const recoveryUntil = new Date(offer.scheduledStartAt.getTime() + SPONSORED_RECOVERY_MS)
+  return withSupporterSponsorshipTransaction(db, async (tx) => {
+    const stored = await tx.practiceSupporterSponsorship.updateMany({
+      where: { id: offer.id, state: "CHECKOUT_PENDING", stripeSubscriptionId: null, firstInvoiceId: null,
+        providerEndedAt: null, scheduledDispatchAt: offer.scheduledDispatchAt, scheduledSelfStopAuthorizedAt: offer.scheduledSelfStopAuthorizedAt },
+      data: { state: "CANCELED", providerEndedAt: now, scheduledCardReadyAt: offer.scheduledCardReadyAt ?? now, recoveryUntil },
+    })
+    if (!stored.count) return null
+    await tx.supporterFundingClaim.deleteMany({ where: { sponsorshipId: offer.id } })
+    return offer.beneficiaryUserId
+  })
+}
 
 /** A replacement payer must wait until Stripe can no longer collect for the previous sponsor. */
 export async function reconcileSponsorshipRenewalEnd(
   db: Pick<PrismaClient, "practiceSupporterSponsorship" | "$transaction">, stripe: Stripe, offer: PracticeSupporterSponsorship, now: Date,
 ) {
   const expiredRecovery = Boolean(offer.recoveryUntil && offer.recoveryUntil <= now)
-  const missedTakeover = Boolean(offer.state === "CHECKOUT_PENDING" && offer.scheduledStartAt
+  const pendingFirstPayment = offer.state === "CHECKOUT_PENDING" || offer.state === "FIRST_PAYMENT_FAILED"
+  const missedTakeover = Boolean(pendingFirstPayment && offer.scheduledStartAt
     && offer.scheduledStartAt.getTime() + SPONSORED_RECOVERY_MS <= now.getTime())
   if (offer.providerEndedAt || !offer.beneficiaryUserId) return null
 
   let subscriptionId = offer.stripeSubscriptionId
   const stopping = Boolean(offer.renewalStopRequestedAt || expiredRecovery || missedTakeover)
-  if (!subscriptionId && stopping && (offer.stripeCheckoutSessionId || offer.stripeCustomerId)) {
-    let session: Stripe.Checkout.Session | null = offer.stripeCheckoutSessionId
-      ? await stripe.checkout.sessions.retrieve(offer.stripeCheckoutSessionId) : null
-    if (!session && offer.stripeCustomerId) {
-      const result = await stripe.checkout.sessions.list({ customer: offer.stripeCustomerId, limit: 2 })
-      if (result.has_more || result.data.length !== 1) return null
-      session = result.data[0]
+  if (pendingFirstPayment && offer.stripeCustomerId) {
+    let session = await readSponsorshipCheckout(stripe, offer)
+    if (session?.status === "open" && stopping && !subscriptionId && !offer.scheduledDispatchAt) {
+      const expired = await stripe.checkout.sessions.expire(session.id)
+      if (expired.id !== session.id || expired.status !== "expired" || expired.subscription) return null
+      session = expired
     }
-    if (!session) return null
-    if (session.metadata?.purpose !== SPONSORSHIP_PURPOSE || session.metadata.sponsorshipId !== offer.id
-      || processorId(session.customer) !== offer.stripeCustomerId) return null
-    if (session.status === "open") session = await stripe.checkout.sessions.expire(session.id)
-    if ((session.status === "expired" || (session.mode === "setup" && session.status === "complete"))
-      && !session.subscription && !offer.scheduledDispatchAt) {
-      await withSupporterSponsorshipTransaction(db, async (tx) => {
-        const latest = await tx.practiceSupporterSponsorship.findUnique({ where: { id: offer.id } })
-        if (latest?.state === "CHECKOUT_PENDING" && !latest.firstInvoiceId && !latest.stripeSubscriptionId) {
-          await cancelUnstartedSponsorship(tx, offer.id)
-        }
-      })
-      return offer.beneficiaryUserId
+    if (!subscriptionId && !offer.scheduledDispatchAt && !offer.scheduledSelfStopAuthorizedAt && session && !session.subscription
+      && (session.status === "expired" || (stopping && session.mode === "setup" && session.status === "complete"))) {
+      return closeUnfundedSponsorshipCheckout(db, offer.id)
     }
-    subscriptionId = processorId(session.subscription) ?? null
+    if (!offer.scheduledStartAt) {
+      const sessionSubscriptionId = processorId(session?.subscription)
+      if (session?.status !== "complete" || !sessionSubscriptionId
+        || (subscriptionId && sessionSubscriptionId !== subscriptionId)) return null
+      subscriptionId = sessionSubscriptionId
+    } else if (!stopping && (session?.status !== "complete" || session.subscription)) {
+      return null
+    }
   }
-  if (!subscriptionId && offer.stripeCustomerId && offer.scheduledDispatchAt) {
+  if (!subscriptionId && offer.stripeCustomerId && (offer.scheduledDispatchAt || (stopping && offer.scheduledSelfStopAuthorizedAt))) {
     const result = await stripe.subscriptions.list({ customer: offer.stripeCustomerId, status: "all", limit: 2 })
-    if (result.has_more || result.data.length !== 1) return null
+    if (result.has_more || result.data.length > 1) return null
+    if (!result.data.length) return closeEmptyTakeoverDispatch(db, stripe, offer, now)
     subscriptionId = result.data[0].id
   }
   if (!subscriptionId || !offer.stripeCustomerId) return null
@@ -109,7 +125,7 @@ export async function reconcileSponsorshipRenewalEnd(
     })
     return null
   }
-  if (keepThrough || (offer.recoveryUntil && offer.recoveryUntil > now && !stopping)) return null
+  if (keepThrough || (!pendingFirstPayment && offer.recoveryUntil && offer.recoveryUntil > now && !stopping)) return null
 
   const listRelevantInvoices = async () => {
     // Include drafts and open invoices for the exact subscription. No bounded
@@ -123,6 +139,7 @@ export async function reconcileSponsorshipRenewalEnd(
   if (!invoices) return null
   const provider = { invoice: (id: string) => stripe.invoices.retrieve(id), subscription: (id: string) => stripe.subscriptions.retrieve(id) }
   for (const invoice of invoices) {
+    if (pendingFirstPayment && invoice.billing_reason !== "subscription_create") continue
     const event = invoice.status === "paid" ? "invoice.payment_succeeded"
       : invoice.status === "open" && !stopping ? "invoice.payment_failed" : null
     if (!event) continue
