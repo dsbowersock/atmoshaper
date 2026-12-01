@@ -575,12 +575,13 @@ test("a stale appointment requires a fresh selection and submits the newly chose
     ...original,
     items: original.items.map((item) => ({ ...item, providerUserId: "provider-2", providerLabel: "Other Provider" })),
   }
+  const cachedOptions = [[original], [original], [original, replacement]]
   const fixture = await openFixture({
     page,
     signedIn: true,
     anyProvider: true,
     availability: async (route, call) => fulfillJson(route, 200, {
-      options: call === 1 ? [original] : call === 2 ? [original, replacement] : [{ ...replacement, status: "REQUESTED" }],
+      options: cachedOptions[call - 1] ?? [{ ...replacement, status: "REQUESTED" }],
     }),
   })
   await page.clock.fastForward(350)
@@ -599,13 +600,19 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   await expect(book).toBeDisabled()
   await page.getByRole("button", { name: "Refresh times", exact: true }).click()
   await page.clock.fastForward(350)
+  const checkAgain = page.getByRole("button", { name: "Check availability again" })
+  await expect(checkAgain).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Updated times are still pending." })).toBeVisible()
+  await expect(page.getByText(/No available time fits/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Join waitlist" })).toHaveCount(0)
+  await checkAgain.click()
+  await page.clock.fastForward(350)
   await expect(time).toHaveCount(1)
   await expect(time).toBeVisible()
   await expect(time).toHaveAttribute("aria-pressed", "false")
   await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
   await time.click()
   await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
-  const checkAgain = page.getByRole("button", { name: "Check availability again" })
   await checkAgain.click()
   await page.clock.fastForward(350)
   await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()

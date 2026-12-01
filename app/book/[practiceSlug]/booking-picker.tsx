@@ -335,6 +335,7 @@ export function BookingPicker({
   ), [addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const awaitsAvailabilityRecheck = sequenceHasSuppressedOption && sequenceOptions.length === 0
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(
@@ -764,16 +765,18 @@ export function BookingPicker({
             </div>
           </CardHeader>
           <CardContent className="grid gap-4 p-0 pb-6">
-            <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-              {sequenceLoading && !sequenceLoaded
-                ? "Loading available times."
-                : sequenceError
-                  ? sequenceRetryDeadlineMs > 0 && sequenceRetrySeconds === 0
-                    ? PUBLIC_BOOKING_RETRY_READY_MESSAGE
-                    : sequenceError
-                  : sequenceLoaded
-                    ? "Available times are ready."
-                    : ""}
+            <p role="status" aria-live="polite" aria-atomic="true" className={awaitsAvailabilityRecheck ? "mx-4 text-sm text-muted-foreground sm:mx-6" : "sr-only"}>
+              {awaitsAvailabilityRecheck
+                ? "Updated times are still pending."
+                : sequenceLoading && !sequenceLoaded
+                  ? "Loading available times."
+                  : sequenceError
+                    ? sequenceRetryDeadlineMs > 0 && sequenceRetrySeconds === 0
+                      ? PUBLIC_BOOKING_RETRY_READY_MESSAGE
+                      : sequenceError
+                    : sequenceLoaded
+                      ? "Available times are ready."
+                      : ""}
             </p>
             {sequenceHasSuppressedOption ? (
               <Button type="button" variant="outline" className="mx-4 w-fit sm:mx-6" disabled={bookingPending} onClick={() => {
@@ -861,7 +864,7 @@ export function BookingPicker({
                   )}
                 </div>
               </>
-            ) : sequenceLoaded ? (
+            ) : sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
                 {previewOptionsAction ? (
