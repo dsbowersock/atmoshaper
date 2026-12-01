@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## November 30 practice invitations and permanent collection batch 2
+
+Continued #138 from `1b558840` after rechecking the live issue graph and `origin/main` at `366e90ec`. The grouped review corrections carry invitation sign-in through a protected browser cookie and use the public mail ceiling. Calendar navigation validates the explicit workspace and keeps its role-specific actions across linked screens. The collection correction resumes accepted orders from frozen terms and includes exact collection grants in reconciliation and retirement compensation. Both new migrations preserved baseline synthetic practice and purchase data on disposable PostgreSQL. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)
+
 ## November 30 web practice and background purchase batch 1
 
 Verified the live 18-ticket graph for #138 and started from `366e90ec` on `origin/main`. Separate ticket worktrees delivered #139 and #151 to `codex/web-practice-138`. The grouped local review correction gave self-founded practice workspaces precedence, required confirmation and exact workspace revalidation for legacy reuse, and checked the signed-in buyer’s exact order and linked ownership independently of recent purchase history. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)

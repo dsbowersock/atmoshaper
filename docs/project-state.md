@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## November 30 practice invitations and permanent collection checkpoint
+
+Batch 2 of #138 is integrated locally on `codex/web-practice-138`. #140 adds expiring Therapist and Staff invitations, one-time acceptance by the matching verified account, and Calendar actions scoped to the selected practice. #153 adds the permanent collection checkout, preserves the reviewed contents and price with the order, and keeps collection grants independent across fulfillment, reversals and retirement. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Invitations #140](https://github.com/dsbowersock/atmoshaper/issues/140) · [Permanent collection #153](https://github.com/dsbowersock/atmoshaper/issues/153) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)
+
+The invitation mail and collection offers remain off by default. The provisional invitation lifetime is seven days. The collection price and eligible backgrounds await approval. #141 and #150 can build on this branch, and GitHub still shows #140 as their blocker. Draft publication awaits separate authorization because pushing can trigger Vercel Preview. The two migrations were exercised on disposable local PostgreSQL, and applying them to a deployed environment is a separate release step.
+
 ## November 30 web practice and background purchase checkpoint
 
 The first batch of web practice spec #138 is integrated locally on `codex/web-practice-138`, based on `origin/main` at `366e90ec`. #139 adds private independent practice setup through Calendar, saves the account’s reusable practitioner profile, and records pay at the appointment without a merchant connection. #151 keeps the individual background purchase flow and verifies the returned order and its active ownership before confirming access. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Practice setup #139](https://github.com/dsbowersock/atmoshaper/issues/139) · [Individual backgrounds #151](https://github.com/dsbowersock/atmoshaper/issues/151) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)
