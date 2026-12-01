@@ -6,7 +6,7 @@ The hosted payment phase used application revision `7dd347d4` on the isolated Ve
 
 | Case | Evidence | Result |
 | --- | --- | --- |
-| Connect hosted onboarding | Hosted provider sandbox | AtmoShaper's signed-in synthetic Owner created one test-mode Accounts v2 merchant and received a Stripe-hosted onboarding link. The browser displayed Stripe test mode and reached the credential setup step. Merchant readiness and public seller confirmation are pending. |
+| Connect hosted onboarding | Hosted provider sandbox | AtmoShaper's signed-in synthetic Owner created one test-mode Accounts v2 merchant and received a Stripe-hosted onboarding link. The browser displayed Stripe test mode and advanced through password and business-type setup to personal detail verification. Merchant readiness and public seller confirmation are pending. |
 | Buyer and authorized reception | Hosted provider sandbox | Pending seller readiness. Separate confirmed synthetic appointments carry $1.50 USD each. |
 | Stripe signed automatic settlement | Hosted provider sandbox | Pending. A browser return will be blocked during the two successful cases so only provider delivery can write the initial receipts. |
 | Decline and abandonment | Hosted provider sandbox | Pending. Separate appointments let each case assert the absence of a paid receipt while retaining the booking. |
