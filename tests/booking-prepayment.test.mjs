@@ -192,6 +192,43 @@ test("a same-merchant sequence pays the full recorded total and mixed business t
   assert.equal(fullPrepaymentAmount([first, { ...second, amountCents: null }]), null)
 })
 
+test("one verified Stripe payment confirms both held services for the original merchant", async (t) => {
+  const now = new Date("2026-11-30T12:00:00.000Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+  Object.assign(hold, { itemCount: 2, amountCents: 10000, merchantAccountId: "acct_original",
+    expiresAt: new Date("2026-11-30T12:45:00.000Z") })
+  const companion = { ...appointment, id: "companion", eventId: "second-event", event: { ...appointment.event },
+    startsAt: appointment.endsAt, endsAt: new Date("2026-11-30T14:15:00.000Z") }
+  const rows = [appointment, companion]
+  tx.appointment.findMany = async () => rows
+  tx.appointment.updateMany = async ({ where, data }) => {
+    for (const row of rows.filter(({ id }) => where.id.in.includes(id))) Object.assign(row, data)
+  }
+  tx.calendarEvent.updateMany = async ({ where, data }) => {
+    for (const row of rows.filter(({ eventId }) => where.id.in.includes(eventId))) Object.assign(row.event, data)
+  }
+  const scope = {
+    id: "b1996376-c9f6-4976-aa02-65fd172f9718", merchantAccountId: hold.merchantAccountId,
+    amountCents: hold.amountCents, currency: "usd", livemode: false, bookingExpiresAt: hold.expiresAt,
+  }
+  const checkout = buildAppointmentCheckout(scope, "https://synthetic.example/calendar/appointment-payments", true)
+  assert.equal(checkout.options.stripeAccount, "acct_original")
+  assert.equal(checkout.params.line_items.length, 1)
+  assert.equal(checkout.params.line_items[0].price_data.unit_amount, 10000)
+  const receipt = appointmentCheckoutState(scope, {
+    id: "cs_test_sequence", expires_at: 1796042700, mode: "payment", livemode: false,
+    status: "complete", payment_status: "paid", amount_total: 10000, currency: "usd", client_reference_id: scope.id,
+    metadata: { purpose: "appointment_v1", attempt_ref: scope.id },
+    payment_intent: { id: "pi_sequence", status: "succeeded", amount_received: 10000, currency: "usd", livemode: false },
+  })
+  assert.deepEqual(receipt, { state: "PAID", paymentIntentId: "pi_sequence" })
+  assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, receipt.state), ["event", "second-event"])
+  assert.equal(hold.state, "CONFIRMED")
+  assert.ok(rows.every((row) => row.status === "CONFIRMED" && row.event.status === "CONFIRMED"))
+  assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, receipt.state), [])
+})
+
 test("only verified payment before a still-active deadline confirms, and late funds go to review", () => {
   const deadline = new Date("2026-11-30T13:00:00.000Z")
   const before = new Date("2026-11-30T12:59:59.000Z")
