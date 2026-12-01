@@ -65,3 +65,38 @@ reception, card-reserve, public-booking, and Calendar regression run passed
 89 tests. Prisma validation and client generation passed using this
 worktree's physical dependencies. Actual Square sandbox acceptance remains
 separately scoped.
+
+
+## Local review follow-up
+
+The dispatch-fence migration preserves existing dispatch timestamps. New
+operations start with a nullable timestamp so interrupted authorization and
+preflight can be retried against the same operation. Only the authorized
+caller that commits a dispatch timestamp can send the create request. The
+caller rechecks current authority under the source and original seller locks
+before sending. A crash or ambiguous create after the fence leaves a single
+operation for reconciliation.
+
+Handoff confirmation and cancellation check the fence before changing the
+appointment. Roster removal always ends access. When it would automatically
+transfer an appointment with an unresolved checkout, the transfer stays
+pending and the audit records the deferred handoff. A settled receipt remains
+with the original appointment and seller. Switching to either Stripe booking
+policy requires the practice Owner to clear explicit Square destinations from
+Booking payment settings. Existing appointments keep their original route.
+
+The appointment status action uses the recorded seller and reads an exact
+known order and its tenders. If a link response was lost, the action searches
+a bounded window of Square payment links and verifies candidate orders before
+saving an original link. A missing result leaves the existing fence intact.
+Matching failed and canceled tenders leave the appointment unpaid and keep
+the original operation available for a later receipt. Pending provider reads
+remain retryable. The signed revocation uses Square's actual revocation time
+to avoid revoking newer authorization. Fixed checkout requests disable tips,
+coupons, and loyalty and verify the order total before opening the hosted URL.
+
+See Square's [Checkout options](https://developer.squareup.com/reference/square/objects/CheckoutOptions),
+[link listing](https://developer.squareup.com/reference/square/checkout-api/list-payment-links),
+[read-only batch order retrieval](https://developer.squareup.com/reference/square/orders-api/batch-retrieve-orders),
+[payment retrieval](https://developer.squareup.com/docs/payments-api/retrieve-payments), and
+[OAuth revocation event](https://developer.squareup.com/reference/square/o-auth-api/webhooks/oauth.authorization.revoked).

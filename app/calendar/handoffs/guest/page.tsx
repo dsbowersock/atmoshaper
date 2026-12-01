@@ -21,6 +21,7 @@ export default async function GuestAppointmentHandoffPage({ searchParams }: {
     <CalendarOperatorShell width="standard">
       {result?.kind === "notice" ? <>
         {status === "handoff-terms-stale" && <p role="status">The terms changed. Ask the practitioner for an updated notice.</p>}
+        {status === "handoff-square-payment-pending" && <p role="status">Square Checkout is still unresolved. Check with the original collecting business before accepting this change.</p>}
         {status === "handoff-payment-pending" && <p role="status">Stripe Checkout is still unresolved. Wait for Stripe to confirm its outcome before accepting this change.</p>}
         <AppointmentHandoffCard handoff={result.handoff} guest={notice} />
       </> : result?.kind === "confirmation" ? <AppSurface title="Appointment confirmation receipt" description={result.cancelled

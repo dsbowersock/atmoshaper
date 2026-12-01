@@ -8,6 +8,7 @@ import {
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
@@ -42,7 +43,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -70,6 +71,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     where: { id: membership.practiceId },
     include: {
       bookingPolicy: true,
+      squareMerchant: { select: { useForNewAppointments: true } },
       providerBookingPolicies: true,
       providerBookingCapacityRules: {
         orderBy: [{ providerUserId: "asc" }, { period: "desc" }, { dayOfWeek: "asc" }, { pressureLevel: "asc" }],
@@ -97,6 +99,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && merchant && practitionerCardReserveKey(merchant, reserveTerms)
   const paymentAvailable = Boolean(appointmentStripeCreationConfig() && prepaymentDeadline(new Date(Date.now() + 86_400_000)))
+  const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
+  const squareDefault = practice.squareMerchant?.useForNewAppointments
+  const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
   const canManagePublicBookingUrl = canManagePracticePolicy || (membership.role === "THERAPIST" && practice.memberships.length === 1)
@@ -153,13 +158,31 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 <CardDescription>Full prepayment confirms an appointment after Stripe verifies the complete payment. Manual requests open payment after approval.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                {membership.role === "OWNER" && query?.payment === "square-routes" &&
+                  <p role="status">The payment policy was not changed. Clear the Square routes and try again.</p>}
+                {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
+                {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
+                {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
+                  <p>Remove the Square routes below before choosing full prepayment or card to reserve. Existing appointments keep their collecting business.</p>
+                  {squareDefault && <form action={manageSquareReception}>
+                    <input type="hidden" name="practiceId" value={practice.id} />
+                    <input type="hidden" name="returnTo" value="booking" />
+                    <Button type="submit" variant="outline" name="operation" value="clear-default">Stop using Square for new appointments</Button>
+                  </form>}
+                  {squareRoutes.map((member) => <form key={member.id} action={manageSquareReception}>
+                    <input type="hidden" name="practiceId" value={practice.id} />
+                    <input type="hidden" name="membershipId" value={member.id} />
+                    <input type="hidden" name="returnTo" value="booking" />
+                    <Button type="submit" variant="outline" name="operation" value="reset">Remove the Square route for {member.user.name || member.user.email}</Button>
+                  </form>)}
+                </section>}
                 {membership.role === "OWNER" && <form action={savePracticeBookingPaymentMode} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <Label htmlFor="booking-payment-mode">Payment required when booking</Label>
                   <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
                     <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
-                    <option value="FULL_PREPAYMENT" disabled={!paymentAvailable}>Full prepayment</option>
-                    <option value="CARD_TO_RESERVE" disabled={!paymentAvailable}>Card to reserve</option>
+                    <option value="FULL_PREPAYMENT" disabled={!paymentAvailable || hasSquareRoutes}>Full prepayment</option>
+                    <option value="CARD_TO_RESERVE" disabled={!paymentAvailable || hasSquareRoutes}>Card to reserve</option>
                   </select>
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Card to reserve terms</legend>

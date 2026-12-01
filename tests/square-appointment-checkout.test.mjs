@@ -2,8 +2,11 @@ import { appointmentMerchantReviewKey, appointmentMerchantTerms } from "../lib/p
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import test from "node:test"
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as contract from "../lib/practice-payments/square-appointment-contract.js"
 import { createHmac } from "node:crypto"
-import { readSquareEvent, squareAuthorizationUrl, squareCheckoutRequest, squareLocationReady, squarePaymentMatches } from "../lib/practice-payments/square-appointment-contract.js"
+import { readSquareEvent, squareAuthorizationUrl, squareCheckoutRequest, squareLocationReady, squarePaymentOutcome } from "../lib/practice-payments/square-appointment-contract.js"
 
 const operation = { id: "7832b65c-8f71-4fae-bd25-9da229f65eb6", locationId: "fixture-location", orderId: "fixture-order", amountCents: 8750, currency: "USD" }
 const payment = { id: "fixture-payment", order_id: "fixture-order", location_id: "fixture-location", status: "COMPLETED", amount_money: { amount: 8750, currency: "USD" }, total_money: { amount: 8750, currency: "USD" } }
@@ -16,7 +19,9 @@ test("one persisted operation produces a neutral USD checkout for its recorded l
     location_id: "fixture-location", reference_id: operation.id,
     line_items: [{ name: "Appointment payment", quantity: "1", base_price_money: { amount: 8750, currency: "USD" } }],
   })
-  assert.equal(checkout.checkout_options.allow_tipping, false)
+  assert.deepEqual(checkout.checkout_options, {
+    allow_tipping: false, enable_coupon: false, enable_loyalty: false, redirect_url: "https://app.example/return",
+  })
 })
 
 test("Square readiness requires ownership, active status, USD and card processing", () => {
@@ -35,20 +40,23 @@ test("signed ingress authenticates the canonical notification URL and raw body",
   const signature = createHmac("sha256", key).update(url + body).digest("base64")
   assert.deepEqual(readSquareEvent(body, signature, url, key), {
     eventId: "fixture-event", merchantId: "fixture-merchant", type: "payment.updated",
-    createdAt: null, paymentId: "fixture-payment", orderId: "fixture-order", locationId: null,
+    revokedAt: null, paymentId: "fixture-payment", orderId: "fixture-order", locationId: null,
   })
   assert.equal(readSquareEvent(body + " ", signature, url, key), null)
   assert.equal(readSquareEvent(body, signature, "https://unrelated.example/webhook", key), null)
 })
 
 test("only the exact completed, reread payment and order can settle an operation", () => {
-  assert.equal(squarePaymentMatches(operation, order, payment, "fixture-payment"), true)
-  assert.equal(squarePaymentMatches({ ...operation, orderId: null }, order, payment, "fixture-payment"), true)
+  assert.equal(squarePaymentOutcome(operation, order, payment, "fixture-payment"), "paid")
+  assert.equal(squarePaymentOutcome({ ...operation, orderId: null }, order, payment, "fixture-payment"), "paid")
   for (const change of [{ status: "APPROVED" }, { location_id: "unrelated" }, { id: "different" },
     { total_money: { amount: 9000, currency: "USD" } }, { amount_money: { amount: 8750, currency: "CAD" } }]) {
-    assert.equal(squarePaymentMatches(operation, order, { ...payment, ...change }, "fixture-payment"), false)
+    assert.equal(squarePaymentOutcome(operation, order, { ...payment, ...change }, "fixture-payment"), null)
   }
-  assert.equal(squarePaymentMatches(operation, { ...order, reference_id: "unrelated" }, payment, "fixture-payment"), false)
+  assert.equal(squarePaymentOutcome(operation, { ...order, reference_id: "unrelated" }, payment, "fixture-payment"), null)
+  for (const status of ["FAILED", "CANCELED"]) {
+    assert.equal(squarePaymentOutcome(operation, order, { ...payment, status }, "fixture-payment"), "unpaid")
+  }
 })
 
 
@@ -93,4 +101,311 @@ test("Square is selected explicitly, preserves disabled destinations, and does n
   const practitioner = appointmentMerchantTerms(switched, null, square)
   assert.equal(practitioner.originalSquareMerchantId, "practitioner-square")
   assert.equal(practitioner.originalMerchantPracticeId, "independent")
+})
+
+
+test("signed revocation uses the nested timestamp even when the envelope was created later", () => {
+  const url = "https://app.example/api/appointments/square/webhook"
+  const key = "synthetic-example"
+  const event = { event_id: "fixture-revocation", merchant_id: "fixture-merchant", type: "oauth.authorization.revoked",
+    created_at: "2026-12-01T13:00:02.500Z",
+    data: { type: "revocation", id: "fixture-record", object: { revocation: { revoked_at: "2026-12-01T13:00:00.246373287Z" } } } }
+  const read = () => {
+    const body = JSON.stringify(event)
+    return readSquareEvent(body, createHmac("sha256", key).update(url + body).digest("base64"), url, key)
+  }
+  assert.equal(read()?.revokedAt, "2026-12-01T13:00:00.246373287Z")
+  event.data.object.revocation.revoked_at = "2026-12-01"
+  assert.equal(read(), null)
+})
+
+
+const servicePath = "lib/practice-payments/square-appointment-service.ts"
+const serviceSource = await readFile(new URL("../" + servicePath, import.meta.url), "utf8")
+const load = createCompiledModuleLoader(import.meta.url)
+const config = { enabled: true, mode: "sandbox", applicationId: "fixture-app", origin: "https://app.example" }
+const consent = { merchantRef: "fixture-ref", sellerName: "Recorded business", locationName: "Recorded location", amountCents: 8750 }
+const scope = { userId: "buyer" }
+const hostedUrl = "https://sandbox.square.link/u/fixture"
+
+function squareServiceFixture({ sale = {} } = {}) {
+  const merchant = {
+    id: consent.merchantRef, practiceId: "seller", merchantId: "fixture-merchant", locationId: operation.locationId,
+    mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
+    collectionEnabled: true, revokedAt: null, authorizedAt: new Date("2026-12-01T13:00:00.500Z"), confirmedById: "owner",
+  }
+  const appointment = {
+    id: "appointment", practiceId: "practice", originalMerchantPracticeId: "seller", originalMerchantLabel: merchant.sellerName,
+    originalSquareMerchant: merchant, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
+  }
+  const state = { row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
+  let transaction = Promise.resolve()
+  let appointmentLocked = false
+  let practicesLocked = false
+  const locksHeld = () => assert.ok(appointmentLocked && practicesLocked)
+  const db = {
+    $transaction(callback) {
+      const run = transaction.then(async () => {
+        const previous = structuredClone(state.row)
+        try {
+          const result = await callback(db)
+          state.commits.push(structuredClone(state.row))
+          if (state.row?.dispatchStartedAt && !previous?.dispatchStartedAt && state.onFence) state.onFence()
+          return result
+        } catch (error) {
+          state.row = previous
+          throw error
+        } finally {
+          appointmentLocked = false
+          practicesLocked = false
+        }
+      })
+      transaction = run.catch(() => {})
+      return run
+    },
+    $queryRaw: async (sql) => {
+      assert.ok(practicesLocked && sql.join("?").includes('FROM "Appointment"'))
+      appointmentLocked = true
+      return [{ id: appointment.id }]
+    },
+    appointment: { findFirst: async ({ where, select }) => {
+      if (!state.scoped || (where.practiceClient && where.practiceClient.userId !== scope.userId)) return null
+      if (select.originalSquareMerchant) locksHeld()
+      return { ...appointment, squarePayment: state.row }
+    } },
+    appointmentSquarePayment: {
+      create: async ({ data }) => {
+        locksHeld()
+        assert.equal(state.row, null)
+        state.row = { dispatchStartedAt: null, orderId: null, paidAt: null, linkId: null, ...data }
+        return state.row
+      },
+      findUnique: async () => { locksHeld(); return state.row },
+      findFirst: async ({ where }) => {
+        assert.ok(practicesLocked)
+        return state.row?.dispatchStartedAt && where.merchantRef === merchant.id
+          && (!where.id || state.row.id === where.id) ? state.row : null
+      },
+      updateMany: async ({ where, data }) => {
+        locksHeld()
+        assert.deepEqual(where, { id: state.row.id, dispatchStartedAt: null, linkId: null, orderId: null, paidAt: null })
+        state.row = { ...state.row, ...data }
+        return { count: 1 }
+      },
+      update: async ({ where, data }) => {
+        assert.ok(practicesLocked)
+        assert.equal(where.id, state.row.id)
+        state.row = { ...state.row, ...data }
+        state.writes.push(data)
+        return state.row
+      },
+    },
+    practiceSquareMerchant: {
+      findFirst: async () => ({ practiceId: merchant.practiceId }),
+      findUniqueOrThrow: async () => { assert.ok(practicesLocked); return merchant },
+      update: async ({ data }) => { assert.ok(practicesLocked); Object.assign(merchant, data) },
+    },
+    appointmentSquareEvent: {
+      findUnique: async ({ where }) => state.events.find((event) => event.eventId === where.mode_eventId.eventId),
+      create: async ({ data }) => { state.events.push(data) },
+    },
+  }
+  const providerOrder = () => ({ ...order, reference_id: state.row.id, ...state.orderOverride })
+  const link = { id: "fixture-link", order_id: order.id, url: hostedUrl }
+  const api = load(serviceSource, servicePath, {
+    "server-only": {},
+    "@/lib/prisma": { prisma: db },
+    "./appointment-stripe-service": { appointmentStripeAmount: () => 8750 },
+    "./booking-prepayment-service": { lockBookingPrepayment: async () => assert.fail("unexpected hold") },
+    "./square-appointment-merchant": {
+      lockSquarePractices: async (_db, source, seller) => {
+        assert.ok(source === appointment.practiceId ? seller === merchant.practiceId : source === merchant.practiceId)
+        practicesLocked = true
+      },
+      authorizedSquareSeller: async () => { assert.ok(practicesLocked); return "original-seller-token" },
+      currentSquareOwner: async () => { locksHeld(); return { id: "owner" } },
+      verifySquareCollection: async () => {
+        locksHeld()
+        if (!state.preflight) throw new Error("temporary preflight failure")
+        return "original-seller-token"
+      },
+    },
+    "./square-appointment-contract": contract,
+    "./square-appointment-provider": {
+      SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment",
+      squareHostedUrl: (_config, url) => url === hostedUrl ? url : null,
+      squareRequest: async (_config, path, token, body) => {
+        assert.equal(token, "original-seller-token")
+        assert.ok(practicesLocked)
+        state.paths.push(path)
+        if (body?.idempotency_key) {
+          locksHeld()
+          assert.ok(state.commits.at(-1).dispatchStartedAt instanceof Date)
+          assert.equal(body.idempotency_key, state.row.id)
+          if (state.lostReply) throw new Error("ambiguous reply")
+          return { payment_link: link }
+        }
+        if (path.startsWith("/v2/online-checkout/payment-links?")) {
+          return { payment_links: state.catalogMissing ? [] : [link] }
+        }
+        if (path === "/v2/orders/batch-retrieve") {
+          assert.deepEqual(body, { order_ids: [order.id], location_id: operation.locationId })
+          return { orders: [providerOrder()] }
+        }
+        if (path === "/v2/orders/" + order.id) return { order: providerOrder() }
+        if (path === "/v2/payments/" + payment.id) return { payment: { ...payment, status: state.paymentStatus ?? payment.status } }
+        assert.fail("unexpected Square request " + path)
+      },
+    },
+  })
+  return { api, state, merchant, open: () => api.openSquareAppointmentCheckout(config, scope, appointment.id, consent),
+    refresh: () => api.refreshSquareAppointmentStatus(config, scope, appointment.id) }
+}
+
+test("a temporary preflight failure leaves an unspent claim and concurrent retries send one checkout", async () => {
+  const { state, open } = squareServiceFixture({ sale: { preflight: false } })
+  assert.equal(await open(), null)
+  const id = state.row.id
+  assert.equal(state.row.dispatchStartedAt, null)
+  assert.deepEqual(state.paths, [])
+  state.preflight = true
+  const replies = await Promise.all([open(), open(), open()])
+  assert.ok(replies.includes(hostedUrl))
+  assert.equal(state.row.id, id)
+  assert.deepEqual(state.paths, ["/v2/online-checkout/payment-links", "/v2/orders/" + order.id])
+  assert.equal(await open(), hostedUrl)
+})
+
+test("losing collection authority after the fence safely releases the unsent claim", async () => {
+  const { state, open } = squareServiceFixture()
+  state.onFence = () => { state.scoped = false }
+  assert.equal(await open(), null)
+  assert.equal(state.row.dispatchStartedAt, null)
+  assert.deepEqual(state.paths, [])
+  state.scoped = true
+  delete state.onFence
+  assert.equal(await open(), hostedUrl)
+})
+
+test("an ambiguous checkout is never posted again and recovery rejects a mismatched amount", async () => {
+  const { state, open, refresh } = squareServiceFixture({ sale: { lostReply: true, catalogMissing: true } })
+  await assert.rejects(open(), /ambiguous reply/)
+  assert.equal(await open(), null)
+  await refresh()
+  assert.equal(state.row.orderId, null)
+  state.catalogMissing = false
+  state.orderOverride = { total_money: { amount: 1, currency: "USD" } }
+  await refresh()
+  assert.equal(state.row.orderId, null)
+  state.orderOverride = {}
+  state.scoped = false
+  const calls = state.paths.length
+  await refresh()
+  assert.equal(state.paths.length, calls)
+  state.scoped = true
+  await refresh()
+  assert.equal(state.row.checkoutUrl, hostedUrl)
+  assert.equal(await open(), hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("a delayed revocation cannot revoke a newer grant within the same second", async () => {
+  const { api, state, merchant } = squareServiceFixture()
+  const ids = { merchantId: merchant.merchantId, type: "oauth.authorization.revoked" }
+  await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "older", revokedAt: "2026-12-01T13:00:00.246373287Z" })
+  assert.equal(merchant.revokedAt, null)
+  assert.equal(merchant.collectionEnabled, true)
+  await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "newer", revokedAt: "2026-12-01T13:00:00.501Z" })
+  assert.equal(merchant.revokedAt.toISOString(), "2026-12-01T13:00:00.501Z")
+  assert.equal(merchant.collectionEnabled, false)
+  assert.equal(state.events.length, 2)
+})
+
+test("terminal unpaid tenders consume their own event and a later exact tender repairs the original receipt", async () => {
+  const { api, state, merchant, open, refresh } = squareServiceFixture({ sale: { lostReply: true, paymentStatus: "APPROVED" } })
+  await assert.rejects(open(), /ambiguous reply/)
+  const signal = (eventId) => ({ type: "payment.updated", eventId, merchantId: merchant.merchantId, paymentId: payment.id, orderId: order.id })
+  await assert.rejects(api.reconcileSquareAppointmentEvent(config, signal("pending")), /outcome/)
+  assert.equal(state.events.length, 0)
+  state.paymentStatus = "FAILED"
+  await api.reconcileSquareAppointmentEvent(config, signal("failed"))
+  state.paymentStatus = "CANCELED"
+  await api.reconcileSquareAppointmentEvent(config, signal("cancelled"))
+  assert.equal(state.row.orderId, order.id)
+  assert.equal(state.row.paidAt, null)
+  assert.equal(state.events.length, 2)
+  state.orderOverride = { tenders: [{ payment_id: payment.id }] }
+  state.catalogMissing = true
+  state.paymentStatus = "COMPLETED"
+  await refresh()
+  assert.equal(state.row.paymentId, payment.id)
+  assert.ok(state.row.paidAt instanceof Date)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+
+const receptionPath = "lib/practice-payments/square-reception-settings.ts"
+const receptionSource = await readFile(new URL("../" + receptionPath, import.meta.url), "utf8")
+const bookingPath = "app/calendar/actions/booking-prepayment.ts"
+const bookingSource = await readFile(new URL("../" + bookingPath, import.meta.url), "utf8")
+
+test("booking payment policy reads both Square routes under the practice lock before changing any setting", async () => {
+  let locked = false
+  const routes = { default: false, independent: false }
+  const changes = []
+  const db = {
+    $transaction: async (callback) => {
+      try { return await callback(db) } finally { locked = false }
+    },
+    practice: {
+      findFirst: async ({ where }) => {
+        assert.ok(locked)
+        assert.deepEqual(where, { id: "practice", OR: [
+          { squareMerchant: { useForNewAppointments: true } },
+          { memberships: { some: { role: { in: ["OWNER", "THERAPIST"] }, practitionerSquareMerchantId: { not: null } } } },
+        ] })
+        return routes.default || routes.independent ? { id: "practice" } : null
+      },
+      update: async ({ data }) => { assert.ok(locked); changes.push(data); return { slug: "practice" } },
+    },
+  }
+  const { hasSquareBookingRoutes } = load(receptionSource, receptionPath, {
+    "server-only": {},
+    "@/lib/prisma": { prisma: db },
+    "./square-appointment-merchant": {},
+  })
+  const { savePracticeBookingPaymentMode } = load(bookingSource, bookingPath, {
+    "next/navigation": { redirect: (location) => { throw new Error(location) } },
+    "@/lib/prisma": { prisma: db },
+    "@/lib/practice-payments/booking-prepayment-service": { prepaymentDeadline: () => new Date() },
+    "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => ({}) },
+    "@/lib/practice-payments/booking-card-reserve": { cardReservePolicy: () => ({}) },
+    "@/lib/practice-payments/card-reserve-settings": {},
+    "@/lib/practice-payments/domain": { parseMoneyCents: () => 1000 },
+    "@/lib/practice-payments/square-reception-settings": { hasSquareBookingRoutes },
+    "./access": {
+      currentUserId: async () => "owner", fieldString: (data, key) => data.get(key) ?? "",
+      lockCalendarOperatorAccess: async (_tx, practiceId, userId, roles) => {
+        assert.deepEqual([practiceId, userId, roles], ["practice", "owner", ["OWNER"]])
+        locked = true
+      },
+    },
+    "./revalidation": { revalidateCalendarRoutes: () => {} },
+  })
+  const form = new FormData()
+  form.set("practiceId", "practice")
+  form.set("cardReserveCancelHours", "24")
+  form.set("cardReserveGraceMinutes", "10")
+  for (const mode of ["FULL_PREPAYMENT", "CARD_TO_RESERVE"]) {
+    form.set("bookingPaymentMode", mode)
+    for (const route of ["default", "independent"]) {
+      routes[route] = true
+      await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+      routes[route] = false
+    }
+  }
+  assert.deepEqual(changes, [])
+  form.set("bookingPaymentMode", "CARD_TO_RESERVE")
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal(changes[0].bookingPaymentMode, "CARD_TO_RESERVE")
 })

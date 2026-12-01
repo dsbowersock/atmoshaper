@@ -6,6 +6,7 @@ import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-pa
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
+import { hasSquareBookingRoutes } from "@/lib/practice-payments/square-reception-settings"
 import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -31,12 +32,14 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   if (terms && !cardReservePolicy(terms)) throw new Error("Enter a fee of at least $0.50 and valid notice and grace periods.")
   const practice = await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
+    if (mode !== "PAY_AT_APPOINTMENT" && await hasSquareBookingRoutes(tx, practiceId)) return null
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
         cardReserveGraceMinutes: terms.graceMinutes }),
     } })
   })
+  if (!practice) redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId) + "&payment=square-routes")
   revalidateCalendarRoutes(practice.slug)
   redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId))
 }

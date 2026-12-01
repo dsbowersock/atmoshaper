@@ -143,7 +143,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     },
     select: {
       id: true, startsAt: true, endsAt: true, bookingOwnership: true, bookingLocation: true,
-      originalMerchantPracticeId: true, originalMerchantLabel: true, serviceName: true,
+      originalMerchantPracticeId: true, originalMerchantLabel: true, originalSquareMerchantId: true, serviceName: true,
       serviceType: { select: { name: true } },
       practiceClient: { select: { userId: true, email: true, displayName: true } },
     },
@@ -152,6 +152,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     ? await findIndependentPractice(tx, memberId, practiceId)
     : null
   const noticeIds: string[] = []
+  let checkoutHandoffPendingCount = 0
   for (const appointment of appointments) {
     const original = {
       startsAt: appointment.startsAt,
@@ -162,7 +163,13 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     }
     const target = appointment.bookingOwnership === "PRACTITIONER" ? destination : null
     const proposed = proposal(original, target)
-    const state = appointmentHandoffState(appointment.bookingOwnership, original, proposed)
+    const proposedState = appointmentHandoffState(appointment.bookingOwnership, original, proposed)
+    // Roster access ends immediately. Keep the scheduling transfer pending if the
+    // appointment's old collecting business might still receive a payment.
+    const paymentPending = proposedState === "TRANSFERRED" && appointment.originalSquareMerchantId
+      && await squareCheckoutBlocksHandoff(tx, appointment.id)
+    if (paymentPending) checkoutHandoffPendingCount++
+    const state = paymentPending ? "PENDING_SETUP" : proposedState
     const { notices } = await tx.practiceAppointmentDeparture.create({
       data: {
         appointmentId: appointment.id,
@@ -185,7 +192,8 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     noticeIds.push(...notices.map(({ id }) => id))
   }
   await tx.calendarAuditLog.create({
-    data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length } },
+    data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length,
+      ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }) } },
   })
   return { status: "member-removed", noticeIds }
 }
@@ -199,6 +207,7 @@ const handoffSelect = {
   proposedMerchantPracticeId: true,
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
+    originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
@@ -394,6 +403,18 @@ async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, 
   return null
 }
 
+/** The source practice lock serializes this with the checkout claim, even when collection is paused. */
+async function squareCheckoutBlocksHandoff(tx: Db, appointmentId: string) {
+  await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
+  return Boolean(await tx.appointmentSquarePayment.findFirst({
+    where: { appointmentId, dispatchStartedAt: { not: null }, paidAt: null }, select: { id: true },
+  }))
+}
+
+async function assertSquareCheckoutAllowsHandoff(tx: Db, appointmentId: string) {
+  if (await squareCheckoutBlocksHandoff(tx, appointmentId)) throw new RejectedDepartureWrite("handoff-square-payment-pending")
+}
+
 /** Under the source Practice lock, fence dispatched Checkout and void any unclaimed preparation. */
 async function assertCheckoutAllowsHandoff(tx: Db, appointmentId: string) {
   await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
@@ -438,7 +459,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
 
   await lockPractitionerCalendar(tx, [snapshot.practitionerId, ...(initialAuthority.kind === "reassign" ? [initialAuthority.therapistId] : [])])
   // Match roster removal's practitioner → practice order. Event locks also cover source history changes.
-  const practiceIds = new Set([snapshot.appointment.practiceId, snapshot.independentPracticeId])
+  const practiceIds = new Set([snapshot.appointment.practiceId, snapshot.independentPracticeId, snapshot.appointment.originalMerchantPracticeId])
   for (const practiceId of [...practiceIds].filter((id): id is string => Boolean(id)).sort()) {
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
   }
@@ -448,7 +469,8 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   const handoff = await getHandoff()
   const authority = handoff && await handoffAuthority(tx, handoff, input, now)
   if (!handoff || !authority || handoff.practitionerId !== snapshot.practitionerId
-    || handoff.independentPracticeId !== snapshot.independentPracticeId) throw new RejectedDepartureWrite("handoff-unavailable")
+    || handoff.independentPracticeId !== snapshot.independentPracticeId
+    || handoff.appointment.originalMerchantPracticeId !== snapshot.appointment.originalMerchantPracticeId) throw new RejectedDepartureWrite("handoff-unavailable")
 
   let state: PracticeAppointmentDepartureState
   let data: Prisma.PracticeAppointmentDepartureUpdateInput = {}
@@ -463,6 +485,9 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
       throw new RejectedDepartureWrite("handoff-terms-current")
     }
     state = appointmentHandoffState("PRACTITIONER", originalTerms(handoff), proposed)
+    if (state === "TRANSFERRED" && handoff.appointment.originalSquareMerchantId) {
+      await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
+    }
     const { independentPracticeId, ...terms } = proposalData(destination, proposed)
     data = { ...terms, independentPractice: independentPracticeId ? { connect: { id: independentPracticeId } } : { disconnect: true } }
   } else if (authority.kind === "guest" || authority.kind === "client") {
@@ -477,6 +502,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
       || displayed.merchantLabel !== handoff.originalMerchantLabel) {
       await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
     }
+    if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
     state = "TRANSFERRED"
     data = { clientConfirmedAt: now }
     if (authority.kind === "guest") {
@@ -491,6 +517,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
       status = "appointment-approved"
     } else {
       await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
+      if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
       await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { status: "CANCELLED" } })
       await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { status: "CANCELLED" } })
       calendarEventId = handoff.appointment.eventId
@@ -519,6 +546,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     state = "RESOLVED"
   } else if (authority.kind === "owner") {
     await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
+    if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
     await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { status: "CANCELLED" } })
     await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { status: "CANCELLED" } })
     calendarEventId = handoff.appointment.eventId

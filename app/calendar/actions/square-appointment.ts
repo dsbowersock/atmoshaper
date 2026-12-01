@@ -5,8 +5,9 @@ import { getCurrentRscSession } from "@/lib/rsc-session"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { squareProviderId } from "@/lib/practice-payments/square-appointment-contract"
 import { setSquareLocation, startSquareOAuth } from "@/lib/practice-payments/square-appointment-merchant"
-import { openSquareAppointmentCheckout } from "@/lib/practice-payments/square-appointment-service"
+import { openSquareAppointmentCheckout, refreshSquareAppointmentStatus } from "@/lib/practice-payments/square-appointment-service"
 import { changeSquareReception } from "@/lib/practice-payments/square-reception-settings"
+import { revalidateCalendarRoutes } from "./revalidation"
 import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 
 function field(form: FormData, name: string, max = 120) {
@@ -47,9 +48,14 @@ export async function manageSquareReception(form: FormData) {
   const offer = field(form, "offer")
   const actorId = (await getCurrentRscSession())?.user?.id
   const config = squareConfig()
-  const saved = config?.enabled && practiceId && actorId && await changeSquareReception(config, {
+  const clearRoute = operation === "clear-default" || operation === "reset"
+  const saved = (config?.enabled || clearRoute) && practiceId && actorId && await changeSquareReception(config, {
     practiceId, merchantPracticeId, membershipId, operation, offer, actorId,
   }).catch(() => false)
+  if (saved && (clearRoute || operation === "default" || operation === "accept")) revalidateCalendarRoutes()
+  if (clearRoute && field(form, "returnTo") === "booking") {
+    redirect(calendarPracticeHref("/calendar/booking", practiceId, { payment: saved ? "square-route-cleared" : "square-route-unavailable" }))
+  }
   const path = ["default", "clear-default", "enable", "disable"].includes(operation) ? SQUARE_SETUP_PATH : SQUARE_RECEPTION_PATH
   redirect(calendarPracticeHref(path, practiceId, { status: saved ? "settings-saved" : "settings-unavailable" }))
 }
@@ -70,5 +76,20 @@ export async function beginSquareAppointmentPayment(form: FormData) {
   if (url) redirect(url)
   const params = new URLSearchParams({ appointment: appointmentId, status: "checkout-unavailable" })
   if (practiceId) params.set("practice", practiceId)
+  redirect(SQUARE_PAYMENT_PATH + "?" + params)
+}
+
+
+/** Reconcile the original checkout only for a currently authorized buyer or reception actor. */
+export async function checkSquareAppointmentStatus(form: FormData) {
+  const appointmentId = field(form, "appointmentId")
+  const practiceId = field(form, "practiceId") || undefined
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  if (!config || !userId || !appointmentId) redirect(SQUARE_PAYMENT_PATH)
+  const params = new URLSearchParams({ appointment: appointmentId })
+  if (practiceId) params.set("practice", practiceId)
+  await refreshSquareAppointmentStatus(config, { userId, practiceId }, appointmentId)
+    .catch(() => { params.set("status", "check-unavailable") })
   redirect(SQUARE_PAYMENT_PATH + "?" + params)
 }

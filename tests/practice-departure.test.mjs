@@ -239,7 +239,7 @@ test("only the current destination practitioner can approve a transferred reques
   assert.equal(handoff.revision, 3)
 })
 
-test("handoff cancellation and charging-business transfer wait for unresolved Stripe Checkout", async () => {
+test("handoff cancellation and charging-business transfer wait for unresolved checkout", async () => {
   const now = new Date("2031-01-01T12:00Z")
   const actor = { id: "buyer", email: null, emailVerified: false }
   for (const operation of ["cancel", "confirm"]) {
@@ -247,6 +247,7 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
     let ledgerInstalled = true
     let claimsInstalled = true
     let dispatchStartedAt = new Date()
+    let squarePayment = null
     const writes = []
     const handoff = {
       id: "handoff", revision: 1, state: operation === "confirm" ? "AWAITING_CLIENT" : "OWNER_RESOLUTION",
@@ -262,16 +263,21 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
     const locks = []
     const db = {
       revisionWrites: [],
-      $queryRaw: async (sql) => {
+      $queryRaw: async (sql, id) => {
         const query = sql.join("?")
         if (query.includes("to_regclass")) return [{ installed: ledgerInstalled, claimsInstalled }]
         if (query.includes('FROM "AppointmentStripeCheckoutAttempt"')) {
           assert.ok(locks.includes("Practice") && locks.includes("Appointment"))
           return [{ active: attemptState === "PENDING" || (attemptState === "RESERVED" && (!claimsInstalled || Boolean(dispatchStartedAt))) }]
         }
-        if (query.includes("UPDATE")) locks.push(query.match(/FROM "(\w+)"/)[1])
+        if (query.includes("UPDATE")) locks.push(query.match(/FROM "(\w+)"/)[1], id)
         return []
       },
+      appointmentSquarePayment: { findFirst: async ({ where }) => {
+        assert.ok(locks.includes("practice") && locks.includes("original-seller") && locks.includes("Appointment"))
+        assert.deepEqual(where, { appointmentId: "appointment", dispatchStartedAt: { not: null }, paidAt: null })
+        return squarePayment?.dispatchStartedAt && !squarePayment.paidAt ? { id: "square-payment" } : null
+      } },
       practice: { findFirst: async () => ({ id: "independent", name: "New Business", publicLocationLabel: "Room 2" }) },
       practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
       practiceAppointmentDeparture: { findUnique: async () => handoff, update },
@@ -302,6 +308,19 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
     ledgerInstalled = false
     attemptState = "PENDING"
     assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+
+    handoff.appointment.originalSquareMerchantId = "square-merchant"
+    handoff.appointment.originalMerchantPracticeId = "original-seller"
+    squarePayment = { dispatchStartedAt: now, paidAt: null }
+    writes.length = 0
+    await assert.rejects(updatePracticeAppointmentHandoff(db, input, now), /handoff-square-payment-pending/)
+    assert.deepEqual(writes, [])
+    squarePayment.dispatchStartedAt = null
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+    squarePayment.dispatchStartedAt = now
+    squarePayment.paidAt = now
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+    assert.deepEqual(squarePayment, { dispatchStartedAt: now, paidAt: now })
   }
 })
 
@@ -328,4 +347,51 @@ test("a known original venue keeps the handoff pending until the destination pro
   destination.publicLocationLabel = "Room 2"
   assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, "AWAITING_CLIENT")
   assert.equal(handoff.proposedLocation, "Room 2")
+})
+
+
+test("removing a member ends access and records a pending handoff when an identical-term transfer is fenced", async () => {
+  const now = new Date("2031-01-01T12:00Z")
+  const member = { id: "member", role: "THERAPIST" }
+  const destination = { id: "independent", name: "Recorded seller", publicLocationLabel: "Room 1" }
+  const upcoming = {
+    id: "appointment", startsAt: original.startsAt, endsAt: original.endsAt, bookingOwnership: "PRACTITIONER",
+    bookingLocation: destination.publicLocationLabel, originalMerchantPracticeId: destination.id,
+    originalMerchantLabel: destination.name, originalSquareMerchantId: "original-square",
+    serviceName: "Appointment", practiceClient: { displayName: "Buyer" },
+  }
+  const writes = []
+  const db = {
+    revisionWrites: [],
+    $queryRaw: async (sql) => { writes.push(sql.join().includes('"Appointment"') ? "appointment-lock" : "practice-lock"); return [] },
+    practice: { findFirst: async ({ where }) => where.independentOwnerId ? destination : { name: "Source" } },
+    practiceMembership: {
+      findUnique: async () => member,
+      delete: async ({ where }) => { assert.equal(where.id, member.id); writes.push("member-removed") },
+    },
+    providerBookingPolicy: { updateMany: async ({ data }) => { assert.equal(data.publiclyBookable, false); writes.push("public-booking-ended") } },
+    bookingPolicy: { updateMany: async () => {} },
+    appointment: { findMany: async () => [upcoming] },
+    appointmentSquarePayment: { findFirst: async () => {
+      assert.ok(writes.includes("practice-lock") && writes.includes("appointment-lock"))
+      return { id: "dispatched-square" }
+    } },
+    practiceAppointmentDeparture: { create: async ({ data }) => {
+      assert.equal(data.state, "PENDING_SETUP")
+      assert.equal(data.independentPracticeId, destination.id)
+      assert.equal(data.proposedMerchantPracticeId, destination.id)
+      assert.equal(data.notices.create.state, "PENDING_SETUP")
+      writes.push("pending-notice")
+      return { notices: [{ id: "pending-notice" }] }
+    } },
+    calendarAuditLog: { create: async ({ data }) => {
+      assert.equal(data.action, "calendar.practice.member.remove")
+      assert.equal(data.metadata.checkoutHandoffPendingCount, 1)
+      writes.push("audit")
+    } },
+  }
+  assert.deepEqual(await managePracticeDepartureMember(db, {
+    practiceId: "source", memberId: "provider", actorId: "owner", operation: "remove",
+  }, now), { status: "member-removed", noticeIds: ["pending-notice"] })
+  assert.deepEqual(writes, ["practice-lock", "member-removed", "public-booking-ended", "appointment-lock", "pending-notice", "audit"])
 })

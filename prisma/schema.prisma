@@ -3627,7 +3627,7 @@ model AppointmentSquarePayment {
   currency String
   sellerName String
   receptionPracticeId String?
-  dispatchStartedAt DateTime @default(now())
+  dispatchStartedAt DateTime?
   linkId String?
   checkoutUrl String?
   orderId String?

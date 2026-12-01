@@ -2,7 +2,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { beginSquareAppointmentPayment } from "@/app/calendar/actions/square-appointment"
+import { beginSquareAppointmentPayment, checkSquareAppointmentStatus } from "@/app/calendar/actions/square-appointment"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { listSquareAppointments, loadSquareAppointment, locateSquareReturn, squareAppointmentQuote } from "@/lib/practice-payments/square-appointment-service"
@@ -69,11 +69,18 @@ export default async function SquareAppointmentPayment({ searchParams }: {
           <dd>{money.format(amountCents / 100)}</dd></div>}
       </dl>
       {receipt?.paidAt && <p role="status">Square confirmed payment to {receipt.sellerName}.</p>}
-      {receipt && !receipt.paidAt && <p role="status">Square has yet to confirm this payment.</p>}
-      {receipt && !receipt.paidAt && <Link className="underline" href={paymentHref(appointmentId, practiceId)}>Check payment status</Link>}
-      {status === "checkout-unavailable" && <p role="status">Square Checkout could not be opened. Review the original payment status before trying again.</p>}
+      {receipt?.dispatchStartedAt && !receipt.paidAt && <p role="status">Square has yet to confirm this payment.</p>}
+      {receipt?.dispatchStartedAt && !receipt.paidAt && <form action={checkSquareAppointmentStatus}>
+        <input type="hidden" name="appointmentId" value={appointment.id} />
+        {practiceId && <input type="hidden" name="practiceId" value={practiceId} />}
+        <Button type="submit" variant="outline">{receipt.checkoutUrl ? "Check payment status" : "Check for the original Square Checkout"}</Button>
+      </form>}
+      {status === "check-unavailable" && <p role="status">Square could not verify the original payment. You can check again.</p>}
+      {status === "checkout-unavailable" && <p role="status">{receipt?.dispatchStartedAt
+        ? "Square Checkout could not be opened. Check for the original checkout or payment."
+        : "Square Checkout could not be opened. You can try again."}</p>}
       {!receipt?.paidAt && !quote && <p role="status">Square collection is unavailable for this appointment’s collecting business.</p>}
-      {quote && (!receipt || receipt.checkoutUrl) && <form action={beginSquareAppointmentPayment} className="space-y-3">
+      {quote && (!receipt?.dispatchStartedAt || receipt.checkoutUrl) && <form action={beginSquareAppointmentPayment} className="space-y-3">
         <p>{practiceId ? "Open Square Checkout for the client to review and pay" : "Pay"} {money.format(quote.amountCents / 100)} to {quote.merchant.sellerName} at {quote.merchant.locationName} through Square.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />
         {practiceId && <input type="hidden" name="practiceId" value={practiceId} />}
@@ -81,7 +88,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
         <input type="hidden" name="merchantRef" value={quote.merchant.id} />
         <input type="hidden" name="sellerName" value={quote.merchant.sellerName} />
         <input type="hidden" name="locationName" value={quote.merchant.locationName} />
-        <Button type="submit">{receipt ? "Return to Square Checkout" : practiceId ? "Open Square Checkout" : "Pay with Square"}</Button>
+        <Button type="submit">{receipt?.checkoutUrl ? "Return to Square Checkout" : practiceId ? "Open Square Checkout" : "Pay with Square"}</Button>
       </form>}
     </div>
   </AppSurface>

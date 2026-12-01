@@ -42,6 +42,11 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   therapists?: { id: string; label: string }[]
 }) {
   const ownerResolution = handoff.role === "owner" && handoff.state === "OWNER_RESOLUTION"
+  // A pending handoff with saved terms is waiting for the original Square checkout.
+  const pendingSquareHandoff = handoff.state === "PENDING_SETUP" && Boolean(handoff.proposed)
+  const description = pendingSquareHandoff
+    ? "The transfer was paused while Square Checkout was unresolved. The practitioner can move the appointment after payment is confirmed."
+    : descriptions[handoff.state]
   const pendingSetup = handoff.role === "practitioner" && handoff.state === "PENDING_SETUP"
   const practitionerReview = handoff.role === "practitioner" && handoff.state === "AWAITING_CLIENT"
   const clientConfirmation = handoff.role === "client" && handoff.state === "AWAITING_CLIENT"
@@ -52,7 +57,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   const canRetryNotice = notice?.hasEmail && notice.unexpired && !notice.attempted && !notice.delivered
     && process.env.PRACTICE_HANDOFF_EMAIL_ENABLED === "1"
   return (
-    <AppSurface id={handoff.id} title={handoff.serviceName} description={descriptions[handoff.state]}>
+    <AppSurface id={handoff.id} title={handoff.serviceName} description={description}>
       <div className="grid gap-4">
         <p className="text-sm">{handoff.sourceName}{handoff.clientName && ` · ${handoff.clientName}`}</p>
         {handoff.state === "TRANSFERRED" && <p className="text-sm">
@@ -71,7 +76,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
             : notice.attempted ? "Guest email delivery could not be confirmed. Follow up with the client."
               : notice.hasEmail ? "Guest notice is awaiting email delivery." : "Contact the client using your existing booking records."}
         </p>}
-        {pendingSetup && <Link className="text-sm underline" href="/calendar?setup=independent">Set up an independent practice</Link>}
+        {pendingSetup && !pendingSquareHandoff && <Link className="text-sm underline" href="/calendar?setup=independent">Set up an independent practice</Link>}
         {transferred && !destinationControls && <Link className="text-sm underline" href={calendarPracticeHref(`/calendar/handoffs#${handoff.id}`, independentPracticeId || undefined)}>
           Open appointment in independent practice
         </Link>}
