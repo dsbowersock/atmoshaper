@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms } from "../../lib/practice-appointment-ownership"
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const require = createRequire(import.meta.url)
@@ -14,6 +15,21 @@ const availabilityPath = "/api/book/browser-qa/sequence-options"
 const fixedNow = new Date("2026-09-01T12:00:00.000Z")
 let fixtureRoot: string | null = null
 let fixtureBundle: string | null = null
+
+const host = { id: "booking-practice", name: "Practice Studio" }
+const stripe = { id: "practice-stripe" }
+const square = { id: "practice-square", practiceId: host.id, sellerName: "Square Studio", useForNewAppointments: true }
+const merchantFixtures = {
+  neither: appointmentMerchantTerms(host, null),
+  stripe: appointmentMerchantTerms({ ...host, stripeMerchant: stripe }, null),
+  square: appointmentMerchantTerms({ ...host, squareMerchant: square }, null),
+  both: appointmentMerchantTerms({ ...host, stripeMerchant: stripe, squareMerchant: square }, null),
+}
+const merchantModels = Object.fromEntries(Object.entries(merchantFixtures).map(([mode, terms]) => [mode, {
+  label: terms.originalMerchantLabel,
+  reviewKey: appointmentMerchantReviewKey(terms),
+  processor: terms.originalSquareMerchantId ? "Square" : terms.originalStripeMerchantId ? "Stripe" : undefined,
+}]))
 
 type ActionState =
   | { status: "IDLE" }
@@ -165,6 +181,7 @@ async function buildPublicBookingFixtureBundle() {
     const params = new URLSearchParams(window.location.search);
     const signedIn = params.get("signedIn") === "1";
     const anyProvider = params.get("anyProvider") === "1";
+    const merchant = ${JSON.stringify(merchantModels)}[params.get("merchant")];
     const previewOptionsAction = params.get("preview") === "1"
       ? async () => ${JSON.stringify([option("2026-09-02T10:00:00.000Z")])}
       : undefined;
@@ -182,7 +199,8 @@ async function buildPublicBookingFixtureBundle() {
       practiceSlug: "browser-qa",
       practiceName: "Browser QA Practice",
       timeZone: "UTC",
-      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false },
+      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false,
+        prepaymentPolicyVersion: params.get("prepayment") === "1" ? "full-prepayment-v1" : undefined },
       viewer: { isSignedIn: signedIn },
       primaryServices: [{
         id: "service-1",
@@ -196,6 +214,7 @@ async function buildPublicBookingFixtureBundle() {
         { id: "provider-1", label: "QA Provider" },
         ...(anyProvider ? [{ id: "provider-2", label: "Other Provider" }] : []),
       ],
+      merchants: merchant ? { "provider-1": merchant } : undefined,
       proximity: { enabled: false, label: null, latitude: null, longitude: null, radiusMiles: 50 },
     };
     createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model, previewOptionsAction }));
@@ -232,7 +251,7 @@ async function buildPublicBookingFixtureBundle() {
           "next/link$": linkPath,
           "next/navigation$": navigationPath,
         },
-        modules: [path.join(projectRoot, "node_modules"), "node_modules"],
+        modules: require.resolve.paths("react") ?? ["node_modules"],
       },
     }, (error: Error | null, stats: { hasErrors(): boolean; toString(options: object): string } | undefined) => {
       if (error) return reject(error)
@@ -280,12 +299,16 @@ async function openFixture({
   signedIn = false,
   preview = false,
   anyProvider = false,
+  merchant,
+  prepayment = false,
   availability,
 }: {
   page: Page
   signedIn?: boolean
   preview?: boolean
   anyProvider?: boolean
+  merchant?: keyof typeof merchantFixtures
+  prepayment?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -313,7 +336,10 @@ async function openFixture({
     })
   })
 
-  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}&preview=${preview ? "1" : "0"}&anyProvider=${anyProvider ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
+  const params = new URLSearchParams({ signedIn: signedIn ? "1" : "0", preview: preview ? "1" : "0",
+    anyProvider: anyProvider ? "1" : "0", prepayment: prepayment ? "1" : "0" })
+  if (merchant) params.set("merchant", merchant)
+  await page.goto(`${fixturePath}?${params}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
   return {
     availabilityCalls: () => availabilityCalls,
@@ -352,6 +378,40 @@ async function actionSnapshot(page: Page) {
 
 test.afterAll(() => {
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
+})
+
+for (const [merchant, seller] of [
+  ["neither", "Practice Studio"], ["stripe", "Practice Studio"], ["square", "Square Studio"], ["both", "Square Studio"],
+] as const) {
+  test(`pay at the appointment with ${merchant} configured submits the shown business and no card consent`, async ({ page }) => {
+    await pauseClock(page)
+    const fixture = await openFixture({ page, signedIn: true, merchant,
+      availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
+    await page.clock.fastForward(350)
+    await goToTimeStep(page, { signedIn: true })
+    await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+    await expect(page.getByText(`Massage · Payment to ${seller}`)).toBeVisible()
+    await expect(page.getByRole("group", { name: "Card to reserve" })).toHaveCount(0)
+    await setActionResponses(page, "booking", [{ state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } }])
+    await page.getByRole("button", { name: "Book selected time" }).click()
+    await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
+    const { calls } = await actionSnapshot(page)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].fields.merchantTerms).toBe(appointmentMerchantReviewKey(merchantFixtures[merchant]))
+    expect(calls[0].fields).not.toHaveProperty("cardReserveAccepted")
+    expect(fixture.unexpectedRequests).toEqual([])
+  })
+}
+
+test("an online prepayment selection without a processor never offers checkout", async ({ page }) => {
+  await pauseClock(page)
+  await openFixture({ page, signedIn: true, merchant: "neither", prepayment: true,
+    availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled()
+  expect((await actionSnapshot(page)).calls).toEqual([])
 })
 
 test("owner preview can select a time without exposing public availability or submission controls", async ({ page }) => {

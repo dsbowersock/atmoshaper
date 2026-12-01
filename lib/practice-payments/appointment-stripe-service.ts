@@ -17,7 +17,7 @@ import {
 const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
-  id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
+  id: true, startsAt: true, createdAt: true, practiceId: true, status: true, serviceName: true,
   practiceClient: { select: { displayName: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
@@ -40,12 +40,22 @@ function checkoutAppointmentWhere(userId: string, appointmentId: string, recepti
   return { id: appointmentId, ...(reception ? { practiceId: reception.practiceId } : { practiceClient: { userId } }) }
 }
 
-/** Resolve only the frozen connection for a different business, even if unavailable. */
+/** Resolve the frozen connection, using recorded Stripe evidence for older appointments. */
 async function recordedAppointmentMerchant(db: Prisma.TransactionClient, appointment: AppointmentRow) {
   const { originalMerchantPracticeId, originalStripeMerchantId, practice, practiceId } = appointment
   if (!originalMerchantPracticeId || appointment.originalSquareMerchantId) return null
   if (originalMerchantPracticeId === practiceId) {
-    return !originalStripeMerchantId || practice.stripeMerchant?.id === originalStripeMerchantId ? practice.stripeMerchant : null
+    const merchant = practice.stripeMerchant
+    if (!merchant) return null
+    if (originalStripeMerchantId) return merchant.id === originalStripeMerchantId ? merchant : null
+    // Early practice Stripe bookings had a business snapshot and no connection
+    // ID. Keep their existing receipt or hold, or the same preexisting connection.
+    const payment = appointment.stripePayment
+    if (payment) return payment.merchantAccountId === merchant.accountId && payment.livemode === merchant.livemode ? merchant : null
+    const hold = appointment.bookingGroup?.prepayment
+    if (hold) return hold.paymentProvider === "STRIPE" && hold.merchantRef === merchant.id
+      && hold.merchantAccountId === merchant.accountId && hold.livemode === merchant.livemode ? merchant : null
+    return merchant.createdAt <= appointment.createdAt ? merchant : null
   }
   if (!originalStripeMerchantId) return null
   const merchant = await db.practiceStripeMerchant.findUnique({ where: { practiceId: originalMerchantPracticeId } })

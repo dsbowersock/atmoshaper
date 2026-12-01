@@ -345,10 +345,11 @@ export function BookingPicker({
   const terms = selectedSequenceOption?.items.map((item) => ({
     variant: [...model.primaryServices, ...model.addOnServices].flatMap((service) => service.variants)
       .find((variant) => variant.id === item.serviceVariantId),
-    business: model.merchants?.[item.providerUserId]?.reviewKey,
+    merchant: model.merchants?.[item.providerUserId],
   })) ?? []
-  const paymentRows = terms.map(({ variant, business }) => ({
-    merchantRef: business, amountCents: variant?.priceCents, currency: variant?.currency,
+  // Offline bookings still display the original business. A payment quote also needs a processor.
+  const paymentRows = terms.map(({ variant, merchant }) => ({
+    merchantRef: merchant?.processor ? merchant.reviewKey : undefined, amountCents: variant?.priceCents, currency: variant?.currency,
   }))
   const reserveTerms = model.policy.cardReserveTerms
   const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
@@ -861,7 +862,7 @@ export function BookingPicker({
                     {requiresPrepayment && <>
                       <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
-                      {prepaymentUnavailable ? <p role="status">This selection needs services priced in USD from one collecting business.</p>
+                      {prepaymentUnavailable ? <p role="status">Online payment needs services priced in USD from one collecting business with a processor.</p>
                         : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
                       {reserveTerms && cardQuote && <fieldset key={selectedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>

@@ -864,8 +864,8 @@ async function createBookingSequenceMutation({
         requirePracticeTherapist: true,
       })
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
-      // Legacy pay-at-appointment forms may still use the practice's default.
-      // Prepayment and practitioner collection require every reviewed business.
+      // An older form without merchant terms can book only when it requires
+      // no online payment and the selected provider still has no processor.
       if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || publicRequest.merchantTerms.length)
         && (publicRequest.merchantTerms.length !== option.items.length
           || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
@@ -905,10 +905,10 @@ async function createBookingSequenceMutation({
         const merchant = await tx.practiceStripeMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         if (!merchant?.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
           || !merchant.sellerConfirmedById || !paymentConfig || merchant.livemode !== paymentConfig.livemode
-          || (ownership.originalStripeMerchantId && merchant.id !== ownership.originalStripeMerchantId)) {
+          || merchant.id !== ownership.originalStripeMerchantId) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
         }
-        if (ownership.originalStripeMerchantId) {
+        if (merchant.practiceId !== practiceId) {
           const member = await tx.practiceMembership.findUnique({
             where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
             select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },

@@ -88,13 +88,23 @@ test("streamed oversized events stop reading before signature verification", asy
   assert.equal(cancelled, true)
 })
 
-test("Square is selected explicitly, preserves disabled destinations, and does not replace accepted practitioner Stripe routing", () => {
-  const practice = { id: "host", name: "Host Practice",
+test("optional processors and practitioner choices resolve the exact destination for a new appointment", () => {
+  const unconnected = { id: "host", name: "Host Practice" }
+  const ownStripe = { id: "host-stripe" }
+  const stripeOnly = { ...unconnected, stripeMerchant: ownStripe }
+  const squareOnly = { ...unconnected,
+    squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: true } }
+  const practice = { ...stripeOnly,
     squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: false } }
   const stripe = { id: "practitioner-stripe", practiceId: "independent", practice: { name: "Independent Practice" } }
   const square = { id: "practitioner-square", practiceId: "independent", sellerName: "Independent Business", useForNewAppointments: false, collectionEnabled: false }
+  assert.deepEqual(appointmentMerchantTerms(unconnected, null), { originalMerchantPracticeId: "host",
+    originalMerchantLabel: "Host Practice", originalStripeMerchantId: null, originalSquareMerchantId: null })
+  assert.equal(appointmentMerchantTerms(stripeOnly, null).originalStripeMerchantId, "host-stripe")
+  assert.equal(appointmentMerchantTerms(squareOnly, null).originalSquareMerchantId, "host-square")
   const before = appointmentMerchantTerms(practice, null)
   assert.equal(before.originalSquareMerchantId, null)
+  assert.equal(before.originalStripeMerchantId, "host-stripe")
   const switched = { ...practice, squareMerchant: { ...practice.squareMerchant, useForNewAppointments: true, collectionEnabled: false } }
   const host = appointmentMerchantTerms(switched, null)
   assert.equal(host.originalSquareMerchantId, "host-square")

@@ -304,6 +304,7 @@ test("unready or changed seller evidence cannot leave a dispatch reservation", a
     appointment: { findFirst: async () => ({
       id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
       originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+      originalStripeMerchantId: merchant.id,
       practice: { stripeMerchant: merchant }, departures: [], serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
       stripePayment: null,
     }) },
@@ -361,6 +362,7 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
       appointment: { findFirst: async () => ({
         id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
         originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+        originalStripeMerchantId: merchant.id,
         practice: { stripeMerchant: merchant },
         departures: departureState ? [{ state: departureState, proposedMerchantPracticeId: "other_practice" }] : [],
         serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
