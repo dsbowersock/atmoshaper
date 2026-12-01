@@ -469,7 +469,7 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
   }
 })
 
-test("a cached create reply must recheck the scoped Checkout before returning an obsolete URL", async () => {
+test("a timeout after Stripe creates Checkout replays the original request and rechecks the session", async () => {
   const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
@@ -505,20 +505,37 @@ test("a cached create reply must recheck the scoped Checkout before returning an
     },
   })
   const calls = []
+  const dispatches = new Map()
   const cached = { ...openSession, url: "https://checkout.stripe.com/c/pay/cs_test_synthetic" }
   const mockStripe = { checkout: { sessions: {
-    create: async (_params, options) => { calls.push(["create", options]); return cached },
+    create: async (params, options) => {
+      calls.push(["create", options])
+      const prior = dispatches.get(options.idempotencyKey)
+      if (prior) {
+        assert.deepEqual(params, prior)
+        return cached
+      }
+      // The processor made a session before the caller lost the response.
+      dispatches.set(options.idempotencyKey, structuredClone(params))
+      throw new Error("Stripe response timed out")
+    },
     retrieve: async (id, _params, options) => {
       calls.push(["retrieve", id, options])
       return { ...cached, status: "expired", url: null }
     },
   } } }
-  const result = await startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
+  const buy = () => startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
     merchantRef: merchant.id, ...seller, sellerIdentityKey: merchant.sellerIdentityKey, amountCents: 10700,
   }, { stripe: mockStripe, livemode: false, origin: "https://atmoshaper.example" })
-  assert.equal(result, null)
+  await assert.rejects(buy(), /Stripe response timed out/)
+  assert.equal(attempt.state, "RESERVED")
+  assert.equal(attempt.sessionId, null)
+  assert.equal(attempt.sequence, 1)
+  assert.equal(await buy(), null)
+  assert.equal(dispatches.size, 1)
   assert.equal(attempt.state, "EXPIRED")
   assert.deepEqual(calls, [
+    ["create", { stripeAccount: "acct_synthetic", idempotencyKey: "appointment_checkout_" + attemptId }],
     ["create", { stripeAccount: "acct_synthetic", idempotencyKey: "appointment_checkout_" + attemptId }],
     ["retrieve", openSession.id, { stripeAccount: "acct_synthetic" }],
   ])
