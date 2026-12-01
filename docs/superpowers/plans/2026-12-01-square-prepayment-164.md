@@ -25,3 +25,5 @@
 | Late notifications from other payment scopes | Deterministic simulation | A notification for the wrong seller or location leaves the pending hold and receipt untouched. The matching notification records the original payment in review. |
 
 The test restored the original Square practice payment and acceptance settings. The focused Square checkout, Square booking policy and shared prepayment suites passed 57 tests.
+
+The natural expiry fixture is scheduled to become eligible at 22:06:44 UTC on December 1. Scheduled execution, provider cancellation and the follow-up booking of the same slot still need verification. Cloudflare sign-in is required to provision the temporary scheduler.
