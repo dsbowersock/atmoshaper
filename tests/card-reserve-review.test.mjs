@@ -133,6 +133,23 @@ test("staff entry preserves the client's actual cancellation, and unknown occurr
   assert.equal(row.status, "CONFIRMED")
 })
 
+test("recorded seconds preserve creation, acceptance and the cancellation deadline within a minute", async () => {
+  for (const [reported, expected, created, accepted, eligible] of [
+    ["10:00:00", "15:00:00", "14:59:54", "14:59:58", false],
+    ["10:00:10", "15:00:10", "15:00:02", "15:00:04", true],
+  ]) {
+    const { row, consent, review } = fixture()
+    row.createdAt = at("2026-11-30T" + created + "Z")
+    consent.authorizedAt = at("2026-11-30T" + accepted + "Z")
+    const now = () => at("2026-12-01T14:00:00Z")
+    assert.equal(await review.recordCardReserveOutcome("owner1", "practice1", row.id, "CANCELLED", "2026-11-30T" + reported, now), "outcome-saved")
+    assert.equal(row.cardReserveCancelledAt.toISOString(), "2026-11-30T" + expected + ".000Z")
+    const result = review.reviewedAppointmentFee(row, now())
+    assert.equal(result.eligible, eligible)
+    if (!eligible) assert.match(result.reason, /allowed notice/)
+  }
+})
+
 function providerFeeIntent(status) {
   return { id: "pi_original", livemode: mode, currency: "usd", amount: 2500,
     customer: "cus_fixture", amount_received: status === "succeeded" ? 2500 : 0,

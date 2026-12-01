@@ -8,11 +8,13 @@ test("staff can record a no-show at the accepted grace deadline", () => {
   assert.equal(cardReserve.noShowGraceEndsAt(startsAt, 10).toISOString(), "2026-12-01T15:10:00.000Z")
 })
 
-test("reported cancellation uses practice time and rejects ambiguous, nonexistent, or future local minutes", () => {
+test("reported cancellation preserves seconds and rejects ambiguous, nonexistent, or future practice times", () => {
   const now = new Date("2026-12-01T15:00:00Z")
   const occurrence = (value) => cardReserve.verifiedCancellationTime(value, "America/New_York", now)
   assert.equal(occurrence("2026-11-30T09:00")?.toISOString(), "2026-11-30T14:00:00.000Z")
-  for (const invalid of ["", "2026-02-30T10:00", "2026-03-08T02:30", "2026-11-01T01:30", "2026-12-01T10:01"]) {
+  assert.equal(occurrence("2026-11-30T09:00:07")?.toISOString(), "2026-11-30T14:00:07.000Z")
+  for (const invalid of ["", "2026-02-30T10:00", "2026-03-08T02:30", "2026-03-08T02:30:12",
+    "2026-11-01T01:30", "2026-11-01T01:30:15", "2026-12-01T10:01", "2026-12-01T10:00:01", "2026-11-30T09:00:60"]) {
     assert.equal(occurrence(invalid), null, invalid)
   }
 })

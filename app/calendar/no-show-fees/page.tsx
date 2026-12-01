@@ -13,7 +13,8 @@ import { recordCardReserveAppointmentOutcome, reviewAppointmentNoShowFee } from 
 import { mayWaiveFeeOperation } from "@/lib/practice-payments/no-show-fee-stripe"
 
 const reviewHref = (practiceId: string, appointment: string) => calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment })
-const date = (startsAt: Date, timeZone: string) => startsAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone })
+const date = (startsAt: Date, timeZone: string, timeStyle: "short" | "medium" = "short") =>
+  startsAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle, timeZone })
 
 export default async function NoShowFees({ searchParams }: {
   searchParams: Promise<{ practice?: string; appointment?: string; status?: string; page?: string }>
@@ -76,11 +77,11 @@ export default async function NoShowFees({ searchParams }: {
             <input type="hidden" name="practiceId" value={practiceId} />
             <input type="hidden" name="appointmentId" value={appointmentId} />
             {appointment.cardReserveCancelledAt
-              ? <p>Client cancellation reported at {date(appointment.cardReserveCancelledAt, appointment.practice.timezone)} ({appointment.practice.timezone}).</p>
+              ? <p>Client cancellation reported at {date(appointment.cardReserveCancelledAt, appointment.practice.timezone, "medium")} ({appointment.practice.timezone}).</p>
               : <>
                 <label className="block" htmlFor="cancellationTime">When the client canceled ({appointment.practice.timezone})</label>
                 <input className="block rounded-md border bg-background px-3 py-2" id="cancellationTime" name="cancellationTime"
-                  type="datetime-local" aria-describedby="cancellationTimeHelp" />
+                  type="datetime-local" step={1} aria-describedby="cancellationTimeHelp" />
                 <p id="cancellationTimeHelp">Leave the time blank if it is unknown. Fee collection requires the original cancellation time.</p>
               </>}
             <Button type="submit" name="outcome" value="CANCELLED" variant="outline">Record client cancellation</Button>
