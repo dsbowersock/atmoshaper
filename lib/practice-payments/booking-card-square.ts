@@ -8,7 +8,7 @@ import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingCardReserve } from "./booking-prepayment-service"
 import { authorizedSquareSeller, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
-import { squareProviderId, squareSavedCardMatches } from "./square-appointment-contract"
+import { squareCardCustomerAuthorized, squareProviderId, squareSavedCardMatches } from "./square-appointment-contract"
 import { SquareCardRejectedError, squareRequest, verifySquareToken, type SquareConfig } from "./square-appointment-provider"
 import { originalSquareBookingLocation, squareBookingRouteReady } from "./square-booking-policy"
 
@@ -65,7 +65,7 @@ async function withClientSquareHold<T>(appointmentId: string, userId: string, ap
 async function cardSetupSeller(tx: Db, merchant: PracticeSquareMerchant, config: SquareConfig) {
   const token = await verifySquareCollection(tx, merchant, config)
   const scopes = await verifySquareToken(config, token, merchant.merchantId!)
-  if (!scopes.includes("CUSTOMERS_WRITE")) throw new Error("Square card setup permission is unavailable.")
+  if (!squareCardCustomerAuthorized(scopes)) throw new Error("Square card setup permission is unavailable.")
   return token
 }
 

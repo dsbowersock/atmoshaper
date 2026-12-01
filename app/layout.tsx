@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
+import { headers } from "next/headers"
 import { getAppSidebarData } from "@/components/sidebar/sidebar"
 import { AppSidebarClient } from "@/components/sidebar/app-sidebar-client"
 import { SidebarCalendarProvider } from "@/components/sidebar/sidebar-calendar-provider"
@@ -16,6 +17,7 @@ import { getBackgroundCommercePurchaseReadiness } from "@/lib/commerce/catalog"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import "./globals.css"
 import { NativeAppNavigation } from "@/components/native/native-app-navigation"
+import { SquareCardDocumentBoundary } from "@/app/calendar/square-appointment-payment/card-document-boundary"
 
 const inter = Inter({ subsets: ["latin"] })
 const rootMetadata = createPublicPageMetadata("/")
@@ -53,14 +55,17 @@ export default async function RootLayout({
 }) {
   const { user, navigation, accountBootstrap } = await getAppSidebarData()
   const seoJsonLd = createSeoJsonLd()
+  const squareCardNonce = (await headers()).get("x-square-card-document-nonce") ?? undefined
 
   return (
-    <html lang="en" className="dark h-full overflow-hidden">
+    <html lang="en" className="dark h-full overflow-hidden" data-square-card-document={squareCardNonce ? "" : undefined}>
       <body className={`${inter.className} h-full bg-background overflow-hidden`}>
         <script
           type="application/ld+json"
+          nonce={squareCardNonce}
           dangerouslySetInnerHTML={{ __html: JSON.stringify(seoJsonLd) }}
         />
+        {squareCardNonce && <SquareCardDocumentBoundary />}
         <ServiceWorkerProvider />
         <NativeAppNavigation />
         <PwaInstallProvider>
