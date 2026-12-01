@@ -95,7 +95,10 @@ export async function saveSquareBookingCardAction(formData: FormData) {
     && field(formData, "consent") === "yes" && /^cnon:[a-zA-Z0-9_-]+$/.test(nonce)
     && await saveSquareBookingCard(config, userId, appointmentId, { termsKey, sellerKey }, nonce).then(() => true, () => false)
   const params = new URLSearchParams({ appointment: appointmentId })
-  if (!saved) params.set("status", "card-unavailable")
+  if (!saved) {
+    params.set("card", "1")
+    params.set("status", "card-unavailable")
+  }
   redirect(SQUARE_PAYMENT_PATH + "?" + params)
 }
 
