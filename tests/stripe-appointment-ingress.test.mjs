@@ -475,7 +475,7 @@ test("a timeout after Stripe creates Checkout replays the original request and r
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
   let attempt = {
     id: attemptId, appointmentId: payment.appointmentId, sessionId: null, sequence: 1, state: "RESERVED", payment,
-    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", dispatchStartedAt: new Date(), createdAt: new Date(), ...seller,
+    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", dispatchStartedAt: null, createdAt: new Date(), ...seller,
   }
   const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic", livemode: false,
     sellerConfirmedById: "owner_fixture", sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller) }
@@ -530,6 +530,8 @@ test("a timeout after Stripe creates Checkout replays the original request and r
   await assert.rejects(buy(), /Stripe response timed out/)
   assert.equal(attempt.state, "RESERVED")
   assert.equal(attempt.sessionId, null)
+  assert.ok(attempt.dispatchStartedAt instanceof Date)
+  assert.equal(attempt.firstDispatchToken, null)
   assert.equal(attempt.sequence, 1)
   assert.equal(await buy(), null)
   assert.equal(dispatches.size, 1)
