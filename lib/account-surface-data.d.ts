@@ -120,7 +120,7 @@ export type MembershipPricingCatalog = {
 export type EffectiveFeatureAccess = {
   featureKey: string
   sources: Array<{
-    source: "admin" | "membership" | "student" | "temporary"
+    source: "admin" | "membership" | "background_subscription" | "student" | "temporary"
     expiresAt: string | null
   }>
 }
@@ -135,6 +135,7 @@ export type AccountMembershipSurfaceData = {
       membershipLevel: string
       status: string
       currentPeriodEnd: Date | null
+      cancelAtPeriodEnd?: boolean
       couponId: string | null
     }>
     entitlements: {

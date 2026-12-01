@@ -172,7 +172,7 @@ async function resolveBackgroundAccessInTransaction(
     (feature) => feature.featureKey === FEATURE_KEYS.premiumBackgrounds,
   )
   const hasMembershipAccess = premiumFeatureAccess?.sources.some(
-    (source) => source.source === "membership",
+    (source) => source.source === "membership" || source.source === "background_subscription",
   ) ?? false
   const hasTemporaryAccess = premiumFeatureAccess?.sources.some(
     (source) => source.source === "temporary",

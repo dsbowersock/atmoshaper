@@ -71,7 +71,7 @@ export async function openSponsorshipCheckout(
 
     const claim = await tx.supporterFundingClaim.findUnique({ where: { userId: offer.beneficiaryUserId } })
     const subscriptions = await tx.membershipSubscription.findMany({
-      where: { userId: offer.beneficiaryUserId }, select: { status: true },
+      where: { userId: offer.beneficiaryUserId }, select: { status: true, membershipLevel: true },
     })
     if (claim?.sponsorshipId !== offer.id || hasSubscriptionBlockingNewCheckout(subscriptions)
       || !(await beneficiaryStillEligible(tx, offer, now))) return null

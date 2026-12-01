@@ -90,7 +90,8 @@ test("only the verified practitioner consents and Stripe first payment activates
       findUnique: async () => claim,
       upsert: async ({ create }) => { claim = create; return claim },
     },
-    membershipSubscription: { findMany: async () => [] },
+    membershipSubscription: { findMany: async ({ where }) => where.userId === "practitioner"
+      ? [{ status: "active", membershipLevel: "BACKGROUNDS" }] : [] },
     studentAccess: { findUnique: async () => null },
     userRole: { findFirst: async () => null },
     temporaryFeatureGrant: { findMany: async () => [] },
@@ -119,7 +120,7 @@ test("only the verified practitioner consents and Stripe first payment activates
   assert.equal(sponsorship.state, "FIRST_PAYMENT_FAILED")
   assert.equal(invite.acceptedAt, null)
   const pending = await getUserEntitlementState(tx, "practitioner", now)
-  assert.equal(pending.hasFeature(FEATURE_KEYS.premiumBackgrounds), false)
+  assert.equal(pending.hasFeature(FEATURE_KEYS.premiumBackgrounds), true)
   assert.equal(pending.hasFeature(FEATURE_KEYS.practiceInvitations), false)
 
   currentInvoice = invoice
@@ -135,6 +136,7 @@ test("only the verified practitioner consents and Stripe first payment activates
   assert.equal(covered.hasFeature(FEATURE_KEYS.premiumBackgrounds), true)
   assert.equal(covered.hasFeature(FEATURE_KEYS.practiceInvitations), true)
   assert.equal(covered.hasFeature(FEATURE_KEYS.calendarClientScheduling), true)
+  assert.equal(payer.hasFeature(FEATURE_KEYS.practiceInvitations), false)
   assert.equal(payer.hasFeature(FEATURE_KEYS.premiumBackgrounds), false)
 })
 

@@ -10,6 +10,7 @@ import {
   verifyStripeWebhookSignature,
 } from "@/lib/stripe-billing"
 import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
+import { backgroundSubscriptionAuthority, isBackgroundSubscriptionStripeEvent } from "@/lib/background-subscription/webhook"
 import { fulfillBackgroundPurchase } from "@/lib/commerce/fulfillment-service"
 import {
   applyStripeDisputeEvent,
@@ -64,12 +65,13 @@ function membershipRetryResponse() {
  * Delegates one signed membership event to the convergence owner and maps only
  * its safe retry signal to Stripe's retryable HTTP contract.
  */
-async function processMembershipEvent(event: unknown) {
+async function processMembershipEvent(event: unknown, authority?: typeof backgroundSubscriptionAuthority) {
   try {
     const result = await processStripeMembershipEvent({
       prismaClient: prisma,
       event,
       retrieveSubscription: retrieveStripeSubscription,
+      authority,
     })
     if (result.changed) {
       clearAccountSurfaceDataCache(result.userId, "membership")
@@ -95,6 +97,12 @@ export async function POST(request: Request) {
 
   const event = JSON.parse(rawBody)
   const object = event?.data?.object
+
+  if (isBackgroundSubscriptionStripeEvent(event)) {
+    if (membershipWebhookWritesPaused(processEnv)) return membershipRetryResponse()
+    const response = await processMembershipEvent(event, backgroundSubscriptionAuthority)
+    return response ?? NextResponse.json({ received: true })
+  }
 
   if (String(event?.type ?? "").startsWith("checkout.session.")) {
     const purpose = classifyStripeCheckoutSessionPurpose(object)

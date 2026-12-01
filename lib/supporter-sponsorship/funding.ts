@@ -11,7 +11,7 @@ export async function claimSponsorshipFunding(tx: Prisma.TransactionClient, user
   const claim = await tx.supporterFundingClaim.findUnique({ where: { userId } })
   if (claim?.sponsorshipId) return claim.sponsorshipId === sponsorshipId
   if (claim?.selfCheckoutUntil && claim.selfCheckoutUntil > now) return false
-  const subscriptions = await tx.membershipSubscription.findMany({ where: { userId }, select: { status: true } })
+  const subscriptions = await tx.membershipSubscription.findMany({ where: { userId }, select: { status: true, membershipLevel: true } })
   if (hasSubscriptionBlockingNewCheckout(subscriptions)) return false
   await tx.supporterFundingClaim.upsert({
     where: { userId }, create: { userId, sponsorshipId }, update: { sponsorshipId, selfCheckoutUntil: null },
