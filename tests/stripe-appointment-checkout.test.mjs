@@ -29,6 +29,16 @@ test("confirmed appointment Checkout bills the bound merchant through a direct c
   assert.equal(checkout.params.success_url, "https://atmoshaper.example/calendar/appointment-payments?attempt=" + scope.id + "&session_id={CHECKOUT_SESSION_ID}")
 })
 
+test("new Checkout shares a generic cancellation return without changing older idempotent requests", () => {
+  const returnUrl = "https://atmoshaper.example/calendar/appointment-payments"
+  const legacy = buildAppointmentCheckout(scope, returnUrl)
+  const current = buildAppointmentCheckout(scope, returnUrl, true)
+  assert.equal(legacy.params.cancel_url, returnUrl)
+  assert.equal(current.params.cancel_url, returnUrl + "?checkout=" + scope.id)
+  assert.equal(current.params.success_url, legacy.params.success_url)
+  assert.deepEqual(current.options, legacy.options)
+})
+
 test("the signed ingress only recognizes marked sessions in the expected connected-account environment", () => {
   assert.deepEqual(stripeAppointmentEvent(event, false), {
     attemptId: scope.id, sessionId: "cs_test_synthetic", merchantAccountId: "acct_synthetic", type: "checkout.session.completed",

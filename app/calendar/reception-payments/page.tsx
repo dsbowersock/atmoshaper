@@ -10,7 +10,7 @@ import {
   appointmentStripeAmount, appointmentStripeQuote, confirmedAppointmentStripeSeller, listReceptionAppointments, loadPaymentAppointment,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
-  APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeCreationConfig,
+  APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
@@ -21,7 +21,9 @@ export default async function ReceptionPayments({ searchParams }: {
   searchParams: Promise<{ practice?: string; appointment?: string; status?: string; page?: string }>
 }) {
   const config = appointmentStripeCreationConfig()
-  if (!config) notFound()
+  const receiptConfig = config ?? appointmentStripeConfig()
+  if (!receiptConfig) notFound()
+  const receiptMode = config ? undefined : receiptConfig.livemode
   const { practice: practiceId, appointment: appointmentId, status, page: pageValue } = await searchParams
   if (typeof practiceId !== "string" || !practiceId || practiceId.length > 120
     || (appointmentId !== undefined && (typeof appointmentId !== "string" || !appointmentId || appointmentId.length > 120))) notFound()
@@ -40,14 +42,14 @@ export default async function ReceptionPayments({ searchParams }: {
   const pageHref = (next: number) => calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, practiceId, { page: String(next) })
 
   if (appointmentId) {
-    const appointment = await loadPaymentAppointment(userId, appointmentId, prisma, { practiceId })
+    const appointment = await loadPaymentAppointment(userId, appointmentId, prisma, { practiceId, receiptMode })
     if (!appointment) notFound()
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
     const amount = payment?.amountCents ?? appointmentStripeAmount(appointment)
     const outstanding = !payment?.paidAt && (attempt?.state === "PENDING" || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt)))
-    const quote = appointmentStripeQuote(appointment, true)
-    const seller = quote && await confirmedAppointmentStripeSeller(appointment, quote, config).catch(() => null)
+    const quote = config && appointmentStripeQuote(appointment, true)
+    const seller = config && quote && await confirmedAppointmentStripeSeller(appointment, quote, config).catch(() => null)
     const check = attempt?.sessionId && APPOINTMENT_PAYMENT_PATH + "?attempt=" + encodeURIComponent(attempt.id) + "&session_id=" + encodeURIComponent(attempt.sessionId)
 
     return <AppSurface title="Collect appointment payment" description={dateLabel(appointment.startsAt)}>
@@ -64,11 +66,13 @@ export default async function ReceptionPayments({ searchParams }: {
         {!payment?.paidAt && check && outstanding && <Link className="underline" href={check}>Check payment with Stripe</Link>}
         {status === "checkout-unavailable" && <p role="status">Checkout could not be opened. Review the amount and collecting business before trying again.</p>}
         {!payment?.paidAt && !seller && <p role="status">
-          {appointment.merchant?.collectionEnabled === false
-            ? "This appointment’s collecting business has disabled Stripe collection."
-            : ["CONFIRMED", "COMPLETED"].includes(appointment.status)
-              ? "Stripe collection is unavailable for this appointment’s collecting business."
-              : "This appointment is ineligible for ordinary payment collection."}
+          {!config
+            ? "Opening new Stripe Checkout is paused."
+            : appointment.merchant?.collectionEnabled === false
+              ? "This appointment’s collecting business has disabled Stripe collection."
+              : ["CONFIRMED", "COMPLETED"].includes(appointment.status)
+                ? "Stripe collection is unavailable for this appointment’s collecting business."
+                : "This appointment is ineligible for ordinary payment collection."}
         </p>}
         {seller && quote && <form action={beginReceptionAppointmentPayment} className="space-y-3">
           <p>Open Stripe Checkout for the client to review and pay {money.format(quote.amountCents / 100)} to {seller.sellerName}.</p>
@@ -87,8 +91,8 @@ export default async function ReceptionPayments({ searchParams }: {
   }
 
   const [collection, merchant] = await Promise.all([
-    listReceptionAppointments(userId, practiceId, page),
-    member.role === "STAFF" ? null : prisma.practiceStripeMerchant.findFirst({
+    listReceptionAppointments(userId, practiceId, page, receiptMode),
+    !config || member.role === "STAFF" ? null : prisma.practiceStripeMerchant.findFirst({
       where: {
         accountId: { not: null }, livemode: config.livemode,
         ...(member.role === "OWNER" ? { practiceId } : {
@@ -101,11 +105,11 @@ export default async function ReceptionPayments({ searchParams }: {
     }),
   ])
   const practitionerRoute = member.role === "THERAPIST" && merchant?.id === member.practitionerMerchantId
-  const historicalRoute = member.role === "THERAPIST" && merchant && await prisma.appointment.findFirst({
+  const historicalRoute = config && member.role === "THERAPIST" && merchant && await prisma.appointment.findFirst({
     where: { practiceId, therapistId: userId, originalStripeMerchantId: merchant.id },
     select: { id: true },
   })
-  const team = member.role === "OWNER" || practitionerRoute || historicalRoute
+  const team = config && (member.role === "OWNER" || practitionerRoute || historicalRoute)
     ? await prisma.practiceMembership.findMany({
       where: { practiceId, role: { in: member.role === "OWNER" ? ["THERAPIST", "STAFF"] : ["OWNER", "STAFF"] } },
       select: {
@@ -136,7 +140,7 @@ export default async function ReceptionPayments({ searchParams }: {
           {collection.hasOlder && page < 9999 && <Link className="underline" href={pageHref(page + 1)}>Older appointments</Link>}
         </nav>}
       </section>}
-      {member.role === "THERAPIST" && member.practitionerMerchantOffer && <section className="space-y-3">
+      {config && member.role === "THERAPIST" && member.practitionerMerchantOffer && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Collect through your own business</h2>
         {merchant?.collectionEnabled ? <form action={manageReceptionPaymentSettings} className="space-y-3">
           <p>Authorize {merchant.practice.name} to collect future bookings assigned to you at {member.practice.name} under its pay-at-appointment policy.</p>
@@ -147,7 +151,7 @@ export default async function ReceptionPayments({ searchParams }: {
           <Button type="submit" name="operation" value="accept">Authorize my business</Button>
         </form> : <p>Connect and confirm Stripe in your independent practice to accept.</p>}
       </section>}
-      {member.role === "OWNER" && <section className="space-y-3">
+      {config && member.role === "OWNER" && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Collecting business for future bookings</h2>
         {team.filter((teammate) => teammate.role === "THERAPIST").map((teammate) => (
           <form key={teammate.id} action={manageReceptionPaymentSettings} className="space-y-2">

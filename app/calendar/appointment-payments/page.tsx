@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button"
 import { beginAppointmentStripePayment } from "@/app/calendar/actions/stripe-appointment"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import {
-  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
+  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentCheckoutAttemptId, stripeCheckoutId } from "@/lib/practice-payments/stripe-appointment-checkout"
 
 function dateLabel(value: Date, timeZone: string) {
   return value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone })
@@ -22,13 +23,24 @@ function money(amountCents: number) {
 }
 
 export default async function AppointmentPayments({ searchParams }: {
-  searchParams: Promise<{ appointment?: string; attempt?: string; session_id?: string; status?: string }>
+  searchParams: Promise<{ appointment?: string; attempt?: string; session_id?: string; checkout?: string; status?: string }>
 }) {
   const receiptConfig = appointmentStripeConfig()
   if (!receiptConfig) notFound()
-  const userId = (await getCurrentRscSession())?.user?.id
-  if (!userId) redirect("/login?callbackUrl=" + encodeURIComponent(APPOINTMENT_PAYMENT_PATH))
   const params = await searchParams
+  const cancelReturn = appointmentCheckoutAttemptId(params.checkout) ? params.checkout : undefined
+  const successReturn = appointmentCheckoutAttemptId(params.attempt) && stripeCheckoutId(params.session_id) ? params.attempt : undefined
+  const userId = (await getCurrentRscSession())?.user?.id
+  if (!userId) {
+    // The login callback can locate the saved receipt after authorization without carrying a Stripe Session ID.
+    const reference = cancelReturn ?? successReturn
+    const callback = reference ? APPOINTMENT_PAYMENT_PATH + "?checkout=" + encodeURIComponent(reference) : APPOINTMENT_PAYMENT_PATH
+    redirect("/login?callbackUrl=" + encodeURIComponent(callback))
+  }
+  if (cancelReturn) {
+    const reception = await locateReceptionCheckoutReturn(userId, receiptConfig.livemode, cancelReturn).catch(() => null)
+    if (reception) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, reception.practiceId, { appointment: reception.appointmentId }))
+  }
   const creation = appointmentStripeCreationConfig()
   const returned = typeof params.attempt === "string" && typeof params.session_id === "string"
     ? await reconcileAppointmentCheckoutReturn(receiptConfig.stripe, receiptConfig.livemode, userId, params.attempt, params.session_id).catch(() => null)

@@ -372,6 +372,10 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
       assert.deepEqual(createKeys, [])
     } else {
       assert.ok(attempt.dispatchStartedAt instanceof Date)
+      assert.equal(await buy(), null)
+      assert.deepEqual(createKeys, [])
+      // The crashed first dispatcher cannot void after its exclusive window has expired.
+      attempt.dispatchStartedAt = new Date(Date.now() - 31_000)
       assert.equal(await buy(), url)
       assert.deepEqual(createKeys, ["appointment_checkout_" + attemptId])
       departureState = "TRANSFERRED"

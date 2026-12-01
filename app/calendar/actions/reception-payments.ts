@@ -18,7 +18,8 @@ export async function beginReceptionAppointmentPayment(formData: FormData) {
   const config = appointmentStripeCreationConfig()
   const practiceId = fieldString(formData, "practiceId")
   const appointmentId = fieldString(formData, "appointmentId")
-  if (!config || !practiceId || !appointmentId || practiceId.length > 120 || appointmentId.length > 120) redirect("/calendar")
+  if (!practiceId || !appointmentId || practiceId.length > 120 || appointmentId.length > 120) redirect("/calendar")
+  if (!config) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, practiceId, { appointment: appointmentId }))
   const destination = await startAppointmentCheckout(userId, appointmentId, {
     merchantRef: fieldString(formData, "merchantRef"),
     sellerName: fieldString(formData, "sellerName"),

@@ -3512,6 +3512,8 @@ model AppointmentStripeCheckoutAttempt {
   sellerName String?
   statementDescriptor String?
   dispatchStartedAt DateTime?
+  firstDispatchToken String?
+  scopedCancelReturn Boolean @default(false)
   createdAt DateTime @default(now())
   payment AppointmentStripePayment @relation(fields: [appointmentId], references: [appointmentId], onDelete: Restrict)
 

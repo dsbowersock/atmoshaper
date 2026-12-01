@@ -63,6 +63,7 @@ it("uses the full saved practice address for legal and therapist booking links a
   }]))
   const Link = () => null
   const load = createCompiledModuleLoader(import.meta.url)
+  const appointmentOwnership = load(readFileSync(new URL("../lib/practice-appointment-ownership.ts", import.meta.url), "utf8"), "practice-appointment-ownership.ts")
   const { renderPublicBookingPage } = load(readFileSync(rendererUrl, "utf8"), "public-booking-page.tsx", {
     "next/link": Link,
     "next/navigation": { notFound: () => { throw new Error("not found") } },
@@ -73,6 +74,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where }) => practices.get(where.slug) } } },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-url": publicBookingUrl,
+    "@/lib/practice-appointment-ownership": appointmentOwnership,
     "@/components/ui/app-surface": {},
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},

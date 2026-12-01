@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 
@@ -47,40 +47,64 @@ test("one front desk can collect ordinary payments for its two granted merchants
   const attempts = new Map()
   const sessions = new Map()
   const dispatched = []
-  const ids = ["a","b"].map((letter) => letter.repeat(8) + "-98de-4eb9-9d19-b988f048c686")
+  const ids = ["a", "b", "c", "d"].map((letter) => letter.repeat(8) + "-98de-4eb9-9d19-b988f048c686")
+  let nextAttempt = 0
   const hostedUrl = "https://checkout.stripe.com/c/pay/fixture"
   let grants = ["shared_connection", "solo_connection"]
-  let disableAtDispatch = false
+  let interruptAtDispatch
+  let revokeBeforeRead = false
+  let timeoutOnce = false
+  const sessionByKey = new Map()
+  function receptionMatches(row, scopes) {
+    return scopes.some((scope) => {
+      const member = scope.practice.memberships.some
+      const grant = member.receptionGrants?.some.merchantId
+      return member.userId === "desk" && grant && grants.includes(grant)
+        && row.originalMerchantPracticeId === scope.originalMerchantPracticeId
+        && (scope.OR ? scope.OR.some((term) => term.originalStripeMerchantId === row.originalStripeMerchantId)
+          : row.originalStripeMerchantId === scope.originalStripeMerchantId)
+    })
+  }
   let phases = 0
   const db = {
     $queryRaw: async () => [],
     $transaction: async (run) => {
       const phase = ++phases
       const result = await run(db)
-      if (disableAtDispatch && phase === 2) merchants.solo.collectionEnabled = false
+      if (interruptAtDispatch && phase === 2) interruptAtDispatch()
       return result
     },
     practiceStripeMerchant: { findUnique: async ({ where }) => merchants[where.practiceId] },
     practiceMembership: {
       findFirst: async ({ where }) => where.role === "OWNER" ? { id: "seller_owner" } : null,
       findUnique: async ({ where }) => where.practiceId_userId.practiceId === "shared" && where.practiceId_userId.userId === "desk"
-        ? { id: "desk_membership", role: "STAFF" } : null,
+        ? { id: "desk_membership", role: "STAFF", receptionGrants: grants.map((merchantId) => ({
+          merchantId, merchant: { practiceId: merchantId.replace("_connection", "") },
+        })) } : null,
     },
-    practiceStripeReceptionGrant: { findUnique: async ({ where }) => grants.includes(where.membershipId_merchantId.merchantId)
-      ? { merchantId: where.membershipId_merchantId.merchantId } : null },
-    appointment: { findFirst: async ({ where }) => {
-      const row = appointments[where.id]
-      if (!row || (where.practiceId ? row.practiceId !== where.practiceId : where.practiceClient.userId !== "signed_in_buyer")) return null
-      const payment = payments.get(where.id)
-      return { ...row, stripePayment: payment && { ...payment, attempts: [attempts.get(where.id)] } }
-    } },
+    appointment: {
+      findFirst: async ({ where }) => {
+        const row = appointments[where.id]
+        if (!row || (where.practiceId ? row.practiceId !== where.practiceId : where.practiceClient.userId !== "signed_in_buyer")) return null
+        if (where.OR && !receptionMatches(row, where.OR)) return null
+        const payment = payments.get(where.id)
+        if (where.stripePayment && payment?.livemode !== where.stripePayment.livemode) return null
+        return { ...row, stripePayment: payment && { ...payment, attempts: [attempts.get(where.id)] } }
+      },
+      findMany: async ({ where }) => {
+        if (revokeBeforeRead) grants = ["shared_connection"]
+        return Object.values(appointments).filter((row) => row.practiceId === where.practiceId
+          && (!where.stripePayment || payments.get(row.id)?.livemode === where.stripePayment.livemode)
+          && receptionMatches(row, where.AND[0].OR))
+      },
+    },
     appointmentStripePayment: {
       create: async ({ data }) => payments.set(data.appointmentId, data),
       update: async ({ where, data }) => Object.assign(payments.get(where.appointmentId), data),
     },
     appointmentStripeCheckoutAttempt: {
       create: async ({ data }) => {
-        const attempt = { id: ids[attempts.size], state: "RESERVED", dispatchStartedAt: null, sessionId: null, ...data }
+        const attempt = { id: ids[nextAttempt++], state: "RESERVED", dispatchStartedAt: null, sessionId: null, ...data }
         attempts.set(data.appointmentId, attempt)
         return attempt
       },
@@ -88,19 +112,25 @@ test("one front desk can collect ordinary payments for its two granted merchants
         const attempt = [...attempts.values()].find((value) => value.id === where.id)
         return { ...attempt, payment: payments.get(attempt.appointmentId) }
       },
-      findUnique: async ({ where }) => {
+      findUnique: async ({ where, select }) => {
         const attempt = [...attempts.values()].find((value) => value.id === where.id)
+        if (select && attempt) return { payment: { appointment: appointments[attempt.appointmentId] } }
         return attempt && { ...attempt, payment: payments.get(attempt.appointmentId) }
       },
       findFirst: async ({ where }) => {
-        const attempt = [...attempts.values()].find((value) => value.id === where.id && value.sessionId === where.sessionId && value.dispatchStartedAt)
-        if (!attempt || payments.get(attempt.appointmentId).livemode !== where.payment.livemode) return null
-        return { ...attempt, payment: { ...payments.get(attempt.appointmentId), appointment: appointments[attempt.appointmentId] } }
+        const attempt = [...attempts.values()].find((value) => value.id === where.id && value.sessionId && value.dispatchStartedAt)
+        if (!attempt || (typeof where.sessionId === "string" && attempt.sessionId !== where.sessionId)
+          || payments.get(attempt.appointmentId).livemode !== where.payment.livemode) return null
+        const row = appointments[attempt.appointmentId]
+        if (revokeBeforeRead) grants = ["shared_connection"]
+        const access = where.payment.appointment
+        if (row.practiceId !== access.practiceId || !receptionMatches(row, access.OR)) return null
+        return { ...attempt, payment: payments.get(attempt.appointmentId) }
       },
       update: async ({ where, data }) => Object.assign([...attempts.values()].find((value) => value.id === where.id), data),
     },
   }
-  const { startAppointmentCheckout, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+  const { startAppointmentCheckout, listReceptionAppointments, locateReceptionCheckoutReturn, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
     "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey: () => "key", stripeHostedUrl: (url) => url,
@@ -110,11 +140,22 @@ test("one front desk can collect ordinary payments for its two granted merchants
   const stripe = { checkout: { sessions: {
     create: async (params, options) => {
       const amount = params.line_items[0].price_data.unit_amount
+      const previous = sessionByKey.get(options.idempotencyKey)
+      if (previous) {
+        assert.deepEqual(params, previous.params)
+        return previous.session
+      }
+      assert.equal(params.cancel_url, "https://atmoshaper.example/calendar/appointment-payments?checkout=" + params.client_reference_id)
       dispatched.push([options.stripeAccount, amount])
       const session = { id: "cs_test_" + dispatched.length, mode: "payment", livemode: false, status: "open", payment_status: "unpaid",
         metadata: params.metadata, client_reference_id: params.client_reference_id, amount_total: amount, currency: "usd", payment_intent: null,
         url: hostedUrl }
       sessions.set(session.id, session)
+      sessionByKey.set(options.idempotencyKey, { session, params })
+      if (timeoutOnce) {
+        timeoutOnce = false
+        throw new Error("provider response timed out")
+      }
       return session
     },
     retrieve: async (sessionId) => sessions.get(sessionId),
@@ -137,18 +178,44 @@ test("one front desk can collect ordinary payments for its two granted merchants
   assert.deepEqual(dispatched, [])
   merchants.solo.collectionEnabled = true
   phases = 0
-  disableAtDispatch = true
+  interruptAtDispatch = () => { merchants.solo.collectionEnabled = false }
   await assert.rejects(collect("second", "solo", 12000), /unavailable/)
   assert.deepEqual(dispatched, [])
+  assert.equal(attempts.get("second").state, "VOIDED")
+  assert.equal(attempts.get("second").dispatchStartedAt, null)
   merchants.solo.collectionEnabled = true
-  disableAtDispatch = false
+  phases = 0
+  interruptAtDispatch = () => { grants = ["shared_connection"] }
+  await assert.rejects(collect("second", "solo", 12000), /unavailable/)
+  assert.equal(attempts.get("second").state, "VOIDED")
+  assert.deepEqual(dispatched, [])
+  grants.push("solo_connection")
+  interruptAtDispatch = undefined
+  timeoutOnce = true
+  await assert.rejects(collect("second", "solo", 12000), /provider response timed out/)
+  const timedOut = attempts.get("second")
+  assert.ok(timedOut.dispatchStartedAt)
+  assert.equal(timedOut.state, "RESERVED")
   assert.equal(await collect("second", "solo", 12000), hostedUrl)
+  assert.equal(attempts.get("second").id, timedOut.id)
+  assert.equal(attempts.get("second").sequence, 3)
   assert.equal(await startAppointmentCheckout("signed_in_buyer", "second", {
     ...seller, merchantRef: "solo_connection", sellerIdentityKey: "key", amountCents: 12000,
   }, { stripe, livemode: false, origin: "https://atmoshaper.example" }), hostedUrl)
   assert.equal(await collect("first", "shared", 7500), hostedUrl)
   assert.deepEqual(dispatched, [["acct_solo", 12000], ["acct_shared", 7500]])
   assert.equal(payments.get("second").paidAt, undefined)
+  assert.equal(await locateReceptionCheckoutReturn("unrelated", false, timedOut.id), null)
+  assert.deepEqual(await locateReceptionCheckoutReturn("desk", false, timedOut.id), { practiceId: "shared", appointmentId: "second" })
+  assert.equal(payments.get("second").paidAt, undefined)
+  assert.deepEqual((await listReceptionAppointments("desk", "shared", 1, false)).appointments.map((row) => row.id), ["first", "second"])
+  assert.deepEqual((await listReceptionAppointments("desk", "shared", 1, true)).appointments, [])
+  revokeBeforeRead = true
+  assert.deepEqual((await listReceptionAppointments("desk", "shared")).appointments.map((row) => row.id), ["first"])
+  grants.push("solo_connection")
+  assert.equal(await locateReceptionCheckoutReturn("desk", false, timedOut.id), null)
+  grants.push("solo_connection")
+  revokeBeforeRead = false
   for (const [appointmentId, suffix] of [["first", "2"], ["second", "1"]]) {
     const session = sessions.get("cs_test_" + suffix)
     session.status = "complete"
@@ -162,4 +229,82 @@ test("one front desk can collect ordinary payments for its two granted merchants
   }
   assert.equal(payments.get("first").paymentIntentId, "pi_fixture2")
   assert.equal(payments.get("second").paymentIntentId, "pi_fixture1")
+})
+
+test("receipt-only reception can render a saved receipt and offers no creation or settings writes", async () => {
+  const { calendarPracticeHref } = load("../lib/calendar-practice-navigation.ts")
+  const appointment = {
+    id: "first", startsAt: new Date("2026-11-30T12:00:00Z"), practiceClient: { displayName: "Client" },
+    originalMerchantLabel: "Shared Practice", serviceName: "Massage",
+    stripePayment: { amountCents: 7500, paidAt: new Date(), sellerName: "Public Seller", attempts: [] },
+  }
+  const readModes = []
+  const { default: receptionPage } = load("../app/calendar/reception-payments/page.tsx", {
+    "next/link": () => null, "next/navigation": { notFound: () => assert.fail("receipt route should stay available") },
+    "@/app/calendar/actions/reception-payments": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
+    "@/lib/calendar-practice-navigation": { calendarPracticeHref },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "owner" } }) },
+    "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
+      role: "OWNER", practice: { name: "Shared Practice", timezone: "America/New_York" },
+    }) } } },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      listReceptionAppointments: async (_userId, _practiceId, _page, mode) => {
+        readModes.push(mode)
+        return { appointments: [appointment], hasOlder: false }
+      },
+      loadPaymentAppointment: async (_userId, _appointmentId, _db, scope) => {
+        readModes.push(scope.receiptMode)
+        return appointment
+      },
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      PRACTICE_RECEPTION_PAYMENT_PATH: "/calendar/reception-payments",
+      appointmentStripeCreationConfig: () => null, appointmentStripeConfig: () => ({ livemode: false }),
+    },
+  })
+  const list = await receptionPage({ searchParams: Promise.resolve({ practice: "shared" }) })
+  const detail = await receptionPage({ searchParams: Promise.resolve({ practice: "shared", appointment: "first" }) })
+  assert.ok(findElement(list, (node) => node.props.href === "/calendar/reception-payments?appointment=first&practice=shared"))
+  assert.ok(findElement(detail, (node) => node.props.role === "status" && node.props.children[0] === "Stripe confirmed payment"))
+  assert.equal(findElement(list, (node) => node.type === "form"), null)
+  assert.equal(findElement(detail, (node) => node.type === "form"), null)
+  assert.deepEqual(readModes, [false, false])
+})
+
+test("a canceled Checkout preserves the scope through sign-in without a Stripe Session ID", async () => {
+  const { calendarPracticeHref } = load("../lib/calendar-practice-navigation.ts")
+  const reference = "aaaaaaaa-98de-4eb9-9d19-b988f048c686"
+  let userId
+  let target
+  const redirect = (location) => { throw Object.assign(new Error("redirect"), { location }) }
+  const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "next/link": () => null, "next/navigation": { redirect },
+    "@/app/calendar/actions/stripe-appointment": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
+    "@/lib/calendar-practice-navigation": { calendarPracticeHref },
+    "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => userId && ({ user: { id: userId } }) },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      locateReceptionCheckoutReturn: async (actor, livemode, attemptId) => {
+        assert.equal(livemode, false)
+        assert.equal(attemptId, reference)
+        return actor === "desk" ? target : null
+      },
+    },
+    "@/lib/practice-payments/stripe-appointment-checkout": checkout,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", PRACTICE_RECEPTION_PAYMENT_PATH: "/calendar/reception-payments",
+      appointmentStripeCreationConfig: () => null, appointmentStripeConfig: () => ({ livemode: false }),
+    },
+  })
+  const open = (params) => appointmentPaymentsPage({ searchParams: Promise.resolve(params) })
+  const callback = "/calendar/appointment-payments?checkout=" + reference
+  await assert.rejects(open({ checkout: reference }), { location: "/login?callbackUrl=" + encodeURIComponent(callback) })
+  await assert.rejects(open({ attempt: reference, session_id: "cs_test_fixture" }), { location: "/login?callbackUrl=" + encodeURIComponent(callback) })
+  target = { practiceId: "shared", appointmentId: "first" }
+  userId = "desk"
+  await assert.rejects(open({ checkout: reference }), { location: "/calendar/reception-payments?appointment=first&practice=shared" })
+  userId = "unrelated"
+  const fallback = await open({ checkout: reference })
+  assert.equal(fallback.props.title, "Appointment payments")
+  assert.equal(findElement(fallback, (node) => typeof node.props.href === "string" && node.props.href.includes("shared")), null)
 })
