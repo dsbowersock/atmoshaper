@@ -332,6 +332,20 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum AppointmentBookingOwnership {
+  PRACTICE
+  PRACTITIONER
+}
+
+enum PracticeAppointmentDepartureState {
+  OWNER_RESOLUTION
+  PENDING_SETUP
+  AWAITING_CLIENT
+  TRANSFERRED
+  RESOLVED
+  CANCELLED
+}
+
 enum AppointmentSource {
   CLIENT_REQUEST
   THERAPIST_CREATED
@@ -2583,6 +2597,7 @@ model Practice {
   publicBookingStateSlug String?
   publicBookingSlug String?
   bookingPaymentMode PracticeBookingPaymentMode?
+  independentOwnerId String?
   createdById       String?
   createdAt         DateTime                   @default(now())
   updatedAt         DateTime                   @updatedAt
@@ -2601,6 +2616,7 @@ model Practice {
   calendarEvents    CalendarEvent[]
   calendarBlocks    CalendarBlock[]
   appointments      Appointment[]
+  incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
   calendarAuditLogs CalendarAuditLog[]
@@ -2634,6 +2650,8 @@ model PracticeMembership {
   practiceId String
   userId     String
   role       PracticeRole @default(THERAPIST)
+  practitionerOwnershipOfferedAt DateTime?
+  practitionerOwnershipAcceptedAt DateTime?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   practice   Practice     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -2864,6 +2882,10 @@ model Appointment {
   startsAt         DateTime
   endsAt           DateTime
   status           AppointmentStatus @default(REQUESTED)
+  bookingOwnership AppointmentBookingOwnership @default(PRACTICE)
+  bookingLocation String?
+  originalMerchantPracticeId String?
+  originalMerchantLabel String?
   source           AppointmentSource @default(CLIENT_REQUEST)
   requestedPressureLevel Int?
   massageCapacityMinutes Int @default(0)
@@ -2889,12 +2911,62 @@ model Appointment {
   bookingGroup     BookingGroup?      @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
+  departures       PracticeAppointmentDeparture[]
 
   @@index([practiceId, startsAt])
   @@index([therapistId, startsAt])
   @@index([practiceClientId, startsAt])
   @@index([serviceVariantId])
   @@index([bookingGroupId, bookingGroupOrder])
+}
+
+// A restricted operational projection. The source appointment is the original practice's record.
+model PracticeAppointmentDeparture {
+  id String @id @default(cuid())
+  appointmentId String
+  practitionerId String
+  independentPracticeId String?
+  state PracticeAppointmentDepartureState
+  originalStartsAt DateTime
+  originalEndsAt DateTime
+  originalLocation String?
+  originalMerchantPracticeId String?
+  originalMerchantLabel String?
+  proposedStartsAt DateTime?
+  proposedEndsAt DateTime?
+  proposedLocation String?
+  proposedMerchantPracticeId String?
+  proposedMerchantLabel String?
+  clientUserId String?
+  clientEmail String?
+  clientName String?
+  serviceName String
+  revision Int @default(1)
+  clientConfirmedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  independentPractice Practice? @relation(fields: [independentPracticeId], references: [id], onDelete: SetNull)
+  notices PracticeAppointmentDepartureNotice[]
+
+  @@index([practitionerId, state])
+  @@index([appointmentId, state])
+  @@index([independentPracticeId, state])
+  @@index([clientUserId])
+  @@index([clientEmail])
+}
+
+model PracticeAppointmentDepartureNotice {
+  id String @id @default(cuid())
+  departureId String
+  revision Int
+  state PracticeAppointmentDepartureState
+  emailAttemptedAt DateTime?
+  emailDeliveredAt DateTime?
+  createdAt DateTime @default(now())
+  departure PracticeAppointmentDeparture @relation(fields: [departureId], references: [id], onDelete: Cascade)
+
+  @@unique([departureId, revision])
 }
 
 model AppointmentServiceItem {

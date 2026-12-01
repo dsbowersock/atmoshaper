@@ -9,7 +9,7 @@ type MailResult = {
   devLink?: string
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -36,7 +36,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF"
 }
 
 /**
@@ -59,9 +59,10 @@ async function sendMail(
     return { delivered: false } satisfies MailResult
   }
 
-  if (mailClass === "PRACTICE_INVITATION" && !actorId) return { delivered: false }
-  const decision = await consumeOperationalRateLimit(mailClass === "PRACTICE_INVITATION"
-    ? { operation: "EMAIL_PRACTICE_INVITATION", actorId: actorId! }
+  const practiceMail = mailClass === "PRACTICE_INVITATION" || mailClass === "PRACTICE_HANDOFF"
+  if (practiceMail && !actorId) return { delivered: false }
+  const decision = await consumeOperationalRateLimit(practiceMail
+    ? { operation: mailClass === "PRACTICE_INVITATION" ? "EMAIL_PRACTICE_INVITATION" : "EMAIL_PRACTICE_HANDOFF", actorId: actorId! }
     : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
     // Expected limiter denials are intentionally silent at this shared mail boundary:
@@ -158,6 +159,18 @@ export function sendPracticeInvitationEmail(email: string, url: string, actorId:
     { name: "", address: email },
     `Practice invitation from ${PUBLIC_PRODUCT_IDENTITY.name}`,
     `You were invited to join a practice on ${PUBLIC_PRODUCT_IDENTITY.name}. Sign in with this verified email address and accept before the link expires.\n\n${url}\n\nIf you were not expecting this invitation, you can ignore this email.`,
+    actorId,
+  )
+}
+
+/** Fixed text carries no service name, time, or client information outside the app. */
+export function sendAppointmentHandoffEmail(email: string, url: string, actorId: string) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false })
+  return sendMail(
+    "PRACTICE_HANDOFF",
+    { name: "", address: email },
+    `Appointment update from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `There is an update to an appointment you booked. Review it here: ${url}\n\nIf you were not expecting this email, you can ignore it.`,
     actorId,
   )
 }

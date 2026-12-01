@@ -1,0 +1,67 @@
+import Link from "next/link"
+import { AppSurface } from "@/components/ui/app-surface"
+import { Button } from "@/components/ui/button"
+import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
+import { listPracticeAppointmentHandoffs } from "@/lib/practice-departures"
+import { prisma } from "@/lib/prisma"
+import { getCurrentRscSession } from "@/lib/rsc-session"
+import { CalendarOperatorShell } from "../calendar-operator-shell"
+import { AppointmentHandoffCard } from "./handoff-card"
+
+const statuses: Record<string, string> = {
+  "handoff-unavailable": "This appointment or notice is no longer available. Refresh to review the latest update.",
+  "handoff-needs-setup": "Complete independent practice setup before moving this appointment.",
+  "handoff-terms-stale": "The terms have changed since this notice was issued. Ask the practitioner to update the proposal.",
+  "handoff-terms-current": "The current proposal already matches the independent practice settings.",
+  AWAITING_CLIENT: "The client needs to confirm the proposed terms.",
+  TRANSFERRED: "Appointment handoff confirmed.",
+  RESOLVED: "Appointment reassigned.",
+  CANCELLED: "Appointment cancelled.",
+}
+
+/** The account inbox is reachable even after the member loses access to their original practice. */
+export default async function AppointmentHandoffsPage({ searchParams }: {
+  searchParams?: Promise<{ practice?: string; status?: string }>
+}) {
+  const [session, params] = await Promise.all([getCurrentRscSession(), searchParams])
+  if (!session?.user?.id) return (
+    <CalendarOperatorShell width="standard">
+      <AppSurface title="Sign in to view appointment updates">
+        <Button asChild><Link href="/login?callbackUrl=%2Fcalendar%2Fhandoffs">Sign in</Link></Button>
+      </AppSurface>
+    </CalendarOperatorShell>
+  )
+  if (!(await isCalendarDatabaseReady())) return (
+    <CalendarOperatorShell width="standard"><AppSurface title="Appointment handoffs are temporarily unavailable" /></CalendarOperatorShell>
+  )
+
+  const practiceId = params?.practice
+  const handoffs = await listPracticeAppointmentHandoffs(prisma, {
+    id: session.user.id, email: session.user.email ?? null, emailVerified: Boolean(session.user.emailVerified),
+  }, practiceId)
+  const therapists = practiceId && handoffs.some((item) => item.role === "owner" && item.state === "OWNER_RESOLUTION")
+    ? await prisma.practiceMembership.findMany({
+      where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } },
+      select: { userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    })
+    : []
+  const status = params?.status && Object.hasOwn(statuses, params.status) ? statuses[params.status] : null
+  return (
+    <CalendarOperatorShell width="standard">
+      <AppSurface title="Appointment handoffs">
+        {status && <p role="status">{status}</p>}
+        <div className="mt-2 flex flex-wrap gap-4 text-sm">
+          <Link className="underline" href={calendarPracticeHref("/calendar", practiceId)}>Back to Calendar</Link>
+          {practiceId && <Link className="underline" href="/calendar/handoffs">View account updates</Link>}
+        </div>
+        {!handoffs.length && <p className="mt-3 text-sm">No appointment handoffs to show.</p>}
+      </AppSurface>
+      {handoffs.map((handoff) => <AppointmentHandoffCard key={`${handoff.role}:${handoff.id}`}
+        handoff={handoff} practiceId={practiceId}
+        therapists={therapists.map(({ userId, user }) => ({ id: userId, label: user.profile?.therapistName ?? user.name ?? "Therapist" }))}
+      />)}
+    </CalendarOperatorShell>
+  )
+}

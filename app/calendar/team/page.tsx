@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
-import { managePracticeInvitationAction } from "./actions"
+import { managePracticeInvitationAction, managePracticeMemberAction } from "./actions"
 
 const statuses = {
   sent: "Invitation email sent.",
@@ -22,6 +22,12 @@ const statuses = {
   alreadyIssued: "An invitation is already pending for this address. Use Resend to replace its link.",
   deliveryFailed: "The email could not be confirmed as delivered. Use Resend to replace the previous link.",
   deliveryDisabled: "Practice invitation email is unavailable in this environment.",
+  "member-denied": "Only a practice owner can manage another member.",
+  "member-unavailable": "That team member or ownership offer is unavailable.",
+  "member-removed": "Access and public booking ended. Review upcoming appointments in Appointment handoffs.",
+  "ownership-offered": "Ownership offer saved. Future bookings stay practice-owned until the practitioner accepts.",
+  "ownership-accepted": "Future bookings under this agreement will be practitioner-owned.",
+  "ownership-reset": "Future bookings will be practice-owned.",
 } as const
 
 /** Reads the selected workspace through current practice membership before listing any invitations. */
@@ -60,6 +66,14 @@ export default async function PracticeTeamPage({ searchParams }: {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, email: true, role: true, expiresAt: true, revokedAt: true, acceptedAt: true, revision: true },
   }) : []
+  const teamRows = role === "STAFF" ? [] : await prisma.practiceMembership.findMany({
+    where: { practiceId, ...(isOwner ? { role: { not: "OWNER" } } : { userId: session!.user.id, role: "THERAPIST" }) },
+    select: {
+      id: true, userId: true, role: true, practitionerOwnershipOfferedAt: true, practitionerOwnershipAcceptedAt: true,
+      user: { select: { name: true, email: true } },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  })
   const status = params?.status && Object.hasOwn(statuses, params.status) ? statuses[params.status as keyof typeof statuses] : null
   const today = new Date()
 
@@ -67,6 +81,9 @@ export default async function PracticeTeamPage({ searchParams }: {
     <CalendarOperatorShell width="standard">
       <Button asChild variant="outline" className="self-end">
         <Link href={calendarPracticeHref("/calendar", practiceId)}>Back to Calendar</Link>
+      </Button>
+      <Button asChild variant="outline" className="self-end">
+        <Link href={calendarPracticeHref("/calendar/handoffs", practiceId)}>Appointment handoffs</Link>
       </Button>
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>
         {status && <p role="status">{status}</p>}
@@ -95,6 +112,34 @@ export default async function PracticeTeamPage({ searchParams }: {
           </form>
         )}
       </AppSurface>
+      {teamRows.length > 0 && (
+        <AppSurface title={isOwner ? "Current team members" : "Appointment ownership"}>
+          <ul className="space-y-3">
+            {teamRows.map((member) => (
+              <li key={member.id} className="space-y-2 rounded-md border p-3">
+                <p>{member.user.name ?? member.user.email ?? "Practice member"} · {calendarPracticeRoleLabel(member.role)}</p>
+                {member.role === "THERAPIST" && <p className="text-sm text-muted-foreground">
+                  {member.practitionerOwnershipAcceptedAt ? "Future bookings are practitioner-owned."
+                    : member.practitionerOwnershipOfferedAt ? "An offer to make future bookings practitioner-owned is pending."
+                      : "Future bookings are practice-owned."}
+                </p>}
+                <form action={managePracticeMemberAction} className="flex flex-wrap gap-2">
+                  <input type="hidden" name="practiceId" value={practiceId} />
+                  <input type="hidden" name="memberId" value={member.userId} />
+                  <input type="hidden" name="offerVersion" value={member.practitionerOwnershipOfferedAt?.toISOString() ?? ""} />
+                  {member.role === "THERAPIST" && isOwner && !member.practitionerOwnershipOfferedAt &&
+                    <Button type="submit" variant="outline" name="operation" value="offer">Offer practitioner ownership</Button>}
+                  {member.role === "THERAPIST" && isOwner && member.practitionerOwnershipOfferedAt &&
+                    <Button type="submit" variant="outline" name="operation" value="reset">Restore practice ownership for future bookings</Button>}
+                  {!isOwner && member.practitionerOwnershipOfferedAt && !member.practitionerOwnershipAcceptedAt &&
+                    <Button type="submit" name="operation" value="accept">Accept ownership of future bookings</Button>}
+                  {isOwner && <Button type="submit" variant="destructive" name="operation" value="remove">Remove member</Button>}
+                </form>
+              </li>
+            ))}
+          </ul>
+        </AppSurface>
+      )}
       {isOwner && invitations.length > 0 && (
         <AppSurface title="Invitations">
           <ul className="space-y-3">

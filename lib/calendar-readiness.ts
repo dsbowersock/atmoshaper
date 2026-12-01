@@ -23,6 +23,8 @@ const CALENDAR_MODEL_DELEGATES = [
   "calendarReminder",
   "calendarAuditLog",
   "calendarNotificationIntent",
+  "practiceAppointmentDeparture",
+  "practiceAppointmentDepartureNotice",
 ] as const
 
 type CalendarModelDelegate = (typeof CALENDAR_MODEL_DELEGATES)[number]
@@ -78,7 +80,9 @@ async function loadCalendarDatabaseReadiness() {
         'CalendarClass',
         'CalendarReminder',
         'CalendarAuditLog',
-        'CalendarNotificationIntent'
+        'CalendarNotificationIntent',
+        'PracticeAppointmentDeparture',
+        'PracticeAppointmentDepartureNotice'
       ]) AS required(table_name)
     `
 
@@ -108,7 +112,9 @@ async function loadCalendarDatabaseReadiness() {
           'CalendarClass',
           'CalendarReminder',
           'CalendarAuditLog',
-          'CalendarNotificationIntent'
+          'CalendarNotificationIntent',
+          'PracticeAppointmentDeparture',
+          'PracticeAppointmentDepartureNotice'
         ]) AS required(table_name)
         WHERE to_regclass(format('%I.%I', 'public', table_name)) IS NULL
       `

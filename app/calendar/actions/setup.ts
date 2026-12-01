@@ -202,7 +202,12 @@ export async function createPractice(formData: FormData, { independentSetup = fa
               bookingPaymentMode: null,
               memberships: { some: { userId, role: "OWNER" } },
             },
-            data: { bookingPaymentMode },
+            data: { bookingPaymentMode, independentOwnerId: userId },
+          })
+        } else {
+          await tx.practice.update({
+            where: { id: reusePracticeId, memberships: { some: { userId, role: "OWNER" } } },
+            data: { independentOwnerId: userId },
           })
         }
         await savePracticeSetupProfile(tx, userId, profile)
@@ -245,6 +250,7 @@ export async function createPractice(formData: FormData, { independentSetup = fa
         slug,
         createdById: userId,
         bookingPaymentMode,
+        independentOwnerId: independentSetup ? userId : undefined,
         bookingPolicy: { create: { enabled: false, publicRosterConfigured: true } },
         memberships: {
           create: {

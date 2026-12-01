@@ -49,6 +49,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
       where: {
         practiceId: membership.practiceId,
         status: "REQUESTED",
+        departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
         ...(membership.role === "THERAPIST" ? { therapistId: session.user.id } : {}),
       },
       include: {

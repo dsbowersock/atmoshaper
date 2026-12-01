@@ -29,6 +29,7 @@ const RESCHEDULE_EVENT_INCLUDE = {
   appointment: {
     include: {
       practiceClient: { select: { userId: true } },
+      departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
     },
   },
   personalBlock: true,
@@ -116,6 +117,9 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
 
     if (!currentEvent) {
       throw new Error("Choose a valid calendar event.")
+    }
+    if (currentEvent.appointment?.departures.length) {
+      throw new Error("Resolve this appointment from Appointment handoffs.")
     }
 
     const currentMembership = await tx.practiceMembership.findUnique({

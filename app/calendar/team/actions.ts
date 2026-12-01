@@ -12,8 +12,38 @@ import { getPracticeInvitationDelivery } from "@/lib/practice-invitation-mail"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { clearSidebarCalendarContextCache } from "@/lib/sidebar-calendar-context"
 import { fieldString } from "../actions/access"
+import { prisma } from "@/lib/prisma"
+import { managePracticeDepartureMember } from "@/lib/practice-departures"
+import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
+import { revalidateCalendarRoutes } from "../actions/revalidation"
 
 const teamHref = (practiceId: string, status: string) => calendarPracticeHref("/calendar/team", practiceId, { status })
+
+/** Rechecks the Owner or invited Therapist in the selected practice on every submission. */
+export async function managePracticeMemberAction(formData: FormData) {
+  const session = await getCurrentSession()
+  if (!session?.user?.id) redirect("/login")
+  const practiceId = fieldString(formData, "practiceId")
+  const memberId = fieldString(formData, "memberId")
+  const operation = fieldString(formData, "operation")
+  if (!practiceId || !memberId || !(await isCalendarDatabaseReady())) redirect("/calendar/team?status=unavailable")
+  if (operation !== "offer" && operation !== "accept" && operation !== "reset" && operation !== "remove") {
+    redirect(teamHref(practiceId, "invalid"))
+  }
+
+  const actorId = session.user.id
+  const result = await prisma.$transaction((tx) => managePracticeDepartureMember(tx, {
+    practiceId, memberId, actorId, operation, offerVersion: fieldString(formData, "offerVersion"),
+  }))
+  if (result.status === "member-removed") {
+    clearSidebarCalendarContextCache(memberId)
+    revalidateCalendarRoutes()
+    revalidatePath("/calendar/handoffs")
+  }
+  revalidatePath("/calendar/team")
+  await notifyPracticeDepartureClients(result.noticeIds, actorId)
+  redirect(teamHref(practiceId, result.status))
+}
 
 /** Each submission rechecks the owner in the selected practice before changing an invitation. */
 export async function managePracticeInvitationAction(formData: FormData) {

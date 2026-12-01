@@ -47,7 +47,12 @@ export default async function CalendarPage({
   // Practice failures cannot turn a partial calendar into a bookable one. The
   // independent owner-only layer can still load through its own authenticated read.
   function personalFallback(practiceUnavailable = false) {
-    return <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
+    return <>
+      <nav aria-label="Appointment updates" className="px-4 py-2 text-sm">
+        <Link className="underline" href="/calendar/handoffs">Appointment handoffs</Link>
+      </nav>
+      <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
+    </>
   }
 
   if (!(await isCalendarDatabaseReady())) {
@@ -148,6 +153,7 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+          <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
         </nav>
         {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
           <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>

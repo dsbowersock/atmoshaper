@@ -20,6 +20,7 @@ import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
   acquirePublicRequestLock,
@@ -828,6 +829,7 @@ async function createBookingSequenceMutation({
           eventId: event.id,
           practiceId,
           therapistId: item.providerUserId,
+          ...await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId),
           practiceClientId: practiceClient.id,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
