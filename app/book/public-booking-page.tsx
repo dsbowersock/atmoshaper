@@ -9,6 +9,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   const viewerUserId = session?.user?.id ?? ""
   const preview = lookup.kind === "preview"
   if (lookup.kind === "preview" && (!lookup.practiceId || !viewerUserId)) notFound()
+  if (lookup.kind === "preview" && !canAccessAppointmentPilotRecord("owner", viewerUserId, lookup.practiceId)) notFound()
 
   if (!(await isCalendarDatabaseReady())) {
     return (
@@ -48,7 +50,8 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   if ("slug" in practiceWhere && !practiceWhere.slug) notFound()
 
   let practice
-  let availableToPublic = false
+  let bookingAvailable = false
+  let privateAccessDenied = false
 
   try {
     practice = await prisma.practice.findFirst({
@@ -127,11 +130,12 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         },
       },
     })
-    availableToPublic = Boolean(
-      !preview
-      && practice?.bookingPolicy?.enabled
-      && await hasPracticeClientScheduling(prisma, practice.id),
-    )
+    if (practice && !preview) {
+      const access = await appointmentPilotBookingAccess(prisma, practice.id, viewerUserId)
+      privateAccessDenied = access === "denied"
+      bookingAvailable = !privateAccessDenied && (access === "private" || practice.bookingPolicy?.enabled === true)
+        && await hasPracticeClientScheduling(prisma, practice.id)
+    }
   } catch (error) {
     console.error("Unable to load public booking page", error)
     return (
@@ -143,7 +147,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     )
   }
 
-  if (!practice) {
+  if (!practice || privateAccessDenied) {
     notFound()
   }
 
@@ -156,7 +160,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       ? therapistPublicBookingPath(practice.slug, lookup.practitionerSlug)
       : legalPublicBookingPath(practice)
 
-  if (!preview && !availableToPublic) {
+  if (!preview && !bookingAvailable) {
     return (
       <BookingShell practiceName="Booking">
         <BookingShellSection>
@@ -276,7 +280,8 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
 
   return (
     <BookingShell practiceName={pageName}>
-      {!preview && viewerUserId && (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
+      {!preview && viewerUserId && canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)
+        && (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
         <BookingShellSection>
           <Link className="text-sm text-primary underline" href="/calendar/appointment-payments">Review my appointment payments</Link>
         </BookingShellSection>

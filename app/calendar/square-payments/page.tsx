@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { connectAppointmentSquare, confirmAppointmentSquareLocation, manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { squareLocationChoices } from "@/lib/practice-payments/square-appointment-merchant"
 import { SQUARE_RECEPTION_PATH, SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
@@ -16,6 +17,7 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
   if (typeof practiceId !== "string" || !practiceId || practiceId.length > 120) notFound()
   const userId = (await getCurrentRscSession())?.user?.id
   if (!userId) redirect("/login?callbackUrl=" + encodeURIComponent(calendarPracticeHref(SQUARE_SETUP_PATH, practiceId)))
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) notFound()
   const owned = await prisma.practice.findFirst({
     where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
     select: { name: true, bookingPaymentMode: true, squareMerchant: { select: { applicationId: true, mode: true, merchantId: true,

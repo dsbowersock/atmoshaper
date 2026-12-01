@@ -12,10 +12,12 @@ import {
   cachedPublicBookingSequenceOptions,
   MAX_PUBLIC_ADD_ONS,
   normalizePublicBookingSequenceDescriptor,
+  publicBookingSequenceOptions,
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
 } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { appointmentPilotBookingAccess, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 
 const MAX_PUBLIC_AVAILABILITY_JSON_BYTES = 4096
 const MAX_PUBLIC_BOOKING_IDENTIFIER_LENGTH = 191
@@ -43,11 +45,19 @@ export async function POST(
     select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
   })
 
-  if (!publicPractice || publicPractice.bookingPolicy?.enabled !== true) {
+  const privateBooking = Boolean(publicPractice && isAppointmentPilotPractice(publicPractice.id))
+  if (!publicPractice || (!privateBooking && publicPractice.bookingPolicy?.enabled !== true)) {
     return NextResponse.json({ error: "Practice not found" }, { status: 404 })
   }
 
+  let pilotViewerUserId = ""
   try {
+    if (privateBooking) {
+      pilotViewerUserId = (await getCurrentSession())?.user?.id ?? ""
+      if (await appointmentPilotBookingAccess(prisma, publicPractice.id, pilotViewerUserId) !== "private") {
+        return NextResponse.json({ error: "Practice not found" }, { status: 404 })
+      }
+    }
     if (!(await hasPracticeClientScheduling(prisma, publicPractice.id))) {
       return NextResponse.json({ error: "Practice not found" }, { status: 404 })
     }
@@ -56,8 +66,7 @@ export async function POST(
   }
 
   const networkIdentifier = authRequestNetworkIdentifier(request)
-  const session = await getCurrentSession()
-  const viewerUserId = session?.user?.id ?? ""
+  const viewerUserId = privateBooking ? pilotViewerUserId : (await getCurrentSession())?.user?.id ?? ""
   const limiterDecision = await consumeOperationalRateLimit({
     operation: "BOOKING_AVAILABILITY",
     networkIdentifier,
@@ -75,6 +84,23 @@ export async function POST(
         headers: { "Retry-After": String(Math.max(1, Math.ceil(limiterDecision.retryAfterSeconds))) },
       },
     )
+  }
+
+  // Private availability uses the same solver with unpublished policy, outside shared caches.
+  if (privateBooking) {
+    const headers = { "Cache-Control": "private, no-store" }
+    if (!limiterDecision.allowed) {
+      return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503, headers })
+    }
+    try {
+      const { options } = await publicBookingSequenceOptions({
+        practiceId: publicPractice.id, ...descriptor, viewerUserId,
+        maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, draftPreview: true,
+      })
+      return NextResponse.json({ options }, { headers })
+    } catch {
+      return NextResponse.json({ error: "Unable to load booking options." }, { status: 400, headers })
+    }
   }
 
   let calendarRevision: string
@@ -101,7 +127,7 @@ export async function POST(
     accountMode: viewerUserId ? "signed-in" : "guest",
     descriptor,
     maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
-    policyRevision: publicPractice.bookingPolicy.updatedAt?.toISOString(),
+    policyRevision: publicPractice.bookingPolicy?.updatedAt?.toISOString(),
     calendarRevision,
   })
 

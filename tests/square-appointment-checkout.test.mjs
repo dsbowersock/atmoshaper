@@ -3,7 +3,7 @@ import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-bod
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
@@ -135,7 +135,25 @@ test("signed revocation uses the nested timestamp even when the envelope was cre
 
 const servicePath = "lib/practice-payments/square-appointment-service.ts"
 const serviceSource = await readFile(new URL("../" + servicePath, import.meta.url), "utf8")
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
+
+test("Square OAuth cannot claim prior authorization state belonging to another workspace", async () => {
+  let claims = 0
+  const db = {
+    practiceSquareMerchant: { findFirst: async () => ({ practiceId: "old-workspace" }) },
+    $transaction: async () => { claims += 1 },
+  }
+  const path = "lib/practice-payments/square-appointment-merchant.ts"
+  const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "./square-appointment-provider": {},
+  })
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    const state = "x".repeat(43)
+    assert.equal(await finishSquareOAuth({ mode: "sandbox", applicationId: "synthetic" }, "owner", { state, code: "synthetic" }), null)
+    assert.equal(claims, 0)
+  })
+})
 
 test("Square fee recovery finds an exact payment on a later page without holding database locks", async () => {
   const fee = { operationId: operation.id, state: "RESERVED", amountCents: operation.amountCents, dispatchStartedAt: new Date("2026-12-01T12:00Z") }
@@ -392,6 +410,15 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
       type: "payment.updated", merchantId: merchant.merchantId, orderId: order.id, locationId: merchant.locationId, ...signal,
     }) }
 }
+
+test("Square checkout cannot cross the private pilot's recorded merchant workspace", async () => {
+  const { open, state } = squareServiceFixture()
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
+    assert.equal(await open(), null)
+    assert.equal(state.row, null)
+    assert.deepEqual(state.paths, [])
+  })
+})
 
 test("the expiry worker closes the exact abandoned prepayment link only after its hold deadline", async () => {
   const { state, open, expire } = squareServiceFixture({ paymentHold: {} })

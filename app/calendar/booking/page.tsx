@@ -17,6 +17,7 @@ import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-r
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -66,7 +67,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     orderBy: { createdAt: "asc" },
   })
 
-  if (!membership) {
+  if (!membership || !canAccessAppointmentPilotRecord("owner", session.user.id, membership.practiceId)
+    || (isAppointmentPilotPractice(membership.practiceId) && membership.role !== "OWNER")) {
     return <BookingSettingsShell><Notice title="No booking settings access" description="Create or join a practice calendar before managing online booking." /></BookingSettingsShell>
   }
 
@@ -105,15 +107,17 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
     ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
-  const square = squareConfig()
+  const canUseOnlinePayments = canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
+  const square = canUseOnlinePayments ? squareConfig() : null
   const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
-  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  const stripeAvailable = canUseOnlinePayments && Boolean(appointmentStripeCreationConfig())
   const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
   const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
+  const privatePilot = isAppointmentPilotPractice(practice.id)
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
   const canManagePublicBookingUrl = canManagePracticePolicy || (membership.role === "THERAPIST" && practice.memberships.length === 1)
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
@@ -337,8 +341,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           {publicationMessage ? <p role="status" className="text-sm">{publicationMessage}</p> : null}
           {membership.role === "OWNER" ? (
             <AppSurface
-              title={published ? "Booking page is published" : "Booking page draft"}
-              description="Publish once a listed practitioner has a time available for a primary service."
+              title={privatePilot ? "Private booking pilot" : published ? "Booking page is published" : "Booking page draft"}
+              description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish once a listed practitioner has a time available for a primary service."}
               contentClassName="gap-4"
             >
               <form action={savePublicBookingRoster} className="grid gap-4">
@@ -360,7 +364,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                           <input type="checkbox" name="providerUserIds" value={provider.userId} defaultChecked={selected} className="size-4 accent-primary" />
                           {label}
                         </label>
-                        {published && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
+                        {published && !privatePilot && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
                           <Link className="text-sm text-primary underline" href={therapistPublicBookingPath(practice.slug, practitionerSlug)}>
                             Open {label}&apos;s booking page
                           </Link>
@@ -375,15 +379,16 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 <Button asChild variant="outline">
                   <Link href={`/calendar/booking/preview?practice=${encodeURIComponent(practice.id)}`}>Preview booking page</Link>
                 </Button>
-                <form action={setPublicBookingPublication}>
+                {(published || !privatePilot) && <form action={setPublicBookingPublication}>
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="publish" value={published ? "no" : "yes"} />
                   <Button type="submit">{published ? "Unpublish booking page" : "Publish booking page"}</Button>
-                </form>
+                </form>}
+                {privatePilot && <Button asChild variant="outline"><Link href={activeBookingPath}>Approved buyer booking link</Link></Button>}
               </div>
             </AppSurface>
           ) : null}
-          {published ? <PublicBookingLinkCard legalPath={legalBookingPath} activePath={activeBookingPath} /> : null}
+          {published && !privatePilot ? <PublicBookingLinkCard legalPath={legalBookingPath} activePath={activeBookingPath} /> : null}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>
               <CardHeader>

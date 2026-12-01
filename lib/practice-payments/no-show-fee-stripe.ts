@@ -3,6 +3,7 @@ import "server-only"
 import Stripe from "stripe"
 import type { AppointmentNoShowFee, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { stripeObjectId, verifiedFeeIntentOutcome } from "./booking-card-reserve"
 import { buildSavedCardCharge } from "./provider-contracts"
@@ -40,12 +41,16 @@ export async function decideAppointmentFee(
   userId: string, practiceId: string, appointmentId: string, decision: "charge" | "waive", displayedCents: number,
   config: FeeProcessor | null,
 ) {
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) throw new Error("Fee review is unavailable.")
   const initial = await findFeeAppointment({ id: appointmentId, practiceId })
   if (!initial || !await feeMerchantAccess(initial, userId)) throw new Error("Fee review is unavailable.")
   const claim = await prisma.$transaction(async (tx) => {
     const appointment = await lockFeeAppointment(tx, initial)
     const scope = appointment && await feeMerchantAccess(appointment, userId, tx)
     if (!appointment || !scope) throw new Error("Fee review is unavailable.")
+    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, appointment.practiceId, scope.merchantPracticeId)) {
+      throw new Error("Fee review is unavailable.")
+    }
     const existing = appointment.noShowFee
     const review = reviewedAppointmentFee(appointment)
     const reviewedAmountMatches = decision === "waive" && existing

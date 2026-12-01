@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 import { getCurrentSession } from "@/auth"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { squareProviderId } from "@/lib/practice-payments/square-appointment-contract"
 import { setSquareLocation, startSquareOAuth } from "@/lib/practice-payments/square-appointment-merchant"
@@ -50,7 +51,8 @@ export async function manageSquareReception(form: FormData) {
   const actorId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const clearRoute = operation === "clear-default" || operation === "reset"
-  const saved = (config?.enabled || clearRoute) && practiceId && actorId && await changeSquareReception(config, {
+  const saved = (config?.enabled || clearRoute) && practiceId && actorId
+    && canStartAppointmentPilotPayment("owner", actorId, practiceId, merchantPracticeId) && await changeSquareReception(config, {
     practiceId, merchantPracticeId, membershipId, operation, offer, actorId,
   }).catch(() => false)
   if (saved && (clearRoute || operation === "default" || operation === "accept")) revalidateCalendarRoutes()

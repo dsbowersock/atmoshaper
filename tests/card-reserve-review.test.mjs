@@ -7,9 +7,9 @@ import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as domain from "../lib/practice-payments/domain.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 function load(relative, dependencies) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
     "server-only": {},
