@@ -350,6 +350,8 @@ function loadWaitlistAction({
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
       "@/lib/practice-payments/card-reserve-settings": {},
+      "@/lib/practice-payments/square-appointment-provider": {},
+      "@/lib/practice-payments/square-booking-policy": {},
       "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => "PAY_AT_APPOINTMENT" },
       "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {

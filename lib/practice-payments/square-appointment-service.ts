@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto"
 import type { AppointmentSquarePayment, Prisma, PracticeSquareMerchant } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { appointmentStripeAmount } from "./appointment-stripe-service"
-import { lockBookingPrepayment } from "./booking-prepayment-service"
+import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
+import { FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
+import { originalSquareBookingLocation } from "./square-booking-policy"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { authorizedSquareSeller, currentSquareOwner, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
 import { readSquareEvent, squareCheckoutRequest, squareOrderMatches, squarePaymentOutcome, squareProviderId } from "./square-appointment-contract"
 import { SQUARE_PAYMENT_PATH, SquareInvalidCursorError, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
@@ -15,7 +19,7 @@ const appointmentSelect = {
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   practice: { select: { timezone: true } },
   practiceClient: { select: { displayName: true } },
-  bookingGroup: { select: { prepayment: { select: { state: true } } } },
+  bookingGroup: { select: { prepayment: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
     select: { state: true, proposedMerchantPracticeId: true, proposedMerchantLabel: true } },
   stripePayment: { select: { appointmentId: true } },
@@ -57,6 +61,24 @@ export async function loadSquareAppointment(scope: Scope, appointmentId: string,
   return merchant && merchant.practiceId === appointment.originalMerchantPracticeId ? { appointment, merchant } : null
 }
 
+/** Independent merchants retain their overdue receipt references without seeing a departed practice's booking metadata. */
+export async function listSquareMerchantReviewReceipts(userId: string, practiceId: string, config: SquareConfig, page = 1) {
+  const pageSize = 30
+  const rows = await prisma.appointmentSquarePayment.findMany({
+    where: {
+      bookingPrepayment: true, mode: config.mode, paidAt: { not: null }, paymentId: { not: null },
+      merchant: { practiceId, applicationId: config.applicationId, practice: {
+        independentOwnerId: userId, memberships: { some: { userId, role: "OWNER" } },
+      } },
+      appointment: { practiceId: { not: practiceId }, originalMerchantPracticeId: practiceId,
+        bookingPrepaymentAnchor: { paymentProvider: "SQUARE", state: "PAID_REVIEW" } },
+    },
+    select: { id: true, paymentId: true, amountCents: true, paidAt: true },
+    orderBy: [{ paidAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize + 1,
+  })
+  return { rows: rows.slice(0, pageSize), hasOlder: rows.length > pageSize }
+}
+
 /** The list includes only the recorded seller's balances and verified receipts. */
 export async function listSquareAppointments(scope: Scope, config: SquareConfig, page = 1) {
   const pageSize = 30
@@ -64,7 +86,9 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
     where: { AND: [squareAppointmentScope(scope, config), { OR: [
       { status: { in: scope.practiceId ? ["CONFIRMED", "COMPLETED"] : ["CONFIRMED"] },
         departures: { none: { state: "TRANSFERRED" } },
-        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } }] },
+        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+          { bookingGroup: { prepayment: { paymentProvider: "SQUARE", policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED" } } }] },
+      ...(!scope.practiceId ? [{ bookingPrepaymentAnchor: { is: { paymentProvider: "SQUARE" } } }] : []),
       { squarePayment: { isNot: null } },
     ] }] },
     select: { id: true, startsAt: true, originalMerchantLabel: true, serviceName: true,
@@ -76,8 +100,15 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
 }
 
 export function squareAppointmentQuote(appointment: Appointment, merchant: PracticeSquareMerchant, reception: boolean, allowIssuedCheckout = true) {
-  if ((appointment.status !== "CONFIRMED" && !(reception && appointment.status === "COMPLETED"))
-    || appointment.bookingGroup?.prepayment || appointment.stripePayment
+  const hold = appointment.bookingGroup?.prepayment
+  const originalLocation = hold && originalSquareBookingLocation(hold, merchant)
+  const squareScope = hold && originalLocation && originalLocation === merchant.locationId && hold.squareLocationName === merchant.locationName
+  const fullPrepay = squareScope && hold.policyVersion === FULL_PREPAYMENT_POLICY
+  const activeHold = fullPrepay && !reception && hold.anchorAppointmentId === appointment.id && appointment.status === "REQUESTED"
+    && hold.state === "AWAITING_PAYMENT" && hold.expiresAt && hold.expiresAt > new Date()
+  const ordinary = (!hold || (squareScope && hold.policyVersion === CARD_RESERVE_POLICY && hold.state === "CONFIRMED"))
+    && (appointment.status === "CONFIRMED" || (reception && appointment.status === "COMPLETED"))
+  if ((!activeHold && !ordinary) || appointment.stripePayment
     || appointment.squarePayment?.paidAt || appointment.squarePayment?.orderCanceledAt
     || !appointment.originalMerchantLabel || !merchant.collectionEnabled || merchant.revokedAt
     || !merchant.merchantId || !merchant.locationId || !merchant.sellerName || !merchant.locationName
@@ -86,7 +117,7 @@ export function squareAppointmentQuote(appointment: Appointment, merchant: Pract
       || ((!allowIssuedCheckout || !appointment.squarePayment?.dispatchStartedAt)
         && ((departure.proposedMerchantPracticeId && departure.proposedMerchantPracticeId !== appointment.originalMerchantPracticeId)
           || (departure.proposedMerchantLabel && departure.proposedMerchantLabel !== appointment.originalMerchantLabel))))) return null
-  const amountCents = appointmentStripeAmount(appointment)
+  const amountCents = activeHold ? hold.amountCents : appointmentStripeAmount(appointment)
   return amountCents === null ? null : { amountCents, merchant: merchant as VerifiedMerchant }
 }
 
@@ -147,6 +178,7 @@ async function closeCanceledSquareOrder(tx: Prisma.TransactionClient, operation:
   await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: {
     orderId: order.id, orderCanceledAt: new Date(), ...clearedSearch,
   } })
+  if (operation.bookingPrepayment) await applySquareBookingReceipt(tx, operation, "EXPIRED")
   return true
 }
 
@@ -161,6 +193,8 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
     const { merchant, amountCents } = quote
     const existing = current.appointment.squarePayment
     if (existing && !operationMatches(existing, quote, config)) return null
+    const expiresAt = current.appointment.bookingGroup?.prepayment?.expiresAt
+    const isPrepayment = current.appointment.bookingGroup?.prepayment?.policyVersion === FULL_PREPAYMENT_POLICY
     if (existing?.dispatchStartedAt) {
       if (!existing.checkoutUrl || !existing.linkId || !existing.orderId) return null
       const token = await verifySquareCollection(tx, merchant, config)
@@ -170,12 +204,14 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
         await closeCanceledSquareOrder(tx, existing, order)
         return null
       }
+      if (isPrepayment && (!expiresAt || expiresAt <= new Date())) return null
       return { checkoutUrl: squareHostedUrl(config, existing.checkoutUrl) }
     }
     const prepared = existing ?? await tx.appointmentSquarePayment.create({ data: {
       id: randomUUID(), appointmentId, merchantRef: merchant.id, merchantId: merchant.merchantId,
       locationId: merchant.locationId, mode: config.mode, sellerName: merchant.sellerName,
       amountCents, currency: "USD", receptionPracticeId: scope.practiceId,
+      bookingPrepayment: isPrepayment,
     } })
     const body = squareCheckoutRequest(prepared, checkoutReturn(config, prepared.id))
     const token = await verifySquareCollection(tx, merchant, config).catch(() => null)
@@ -219,6 +255,8 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
       await closeCanceledSquareOrder(tx, prepared, order)
       return null
     }
+    const expiresAt = current?.appointment.bookingGroup?.prepayment?.expiresAt
+    if (prepared.bookingPrepayment && (!expiresAt || expiresAt <= new Date())) return null
     return details.checkoutUrl
   }, { timeout: 25_000 })
 }
@@ -230,6 +268,16 @@ async function persistSquareOutcome(tx: Prisma.TransactionClient, operation: App
     orderId, ...((!operation.orderId || outcome === "paid") && clearedSearch),
     ...(outcome === "paid" && { paymentId, paidAt: new Date() }),
   } })
+  return operation.bookingPrepayment && outcome === "paid" ? applySquareBookingReceipt(tx, operation, "PAID") : []
+}
+
+/** Full group settlement and its original receipt commit together. Failed link tenders can still be retried. */
+async function applySquareBookingReceipt(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment, outcome: "PAID" | "EXPIRED") {
+  const hold = await tx.bookingPrepayment.findUnique({ where: { anchorAppointmentId: operation.appointmentId } })
+  if (hold?.paymentProvider !== "SQUARE" || hold.policyVersion !== FULL_PREPAYMENT_POLICY
+    || hold.merchantRef !== operation.merchantRef || hold.merchantAccountId !== operation.merchantId
+    || hold.livemode !== (operation.mode === "production") || hold.amountCents !== operation.amountCents) return []
+  return settleBookingPrepayment(tx, await lockBookingPrepayment(tx, hold.bookingGroupId) ?? hold, outcome)
 }
 
 /** Bound each check to two pages and two order batches, resuming the provider cursor or an oversized page. */
@@ -285,7 +333,7 @@ async function findSquareCheckoutLink(tx: Prisma.TransactionClient, config: Squa
 
 /** An explicitly requested status check repairs only the existing operation using its original seller. */
 export async function refreshSquareAppointmentStatus(config: SquareConfig, scope: Scope, appointmentId: string) {
-  return prisma.$transaction(async (tx) => {
+  const confirmed = await prisma.$transaction(async (tx) => {
     const current = await lockSquareAppointment(tx, scope, appointmentId, config)
     const operation = current?.appointment.squarePayment
     if (!current || !operation?.dispatchStartedAt || operation.paidAt || operation.orderCanceledAt) return
@@ -305,11 +353,12 @@ export async function refreshSquareAppointmentStatus(config: SquareConfig, scope
     })))
     const paid = candidates.flatMap((entry) => entry.status === "fulfilled" && entry.value.outcome === "paid" ? entry.value.id : [])
     if (paid.length === 1) {
-      await persistSquareOutcome(tx, operation, orderId, paid[0], "paid")
+      return persistSquareOutcome(tx, operation, orderId, paid[0], "paid")
     } else if (!operation.checkoutUrl && !found && order.state !== "CANCELED") {
       await findSquareCheckoutLink(tx, config, token, operation)
     }
   }, { timeout: 45_000 })
+  await Promise.all((confirmed ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
 }
 
 export async function locateSquareReturn(config: SquareConfig, userId: string, id: string) {
@@ -338,8 +387,14 @@ export async function reconcileSquareAppointmentEvent(config: SquareConfig, sign
   const merchant = await prisma.practiceSquareMerchant.findFirst({ where: { merchantId, mode: config.mode, applicationId: config.applicationId },
     select: { practiceId: true } })
   if (!merchant) return
-  await prisma.$transaction(async (tx) => {
-    await lockSquarePractices(tx, merchant.practiceId)
+  // Resolve the booking scope before taking merchant and source locks in canonical order.
+  const known = orderId && await prisma.appointmentSquarePayment.findUnique({
+    where: { mode_orderId: { mode: config.mode, orderId } },
+    select: { merchantId: true, bookingPrepayment: true, appointment: { select: { practiceId: true } } },
+  })
+  const sourcePracticeId = known && known.bookingPrepayment && known.merchantId === merchantId ? known.appointment.practiceId : undefined
+  const confirmed = await prisma.$transaction(async (tx) => {
+    await lockSquarePractices(tx, sourcePracticeId ?? merchant.practiceId, sourcePracticeId ? merchant.practiceId : undefined)
     const current = await tx.practiceSquareMerchant.findUniqueOrThrow({ where: { practiceId: merchant.practiceId } })
     if (current.merchantId !== merchantId || current.mode !== config.mode || current.applicationId !== config.applicationId
       || await tx.appointmentSquareEvent.findUnique({ where: { mode_eventId: key } })) return
@@ -348,7 +403,7 @@ export async function reconcileSquareAppointmentEvent(config: SquareConfig, sign
       if (!Number.isFinite(eventAt.getTime())) return
       if ((!current.authorizedAt || eventAt >= current.authorizedAt) && (!current.revokedAt || eventAt >= current.revokedAt)) {
         await tx.practiceSquareMerchant.update({ where: { practiceId: current.practiceId }, data: {
-          revokedAt: eventAt, collectionEnabled: false, encryptedAccessToken: null, encryptedRefreshToken: null, tokenExpiresAt: null,
+          revokedAt: eventAt, collectionEnabled: false, cardReserveAuthorized: false, encryptedAccessToken: null, encryptedRefreshToken: null, tokenExpiresAt: null,
         } })
       }
       await tx.appointmentSquareEvent.create({ data: key })
@@ -369,6 +424,14 @@ export async function reconcileSquareAppointmentEvent(config: SquareConfig, sign
     } })
     if (!operation || (operation.orderId && operation.orderId !== orderId)
       || (signal.locationId && signal.locationId !== operation.locationId)) return
+    // A lost link may leave the order unbound. Prepayments take both practice locks
+    // before any settlement; capture this binding and let the same signed event retry.
+    if (!sourcePracticeId && operation.bookingPrepayment) {
+      if (!squareOrderMatches(operation, order)) return
+      if (!operation.orderId) await persistSquareOutcome(tx, operation, orderId, paymentId, "unpaid")
+      return "retry" as const
+    }
+    let events: string[] = []
     if (!operation.paidAt || operation.paymentId !== paymentId) {
       const { payment } = await getSquarePayment(config, token, paymentId)
       const outcome = squarePaymentOutcome(operation, order, payment, paymentId)
@@ -377,8 +440,11 @@ export async function reconcileSquareAppointmentEvent(config: SquareConfig, sign
         throw new Error("Square has not verified the payment outcome.")
       }
       if (operation.paidAt && outcome === "paid") throw new Error("Square reported a conflicting receipt.")
-      if (!operation.paidAt) await persistSquareOutcome(tx, operation, orderId, paymentId, outcome)
+      if (!operation.paidAt) events = await persistSquareOutcome(tx, operation, orderId, paymentId, outcome)
     }
     await tx.appointmentSquareEvent.create({ data: key })
+    return events
   }, { timeout: 32_000 })
+  if (confirmed === "retry") throw new Error("Square booking payment binding is ready for reconciliation.")
+  await Promise.all((confirmed ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
 }

@@ -6,7 +6,8 @@ import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-pa
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
-import { hasSquareBookingRoutes } from "@/lib/practice-payments/square-reception-settings"
+import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -19,7 +20,9 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   if (mode !== "PAY_AT_APPOINTMENT" && mode !== "FULL_PREPAYMENT" && mode !== "CARD_TO_RESERVE") {
     throw new Error("Choose a booking payment policy.")
   }
-  if (mode !== "PAY_AT_APPOINTMENT" && (!appointmentStripeCreationConfig()
+  const square = squareConfig()
+  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  if (mode !== "PAY_AT_APPOINTMENT" && ((!stripeAvailable && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
     || !prepaymentDeadline(new Date(Date.now() + 86_400_000)))) throw new Error("Online booking payment is not configured.")
   const numberField = (name: string) => {
     const value = fieldString(formData, name)
@@ -32,7 +35,14 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   if (terms && !cardReservePolicy(terms)) throw new Error("Enter a fee of at least $0.50 and valid notice and grace periods.")
   const practice = await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
-    if (mode !== "PAY_AT_APPOINTMENT" && await hasSquareBookingRoutes(tx, practiceId)) return null
+    if (mode !== "PAY_AT_APPOINTMENT") {
+      const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
+      const practitioners = !current?.useForNewAppointments && !stripeAvailable ? await tx.practiceMembership.findMany({
+        where: { practiceId, role: { in: ["OWNER", "THERAPIST"] }, practitionerSquareMerchantId: { not: null } },
+        select: { userId: true, role: true, practitionerSquareMerchant: squareBookingPolicyRoute },
+      }) : []
+      if (!bookingPaymentModeRouteAvailable(current, practitioners, square, stripeAvailable, mode === "CARD_TO_RESERVE")) return null
+    }
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
@@ -53,13 +63,19 @@ export async function acceptPractitionerPrepaymentPolicy(formData: FormData) {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["THERAPIST", "OWNER"])
     const where = { practiceId_userId: { practiceId, userId } }
     const member = await tx.practiceMembership.findUnique({ where, include: {
+      practitionerSquareMerchant: { include: { practice: { select: { independentOwnerId: true, memberships: {
+        where: { userId, role: "OWNER" }, select: { id: true },
+      } } } } },
       practitionerMerchant: { include: { practice: { select: { memberships: {
         where: { userId, role: "OWNER" }, select: { id: true },
       } } } } },
     } })
     const merchant = member?.practitionerMerchant
-    const currentPolicyKey = merchant && practitionerPrepaymentKey(merchant)
-    if (!merchant?.practice.memberships.length || !currentPolicyKey || currentPolicyKey !== displayedPolicyKey) {
+    const square = member?.practitionerSquareMerchant
+    const squareOwner = square?.practice.independentOwnerId === userId && Boolean(square?.practice.memberships.length)
+    const currentPolicyKey = square ? squareOwner && squarePractitionerPolicyKey(square)
+      : merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant)
+    if (!currentPolicyKey || currentPolicyKey !== displayedPolicyKey) {
       throw new Error("Review the current collecting business and payment policy.")
     }
     await tx.practiceMembership.update({ where, data: { prepaymentPolicyKey: currentPolicyKey } })
@@ -76,19 +92,27 @@ export async function acceptPractitionerCardReservePolicy(formData: FormData) {
     const where = { practiceId_userId: { practiceId, userId } }
     const route = await tx.practiceMembership.findUnique({ where, select: {
       practitionerMerchant: { select: { practiceId: true } },
+      practitionerSquareMerchant: { select: { practiceId: true } },
     } })
-    const sellerPracticeId = route?.practitionerMerchant?.practiceId
+    const sellerPracticeId = route?.practitionerSquareMerchant?.practiceId ?? route?.practitionerMerchant?.practiceId
     if (!sellerPracticeId) throw new Error("Review the collecting business and its card reserve terms.")
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id IN (${practiceId}, ${sellerPracticeId}) ORDER BY id FOR NO KEY UPDATE`
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["THERAPIST", "OWNER"])
     const member = await tx.practiceMembership.findUnique({ where, include: {
       practice: true,
+      practitionerSquareMerchant: { include: { practice: { select: { independentOwnerId: true, memberships: {
+        where: { userId, role: "OWNER" }, select: { id: true },
+      } } } } },
       practitionerMerchant: { include: { practice: { include: { memberships: {
         where: { userId, role: "OWNER" }, select: { id: true },
       } } } } },
     } })
-    const merchant = member?.practitionerMerchant
-    const key = merchant && practitionerCardReserveKey(merchant, practiceCardReserveTerms(member.practice))
+    if (!member) throw new Error("Review the collecting business and its card reserve terms.")
+    const square = member.practitionerSquareMerchant
+    const merchant = square ?? member.practitionerMerchant
+    const terms = practiceCardReserveTerms(member.practice)
+    const key = square ? squarePractitionerPolicyKey(square, terms)
+      : member.practitionerMerchant && practitionerCardReserveKey(member.practitionerMerchant, terms)
     if (!merchant || merchant.practiceId !== sellerPracticeId || merchant.practice.independentOwnerId !== userId
       || !merchant.practice.memberships.length || !key || key !== displayedKey || member.practice.bookingPaymentMode !== "CARD_TO_RESERVE") {
       throw new Error("Review the current collecting business and its card reserve terms.")

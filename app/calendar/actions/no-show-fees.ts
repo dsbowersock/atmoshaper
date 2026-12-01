@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
-import { NO_SHOW_FEE_PATH, recordCardReserveOutcome } from "@/lib/practice-payments/no-show-fee-review"
+import { findFeeAppointment, NO_SHOW_FEE_PATH, recordCardReserveOutcome } from "@/lib/practice-payments/no-show-fee-review"
+import { checkSquareFeeStatus, decideSquareAppointmentFee } from "@/lib/practice-payments/no-show-fee-square"
+import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { decideAppointmentFee } from "@/lib/practice-payments/no-show-fee-stripe"
 import { feeRecoveryPath, startClientFeeRecovery } from "@/lib/practice-payments/no-show-fee-recovery"
 import { appointmentStripeConfig, appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
@@ -39,9 +41,22 @@ export async function reviewAppointmentNoShowFee(formData: FormData) {
   const { practiceId, appointmentId } = reviewIds(formData)
   const decision = fieldString(formData, "decision")
   if (decision !== "charge" && decision !== "waive") redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId }))
-  const saved = await decideAppointmentFee(userId, practiceId, appointmentId, decision, displayedFee(formData),
-    decision === "waive" ? appointmentStripeConfig() : appointmentStripeCreationConfig()).then(() => true, () => false)
+  const appointment = await findFeeAppointment({ id: appointmentId, practiceId })
+  const amount = displayedFee(formData)
+  const saved = await (appointment?.bookingGroup?.prepayment?.paymentProvider === "SQUARE"
+    ? decideSquareAppointmentFee(userId, practiceId, appointmentId, decision, amount, squareConfig())
+    : decideAppointmentFee(userId, practiceId, appointmentId, decision, amount,
+      decision === "waive" ? appointmentStripeConfig() : appointmentStripeCreationConfig())).then(() => true, () => false)
   redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId, ...(saved ? {} : { status: "unavailable" }) }))
+}
+
+/** Read the original Square fee without granting a new charge decision. */
+export async function checkAppointmentSquareFee(formData: FormData) {
+  const userId = await currentUserId()
+  const { practiceId, appointmentId } = reviewIds(formData)
+  const config = squareConfig()
+  const checked = config && await checkSquareFeeStatus(config, userId, practiceId, appointmentId).then(() => true, () => false)
+  redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId, ...(checked ? {} : { status: "unavailable" }) }))
 }
 
 export async function beginNoShowFeeRecovery(formData: FormData) {

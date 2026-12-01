@@ -8,6 +8,9 @@ import {
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
@@ -59,7 +62,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
   const membership = await prisma.practiceMembership.findFirst({
     where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
-    include: { practice: true, practitionerMerchant: { include: { practice: { select: { name: true } } } } },
+    include: { practice: true, practitionerSquareMerchant: true, practitionerMerchant: { include: { practice: { select: { name: true } } } } },
     orderBy: { createdAt: "asc" },
   })
 
@@ -71,14 +74,15 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     where: { id: membership.practiceId },
     include: {
       bookingPolicy: true,
-      squareMerchant: { select: { useForNewAppointments: true } },
+      squareMerchant: true,
       providerBookingPolicies: true,
       providerBookingCapacityRules: {
         orderBy: [{ providerUserId: "asc" }, { period: "desc" }, { dayOfWeek: "asc" }, { pressureLevel: "asc" }],
       },
       memberships: {
         where: { role: { in: ["OWNER", "THERAPIST"] } },
-        include: { user: { select: { name: true, email: true, profile: { select: { therapistName: true } } } } },
+        include: { user: { select: { name: true, email: true, profile: { select: { therapistName: true } } } },
+          practitionerSquareMerchant: squareBookingPolicyRoute },
         orderBy: { createdAt: "asc" },
       },
       serviceTypes: {
@@ -95,11 +99,18 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
   const merchant = membership.practitionerMerchant
-  const prepaymentPolicyKey = merchant && practitionerPrepaymentKey(merchant)
+  const routedSquare = membership.practitionerSquareMerchant
+  const collectingBusiness = routedSquare?.sellerName ?? merchant?.practice.name
+  const prepaymentPolicyKey = routedSquare ? squarePractitionerPolicyKey(routedSquare) : merchant && practitionerPrepaymentKey(merchant)
   const reserveTerms = practiceCardReserveTerms(practice)
-  const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && merchant && practitionerCardReserveKey(merchant, reserveTerms)
-  const paymentAvailable = Boolean(appointmentStripeCreationConfig() && prepaymentDeadline(new Date(Date.now() + 86_400_000)))
+  const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
+    ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
+  const square = squareConfig()
+  const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
+  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
+  const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
@@ -155,15 +166,16 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
             <Card className={appSurfaceClassName}>
               <CardHeader>
                 <CardTitle>Booking payment</CardTitle>
-                <CardDescription>Full prepayment confirms an appointment after Stripe verifies the complete payment. Manual requests open payment after approval.</CardDescription>
+                <CardDescription>Full prepayment confirms an appointment after the collecting business’s processor verifies the complete payment. Manual requests open payment after approval.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {membership.role === "OWNER" && query?.payment === "square-routes" &&
-                  <p role="status">The payment policy was not changed. Clear the Square routes and try again.</p>}
+                  <p role="status">The collecting business is unavailable for this payment policy. Review its payment settings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
                 {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
-                  <p>Remove the Square routes below before choosing full prepayment or card to reserve. Existing appointments keep their collecting business.</p>
+                  <p>Square collects bookings assigned to the destinations below.</p>
+                  <Link className="block underline" href={calendarPracticeHref(SQUARE_SETUP_PATH, practice.id)}>Review Square setup</Link>
                   {squareDefault && <form action={manageSquareReception}>
                     <input type="hidden" name="practiceId" value={practice.id} />
                     <input type="hidden" name="returnTo" value="booking" />
@@ -181,9 +193,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <Label htmlFor="booking-payment-mode">Payment required when booking</Label>
                   <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
                     <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
-                    <option value="FULL_PREPAYMENT" disabled={!paymentAvailable || hasSquareRoutes}>Full prepayment</option>
-                    <option value="CARD_TO_RESERVE" disabled={!paymentAvailable || hasSquareRoutes}>Card to reserve</option>
+                    <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && practice.bookingPaymentMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
+                    <option value="CARD_TO_RESERVE" disabled={!cardReserveAvailable && practice.bookingPaymentMode !== "CARD_TO_RESERVE"}>Card to reserve</option>
                   </select>
+                  {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Card to reserve terms</legend>
                     <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>
@@ -197,21 +210,21 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <input className="block rounded-md border bg-background p-2" id="card-reserve-grace" name="cardReserveGraceMinutes" type="number"
                       min="0" max="1440" defaultValue={reserveTerms.graceMinutes ?? ""} />
                   </fieldset>
-                  {!paymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
+                  {!prepaymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
                   <Button type="submit">Save payment policy</Button>
                 </form>}
-                {merchant && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
+                {collectingBusiness && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="policyKey" value={prepaymentPolicyKey} />
-                  <p className="text-sm">For bookings paid to {merchant.practice.name}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>
+                  <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>
                   {membership.prepaymentPolicyKey === prepaymentPolicyKey
                     ? <p role="status">Prepayment policy accepted.</p>
                     : <Button type="submit">Accept prepayment policy</Button>}
                 </form>}
-                {merchant && reserveKey && <form action={acceptPractitionerCardReservePolicy} className="space-y-3">
+                {collectingBusiness && reserveKey && <form action={acceptPractitionerCardReservePolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="policyKey" value={reserveKey} />
-                  <p className="text-sm">For bookings under {merchant.practice.name}, I accept a fee of up to {formatPaymentMoney(reserveTerms.feeCents)},
+                  <p className="text-sm">For bookings under {collectingBusiness}, I accept a fee of up to {formatPaymentMoney(reserveTerms.feeCents)},
                     with {reserveTerms.cancelHours} hours of cancellation notice and {reserveTerms.graceMinutes} minutes of no-show grace.</p>
                   {membership.cardReservePolicyKey === reserveKey
                     ? <p role="status">Card reserve policy accepted.</p>

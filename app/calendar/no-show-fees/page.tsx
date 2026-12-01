@@ -9,7 +9,10 @@ import { appointmentStripeConfig, appointmentStripeCreationConfig, PRACTICE_RECE
 import {
   cardReserveOutcomeWindow, feeCalendarRole, feeMerchantAccess, findFeeAppointment, listFeeAppointments, NO_SHOW_FEE_PATH, reviewedAppointmentFee,
 } from "@/lib/practice-payments/no-show-fee-review"
-import { recordCardReserveAppointmentOutcome, reviewAppointmentNoShowFee } from "@/app/calendar/actions/no-show-fees"
+import { checkAppointmentSquareFee, recordCardReserveAppointmentOutcome, reviewAppointmentNoShowFee } from "@/app/calendar/actions/no-show-fees"
+import { mayWaiveSquareFee, squareFeeMerchantAccess } from "@/lib/practice-payments/no-show-fee-square"
+import { SQUARE_RECEPTION_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { squareBookingRouteReady } from "@/lib/practice-payments/square-booking-policy"
 import { mayWaiveFeeOperation } from "@/lib/practice-payments/no-show-fee-stripe"
 
 const reviewHref = (practiceId: string, appointment: string) => calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment })
@@ -31,6 +34,7 @@ export default async function NoShowFees({ searchParams }: {
     return <AppSurface title="No-show fee review">
       <Link className="underline" href={calendarPracticeHref("/calendar", practiceId)}>Back to practice Calendar</Link>
       <Link className="block underline" href={calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, practiceId)}>Manage fee permissions</Link>
+      {squareConfig() && <Link className="block underline" href={calendarPracticeHref(SQUARE_RECEPTION_PATH, practiceId)}>Manage Square fee permissions</Link>}
       {rows.length === 0 ? <p>No card-reserved appointments to review.</p> : <ul className="space-y-2">
         {rows.slice(0, 30).map((row) => <li key={row.id}>
           <Link className="underline" href={reviewHref(practiceId, row.id)}>{row.serviceName ?? "Appointment"} · {date(row.startsAt, row.practice.timezone)}</Link>
@@ -46,17 +50,25 @@ export default async function NoShowFees({ searchParams }: {
   const appointment = await findFeeAppointment({ id: appointmentId, practiceId,
     ...(member.role === "THERAPIST" && { therapistId: userId }) })
   if (!appointment || appointment.departures.length) notFound()
-  const scope = await feeMerchantAccess(appointment, userId)
+  const stripeScope = await feeMerchantAccess(appointment, userId)
+  const squareScope = await squareFeeMerchantAccess(appointment, userId)
+  const scope = squareScope ?? stripeScope
+  const square = appointment.bookingGroup?.prepayment?.paymentProvider === "SQUARE"
+  const processorName = square ? "Square" : "Stripe"
   const review = scope && reviewedAppointmentFee(appointment)
   const operation = scope && appointment.noShowFee
   const config = appointmentStripeCreationConfig()
   const processor = appointmentStripeConfig()
   const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
   const canRecordNoShow = graceEndsAt && graceEndsAt <= new Date()
-  const canCharge = review?.eligible && review.additionalChargeCents >= 50 && config && scope?.merchant.collectionEnabled
-    && config.livemode === scope.hold.livemode && (!operation || operation.state === "RESERVED")
-  const canWaive = scope && (operation || review?.eligible)
-    && mayWaiveFeeOperation(operation, processor?.livemode === scope.hold.livemode)
+  const canCharge = review?.eligible && review.additionalChargeCents >= 50 && (squareScope
+    ? squareScope.merchant.locationId === squareScope.locationId && squareBookingRouteReady(squareScope.merchant, squareConfig(), true)
+      && (!operation || (operation.state === "RESERVED" && !operation.dispatchStartedAt))
+    : config && stripeScope?.merchant.collectionEnabled && config.livemode === stripeScope.hold.livemode
+      && (!operation || operation.state === "RESERVED"))
+  const canWaive = scope && (operation || review?.eligible) && (square
+    ? mayWaiveSquareFee(operation)
+    : mayWaiveFeeOperation(operation, processor?.livemode === scope.hold.livemode))
   return <AppSurface title="No-show fee review" description={date(appointment.startsAt, appointment.practice.timezone)}>
     <div className="space-y-3">
       <Link className="underline" href={calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId)}>All card-reserved appointments</Link>
@@ -66,7 +78,7 @@ export default async function NoShowFees({ searchParams }: {
       {status === "grace-pending" && !canRecordNoShow && <p role="status">The accepted no-show grace period is still in effect.</p>}
       <p>{appointment.serviceName ?? "Appointment"}</p>
       {appointment.status === "CONFIRMED" && (hasUnresolvedCheckout
-        ? <p role="status">Resolve the existing Stripe Checkout through Appointment payments or Reception payments before recording an outcome.</p>
+        ? <p role="status">Resolve the existing {processorName} Checkout through Appointment payments or Reception payments before recording an outcome.</p>
         : <>
           {canRecordNoShow ? <form action={recordCardReserveAppointmentOutcome}>
             <input type="hidden" name="practiceId" value={practiceId} />
@@ -89,16 +101,21 @@ export default async function NoShowFees({ searchParams }: {
         </>)}
       {!scope && <p>Fee review requires authority for the original collecting business and unchanged booking terms.</p>}
       {scope && <>
-        <p>Collecting business {scope.consent.sellerName}. Stripe statement descriptor {scope.consent.statementDescriptor}.</p>
+        <p>Collecting business {scope.consent.sellerName}.{!square && <> Stripe statement descriptor {scope.consent.statementDescriptor}.</>}</p>
         <p>Accepted fee up to {money(Math.min(scope.consent.feeCents, scope.priceCents))}.
           Cancellation notice {scope.consent.cancelHours} hours. No-show grace {scope.consent.graceMinutes} minutes.</p>
         {appointment.status === "NO_SHOW" && <p>Recorded outcome · No-show</p>}
         {appointment.status === "CANCELLED" && <p>Recorded outcome · Client cancellation</p>}
         {appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt && <p>The original cancellation time is unknown. Fee collection is unavailable.</p>}
-        {operation?.state === "PAID" && <p role="status">Stripe verified the fee payment of {money(operation.amountCents)}.</p>}
+        {operation?.state === "PAID" && <p role="status">{processorName} verified the fee payment of {money(operation.amountCents)}.</p>}
         {operation?.state === "WAIVED" && <p role="status">Fee waived.</p>}
-        {operation?.state === "RESERVED" && <p role="status">Stripe has yet to verify this fee. Rechecking uses the original operation.</p>}
-        {(operation?.state === "RECOVERY_REQUIRED" || operation?.state === "RECOVERY_READY") && <p role="status">The buyer can complete the fee in Appointment payments.</p>}
+        {operation?.state === "RESERVED" && <p role="status">{processorName} has yet to verify this fee. {square ? "Wait for Square to reconcile the original charge." : "Rechecking uses the original operation."}</p>}
+        {square && operation?.state === "RESERVED" && operation.dispatchStartedAt && squareConfig() && <form action={checkAppointmentSquareFee}>
+          <input type="hidden" name="practiceId" value={practiceId} />
+          <input type="hidden" name="appointmentId" value={appointmentId} />
+          <Button type="submit" variant="outline">Check original fee with Square</Button>
+        </form>}
+        {(operation?.state === "RECOVERY_REQUIRED" || operation?.state === "RECOVERY_READY") && <p role="status">{square ? `Square did not collect the fee. The remaining fee is ${money(operation.amountCents)}.` : "The buyer can complete the fee in Appointment payments."}</p>}
         {review && !review.eligible && !operation && <p>{review.reason}</p>}
         {review?.eligible && (!operation || operation.state === "RESERVED") && <>
           <p>Prior payment applied {money(review.creditCents)}. Additional fee {money(review.additionalChargeCents)}.</p>
@@ -109,7 +126,7 @@ export default async function NoShowFees({ searchParams }: {
           <input type="hidden" name="appointmentId" value={appointmentId} />
           <input type="hidden" name="amountCents" value={operation?.amountCents ?? review?.additionalChargeCents} />
           {canCharge && review && <Button type="submit" name="decision" value="charge">
-            {operation ? "Check original fee with Stripe" : `Charge ${money(review.additionalChargeCents)}`}
+            {operation && !square ? "Check original fee with Stripe" : `Charge ${money(review.additionalChargeCents)}`}
           </Button>}
           {canWaive && <Button type="submit" name="decision" value="waive" variant="outline">Waive fee</Button>}
         </form>}

@@ -25,7 +25,7 @@ export async function startClientFeeRecovery(userId: string, appointmentId: stri
   const initial = await findBuyerFeeAppointment(userId, appointmentId)
   const original = initial?.noShowFee
   const initialScope = initial && cardReserveScope(initial)
-  if (!initial || !initialScope || !hasOriginalFeeContext(initial) || !original?.paymentIntentId
+  if (!initial || !initialScope || initialScope.hold.paymentProvider === "SQUARE" || !hasOriginalFeeContext(initial) || !original?.paymentIntentId
     || original.amountCents !== displayedCents
     || config.livemode !== initialScope.hold.livemode || !["RECOVERY_REQUIRED", "RECOVERY_READY"].includes(original.state)) return null
 
@@ -83,7 +83,7 @@ export async function reconcileFeeRecovery(stripe: Stripe, livemode: boolean, si
     || (operation.recoverySessionId && operation.recoverySessionId !== signal.sessionId)) return null
   const initial = await findFeeAppointment({ id: operation.appointmentId })
   const initialScope = initial && cardReserveScope(initial)
-  if (!initial || !initialScope || initialScope.hold.merchantAccountId !== signal.merchantAccountId || initialScope.hold.livemode !== livemode) return null
+  if (!initial || !initialScope || initialScope.hold.paymentProvider === "SQUARE" || initialScope.hold.merchantAccountId !== signal.merchantAccountId || initialScope.hold.livemode !== livemode) return null
   const session = await retrieveRecovery(stripe, signal.merchantAccountId, signal.sessionId)
   if (session.id !== signal.sessionId || session.mode !== "payment" || session.livemode !== livemode || session.currency !== "usd"
     || session.amount_total !== operation.amountCents || session.client_reference_id !== operation.operationId

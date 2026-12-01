@@ -25,6 +25,8 @@ import { elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, fullPrepaymentAm
 import { lockedBookingPaymentMode, practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
 import { CARD_RESERVE_POLICY, cardReserveQuote, cardReserveTermsKey, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
+import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { squareBookingRouteReady, squareBookingSellerKey, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { APPOINTMENT_PAYMENT_PATH, appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 import { safeErrorCode } from "@/lib/safe-error-code"
@@ -786,8 +788,9 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
     const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
+    const square = requiresPrepayment ? squareConfig() : null
     const expiresAt = requiresPrepayment ? prepaymentDeadline(startsAt) : null
-    if (requiresPrepayment && (!paymentConfig || !expiresAt)) {
+    if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
     }
     const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
@@ -819,7 +822,9 @@ async function createBookingSequenceMutation({
     })
     const createdEventIds: string[] = []
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
-    let frozenMerchant: { merchantRef: string; merchantAccountId: string; sellerIdentityKey: string; livemode: boolean } | undefined
+    let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
+      sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
+    let squareConsentSeller: string | undefined
 
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId })
     const bookingGroup = await tx.bookingGroup.create({
@@ -866,13 +871,40 @@ async function createBookingSequenceMutation({
           || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
       }
-      if (requiresPrepayment && paymentConfig) {
-        if (ownership.originalSquareMerchantId) {
-          throw new PublicBookingExpectedUnavailableError("SELECTION", "This collecting business cannot accept the selected booking payment policy.")
+      if (requiresPrepayment && ownership.originalSquareMerchantId) {
+        const merchant = await tx.practiceSquareMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
+        const sellerIdentityKey = merchant && squareBookingSellerKey(merchant)
+        if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId || !merchant.locationId
+          || !merchant.locationName || !merchant.sellerName || merchant.sellerName !== ownership.originalMerchantLabel
+          || !sellerIdentityKey || !merchant.confirmedById || !squareBookingRouteReady(merchant, square, requiresCardReserve)) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
         }
+        const sellerOwner = await tx.practiceMembership.findFirst({
+          where: { practiceId: merchant.practiceId, userId: merchant.confirmedById, role: "OWNER" }, select: { id: true },
+        })
+        if (!sellerOwner) throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
+        if (merchant.practiceId !== practiceId) {
+          const member = await tx.practiceMembership.findUnique({
+            where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
+            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },
+          })
+          const accepted = cardTerms ? member?.cardReservePolicyKey : member?.prepaymentPolicyKey
+          if (!accepted || accepted !== squarePractitionerPolicyKey(merchant, cardTerms ?? undefined)) {
+            throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
+          }
+        }
+        if (frozenMerchant && (frozenMerchant.paymentProvider !== "SQUARE" || frozenMerchant.merchantRef !== merchant.id
+          || frozenMerchant.sellerIdentityKey !== sellerIdentityKey)) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
+        }
+        frozenMerchant ??= { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: merchant.merchantId,
+          sellerIdentityKey, livemode: merchant.mode === "production", squareLocationId: merchant.locationId,
+          squareLocationName: merchant.locationName }
+        squareConsentSeller ??= merchant.sellerName
+      } else if (requiresPrepayment) {
         const merchant = await tx.practiceStripeMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         if (!merchant?.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
-          || !merchant.sellerConfirmedById || merchant.livemode !== paymentConfig.livemode
+          || !merchant.sellerConfirmedById || !paymentConfig || merchant.livemode !== paymentConfig.livemode
           || (ownership.originalStripeMerchantId && merchant.id !== ownership.originalStripeMerchantId)) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
         }
@@ -893,9 +925,9 @@ async function createBookingSequenceMutation({
           select: { id: true },
         })
         if (!originalOwner) throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
-        frozenMerchant ??= { merchantRef: merchant.id, merchantAccountId: merchant.accountId,
+        frozenMerchant ??= { paymentProvider: "STRIPE", merchantRef: merchant.id, merchantAccountId: merchant.accountId,
           sellerIdentityKey: merchant.sellerIdentityKey, livemode: merchant.livemode }
-        if (frozenMerchant.merchantRef !== merchant.id) {
+        if (frozenMerchant.paymentProvider !== "STRIPE" || frozenMerchant.merchantRef !== merchant.id) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
         }
       }
@@ -1019,6 +1051,7 @@ async function createBookingSequenceMutation({
         expiresAt: option.status === "CONFIRMED" ? expiresAt : null,
         ...(cardTerms && termsKey && { cardConsent: { create: {
           termsKey, feeCents: cardTerms.feeCents!, cancelHours: cardTerms.cancelHours!, graceMinutes: cardTerms.graceMinutes!,
+          sellerName: squareConsentSeller,
         } } }),
       } })
     }
