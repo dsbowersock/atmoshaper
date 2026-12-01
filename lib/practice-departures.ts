@@ -392,6 +392,24 @@ async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, 
   return null
 }
 
+/** Under the source Practice lock shared with Checkout, preserve an unresolved Stripe payment. */
+async function assertCheckoutAllowsHandoff(tx: Db, appointmentId: string) {
+  await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
+  // Check installation inside the transaction without invoking a missing relation.
+  // Issued attempts still matter when the payment creation flag is off.
+  const [catalog] = await tx.$queryRaw<{ installed: boolean }[]>`
+    SELECT to_regclass('"AppointmentStripeCheckoutAttempt"') IS NOT NULL AS installed
+  `
+  if (!catalog?.installed) return
+  const [checkout] = await tx.$queryRaw<{ active: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM "AppointmentStripeCheckoutAttempt"
+      WHERE "appointmentId" = ${appointmentId} AND state IN ('RESERVED', 'PENDING')
+    ) AS active
+  `
+  if (checkout?.active) throw new RejectedDepartureWrite("handoff-payment-pending")
+}
+
 /** Applies only the displayed revision, after rechecking both authority and destination. */
 export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpdate, now = new Date()) {
   const getHandoff = () => tx.practiceAppointmentDeparture.findUnique({ where: { id: input.id }, select: handoffSelect })
@@ -437,6 +455,10 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
       || appointmentHandoffState("PRACTITIONER", displayed, current) !== "TRANSFERRED") {
       throw new RejectedDepartureWrite("handoff-terms-stale")
     }
+    if (displayed.merchantPracticeId !== handoff.originalMerchantPracticeId
+      || displayed.merchantLabel !== handoff.originalMerchantLabel) {
+      await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
+    }
     state = "TRANSFERRED"
     data = { clientConfirmedAt: now }
     if (authority.kind === "guest") {
@@ -450,6 +472,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
       state = "TRANSFERRED"
       status = "appointment-approved"
     } else {
+      await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
       await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { status: "CANCELLED" } })
       await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { status: "CANCELLED" } })
       calendarEventId = handoff.appointment.eventId
@@ -477,6 +500,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { therapistId } })
     state = "RESOLVED"
   } else if (authority.kind === "owner") {
+    await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
     await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { status: "CANCELLED" } })
     await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { status: "CANCELLED" } })
     calendarEventId = handoff.appointment.eventId

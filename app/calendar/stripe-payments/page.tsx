@@ -4,8 +4,9 @@ import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { enrollPracticeStripeMerchant } from "@/app/calendar/actions/stripe-appointment"
-import { appointmentStripeCreationConfig, verifyStripeMerchant } from "@/lib/practice-payments/stripe-appointment-provider"
+import { confirmPracticeStripeSeller, enrollPracticeStripeMerchant } from "@/app/calendar/actions/stripe-appointment"
+import { isCurrentStripeSellerConfirmation } from "@/lib/practice-payments/appointment-stripe-service"
+import { appointmentStripeCreationConfig, stripeSellerIdentityKey, verifyStripeMerchant } from "@/lib/practice-payments/stripe-appointment-provider"
 
 export default async function PracticeStripePayments({ searchParams }: {
   searchParams: Promise<{ practice?: string; status?: string }>
@@ -22,12 +23,17 @@ export default async function PracticeStripePayments({ searchParams }: {
   }).catch(() => null)
   if (!owned) notFound()
   const connection = owned.stripeMerchant
-  const state = connection?.accountId
-    ? await verifyStripeMerchant(config.stripe, connection, config.livemode).catch(() => "UNAVAILABLE" as const)
-    : "SETUP_REQUIRED"
+  const verification = connection?.accountId
+    ? await verifyStripeMerchant(config.stripe, connection, config.livemode).catch(() => ({ state: "UNAVAILABLE" as const }))
+    : { state: "SETUP_REQUIRED" as const }
+  const { state } = verification
+  const seller = verification.state === "READY" ? verification.seller : null
+  const sellerKey = connection?.accountId && seller ? stripeSellerIdentityKey(connection.accountId, seller) : null
+  const sellerConfirmed = Boolean(connection && sellerKey && await isCurrentStripeSellerConfirmation(prisma, connection, sellerKey))
+  const exchangeClaimed = Boolean(connection?.oauthClaimedAt && !connection.accountId)
   const canContinue = (!connection || connection.livemode === config.livemode) && state === "SETUP_REQUIRED"
   const hosted = canContinue && (!connection || connection.kind === "HOSTED_V2")
-  const existing = canContinue && !connection?.accountId && config.oauthClientId
+  const existing = canContinue && !exchangeClaimed && !connection?.accountId && config.oauthClientId
     && (!connection || connection.kind === "EXISTING_STANDARD")
 
   return (
@@ -35,11 +41,22 @@ export default async function PracticeStripePayments({ searchParams }: {
       <div className="space-y-4">
         <Link className="underline" href={"/calendar?practice=" + encodeURIComponent(practice)}>Back to practice Calendar</Link>
         {status === "unavailable" && <p role="status">Stripe setup could not be completed. Review your connection and try again.</p>}
-        {state === "READY" && <p role="status">Stripe verified this practice can accept online appointment payments.</p>}
+        {status === "declined" && <p role="status">Stripe authorization was declined. You can choose a setup method.</p>}
+        {exchangeClaimed && <p role="status">The Stripe connection requires reconciliation before setup can continue.</p>}
+        {sellerConfirmed && <p role="status">This practice can accept online appointment payments.</p>}
+        {seller && sellerKey && <div className="space-y-3">
+          <p>Customers will pay {seller.sellerName}. Stripe’s statement descriptor is {seller.statementDescriptor}.</p>
+          {!sellerConfirmed && <form action={confirmPracticeStripeSeller} className="space-y-3">
+            <p>Confirm this Stripe business collects appointment payments for {owned.name}.</p>
+            <input type="hidden" name="practiceId" value={practice} />
+            <input type="hidden" name="sellerIdentityKey" value={sellerKey} />
+            <Button type="submit">Confirm Stripe seller</Button>
+          </form>}
+        </div>}
         {state === "INCOMPATIBLE" && <p role="status">This Stripe connection cannot accept appointment payments.</p>}
         {state === "UNAVAILABLE" && <p role="status">Stripe could not verify the connection. Reload to check again.</p>}
         {state === "SETUP_REQUIRED" && connection?.accountId && <p role="status">Finish setup in Stripe and return here to check payment readiness.</p>}
-        {state === "SETUP_REQUIRED" && !connection?.accountId && <p>Choose how to connect your practice&apos;s Stripe account.</p>}
+        {state === "SETUP_REQUIRED" && !exchangeClaimed && !connection?.accountId && <p>Choose how to connect your practice&apos;s Stripe account.</p>}
         {hosted && <form action={enrollPracticeStripeMerchant}>
           <input type="hidden" name="practiceId" value={practice} />
           <input type="hidden" name="choice" value="hosted" />

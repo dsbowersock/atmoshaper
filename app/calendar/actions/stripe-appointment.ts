@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma"
 import { fieldString, lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeCreationConfig,
-  createHostedMerchant, createHostedMerchantLink,
+  createHostedMerchant, createHostedMerchantLink, stripeSellerIdentityKey, verifyStripeMerchant,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 import { startAppointmentCheckout } from "@/lib/practice-payments/appointment-stripe-service"
 
@@ -57,8 +57,8 @@ export async function enrollPracticeStripeMerchant(formData: FormData) {
       const started = await prisma.$transaction(async (tx) => {
         await lockCalendarOperatorAccess(tx, practiceId, userId, OWNER_ROLES)
         return tx.practiceStripeMerchant.updateMany({
-          where: { practiceId, id: merchant.id, accountId: null },
-          data: { oauthState, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 10 * 60_000), oauthClaimedAt: null },
+          where: { practiceId, id: merchant.id, kind, livemode: config.livemode, accountId: null, oauthClaimedAt: null },
+          data: { oauthState, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 10 * 60_000) },
         })
       })
       if (started.count === 1) {
@@ -76,6 +76,37 @@ export async function enrollPracticeStripeMerchant(formData: FormData) {
   redirect(destination)
 }
 
+/** Record the Owner's acceptance of the public Stripe seller for just this practice. */
+export async function confirmPracticeStripeSeller(formData: FormData) {
+  const userId = (await getCurrentSession())?.user?.id
+  if (!userId) redirect("/login")
+  const config = appointmentStripeCreationConfig()
+  const practiceId = fieldString(formData, "practiceId")
+  const sellerIdentityKey = fieldString(formData, "sellerIdentityKey")
+  if (!config || !practiceId || practiceId.length > 120) redirect(PRACTICE_STRIPE_PATH)
+  const page = PRACTICE_STRIPE_PATH + "?practice=" + encodeURIComponent(practiceId)
+  if (!/^[a-f0-9]{64}$/.test(sellerIdentityKey)) redirect(page + "&status=unavailable")
+  let status = "unavailable"
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockCalendarOperatorAccess(tx, practiceId, userId, OWNER_ROLES)
+      const merchant = await tx.practiceStripeMerchant.findUniqueOrThrow({ where: { practiceId } })
+      const current = await verifyStripeMerchant(config.stripe, merchant, config.livemode)
+      if (!merchant.accountId || current.state !== "READY"
+        || stripeSellerIdentityKey(merchant.accountId, current.seller) !== sellerIdentityKey) {
+        throw new Error("The public Stripe seller changed before confirmation.")
+      }
+      await tx.practiceStripeMerchant.update({
+        where: { practiceId }, data: { sellerIdentityKey, sellerConfirmedById: userId },
+      })
+    }, { timeout: 21_000 })
+    status = "seller-confirmed"
+  } catch {
+    // Keep processor and authorization details out of the redirect.
+  }
+  redirect(page + "&status=" + status)
+}
+
 /** Buyer consent carries the exact terms shown by the server to this appointment's client. */
 export async function beginAppointmentStripePayment(formData: FormData) {
   const userId = (await getCurrentSession())?.user?.id
@@ -89,7 +120,9 @@ export async function beginAppointmentStripePayment(formData: FormData) {
   try {
     const consent = {
       merchantRef: fieldString(formData, "merchantRef"),
-      merchantLabel: fieldString(formData, "merchantLabel"),
+      sellerName: fieldString(formData, "sellerName"),
+      statementDescriptor: fieldString(formData, "statementDescriptor"),
+      sellerIdentityKey: fieldString(formData, "sellerIdentityKey"),
       amountCents: Number(fieldString(formData, "amountCents")),
     }
     destination = await startAppointmentCheckout(userId, appointmentId, consent, config) || local

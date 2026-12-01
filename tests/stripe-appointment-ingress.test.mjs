@@ -3,6 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import Stripe from "stripe"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
+import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
@@ -19,6 +20,37 @@ const openSession = {
   client_reference_id: attemptId, metadata: { purpose: "appointment_v1", attempt_ref: attemptId },
   status: "open", payment_status: "unpaid", payment_intent: null, amount_total: 10700, currency: "usd",
 }
+
+const { verifyStripeMerchant, stripeSellerIdentityKey } = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+  "server-only": {}, "./stripe-appointment-checkout": checkout, "./provider-contracts": providerContracts,
+})
+
+test("both Stripe account paths require the exact account's public seller and statement descriptor", async () => {
+  const accountId = "acct_synthetic"
+  const account = { id: accountId, type: "standard", country: "US", charges_enabled: true, payouts_enabled: true,
+    controller: { stripe_dashboard: { type: "full" }, requirement_collection: "stripe", losses: { payments: "stripe" }, fees: { payer: "account" } },
+    capabilities: { card_payments: "active" },
+    company: { name: "Private legal name" },
+    business_profile: { name: "Public Seller" }, settings: { payments: { statement_descriptor: "PUBLIC SELLER" } },
+  }
+  const hosted = { id: accountId, livemode: false, dashboard: "full", applied_configurations: ["merchant"],
+    defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } },
+    configuration: { merchant: { capabilities: { card_payments: { status: "active" }, stripe_balance: { payouts: { status: "active" } } } } },
+  }
+  for (const kind of ["HOSTED_V2", "EXISTING_STANDARD"]) {
+    const connection = { accountId, livemode: false, kind }
+    const projection = structuredClone(account)
+    const mock = {
+      accounts: { retrieve: async (id) => { assert.equal(id, accountId); return projection } },
+      v2: { core: { accounts: { retrieve: async (id) => { assert.equal(id, accountId); return hosted } } } },
+    }
+    assert.deepEqual(await verifyStripeMerchant(mock, connection, false), {
+      state: "READY", seller: { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" },
+    })
+    projection.business_profile.name = null
+    assert.deepEqual(await verifyStripeMerchant(mock, connection, false), { state: "SETUP_REQUIRED" })
+  }
+})
 
 test("Connect ingress bounds and authenticates the raw body, scopes the account and asks for delivery retry", async () => {
   const signals = []
@@ -52,20 +84,34 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   let exchanges = 0
   let claimed = false
   let accountId = null
+  let released = false
   const merchant = {
     practiceId: "practice_fixture", kind: "EXISTING_STANDARD", accountId,
     livemode: false, oauthOwnerId: "owner_fixture", oauthExpiresAt: new Date(Date.now() + 60_000),
   }
   const tx = { practiceStripeMerchant: {
-    findUnique: async () => ({ ...merchant, accountId, oauthClaimedAt: claimed ? new Date() : null }),
+    findUnique: async ({ where }) => !released && where.oauthState === attemptId
+      ? { ...merchant, accountId, oauthClaimedAt: claimed ? new Date() : null } : null,
+    deleteMany: async ({ where }) => {
+      if (claimed || where.oauthState !== attemptId || where.oauthOwnerId !== merchant.oauthOwnerId
+        || where.oauthClaimedAt !== null || where.livemode !== false) return { count: 0 }
+      released = true
+      return { count: 1 }
+    },
     findFirst: async ({ where }) => claimed && where.oauthState === attemptId ? { practiceId: merchant.practiceId } : null,
     updateMany: async ({ where, data }) => {
+      if (data.oauthState) {
+        if (claimed && where.oauthClaimedAt === null) return { count: 0 }
+        claimed = false
+        return { count: 1 }
+      }
       if (claimed || where.oauthState !== attemptId || where.oauthOwnerId !== "owner_fixture"
         || where.oauthClaimedAt !== null || !data.oauthClaimedAt) return { count: 0 }
       claimed = true
       return { count: 1 }
     },
     update: async ({ data }) => { accountId = data.accountId },
+    upsert: async () => ({ ...merchant, id: "merchant_fixture", oauthClaimedAt: claimed ? new Date() : null }),
   } }
   const provider = {
     PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
@@ -86,17 +132,91 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
     "@/lib/practice-payments/stripe-appointment-provider": provider,
   })
   const url = "https://atmoshaper.example/calendar/stripe-payments/callback?code=ac_synthetic&state=" + attemptId
+  const denial = "https://atmoshaper.example/calendar/stripe-payments/callback?error=access_denied&state=" + attemptId
+  assert.doesNotMatch((await GET(new Request(denial + "&code=ac_synthetic"))).headers.get("location"), /declined/)
+  assert.doesNotMatch((await GET(new Request(denial + "&error=access_denied"))).headers.get("location"), /declined/)
   const result = await GET(new Request(url))
   assert.match(result.headers.get("location"), /status=unavailable/)
   assert.equal((await GET(new Request(url))).status, 307)
+  assert.doesNotMatch((await GET(new Request(denial))).headers.get("location"), /declined/)
+  const { enrollPracticeStripeMerchant } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "owner_fixture" } }) },
+    "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
+    "@/app/calendar/actions/access": {
+      lockCalendarOperatorAccess: async () => undefined,
+      fieldString: (form, key) => form.get(key),
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": provider,
+    "@/lib/practice-payments/appointment-stripe-service": {},
+  })
+  const replacement = new FormData()
+  replacement.set("practiceId", merchant.practiceId)
+  replacement.set("choice", "existing")
+  await assert.rejects(enrollPracticeStripeMerchant(replacement), /status=unavailable/)
+  assert.equal(claimed, true)
   assert.equal(exchanges, 1)
   assert.equal(accountId, null)
+  assert.equal(released, false)
+  // Independently exercise the same callback with a still-unclaimed reservation.
+  claimed = false
+  assert.match((await GET(new Request(denial))).headers.get("location"), /status=declined/)
+  assert.equal(released, true)
+  assert.equal(exchanges, 1)
+})
+
+test("only a current Owner can confirm the exact public seller shown for a practice", async () => {
+  const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
+  const merchant = { practiceId: "practice_fixture", accountId: "acct_synthetic" }
+  const sellerIdentityKey = stripeSellerIdentityKey(merchant.accountId, seller)
+  const writes = []
+  let actor = "therapist_fixture"
+  let current = seller
+  const tx = {
+    practiceStripeMerchant: {
+      findUniqueOrThrow: async ({ where }) => { assert.equal(where.practiceId, merchant.practiceId); return merchant },
+      update: async (change) => writes.push(change),
+    },
+  }
+  const { confirmPracticeStripeSeller } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: actor } }) },
+    "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
+    "@/app/calendar/actions/access": {
+      lockCalendarOperatorAccess: async (_tx, practiceId, userId, roles) => {
+        assert.equal(practiceId, merchant.practiceId)
+        assert.deepEqual(roles, ["OWNER"])
+        if (userId !== "owner_fixture") throw new Error("fixture denied")
+      },
+      fieldString: (form, key) => form.get(key),
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
+      appointmentStripeCreationConfig: () => config,
+      stripeSellerIdentityKey,
+      verifyStripeMerchant: async () => ({ state: "READY", seller: current }),
+    },
+    "@/lib/practice-payments/appointment-stripe-service": {},
+  })
+  const confirmation = new FormData()
+  confirmation.set("practiceId", merchant.practiceId)
+  confirmation.set("sellerIdentityKey", sellerIdentityKey)
+  await assert.rejects(confirmPracticeStripeSeller(confirmation), /status=unavailable/)
+  actor = "owner_fixture"
+  current = { ...seller, sellerName: "Changed Seller" }
+  await assert.rejects(confirmPracticeStripeSeller(confirmation), /status=unavailable/)
+  assert.deepEqual(writes, [])
+  current = seller
+  await assert.rejects(confirmPracticeStripeSeller(confirmation), /status=seller-confirmed/)
+  assert.deepEqual(writes, [{ where: { practiceId: merchant.practiceId },
+    data: { sellerIdentityKey, sellerConfirmedById: "owner_fixture" } }])
 })
 
 test("receipt reconciliation keeps one payment through pending, success, replay and a late failure", async () => {
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
-  let attempt = { id: attemptId, appointmentId: payment.appointmentId, sessionId: openSession.id, state: "PENDING", payment }
+  let attempt = { id: attemptId, appointmentId: payment.appointmentId, sessionId: openSession.id, state: "PENDING", payment,
+    sellerName: "Seller at consent", statementDescriptor: "SELLER AT CONSENT" }
   let receiptWrites = 0
   let providerReads = 0
   const db = {
@@ -134,20 +254,72 @@ test("receipt reconciliation keeps one payment through pending, success, replay 
   await reconcileAppointmentCheckout(localStripe, false, { ...signal, type: "checkout.session.async_payment_failed" })
   assert.equal(receiptWrites, 1)
   assert.equal(payment.paymentIntentId, "pi_synthetic")
+  assert.equal(payment.sellerName, "Seller at consent")
+  assert.equal(payment.statementDescriptor, "SELLER AT CONSENT")
   assert.equal(attempt.state, "PAID")
 })
 
+test("unready or changed seller evidence cannot leave a dispatch reservation", async () => {
+  const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
+  const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic",
+    livemode: false, sellerConfirmedById: "owner_fixture",
+    sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller),
+  }
+  const writes = []
+  let currentOwner = true
+  const db = {
+    $transaction: (run) => run(db),
+    $queryRaw: async () => [],
+    practiceMembership: { findFirst: async () => currentOwner ? { id: "owner-membership" } : null },
+    appointment: { findFirst: async () => ({
+      id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
+      originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+      practice: { stripeMerchant: merchant }, departures: [], serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
+      stripePayment: null,
+    }) },
+    appointmentStripePayment: { create: async () => writes.push("payment") },
+    appointmentStripeCheckoutAttempt: { create: async () => writes.push("attempt") },
+  }
+  let verification
+  const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/prisma": { prisma: db },
+    "./stripe-appointment-checkout": checkout,
+    "./stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      stripeSellerIdentityKey,
+      verifyStripeMerchant: async () => verification,
+    },
+  })
+  const consent = { merchantRef: merchant.id, ...seller,
+    sellerIdentityKey: stripeSellerIdentityKey(merchant.accountId, seller), amountCents: 10700 }
+  const config = { stripe: {}, livemode: false, origin: "https://atmoshaper.example" }
+  for (const evidence of [
+    { state: "SETUP_REQUIRED" },
+    { state: "READY", seller: { ...seller, statementDescriptor: "CHANGED SELLER" } },
+  ]) {
+    verification = evidence
+    await assert.rejects(startAppointmentCheckout("buyer_fixture", "appointment_fixture", consent, config), /unavailable/)
+  }
+  verification = { state: "READY", seller }
+  currentOwner = false
+  await assert.rejects(startAppointmentCheckout("buyer_fixture", "appointment_fixture", consent, config), /unavailable/)
+  assert.deepEqual(writes, [])
+})
+
 test("a cached create reply must recheck the scoped Checkout before returning an obsolete URL", async () => {
+  const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
   let attempt = {
     id: attemptId, appointmentId: payment.appointmentId, sessionId: null, sequence: 1, state: "RESERVED", payment,
-    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", createdAt: new Date(),
+    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", createdAt: new Date(), ...seller,
   }
-  const merchant = { id: "merchant_fixture", accountId: "acct_synthetic", livemode: false }
+  const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic", livemode: false,
+    sellerConfirmedById: "owner_fixture", sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller) }
   const db = {
     $transaction: (run) => run(db),
     $queryRaw: async () => [],
+    practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
     appointment: { findFirst: async () => ({
       id: payment.appointmentId, practiceId: "practice_fixture", status: "CONFIRMED",
       originalMerchantPracticeId: "practice_fixture", originalMerchantLabel: "Fixture practice",
@@ -165,7 +337,8 @@ test("a cached create reply must recheck the scoped Checkout before returning an
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
       stripeHostedUrl: (url) => url,
-      verifyStripeMerchant: async () => "READY",
+      stripeSellerIdentityKey,
+      verifyStripeMerchant: async () => ({ state: "READY", seller }),
     },
   })
   const calls = []
@@ -178,7 +351,7 @@ test("a cached create reply must recheck the scoped Checkout before returning an
     },
   } } }
   const result = await startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
-    merchantRef: merchant.id, merchantLabel: "Fixture practice", amountCents: 10700,
+    merchantRef: merchant.id, ...seller, sellerIdentityKey: merchant.sellerIdentityKey, amountCents: 10700,
   }, { stripe: mockStripe, livemode: false, origin: "https://atmoshaper.example" })
   assert.equal(result, null)
   assert.equal(attempt.state, "EXPIRED")

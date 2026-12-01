@@ -5,7 +5,9 @@ import { prisma } from "@/lib/prisma"
 import {
   appointmentCheckoutAttemptId, appointmentCheckoutState, buildAppointmentCheckout, stripeCheckoutId,
 } from "./stripe-appointment-checkout"
-import { APPOINTMENT_PAYMENT_PATH, stripeHostedUrl, verifyStripeMerchant } from "./stripe-appointment-provider"
+import {
+  APPOINTMENT_PAYMENT_PATH, stripeHostedUrl, stripeSellerIdentityKey, verifyStripeMerchant, type StripeSeller,
+} from "./stripe-appointment-provider"
 
 const SAME_KEY_RETRY_MS = 23 * 60 * 60 * 1000
 
@@ -52,14 +54,50 @@ export function appointmentStripeQuote(appointment: PaymentAppointment) {
   return { amountCents, merchant, merchantLabel: originalMerchantLabel }
 }
 
-type CheckoutConsent = { merchantRef: string; merchantLabel: string; amountCents: number }
+type CheckoutConsent = StripeSeller & { merchantRef: string; sellerIdentityKey: string; amountCents: number }
 type CheckoutConfig = { stripe: Stripe; livemode: boolean; origin: string }
 
-function assertCheckoutConsent(appointment: PaymentAppointment | null, consent: CheckoutConsent, livemode: boolean) {
+type CheckoutQuote = NonNullable<ReturnType<typeof appointmentStripeQuote>>
+
+/** A prior attestation loses authority when the confirmer ceases to be a practice Owner. */
+export async function isCurrentStripeSellerConfirmation(
+  db: Prisma.TransactionClient, merchant: CheckoutQuote["merchant"], sellerIdentityKey: string,
+) {
+  return merchant.sellerIdentityKey === sellerIdentityKey && Boolean(merchant.sellerConfirmedById
+    && await db.practiceMembership.findFirst({
+      where: { practiceId: merchant.practiceId, userId: merchant.sellerConfirmedById, role: "OWNER" },
+      select: { id: true },
+    }))
+}
+
+function matchesSeller(attempt: { sellerName: string | null; statementDescriptor: string | null }, seller: StripeSeller) {
+  return attempt.sellerName === seller.sellerName && attempt.statementDescriptor === seller.statementDescriptor
+}
+
+/** Show only the active account's currently attested Stripe public identity. */
+export async function confirmedAppointmentStripeSeller(appointment: PaymentAppointment, quote: CheckoutQuote, config: CheckoutConfig) {
+  const accountId = quote.merchant.accountId
+  if (!accountId || !quote.merchant.sellerConfirmedById || !quote.merchant.sellerIdentityKey) return null
+  const verification = await verifyStripeMerchant(config.stripe, quote.merchant, config.livemode)
+  if (verification.state !== "READY") return null
+  const { seller } = verification
+  const sellerIdentityKey = stripeSellerIdentityKey(accountId, seller)
+  if (!await isCurrentStripeSellerConfirmation(prisma, quote.merchant, sellerIdentityKey)) return null
+  const current = appointment.stripePayment?.attempts[0]
+  if (current && (current.state === "RESERVED" || current.state === "PENDING") && !matchesSeller(current, seller)) return null
+  return { ...seller, sellerIdentityKey }
+}
+
+async function assertCheckoutConsent(
+  tx: Prisma.TransactionClient, appointment: PaymentAppointment | null, consent: CheckoutConsent, livemode: boolean,
+) {
   const quote = appointment && appointmentStripeQuote(appointment)
   if (!quote?.merchant.accountId || quote.merchant.livemode !== livemode
     || quote.merchant.id !== consent.merchantRef || quote.amountCents !== consent.amountCents
-    || quote.merchantLabel !== consent.merchantLabel) throw new Error("This appointment payment is unavailable.")
+    || stripeSellerIdentityKey(quote.merchant.accountId, consent) !== consent.sellerIdentityKey
+    || !await isCurrentStripeSellerConfirmation(tx, quote.merchant, consent.sellerIdentityKey)) {
+    throw new Error("This appointment payment is unavailable.")
+  }
   return { ...quote, accountId: quote.merchant.accountId }
 }
 
@@ -100,7 +138,8 @@ async function persistStripeSession(tx: Prisma.TransactionClient, attempt: Check
   if (result.state === "PAID") {
     await tx.appointmentStripePayment.update({
       where: { appointmentId: attempt.appointmentId },
-      data: { paymentIntentId: result.paymentIntentId, paidAt: new Date() },
+      data: { paymentIntentId: result.paymentIntentId, paidAt: new Date(),
+        sellerName: attempt.sellerName, statementDescriptor: attempt.statementDescriptor },
     })
   }
   // A delayed snapshot cannot reopen an expired or definitively failed attempt.
@@ -120,30 +159,39 @@ export async function startAppointmentCheckout(
 ) {
   const reservation = await prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId)
-    const quote = assertCheckoutConsent(appointment, consent, config.livemode)
+    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode)
+    // An unavailable or changed Stripe account never leaves a new reservation
+    // behind. Verify under the same practice lock before persisting dispatch scope.
+    const verification = await verifyStripeMerchant(config.stripe, quote.merchant, config.livemode)
+    if (verification.state !== "READY" || !matchesSeller(verification.seller, consent)) {
+      throw new Error("The original Stripe merchant is unavailable.")
+    }
+    const { seller } = verification
+    const current = appointment?.stripePayment?.attempts[0]
+    if (current && (current.state === "RESERVED" || current.state === "PENDING")) {
+      if (!matchesSeller(current, seller)) throw new Error("The original Checkout requires reconciliation.")
+      return current
+    }
     if (!appointment?.stripePayment) {
       await tx.appointmentStripePayment.create({
         data: { appointmentId, merchantAccountId: quote.accountId, livemode: config.livemode, amountCents: quote.amountCents, currency: "usd" },
       })
     }
-    const current = appointment?.stripePayment?.attempts[0]
-    if (current && (current.state === "RESERVED" || current.state === "PENDING")) return current
     return tx.appointmentStripeCheckoutAttempt.create({
-      data: { appointmentId, returnUrl: config.origin + APPOINTMENT_PAYMENT_PATH, sequence: (current?.sequence ?? 0) + 1 },
+      data: { appointmentId, returnUrl: config.origin + APPOINTMENT_PAYMENT_PATH, sequence: (current?.sequence ?? 0) + 1, ...seller },
     })
-  })
+  }, { timeout: 21_000 })
 
   return prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId)
-    const quote = assertCheckoutConsent(appointment, consent, config.livemode)
-    if (await verifyStripeMerchant(config.stripe, quote.merchant, config.livemode) !== "READY") {
-      throw new Error("The original Stripe merchant is unavailable.")
-    }
+    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode)
     const attempt = await tx.appointmentStripeCheckoutAttempt.findUniqueOrThrow({
       where: { id: reservation.id }, include: { payment: true },
     })
     if (attempt.state !== "RESERVED" && attempt.state !== "PENDING") return null
-    if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH) throw new Error("The original payment return is unavailable.")
+    if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH || !matchesSeller(attempt, consent)) {
+      throw new Error("The original payment return is unavailable.")
+    }
 
     let sessionId = attempt.sessionId
     if (!sessionId) {

@@ -3456,6 +3456,8 @@ model PracticeStripeMerchant {
   oauthOwnerId String?
   oauthExpiresAt DateTime?
   oauthClaimedAt DateTime?
+  sellerIdentityKey String?
+  sellerConfirmedById String?
   createdAt DateTime @default(now())
   practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
 
@@ -3471,6 +3473,8 @@ model AppointmentStripePayment {
   currency String
   paymentIntentId String?
   paidAt DateTime?
+  sellerName String?
+  statementDescriptor String?
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   attempts AppointmentStripeCheckoutAttempt[]
 
@@ -3484,6 +3488,8 @@ model AppointmentStripeCheckoutAttempt {
   sessionId String? @unique
   sequence Int @default(1)
   returnUrl String
+  sellerName String?
+  statementDescriptor String?
   createdAt DateTime @default(now())
   payment AppointmentStripePayment @relation(fields: [appointmentId], references: [appointmentId], onDelete: Restrict)
 

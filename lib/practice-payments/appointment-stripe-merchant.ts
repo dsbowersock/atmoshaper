@@ -9,10 +9,26 @@ export function appointmentStripeAttemptState(request: Request) {
   const params = new URL(request.url).searchParams
   const state = params.get("state")
   const code = params.get("code")
-  const declined = params.get("error") === "access_denied"
-  if (!state || !appointmentCheckoutAttemptId(state) || params.getAll("state").length !== 1
-    || (!declined && (!code || !/^ac_[a-zA-Z0-9]{1,220}$/.test(code) || params.getAll("code").length !== 1))) return null
-  return { state, code: declined ? null : code }
+  if (!state || !appointmentCheckoutAttemptId(state) || params.getAll("state").length !== 1) return null
+  const errors = params.getAll("error")
+  if (errors.length === 1 && errors[0] === "access_denied" && !params.has("code")) return { state, code: null }
+  if (errors.length || !code || !/^ac_[a-zA-Z0-9]{1,220}$/.test(code) || params.getAll("code").length !== 1) return null
+  return { state, code }
+}
+
+function unclaimedOAuth(livemode: boolean, practiceId: string, userId: string, state: string) {
+  return {
+    practiceId, oauthState: state, oauthOwnerId: userId, accountId: null, oauthClaimedAt: null,
+    oauthExpiresAt: { gt: new Date() }, kind: "EXISTING_STANDARD" as const, livemode,
+  }
+}
+
+/** A matching authorization denial is safe to release only while no exchange claimed its state. */
+export async function releaseDeclinedAppointmentStripeOAuth(
+  tx: Prisma.TransactionClient, livemode: boolean, practiceId: string, userId: string, state: string,
+) {
+  const released = await tx.practiceStripeMerchant.deleteMany({ where: unclaimedOAuth(livemode, practiceId, userId, state) })
+  return released.count === 1
 }
 
 /** Commit the one-shot claim before Stripe can consume the OAuth code. A lost reply cannot replay it. */
@@ -20,8 +36,7 @@ export async function claimAppointmentStripeOAuth(
   tx: Prisma.TransactionClient, livemode: boolean, practiceId: string, userId: string, state: string,
 ) {
   const claim = await tx.practiceStripeMerchant.updateMany({
-    where: { practiceId, oauthState: state, oauthOwnerId: userId, accountId: null, oauthClaimedAt: null,
-      oauthExpiresAt: { gt: new Date() }, kind: "EXISTING_STANDARD", livemode },
+    where: unclaimedOAuth(livemode, practiceId, userId, state),
     data: { oauthClaimedAt: new Date() },
   })
   return claim.count === 1
@@ -45,10 +60,10 @@ export async function appointmentStripeAttemptCallback(
     || reply.livemode !== config.livemode || reply.scope !== "read_write") {
     throw new Error("Stripe OAuth did not verify the requested account.")
   }
-  const state = await verifyStripeMerchant(config.stripe, {
+  const verification = await verifyStripeMerchant(config.stripe, {
     accountId: reply.stripe_user_id, livemode: config.livemode, kind: "EXISTING_STANDARD",
   }, config.livemode)
-  if (state === "INCOMPATIBLE") throw new Error("Stripe returned an incompatible existing account.")
+  if (verification.state === "INCOMPATIBLE") throw new Error("Stripe returned an incompatible existing account.")
   await tx.practiceStripeMerchant.update({
     where: { practiceId },
     data: { accountId: reply.stripe_user_id, oauthState: null, oauthOwnerId: null, oauthExpiresAt: null, oauthClaimedAt: null },

@@ -1,4 +1,5 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import Stripe from "stripe"
 import type { PracticeStripeOnboardingKind } from "@prisma/client"
 import { stripeMerchantConfiguration } from "./provider-contracts"
@@ -8,6 +9,24 @@ export const APPOINTMENT_PAYMENT_PATH = "/calendar/appointment-payments"
 export const PRACTICE_STRIPE_PATH = "/calendar/stripe-payments"
 
 type StripeConnection = { accountId: string | null; livemode: boolean; kind: PracticeStripeOnboardingKind }
+export type StripeSeller = { sellerName: string; statementDescriptor: string }
+type MerchantVerification = { state: "READY"; seller: StripeSeller } | { state: "SETUP_REQUIRED" | "INCOMPATIBLE" }
+
+/** Binds confirmation to the exact account and public terms without returning its ID to a browser. */
+export function stripeSellerIdentityKey(accountId: string, seller: StripeSeller) {
+  return createHash("sha256").update(JSON.stringify([accountId, seller.sellerName, seller.statementDescriptor])).digest("hex")
+}
+
+function publicSeller(account: Stripe.Account, accountId: string): MerchantVerification {
+  if (account.id !== accountId) return { state: "INCOMPATIBLE" }
+  const sellerName = account.business_profile?.name?.trim()
+  const statementDescriptor = account.settings?.payments?.statement_descriptor?.trim()
+  // Checkout sends no dynamic card descriptor. Use Stripe's public static value.
+  if (!sellerName || sellerName.length > 200 || !statementDescriptor || statementDescriptor.length > 22) {
+    return { state: "SETUP_REQUIRED" }
+  }
+  return { state: "READY", seller: { sellerName, statementDescriptor } }
+}
 
 /** Separate keys, mode, and ingress for direct charges. The platform billing lane is independent. */
 export function appointmentStripeConfig() {
@@ -43,9 +62,9 @@ export function stripeHostedUrl(value: string | null, host: string) {
 /** Merchant readiness is queried from Stripe immediately before offering and dispatching Checkout. */
 export async function verifyStripeMerchant(
   stripe: Stripe, connection: StripeConnection, livemode: boolean,
-): Promise<"READY" | "SETUP_REQUIRED" | "INCOMPATIBLE"> {
+): Promise<MerchantVerification> {
   const { accountId } = connection
-  if (!accountId || !stripeMerchantId(accountId) || connection.livemode !== livemode) return "INCOMPATIBLE"
+  if (!accountId || !stripeMerchantId(accountId) || connection.livemode !== livemode) return { state: "INCOMPATIBLE" }
   if (connection.kind === "HOSTED_V2") {
     const account = await stripe.v2.core.accounts.retrieve(accountId, {
       include: ["configuration.merchant", "defaults"],
@@ -53,10 +72,13 @@ export async function verifyStripeMerchant(
     if (account.id !== accountId || account.livemode !== livemode || account.closed
       || account.dashboard !== "full" || !account.applied_configurations.includes("merchant")
       || account.defaults?.responsibilities.fees_collector !== "stripe"
-      || account.defaults?.responsibilities.losses_collector !== "stripe") return "INCOMPATIBLE"
+      || account.defaults?.responsibilities.losses_collector !== "stripe") return { state: "INCOMPATIBLE" }
     const capabilities = account.configuration?.merchant?.capabilities
-    return capabilities?.card_payments?.status === "active" && capabilities.stripe_balance?.payouts?.status === "active"
-      ? "READY" : "SETUP_REQUIRED"
+    if (capabilities?.card_payments?.status !== "active" || capabilities.stripe_balance?.payouts?.status !== "active") {
+      return { state: "SETUP_REQUIRED" }
+    }
+    // Stripe documents the v1 projection of the same v2 ID. Read only its public identity.
+    return publicSeller(await stripe.accounts.retrieve(accountId), accountId)
   }
 
   // Existing accounts arrive through Stripe's supported Standard OAuth. Platform-key
@@ -65,9 +87,9 @@ export async function verifyStripeMerchant(
   const controller = account.controller
   if (account.id !== accountId || account.type !== "standard" || account.country !== "US"
     || controller?.stripe_dashboard?.type !== "full" || controller.requirement_collection !== "stripe"
-    || controller.losses?.payments !== "stripe" || controller.fees?.payer !== "account") return "INCOMPATIBLE"
+    || controller.losses?.payments !== "stripe" || controller.fees?.payer !== "account") return { state: "INCOMPATIBLE" }
   return account.capabilities?.card_payments === "active" && account.charges_enabled && account.payouts_enabled
-    && !account.requirements?.disabled_reason ? "READY" : "SETUP_REQUIRED"
+    && !account.requirements?.disabled_reason ? publicSeller(account, accountId) : { state: "SETUP_REQUIRED" }
 }
 
 /** Stripe collects identity information in the merchant's full Dashboard flow. */

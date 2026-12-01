@@ -235,6 +235,57 @@ test("only the current destination practitioner can approve a transferred reques
   assert.equal(handoff.revision, 3)
 })
 
+test("handoff cancellation and charging-business transfer wait for unresolved Stripe Checkout", async () => {
+  const now = new Date("2031-01-01T12:00Z")
+  const actor = { id: "buyer", email: null, emailVerified: false }
+  for (const operation of ["cancel", "confirm"]) {
+    let attemptState = "RESERVED"
+    let ledgerInstalled = true
+    const writes = []
+    const handoff = {
+      id: "handoff", revision: 1, state: operation === "confirm" ? "AWAITING_CLIENT" : "OWNER_RESOLUTION",
+      clientUserId: actor.id, practitionerId: "provider", independentPracticeId: "independent",
+      originalStartsAt: original.startsAt, originalEndsAt: original.endsAt, originalLocation: original.location,
+      originalMerchantPracticeId: original.merchantPracticeId, originalMerchantLabel: original.merchantLabel,
+      proposedStartsAt: original.startsAt, proposedEndsAt: original.endsAt, proposedLocation: "Room 2",
+      proposedMerchantPracticeId: "independent", proposedMerchantLabel: "New Business",
+      appointment: { id: "appointment", practiceId: "practice", eventId: "event", therapistId: "provider",
+        status: "CONFIRMED", bookingOwnership: operation === "cancel" ? "PRACTICE" : "PRACTITIONER" },
+    }
+    const update = async ({ data }) => { writes.push(data.status || data.state); return { notices: [] } }
+    const locks = []
+    const db = {
+      revisionWrites: [],
+      $queryRaw: async (sql) => {
+        const query = sql.join("?")
+        if (query.includes("to_regclass")) return [{ installed: ledgerInstalled }]
+        if (query.includes('FROM "AppointmentStripeCheckoutAttempt"')) {
+          assert.ok(locks.includes("Practice") && locks.includes("Appointment"))
+          return [{ active: ["RESERVED", "PENDING"].includes(attemptState) }]
+        }
+        if (query.includes("UPDATE")) locks.push(query.match(/FROM "(\w+)"/)[1])
+        return []
+      },
+      practice: { findFirst: async () => ({ id: "independent", name: "New Business", publicLocationLabel: "Room 2" }) },
+      practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
+      practiceAppointmentDeparture: { findUnique: async () => handoff, update },
+      calendarEvent: { update }, appointment: { update }, bookingPolicy: { updateMany: async () => ({ count: 1 }) },
+    }
+    const input = { id: handoff.id, revision: 1, operation, actor }
+    for (const state of ["RESERVED", "PENDING"]) {
+      attemptState = state
+      await assert.rejects(updatePracticeAppointmentHandoff(db, input, now), /handoff-payment-pending/)
+    }
+    assert.deepEqual(writes, [])
+    attemptState = "PAID"
+    const expected = operation === "cancel" ? "CANCELLED" : "TRANSFERRED"
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+    ledgerInstalled = false
+    attemptState = "PENDING"
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+  }
+})
+
 test("a known original venue keeps the handoff pending until the destination provides its own location", async () => {
   const now = new Date("2031-01-01T12:00Z")
   const handoff = { id: "handoff", practitionerId: "provider", independentPracticeId: null, state: "PENDING_SETUP",

@@ -3,7 +3,7 @@ import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import {
-  appointmentStripeAttemptCallback, appointmentStripeAttemptState, claimAppointmentStripeOAuth,
+  appointmentStripeAttemptCallback, appointmentStripeAttemptState, claimAppointmentStripeOAuth, releaseDeclinedAppointmentStripeOAuth,
 } from "@/lib/practice-payments/appointment-stripe-merchant"
 import { appointmentStripeCreationConfig, PRACTICE_STRIPE_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 
@@ -25,11 +25,19 @@ export async function GET(request: Request) {
       || connection.oauthClaimedAt || !connection.oauthExpiresAt || connection.oauthExpiresAt <= new Date()) return NextResponse.redirect(destination)
 
     destination.searchParams.set("practice", connection.practiceId)
+    if (!input.code) {
+      const released = await prisma.$transaction(async (tx) => {
+        await lockCalendarOperatorAccess(tx, connection.practiceId, userId, ["OWNER"])
+        return releaseDeclinedAppointmentStripeOAuth(tx, config.livemode, connection.practiceId, userId, input.state)
+      })
+      if (released) destination.searchParams.set("status", "declined")
+      return NextResponse.redirect(destination)
+    }
     const claimed = await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, connection.practiceId, userId, ["OWNER"])
       return claimAppointmentStripeOAuth(tx, config.livemode, connection.practiceId, userId, input.state)
     })
-    if (!claimed || !input.code) return NextResponse.redirect(destination)
+    if (!claimed) return NextResponse.redirect(destination)
 
     await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, connection.practiceId, userId, ["OWNER"])

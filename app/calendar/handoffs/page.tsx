@@ -11,6 +11,7 @@ import { AppointmentHandoffCard } from "./handoff-card"
 
 const statuses: Record<string, string> = {
   "handoff-unavailable": "This appointment or notice is no longer available. Refresh to review the latest update.",
+  "handoff-payment-pending": "Stripe Checkout is still unresolved for this appointment. Wait for Stripe to confirm its outcome before changing the booking.",
   "handoff-needs-setup": "Complete independent practice setup and provide a location before moving this appointment from a known venue.",
   "handoff-terms-stale": "The terms have changed since this notice was issued. Ask the practitioner to update the proposal.",
   "handoff-terms-current": "The current proposal already matches the independent practice settings.",

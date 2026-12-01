@@ -6,10 +6,10 @@ import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { beginAppointmentStripePayment } from "@/app/calendar/actions/stripe-appointment"
 import {
-  appointmentStripeQuote, loadPaymentAppointment, reconcileAppointmentCheckoutReturn,
+  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, reconcileAppointmentCheckoutReturn,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
-  APPOINTMENT_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig, verifyStripeMerchant,
+  APPOINTMENT_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 
 function dateLabel(value: Date, timeZone: string) {
@@ -63,9 +63,10 @@ export default async function AppointmentPayments({ searchParams }: {
   const payment = appointment.stripePayment
   const attempt = payment?.attempts[0]
   const quote = creation && appointmentStripeQuote(appointment)
-  const ready = creation && quote && await verifyStripeMerchant(creation.stripe, quote.merchant, creation.livemode).catch(() => "UNAVAILABLE") === "READY"
+  const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
   const summary = dateLabel(appointment.startsAt, appointment.practice.timezone)
   const waiting = attempt?.state === "PENDING"
+  const unresolved = waiting || attempt?.state === "RESERVED"
   const statusLink = attempt?.sessionId
     ? APPOINTMENT_PAYMENT_PATH + "?attempt=" + encodeURIComponent(attempt.id) + "&session_id=" + encodeURIComponent(attempt.sessionId)
     : null
@@ -74,25 +75,31 @@ export default async function AppointmentPayments({ searchParams }: {
     <AppSurface title="Appointment payment" description={summary}>
       <div className="space-y-4">
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
-        {payment?.paidAt && <p role="status">Stripe confirmed {money(payment.amountCents)} paid to {appointment.originalMerchantLabel || appointment.practice.name}.</p>}
-        {!payment?.paidAt && waiting && <p role="status">Stripe has yet to confirm payment.</p>}
+        {payment?.paidAt && <p role="status">
+          Stripe confirmed a payment of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
+          {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
+        </p>}
+        {!payment?.paidAt && unresolved && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
         {attempt?.state === "FAILED" && <p role="status">Stripe reported that payment failed. You can try again if online payment is available.</p>}
         {attempt?.state === "EXPIRED" && <p role="status">The previous Stripe Checkout expired.</p>}
         {!payment?.paidAt && statusLink && (waiting || params.status === "unavailable") && (
           <Link className="underline" href={statusLink}>Check with Stripe again</Link>
         )}
         {params.status === "unavailable" && <p role="status">Stripe Checkout could not be opened. Review the status before trying again.</p>}
-        {ready && quote && (
+        {seller && quote && (
           <form action={beginAppointmentStripePayment} className="space-y-3">
-            <p>Pay {money(quote.amountCents)} to {quote.merchantLabel} through Stripe.</p>
+            <p>Pay {money(quote.amountCents)} to {seller.sellerName} through Stripe for your appointment with {quote.merchantLabel}.</p>
+            <p>Stripe’s statement descriptor is {seller.statementDescriptor}.</p>
             <input type="hidden" name="appointmentId" value={appointment.id} />
             <input type="hidden" name="merchantRef" value={quote.merchant.id} />
-            <input type="hidden" name="merchantLabel" value={quote.merchantLabel} />
+            <input type="hidden" name="sellerName" value={seller.sellerName} />
+            <input type="hidden" name="statementDescriptor" value={seller.statementDescriptor} />
+            <input type="hidden" name="sellerIdentityKey" value={seller.sellerIdentityKey} />
             <input type="hidden" name="amountCents" value={quote.amountCents} />
             <Button type="submit">{waiting ? "Return to Stripe Checkout" : "Pay with Stripe"}</Button>
           </form>
         )}
-        {!ready && !payment?.paidAt && !waiting && <p>Online payment is unavailable. Contact the practice about paying at the appointment.</p>}
+        {!seller && !payment?.paidAt && !unresolved && <p>Online payment is unavailable. Contact the practice about paying at the appointment.</p>}
       </div>
     </AppSurface>
   )
