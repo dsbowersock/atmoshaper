@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-01 - Prepared the private appointment payment decision
+
+Completed the Stripe and Square evidence review through the signed-settlement, outage and refund receipts at `d792fe1c`. The matrix ties hosted Sandbox outcomes, deterministic simulations, and provider limits to their app revisions. The original merchant remained attributable after late settlement and refunds. The appointment receipt still shows the original gross charge and the processor dashboard supplies the refund outcome. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)
+
+Verified that the live public alias points to merged web-practice revision `773c387c8baa7dc64f490d6551f20a2cb0c355ae` and that the Production appointment and booking setting names are absent. Kept the production decision pending exact workspace and account scope, merchant verification, signed routing, expiry and rollback. Stripe precedes a separate Square readiness review. [Release PR #157](https://github.com/dsbowersock/atmoshaper/pull/157) · [Pilot draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169)
+
 ## 2026-12-01 - Verified private appointment booking and merchant routing
 
 Started [#158](https://github.com/dsbowersock/atmoshaper/issues/158) from the merged #138 release at `773c387c`. The hosted sandbox verified a private booking by the designated synthetic buyer and denial for four other roles, with zero Stripe or Square receipts. Local and browser simulations verified optional processor setup and the original collecting merchant. Review tightened owner-side checkout and fee admission and rejected legacy Stripe collection without matching evidence. Closed #159 and #160 with their receipts and published [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169).
