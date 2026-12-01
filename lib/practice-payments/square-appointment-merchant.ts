@@ -45,16 +45,19 @@ export async function authorizedSquareSeller(tx: Prisma.TransactionClient, merch
 export async function startSquareOAuth(config: SquareConfig, practiceId: string, userId: string, cardReserve = false) {
   if (cardReserve && !config.cardReserveEnabled) throw new Error("Square card reserve is unavailable.")
   const state = randomBytes(32).toString("base64url")
-  await prisma.$transaction(async (tx) => {
+  const includeCardReserve = await prisma.$transaction(async (tx) => {
     await lockSquarePractices(tx, practiceId)
     if (!await currentSquareOwner(tx, practiceId, userId)) throw new Error("Square setup is unavailable.")
     const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
     if (current && !matchingApp(current, config)) throw new Error("The original Square application is unavailable.")
-    const pending = { oauthState: state, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 15 * 60_000), oauthClaimedAt: null, oauthCardReserve: cardReserve }
+    // Preserve an already authorized capability when repairing the original connection.
+    const keepCardReserve = cardReserve || current?.cardReserveAuthorized === true
+    const pending = { oauthState: state, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 15 * 60_000), oauthClaimedAt: null, oauthCardReserve: keepCardReserve }
     await tx.practiceSquareMerchant.upsert({ where: { practiceId }, update: pending,
       create: { practiceId, mode: config.mode, applicationId: config.applicationId, ...pending } })
+    return keepCardReserve
   })
-  return squareAuthorizationUrl(config, state, SQUARE_CALLBACK_PATH, cardReserve)
+  return squareAuthorizationUrl(config, state, SQUARE_CALLBACK_PATH, includeCardReserve)
 }
 
 export function squareOAuthInput(url: string) {
