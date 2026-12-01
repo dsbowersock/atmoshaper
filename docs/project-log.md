@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## 2026-12-01 - Finished the remaining web practice tickets locally
+
+Rechecked the live #138 dependency graph and confirmed `origin/main` at `366e90ec`. Integrated Square booking policies and expiry (#149), background-only subscription (#152), sponsorship first payment and renewal (#154 and #155), and practice handover (#156) on `codex/web-practice-138`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
+
+Independent spec and standards reviews corrected Square merchant reconciliation, sponsorship recovery and payer transitions, shared booking and invitation coverage, and lapse handoff permissions. Admin and billing handover preserves the current qualifying membership through its paid term. A verified Owner can nominate a new billing administrator when the previous grant has ended, and the successor still authorizes their own recurring charges. [Final review plan](superpowers/plans/2026-12-01-web-practice-final-review-138.md)
+
+Application commit `083b31c2` passed 1,403 selected Node tests, lint, TypeScript, Prisma generation and validation, and the provider-disabled build. The existing membership browser fixture now seeds current registration acceptance for signed-in cases. All 20 desktop and mobile Chromium cases passed. Both approved disposable migration runs passed. The seeded original merchant, Stripe appointment receipt, and Supporter subscription were verified before and after the upgrade and after browser testing.
+
 ## December 1 Square appointment checkout batch 9
 
 Continued #138 from `bb6f8ce1` and verified live `origin/main` at `366e90ec`. Integrated #148 through independently reviewed application commit `1a181973`. Review added a dispatch fence, protection for cancellation and handoff, resumable read-only recovery, fixed checkout amounts, and handling for delayed revocation. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)

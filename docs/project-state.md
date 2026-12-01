@@ -1,5 +1,18 @@
 # AtmoShaper Project State
 
+## December 1 web practice integration
+
+All 18 child tickets of #138 are implemented on the local `codex/web-practice-138` branch. The verified application revision is `083b31c2`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
+
+- Square supports full prepayment, card-to-reserve consent, and explicit no-show fee charge or waiver. The authenticated expiry worker releases the hold and cancels the original Square link. A verified payment that races expiry goes to the original seller for review without confirming the booking. [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+- Standalone background subscriptions cover eligible current and future premium releases through their own Stripe billing relationship. Supporter and permanent purchases retain independent access grants. [Background subscriptions #152](https://github.com/dsbowersock/atmoshaper/issues/152)
+- Verified first payment activates sponsorship after separate practitioner and payer consent. Renewal preserves paid time, prevents a replacement charge while the original payer can still collect, and gives sponsored renewals a seven-day recovery window. Billing recovery stays private to the payer. Affected teams receive generic access notices. [First payment #154](https://github.com/dsbowersock/atmoshaper/issues/154) · [Renewal and transitions #155](https://github.com/dsbowersock/atmoshaper/issues/155)
+- A practice can transfer administration, sponsorship billing, or both. A handover preserves the existing workspace and paid coverage. Venue and lapse handoffs require the applicable client confirmation and retain the original merchant and payment history. [Practice handover #156](https://github.com/dsbowersock/atmoshaper/issues/156)
+
+Final verification passed 1,403 selected Node tests, 20 desktop and mobile Chromium cases, ESLint, TypeScript, Prisma generation and schema validation, and the provider-disabled build. The clean disposable database replayed all 68 migrations. The upgrade applied the five new migrations and preserved the seeded original merchant, Stripe receipt, and Supporter subscription through browser verification. [Final review and test plan](superpowers/plans/2026-12-01-web-practice-final-review-138.md)
+
+The next GitHub decision is approval to push the branch and publish a draft pull request. Processor sandbox acceptance, hosted scheduler and email configuration, production migrations, merging to main, and deployment require separate authorization.
+
 ## December 1 Square appointment checkout checkpoint
 
 Batch 9 of #138 integrates the reviewed #148 code on `codex/web-practice-138`. A practice Owner authorizes its Square seller, confirms an eligible location, and explicitly chooses Square for future pay-at-appointment bookings. Confirmed appointments keep their original collecting business. Buyers and reception staff with the matching merchant grant can open Square Checkout. Square credentials and signed settlement remain separate from Stripe and membership billing. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
