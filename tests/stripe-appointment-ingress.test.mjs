@@ -136,3 +136,54 @@ test("receipt reconciliation keeps one payment through pending, success, replay 
   assert.equal(payment.paymentIntentId, "pi_synthetic")
   assert.equal(attempt.state, "PAID")
 })
+
+test("a cached create reply must recheck the scoped Checkout before returning an obsolete URL", async () => {
+  const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
+    livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
+  let attempt = {
+    id: attemptId, appointmentId: payment.appointmentId, sessionId: null, sequence: 1, state: "RESERVED", payment,
+    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", createdAt: new Date(),
+  }
+  const merchant = { id: "merchant_fixture", accountId: "acct_synthetic", livemode: false }
+  const db = {
+    $transaction: (run) => run(db),
+    $queryRaw: async () => [],
+    appointment: { findFirst: async () => ({
+      id: payment.appointmentId, practiceId: "practice_fixture", status: "CONFIRMED",
+      originalMerchantPracticeId: "practice_fixture", originalMerchantLabel: "Fixture practice",
+      practice: { stripeMerchant: merchant }, departures: [], serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
+      stripePayment: { ...payment, attempts: [attempt] },
+    }) },
+    appointmentStripeCheckoutAttempt: {
+      findUniqueOrThrow: async () => attempt,
+      update: async ({ data }) => { attempt = { ...attempt, ...data } },
+    },
+  }
+  const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/prisma": { prisma: db },
+    "./stripe-appointment-checkout": checkout,
+    "./stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      stripeHostedUrl: (url) => url,
+      verifyStripeMerchant: async () => "READY",
+    },
+  })
+  const calls = []
+  const cached = { ...openSession, url: "https://checkout.stripe.com/c/pay/cs_test_synthetic" }
+  const mockStripe = { checkout: { sessions: {
+    create: async (_params, options) => { calls.push(["create", options]); return cached },
+    retrieve: async (id, _params, options) => {
+      calls.push(["retrieve", id, options])
+      return { ...cached, status: "expired", url: null }
+    },
+  } } }
+  const result = await startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
+    merchantRef: merchant.id, merchantLabel: "Fixture practice", amountCents: 10700,
+  }, { stripe: mockStripe, livemode: false, origin: "https://atmoshaper.example" })
+  assert.equal(result, null)
+  assert.equal(attempt.state, "EXPIRED")
+  assert.deepEqual(calls, [
+    ["create", { stripeAccount: "acct_synthetic", idempotencyKey: "appointment_checkout_" + attemptId }],
+    ["retrieve", openSession.id, { stripeAccount: "acct_synthetic" }],
+  ])
+})

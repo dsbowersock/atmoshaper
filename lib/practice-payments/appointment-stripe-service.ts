@@ -145,17 +145,20 @@ export async function startAppointmentCheckout(
     if (attempt.state !== "RESERVED" && attempt.state !== "PENDING") return null
     if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH) throw new Error("The original payment return is unavailable.")
 
-    let session
-    if (attempt.sessionId) {
-      session = await retrieveStripeSession(config.stripe, quote.accountId, attempt.sessionId)
-    } else {
+    let sessionId = attempt.sessionId
+    if (!sessionId) {
       if (Date.now() - attempt.createdAt.getTime() >= SAME_KEY_RETRY_MS) throw new Error("The original Checkout requires reconciliation.")
       const { params, options } = buildAppointmentCheckout(attemptScope(attempt), attempt.returnUrl)
-      session = await config.stripe.checkout.sessions.create({ ...params, expand: ["payment_intent"] }, options)
+      const created = await config.stripe.checkout.sessions.create({ ...params, expand: ["payment_intent"] }, options)
+      if (!stripeCheckoutId(created.id)) throw new Error("Stripe did not create a valid Checkout Session.")
+      sessionId = created.id
     }
+    // Stripe can replay an originally open response. Read the exact Session's current state before offering its URL.
+    const session = await retrieveStripeSession(config.stripe, quote.accountId, sessionId)
+    if (session.id !== sessionId) throw new Error("Stripe did not return the requested Checkout Session.")
     await persistStripeSession(tx, attempt, session)
     return session.status === "open" ? stripeHostedUrl(session.url, "checkout.stripe.com") : null
-  }, { timeout: 22_000 })
+  }, { timeout: 29_000 })
 }
 
 type ReceiptSignal = { attemptId: string; sessionId: string; merchantAccountId: string; type: string }
