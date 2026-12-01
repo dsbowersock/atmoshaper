@@ -24,6 +24,8 @@ import {
 import { SignOutButton } from "@/app/account/sign-out-button"
 import { SupporterInterestsPanel } from "@/app/account/supporter-interests-panel"
 import { BackgroundCommercePanel } from "@/components/account/BackgroundCommercePanel"
+import { BackgroundSubscriptionPanel } from "@/components/account/BackgroundSubscriptionPanel"
+import { backgroundSubscriptionConfig } from "@/lib/background-subscription/config"
 import { PendingSubmissionForm, PendingSubmitButton } from "@/components/forms/pending-submission-form"
 import { accountPageGroups, accountPageTabs, formatAccountDate, selectAccountTab } from "@/lib/account-page"
 import { normalizeSessionRoleAssignments } from "@/lib/account-role-assignments"
@@ -31,7 +33,7 @@ import { getAccountSurfaceData, sessionHasActiveMembershipBenefits } from "@/lib
 import { BILLING_PORTAL_DESTINATIONS } from "@/lib/billing-portal-destinations"
 import { getLegalDocumentByKey, legalDocumentAcceptanceId } from "@/lib/legal-documents"
 import { US_MASSAGE_JURISDICTIONS } from "@/lib/license-verification"
-import { FEATURE_KEYS, resolveMembershipPricingMode } from "@/lib/membership"
+import { BACKGROUND_SUBSCRIPTION_LEVEL, FEATURE_KEYS, resolveMembershipPricingMode } from "@/lib/membership"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { getPublicLaunchControls, SUPPORTER_CHECKOUT_PAUSED_MESSAGE } from "@/lib/public-launch-controls"
 import type { AccountRole, VerificationStatus } from "@/lib/domain-types"
@@ -54,6 +56,7 @@ import { TabsContent } from "@/components/ui/tabs"
 
 type AccountPageProps = {
   searchParams?: Promise<{
+    backgroundBilling?: string
     billing?: string
     checkout?: string
     credential?: string
@@ -290,7 +293,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
         }}
       >
         <Suspense fallback={<AccountTabLoading tabId={defaultTab} />}>
-          <ActiveAccountTab tabId={defaultTab} userId={session.user.id} sessionUser={session.user as AccountSessionUser} googleReauthReturnHint={googleReauthReturnHint} />
+          <ActiveAccountTab tabId={defaultTab} userId={session.user.id} sessionUser={session.user as AccountSessionUser} googleReauthReturnHint={googleReauthReturnHint} backgroundBilling={params?.backgroundBilling} />
         </Suspense>
       </AccountSettingsShell>
     </AccountShell>
@@ -301,6 +304,7 @@ type AccountSessionUser = {
   id: string
   name?: string | null
   email?: string | null
+  emailVerified?: boolean | Date | null
   image?: string | null
   role: AccountRole
   roles?: AccountRole[]
@@ -331,11 +335,13 @@ async function ActiveAccountTab({
   userId,
   sessionUser,
   googleReauthReturnHint,
+  backgroundBilling,
 }: {
   tabId: string
   userId: string
   sessionUser: AccountSessionUser
   googleReauthReturnHint: TwoFactorGoogleReauthPurpose | null
+  backgroundBilling?: string
 }) {
   if (tabId === "profile") {
     return <ProfileTab userId={userId} sessionUser={sessionUser} />
@@ -380,7 +386,7 @@ async function ActiveAccountTab({
   }
 
   if (tabId === "orders-invoices") {
-    return <BackgroundCommerceTab userId={userId} sessionUser={sessionUser} />
+    return <BackgroundCommerceTab userId={userId} sessionUser={sessionUser} billingNotice={backgroundBilling} />
   }
 
   if (tabId === "tools") {
@@ -745,12 +751,15 @@ async function ActivityTab({ userId, sessionUser }: { userId: string; sessionUse
 async function MembershipTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
   const data = await getAccountSurfaceData("membership", userId, sessionUser)
   const membershipSummary = data.membershipSummary
+  const subscriptions = membershipSummary.subscriptions.filter(({ membershipLevel }) => membershipLevel !== BACKGROUND_SUBSCRIPTION_LEVEL)
+  const showBackgroundBillingLink = Boolean(backgroundSubscriptionConfig().checkout)
+    || subscriptions.length !== membershipSummary.subscriptions.length
   // Benefit tiles use individual entitlement keys, never displayed plan names
   // or permanent background ownership, which remains a separate access source.
   const canUsePremiumBackgrounds = membershipSummary.entitlements.features.includes(FEATURE_KEYS.premiumBackgrounds)
   const subscriptionPricingMode = resolveMembershipPricingMode({
     signedIn: true,
-    subscriptions: membershipSummary.subscriptions,
+    subscriptions,
   })
   // A stored billing profile keeps invoices and payment management reachable
   // even when terminal subscription history returns pricing to Checkout mode.
@@ -794,9 +803,14 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
           <div className="grid gap-3 md:grid-cols-2">
             <StatusTile label="Current level" value={formatMembershipLevel(membershipSummary.entitlements.level)} />
             <StatusTile label="Billing profile" value={membershipSummary.stripeCustomer ? "Connected" : "Not started"} />
-            <StatusTile label="Premium backgrounds" value={canUsePremiumBackgrounds ? "Included" : "Membership required"} />
+            <StatusTile label="Premium backgrounds" value={canUsePremiumBackgrounds ? "Included" : "Access required"} />
           </div>
 
+          {showBackgroundBillingLink ? (
+            <Button asChild variant="outline">
+              <Link href="/account?tab=orders-invoices">Background subscriptions and purchases</Link>
+            </Button>
+          ) : null}
           <div className="rounded-md border border-primary/50 bg-primary/10 p-3 shadow-sm shadow-primary/10">
             <p className="text-sm text-muted-foreground">
               Every Supporter amount includes the same current benefits. Premium backgrounds remain available while membership is active; backgrounds bought for $1 or claimed with a credit remain permanently available to the account.
@@ -855,9 +869,9 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
           <CardDescription>Membership status, recent subscriptions, and billing management.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          {membershipSummary.subscriptions.length > 0 ? (
+          {subscriptions.length > 0 ? (
             <div className="space-y-2">
-              {membershipSummary.subscriptions.slice(0, 3).map((subscription) => (
+              {subscriptions.slice(0, 3).map((subscription) => (
                 <div key={subscription.id} className={cn(settingsInsetClassName, "p-3 text-sm")}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{formatMembershipLevel(subscription.membershipLevel)}</span>
@@ -887,12 +901,12 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
                 </Button>
               </form>
             ) : null}
-            {!canOpenBillingPortal && membershipSummary.subscriptions.length === 0 ? (
+            {!canOpenBillingPortal && subscriptions.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 You do not have a paid subscription yet.
               </p>
             ) : null}
-            {!canOpenBillingPortal && membershipSummary.subscriptions.length > 0 ? (
+            {!canOpenBillingPortal && subscriptions.length > 0 ? (
               <p className="text-sm text-muted-foreground">
                 Billing management is temporarily unavailable. Contact support if you need help with an existing membership.
               </p>
@@ -907,9 +921,11 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
 async function BackgroundCommerceTab({
   userId,
   sessionUser,
+  billingNotice,
 }: {
   userId: string
   sessionUser: AccountSessionUser
+  billingNotice?: string
 }) {
   const [commerceData, membershipData] = await Promise.all([
     getAccountSurfaceData("orders-invoices", userId, sessionUser),
@@ -922,6 +938,11 @@ async function BackgroundCommerceTab({
   return (
     <TabsContent value="orders-invoices" className="space-y-5">
       <TabPanelIntro tabId="orders-invoices" />
+      <BackgroundSubscriptionPanel
+        summary={membershipData.membershipSummary}
+        verified={Boolean(sessionUser.emailVerified)}
+        notice={billingNotice}
+      />
       <BackgroundCommercePanel
         data={commerceData.backgroundCommerce}
         subscriberIncludesPremium={subscriberIncludesPremium}

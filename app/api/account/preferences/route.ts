@@ -50,7 +50,7 @@ function premiumBackgroundAccessSource(featureAccess: unknown) {
     return null
   }
   if (premium.sources.some((source: unknown) => (
-    source !== null && typeof source === "object" && "source" in source && source.source === "membership"
+    source !== null && typeof source === "object" && "source" in source && (source.source === "membership" || source.source === "background_subscription")
   ))) return "subscription" as const
   if (premium.sources.some((source: unknown) => (
     source !== null && typeof source === "object" && "source" in source && source.source === "admin"
