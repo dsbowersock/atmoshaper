@@ -43,6 +43,7 @@ import {
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
 import {
   STAFF_ROLES,
@@ -713,6 +714,8 @@ async function createBookingSequenceMutation({
   networkIdentifier?: string
 }) {
   const mutate = async (tx: Prisma.TransactionClient) => {
+    const access = publicRequest ? await appointmentPilotBookingAccess(tx, practiceId, userId) : "public"
+    if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     if (publicRequest) {
       await acquirePublicRequestLock(tx, publicRequest.owner)
       const existing = await findPublicBookingRequest(tx, publicRequest.owner)
@@ -757,6 +760,7 @@ async function createBookingSequenceMutation({
       preferredProviderId,
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+      draftPreview: access === "private",
       db: tx,
     })
     if (!userId && !context.allowGuestBooking) {
@@ -781,6 +785,9 @@ async function createBookingSequenceMutation({
     const requiresCardReserve = paymentMode === "CARD_TO_RESERVE"
     const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : FULL_PREPAYMENT_POLICY
     const requiresPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
+    if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
+    }
     const cardTerms = requiresCardReserve ? practiceCardReserveTerms(await tx.practice.findUniqueOrThrow({ where: { id: practiceId } })) : null
     if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
       || publicRequest.merchantTerms.length !== option.items.length)
@@ -864,6 +871,9 @@ async function createBookingSequenceMutation({
         requirePracticeTherapist: true,
       })
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
+      if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId, ownership.originalMerchantPracticeId)) {
+        throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this collecting business.")
+      }
       // An older form without merchant terms can book only when it requires
       // no online payment and the selected provider still has no processor.
       if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || publicRequest.merchantTerms.length)
@@ -1113,6 +1123,7 @@ export async function requestBookingSequence(
   }
 
   try {
+    if (await appointmentPilotBookingAccess(prisma, prepared.practiceId, userId) === "denied") return publicBookingUnavailable()
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
     const replayPath = await publicBookingReplayPathIfPresent(prepared)
     if (replayPath) {
@@ -1175,6 +1186,7 @@ export async function joinBookingWaitlist(
   }
 
   try {
+    if (await appointmentPilotBookingAccess(prisma, prepared.practiceId, userId) === "denied") return publicBookingUnavailable()
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
     const replayPath = await publicWaitlistReplayPathIfPresent(prepared)
     if (replayPath) {
@@ -1183,6 +1195,8 @@ export async function joinBookingWaitlist(
 
     await assertCalendarDatabaseReady()
     const mutate = async (tx: Prisma.TransactionClient) => {
+      const access = await appointmentPilotBookingAccess(tx, prepared.practiceId, userId)
+      if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
       await acquirePublicRequestLock(tx, prepared.owner)
       const existing = await findPublicWaitlistRequest(tx, prepared.owner)
       const replayDecision = publicRequestReplayDecision(
@@ -1220,6 +1234,7 @@ export async function joinBookingWaitlist(
         preferredProviderId: prepared.preferredProviderId,
         viewerUserId: prepared.userId,
         maxOptions: 1,
+        draftPreview: access === "private",
         db: tx,
       })
 
@@ -1300,9 +1315,14 @@ export async function convertWaitlistEntry(formData: FormData) {
 
   const entry = await prisma.bookingWaitlistEntry.findUnique({
     where: { id: waitlistEntryId },
-    include: { practice: true },
+    include: { practice: true, practiceClient: { select: { userId: true } } },
   })
   if (!entry || entry.status !== "OPEN" || !entry.primaryServiceVariantId) {
+    throw new Error("Choose an open waitlist entry.")
+  }
+  if (!canAccessAppointmentPilotRecord("owner", userId, entry.practiceId)
+    || (isAppointmentPilotPractice(entry.practiceId)
+      && await appointmentPilotBookingAccess(prisma, entry.practiceId, entry.practiceClient.userId) !== "private")) {
     throw new Error("Choose an open waitlist entry.")
   }
   const startsAt = localDateTimeToUtc(startsAtValue, entry.practice.timezone)

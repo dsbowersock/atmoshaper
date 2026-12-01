@@ -30,7 +30,7 @@ test("a saved-card fee settles only against its original customer, location, amo
 })
 
 import { readFile } from "node:fs/promises"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as domain from "../lib/practice-payments/domain.js"
@@ -38,7 +38,7 @@ import * as contract from "../lib/practice-payments/square-appointment-contract.
 import * as requestContracts from "../lib/practice-payments/provider-contracts.js"
 import { renderToStaticMarkup } from "react-dom/server"
 
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
 const source = (name) => readFile(new URL("../" + name, import.meta.url), "utf8")
 const policyPath = "lib/practice-payments/square-booking-policy.ts"
 const policy = load(await source(policyPath), policyPath, {
@@ -120,6 +120,10 @@ test("Square card setup requires the original signed-in buyer, approval and curr
   hold.state = "AWAITING_PAYMENT"
   await assert.rejects(save("different-buyer"), /unavailable/)
   await assert.rejects(save("buyer", "stale-terms"), /current booking/)
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: "approved-buyer" }, async () => {
+    await assert.rejects(save(), /unavailable/)
+    assert.equal(hold.cardConsent.dispatchStartedAt, undefined)
+  })
   assert.deepEqual(calls, [])
   await save()
   assert.deepEqual(calls, ["/v2/customers", "/v2/cards"])
@@ -225,6 +229,12 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
 
 test("a Square fee decline leaves the original amount unpaid and a separate authorized waiver closes it", async () => {
   const { appointment, calls, decide } = feeApplication({ fail: true })
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: "buyer" }, async () => {
+    await assert.rejects(decide("charge"), /unavailable/)
+    await assert.rejects(decide("waive"), /unavailable/)
+    assert.equal(appointment.noShowFee, null)
+    assert.deepEqual(calls, [])
+  })
   await assert.rejects(decide("charge", "reception-without-fee-grant"), /unavailable/)
   await assert.rejects(decide("charge", "granted", 2700), /original fee/)
   await decide("charge")

@@ -6,6 +6,7 @@ import {
   appointmentStripeAttemptCallback, appointmentStripeAttemptState, claimAppointmentStripeOAuth, releaseDeclinedAppointmentStripeOAuth,
 } from "@/lib/practice-payments/appointment-stripe-merchant"
 import { appointmentStripeCreationConfig, PRACTICE_STRIPE_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 
 export const runtime = "nodejs"
 
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
     if (!connection || connection.kind !== "EXISTING_STANDARD" || connection.accountId
       || connection.livemode !== config.livemode || connection.oauthOwnerId !== userId
       || connection.oauthClaimedAt || !connection.oauthExpiresAt || connection.oauthExpiresAt <= new Date()) return NextResponse.redirect(destination)
+    if (!canStartAppointmentPilotPayment("owner", userId, connection.practiceId)) return NextResponse.redirect(destination)
 
     destination.searchParams.set("practice", connection.practiceId)
     if (!input.code) {

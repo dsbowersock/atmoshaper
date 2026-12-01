@@ -2,6 +2,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import type { AppointmentSquarePayment, Prisma, PracticeSquareMerchant } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { appointmentStripeAmount } from "./appointment-stripe-service"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import { FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
@@ -39,7 +40,7 @@ type Payment = { id?: string; order_id?: string; location_id?: string; status?: 
 /** Current membership and the exact Square grant are checked in the appointment read. */
 function squareAppointmentScope(scope: Scope, config: SquareConfig): Prisma.AppointmentWhereInput {
   const seller = { mode: config.mode, applicationId: config.applicationId }
-  const base = { originalStripeMerchantId: null }
+  const base = { ...appointmentPilotReceiptScope(scope.practiceId ? "owner" : "buyer", scope.userId), originalStripeMerchantId: null }
   if (!scope.practiceId) return { ...base, practiceClient: { userId: scope.userId }, originalSquareMerchant: seller }
   const { userId, practiceId } = scope
   return { ...base, practiceId, OR: [
@@ -52,6 +53,7 @@ function squareAppointmentScope(scope: Scope, config: SquareConfig): Prisma.Appo
 }
 
 export async function loadSquareAppointment(scope: Scope, appointmentId: string, config: SquareConfig, db: Prisma.TransactionClient = prisma) {
+  if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return null
   const current = await db.appointment.findFirst({
     where: { id: appointmentId, ...squareAppointmentScope(scope, config) },
     select: { ...appointmentSelect, originalSquareMerchant: true },
@@ -81,6 +83,7 @@ export async function listSquareMerchantReviewReceipts(userId: string, practiceI
 
 /** The list includes only the recorded seller's balances and verified receipts. */
 export async function listSquareAppointments(scope: Scope, config: SquareConfig, page = 1) {
+  if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return []
   const pageSize = 30
   const rows = await prisma.appointment.findMany({
     where: { AND: [squareAppointmentScope(scope, config), { OR: [
@@ -188,8 +191,10 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
   const reception = Boolean(scope.practiceId)
   const claim = await prisma.$transaction(async (tx) => {
     const current = await lockSquareAppointment(tx, scope, appointmentId, config)
+    if (!current || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", scope.userId,
+      current.appointment.practiceId, current.merchant.practiceId)) return null
     const quote = quoteForConsent(current, consent, reception)
-    if (!current || !quote) return null
+    if (!quote) return null
     const { merchant, amountCents } = quote
     const existing = current.appointment.squarePayment
     if (existing && !operationMatches(existing, quote, config)) return null
@@ -237,7 +242,8 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
     const ownsFence = existing?.id === prepared.id && existing.dispatchStartedAt?.getTime() === dispatchStartedAt.getTime()
       && !existing.orderId && !existing.paidAt && !existing.linkId
     if (!ownsFence) return null
-    if (!quote || !operationMatches(existing, quote, config)
+    if (!current || !quote || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", scope.userId,
+      current.appointment.practiceId, current.merchant.practiceId) || !operationMatches(existing, quote, config)
       || quote.merchant.authorizedAt?.getTime() !== authorizedAt?.getTime()
       || quote.merchant.confirmedById !== confirmedById
       || !confirmedById || !await currentSquareOwner(tx, quote.merchant.practiceId, confirmedById)) {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
 const source = await readFile(new URL("../app/calendar/actions/booking-publication.ts", import.meta.url), "utf8")
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
 
 function publicationAction(bookingPolicy) {
   let enabled = bookingPolicy?.enabled === true

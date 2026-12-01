@@ -1,6 +1,7 @@
 import "server-only"
 
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
 import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 
 import { redirect } from "next/navigation"
@@ -557,6 +558,9 @@ export async function requestAppointment(formData: FormData) {
   if (!practiceId || !therapistId || (!serviceVariantId && !serviceTypeId) || !startsAtValue) {
     throw new Error("Choose an available appointment time.")
   }
+  if (await appointmentPilotBookingAccess(prisma, practiceId, userId) !== "public") {
+    throw new Error("Use the practice booking page to request an appointment.")
+  }
 
   const [practice, serviceVariant, user] = await Promise.all([
     getPracticeOrThrow(practiceId),
@@ -729,6 +733,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   })
 
   if (!appointment || appointment.status !== "REQUESTED") {
+    throw new Error("Choose an active appointment request.")
+  }
+  if (!canAccessAppointmentPilotRecord("owner", userId, appointment.practiceId)) {
     throw new Error("Choose an active appointment request.")
   }
 

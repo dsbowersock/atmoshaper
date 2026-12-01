@@ -3,6 +3,7 @@ import "server-only"
 import { createHash, randomUUID } from "node:crypto"
 import type { BookingPrepayment, PracticeSquareMerchant, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { appointmentPilotReceiptScope, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingCardReserve } from "./booking-prepayment-service"
@@ -20,7 +21,7 @@ function clientSquareCardHold(appointmentId: string, userId: string, db: Db) {
   return db.bookingPrepayment.findFirst({
     where: { anchorAppointmentId: appointmentId, paymentProvider: "SQUARE", policyVersion: CARD_RESERVE_POLICY,
       bookingGroup: { createdById: userId, practiceClient: { userId } },
-      anchorAppointment: { practiceClient: { userId }, originalSquareMerchantId: { not: null } } },
+      anchorAppointment: { ...appointmentPilotReceiptScope("buyer", userId), practiceClient: { userId }, originalSquareMerchantId: { not: null } } },
     include: { cardConsent: true, anchorAppointment: { select: {
       practiceId: true, status: true, originalMerchantPracticeId: true, originalSquareMerchant: true,
     } } },
@@ -84,6 +85,9 @@ function verifyActiveConsent(
 export async function saveSquareBookingCard(config: SquareConfig, userId: string, appointmentId: string,
   consent: ConsentInput, nonce: string) {
   const setup = await withClientSquareHold(appointmentId, userId, async (tx, hold, merchant) => {
+    if (!await isCurrentAppointmentPilotActor(tx, "buyer", userId, hold.anchorAppointment.practiceId, merchant.practiceId)) {
+      throw new Error("Card setup is unavailable.")
+    }
     const saved = verifyActiveConsent(hold, merchant, config, consent)
     if (saved.dispatchStartedAt) return null
     const setupRef = saved.squareSetupRef ?? randomUUID()
@@ -94,6 +98,9 @@ export async function saveSquareBookingCard(config: SquareConfig, userId: string
   })
   if (!setup) return
   const claim = await withClientSquareHold(appointmentId, userId, async (tx, hold, merchant) => {
+    if (!await isCurrentAppointmentPilotActor(tx, "buyer", userId, hold.anchorAppointment.practiceId, merchant.practiceId)) {
+      throw new Error("Card setup is unavailable.")
+    }
     const saved = verifyActiveConsent(hold, merchant, config, consent)
     if (saved.dispatchStartedAt || saved.squareSetupRef !== setup) return null
     const token = await cardSetupSeller(tx, merchant, config)

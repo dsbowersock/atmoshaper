@@ -4,9 +4,10 @@ import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
-import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import { findElement } from "./helpers/compiled-module.mjs"
 
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 
 function load(relative, dependencies = {}) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
@@ -215,6 +216,12 @@ test("one front desk can collect ordinary payments for its two granted merchants
     userId, id, { ...seller, merchantRef: merchantId + "_connection", sellerIdentityKey: "key", amountCents },
     { stripe, livemode: false, origin: "https://atmoshaper.example" }, { practiceId },
   )
+  await withAppointmentPilot({ practiceId: "shared", ownerId: "shared_owner", buyerId: "signed_in_buyer" }, async () => {
+    await assert.rejects(collect("first", "shared", 7500), /unavailable/)
+    await assert.rejects(collect("second", "solo", 12000), /unavailable/)
+    assert.deepEqual(dispatched, [])
+    assert.equal(payments.size, 0)
+  })
   await assert.rejects(collect("first", "shared", 1), /unavailable/)
   await assert.rejects(collect("other", "solo", 12000), /unavailable/)
   await assert.rejects(collect("first", "shared", 7500, "shared", "therapist"), /unavailable/)

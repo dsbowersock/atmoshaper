@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
 import * as capability from "../lib/practice-departure-capability.ts"
@@ -59,7 +59,7 @@ test("a guest capability is private to one notice revision and expires", () => {
 })
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
 const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
   "./membership.js": {},

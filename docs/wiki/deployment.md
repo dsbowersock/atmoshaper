@@ -23,6 +23,23 @@ are retained. No real Production OAuth exchange or live sync was initiated.
 The dated PR #37–40 merge/build receipts below describe their earlier checkpoints;
 absent-key/unpromoted statements there do not override this latest public state.
 
+## Private Appointment Payments Pilot
+
+The server reads `ATMO_APPOINTMENT_PILOT_WORKSPACE_ID`,
+`ATMO_APPOINTMENT_PILOT_OWNER_USER_ID`, and `ATMO_APPOINTMENT_PILOT_BUYER_USER_ID`
+together. Use the approved practice ID, a current Owner's account ID and a
+different buyer account ID with no membership in the pilot practice. Keep the
+pilot practice unpublished so its booking page stays private when the settings
+are removed. The approved buyer can use the practice's existing booking URL
+after signing in, including when both processors are disabled.
+
+With these settings, new electronic activity requires the exact pilot actor,
+practice and recorded seller workspace. Signed settlement and authenticated
+expiry continue under their existing authorization. Live Stripe and production
+Square creation require a complete pilot configuration. For the separate,
+isolated test-mode exercise with synthetic reception and multiple sellers, omit
+all three pilot settings to use the ordinary merchant-grant rules.
+
 ## Current Project Name And Repository Connection
 
 The existing project is named `atmoshaper`, its custom-domain auto-assignment is

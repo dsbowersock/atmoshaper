@@ -10,8 +10,10 @@ import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS } from "../lib/public-booking-sequen
 import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const squarePolicyPath = "lib/practice-payments/square-booking-policy.ts"
 const squarePolicy = loadCompiledModule(await readFile(new URL("../" + squarePolicyPath, import.meta.url), "utf8"), squarePolicyPath, {
   "server-only": {}, "./booking-prepayment": prepaymentPolicy, "./booking-card-reserve": cardPolicy, "./domain": paymentDomain,
@@ -244,6 +246,11 @@ function loadBookingCreateAction({
       },
     },
     practice: {
+      async findFirst({ where }) {
+        const { some, none } = where.memberships
+        return where.id === "practice-1" && some.userId === "pilot-owner" && some.role === "OWNER"
+          && none.userId === "pilot-buyer" ? { id: where.id } : null
+      },
       async findUnique(query) {
         events.push("practice-path")
         assert.deepEqual(query, {
@@ -599,6 +606,7 @@ function loadBookingCreateAction({
       },
       "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
+      "@/lib/practice-payments/pilot-access": pilotAccess,
       "@/lib/practitioner-calendar-lock": {
         async lockPractitionerCalendar() { events.push("practitioner-lock") },
       },
@@ -810,6 +818,30 @@ describe("public booking create traffic", () => {
     assert.equal(shared.events.filter((event) => event === "appointment-create").length, 1)
     assert.equal(shared.bookingRows.length, 0)
     assert.equal(shared.durable.appointments, 0)
+  })
+
+  it("keeps private pilot booking available only to the separate approved buyer, without a processor", async () => {
+    await withAppointmentPilot({ practiceId: "practice-1", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+      for (const sessionUserId of [null, "other-buyer", "pilot-owner"]) {
+        const denied = loadBookingCreateAction({ sessionUserId })
+        assert.equal((await denied.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "UNAVAILABLE")
+        assert.equal(denied.bookingRows.length, 0)
+      }
+
+      const approved = loadBookingCreateAction({ sessionUserId: "pilot-buyer" })
+      assert.equal((await approved.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+      assert.equal(approved.bookingRows[0].prepayment, undefined)
+    })
+  })
+
+  it("keeps public cash booking outside the pilot and rejects a direct paid booking in that practice", async () => {
+    await withAppointmentPilot({ practiceId: "another-workspace", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+      const publicBooking = loadBookingCreateAction()
+      assert.equal((await publicBooking.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+      const paidBooking = loadBookingCreateAction({ sessionUserId: "pilot-buyer", requiresPrepayment: true })
+      assert.equal((await paidBooking.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "UNAVAILABLE")
+      assert.equal(paidBooking.bookingRows.length, 0)
+    })
   })
 
   it("requires the displayed approval mode for a new booking and preserves replay after approval", async () => {

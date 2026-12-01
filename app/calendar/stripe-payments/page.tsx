@@ -2,6 +2,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { confirmPracticeStripeSeller, enrollPracticeStripeMerchant } from "@/app/calendar/actions/stripe-appointment"
@@ -18,6 +19,7 @@ export default async function PracticeStripePayments({ searchParams }: {
   if (!practice || typeof practice !== "string" || practice.length > 120) notFound()
   const userId = (await getCurrentRscSession())?.user?.id
   if (!userId) redirect("/login")
+  if (!canStartAppointmentPilotPayment("owner", userId, practice)) notFound()
   const owned = await prisma.practice.findFirst({
     where: { id: practice, memberships: { some: { userId, role: "OWNER" } } },
     select: { name: true, stripeMerchant: true },

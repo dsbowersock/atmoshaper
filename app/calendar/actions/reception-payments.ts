@@ -5,6 +5,7 @@ import { getCurrentSession } from "@/auth"
 import { fieldString } from "@/app/calendar/actions/access"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { startAppointmentCheckout } from "@/lib/practice-payments/appointment-stripe-service"
 import { updateReceptionSettings } from "@/lib/practice-payments/reception-settings"
 import {
@@ -43,6 +44,7 @@ export async function manageReceptionPaymentSettings(formData: FormData) {
   const offer = fieldString(formData, "offer")
   const operation = fieldString(formData, "operation")
   if (!config || !practiceId || [practiceId, merchantPracticeId, membershipId, offer].some((id) => id.length > 120)
+    || !canStartAppointmentPilotPayment("owner", actorId, practiceId, merchantPracticeId)
     || !["offer", "reset", "accept", "grant", "revoke", "enable", "disable", "no-show-grant", "no-show-revoke"].includes(operation)) redirect("/calendar")
   const saved = await prisma.$transaction((tx) => updateReceptionSettings(tx, {
     actorId, practiceId, merchantPracticeId, membershipId, offer, operation,
