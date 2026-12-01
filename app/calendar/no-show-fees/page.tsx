@@ -62,7 +62,8 @@ export default async function NoShowFees({ searchParams }: {
   const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
   const canRecordNoShow = graceEndsAt && graceEndsAt <= new Date()
   const canCharge = review?.eligible && review.additionalChargeCents >= 50 && (squareScope
-    ? squareBookingRouteReady(squareScope.merchant, squareConfig(), true) && (!operation || (operation.state === "RESERVED" && !operation.dispatchStartedAt))
+    ? squareScope.merchant.locationId === squareScope.locationId && squareBookingRouteReady(squareScope.merchant, squareConfig(), true)
+      && (!operation || (operation.state === "RESERVED" && !operation.dispatchStartedAt))
     : config && stripeScope?.merchant.collectionEnabled && config.livemode === stripeScope.hold.livemode
       && (!operation || operation.state === "RESERVED"))
   const canWaive = scope && (operation || review?.eligible) && (square

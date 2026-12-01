@@ -199,6 +199,7 @@ function loadBookingCreateAction({
   practitionerMerchant = null,
   requiresPrepayment = false,
   squareMerchant = null,
+  practitionerSquarePolicyKey = null,
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -261,6 +262,8 @@ function loadBookingCreateAction({
     practiceMembership: {
       async findUnique({ where }) {
         return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null, squareMerchant },
+          practitionerSquareMerchant: squareMerchant?.useForNewAppointments === false ? squareMerchant : null,
+          prepaymentPolicyKey: practitionerSquarePolicyKey,
           practitionerMerchant: where.practiceId_userId.userId === "provider-2" ? practitionerMerchant : null }
       },
       async findFirst({ where }) {
@@ -729,7 +732,24 @@ describe("public booking create traffic", () => {
     assert.equal(prepayment.amountCents, 10000)
     assert.equal(prepayment.merchantAccountId, "square-seller")
     assert.equal(prepayment.sellerIdentityKey, squarePolicy.squareBookingSellerKey(readySquareSeller))
+    assert.equal(prepayment.squareLocationId, readySquareSeller.locationId)
+    assert.equal(prepayment.squareLocationName, readySquareSeller.locationName)
     assert.deepEqual(await available.requestBookingSequence({ status: "IDLE" }, form), result)
+  })
+
+  it("requires exact practitioner policy consent before booking a Square-only payment route", async () => {
+    const merchant = { ...readySquareSeller, practiceId: "practitioner-practice", useForNewAppointments: false }
+    const merchantTerm = appointmentMerchantReviewKey({ originalMerchantPracticeId: merchant.practiceId,
+      originalMerchantLabel: merchant.sellerName, originalSquareMerchantId: merchant.id, originalStripeMerchantId: null })
+    const form = bookingForm({ prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000",
+      merchantTerms: [merchantTerm, merchantTerm] })
+    const options = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: merchant }
+    const unaccepted = loadBookingCreateAction(options)
+    assert.equal((await unaccepted.requestBookingSequence({ status: "IDLE" }, form)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(unaccepted.bookingRows.length, 0)
+    const accepted = loadBookingCreateAction({ ...options, practitionerSquarePolicyKey: squarePolicy.squarePractitionerPolicyKey(merchant) })
+    assert.equal((await accepted.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
+    assert.equal(accepted.bookingRows[0].prepayment.merchantRef, merchant.id)
   })
 
   it("an ordinary cash booking requires neither a Stripe nor a Square connection", async () => {

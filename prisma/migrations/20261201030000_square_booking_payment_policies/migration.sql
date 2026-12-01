@@ -1,7 +1,13 @@
 -- Keep all existing Stripe booking holds, setup references and fee payments intact.
 ALTER TABLE "AppointmentSquarePayment" ADD COLUMN "bookingPrepayment" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "BookingPrepayment" ADD COLUMN "paymentProvider" TEXT NOT NULL DEFAULT 'STRIPE';
-ALTER TABLE "BookingPrepayment" ADD CONSTRAINT "BookingPrepayment_paymentProvider_check" CHECK ("paymentProvider" IN ('STRIPE', 'SQUARE'));
+ALTER TABLE "BookingPrepayment"
+  ADD COLUMN "squareLocationId" TEXT,
+  ADD COLUMN "squareLocationName" TEXT,
+  ADD CONSTRAINT "BookingPrepayment_paymentProvider_check" CHECK (
+    ("paymentProvider" = 'STRIPE' AND "squareLocationId" IS NULL AND "squareLocationName" IS NULL)
+    OR ("paymentProvider" = 'SQUARE' AND "squareLocationId" IS NOT NULL AND "squareLocationName" IS NOT NULL)
+  );
 ALTER TABLE "BookingCardConsent" ADD COLUMN "squareSetupRef" TEXT, ADD COLUMN "squareCardId" TEXT;
 CREATE UNIQUE INDEX "BookingCardConsent_squareSetupRef_key" ON "BookingCardConsent"("squareSetupRef");
 CREATE UNIQUE INDEX "BookingCardConsent_squareCardId_key" ON "BookingCardConsent"("squareCardId");

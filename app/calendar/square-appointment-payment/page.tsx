@@ -7,7 +7,7 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { listSquareAppointments, loadSquareAppointment, locateSquareReturn, squareAppointmentQuote } from "@/lib/practice-payments/square-appointment-service"
 import { CARD_RESERVE_POLICY, cardReserveQuote } from "@/lib/practice-payments/booking-card-reserve"
-import { currentSquareCardHold } from "@/lib/practice-payments/booking-card-square"
+import { currentSquareCardHold, originalSquareCardHold } from "@/lib/practice-payments/booking-card-square"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { NO_SHOW_FEE_PAYMENT_PATH } from "@/lib/practice-payments/no-show-fee-review"
 import { prisma } from "@/lib/prisma"
@@ -74,7 +74,10 @@ export default async function SquareAppointmentPayment({ searchParams }: {
   }) : []
   const cardQuote = consent && cardReserveQuote(cardRows.map((row) => ({ amountCents: row.servicePriceCents,
     currency: row.serviceCurrency, merchantRef: row.originalSquareMerchantId })), consent)
-  const showCard = cardHold && consent && cardQuote && currentSquareCardHold(hold, merchant, config) && merchant.locationId
+  const showCard = cardHold && consent?.sellerName && cardQuote && currentSquareCardHold(hold, merchant, config, consent.sellerName)
+    && hold.squareLocationId && hold.squareLocationName
+    && { locationId: hold.squareLocationId, locationName: hold.squareLocationName, sellerName: consent.sellerName }
+  const showCardCheck = cardHold && consent?.dispatchStartedAt && originalSquareCardHold(hold, merchant, config)
   const fees = cardHold && hold.state === "CONFIRMED" ? await prisma.appointment.findMany({
     where: { bookingGroupId: hold.bookingGroupId, practiceClient: { userId }, noShowFee: { isNot: null } },
     select: { id: true, serviceName: true },
@@ -104,14 +107,13 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       {originalHold && hold.state === "RELEASED" && <p role="status">This booking hold ended. Choose another available time to book.</p>}
       {originalHold && hold.state === "PAID_REVIEW" && <p role="status">Square reported payment after the booking could no longer be confirmed. Contact the collecting business to review your payment.</p>}
       {originalHold && hold.state === "CONFIRMED" && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
-      {showCard && consent.dispatchStartedAt && <form action={checkSquareBookingCardAction} className="space-y-2">
+      {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">
         <p role="status">Square has yet to verify the card. Check the original setup before continuing.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />
         <Button type="submit" variant="outline">Check Square card setup</Button>
       </form>}
       {showCard && !consent.dispatchStartedAt && <SquareCardReserveForm mode={config.mode} applicationId={config.applicationId}
-        locationId={showCard} appointmentId={appointment.id} termsKey={consent.termsKey} sellerKey={hold.sellerIdentityKey}
-        sellerName={merchant.sellerName ?? appointment.originalMerchantLabel ?? "the collecting business"}
+        {...showCard} appointmentId={appointment.id} termsKey={consent.termsKey} sellerKey={hold.sellerIdentityKey}
         maximumFee={money.format(cardQuote.maximumFeeCents / 100)} cancelHours={consent.cancelHours} graceMinutes={consent.graceMinutes} />}
       {status === "card-unavailable" && <p role="status">Square could not verify this card setup. Review the current setup status.</p>}
       {fees.map((fee) => <Link key={fee.id} className="block underline"
@@ -128,7 +130,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       {!receipt?.orderCanceledAt && status === "checkout-unavailable" && <p role="status">{receipt?.dispatchStartedAt
         ? "Square Checkout could not be opened. Check for the original checkout or payment."
         : "Square Checkout could not be opened. You can try again."}</p>}
-      {!receipt?.paidAt && !receipt?.orderCanceledAt && !quote && (!originalHold || (hold.state === "AWAITING_PAYMENT" && !showCard)) && <p role="status">Square collection is unavailable for this appointment’s collecting business.</p>}
+      {!receipt?.paidAt && !receipt?.orderCanceledAt && !quote && (!originalHold || (hold.state === "AWAITING_PAYMENT" && !showCard && !showCardCheck)) && <p role="status">Square collection is unavailable for this appointment’s collecting business.</p>}
       {quote && (!receipt?.dispatchStartedAt || receipt.checkoutUrl) && <form action={beginSquareAppointmentPayment} className="space-y-3">
         <p>{practiceId ? "Open Square Checkout for the client to review and pay" : "Pay"} {money.format(quote.amountCents / 100)} to {quote.merchant.sellerName} at {quote.merchant.locationName} through Square.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />

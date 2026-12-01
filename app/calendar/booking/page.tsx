@@ -8,7 +8,7 @@ import {
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
-import { squareBookingRouteReady, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
@@ -81,7 +81,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
       },
       memberships: {
         where: { role: { in: ["OWNER", "THERAPIST"] } },
-        include: { user: { select: { name: true, email: true, profile: { select: { therapistName: true } } } } },
+        include: { user: { select: { name: true, email: true, profile: { select: { therapistName: true } } } },
+          practitionerSquareMerchant: squareBookingPolicyRoute },
         orderBy: { createdAt: "asc" },
       },
       serviceTypes: {
@@ -105,11 +106,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
     ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
   const square = squareConfig()
-  const defaultSquare = practice.squareMerchant?.useForNewAppointments ? practice.squareMerchant : null
   const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
-  const prepaymentAvailable = holdConfigured && (defaultSquare ? squareBookingRouteReady(defaultSquare, square, false) : Boolean(appointmentStripeCreationConfig()))
-  const cardReserveAvailable = holdConfigured && (defaultSquare ? squareBookingRouteReady(defaultSquare, square, true) : Boolean(appointmentStripeCreationConfig()))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
+  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
+  const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
@@ -195,6 +196,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && practice.bookingPaymentMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
                     <option value="CARD_TO_RESERVE" disabled={!cardReserveAvailable && practice.bookingPaymentMode !== "CARD_TO_RESERVE"}>Card to reserve</option>
                   </select>
+                  {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Card to reserve terms</legend>
                     <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>

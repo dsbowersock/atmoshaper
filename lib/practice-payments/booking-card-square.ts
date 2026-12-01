@@ -6,10 +6,10 @@ import { prisma } from "@/lib/prisma"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingCardReserve } from "./booking-prepayment-service"
-import { lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
+import { authorizedSquareSeller, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
 import { squareProviderId, squareSavedCardMatches } from "./square-appointment-contract"
 import { SquareCardRejectedError, squareRequest, verifySquareToken, type SquareConfig } from "./square-appointment-provider"
-import { squareBookingRouteReady, squareBookingSellerKey } from "./square-booking-policy"
+import { originalSquareBookingLocation, squareBookingRouteReady } from "./square-booking-policy"
 
 type Db = Prisma.TransactionClient
 type ConsentInput = { termsKey: string; sellerKey: string }
@@ -27,11 +27,19 @@ function clientSquareCardHold(appointmentId: string, userId: string, db: Db) {
   })
 }
 
-export function currentSquareCardHold(hold: BookingPrepayment, merchant: PracticeSquareMerchant, config: SquareConfig) {
-  return hold.paymentProvider === "SQUARE" && hold.policyVersion === CARD_RESERVE_POLICY
-    && hold.state === "AWAITING_PAYMENT" && hold.merchantRef === merchant.id && hold.merchantAccountId === merchant.merchantId
-    && hold.sellerIdentityKey === squareBookingSellerKey(merchant) && hold.livemode === (config.mode === "production")
-    && hold.expiresAt && hold.expiresAt > new Date() && squareBookingRouteReady(merchant, config, true)
+/** Read only the checkout belonging to the frozen seller and original application. */
+export function originalSquareCardHold(hold: BookingPrepayment, merchant: PracticeSquareMerchant, config: SquareConfig) {
+  return Boolean(hold.policyVersion === CARD_RESERVE_POLICY && hold.state === "AWAITING_PAYMENT"
+    && hold.expiresAt && hold.expiresAt > new Date() && originalSquareBookingLocation(hold, merchant)
+    && merchant.applicationId === config.applicationId && merchant.mode === config.mode)
+}
+
+/** New card setup must still match the business and location shown for consent. */
+export function currentSquareCardHold(hold: BookingPrepayment, merchant: PracticeSquareMerchant, config: SquareConfig,
+  sellerName: string | null | undefined) {
+  return originalSquareCardHold(hold, merchant, config) && squareBookingRouteReady(merchant, config, true)
+    && hold.squareLocationId === merchant.locationId && hold.squareLocationName === merchant.locationName
+    && sellerName === merchant.sellerName
 }
 
 async function withClientSquareHold<T>(appointmentId: string, userId: string, apply: (
@@ -65,7 +73,7 @@ function verifyActiveConsent(
   config: SquareConfig, consent: ConsentInput,
 ) {
   const saved = hold.cardConsent
-  if (!saved || hold.anchorAppointment.status !== "REQUESTED" || !currentSquareCardHold(hold, merchant, config)
+  if (!saved || hold.anchorAppointment.status !== "REQUESTED" || !currentSquareCardHold(hold, merchant, config, saved.sellerName)
     || saved.termsKey !== consent.termsKey || hold.sellerIdentityKey !== consent.sellerKey) {
     throw new Error("Review the current booking and collecting business before saving a card.")
   }
@@ -80,7 +88,7 @@ export async function saveSquareBookingCard(config: SquareConfig, userId: string
     if (saved.dispatchStartedAt) return null
     const setupRef = saved.squareSetupRef ?? randomUUID()
     if (!saved.squareSetupRef) await tx.bookingCardConsent.update({ where: { bookingGroupId: hold.bookingGroupId }, data: {
-      squareSetupRef: setupRef, sellerName: merchant.sellerName, authorizedAt: new Date(),
+      squareSetupRef: setupRef, authorizedAt: new Date(),
     } })
     return setupRef
   })
@@ -98,7 +106,7 @@ export async function saveSquareBookingCard(config: SquareConfig, userId: string
     if (!customer?.id || !squareProviderId(customer.id) || customer.reference_id !== reference) {
       throw new Error("Square could not verify the booking customer.")
     }
-    if (!currentSquareCardHold(hold, merchant, config)) return null
+    if (!currentSquareCardHold(hold, merchant, config, saved.sellerName)) return null
     const dispatchStartedAt = new Date()
     await tx.bookingCardConsent.update({ where: { bookingGroupId: hold.bookingGroupId }, data: {
       customerId: customer.id, dispatchStartedAt,
@@ -111,7 +119,7 @@ export async function saveSquareBookingCard(config: SquareConfig, userId: string
     const saved = hold.cardConsent
     if (saved?.squareSetupRef !== setup || saved.dispatchStartedAt?.getTime() !== claim.dispatchStartedAt.getTime()) return []
     // No provider write has happened yet if current buyer, authorization or deadline fails this second check.
-    if (hold.anchorAppointment.status !== "REQUESTED" || !currentSquareCardHold(hold, merchant, config)
+    if (hold.anchorAppointment.status !== "REQUESTED" || !currentSquareCardHold(hold, merchant, config, saved.sellerName)
       || merchant.authorizedAt?.getTime() !== claim.grantAt) {
       await tx.bookingCardConsent.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { dispatchStartedAt: null } })
       return []
@@ -149,8 +157,8 @@ export async function checkSquareBookingCard(config: SquareConfig, userId: strin
   const confirmed = await withClientSquareHold(appointmentId, userId, async (tx, hold, merchant) => {
     const saved = hold.cardConsent
     if (!saved?.customerId || !saved.squareSetupRef || !saved.dispatchStartedAt || saved.verifiedAt
-      || !currentSquareCardHold(hold, merchant, config)) return []
-    const token = await cardSetupSeller(tx, merchant, config)
+      || !originalSquareCardHold(hold, merchant, config)) return []
+    const token = await authorizedSquareSeller(tx, merchant, config)
     const query = new URLSearchParams({ customer_id: saved.customerId, reference_id: saved.squareSetupRef })
     const { cards, cursor } = await squareRequest<{ cards?: Card[]; cursor?: string }>(config, "/v2/cards?" + query, token)
     if (cursor) return []

@@ -7,7 +7,7 @@ import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
-import { squareBookingRouteReady, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -21,7 +21,8 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     throw new Error("Choose a booking payment policy.")
   }
   const square = squareConfig()
-  if (mode !== "PAY_AT_APPOINTMENT" && ((!appointmentStripeCreationConfig() && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
+  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  if (mode !== "PAY_AT_APPOINTMENT" && ((!stripeAvailable && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
     || !prepaymentDeadline(new Date(Date.now() + 86_400_000)))) throw new Error("Online booking payment is not configured.")
   const numberField = (name: string) => {
     const value = fieldString(formData, name)
@@ -36,8 +37,11 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
     if (mode !== "PAY_AT_APPOINTMENT") {
       const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
-      if (current?.useForNewAppointments && !squareBookingRouteReady(current, square, mode === "CARD_TO_RESERVE")) return null
-      if (!current?.useForNewAppointments && !appointmentStripeCreationConfig()) return null
+      const practitioners = !current?.useForNewAppointments && !stripeAvailable ? await tx.practiceMembership.findMany({
+        where: { practiceId, role: { in: ["OWNER", "THERAPIST"] }, practitionerSquareMerchantId: { not: null } },
+        select: { userId: true, role: true, practitionerSquareMerchant: squareBookingPolicyRoute },
+      }) : []
+      if (!bookingPaymentModeRouteAvailable(current, practitioners, square, stripeAvailable, mode === "CARD_TO_RESERVE")) return null
     }
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,

@@ -3119,6 +3119,8 @@ model BookingPrepayment {
   merchantRef          String
   merchantAccountId    String
   sellerIdentityKey    String
+  squareLocationId      String?
+  squareLocationName    String?
   livemode             Boolean
   amountCents          Int
   state                BookingPrepaymentState
