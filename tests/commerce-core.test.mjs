@@ -251,7 +251,32 @@ describe("Commerce domain contracts", () => {
     })
   }
 
+  it("retries a PostgreSQL serialization failure reported by Prisma raw SQL", async () => {
+    let transactionCalls = 0
+    const error = {
+      code: "P2010",
+      meta: { driverAdapterError: { cause: { originalCode: "40001", kind: "TransactionWriteConflict" } } },
+    }
+    const prisma = {
+      async $transaction(callback) {
+        transactionCalls += 1
+        if (transactionCalls === 1) throw error
+        return callback({ startedAt: "fresh-snapshot" })
+      },
+    }
+    assert.equal(await runCommerceTransaction(prisma, async (tx) => tx.startedAt), "fresh-snapshot")
+    assert.equal(transactionCalls, 2)
+  })
+
   for (const [name, error] of [
+    ["a raw query error without the transaction conflict kind", {
+      code: "P2010",
+      meta: { driverAdapterError: { cause: { originalCode: "40001" } } },
+    }],
+    ["a raw query error with the wrong SQLSTATE", {
+      code: "P2010",
+      meta: { driverAdapterError: { cause: { originalCode: "23505", kind: "TransactionWriteConflict" } } },
+    }],
     ["an unrelated nested code", {
       code: "P2039",
       meta: { driverAdapterError: { cause: { originalCode: "40001" } } },
