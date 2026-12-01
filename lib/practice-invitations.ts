@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
+import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
 
 const DEFAULT_LIFETIME_HOURS = 7 * 24
 const HOUR_MS = 60 * 60 * 1000
 type InvitationRole = "THERAPIST" | "STAFF"
 type InvitationDb = Pick<Prisma.TransactionClient, "practiceInvitation" | "practiceMembership" | "user">
-type Transaction = <T>(run: (tx: InvitationDb) => Promise<T>) => Promise<T>
-type Dependencies = { transaction: Transaction; now?: () => Date }
+type EntitlementDb = Pick<Prisma.TransactionClient, "membershipSubscription" | "studentAccess" | "temporaryFeatureGrant" | "userRole">
+type Dependencies<Db = InvitationDb> = { transaction: <T>(run: (tx: Db) => Promise<T>) => Promise<T>; now?: () => Date }
 type Delivery = { deliver?: (email: string, token: string) => Promise<boolean>; lifetimeHours?: number }
 type ManageInput = { actorId: string; practiceId: string } & (
   | { operation: "send"; email: string; role: string }
@@ -24,8 +25,8 @@ function expiration(now: Date, hours?: number) {
   return new Date(now.getTime() + lifetime * HOUR_MS)
 }
 
-/** Uses the current practice role and keeps raw tokens in memory until delivery. */
-export async function managePracticeInvitation(input: ManageInput, dependencies: Dependencies & Delivery) {
+/** Checks the acting owner's current role and paid access before issuing a new link. */
+export async function managePracticeInvitation(input: ManageInput, dependencies: Dependencies<InvitationDb & EntitlementDb> & Delivery) {
   const result = await dependencies.transaction(async (tx) => {
     const { actorId: userId, practiceId } = input
     const membership = await tx.practiceMembership.findUnique({
@@ -34,6 +35,10 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
     })
     if (membership?.role !== "OWNER") return { status: "denied" } as const
     const now = dependencies.now?.() ?? new Date()
+    if (input.operation !== "revoke") {
+      const entitlements = await getUserEntitlementState(tx, userId, now)
+      if (!entitlements.hasFeature(FEATURE_KEYS.practiceInvitations)) return { status: "featureUnavailable" } as const
+    }
 
     if (input.operation !== "send") {
       const invite = await tx.practiceInvitation.findUnique({ where: { id: input.id, practiceId } })

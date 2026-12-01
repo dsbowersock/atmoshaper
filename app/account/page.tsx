@@ -787,7 +787,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
             Membership
           </CardTitle>
           <CardDescription>
-            Free Chimer color controls apply to every background you can access. Active Supporter membership includes every premium background and Supporter account status.
+            Free Chimer color controls apply to every background you can access. Active Supporter membership includes every premium background, online client scheduling, and practice invitations for owners. You can set up your practice whenever you need client scheduling.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

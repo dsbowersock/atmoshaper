@@ -225,6 +225,7 @@ function loadAvailabilityRoute({
       },
     },
     "@/lib/prisma": { prisma },
+    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
   })
 
   return {
