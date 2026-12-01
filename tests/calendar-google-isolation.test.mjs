@@ -20,6 +20,51 @@ const legacy = { id: "legacy-calendar", summary: "MassageLab", accessRole: "owne
 const token = { access_token: "fixture-access", refresh_token: "fixture-refresh", expires_in: 3600, scope: scopes, googleUserId: "subject-a" }
 const fixtureAuthSecret = "fixture-auth-secret"
 
+it("serializes source selection with calendar busy checks and imports after commit", async () => {
+  const calls = []
+  const google = load(actionsSource, "app/calendar/sync/actions.test.ts", {
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: (url) => calls.push(["redirect", url]) },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "user-a" } }) },
+    "@/lib/calendar-sync-access": { assertGoogleCalendarSyncAccess: async () => {} },
+    "@/lib/calendar-sync-constants": constants,
+    "@/lib/calendar-sync-service": { syncGoogleConnectionSources: async ({ connectionId }) => calls.push(["import", connectionId]) },
+    "@/lib/prisma": { prisma: {
+      async $transaction(callback) {
+        await callback({
+          async $queryRaw(parts, ...parameters) {
+            assert.match(parts.join(" "), /"CalendarConnection".*"provider" = 'GOOGLE'.*"status" = 'ACTIVE'.*FOR UPDATE/s)
+            assert.deepEqual(parameters, ["connection", "user-a"])
+            calls.push(["lock"])
+            return [{ id: "connection" }]
+          },
+          externalCalendarSource: {
+            async findMany({ where }) {
+              assert.deepEqual(where, { connectionId: "connection" })
+              calls.push(["sources"])
+              return [{ id: "owned-selected" }, { id: "owned-unselected" }]
+            },
+            async update({ where, data }) {
+              assert.equal(data.syncToken, null)
+              calls.push([where.id, data.selectedForBusySync])
+            },
+          },
+        })
+        calls.push(["commit"])
+      },
+    } },
+  })
+  const form = new FormData()
+  form.set("connectionId", "connection")
+  form.append("sourceId", "owned-selected")
+  form.append("sourceId", "unowned")
+  await google.saveGoogleCalendarSourceSelectionAction(form)
+  assert.deepEqual(calls, [
+    ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
+    ["commit"], ["import", "connection"], ["redirect", "/calendar/sync?google=saved"],
+  ])
+})
+
 it("rejects a Google callback after the app account changes in the same browser", async () => {
   const host = "https://atmoshaper.example.test"
   const callbackUrl = host + "/api/calendar/google/callback"

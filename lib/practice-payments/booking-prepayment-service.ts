@@ -168,9 +168,11 @@ export async function settleBookingPrepayment(tx: Db, hold: BookingPrepayment, r
   if (outcome === hold.state) return []
   const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, outcome === "CONFIRMED")
   if (outcome === "CONFIRMED") {
+    const available = intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
+    // The busy lookup can span the hold deadline or the appointment start.
     const now = new Date()
-    const final = intactGroup(hold, rows) && hold.expiresAt && hold.expiresAt > now
-      && rows.every((row) => row.startsAt > now) && !(await hasExternalCalendarConflict(tx, rows)) ? "CONFIRMED" : "PAID_REVIEW"
+    const final = available && hold.expiresAt && hold.expiresAt > now
+      && rows.every((row) => row.startsAt > now) ? "CONFIRMED" : "PAID_REVIEW"
     return finishHold(tx, hold, rows, final)
   }
   if (outcome === "RELEASED" || outcome === "PAID_REVIEW") return finishHold(tx, hold, rows, outcome)

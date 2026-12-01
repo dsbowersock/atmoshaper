@@ -87,6 +87,27 @@ test("a locally synced busy block prevents opening or confirming a prepayment ho
   assert.equal(paid.appointment.status, "CANCELLED")
 })
 
+test("settlement sends a receipt to review when time elapses during the local busy lookup", async (t) => {
+  const now = new Date("2026-11-30T12:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
+  for (const deadline of ["hold", "appointment"]) {
+    t.mock.timers.setTime(now.getTime())
+    const paid = prepaymentServiceFixture()
+    const cutoff = new Date(now.getTime() + 1_000)
+    if (deadline === "hold") paid.hold.expiresAt = cutoff
+    else paid.appointment.startsAt = cutoff
+    paid.tx.externalCalendarBusyBlock.findFirst = async () => {
+      await Promise.resolve()
+      t.mock.timers.setTime(cutoff.getTime())
+      return null
+    }
+
+    assert.deepEqual(await paid.actions.settleBookingPrepayment(paid.tx, paid.hold, "PAID"), [], deadline)
+    assert.equal(paid.hold.state, "PAID_REVIEW", deadline)
+    assert.equal(paid.appointment.status, "CANCELLED", deadline)
+  }
+})
+
 test("a prepayment hold needs explicit duration and enough Stripe checkout time before the visit", () => {
   const now = new Date("2026-11-30T12:00:00.000Z")
   const visit = new Date("2026-11-30T13:00:00.000Z")
