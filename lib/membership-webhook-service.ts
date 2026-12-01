@@ -211,6 +211,7 @@ export async function processStripeMembershipEvent({
       eventId: envelope.eventId,
       eventCreatedAt: envelope.eventCreatedAt,
       authoritativeAt: undefined,
+      observedAt: attemptedAt,
       preserveUpdatedAt: changed ? undefined : ownership.subscription?.updatedAt,
     })
     return {
@@ -284,6 +285,7 @@ export async function processStripeMembershipEvent({
       eventId: initial.envelope.eventId,
       eventCreatedAt: initial.envelope.eventCreatedAt,
       authoritativeAt: authoritativeReadStartedAt,
+      observedAt: authoritativeReadStartedAt,
       preserveUpdatedAt: changed ? undefined : ownership.subscription?.updatedAt,
     })
     return { kind: "result" as const, result: appliedResult(changed, ownership.userId) }
@@ -593,6 +595,7 @@ async function writeSubscriptionSnapshot(tx: Prisma.TransactionClient, {
   eventId,
   eventCreatedAt,
   authoritativeAt,
+  observedAt,
   preserveUpdatedAt,
 }: {
   normalized: NormalizedSubscription
@@ -600,8 +603,15 @@ async function writeSubscriptionSnapshot(tx: Prisma.TransactionClient, {
   eventId: string
   eventCreatedAt: Date
   authoritativeAt: Date | undefined
+  observedAt: Date
   preserveUpdatedAt: Date | undefined
 }) {
+  // Only a verified, currently covered period can seed a future team lapse.
+  // Past-due snapshots preserve the period already observed before payment failed.
+  const observedSelfPaidCoverage = normalized.membershipLevel === "SUPPORTER" && normalized.status === "active"
+    && normalized.currentPeriodStart && normalized.currentPeriodStart <= observedAt
+    && normalized.currentPeriodEnd && normalized.currentPeriodEnd > observedAt
+    ? { selfPaidCoverageEnd: normalized.currentPeriodEnd } : {}
   const normalizedFields = {
     stripeCustomerId: normalized.stripeCustomerId,
     status: normalized.status,
@@ -617,6 +627,7 @@ async function writeSubscriptionSnapshot(tx: Prisma.TransactionClient, {
     lastStripeEventId: eventId,
     lastStripeEventCreatedAt: eventCreatedAt,
     ...(authoritativeAt ? { lastStripeAuthoritativeAt: authoritativeAt } : {}),
+    ...observedSelfPaidCoverage,
   }
   return tx.membershipSubscription.upsert({
     where: { stripeSubscriptionId: normalized.stripeSubscriptionId },

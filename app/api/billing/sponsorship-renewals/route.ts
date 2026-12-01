@@ -5,7 +5,7 @@ import { sendAccountChangeEmail } from "@/lib/auth-mail"
 import { prisma } from "@/lib/prisma"
 import { clearSidebarCalendarContextCache } from "@/lib/sidebar-calendar-context"
 import { getStripeClient } from "@/lib/stripe-billing"
-import { sendPendingSponsorshipNotices } from "@/lib/supporter-sponsorship/notices"
+import { recordSelfPaidMembershipLapses, sendPendingSponsorshipNotices } from "@/lib/supporter-sponsorship/notices"
 import { sponsorshipRenewalEnabled } from "@/lib/supporter-sponsorship/terms"
 import { advanceSponsorshipRenewals } from "@/lib/supporter-sponsorship/worker"
 
@@ -22,14 +22,15 @@ export async function POST(request: Request) {
   if (!timingSafeEqual(hash(submitted), hash(`Bearer ${secret}`))) return new Response(null, { status: 401 })
 
   const now = new Date()
-  const [{ changed, failed, examined }, delivered] = await Promise.all([
+  const [{ changed, failed, examined }, delivered, selfPaid] = await Promise.all([
     advanceSponsorshipRenewals(prisma, getStripeClient(), now),
     process.env.ATMOSHAPER_SUPPORTER_SPONSORSHIP_MAIL_ENABLED === "1"
       ? sendPendingSponsorshipNotices(prisma, sendAccountChangeEmail, getSiteUrl(), now) : 0,
+    recordSelfPaidMembershipLapses(prisma, now),
   ])
   for (const userId of changed) {
     clearAccountSurfaceDataCache(userId, "membership")
     clearSidebarCalendarContextCache(userId)
   }
-  return Response.json({ examined, failed, delivered })
+  return Response.json({ examined: examined + selfPaid.examined, failed: failed + selfPaid.failed, delivered })
 }
