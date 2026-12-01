@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 1 Square appointment checkout checkpoint
+
+Batch 9 of #138 integrates the reviewed #148 code on `codex/web-practice-138`. A practice Owner authorizes its Square seller, confirms an eligible location, and explicitly chooses Square for future pay-at-appointment bookings. Confirmed appointments keep their original collecting business. Buyers and reception staff with the matching merchant grant can open Square Checkout. Square credentials and signed settlement remain separate from Stripe and membership billing. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
+
+A lost response retains the original checkout operation. Authorized status checks can resume a read-only search for the original link. An unresolved checkout fences cancellation and handoff. Independently verified payment, or an exact terminal canceled order with no tenders, resolves the fence. Removing a practice member still ends access immediately.
+
+The application is integrated locally. Exact-head verification passed 1,068 selected regression tests and the provider-disabled build. The final disposable database upgrade and signed-in checks for pagination and canceled orders await separate database-write approval. The prior synthetic upgrade and signed-in Square workflow passed through `1bb35b2d`. #149's implementation prerequisites are present locally. Finish the Batch 9 verification at this checkpoint before starting it. Real Square sandbox verification and release actions require their own approval. [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+
 ## December 1 card reservation and no-show fee checkpoint
 
 Batch 8 of #138 integrates #147 locally on `codex/web-practice-138`. Practice Owners can require a card through Stripe Checkout. Buyers explicitly accept the collecting business, fees and timing. Automatic reservations hold the slot immediately, while manual requests open the hold after approval. Verified setup confirms the booking and collects $0. An expired setup releases the reserved time and resources. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)

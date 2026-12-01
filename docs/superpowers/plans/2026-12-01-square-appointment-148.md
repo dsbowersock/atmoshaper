@@ -120,3 +120,14 @@ their existing receipt verification path.
 See Square's [pagination limits](https://developer.squareup.com/docs/build-basics/common-api-patterns/pagination),
 [OrderState reference](https://developer.squareup.com/reference/square/objects/OrderState), and
 [checkout behavior](https://developer.squareup.com/docs/checkout-api/common-pitfalls).
+
+## December 1 local verification
+
+The integration began at `bb6f8ce1`. The local tracking ref and live main matched at `366e90eceaac1c67476f8dbccccc26485c7af576`. Independent specification and standards reviews ran on `21996363`. The grouped correction `1bb35b2d` and the final pagination and canceled-order correction `1a181973` were integrated locally with an independent re-review.
+
+- The exact application passed all 1,068 selected Node tests across 71 files, changed-file ESLint, TypeScript, Prisma generation and validation, and the provider-disabled production-mode build. The focused independent review passed all 30 checkout and departure tests. An optional full suite stopped after unrelated browser helper failures under concurrent load. Its standalone helper rerun passed all 13 cases.
+- Exact desktop and mobile public booking and membership browser regressions passed 14 cases. Six private membership cases were skipped because their separate fixture database was absent.
+- The earlier `1bb35b2d` schema upgrade applied on disposable PostgreSQL and preserved the seeded Stripe appointment, full-prepayment, card-consent and Supporter records. Signed-in Chromium with intercepted Square traffic verified owner-only OAuth, eligible location confirmation, explicit routing, merchant-scoped staff grants, original-link recovery and settlement, receipt replay, and delayed revocation.
+- Automatic approval review rejected the final schema upgrade to `batch9verify05` and `batch9verify06` on disposable localhost PostgreSQL because database writes require separate authorization. Applying the three Batch 9 migrations and running the final signed-in pagination and canceled-order browser cases remain pending. These cases passed in the final code-level suite.
+
+The provider sandbox remains a separate verification step. GitHub still lists #146, #147 and #148 as open blockers for #149. Their code is present locally.

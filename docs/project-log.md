@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 1 Square appointment checkout batch 9
+
+Continued #138 from `bb6f8ce1` and verified live `origin/main` at `366e90ec`. Integrated #148 through independently reviewed application commit `1a181973`. Review added a dispatch fence, protection for cancellation and handoff, resumable read-only recovery, fixed checkout amounts, and handling for delayed revocation. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
+
+The earlier application passed the disposable migration and signed-in Square checkout, settlement and recovery journey. The final application passed the production-mode build and selected tests. Automatic approval review blocked applying the final schemas to the disposable fixtures pending separate database-write authorization.
+
 ## December 1 card reservation and no-show fee batch 8
 
 Continued #138 from `a6d1f31a` and verified live `origin/main` at `366e90ec`. Integrated #147 through reviewed application commit `0b1ca614`. Review added second-precision cancellation time, no-show grace enforcement, protection for unresolved ordinary payments, retry of terminal Stripe events during processor lag, and permanent fee-consent revocation when an appointment time changes. It also added safe waiver after decline and kept payable add-ons available to the buyer. Verification used seeded PostgreSQL and intercepted Stripe responses. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)
