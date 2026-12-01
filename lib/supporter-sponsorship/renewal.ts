@@ -9,7 +9,7 @@ type Sponsorship = Pick<PracticeSupporterSponsorship,
   "id" | "state" | "beneficiaryUserId" | "paidThrough" | "renewalStopRequestedAt" | "providerEndedAt">
 
 /** Leave the funding claim in place until the provider confirms the old payer can no longer be charged. */
-async function recordRenewalEnd(tx: Prisma.TransactionClient, offer: Sponsorship, now: Date) {
+export async function recordRenewalEnd(tx: Prisma.TransactionClient, offer: Sponsorship, now: Date) {
   if (offer.renewalStopRequestedAt || offer.providerEndedAt) return
   if (offer.state === "OFFERED" || offer.state === "ACCEPTED") {
     await cancelUnstartedSponsorship(tx, offer.id)

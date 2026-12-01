@@ -1,8 +1,10 @@
-import type { PracticeAppointmentDepartureState, Prisma } from "@prisma/client"
+import type { PracticeAppointmentDepartureState, PracticeAppointmentHandoverKind, Prisma } from "@prisma/client"
 import { departureNoticeTokenId, departureNoticeUnexpired, validDepartureAccessToken } from "./practice-departure-capability"
 import { appointmentHandoffState, ownsDepartureNotice, type AppointmentHandoffTerms } from "./practice-departure-policy"
 import { lockPractitionerCalendar } from "./practitioner-calendar-lock"
 import { releasePractitionerPrepaymentHolds } from "./practice-payments/booking-prepayment-service"
+import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
+import { practiceSchedulingOwner } from "./practice-scheduling-access"
 import { endSponsorshipOnDeparture } from "./supporter-sponsorship/renewal"
 
 type Db = Prisma.TransactionClient
@@ -141,6 +143,12 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   // Retain the stable therapist slug and invalidate public availability snapshots.
   await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { updatedAt: now } })
 
+  // A venue proposal alone cannot take the place of a departure. Expire its
+  // client capability before the existing practitioner/owner handoff is created.
+  await tx.practiceAppointmentDeparture.updateMany({
+    where: { handoverKind: "VENUE", state: "AWAITING_CLIENT", appointment: { practiceId, therapistId: memberId } },
+    data: { state: "CANCELLED", revision: { increment: 1 } },
+  })
   const appointments = await tx.appointment.findMany({
     where: {
       practiceId, therapistId: memberId, status: { in: [...liveAppointments] }, startsAt: { gt: now },
@@ -204,7 +212,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
 }
 
 const handoffSelect = {
-  id: true, practitionerId: true, independentPracticeId: true, state: true, clientUserId: true,
+  id: true, practitionerId: true, independentPracticeId: true, state: true, handoverKind: true, clientUserId: true,
   clientEmail: true, clientName: true, serviceName: true, revision: true, clientConfirmedAt: true,
   originalStartsAt: true, originalEndsAt: true, originalLocation: true, originalMerchantLabel: true,
   originalMerchantPracticeId: true,
@@ -212,8 +220,10 @@ const handoffSelect = {
   proposedMerchantPracticeId: true,
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
+    startsAt: true, endsAt: true, bookingLocation: true,
+    bookingGroup: { select: { prepayment: { select: { state: true } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
-    practice: { select: { name: true, timezone: true } },
+    practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
     event: { select: { status: true, resourceBookings: { select: { resourceId: true } } } },
@@ -248,6 +258,7 @@ function displayHandoff(handoff: Handoff, role: "owner" | "practitioner" | "clie
     id: handoff.id,
     revision: handoff.revision,
     state: handoff.state,
+    kind: handoff.handoverKind,
     role,
     appointmentStatus: handoff.appointment.status,
     independentPracticeId: role === "practitioner" ? handoff.independentPracticeId : null,
@@ -275,13 +286,17 @@ export async function listPracticeAppointmentHandoffs(tx: Db, actor: DepartureAc
   })
   const [owners, practitioners, clients] = await Promise.all([
     isOwner ? tx.practiceAppointmentDeparture.findMany({
-      where: { state: { in: ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] }, appointment: { practiceId, bookingOwnership: "PRACTICE" } },
+      where: { appointment: { practiceId }, OR: [
+        { handoverKind: { not: null } },
+        { state: { in: ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] }, appointment: { bookingOwnership: "PRACTICE" } },
+      ] },
       select: handoffSelect, orderBy: { originalStartsAt: "asc" },
     }) : [],
     tx.practiceAppointmentDeparture.findMany({
       where: {
         practitionerId: actor.id,
-        appointment: { bookingOwnership: "PRACTITIONER", therapistId: actor.id },
+        OR: [{ handoverKind: "LAPSE" }, { handoverKind: null, appointment: { bookingOwnership: "PRACTITIONER" } }],
+        appointment: { therapistId: actor.id },
         ...(practiceId ? {
           independentPracticeId: practiceId,
           independentPractice: { independentOwnerId: actor.id, memberships: { some: { userId: actor.id, role: "OWNER" } } },
@@ -334,7 +349,7 @@ export async function readGuestDepartureNotice(tx: Db, token: string, secret: st
     : null
 }
 
-type UpdateOperation = "claim" | "refresh" | "confirm" | "approve" | "decline" | "cancel" | "reassign" | "retry-notice"
+type UpdateOperation = "claim" | "refresh" | "confirm" | "approve" | "decline" | "cancel" | "reassign" | "retry-notice" | "revoke-proposal"
 type ReassignmentCheck = (tx: Db, handoff: Handoff, therapistId: string) => Promise<void>
 
 type HandoffUpdate = {
@@ -358,7 +373,7 @@ async function isSourceOwner(tx: Db, handoff: Handoff, actorId: string) {
 }
 
 function isAssignedPractitioner(handoff: Handoff, actorId?: string) {
-  return handoff.appointment.bookingOwnership === "PRACTITIONER"
+  return (handoff.appointment.bookingOwnership === "PRACTITIONER" || handoff.handoverKind === "LAPSE")
     && actorId === handoff.practitionerId && actorId === handoff.appointment.therapistId
 }
 
@@ -368,15 +383,19 @@ async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, 
   if (handoff.revision !== input.revision) return null
   const assigned = isAssignedPractitioner(handoff, actor?.id)
   if (operation === "retry-notice") {
-    const sourceQueue = handoff.appointment.bookingOwnership === "PRACTICE"
+    const sourceQueue = (handoff.appointment.bookingOwnership === "PRACTICE" || handoff.handoverKind != null)
       && input.practiceId === handoff.appointment.practiceId && actor && await isSourceOwner(tx, handoff, actor.id)
     const notice = handoff.notices[0]
     return (sourceQueue || assigned) && handoff.clientEmail && notice?.revision === handoff.revision
       && !notice.emailAttemptedAt && !notice.emailDeliveredAt && departureNoticeUnexpired(notice.createdAt, now)
       ? { kind: "retry" as const, noticeId: notice.id } : null
   }
+  if (operation === "revoke-proposal" && handoff.handoverKind && handoff.state === "AWAITING_CLIENT"
+    && actor && input.practiceId === handoff.appointment.practiceId
+    && (await isSourceOwner(tx, handoff, actor.id) || (handoff.handoverKind === "LAPSE" && assigned
+      && handoff.appointment.bookingOwnership === "PRACTITIONER"))) return { kind: "revoke-proposal" as const }
   if (handoff.originalStartsAt <= now || !liveAppointments.some((status) => status === handoff.appointment.status)) return null
-  if (assigned && (operation === "claim" && handoff.state === "PENDING_SETUP"
+  if (assigned && handoff.handoverKind == null && (operation === "claim" && handoff.state === "PENDING_SETUP"
     || operation === "refresh" && handoff.state === "AWAITING_CLIENT")) return { kind: "practitioner" as const }
   if (operation === "confirm" && handoff.state === "AWAITING_CLIENT") {
     if (input.guestToken && input.guestSecret) {
@@ -468,7 +487,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   for (const practiceId of [...practiceIds].filter((id): id is string => Boolean(id)).sort()) {
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
   }
-  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel") {
+  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel" || snapshot.handoverKind) {
     await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${snapshot.appointment.eventId} FOR UPDATE`
   }
   const handoff = await getHandoff()
@@ -496,19 +515,39 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     const { independentPracticeId, ...terms } = proposalData(destination, proposed)
     data = { ...terms, independentPractice: independentPracticeId ? { connect: { id: independentPracticeId } } : { disconnect: true } }
   } else if (authority.kind === "guest" || authority.kind === "client") {
-    const destination = await findIndependentPractice(tx, handoff.practitionerId, handoff.appointment.practiceId)
     const displayed = proposedTerms(handoff)
-    const current = proposal(originalTerms(handoff), destination)
-    if (!destination || destination.id !== handoff.independentPracticeId || !displayed
+    const venueChange = handoff.handoverKind === "VENUE"
+    const destination = venueChange ? null : await findIndependentPractice(tx, handoff.practitionerId, handoff.appointment.practiceId)
+    const current = venueChange
+      ? { ...originalTerms(handoff), location: handoff.appointment.practice.publicLocationLabel }
+      : proposal(originalTerms(handoff), destination)
+    if (!displayed || (!venueChange && (!destination || destination.id !== handoff.independentPracticeId))
+      || (handoff.handoverKind && (handoff.appointment.startsAt.getTime() !== displayed.startsAt.getTime()
+        || handoff.appointment.endsAt.getTime() !== displayed.endsAt.getTime()
+        || (venueChange && handoff.appointment.bookingLocation !== handoff.originalLocation)))
       || appointmentHandoffState("PRACTITIONER", displayed, current) !== "TRANSFERRED") {
       throw new RejectedDepartureWrite("handoff-terms-stale")
     }
-    if (displayed.merchantPracticeId !== handoff.originalMerchantPracticeId
-      || displayed.merchantLabel !== handoff.originalMerchantLabel) {
-      await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
+    const paymentHold = handoff.appointment.bookingGroup?.prepayment
+    if (handoff.handoverKind && paymentHold && paymentHold.state !== "CONFIRMED") {
+      throw new RejectedDepartureWrite("handoff-unavailable")
     }
-    if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
-    state = "TRANSFERRED"
+    if (handoff.handoverKind === "LAPSE" && !await hasUnresolvedAppointmentLapse(tx, handoff.appointment, now)) {
+      throw new RejectedDepartureWrite("handoff-unavailable")
+    }
+    if (venueChange) {
+      // Preserve the earlier venue on this notice and apply only the client's accepted venue.
+      await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { bookingLocation: displayed.location } })
+      state = "RESOLVED"
+      status = "venue-confirmed"
+    } else {
+      if (displayed.merchantPracticeId !== handoff.originalMerchantPracticeId
+        || displayed.merchantLabel !== handoff.originalMerchantLabel) {
+        await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
+      }
+      if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
+      state = "TRANSFERRED"
+    }
     data = { clientConfirmedAt: now }
     if (authority.kind === "guest") {
       await tx.practiceAppointmentDepartureNotice.update({ where: { id: authority.noticeId }, data: { guestConfirmedAt: now } })
@@ -549,6 +588,19 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { ownerUserId: therapistId } })
     await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { therapistId } })
     state = "RESOLVED"
+  } else if (authority.kind === "revoke-proposal") {
+    const { practiceId, therapistId, bookingOwnership } = handoff.appointment
+    const stillOnRoster = bookingOwnership !== "PRACTICE" || await tx.practiceMembership.findFirst({
+      where: { practiceId, userId: therapistId, role: { in: ["OWNER", "THERAPIST"] } }, select: { id: true },
+    })
+    // If the proposal replaced a departing member's owner-resolution item,
+    // send it back to the practice's queue for reassignment or cancellation.
+    state = stillOnRoster ? "CANCELLED" : "OWNER_RESOLUTION"
+    if (state === "OWNER_RESOLUTION") {
+      data = { handoverKind: null, independentPractice: { disconnect: true }, proposedStartsAt: null,
+        proposedEndsAt: null, proposedLocation: null, proposedMerchantLabel: null, proposedMerchantPracticeId: null }
+    }
+    status = "proposal-withdrawn"
   } else if (authority.kind === "owner") {
     await assertCheckoutAllowsHandoff(tx, handoff.appointment.id)
     if (handoff.appointment.originalSquareMerchantId) await assertSquareCheckoutAllowsHandoff(tx, handoff.appointment.id)
@@ -571,4 +623,149 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     await tx.bookingPolicy.updateMany({ where: { practiceId: handoff.appointment.practiceId }, data: { updatedAt: now } })
   }
   return { status: status ?? state, noticeIds: notices.map(({ id }) => id), calendarEventId }
+}
+
+/** A recorded sponsored lapse qualifies only while the practitioner still lacks scheduling access. */
+async function hasUnresolvedPractitionerLapse(tx: Db, practitionerId: string, now: Date) {
+  const lapse = await tx.practiceSupporterSponsorship.findFirst({
+    where: { beneficiaryUserId: practitionerId, accessEndedAt: { lte: now } },
+    select: { id: true },
+  })
+  return Boolean(lapse && !(await getUserEntitlementState(tx, practitionerId, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling))
+}
+
+/** A lapse may disable the assigned therapist's account or the workspace's shared bookings. */
+async function hasUnresolvedAppointmentLapse(tx: Db, appointment: { practiceId: string; therapistId: string }, now: Date) {
+  if (await hasUnresolvedPractitionerLapse(tx, appointment.therapistId, now)) return true
+  const qualifyingOwner = await practiceSchedulingOwner(tx, appointment.practiceId)
+  return Boolean(qualifyingOwner && qualifyingOwner !== appointment.therapistId && await hasUnresolvedPractitionerLapse(tx, qualifyingOwner, now))
+}
+
+const laterAppointmentSelect = {
+  id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, startsAt: true, endsAt: true, bookingLocation: true,
+  originalMerchantPracticeId: true, originalMerchantLabel: true, serviceName: true,
+  serviceType: { select: { name: true } },
+  practiceClient: { select: { userId: true, email: true, displayName: true } },
+  practice: { select: { name: true, publicLocationLabel: true } },
+  departures: { where: { state: "OWNER_RESOLUTION" }, select: { id: true, revision: true }, take: 1 },
+} satisfies Prisma.AppointmentSelect
+
+function upcomingForHandover(practiceId: string, now: Date, kind?: PracticeAppointmentHandoverKind) {
+  return {
+    practiceId, startsAt: { gt: now }, status: { in: [...liveAppointments] },
+    OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+      { bookingGroup: { prepayment: { state: "CONFIRMED" } } }],
+    departures: { none: { state: { notIn: kind === "VENUE" ? ["RESOLVED", "CANCELLED"] : ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] } } },
+  } satisfies Prisma.AppointmentWhereInput
+}
+
+/** Find reviewable appointments without exposing provider or billing records in the Owner's queue. */
+export async function listPracticeAppointmentChanges(tx: Db, practiceId: string, actorId: string, now = new Date()) {
+  const practice = await tx.practice.findFirst({
+    where: { id: practiceId, memberships: { some: { userId: actorId } } },
+    select: { publicLocationLabel: true, timezone: true, memberships: { where: { userId: actorId }, select: { role: true } } },
+  })
+  if (!practice) return []
+  const isOwner = practice.memberships[0]?.role === "OWNER"
+  const appointments = await tx.appointment.findMany({
+    where: {
+      ...upcomingForHandover(practiceId, now),
+      ...(isOwner ? {} : { therapistId: actorId, bookingOwnership: "PRACTITIONER" }),
+    },
+    select: { id: true, therapistId: true, startsAt: true, bookingLocation: true,
+      departures: { where: { state: "OWNER_RESOLUTION" }, select: { id: true }, take: 1 },
+      serviceName: true, serviceType: { select: { name: true } },
+      practiceClient: { select: { displayName: true } } },
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 100,
+  })
+  const qualifyingOwner = await practiceSchedulingOwner(tx, practiceId)
+  const sharedLapse = Boolean(qualifyingOwner && await hasUnresolvedPractitionerLapse(tx, qualifyingOwner, now))
+  const lapses = new Set((await tx.practiceSupporterSponsorship.findMany({
+    where: { beneficiaryUserId: { in: [...new Set(appointments.map(({ therapistId }) => therapistId))] }, accessEndedAt: { lte: now } },
+    select: { beneficiaryUserId: true }, distinct: ["beneficiaryUserId"],
+  })).map(({ beneficiaryUserId }) => beneficiaryUserId))
+  const unresolved = new Set(await Promise.all([...lapses].map(async (id) =>
+    id && !(await getUserEntitlementState(tx, id, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling) ? id : null,
+  )))
+  return appointments.flatMap((row) => {
+    const venue = isOwner && !row.departures.length && practice.publicLocationLabel !== row.bookingLocation ? practice.publicLocationLabel : null
+    const canTransfer = sharedLapse || unresolved.has(row.therapistId)
+    return venue || canTransfer ? [{ id: row.id, startsAt: row.startsAt.toISOString(), timezone: practice.timezone, venue, canTransfer,
+      serviceName: row.serviceName ?? row.serviceType.name, clientName: row.practiceClient.displayName }] : []
+  })
+}
+
+/** Make a revision-bound, source-Owner-approved proposal using the original booking and current destination. */
+export async function proposePracticeAppointmentChange(tx: Db, input: {
+  practiceId: string; actorId: string; appointmentId: string; kind: PracticeAppointmentHandoverKind; expectedVenue?: string; expectedStartsAt?: string
+}, now = new Date()) {
+  const { practiceId, actorId, appointmentId, kind } = input
+  const owned = () => tx.practiceMembership.findFirst({
+    where: { practiceId, userId: actorId, role: "OWNER" }, select: { id: true },
+  })
+  const appointment = () => tx.appointment.findFirst({
+    where: { id: appointmentId, ...upcomingForHandover(practiceId, now, kind) },
+    select: laterAppointmentSelect,
+  })
+  const rejected = { status: "handoff-unavailable", noticeIds: [] }
+  const snapshot = await appointment()
+  const selfHandoff = (row: NonNullable<typeof snapshot>) => kind === "LAPSE"
+    && row.bookingOwnership === "PRACTITIONER" && row.therapistId === actorId
+  if (!snapshot || (!selfHandoff(snapshot) && !await owned())) return rejected
+
+  await lockPractitionerCalendar(tx, [snapshot.therapistId])
+  const destination = kind === "LAPSE" ? await findIndependentPractice(tx, snapshot.therapistId, practiceId) : null
+  for (const id of [practiceId, ...(destination ? [destination.id] : [])].sort()) {
+    await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${id} FOR NO KEY UPDATE`
+  }
+  await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${snapshot.eventId} FOR UPDATE`
+  const booking = await appointment()
+  if (!booking || booking.therapistId !== snapshot.therapistId || (!selfHandoff(booking) && !await owned())
+    || (input.expectedStartsAt && booking.startsAt.toISOString() !== input.expectedStartsAt)) {
+    throw new RejectedDepartureWrite("handoff-unavailable")
+  }
+
+  const original: AppointmentHandoffTerms = {
+    startsAt: booking.startsAt, endsAt: booking.endsAt, location: booking.bookingLocation,
+    merchantPracticeId: booking.originalMerchantPracticeId ?? practiceId,
+    merchantLabel: booking.originalMerchantLabel ?? booking.practice.name,
+  }
+  const currentVenue = booking.practice.publicLocationLabel
+  if (kind === "VENUE" && (!currentVenue || currentVenue !== input.expectedVenue || currentVenue === original.location)) {
+    throw new RejectedDepartureWrite("handoff-terms-stale")
+  }
+  let currentDestination: typeof destination = null
+  if (kind === "LAPSE") {
+    if (!await hasUnresolvedAppointmentLapse(tx, booking, now)) throw new RejectedDepartureWrite("handoff-unavailable")
+    currentDestination = await findIndependentPractice(tx, booking.therapistId, practiceId)
+    if (!destination || !currentDestination || currentDestination.id !== destination.id) throw new RejectedDepartureWrite("handoff-needs-setup")
+  }
+  const terms = kind === "VENUE" ? { ...original, location: currentVenue } : proposal(original, currentDestination)
+  if (!terms) throw new RejectedDepartureWrite("handoff-needs-setup")
+  if (!booking.practiceClient.userId && !booking.practiceClient.email) throw new RejectedDepartureWrite("handoff-client-unavailable")
+
+  // Practice-owned moves always require client consent. Practitioner-owned moves
+  // only bypass that step when all previously accepted terms carry forward.
+  const state: PracticeAppointmentDepartureState = kind === "VENUE" ? "AWAITING_CLIENT" : appointmentHandoffState(booking.bookingOwnership, original, terms, "LAPSE")
+  if (state === "TRANSFERRED") {
+    await assertCheckoutAllowsHandoff(tx, booking.id)
+    await assertSquareCheckoutAllowsHandoff(tx, booking.id)
+  }
+  const prior = booking.departures[0]
+  const revision = prior ? prior.revision + 1 : 1
+  const data = {
+    appointmentId: booking.id, practitionerId: booking.therapistId, state, handoverKind: kind,
+    originalStartsAt: original.startsAt, originalEndsAt: original.endsAt, originalLocation: original.location,
+    originalMerchantPracticeId: original.merchantPracticeId, originalMerchantLabel: original.merchantLabel,
+    ...proposalData(currentDestination, terms),
+    clientUserId: booking.practiceClient.userId, clientEmail: booking.practiceClient.email?.trim().toLowerCase() || null,
+    clientName: booking.practiceClient.displayName, serviceName: booking.serviceName ?? booking.serviceType.name,
+    revision, notices: noticeRelation(state, revision),
+  }
+  const select = withLatestNotice(revision)
+  const { notices } = prior
+    ? await tx.practiceAppointmentDeparture.update({ where: { id: prior.id }, data, select })
+    : await tx.practiceAppointmentDeparture.create({ data, select })
+  if (state === "TRANSFERRED") await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { updatedAt: now } })
+  return { status: state, noticeIds: notices.map(({ id }) => id) }
 }

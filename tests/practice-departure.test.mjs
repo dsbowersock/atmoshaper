@@ -62,6 +62,8 @@ const departureSource = await readFile(new URL("../lib/practice-departures.ts", 
 const load = createCompiledModuleLoader(import.meta.url)
 const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
+  "./membership.js": {},
+  "./practice-scheduling-access": {},
   "./practice-payments/booking-prepayment-service": { releasePractitionerPrepaymentHolds: async () => {} },
   "./practice-departure-capability": capability,
   "./practitioner-calendar-lock": { lockPractitionerCalendar: async (tx, ids) => tx.revisionWrites.push(...ids) },
@@ -388,7 +390,7 @@ test("removing a member ends access and records a pending handoff when an identi
       assert.ok(writes.includes("practice-lock") && writes.includes("appointment-lock"))
       return { id: "dispatched-square" }
     } },
-    practiceAppointmentDeparture: { create: async ({ data }) => {
+    practiceAppointmentDeparture: { updateMany: async () => {}, create: async ({ data }) => {
       assert.equal(data.state, "PENDING_SETUP")
       assert.equal(data.independentPracticeId, destination.id)
       assert.equal(data.proposedMerchantPracticeId, destination.id)

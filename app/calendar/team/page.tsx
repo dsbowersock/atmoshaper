@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
 import { managePracticeInvitationAction, managePracticeMemberAction } from "./actions"
 
+import { PracticeHandoverPanel } from "./handover-panel"
+
 const statuses = {
   sent: "Invitation email sent.",
   revoked: "Invitation revoked.",
@@ -36,7 +38,7 @@ const statuses = {
 
 /** Reads the selected workspace through current practice membership before listing any invitations. */
 export default async function PracticeTeamPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; status?: string }>
+  searchParams?: Promise<{ practice?: string; status?: string; handover?: string }>
 }) {
   const [session, params] = await Promise.all([getCurrentRscSession(), searchParams])
   const requestedPractice = params?.practice
@@ -46,7 +48,7 @@ export default async function PracticeTeamPage({ searchParams }: {
         userId: session.user.id,
         ...(requestedPractice ? { practiceId: requestedPractice } : {}),
       },
-      select: { practiceId: true, role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { name: true, timezone: true } } },
+      select: { practiceId: true, role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { name: true, timezone: true, billingDelegatedAt: true } } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }) : null
 
@@ -62,6 +64,10 @@ export default async function PracticeTeamPage({ searchParams }: {
 
   const { practiceId, practice, role } = membership
   const isOwner = role === "OWNER"
+  const canBill = Boolean(membership.supporterBillingGrant || (isOwner && !practice.billingDelegatedAt))
+  const hasSponsorshipReceipts = !canBill && session?.user?.id && await prisma.practiceSupporterSponsorship.findFirst({
+    where: { practiceId, payerUserId: session.user.id, firstPaidAt: { not: null } }, select: { id: true },
+  })
   const entitlements = isOwner && session?.user?.id ? await getUserEntitlementState(prisma, session.user.id) : null
   const canInvite = entitlements?.hasFeature(FEATURE_KEYS.practiceInvitations) ?? false
   const canDeliver = canInvite && Boolean(session?.user?.emailVerified && getPracticeInvitationDelivery(session.user.id))
@@ -89,9 +95,9 @@ export default async function PracticeTeamPage({ searchParams }: {
       <Button asChild variant="outline" className="self-end">
         <Link href={calendarPracticeHref("/calendar/handoffs", practiceId)}>Appointment handoffs</Link>
       </Button>
-      {(isOwner || membership.supporterBillingGrant) && sponsorshipEnabled() && (
+      {((canBill && sponsorshipEnabled()) || hasSponsorshipReceipts) && (
         <Button asChild variant="outline" className="self-end">
-          <Link href={calendarPracticeHref("/calendar/sponsorship", practiceId)}>Supporter sponsorship</Link>
+          <Link href={calendarPracticeHref("/calendar/sponsorship", practiceId)}>{canBill ? "Supporter sponsorship" : "Sponsorship receipts"}</Link>
         </Button>
       )}
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>
@@ -122,6 +128,8 @@ export default async function PracticeTeamPage({ searchParams }: {
           </form>
         )}
       </AppSurface>
+      {session?.user?.id && <PracticeHandoverPanel practiceId={practiceId} actorId={session.user.id}
+        isOwner={isOwner} canBill={canBill} status={params?.handover} />}
       {teamRows.length > 0 && (
         <AppSurface title={isOwner ? "Current team members" : "Appointment ownership"}>
           <ul className="space-y-3">

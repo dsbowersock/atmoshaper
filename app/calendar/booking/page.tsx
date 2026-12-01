@@ -304,6 +304,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="publicLocationLabel">Public location label</Label>
                       <Input id="publicLocationLabel" name="publicLocationLabel" defaultValue={practice.publicLocationLabel ?? ""} placeholder="Downtown Columbus studio" />
+                      <p className="text-sm text-muted-foreground">New bookings use this location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="publicLatitude">Latitude</Label>
