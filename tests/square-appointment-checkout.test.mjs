@@ -159,6 +159,33 @@ test("Square OAuth cannot claim prior authorization state belonging to another w
   })
 })
 
+test("an expired Square OAuth attempt cannot exchange its authorization code", async () => {
+  const expiredAt = new Date(Date.now() - 60_000)
+  let exchanges = 0
+  const tx = {
+    $queryRaw: async () => [],
+    practiceMembership: { findFirst: async () => ({ id: "fixture-owner-membership" }) },
+    practiceSquareMerchant: {
+      updateMany: async ({ where }) => ({ count: where.oauthExpiresAt?.gt > expiredAt ? 0 : 1 }),
+      findFirst: async () => ({ practiceId: "private-workspace" }),
+    },
+  }
+  const db = {
+    practiceSquareMerchant: { findFirst: async () => ({ practiceId: "private-workspace" }) },
+    $transaction: (callback) => callback(tx),
+  }
+  const path = "lib/practice-payments/square-appointment-merchant.ts"
+  const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "./square-appointment-provider": { exchangeSquareToken: async () => { exchanges += 1 } },
+  })
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    assert.equal(await finishSquareOAuth({ mode: "sandbox", applicationId: "synthetic" }, "owner",
+      { state: "x".repeat(43), code: "synthetic" }), null)
+    assert.equal(exchanges, 0)
+  })
+})
+
 test("Square fee recovery finds an exact payment on a later page without holding database locks", async () => {
   const fee = { operationId: operation.id, state: "RESERVED", amountCents: operation.amountCents, dispatchStartedAt: new Date("2026-12-01T12:00Z") }
   const matching = { ...payment, reference_id: fee.operationId, customer_id: "fixture-customer" }
@@ -674,6 +701,26 @@ test("terminal unpaid tenders consume their own event and a later exact tender r
   assert.equal(state.row.paymentId, payment.id)
   assert.ok(state.row.paidAt instanceof Date)
   assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("duplicate checkout submissions and reordered notifications preserve one confirmed appointment receipt", async () => {
+  const { state, open, webhook } = squareServiceFixture()
+  const responses = await Promise.all([open(), open()])
+  assert.ok(responses.includes(hostedUrl) && responses.every((url) => url === null || url === hostedUrl))
+  assert.equal(await open(), hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+
+  await webhook({ eventId: "completion", paymentId: payment.id })
+  assert.equal(state.row.paymentId, payment.id)
+  const paidAt = state.row.paidAt
+  assert.ok(paidAt instanceof Date)
+
+  // A late notification for the settled payment cannot replace its verified receipt.
+  await webhook({ eventId: "older-unpaid", paymentId: payment.id })
+  await webhook({ eventId: "completion", paymentId: payment.id })
+  assert.equal(state.row.paymentId, payment.id)
+  assert.equal(state.row.paidAt, paidAt)
+  assert.deepEqual(state.events.map((event) => event.eventId), ["completion", "older-unpaid"])
 })
 
 
