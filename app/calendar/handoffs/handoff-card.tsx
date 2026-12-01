@@ -45,7 +45,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   // A pending handoff with saved terms is waiting for the original Square checkout.
   const pendingSquareHandoff = handoff.state === "PENDING_SETUP" && Boolean(handoff.proposed)
   const description = pendingSquareHandoff
-    ? "The transfer was paused while Square Checkout was unresolved. The practitioner can move the appointment after payment is confirmed."
+    ? "The transfer was paused while Square Checkout was unresolved. The practitioner can resume the handoff after Square confirms the payment outcome."
     : descriptions[handoff.state]
   const pendingSetup = handoff.role === "practitioner" && handoff.state === "PENDING_SETUP"
   const practitionerReview = handoff.role === "practitioner" && handoff.state === "AWAITING_CLIENT"

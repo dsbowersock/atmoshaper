@@ -100,3 +100,23 @@ See Square's [Checkout options](https://developer.squareup.com/reference/square/
 [read-only batch order retrieval](https://developer.squareup.com/reference/square/orders-api/batch-retrieve-orders),
 [payment retrieval](https://developer.squareup.com/docs/payments-api/retrieve-payments), and
 [OAuth revocation event](https://developer.squareup.com/reference/square/o-auth-api/webhooks/oauth.authorization.revoked).
+
+
+The follow-up recovery migration stores a server-side search cursor and offset
+on the original operation. Each status check reads up to two pages and two
+batches of up to 100 orders each. Square's page size is advisory, so oversized
+pages resume at their saved offset. An explicitly invalid cursor restarts the
+scan on the next check. A positive match clears the search progress.
+
+Square documents a canceled order as terminal and unpaid. When the original
+seller's read verifies the exact order reference, location and USD total and
+reports a canceled order with no tenders, AtmoShaper records the terminal
+observation and releases the scheduling fence. The original operation stays
+in history and its link cannot be opened or replaced. A missing link, failed
+payment, or a canceled order with a tender keeps the scheduling fence until
+there is separate authoritative payment evidence. Late signed events retain
+their existing receipt verification path.
+
+See Square's [pagination limits](https://developer.squareup.com/docs/build-basics/common-api-patterns/pagination),
+[OrderState reference](https://developer.squareup.com/reference/square/objects/OrderState), and
+[checkout behavior](https://developer.squareup.com/docs/checkout-api/common-pitfalls).

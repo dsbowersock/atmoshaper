@@ -127,6 +127,7 @@ const config = { enabled: true, mode: "sandbox", applicationId: "fixture-app", o
 const consent = { merchantRef: "fixture-ref", sellerName: "Recorded business", locationName: "Recorded location", amountCents: 8750 }
 const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
+class SquareInvalidCursorError extends Error {}
 
 function squareServiceFixture({ sale = {} } = {}) {
   const merchant = {
@@ -177,7 +178,8 @@ function squareServiceFixture({ sale = {} } = {}) {
       create: async ({ data }) => {
         locksHeld()
         assert.equal(state.row, null)
-        state.row = { dispatchStartedAt: null, orderId: null, paidAt: null, linkId: null, ...data }
+        state.row = { dispatchStartedAt: null, orderId: null, paidAt: null, linkId: null,
+          checkoutSearchCursor: null, checkoutSearchOffset: 0, orderCanceledAt: null, ...data }
         return state.row
       },
       findUnique: async () => { locksHeld(); return state.row },
@@ -233,6 +235,7 @@ function squareServiceFixture({ sale = {} } = {}) {
     "./square-appointment-contract": contract,
     "./square-appointment-provider": {
       SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment",
+      SquareInvalidCursorError,
       squareHostedUrl: (_config, url) => url === hostedUrl ? url : null,
       squareRequest: async (_config, path, token, body) => {
         assert.equal(token, "original-seller-token")
@@ -246,11 +249,13 @@ function squareServiceFixture({ sale = {} } = {}) {
           return { payment_link: link }
         }
         if (path.startsWith("/v2/online-checkout/payment-links?")) {
-          return { payment_links: state.catalogMissing ? [] : [link] }
+          const cursor = new URL(path, config.origin).searchParams.get("cursor")
+          return state.catalog ? state.catalog(cursor, link) : { payment_links: state.catalogMissing ? [] : [link] }
         }
         if (path === "/v2/orders/batch-retrieve") {
-          assert.deepEqual(body, { order_ids: [order.id], location_id: operation.locationId })
-          return { orders: [providerOrder()] }
+          assert.equal(body.location_id, operation.locationId)
+          assert.ok(body.order_ids.length <= 100)
+          return { orders: body.order_ids.includes(order.id) ? [providerOrder()] : [] }
         }
         if (path === "/v2/orders/" + order.id) return { order: providerOrder() }
         if (path === "/v2/payments/" + payment.id) return { payment: { ...payment, status: state.paymentStatus ?? payment.status } }
@@ -408,4 +413,83 @@ test("booking payment policy reads both Square routes under the practice lock be
   form.set("bookingPaymentMode", "CARD_TO_RESERVE")
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   assert.equal(changes[0].bookingPaymentMode, "CARD_TO_RESERVE")
+})
+
+
+test("lost-link checks resume beyond their first two pages and accept entries beyond Square's advisory limit", async () => {
+  const { state, open, refresh } = squareServiceFixture({ sale: { lostReply: true } })
+  const other = (prefix, count) => Array.from({ length: count }, (_, i) => ({
+    id: prefix + "-link-" + i, order_id: prefix + "-order-" + i, url: hostedUrl,
+  }))
+  state.catalog = (cursor, link) => {
+    if (cursor === null) return { payment_links: other("first", 100), cursor: "second" }
+    if (cursor === "second") return { payment_links: other("second", 100), cursor: "third" }
+    assert.equal(cursor, "third")
+    return { payment_links: [...other("last", 200), link] }
+  }
+  await assert.rejects(open(), /ambiguous reply/)
+  await refresh()
+  assert.equal(state.row.checkoutSearchCursor, "third")
+  assert.equal(state.row.checkoutUrl, undefined)
+  await refresh()
+  assert.equal(state.row.checkoutSearchCursor, "third")
+  assert.equal(state.row.checkoutSearchOffset, 200)
+  assert.equal(state.row.checkoutUrl, undefined)
+  await refresh()
+  assert.equal(state.row.checkoutSearchCursor, null)
+  assert.equal(state.row.checkoutSearchOffset, 0)
+  assert.equal(state.row.checkoutUrl, hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("only the exact terminal canceled order without tenders closes the original unpaid checkout", async () => {
+  const { state, open, refresh } = squareServiceFixture()
+  assert.equal(await open(), hostedUrl)
+  const id = state.row.id
+  for (const orderOverride of [
+    { state: "OPEN", tenders: [] },
+    { state: "CANCELED", reference_id: "different-operation" },
+    { state: "CANCELED", total_money: { amount: 1, currency: "USD" } },
+    { state: "CANCELED", tenders: [{ payment_id: "different-payment" }] },
+  ]) {
+    state.orderOverride = orderOverride
+    await refresh()
+    assert.equal(state.row.orderCanceledAt ?? null, null)
+  }
+  state.orderOverride = { state: "CANCELED", tenders: [] }
+  await refresh()
+  assert.ok(state.row.orderCanceledAt instanceof Date)
+  assert.equal(state.row.id, id)
+  assert.equal(state.row.orderId, order.id)
+  assert.equal(state.row.linkId, "fixture-link")
+  assert.equal(state.row.paidAt, null)
+  const count = state.paths.length
+  assert.equal(await open(), null)
+  await refresh()
+  assert.equal(state.paths.length, count)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+
+test("an explicitly invalid saved cursor restarts discovery and a transient provider error preserves progress", async () => {
+  const { state, open, refresh } = squareServiceFixture({ sale: { lostReply: true } })
+  state.catalog = (cursor) => ({ payment_links: [], cursor: cursor ? "saved-cursor" : "second" })
+  await assert.rejects(open(), /ambiguous reply/)
+  await refresh()
+  assert.equal(state.row.checkoutSearchCursor, "saved-cursor")
+  state.catalog = () => { throw new Error("temporary catalog failure") }
+  await assert.rejects(refresh(), /temporary catalog failure/)
+  assert.equal(state.row.checkoutSearchCursor, "saved-cursor")
+  state.catalog = () => { throw new SquareInvalidCursorError("expired provider cursor") }
+  await refresh()
+  assert.equal(state.row.checkoutSearchCursor, null)
+  assert.equal(state.row.checkoutSearchOffset, 0)
+  assert.equal(state.row.orderCanceledAt, null)
+  state.catalog = (cursor, link) => {
+    assert.equal(cursor, null)
+    return { payment_links: [link] }
+  }
+  await refresh()
+  assert.equal(state.row.checkoutUrl, hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
 })

@@ -275,8 +275,8 @@ test("handoff cancellation and charging-business transfer wait for unresolved ch
       },
       appointmentSquarePayment: { findFirst: async ({ where }) => {
         assert.ok(locks.includes("practice") && locks.includes("original-seller") && locks.includes("Appointment"))
-        assert.deepEqual(where, { appointmentId: "appointment", dispatchStartedAt: { not: null }, paidAt: null })
-        return squarePayment?.dispatchStartedAt && !squarePayment.paidAt ? { id: "square-payment" } : null
+        assert.deepEqual(where, { appointmentId: "appointment", dispatchStartedAt: { not: null }, paidAt: null, orderCanceledAt: null })
+        return squarePayment?.dispatchStartedAt && !squarePayment.paidAt && !squarePayment.orderCanceledAt ? { id: "square-payment" } : null
       } },
       practice: { findFirst: async () => ({ id: "independent", name: "New Business", publicLocationLabel: "Room 2" }) },
       practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
@@ -321,6 +321,10 @@ test("handoff cancellation and charging-business transfer wait for unresolved ch
     squarePayment.paidAt = now
     assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
     assert.deepEqual(squarePayment, { dispatchStartedAt: now, paidAt: now })
+    squarePayment.paidAt = null
+    squarePayment.orderCanceledAt = now
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+    assert.deepEqual(squarePayment, { dispatchStartedAt: now, paidAt: null, orderCanceledAt: now })
   }
 })
 

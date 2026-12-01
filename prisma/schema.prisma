@@ -3628,6 +3628,9 @@ model AppointmentSquarePayment {
   sellerName String
   receptionPracticeId String?
   dispatchStartedAt DateTime?
+  checkoutSearchCursor String?
+  checkoutSearchOffset Int @default(0)
+  orderCanceledAt DateTime?
   linkId String?
   checkoutUrl String?
   orderId String?

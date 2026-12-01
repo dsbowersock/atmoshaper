@@ -6,7 +6,7 @@ import { appointmentStripeAmount } from "./appointment-stripe-service"
 import { lockBookingPrepayment } from "./booking-prepayment-service"
 import { authorizedSquareSeller, currentSquareOwner, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
 import { readSquareEvent, squareCheckoutRequest, squareOrderMatches, squarePaymentOutcome, squareProviderId } from "./square-appointment-contract"
-import { SQUARE_PAYMENT_PATH, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
+import { SQUARE_PAYMENT_PATH, SquareInvalidCursorError, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
 
 const appointmentSelect = {
   id: true, practiceId: true, status: true, startsAt: true, serviceName: true,
@@ -29,7 +29,7 @@ type VerifiedMerchant = PracticeSquareMerchant & { merchantId: string; locationI
 type PaymentLink = { id?: string; order_id?: string; url?: string }
 const PAYMENT_LINKS = "/v2/online-checkout/payment-links"
 type SquareMoney = { amount?: number; currency?: string }
-type Order = { id?: string; reference_id?: string; location_id?: string; total_money?: SquareMoney; tenders?: { payment_id?: string }[] }
+type Order = { state?: string; id?: string; reference_id?: string; location_id?: string; total_money?: SquareMoney; tenders?: { payment_id?: string }[] }
 type Payment = { id?: string; order_id?: string; location_id?: string; status?: string; amount_money?: SquareMoney; total_money?: SquareMoney }
 
 /** Current membership and the exact Square grant are checked in the appointment read. */
@@ -69,7 +69,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
     ] }] },
     select: { id: true, startsAt: true, originalMerchantLabel: true, serviceName: true,
       practiceClient: { select: { displayName: true } }, practice: { select: { timezone: true } },
-      squarePayment: { select: { paidAt: true } } },
+      squarePayment: { select: { paidAt: true, orderCanceledAt: true } } },
     orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize + 1,
   })
   return { rows: rows.slice(0, pageSize), hasOlder: rows.length > pageSize }
@@ -77,7 +77,8 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
 
 export function squareAppointmentQuote(appointment: Appointment, merchant: PracticeSquareMerchant, reception: boolean, allowIssuedCheckout = true) {
   if ((appointment.status !== "CONFIRMED" && !(reception && appointment.status === "COMPLETED"))
-    || appointment.bookingGroup?.prepayment || appointment.stripePayment || appointment.squarePayment?.paidAt
+    || appointment.bookingGroup?.prepayment || appointment.stripePayment
+    || appointment.squarePayment?.paidAt || appointment.squarePayment?.orderCanceledAt
     || !appointment.originalMerchantLabel || !merchant.collectionEnabled || merchant.revokedAt
     || !merchant.merchantId || !merchant.locationId || !merchant.sellerName || !merchant.locationName
     || appointment.originalMerchantLabel !== merchant.sellerName
@@ -137,6 +138,18 @@ function linkDetails(config: SquareConfig, link?: PaymentLink) {
     ? { linkId: link.id, orderId: link.order_id, checkoutUrl } : null
 }
 
+const clearedSearch = { checkoutSearchCursor: null, checkoutSearchOffset: 0 }
+
+/** Call only with the exact verified order. Square documents CANCELED as terminal and unpaid. */
+async function closeCanceledSquareOrder(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment, order: Order) {
+  if (order.state !== "CANCELED" || !order.id
+    || (order.tenders !== undefined && (!Array.isArray(order.tenders) || order.tenders.length !== 0))) return false
+  await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: {
+    orderId: order.id, orderCanceledAt: new Date(), ...clearedSearch,
+  } })
+  return true
+}
+
 /** Preflight is retryable. Only the request that commits the durable dispatch fence can send the POST. */
 export async function openSquareAppointmentCheckout(config: SquareConfig, scope: Scope, appointmentId: string, consent: Consent) {
   if (!config.enabled) return null
@@ -152,7 +165,12 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
       if (!existing.checkoutUrl || !existing.linkId || !existing.orderId) return null
       const token = await verifySquareCollection(tx, merchant, config)
       const { order } = await getSquareOrder(config, token, existing.orderId)
-      return squareOrderMatches(existing, order) ? { checkoutUrl: squareHostedUrl(config, existing.checkoutUrl) } : null
+      if (!order || !squareOrderMatches(existing, order)) return null
+      if (order.state === "CANCELED") {
+        await closeCanceledSquareOrder(tx, existing, order)
+        return null
+      }
+      return { checkoutUrl: squareHostedUrl(config, existing.checkoutUrl) }
     }
     const prepared = existing ?? await tx.appointmentSquarePayment.create({ data: {
       id: randomUUID(), appointmentId, merchantRef: merchant.id, merchantId: merchant.merchantId,
@@ -197,6 +215,10 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
     const { order } = await getSquareOrder(config, token, details.orderId)
     if (order?.id !== details.orderId || !squareOrderMatches(prepared, order)) return null
     await tx.appointmentSquarePayment.update({ where: { id: prepared.id }, data: details })
+    if (order.state === "CANCELED") {
+      await closeCanceledSquareOrder(tx, prepared, order)
+      return null
+    }
     return details.checkoutUrl
   }, { timeout: 25_000 })
 }
@@ -205,31 +227,58 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
 async function persistSquareOutcome(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment,
   orderId: string, paymentId: string, outcome: "paid" | "unpaid") {
   await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: {
-    orderId, ...(outcome === "paid" && { paymentId, paidAt: new Date() }),
+    orderId, ...((!operation.orderId || outcome === "paid") && clearedSearch),
+    ...(outcome === "paid" && { paymentId, paidAt: new Date() }),
   } })
 }
 
-async function findSquareCheckoutLink(config: SquareConfig, token: string, operation: AppointmentSquarePayment) {
-  let cursor: string | undefined
-  // Bound all catalog and order reads. A missing result never authorizes another create.
-  for (let page = 0; page < 2; page++) {
-    const params = new URLSearchParams({ limit: "25", ...(cursor ? { cursor } : {}) })
-    const reply: { payment_links?: PaymentLink[]; cursor?: string } = await squareRequest(config, PAYMENT_LINKS + "?" + params, token)
-    const details = (Array.isArray(reply.payment_links) ? reply.payment_links.slice(0, 25) : [])
+/** Bound each check to two pages and two order batches, resuming the provider cursor or an oversized page. */
+async function findSquareCheckoutLink(tx: Prisma.TransactionClient, config: SquareConfig, token: string, operation: AppointmentSquarePayment) {
+  let cursor = operation.checkoutSearchCursor
+  let offset = operation.checkoutSearchOffset
+  let batchesLeft = 2
+  const seen = new Set([cursor])
+  for (let page = 0; page < 2 && batchesLeft > 0; page++) {
+    const params = new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) })
+    const reply: { payment_links?: PaymentLink[]; cursor?: string } | null = await squareRequest<{
+      payment_links?: PaymentLink[]; cursor?: string
+    }>(config, PAYMENT_LINKS + "?" + params, token).catch((error: unknown) => {
+      if (cursor && error instanceof SquareInvalidCursorError) return null
+      throw error
+    })
+    const details = (Array.isArray(reply?.payment_links) ? reply.payment_links : [])
       .flatMap((link) => linkDetails(config, link) ?? [])
-      .filter((link) => !operation.orderId || link.orderId === operation.orderId)
-    if (details.length) {
-      // Square's BatchRetrieveOrders read takes POST and only accepts these candidate IDs.
+      .filter((link) => (!operation.orderId || link.orderId === operation.orderId)
+        && (!operation.linkId || link.linkId === operation.linkId))
+    while (batchesLeft > 0 && offset < details.length) {
+      const batch = details.slice(offset, offset + 100)
+      // The provider's order retrieval is a read and accepts at most 100 IDs.
       const { orders } = await squareRequest<{ orders?: Order[] }>(config, "/v2/orders/batch-retrieve", token,
-        { location_id: operation.locationId, order_ids: [...new Set(details.map((link) => link.orderId))] })
-      const matches = details.flatMap((link) => {
+        { location_id: operation.locationId, order_ids: [...new Set(batch.map((link) => link.orderId))] })
+      const matches = batch.flatMap((link) => {
         const order = Array.isArray(orders) && orders.find((order) => order?.id === link.orderId && squareOrderMatches(operation, order))
         return order ? [{ link, order }] : []
       })
-      if (matches.length) return matches.length === 1 ? matches[0] : null
+      if (matches.length > 1) return null
+      if (matches.length === 1) {
+        const [found] = matches
+        await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: { ...found.link, ...clearedSearch } })
+        return found
+      }
+      offset += batch.length
+      batchesLeft--
     }
-    if (typeof reply.cursor !== "string" || !reply.cursor || reply.cursor === cursor) break
-    cursor = reply.cursor
+    if (offset < details.length) break
+    const next = typeof reply?.cursor === "string" && reply.cursor && !seen.has(reply.cursor) ? reply.cursor : null
+    cursor = next
+    offset = 0
+    if (!next) break
+    seen.add(next)
+  }
+  if (cursor !== operation.checkoutSearchCursor || offset !== operation.checkoutSearchOffset) {
+    await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: {
+      checkoutSearchCursor: cursor, checkoutSearchOffset: offset,
+    } })
   }
   return null
 }
@@ -239,16 +288,16 @@ export async function refreshSquareAppointmentStatus(config: SquareConfig, scope
   return prisma.$transaction(async (tx) => {
     const current = await lockSquareAppointment(tx, scope, appointmentId, config)
     const operation = current?.appointment.squarePayment
-    if (!current || !operation?.dispatchStartedAt || operation.paidAt) return
+    if (!current || !operation?.dispatchStartedAt || operation.paidAt || operation.orderCanceledAt) return
     const { merchant } = current
     if (operation.mode !== config.mode || operation.merchantRef !== merchant.id || operation.merchantId !== merchant.merchantId) return
     const token = await authorizedSquareSeller(tx, merchant, config)
-    const found = operation.orderId ? null : await findSquareCheckoutLink(config, token, operation)
+    const found = operation.orderId ? null : await findSquareCheckoutLink(tx, config, token, operation)
     const orderId = operation.orderId ?? found?.link.orderId
     if (!orderId) return
-    if (found) await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: found.link })
     const order = found?.order ?? (await getSquareOrder(config, token, orderId)).order
     if (order?.id !== orderId || !squareOrderMatches(operation, order)) return
+    if (await closeCanceledSquareOrder(tx, operation, order)) return
     const ids = Array.isArray(order.tenders) ? order.tenders.flatMap((tender) =>
       tender?.payment_id && squareProviderId(tender.payment_id) ? [tender.payment_id] : []) : []
     const candidates = await Promise.allSettled([...new Set(ids)].slice(0, 5).map(async (id) => ({
@@ -257,9 +306,8 @@ export async function refreshSquareAppointmentStatus(config: SquareConfig, scope
     const paid = candidates.flatMap((entry) => entry.status === "fulfilled" && entry.value.outcome === "paid" ? entry.value.id : [])
     if (paid.length === 1) {
       await persistSquareOutcome(tx, operation, orderId, paid[0], "paid")
-    } else if (!operation.checkoutUrl && !found) {
-      const recovered = await findSquareCheckoutLink(config, token, operation)
-      if (recovered) await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: recovered.link })
+    } else if (!operation.checkoutUrl && !found && order.state !== "CANCELED") {
+      await findSquareCheckoutLink(tx, config, token, operation)
     }
   }, { timeout: 45_000 })
 }

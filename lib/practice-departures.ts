@@ -407,7 +407,7 @@ async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, 
 async function squareCheckoutBlocksHandoff(tx: Db, appointmentId: string) {
   await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
   return Boolean(await tx.appointmentSquarePayment.findFirst({
-    where: { appointmentId, dispatchStartedAt: { not: null }, paidAt: null }, select: { id: true },
+    where: { appointmentId, dispatchStartedAt: { not: null }, paidAt: null, orderCanceledAt: null }, select: { id: true },
   }))
 }
 

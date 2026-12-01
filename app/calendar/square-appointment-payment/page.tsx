@@ -43,7 +43,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       <Link className="underline" href="/calendar">Back to Calendar</Link>
       {rows.length ? <ul className="space-y-3">{rows.map((row) => <li key={row.id}>
         <Link className="underline" href={paymentHref(row.id)}>{row.originalMerchantLabel} · {date(row.startsAt, row.practice.timezone)}</Link>
-        {row.squarePayment?.paidAt && <span> · Paid</span>}
+        {row.squarePayment?.paidAt ? <span> · Paid</span> : row.squarePayment?.orderCanceledAt && <span> · Checkout canceled</span>}
       </li>)}</ul> : <p>You have no Square appointment payments to review.</p>}
       {(page > 1 || hasOlder) && <nav aria-label="Appointment payment pages" className="flex gap-4">
         {page > 1 && <Link className="underline" href={SQUARE_PAYMENT_PATH + "?page=" + (page - 1)}>Newer payments</Link>}
@@ -55,6 +55,10 @@ export default async function SquareAppointmentPayment({ searchParams }: {
   if (!current) notFound()
   const { appointment, merchant } = current
   const receipt = appointment.squarePayment
+  const checkoutPending = receipt?.dispatchStartedAt && !receipt.paidAt && !receipt.orderCanceledAt
+  const statusLabel = receipt?.checkoutUrl ? "Check payment status"
+    : receipt?.checkoutSearchCursor || receipt?.checkoutSearchOffset ? "Continue looking for the original checkout"
+      : "Check for the original Square Checkout"
   const quote = config.enabled && squareAppointmentQuote(appointment, merchant, Boolean(practiceId))
   const amountCents = receipt?.amountCents ?? (quote ? quote.amountCents : null)
   return <AppSurface title={practiceId ? "Collect appointment payment" : "Appointment payment"} description={date(appointment.startsAt, appointment.practice.timezone)}>
@@ -69,17 +73,18 @@ export default async function SquareAppointmentPayment({ searchParams }: {
           <dd>{money.format(amountCents / 100)}</dd></div>}
       </dl>
       {receipt?.paidAt && <p role="status">Square confirmed payment to {receipt.sellerName}.</p>}
-      {receipt?.dispatchStartedAt && !receipt.paidAt && <p role="status">Square has yet to confirm this payment.</p>}
-      {receipt?.dispatchStartedAt && !receipt.paidAt && <form action={checkSquareAppointmentStatus}>
+      {receipt?.orderCanceledAt && !receipt.paidAt && <p role="status">Square confirmed the original checkout was canceled without payment.</p>}
+      {checkoutPending && <p role="status">Square has yet to confirm this payment.</p>}
+      {checkoutPending && <form action={checkSquareAppointmentStatus}>
         <input type="hidden" name="appointmentId" value={appointment.id} />
         {practiceId && <input type="hidden" name="practiceId" value={practiceId} />}
-        <Button type="submit" variant="outline">{receipt.checkoutUrl ? "Check payment status" : "Check for the original Square Checkout"}</Button>
+        <Button type="submit" variant="outline">{statusLabel}</Button>
       </form>}
       {status === "check-unavailable" && <p role="status">Square could not verify the original payment. You can check again.</p>}
-      {status === "checkout-unavailable" && <p role="status">{receipt?.dispatchStartedAt
+      {!receipt?.orderCanceledAt && status === "checkout-unavailable" && <p role="status">{receipt?.dispatchStartedAt
         ? "Square Checkout could not be opened. Check for the original checkout or payment."
         : "Square Checkout could not be opened. You can try again."}</p>}
-      {!receipt?.paidAt && !quote && <p role="status">Square collection is unavailable for this appointment’s collecting business.</p>}
+      {!receipt?.paidAt && !receipt?.orderCanceledAt && !quote && <p role="status">Square collection is unavailable for this appointment’s collecting business.</p>}
       {quote && (!receipt?.dispatchStartedAt || receipt.checkoutUrl) && <form action={beginSquareAppointmentPayment} className="space-y-3">
         <p>{practiceId ? "Open Square Checkout for the client to review and pay" : "Pay"} {money.format(quote.amountCents / 100)} to {quote.merchant.sellerName} at {quote.merchant.locationName} through Square.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />

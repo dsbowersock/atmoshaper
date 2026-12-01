@@ -34,12 +34,19 @@ export function squareConfig() {
   }
 }
 
+/** A saved pagination checkpoint can expire before the next status check. */
+export class SquareInvalidCursorError extends Error {}
+
 export async function squareRequest<T extends object>(config: SquareConfig, path: string, token?: string, body?: object, post = false) {
   const headers = { "Square-Version": SQUARE_VERSION, "Content-Type": "application/json",
     ...(token ? { Authorization: "Bearer " + token } : {}) }
   const response = await fetch(config.api + path, { method: body || post ? "POST" : "GET", headers,
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5_000), redirect: "error", cache: "no-store" })
   const result = await response.json() as T & { errors?: unknown[] }
+  if (response.status === 400 && Array.isArray(result?.errors) && result.errors.some((error) =>
+    error && typeof error === "object" && "code" in error && error.code === "INVALID_CURSOR")) {
+    throw new SquareInvalidCursorError("The Square results cursor expired.")
+  }
   if (!response.ok || !result || result.errors?.length) throw new Error("Square did not verify this request.")
   return result
 }

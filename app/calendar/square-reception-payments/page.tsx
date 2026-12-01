@@ -63,7 +63,7 @@ export default async function SquareReception({ searchParams }: {
           <Link className="underline" href={calendarPracticeHref(SQUARE_PAYMENT_PATH, practiceId, { appointment: row.id })}>
             {row.practiceClient.displayName} · {row.serviceName || "Appointment"} · {date(row.startsAt)}
           </Link>
-          <p>{row.originalMerchantLabel}{row.squarePayment?.paidAt ? " · Paid" : ""}</p>
+          <p>{row.originalMerchantLabel}{row.squarePayment?.paidAt ? " · Paid" : row.squarePayment?.orderCanceledAt ? " · Checkout canceled" : ""}</p>
         </li>)}</ul> : <p>No Square appointments are available within your collection permissions.</p>}
         {(page > 1 || collection.hasOlder) && <nav aria-label="Reception payment pages" className="flex gap-4">
           {page > 1 && <Link className="underline" href={pageHref(page - 1)}>Newer payments</Link>}
