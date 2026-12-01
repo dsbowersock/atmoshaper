@@ -134,6 +134,7 @@ test("Square card setup requires the original signed-in buyer, approval and curr
   assert.deepEqual(calls, ["/v2/customers", "/v2/cards"])
   assert.equal(hold.state, "CONFIRMED")
   assert.equal(hold.cardConsent.squareCardId, "ccof:opaque")
+  assert.doesNotMatch(JSON.stringify(hold.cardConsent), /cnon:synthetic/)
 })
 
 test("a lost Square card response confirms only after finding the original saved card and never dispatches again", async () => {
@@ -170,6 +171,18 @@ test("Square cannot save a card with only a legacy write grant or after the book
   await check()
   assert.deepEqual(calls, [])
   assert.equal(hold.cardConsent.verifiedAt, undefined)
+})
+
+test("leaving Square card setup unsubmitted produces no card or payment when the hold expires", async () => {
+  const { calls, hold, check } = cardApplication()
+  await check()
+  assert.equal(hold.state, "AWAITING_PAYMENT")
+  hold.expiresAt = new Date(Date.now() - 1)
+  await check()
+  assert.equal(hold.cardConsent.authorizedAt, undefined)
+  assert.equal(hold.cardConsent.verifiedAt, undefined)
+  assert.equal(hold.cardConsent.squareCardId, undefined)
+  assert.deepEqual(calls, [])
 })
 
 test("a confirmed Square setup decline leaves the hold open for one newly authorized card save", async () => {
@@ -303,6 +316,8 @@ test("a Square fee decline leaves the original amount unpaid and a separate auth
 test("an ambiguous Square fee settles only for the original seller and a duplicate or older event keeps the receipt", async () => {
   const { appointment, currentMerchant, calls, decide, event, status } = feeApplication({ lostCreate: true })
   await assert.rejects(decide("charge"), /lost response/)
+  await decide("charge")
+  assert.deepEqual(calls, ["/v2/payments"])
   await assert.rejects(decide("waive"), /yet to verify/)
   await event({ merchantId: "unrelated-seller" })
   assert.equal(appointment.noShowFee.state, "RESERVED")

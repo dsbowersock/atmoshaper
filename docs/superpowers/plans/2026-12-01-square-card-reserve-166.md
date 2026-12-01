@@ -23,3 +23,4 @@
 | Embedded card save at $0 and later fee | Hosted provider sandbox | Pending the corrected isolated deployment, card-scope authorization and shared booking-settings window. |
 
 Local validation at `6bac1993` passed 107 focused tests, generated-Prisma TypeScript, changed-file lint, and the provider-disabled production build.
+The fixture follow-up passed 108 focused tests and covered abandoning an unused setup and retrying an ambiguous fee before reconciliation.
