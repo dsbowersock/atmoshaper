@@ -121,7 +121,7 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
 /** Used by both invitation entry points so an offered sponsorship cannot skip the payment hold. */
 function findInvitationSponsorship(tx: InvitationDb, invitationId: string) {
   return tx.practiceSupporterSponsorship?.findFirst({
-    where: { invitationId, state: { not: "CANCELED" } },
+    where: { invitationId, state: { not: "CANCELED" }, providerEndedAt: null },
   })
 }
 
