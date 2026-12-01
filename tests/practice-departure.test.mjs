@@ -411,3 +411,30 @@ test("removing a member ends access and records a pending handoff when an identi
   assert.equal(sponsorship.paidThrough.toISOString(), "2031-02-01T00:00:00.000Z")
   assert.deepEqual(writes, ["practice-lock", "member-removed", "public-booking-ended", "appointment-lock", "pending-notice", "audit"])
 })
+
+test("a legacy booking still needs venue confirmation after the workspace location changes", async () => {
+  const departure = { practiceId: "source", memberId: "provider", actorId: "owner", operation: "remove" }
+  const appointment = { id: "legacy-booking", startsAt: original.startsAt, endsAt: original.endsAt, bookingOwnership: "PRACTITIONER",
+    bookingLocation: "Original studio", originalMerchantPracticeId: null, serviceName: "Appointment", practiceClient: { displayName: "Buyer" } }
+  let proposal
+  const db = {
+    revisionWrites: [], $queryRaw: async () => [],
+    practice: { findFirst: async ({ where }) => where.independentOwnerId
+      ? { id: "independent", name: "Independent practice", publicLocationLabel: "New studio" }
+      : { name: "Source", publicLocationLabel: "New studio" } },
+    practiceMembership: { findUnique: async () => ({ id: "member", role: "THERAPIST" }), delete: async () => {} },
+    practiceSupporterSponsorship: { findMany: async () => [] },
+    providerBookingPolicy: { updateMany: async () => {} },
+    bookingPolicy: { updateMany: async () => {} },
+    appointment: { findMany: async () => [appointment] },
+    practiceAppointmentDeparture: { updateMany: async () => {}, create: async ({ data }) => {
+      proposal = data
+      return { notices: [{ id: "notice" }] }
+    } },
+    calendarAuditLog: { create: async () => {} },
+  }
+  await managePracticeDepartureMember(db, departure, new Date("2031-01-01T12:00Z"))
+  assert.equal(proposal.originalLocation, "Original studio")
+  assert.equal(proposal.proposedLocation, "New studio")
+  assert.equal(proposal.state, "AWAITING_CLIENT")
+})

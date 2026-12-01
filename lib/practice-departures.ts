@@ -170,7 +170,8 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     const original = {
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
-      location: appointment.originalMerchantPracticeId ? appointment.bookingLocation : practice.publicLocationLabel,
+      // Venue edits may freeze a legacy booking without creating a merchant snapshot.
+      location: appointment.bookingLocation ?? (appointment.originalMerchantPracticeId ? null : practice.publicLocationLabel),
       merchantPracticeId: appointment.originalMerchantPracticeId ?? practiceId,
       merchantLabel: appointment.originalMerchantLabel ?? practice.name,
     }
