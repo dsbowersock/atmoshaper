@@ -53,9 +53,20 @@ Source receipts [#159 private access](https://github.com/dsbowersock/atmoshaper/
 | Schema and release | The candidate adds no Prisma schema or migration files relative to the live revision. Prior release QA and the isolated database's 68-migration replay passed. A current Production migration-status check was outside this read-only metadata preflight. Verify exact candidate-to-Production compatibility and the approved rollback artifact before any release. Any discovered migration need must receive distinct approval before a database write. |
 | Pause and rollback | Proposed pause uses the two provider-specific creation flags to stop new enrollment, Checkout, setup and fee creation while retaining signing, dependencies, expiry and status recovery for in-flight appointments. Keep the pilot workspace unpublished and retain its allowlist for role-scoped readback. Verify old deployment hosts cannot initiate activity, then verify canonical pause and receipt continuity. Use provider dashboards for pending originals and reconcile them before rollback. Freeze a specific rollback artifact whose compatibility with existing live receipts and recovery was checked. Returning to the prior public release without verifying settlement compatibility would risk in-flight obligations. |
 | Refund operations | Assign the original merchant responsibility for Dashboard refunds, pending outcomes, and net balance reconciliation. Keep app gross receipts as original payment evidence and explicitly account for the missing app refund state in the owner decision. A new refund UI stays outside #158. |
-| Sandbox cleanup | The #164 temporary scheduler was read back removed. #167's restore verified both test webhooks and creation were available immediately after the exercise. Per-resource end-of-pilot cleanup is owned by the coordinator and has a separate receipt. |
 
 [Live release PR #157](https://github.com/dsbowersock/atmoshaper/pull/157) · [Release QA](https://github.com/dsbowersock/atmoshaper/actions/runs/46703391335/job/142862144937) · [Pilot draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169) · [Pilot deployment contract](../../wiki/deployment.md#private-appointment-payments-pilot)
+
+## Temporary Sandbox teardown
+
+The coordinator performed the teardown after the restored-state checks in [#167](https://github.com/dsbowersock/atmoshaper/issues/167). All actions used the temporary synthetic scope. These are the coordinator's sanitized readbacks.
+
+| Resource | Verified final state |
+| --- | --- |
+| Stripe | The dedicated appointment webhook was removed. Exact lookup and the test endpoint list confirmed it was absent. Shared credentials and the test seller were retained for test history. |
+| Square | The dedicated Sandbox subscription was removed. An independent API list retained the one unrelated subscription. The original blank Sandbox OAuth redirect was restored. The exact pilot-issued access token was revoked and rejected on status readback. The older shared seller grant was preserved. |
+| Cloudflare scheduler | The temporary expiry Worker was removed after its successful scheduled expiry verification. |
+| Vercel application | The exact isolated project was removed. Its generated pilot hostname returned HTTP 404 with `DEPLOYMENT_NOT_FOUND`. |
+| Neon project | The isolated Free Neon Marketplace resource was removed through Vercel. Independent Vercel and Neon active-resource listings both confirmed it was absent. |
 
 ## Owner choices
 
