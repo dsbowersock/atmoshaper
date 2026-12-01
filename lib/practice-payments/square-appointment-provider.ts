@@ -45,10 +45,10 @@ export class SquareFeeDeclinedError extends Error {}
 const cardRejectionCodes = new Set(["SOURCE_EXPIRED", "CARD_TOKEN_EXPIRED", "CARD_DECLINED_VERIFICATION_REQUIRED", "INVALID_CARD", "INVALID_CARD_DATA",
   "CARD_EXPIRED", "CARD_DECLINED", "CVV_FAILURE", "ADDRESS_VERIFICATION_FAILURE", "CARD_NOT_SUPPORTED"])
 
-export async function squareRequest<T extends object>(config: SquareConfig, path: string, token?: string, body?: object, post = false) {
+export async function squareRequest<T extends object>(config: SquareConfig, path: string, token?: string, body?: object, method?: true | "DELETE") {
   const headers = { "Square-Version": SQUARE_VERSION, "Content-Type": "application/json",
     ...(token ? { Authorization: "Bearer " + token } : {}) }
-  const response = await fetch(config.api + path, { method: body || post ? "POST" : "GET", headers,
+  const response = await fetch(config.api + path, { method: method === "DELETE" ? method : body || method ? "POST" : "GET", headers,
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5_000), redirect: "error", cache: "no-store" })
   const result = await response.json() as T & { errors?: unknown[] }
   if (response.status === 400 && Array.isArray(result?.errors) && result.errors.some((error) =>
@@ -67,6 +67,12 @@ export async function squareRequest<T extends object>(config: SquareConfig, path
   }
   if (!response.ok || !result || result.errors?.length) throw new Error("Square did not verify this request.")
   return result
+}
+
+/** Delete only the exact Square Checkout link; the caller must reconcile its order afterward. */
+export function deleteSquarePaymentLink(config: SquareConfig, token: string, linkId: string) {
+  return squareRequest<{ id?: string; cancelled_order_id?: string }>(config,
+    "/v2/online-checkout/payment-links/" + encodeURIComponent(linkId), token, undefined, "DELETE")
 }
 
 type TokenResponse = { merchant_id?: string; token_type?: string; access_token?: string; refresh_token?: string; expires_at?: string }

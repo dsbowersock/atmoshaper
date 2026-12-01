@@ -1,5 +1,8 @@
 -- Keep all existing Stripe booking holds, setup references and fee payments intact.
-ALTER TABLE "AppointmentSquarePayment" ADD COLUMN "bookingPrepayment" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "AppointmentSquarePayment" ADD COLUMN "bookingPrepayment" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "expiryCheckAfter" TIMESTAMP(3), ADD COLUMN "expiryDeleteStartedAt" TIMESTAMP(3);
+CREATE INDEX "AppointmentSquarePayment_expiry_idx"
+  ON "AppointmentSquarePayment"("mode", "bookingPrepayment", "expiryCheckAfter");
 ALTER TABLE "BookingPrepayment" ADD COLUMN "paymentProvider" TEXT NOT NULL DEFAULT 'STRIPE';
 ALTER TABLE "BookingPrepayment"
   ADD COLUMN "squareLocationId" TEXT,
