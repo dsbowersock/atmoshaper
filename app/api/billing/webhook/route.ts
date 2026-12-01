@@ -20,6 +20,9 @@ import {
   MembershipWebhookRetryableError,
   processStripeMembershipEvent,
 } from "@/lib/membership-webhook-service"
+import { clearSidebarCalendarContextCache } from "@/lib/sidebar-calendar-context"
+import { SPONSORSHIP_INVOICE_EVENTS, SPONSORSHIP_PURPOSE } from "@/lib/supporter-sponsorship/payment"
+import { reconcileSupporterSponsorship } from "@/lib/supporter-sponsorship/settlement"
 import { prisma } from "@/lib/prisma"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
@@ -130,7 +133,25 @@ export async function POST(request: Request) {
     // membership or commerce mutation, preserving the existing donation path.
   }
 
-  if (MEMBERSHIP_EVENT_TYPES.has(event?.type)) {
+  if (!event?.account && SPONSORSHIP_INVOICE_EVENTS.some((type) => type === event?.type)
+    && object?.parent?.subscription_details?.metadata?.purpose === SPONSORSHIP_PURPOSE) {
+    try {
+      const stripe = getStripeClient()
+      const userId = await reconcileSupporterSponsorship(prisma, {
+        invoice: (id) => stripe.invoices.retrieve(id),
+        subscription: (id) => stripe.subscriptions.retrieve(id),
+      }, event.type, String(object.id ?? ""))
+      if (userId) {
+        clearAccountSurfaceDataCache(userId, "membership")
+        clearSidebarCalendarContextCache(userId)
+      }
+    } catch (error) {
+      console.error("Sponsorship webhook processing failed", { code: safeErrorCode(error) })
+      return NextResponse.json({ received: false, retry: true }, { status: 503 })
+    }
+  }
+
+  if (MEMBERSHIP_EVENT_TYPES.has(event?.type) && object?.metadata?.purpose !== SPONSORSHIP_PURPOSE) {
     if (membershipWebhookWritesPaused(processEnv)) return membershipRetryResponse()
     const response = await processMembershipEvent(event)
     if (response) return response

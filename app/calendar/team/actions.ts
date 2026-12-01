@@ -8,6 +8,7 @@ import { getCurrentSession } from "@/auth"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { acceptPracticeInvitation, managePracticeInvitation, validPracticeInviteToken } from "@/lib/practice-invitations"
 import { withPracticeInvitationTransaction } from "@/lib/practice-invitation-transaction"
+import { sponsorshipTerms } from "@/lib/supporter-sponsorship/terms"
 import { getPracticeInvitationDelivery } from "@/lib/practice-invitation-mail"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { clearSidebarCalendarContextCache } from "@/lib/sidebar-calendar-context"
@@ -57,9 +58,14 @@ export async function managePracticeInvitationAction(formData: FormData) {
   const operation = fieldString(formData, "operation")
   if (operation !== "send" && operation !== "revoke" && operation !== "resend") redirect(teamHref(practiceId, "invalid"))
 
+  const termsSelection = operation === "send" ? fieldString(formData, "sponsorshipTerms") : ""
+  const [choice, interval] = termsSelection.split("/")
+  const sponsorship = termsSelection ? sponsorshipTerms(choice, interval) : undefined
+  if (termsSelection && !sponsorship) redirect(teamHref(practiceId, "sponsorshipUnavailable"))
+
   const actor = { actorId: session.user.id, practiceId }
   const input: Parameters<typeof managePracticeInvitation>[0] = operation === "send"
-    ? { ...actor, operation, email: fieldString(formData, "email"), role: fieldString(formData, "role") }
+    ? { ...actor, operation, email: fieldString(formData, "email"), role: fieldString(formData, "role"), sponsorship: sponsorship ?? undefined }
     : { ...actor, operation, id: fieldString(formData, "invitationId"), revision: Number(fieldString(formData, "revision")) }
   const status = await managePracticeInvitation(input, {
     transaction: withPracticeInvitationTransaction,
@@ -85,6 +91,7 @@ export async function acceptPracticeInvitationAction(formData: FormData) {
     transaction: withPracticeInvitationTransaction,
   })
   clearPracticeInvitationHandoff(cookieStore)
+  if (result.status === "sponsorship-pending") redirect("/calendar/sponsorship?status=role-accepted")
   if (result.status !== "accepted") redirect(`${PRACTICE_INVITATION_PATH}?status=${result.status}`)
   clearSidebarCalendarContextCache(session.user.id)
   revalidatePath("/calendar")

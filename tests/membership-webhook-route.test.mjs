@@ -48,6 +48,28 @@ describe("signed membership webhook route", () => {
     ])
   })
 
+  it("routes platform sponsorship invoices only to sponsorship settlement", async () => {
+    const harness = createWebhookHarness({ sponsorshipChangedUserId: "beneficiary" })
+    const event = {
+      type: "invoice.payment_succeeded",
+      data: { object: { id: "in_first", parent: { subscription_details: { metadata: { purpose: "supporter_sponsorship" } } } } },
+    }
+    assert.equal((await harness.POST(webhookRequest(JSON.stringify(event)))).status, 200)
+    assert.deepEqual(harness.calls.slice(-3), [
+      ["sponsorship", "invoice.payment_succeeded", "in_first"],
+      ["cache", "beneficiary", "membership"],
+      ["sidebar-cache", "beneficiary"],
+    ])
+    assert.equal(harness.membershipInputs.length, 0)
+    const subscription = subscriptionEvent("customer.subscription.created")
+    subscription.data.object.metadata.purpose = "supporter_sponsorship"
+    assert.equal((await harness.POST(webhookRequest(JSON.stringify(subscription)))).status, 200)
+    assert.equal(harness.membershipInputs.length, 0)
+    const connect = { ...event, account: "acct_synthetic_appointment" }
+    assert.equal((await harness.POST(webhookRequest(JSON.stringify(connect)))).status, 200)
+    assert.equal(harness.calls.filter(([kind]) => kind === "sponsorship").length, 1)
+  })
+
   it("documents the deployment bridge as a blank non-secret environment input", () => {
     assert.match(envExample, /^MASSAGELAB_MEMBERSHIP_WEBHOOK_WRITES_PAUSED=$/m)
     assert.doesNotMatch(envExample, /^MASSAGELAB_MEMBERSHIP_WEBHOOK_WRITES_PAUSED=.+$/m)
@@ -354,6 +376,7 @@ function createWebhookHarness({
   membershipError = null,
   membershipPending = null,
   backgroundChanged = false,
+  sponsorshipChangedUserId = null,
   environment = {},
 } = {}) {
   const calls = []
@@ -449,6 +472,19 @@ function createWebhookHarness({
         refundInputs.push(input)
         return { changed: false }
       },
+    },
+    "@/lib/supporter-sponsorship/payment": {
+      SPONSORSHIP_PURPOSE: "supporter_sponsorship",
+      SPONSORSHIP_INVOICE_EVENTS: ["invoice.payment_succeeded", "invoice.payment_failed"],
+    },
+    "@/lib/supporter-sponsorship/settlement": {
+      reconcileSupporterSponsorship: async (_db, _provider, eventType, invoiceId) => {
+        calls.push(["sponsorship", eventType, invoiceId])
+        return sponsorshipChangedUserId
+      },
+    },
+    "@/lib/sidebar-calendar-context": {
+      clearSidebarCalendarContextCache: (userId) => calls.push(["sidebar-cache", userId]),
     },
     "@/lib/membership-webhook-service": {
       MembershipWebhookRetryableError,

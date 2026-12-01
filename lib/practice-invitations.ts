@@ -1,16 +1,18 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
+import { cancelUnstartedSponsorship, offerSupporterSponsorship, recordSponsoredInvitationRole } from "./supporter-sponsorship/offers.ts"
+import type { SponsorshipTerms } from "./supporter-sponsorship/terms.ts"
 import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
 
 const DEFAULT_LIFETIME_HOURS = 7 * 24
 const HOUR_MS = 60 * 60 * 1000
 type InvitationRole = "THERAPIST" | "STAFF"
-type InvitationDb = Pick<Prisma.TransactionClient, "practiceInvitation" | "practiceMembership" | "user">
+type InvitationDb = Prisma.TransactionClient
 type EntitlementDb = Pick<Prisma.TransactionClient, "membershipSubscription" | "studentAccess" | "temporaryFeatureGrant" | "userRole">
 type Dependencies<Db = InvitationDb> = { transaction: <T>(run: (tx: Db) => Promise<T>) => Promise<T>; now?: () => Date }
 type Delivery = { deliver?: (email: string, token: string) => Promise<boolean>; lifetimeHours?: number }
 type ManageInput = { actorId: string; practiceId: string } & (
-  | { operation: "send"; email: string; role: string }
+  | { operation: "send"; email: string; role: string; sponsorship?: SponsorshipTerms }
   | { operation: "resend" | "revoke"; id: string; revision: number }
 )
 
@@ -43,8 +45,13 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
     if (input.operation !== "send") {
       const invite = await tx.practiceInvitation.findUnique({ where: { id: input.id, practiceId } })
       if (!invite || invite.acceptedAt || invite.revision !== input.revision) return { status: "unavailable" } as const
+      const sponsorship = await findInvitationSponsorship(tx, invite.id)
+      if (sponsorship?.state === "CHECKOUT_PENDING" || sponsorship?.state === "FIRST_PAYMENT_FAILED") {
+        return { status: "sponsorshipPaymentPending" } as const
+      }
       if (input.operation === "revoke") {
         if (invite.revokedAt) return { status: "unavailable" } as const
+        if (sponsorship) await cancelUnstartedSponsorship(tx, sponsorship.id)
         await tx.practiceInvitation.update({
           where: { id: invite.id },
           data: { revokedAt: now, revision: { increment: 1 } },
@@ -67,6 +74,7 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
     if (email.length > 320 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email) || !validRole(input.role)) {
       return { status: "invalid" } as const
     }
+    if (input.sponsorship && input.role !== "THERAPIST") return { status: "invalid" } as const
     if (!dependencies.deliver) return { status: "deliveryDisabled" } as const
     const existingMembership = await tx.practiceMembership.findFirst({
       where: { practiceId, user: { email: { equals: email, mode: "insensitive" } } },
@@ -79,15 +87,27 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
     }
 
     const token = randomBytes(32).toString("base64url")
-    const data = { role: input.role, tokenHash: digest(token), expiresAt: expiration(now, dependencies.lifetimeHours) }
-    if (previous) {
-      // A new issue after expiration, revocation, or departure always rotates the token.
-      await tx.practiceInvitation.update({
+    const data = {
+      role: input.role, tokenHash: digest(token), expiresAt: expiration(now, dependencies.lifetimeHours),
+      // A newly issued invitation explicitly chooses ordinary or sponsored enrollment.
+      requiresSupporterSponsorship: Boolean(input.sponsorship),
+    }
+    const previousOffer = previous && await findInvitationSponsorship(tx, previous.id)
+    if (previousOffer?.state === "CHECKOUT_PENDING" || previousOffer?.state === "FIRST_PAYMENT_FAILED"
+      || previousOffer?.state === "ACTIVE") return { status: "sponsorshipPaymentPending" } as const
+    if (previousOffer) await cancelUnstartedSponsorship(tx, previousOffer.id)
+
+    // A new issue after expiration, revocation, or departure always rotates the token.
+    const invite = previous
+      ? await tx.practiceInvitation.update({
         where: { id: previous.id },
         data: { ...data, acceptedAt: null, revokedAt: null, revision: { increment: 1 } },
       })
-    } else {
-      await tx.practiceInvitation.create({ data: { ...data, practiceId, email } })
+      : await tx.practiceInvitation.create({ data: { ...data, practiceId, email } })
+    if (input.sponsorship) {
+      const status = await offerSupporterSponsorship(tx, { actorId: userId, practiceId, invitationId: invite.id, terms: input.sponsorship }, now)
+      // Any failed offer must roll back the invitation as well.
+      if (status !== "offered") throw new Error("Could not bind the sponsorship to the invitation.")
     }
     return { status: "deliver", email, token } as const
   })
@@ -96,6 +116,13 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
   // Delivery follows commit. An ambiguous or failed attempt is never retried automatically.
   const delivered = await dependencies.deliver!(result.email, result.token).catch(() => false)
   return delivered ? "sent" : "deliveryFailed"
+}
+
+/** Used by both invitation entry points so an offered sponsorship cannot skip the payment hold. */
+function findInvitationSponsorship(tx: InvitationDb, invitationId: string) {
+  return tx.practiceSupporterSponsorship?.findFirst({
+    where: { invitationId, state: { not: "CANCELED" } },
+  })
 }
 
 /** Checks the current account address and consumes the token and membership grant atomically. */
@@ -114,6 +141,12 @@ export async function acceptPracticeInvitation(input: { actorId: string; token: 
       return { status: "unavailable" } as const
     }
     if (invite.acceptedAt) return { status: "duplicate" } as const
+    const sponsorship = await findInvitationSponsorship(tx, invite.id)
+    if (sponsorship) {
+      const status = await recordSponsoredInvitationRole(tx, sponsorship, input.actorId, now)
+      return { status } as const
+    }
+    if (invite.requiresSupporterSponsorship) return { status: "unavailable" } as const
 
     const where = { practiceId_userId: { practiceId: invite.practiceId, userId: input.actorId } }
     const existing = await tx.practiceMembership.findUnique({ where, select: { id: true } })

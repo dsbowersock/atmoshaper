@@ -129,6 +129,7 @@ export type AccountMembershipSurfaceData = {
   surface: "membership"
   membershipSummary: {
     stripeCustomer: unknown
+    sponsorshipClaimed: boolean
     subscriptions: Array<{
       id: string
       membershipLevel: string
