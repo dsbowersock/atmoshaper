@@ -19,7 +19,7 @@ const FIRST_DISPATCH_LEASE_MS = 30_000
 const paymentAppointment = {
   id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
   practiceClient: { select: { displayName: true } },
-  originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true,
+  originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
   bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
@@ -43,7 +43,7 @@ function checkoutAppointmentWhere(userId: string, appointmentId: string, recepti
 /** Resolve only the frozen connection for a different business, even if unavailable. */
 async function recordedAppointmentMerchant(db: Prisma.TransactionClient, appointment: AppointmentRow) {
   const { originalMerchantPracticeId, originalStripeMerchantId, practice, practiceId } = appointment
-  if (!originalMerchantPracticeId) return null
+  if (!originalMerchantPracticeId || appointment.originalSquareMerchantId) return null
   if (originalMerchantPracticeId === practiceId) {
     return !originalStripeMerchantId || practice.stripeMerchant?.id === originalStripeMerchantId ? practice.stripeMerchant : null
   }
@@ -100,7 +100,7 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
   if (!merchantScopes) return null
   const pageSize = 30
   const rows = await prisma.appointment.findMany({
-    where: { practiceId, ...(receiptMode !== undefined ? { stripePayment: { livemode: receiptMode } } : {}), AND: [
+    where: { practiceId, originalSquareMerchantId: null, ...(receiptMode !== undefined ? { stripePayment: { livemode: receiptMode } } : {}), AND: [
       { OR: merchantScopes },
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
@@ -123,7 +123,7 @@ function activeCheckout(attempt: { state: string } | null | undefined) {
 }
 
 /** Use the complete, recorded USD service amount, including the bundle's line items. */
-export function appointmentStripeAmount(appointment: PaymentAppointment) {
+export function appointmentStripeAmount(appointment: Pick<PaymentAppointment, "serviceItems" | "servicePriceCents" | "serviceCurrency">) {
   const items = appointment.serviceItems.length ? appointment.serviceItems : [appointment]
   if (items.some((item) => item.servicePriceCents == null || item.servicePriceCents < 0 || item.serviceCurrency?.toLowerCase() !== "usd")) return null
   const amountCents = items.reduce((total, item) => total + (item.servicePriceCents ?? 0), 0)

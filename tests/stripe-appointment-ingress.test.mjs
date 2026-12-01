@@ -1,3 +1,4 @@
+import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -65,6 +66,7 @@ test("both Stripe account paths require the exact account's public seller and st
 test("Connect ingress bounds and authenticates the raw body, scopes the account and asks for delivery retry", async () => {
   const signals = []
   const { POST } = moduleWith("../app/api/appointments/stripe/webhook/route.ts", {
+    "@/lib/practice-payments/bounded-webhook-body": { boundedWebhookBody },
     "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeConfig: () => config },
     "@/lib/practice-payments/stripe-appointment-checkout": checkout,
     "@/lib/practice-payments/appointment-stripe-service": {

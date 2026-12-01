@@ -861,12 +861,15 @@ async function createBookingSequenceMutation({
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
       // Legacy pay-at-appointment forms may still use the practice's default.
       // Prepayment and practitioner collection require every reviewed business.
-      if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || publicRequest.merchantTerms.length)
+      if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || publicRequest.merchantTerms.length)
         && (publicRequest.merchantTerms.length !== option.items.length
           || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
       }
       if (requiresPrepayment && paymentConfig) {
+        if (ownership.originalSquareMerchantId) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "This collecting business cannot accept the selected booking payment policy.")
+        }
         const merchant = await tx.practiceStripeMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         if (!merchant?.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
           || !merchant.sellerConfirmedById || merchant.livemode !== paymentConfig.livemode

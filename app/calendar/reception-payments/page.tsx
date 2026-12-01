@@ -1,3 +1,5 @@
+import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { loadSquareAppointment } from "@/lib/practice-payments/square-appointment-service"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { beginReceptionAppointmentPayment, manageReceptionPaymentSettings } from "@/app/calendar/actions/reception-payments"
@@ -24,11 +26,17 @@ export default async function ReceptionPayments({ searchParams }: {
 }) {
   const config = appointmentStripeCreationConfig()
   const receiptConfig = config ?? appointmentStripeConfig()
-  if (!receiptConfig) notFound()
-  const receiptMode = config ? undefined : receiptConfig.livemode
+  const square = squareConfig()
   const { practice: practiceId, appointment: appointmentId, status, page: pageValue } = await searchParams
   if (typeof practiceId !== "string" || !practiceId || practiceId.length > 120
     || (appointmentId !== undefined && (typeof appointmentId !== "string" || !appointmentId || appointmentId.length > 120))) notFound()
+  const squareHref = appointmentId ? calendarPracticeHref(SQUARE_PAYMENT_PATH, practiceId, { appointment: appointmentId })
+    : calendarPracticeHref(SQUARE_RECEPTION_PATH, practiceId)
+  if (!receiptConfig) {
+    if (square) redirect(squareHref)
+    notFound()
+  }
+  const receiptMode = config ? undefined : receiptConfig.livemode
   const userId = (await getCurrentRscSession())?.user?.id
   if (!userId) redirect("/login?callbackUrl=" + encodeURIComponent(receptionHref(practiceId, appointmentId)))
   const member = await prisma.practiceMembership.findUnique({
@@ -44,6 +52,7 @@ export default async function ReceptionPayments({ searchParams }: {
   const pageHref = (next: number) => calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, practiceId, { page: String(next) })
 
   if (appointmentId) {
+    if (square && await loadSquareAppointment({ userId, practiceId }, appointmentId, square).catch(() => null)) redirect(squareHref)
     const appointment = await loadPaymentAppointment(userId, appointmentId, prisma, { practiceId, receiptMode })
     if (!appointment) notFound()
     const hold = paymentRequiredHold(appointment)
@@ -132,6 +141,7 @@ export default async function ReceptionPayments({ searchParams }: {
     <div className="space-y-6">
       <Link className="underline" href={calendarPracticeHref("/calendar", practiceId)}>Back to practice Calendar</Link>
       <Link className="block underline" href={calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId)}>Review no-show fees</Link>
+      {square && <Link className="block underline" href={squareHref}>Square reception payments</Link>}
       {status === "settings-saved" && <p role="status">Payment settings saved.</p>}
       {status === "settings-unavailable" && <p role="status">Payment settings could not be changed. Review the current practice and connection.</p>}
       {merchantReviews && (merchantReviews.receipts.length > 0 || page > 1) && <section className="space-y-3">

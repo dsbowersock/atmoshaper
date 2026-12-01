@@ -67,11 +67,14 @@ async function loadCalendarDatabaseReadiness() {
           ('PracticeMembership', 'practitionerOwnershipAcceptedAt'),
           ('PracticeMembership', 'practitionerMerchantOffer'),
           ('PracticeMembership', 'practitionerMerchantId'),
+          ('PracticeMembership', 'practitionerSquareMerchantId'),
+          ('PracticeMembership', 'practitionerSquareOffer'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'bookingLocation'),
           ('Appointment', 'originalMerchantPracticeId'),
           ('Appointment', 'originalMerchantLabel'),
           ('Appointment', 'originalStripeMerchantId'),
+          ('Appointment', 'originalSquareMerchantId'),
           ('PracticeAppointmentDepartureNotice', 'guestConfirmedAt')
         ) AS ownership_columns(table_name, column_name)
         WHERE NOT EXISTS (
@@ -105,6 +108,7 @@ async function loadCalendarDatabaseReadiness() {
         'CalendarAuditLog',
         'CalendarNotificationIntent',
         'PracticeAppointmentDeparture',
+        'PracticeSquareMerchant',
         'PracticeAppointmentDepartureNotice'
       ]) AS required(table_name)
     `
@@ -138,7 +142,8 @@ async function loadCalendarDatabaseReadiness() {
           'CalendarAuditLog',
           'CalendarNotificationIntent',
           'PracticeAppointmentDeparture',
-          'PracticeAppointmentDepartureNotice'
+          'PracticeSquareMerchant',
+        'PracticeAppointmentDepartureNotice'
         ]) AS required(table_name)
         WHERE to_regclass(format('%I.%I', 'public', table_name)) IS NULL
       `

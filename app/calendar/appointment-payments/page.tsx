@@ -1,3 +1,5 @@
+import { SQUARE_PAYMENT_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { loadSquareAppointment } from "@/lib/practice-payments/square-appointment-service"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
@@ -32,8 +34,14 @@ export default async function AppointmentPayments({ searchParams }: {
   searchParams: Promise<{ appointment?: string; attempt?: string; session_id?: string; checkout?: string; status?: string; card_session?: string }>
 }) {
   const receiptConfig = appointmentStripeConfig()
-  if (!receiptConfig) notFound()
+  const square = squareConfig()
   const params = await searchParams
+  const squareAppointment = typeof params.appointment === "string" && params.appointment.length <= 120 ? params.appointment : ""
+  const squareHref = SQUARE_PAYMENT_PATH + (squareAppointment ? "?appointment=" + encodeURIComponent(squareAppointment) : "")
+  if (!receiptConfig) {
+    if (square) redirect(squareHref)
+    notFound()
+  }
   const cancelReturn = appointmentCheckoutAttemptId(params.checkout) ? params.checkout : undefined
   const successReturn = appointmentCheckoutAttemptId(params.attempt) && stripeCheckoutId(params.session_id) ? params.attempt : undefined
   const userId = (await getCurrentRscSession())?.user?.id
@@ -45,6 +53,7 @@ export default async function AppointmentPayments({ searchParams }: {
         ? APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(params.appointment) : APPOINTMENT_PAYMENT_PATH
     redirect("/login?callbackUrl=" + encodeURIComponent(callback))
   }
+  if (square && squareAppointment && await loadSquareAppointment({ userId }, squareAppointment, square).catch(() => null)) redirect(squareHref)
   if (cancelReturn) {
     const buyer = await locateClientCheckoutReturn(userId, receiptConfig.livemode, cancelReturn).catch(() => null)
     if (buyer) redirect(APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(buyer))
@@ -68,6 +77,7 @@ export default async function AppointmentPayments({ searchParams }: {
     const appointments = await prisma.appointment.findMany({
       where: {
         practiceClient: { userId },
+        originalSquareMerchantId: null,
         OR: [
           ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, OR: [
             { practice: { stripeMerchant: { accountId: { not: null } } } }, { originalStripeMerchantId: { not: null } },
@@ -85,6 +95,7 @@ export default async function AppointmentPayments({ searchParams }: {
     }).catch(() => null)
     return <AppSurface title="Appointment payments">
       <Link className="underline" href="/calendar">Back to Calendar</Link>
+      {square && <Link className="block underline" href={SQUARE_PAYMENT_PATH}>Review Square payments</Link>}
       {appointments === null ? <p role="status">Appointment payments are temporarily unavailable.</p>
         : appointments.length === 0 ? <p>You have no appointment payments to review.</p>
           : <ul className="space-y-3">{appointments.map((appointment) => (

@@ -2626,6 +2626,7 @@ model Practice {
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
   stripeMerchant PracticeStripeMerchant?
+  squareMerchant PracticeSquareMerchant?
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
@@ -2664,6 +2665,10 @@ model PracticeMembership {
   practitionerMerchantOffer String?
   practitionerMerchantId String?
   practitionerMerchant PracticeStripeMerchant? @relation("PractitionerMerchantRoutes", fields: [practitionerMerchantId], references: [id], onDelete: Restrict)
+  practitionerSquareOffer String?
+  practitionerSquareMerchantId String?
+  practitionerSquareMerchant PracticeSquareMerchant? @relation(fields: [practitionerSquareMerchantId], references: [id], onDelete: Restrict)
+  squareReceptionGrants PracticeSquareReceptionGrant[]
   receptionGrants PracticeStripeReceptionGrant[]
   noShowFeeGrants PracticeStripeNoShowGrant[]
   createdAt  DateTime     @default(now())
@@ -2674,6 +2679,7 @@ model PracticeMembership {
   @@unique([practiceId, userId])
   @@index([userId, role])
   @@index([practitionerMerchantId])
+  @@index([practitionerSquareMerchantId])
 }
 
 model PracticeClient {
@@ -2907,6 +2913,8 @@ model Appointment {
   originalMerchantPracticeId String?
   originalMerchantLabel String?
   originalStripeMerchantId String?
+  originalSquareMerchantId String?
+  originalSquareMerchant PracticeSquareMerchant? @relation(fields: [originalSquareMerchantId], references: [id], onDelete: Restrict)
   source           AppointmentSource @default(CLIENT_REQUEST)
   requestedPressureLevel Int?
   massageCapacityMinutes Int @default(0)
@@ -2933,6 +2941,7 @@ model Appointment {
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
   stripePayment    AppointmentStripePayment?
+  squarePayment    AppointmentSquarePayment?
   departures       PracticeAppointmentDeparture[]
 
   @@index([practiceId, startsAt])
@@ -2940,6 +2949,7 @@ model Appointment {
   @@index([practiceClientId, startsAt])
   @@index([serviceVariantId])
   @@index([bookingGroupId, bookingGroupOrder])
+  @@index([originalSquareMerchantId])
 }
 
 // A restricted operational projection. The source appointment is the original practice's record.
@@ -3563,6 +3573,80 @@ model PracticeStripeMerchant {
   noShowFeeGrants PracticeStripeNoShowGrant[]
 
   @@unique([accountId, livemode])
+}
+
+model PracticeSquareMerchant {
+  practiceId String @id
+  id String @unique @default(uuid())
+  mode String
+  applicationId String
+  merchantId String?
+  locationId String?
+  locationName String?
+  sellerName String?
+  confirmedById String?
+  useForNewAppointments Boolean @default(false)
+  collectionEnabled Boolean @default(false)
+  encryptedAccessToken String?
+  encryptedRefreshToken String?
+  tokenExpiresAt DateTime?
+  authorizedAt DateTime?
+  revokedAt DateTime?
+  oauthState String? @unique
+  oauthOwnerId String?
+  oauthExpiresAt DateTime?
+  oauthClaimedAt DateTime?
+  practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  routes PracticeMembership[]
+  grants PracticeSquareReceptionGrant[]
+  payments AppointmentSquarePayment[]
+  routedAppointments Appointment[]
+
+  @@unique([mode, merchantId])
+}
+
+model PracticeSquareReceptionGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeSquareMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+// This one-shot dispatch and receipt pin the seller, location, order and money.
+model AppointmentSquarePayment {
+  appointmentId String @id
+  id String @unique @default(uuid())
+  merchantRef String
+  merchantId String
+  locationId String
+  mode String
+  amountCents Int
+  currency String
+  sellerName String
+  receptionPracticeId String?
+  dispatchStartedAt DateTime @default(now())
+  linkId String?
+  checkoutUrl String?
+  orderId String?
+  paymentId String?
+  paidAt DateTime?
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  merchant PracticeSquareMerchant @relation(fields: [merchantRef], references: [id], onDelete: Restrict)
+
+  @@unique([mode, orderId])
+  @@unique([mode, paymentId])
+  @@index([merchantRef])
+}
+
+model AppointmentSquareEvent {
+  mode String
+  eventId String
+  processedAt DateTime @default(now())
+
+  @@id([mode, eventId])
 }
 
 // A grant belongs to one enrollment and one merchant. Removing the member retires the grant.

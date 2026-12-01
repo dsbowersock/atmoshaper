@@ -258,6 +258,8 @@ test("receipt-only reception can render a saved receipt and offers no creation o
   }
   const readModes = []
   const { default: receptionPage } = load("../app/calendar/reception-payments/page.tsx", {
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
+    "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { notFound: () => assert.fail("receipt route should stay available") },
     "@/app/calendar/actions/reception-payments": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
@@ -304,6 +306,8 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
   let target
   const redirect = (location) => { throw Object.assign(new Error("redirect"), { location }) }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
+    "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { redirect },
     "@/app/calendar/actions/stripe-appointment": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
@@ -342,6 +346,8 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
   const practice = { name: "Practice", timezone: "America/New_York" }
   const appointment = { id: "addon", practice, startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
+    "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},
     "@/components/ui/app-surface": {}, "@/components/ui/button": {}, "@/lib/calendar-practice-navigation": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },

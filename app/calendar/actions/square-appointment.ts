@@ -1,0 +1,74 @@
+"use server"
+
+import { redirect } from "next/navigation"
+import { getCurrentRscSession } from "@/lib/rsc-session"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
+import { squareProviderId } from "@/lib/practice-payments/square-appointment-contract"
+import { setSquareLocation, startSquareOAuth } from "@/lib/practice-payments/square-appointment-merchant"
+import { openSquareAppointmentCheckout } from "@/lib/practice-payments/square-appointment-service"
+import { changeSquareReception } from "@/lib/practice-payments/square-reception-settings"
+import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+
+function field(form: FormData, name: string, max = 120) {
+  const value = form.get(name)
+  return typeof value === "string" && value.length <= max ? value : ""
+}
+
+function setupHref(practiceId: string, status: string) {
+  return calendarPracticeHref(SQUARE_SETUP_PATH, practiceId, { status })
+}
+
+/** Authorize the signed-in owner for the requested practice before sending them to Square. */
+export async function connectAppointmentSquare(form: FormData) {
+  const practiceId = field(form, "practiceId")
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const url = config?.enabled && practiceId && userId && await startSquareOAuth(config, practiceId, userId).catch(() => null)
+  redirect(url || setupHref(practiceId, "unavailable"))
+}
+
+export async function confirmAppointmentSquareLocation(form: FormData) {
+  const practiceId = field(form, "practiceId")
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const id = field(form, "locationId", 191)
+  const sellerName = field(form, "sellerName", 255)
+  const locationName = field(form, "locationName", 255)
+  const saved = config?.enabled && practiceId && userId && squareProviderId(id) && sellerName && locationName
+    && await setSquareLocation(config, practiceId, userId, { id, sellerName, locationName }).catch(() => false)
+  redirect(setupHref(practiceId, saved ? "location-confirmed" : "unavailable"))
+}
+
+export async function manageSquareReception(form: FormData) {
+  const practiceId = field(form, "practiceId")
+  const merchantPracticeId = field(form, "merchantPracticeId") || practiceId
+  const membershipId = field(form, "membershipId")
+  const operation = field(form, "operation")
+  const offer = field(form, "offer")
+  const actorId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const saved = config?.enabled && practiceId && actorId && await changeSquareReception(config, {
+    practiceId, merchantPracticeId, membershipId, operation, offer, actorId,
+  }).catch(() => false)
+  const path = ["default", "clear-default", "enable", "disable"].includes(operation) ? SQUARE_SETUP_PATH : SQUARE_RECEPTION_PATH
+  redirect(calendarPracticeHref(path, practiceId, { status: saved ? "settings-saved" : "settings-unavailable" }))
+}
+
+/** Recheck the signed-in buyer or scoped reception actor and the reviewed price on dispatch. */
+export async function beginSquareAppointmentPayment(form: FormData) {
+  const appointmentId = field(form, "appointmentId")
+  const practiceId = field(form, "practiceId") || undefined
+  const merchantRef = field(form, "merchantRef")
+  const sellerName = field(form, "sellerName", 255)
+  const locationName = field(form, "locationName", 255)
+  const amountCents = Number(field(form, "amountCents"))
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const url = config?.enabled && userId && appointmentId && merchantRef && sellerName && locationName
+    && Number.isSafeInteger(amountCents) && amountCents > 0 && await openSquareAppointmentCheckout(config, { userId, practiceId },
+      appointmentId, { merchantRef, sellerName, locationName, amountCents }).catch(() => null)
+  if (url) redirect(url)
+  const params = new URLSearchParams({ appointment: appointmentId, status: "checkout-unavailable" })
+  if (practiceId) params.set("practice", practiceId)
+  redirect(SQUARE_PAYMENT_PATH + "?" + params)
+}

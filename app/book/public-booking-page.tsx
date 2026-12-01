@@ -9,7 +9,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
-import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection } from "@/lib/practice-appointment-ownership"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
@@ -118,9 +118,10 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           },
           orderBy: { name: "asc" },
         },
+        squareMerchant: squareMerchantSelection,
         memberships: {
           where: { role: { in: ["OWNER", "THERAPIST"] } },
-          select: { userId: true, practitionerMerchant: practitionerMerchantSelection, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
+          select: { userId: true, practitionerMerchant: practitionerMerchantSelection, practitionerSquareMerchant: squareMerchantSelection, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -178,7 +179,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     const fallbackLabel = (providerPolicy?.practitionerSlug && therapist.user.profile?.therapistName) || therapist.user.name || "Provider"
     return {
       userId: therapist.userId,
-      merchant: appointmentMerchantTerms(practice, therapist.practitionerMerchant),
+      merchant: appointmentMerchantTerms(practice, therapist.practitionerMerchant, therapist.practitionerSquareMerchant),
       label: showStaffLabels ? (providerPolicy?.displayLabel || fallbackLabel) : "Available provider",
       practitionerSlug: providerPolicy?.practitionerSlug,
       publiclyBookable: isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy),
@@ -273,7 +274,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
 
   return (
     <BookingShell practiceName={pageName}>
-      {!preview && viewerUserId && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
+      {!preview && viewerUserId && (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
         <BookingShellSection>
           <Link className="text-sm text-primary underline" href="/calendar/appointment-payments">Review my appointment payments</Link>
         </BookingShellSection>

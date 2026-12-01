@@ -22,14 +22,14 @@ export async function updateReceptionSettings(
 
   const membership = await tx.practiceMembership.findFirst({
     where: { id: membershipId, practiceId },
-    select: { id: true, userId: true, role: true, practitionerMerchantOffer: true, practitionerMerchantId: true },
+    select: { id: true, userId: true, role: true, practitionerMerchantOffer: true, practitionerMerchantId: true, practitionerSquareMerchantId: true },
   })
   const actor = await tx.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId: actorId } }, select: { role: true },
   })
   if (operation === "offer" || operation === "reset") {
     if (actor?.role !== "OWNER" || membership?.role !== "THERAPIST") return false
-    if (operation === "offer" && membership.practitionerMerchantId) return false
+    if (operation === "offer" && (membership.practitionerMerchantId || membership.practitionerSquareMerchantId)) return false
     await tx.practiceMembership.update({
       where: { id: membership.id },
       data: operation === "offer"
@@ -53,7 +53,7 @@ export async function updateReceptionSettings(
 
   if (operation === "accept") {
     if (practiceId === merchantPracticeId || membership?.role !== "THERAPIST" || membership.userId !== actorId
-      || membership.practitionerMerchantId || !offer || membership.practitionerMerchantOffer !== offer || !merchant.accountId
+      || membership.practitionerMerchantId || membership.practitionerSquareMerchantId || !offer || membership.practitionerMerchantOffer !== offer || !merchant.accountId
       || !merchant.collectionEnabled) return false
     const verified = await verifyStripeMerchant(config.stripe, merchant, config.livemode)
     if (verified.state !== "READY"

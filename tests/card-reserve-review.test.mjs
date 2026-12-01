@@ -1,3 +1,4 @@
+import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -266,6 +267,7 @@ function stripeIngress({ setup, stripeFee, recovery }, read) {
     return read()
   } } } }
   const { POST } = load("../app/api/appointments/stripe/webhook/route.ts", {
+    "@/lib/practice-payments/bounded-webhook-body": { boundedWebhookBody },
     "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeConfig: () => ({ stripe, webhookSecret, livemode: mode }) },
     "@/lib/practice-payments/stripe-appointment-checkout": checkout,
     "@/lib/practice-payments/appointment-stripe-service": {},

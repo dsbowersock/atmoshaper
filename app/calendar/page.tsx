@@ -43,6 +43,9 @@ export default async function CalendarPage({
   }
 
   const hasAppointmentStripeReceipts = process.env.ATMO_APPOINTMENT_STRIPE_MODE === "test" || process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live"
+  const squareMode = process.env.ATMO_APPOINTMENT_SQUARE_MODE
+  const hasSquare = squareMode === "sandbox" || squareMode === "production"
+  const squarePaymentPath = "/calendar/square-appointment-payment"
   const params = await searchParams
   const initialScope = params?.view === "personal" || params?.view === "together" ? params.view : "practice"
   const selectedPracticeId = params?.practice
@@ -53,6 +56,7 @@ export default async function CalendarPage({
     return <>
       <nav aria-label="Appointment updates" className="px-4 py-2 text-sm">
         <Link className="underline" href="/calendar/handoffs">Appointment handoffs</Link>
+        {hasSquare && !hasAppointmentStripeReceipts && <> · <Link className="underline" href={squarePaymentPath}>Appointment payments</Link></>}
         {hasAppointmentStripeReceipts && <> · <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link></>}
       </nav>
       <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
@@ -183,7 +187,9 @@ export default async function CalendarPage({
             <Link className="underline" href={`/calendar/reception-payments?practice=${encodeURIComponent(practice.id)}`}>Reception payments</Link>
           )}
           {hasAppointmentStripeReceipts && <Link className="underline" href={`/calendar/no-show-fees?practice=${encodeURIComponent(practice.id)}`}>No-show fees</Link>}
-          {hasAppointmentStripeReceipts && <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link>}
+          {hasSquare && process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && membership.role === "OWNER" && <Link className="underline" href={"/calendar/square-payments?practice=" + encodeURIComponent(practice.id)}>Square payments</Link>}
+          {hasSquare && <Link className="underline" href={"/calendar/square-reception-payments?practice=" + encodeURIComponent(practice.id)}>Square reception payments</Link>}
+          {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={hasAppointmentStripeReceipts ? "/calendar/appointment-payments" : squarePaymentPath}>Appointment payments</Link>}
         </nav>
         {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
           <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>

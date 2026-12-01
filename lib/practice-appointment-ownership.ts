@@ -5,23 +5,32 @@ export const practitionerMerchantSelection = {
   select: { id: true, practiceId: true, practice: { select: { name: true } } },
 } satisfies Prisma.PracticeStripeMerchantDefaultArgs
 
+export const squareMerchantSelection = {
+  select: { id: true, practiceId: true, sellerName: true, useForNewAppointments: true },
+} satisfies Prisma.PracticeSquareMerchantDefaultArgs
+
+type SquareRoute = { id: string; practiceId: string; sellerName: string | null; useForNewAppointments: boolean }
+
 /** Use the accepted business even when its connection cannot currently collect. */
 export function appointmentMerchantTerms(
-  practice: { id: string; name: string },
+  practice: { id: string; name: string; squareMerchant?: SquareRoute | null },
   route: { id: string; practiceId: string; practice: { name: string } } | null | undefined,
+  square?: SquareRoute | null,
 ) {
+  const squareRoute = square ?? (!route && practice.squareMerchant?.useForNewAppointments ? practice.squareMerchant : null)
   return {
-    originalMerchantPracticeId: route?.practiceId ?? practice.id,
-    originalMerchantLabel: route?.practice.name ?? practice.name,
-    originalStripeMerchantId: route?.id ?? null,
+    originalMerchantPracticeId: squareRoute?.practiceId ?? route?.practiceId ?? practice.id,
+    originalMerchantLabel: squareRoute?.sellerName ?? route?.practice.name ?? practice.name,
+    originalStripeMerchantId: squareRoute ? null : route?.id ?? null,
+    originalSquareMerchantId: squareRoute?.id ?? null,
   }
 }
 
 /** Bind the rendered charging business without exposing private connection identifiers. */
 export function appointmentMerchantReviewKey(terms: ReturnType<typeof appointmentMerchantTerms>) {
-  return createHash("sha256").update(JSON.stringify([
-    terms.originalMerchantPracticeId, terms.originalMerchantLabel, terms.originalStripeMerchantId,
-  ])).digest("hex")
+  const original = [terms.originalMerchantPracticeId, terms.originalMerchantLabel, terms.originalStripeMerchantId]
+  if (terms.originalSquareMerchantId) original.push(terms.originalSquareMerchantId)
+  return createHash("sha256").update(JSON.stringify(original)).digest("hex")
 }
 
 /**
@@ -36,7 +45,8 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
       practitionerOwnershipOfferedAt: true,
       practitionerOwnershipAcceptedAt: true,
       practitionerMerchant: practitionerMerchantSelection,
-      practice: { select: { name: true, publicLocationLabel: true } },
+      practitionerSquareMerchant: squareMerchantSelection,
+      practice: { select: { name: true, publicLocationLabel: true, squareMerchant: squareMerchantSelection } },
     },
   })
   if (!member || (member.role !== "THERAPIST" && member.role !== "OWNER")) {
@@ -48,6 +58,6 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
   return {
     bookingOwnership: agreed ? "PRACTITIONER" as const : "PRACTICE" as const,
     bookingLocation: member.practice.publicLocationLabel,
-    ...appointmentMerchantTerms({ id: practiceId, name: member.practice.name }, member.practitionerMerchant),
+    ...appointmentMerchantTerms({ id: practiceId, ...member.practice }, member.practitionerMerchant, member.practitionerSquareMerchant),
   }
 }
