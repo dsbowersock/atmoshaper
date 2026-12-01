@@ -22,8 +22,9 @@ CREATE UNIQUE INDEX "PracticeSupporterSponsorship_open_member_offer" ON "Practic
 CREATE UNIQUE INDEX "PracticeSupporterSponsorship_renewalInvoiceId_key" ON "PracticeSupporterSponsorship"("renewalInvoiceId");
 CREATE INDEX "PracticeSupporterSponsorship_state_paidThrough_idx" ON "PracticeSupporterSponsorship"("state", "paidThrough");
 
--- Only newly verified active personal coverage is eligible for a team lapse notice.
+-- Only newly verified active personal coverage is eligible for lapse recovery and notices.
 ALTER TABLE "MembershipSubscription" ADD COLUMN "selfPaidCoverageEnd" TIMESTAMP(3);
+ALTER TABLE "MembershipSubscription" ADD COLUMN "selfPaidLapseBoundary" TIMESTAMP(3);
 CREATE INDEX "MembershipSubscription_selfPaidCoverageEnd_idx" ON "MembershipSubscription"("selfPaidCoverageEnd");
 
 CREATE TYPE "SupporterSponsorshipNoticeKind" AS ENUM ('FIRST_PAYMENT_RECOVERY', 'PAYMENT_RECOVERY', 'RENEWAL_ENDING', 'ACCESS_PAUSED', 'TEAM_ACCESS_PAUSED');

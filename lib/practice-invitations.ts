@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
-import { cancelUnstartedSponsorship, offerSupporterSponsorship, recordSponsoredInvitationRole } from "./supporter-sponsorship/offers.ts"
+import { canManageSupporterSponsorship, cancelUnstartedSponsorship, offerSupporterSponsorship, recordSponsoredInvitationRole } from "./supporter-sponsorship/offers.ts"
 import type { SponsorshipTerms } from "./supporter-sponsorship/terms.ts"
-import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
+import { FEATURE_KEYS } from "./membership.js"
+import { hasPracticeSchedulingFeature } from "./practice-scheduling-access.ts"
 
 const DEFAULT_LIFETIME_HOURS = 7 * 24
 const HOUR_MS = 60 * 60 * 1000
 type InvitationRole = "THERAPIST" | "STAFF"
 type InvitationDb = Prisma.TransactionClient
-type EntitlementDb = Pick<Prisma.TransactionClient, "membershipSubscription" | "studentAccess" | "temporaryFeatureGrant" | "userRole">
 type Dependencies<Db = InvitationDb> = { transaction: <T>(run: (tx: Db) => Promise<T>) => Promise<T>; now?: () => Date }
 type Delivery = { deliver?: (email: string, token: string) => Promise<boolean>; lifetimeHours?: number }
 type ManageInput = { actorId: string; practiceId: string } & (
@@ -28,9 +28,12 @@ function expiration(now: Date, hours?: number) {
 }
 
 /** Checks the acting owner's current role and paid access before issuing a new link. */
-export async function managePracticeInvitation(input: ManageInput, dependencies: Dependencies<InvitationDb & EntitlementDb> & Delivery) {
+export async function managePracticeInvitation(input: ManageInput, dependencies: Dependencies & Delivery) {
   const result = await dependencies.transaction(async (tx) => {
     const { actorId: userId, practiceId } = input
+    // Serialize permission and qualifier reads with Team handovers and member departure.
+    const [practice] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
+    if (!practice) return { status: "denied" } as const
     const membership = await tx.practiceMembership.findUnique({
       where: { practiceId_userId: { practiceId, userId } },
       select: { role: true },
@@ -38,8 +41,9 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
     if (membership?.role !== "OWNER") return { status: "denied" } as const
     const now = dependencies.now?.() ?? new Date()
     if (input.operation !== "revoke") {
-      const entitlements = await getUserEntitlementState(tx, userId, now)
-      if (!entitlements.hasFeature(FEATURE_KEYS.practiceInvitations)) return { status: "featureUnavailable" } as const
+      if (!await hasPracticeSchedulingFeature(tx, practiceId, FEATURE_KEYS.practiceInvitations, now)) {
+        return { status: "featureUnavailable" } as const
+      }
     }
 
     if (input.operation !== "send") {
@@ -75,6 +79,7 @@ export async function managePracticeInvitation(input: ManageInput, dependencies:
       return { status: "invalid" } as const
     }
     if (input.sponsorship && input.role !== "THERAPIST") return { status: "invalid" } as const
+    if (input.sponsorship && !await canManageSupporterSponsorship(tx, input)) return { status: "sponsorshipUnavailable" } as const
     if (!dependencies.deliver) return { status: "deliveryDisabled" } as const
     const existingMembership = await tx.practiceMembership.findFirst({
       where: { practiceId, user: { email: { equals: email, mode: "insensitive" } } },
