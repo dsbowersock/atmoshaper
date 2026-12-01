@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## November 30 public booking and Supporter access checkpoint
+
+Batch 3 of #138 is integrated locally on `codex/web-practice-138`. #141 adds private owner preview, roster selection, and a publication check for a service and an available time. Practice and therapist pages keep their addresses through display-name changes. Previously configured branded booking URLs still resolve. A booking submission verifies the selected therapists, services, times and displayed approval mode before creating an appointment. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Public booking #141](https://github.com/dsbowersock/atmoshaper/issues/141) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-3.md)
+
+#150 gives active current and new Supporters client scheduling and practice invitation access through feature keys. Clock, premium backgrounds, permanent purchases, basic Calendar and legacy billing retain their existing rules. A verified qualifying Owner and the applicable actor role govern shared paid actions. [Supporter features #150](https://github.com/dsbowersock/atmoshaper/issues/150)
+
+The seven-day invitation lifetime is approved. The sender's provisional mail cap and the permanent collection's price and included backgrounds await release decisions. #142, #143, #152 and #154 have their recorded prerequisites on the integration branch. GitHub still lists those dependencies as open. Draft publication, deployment and applying the migration outside disposable local PostgreSQL require separate approval.
+
 ## November 30 practice invitations and permanent collection checkpoint
 
 Batch 2 of #138 is integrated locally on `codex/web-practice-138`. #140 adds expiring Therapist and Staff invitations, one-time acceptance by the matching verified account, and Calendar actions scoped to the selected practice. #153 adds the permanent collection checkout, preserves the reviewed contents and price with the order, and keeps collection grants independent across fulfillment, reversals and retirement. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Invitations #140](https://github.com/dsbowersock/atmoshaper/issues/140) · [Permanent collection #153](https://github.com/dsbowersock/atmoshaper/issues/153) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)

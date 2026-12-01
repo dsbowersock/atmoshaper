@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## November 30 public booking and Supporter access batch 3
+
+Continued #138 from `100fcc62` and confirmed `origin/main` at `366e90ec`. Integrated #141 and #150. The grouped review corrections match the exact therapist sequence and approval mode at submission, keep committed requests replayable after approval, and protect recovery from a rejected cached option. New publication requires a saved roster, and practice and therapist pages resolve the full saved practice slug. A disposable PostgreSQL upgrade preserved legacy branded booking and billing records and verified both persisted booking approval modes. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-3.md)
+
 ## November 30 practice invitations and permanent collection batch 2
 
 Continued #138 from `1b558840` after rechecking the live issue graph and `origin/main` at `366e90ec`. The grouped review corrections carry invitation sign-in through a protected browser cookie and use the public mail ceiling. Calendar navigation validates the explicit workspace and keeps its role-specific actions across linked screens. The collection correction resumes accepted orders from frozen terms and includes exact collection grants in reconciliation and retirement compensation. Both new migrations preserved baseline synthetic practice and purchase data on disposable PostgreSQL. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)
