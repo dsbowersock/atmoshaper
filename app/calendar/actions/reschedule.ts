@@ -111,6 +111,7 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       startsAt,
       endsAt,
       eventIds: [event.id],
+      operator: { userId, roles: STAFF_ROLES },
     })
 
     const currentEvent = await getRescheduleEvent(tx, event.id)

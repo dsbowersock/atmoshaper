@@ -185,12 +185,11 @@ async function createAppointmentMutation(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
+    await lockAppointmentSchedulingRows(tx, {
+      practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true,
+      operator: { userId, roles: STAFF_ROLES },
+    })
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
-    const currentOperator = await tx.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId } } })
-    if (!currentOperator || (currentOperator.role === "THERAPIST" && userId !== therapistId)) {
-      throw new Error("You do not have access to create this calendar item.")
-    }
     await assertProviderAvailability({
       db: tx,
       practiceId,
@@ -426,7 +425,10 @@ export async function createClass(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
+    await lockAppointmentSchedulingRows(tx, {
+      practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true,
+      operator: { userId, roles: PRACTICE_SCHEDULING_ROLES },
+    })
     await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
@@ -729,21 +731,19 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
       eventIds: [appointment.eventId],
+      operator: { userId, roles: STAFF_ROLES },
     })
-    // Recheck both the request and the actor after any concurrent departure or scheduling write.
-    const [current, currentMembership] = await Promise.all([
-      tx.appointment.findFirst({
-        where: {
-          id: appointment.id, practiceId: appointment.practiceId, therapistId: appointment.therapistId,
-          startsAt: appointment.startsAt, endsAt: appointment.endsAt, status: "REQUESTED",
-          event: { status: "REQUESTED" },
-          departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
-        },
-        select: { id: true },
-      }),
-      tx.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId: appointment.practiceId, userId } } }),
-    ])
-    if (!current || !currentMembership || (currentMembership.role === "THERAPIST" && appointment.therapistId !== userId)) {
+    // The operator check above and this request read share the scheduling transaction.
+    const current = await tx.appointment.findFirst({
+      where: {
+        id: appointment.id, practiceId: appointment.practiceId, therapistId: appointment.therapistId,
+        startsAt: appointment.startsAt, endsAt: appointment.endsAt, status: "REQUESTED",
+        event: { status: "REQUESTED" },
+        departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
+      },
+      select: { id: true },
+    })
+    if (!current) {
       throw new Error("This appointment request is no longer available for review.")
     }
     if (nextStatus === "CONFIRMED") {

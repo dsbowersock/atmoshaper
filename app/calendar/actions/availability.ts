@@ -12,6 +12,7 @@ import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-confli
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { hasResourceConflict } from "@/lib/service-catalog"
+import { assertCanManageTherapistSchedule, lockCalendarOperatorAccess } from "./access"
 
 const ACTIVE_EVENT_STATUSES = ["REQUESTED", "CONFIRMED", "ACTIVE"] as const
 
@@ -87,6 +88,11 @@ export async function assertNoResourceConflict({
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
       ...(excludeEventId ? { eventId: { not: excludeEventId } } : {}),
+      // The source booking remains as history after the departure releases its room.
+      event: { OR: [
+        { appointment: null },
+        { appointment: { departures: { none: { state: "TRANSFERRED" } } } },
+      ] },
     },
     include: {
       event: { select: { status: true, blocksAvailability: true } },
@@ -190,6 +196,7 @@ export async function lockAppointmentSchedulingRows(
     eventIds = [],
     practitionerLocked = false,
     requirePracticeTherapist = false,
+    operator,
   }: {
     practiceId: string
     therapistId: string
@@ -199,12 +206,18 @@ export async function lockAppointmentSchedulingRows(
     eventIds?: string[]
     practitionerLocked?: boolean
     requirePracticeTherapist?: boolean
+    operator?: { userId: string; roles: readonly string[] }
   },
 ) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   const uniqueEventIds = [...new Set(eventIds.filter(Boolean))]
 
   if (!practitionerLocked) await lockPractitionerCalendar(tx, [therapistId])
+
+  if (operator) {
+    const membership = await lockCalendarOperatorAccess(tx, practiceId, operator.userId, operator.roles)
+    assertCanManageTherapistSchedule(membership.role, operator.userId, therapistId)
+  }
 
   const memberships = await tx.$queryRaw<Array<{ role: string }>>`
     SELECT role::text AS role

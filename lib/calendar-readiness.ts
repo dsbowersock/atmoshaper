@@ -68,7 +68,8 @@ async function loadCalendarDatabaseReadiness() {
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'bookingLocation'),
           ('Appointment', 'originalMerchantPracticeId'),
-          ('Appointment', 'originalMerchantLabel')
+          ('Appointment', 'originalMerchantLabel'),
+          ('PracticeAppointmentDepartureNotice', 'guestConfirmedAt')
         ) AS ownership_columns(table_name, column_name)
         WHERE NOT EXISTS (
           SELECT 1 FROM pg_attribute a

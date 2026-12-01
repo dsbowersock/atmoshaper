@@ -11,9 +11,15 @@ import { AppointmentHandoffCard } from "./handoff-card"
 
 const statuses: Record<string, string> = {
   "handoff-unavailable": "This appointment or notice is no longer available. Refresh to review the latest update.",
-  "handoff-needs-setup": "Complete independent practice setup before moving this appointment.",
+  "handoff-needs-setup": "Complete independent practice setup and provide a location before moving this appointment from a known venue.",
   "handoff-terms-stale": "The terms have changed since this notice was issued. Ask the practitioner to update the proposal.",
   "handoff-terms-current": "The current proposal already matches the independent practice settings.",
+  "appointment-time-unavailable": "The practitioner is no longer available at the original time.",
+  "appointment-approved": "Appointment request approved.",
+  "appointment-declined": "Appointment request declined.",
+  "reassignment-unavailable": "Choose an eligible therapist who can keep the original appointment time and resources.",
+  "notice-delivered": "Client notice sent by email.",
+  "notice-undelivered": "Email delivery could not be confirmed. Check the notice for the current delivery status.",
   AWAITING_CLIENT: "The client needs to confirm the proposed terms.",
   TRANSFERRED: "Appointment handoff confirmed.",
   RESOLVED: "Appointment reassigned.",

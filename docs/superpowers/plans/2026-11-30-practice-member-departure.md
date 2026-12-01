@@ -10,3 +10,7 @@
 6. Verify with synthetic accounts and disposable local PostgreSQL, including default and mutual ownership, membership revocation, unavailable public eligibility, unchanged original merchant records, role-isolated queues, pending setup, stale consent and a synthetic guest delivery. Live email delivery remains separately gated through `PRACTICE_HANDOFF_EMAIL_ENABLED` and the trusted HTTPS auth origin.
 
 The operational handoff is a linked appointment projection, with no destination copy of source service configuration, rooms, notes, contact information, or processor data. The original merchant snapshot remains available for payment work. A changed charging business shown in a cash handoff does not authorize collection through a different processor or transfer funds.
+
+The assigned practitioner reviews a transferred request from their current independent Owner workspace. Approval keeps the original busy interval. Decline and cancellation release it. The transfer itself releases the source room while retaining its booking history. Reassignment of a practice-owned booking uses the existing service and room snapshots, and checks current provider eligibility and resource feasibility.
+
+A guest link that records confirmation can show a receipt until it expires. For the current unexpired notice, the authorized operator can use **Send client notice** if email is enabled and dispatch has yet to begin. The mail boundary releases its claim only when it can prove SMTP has not started.

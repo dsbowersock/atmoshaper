@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import type { listPracticeAppointmentHandoffs } from "@/lib/practice-departures"
 import { updateAppointmentHandoffAction } from "./actions"
 
@@ -8,11 +9,11 @@ type Handoff = Awaited<ReturnType<typeof listPracticeAppointmentHandoffs>>[numbe
 
 const descriptions = {
   OWNER_RESOLUTION: "The practice will arrange coverage or cancel the appointment.",
-  PENDING_SETUP: "The practitioner needs an independent workspace for this appointment.",
+  PENDING_SETUP: "The practitioner needs an independent workspace and a location if the original venue was known.",
   AWAITING_CLIENT: "The appointment change is waiting for client confirmation.",
   TRANSFERRED: "The appointment is with the practitioner’s independent practice.",
   RESOLVED: "This appointment has a new therapist at the original practice.",
-  CANCELLED: "The practice cancelled this appointment.",
+  CANCELLED: "This appointment was cancelled.",
 }
 
 function Terms({ terms, timeZone }: { terms: Handoff["original"]; timeZone: string }) {
@@ -40,10 +41,18 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   const practitionerReview = handoff.role === "practitioner" && handoff.state === "AWAITING_CLIENT"
   const clientConfirmation = handoff.role === "client" && handoff.state === "AWAITING_CLIENT"
   const notice = handoff.notice
+  const independentPracticeId = handoff.independentPracticeId
+  const transferred = handoff.role === "practitioner" && handoff.state === "TRANSFERRED" && independentPracticeId
+  const destinationControls = transferred && practiceId === independentPracticeId
+  const canRetryNotice = notice?.hasEmail && notice.unexpired && !notice.attempted && !notice.delivered
+    && process.env.PRACTICE_HANDOFF_EMAIL_ENABLED === "1"
   return (
     <AppSurface id={handoff.id} title={handoff.serviceName} description={descriptions[handoff.state]}>
       <div className="grid gap-4">
         <p className="text-sm">{handoff.sourceName}{handoff.clientName && ` · ${handoff.clientName}`}</p>
+        {handoff.state === "TRANSFERRED" && <p className="text-sm">
+          {handoff.appointmentStatus === "REQUESTED" ? "Appointment awaiting practitioner approval." : "Appointment confirmed."}
+        </p>}
         <section aria-label="Original appointment">
           <h3 className="font-medium">Original appointment</h3>
           <Terms terms={handoff.original} timeZone={handoff.timeZone} />
@@ -58,7 +67,10 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
               : notice.hasEmail ? "Guest notice is awaiting email delivery." : "Contact the client using your existing booking records."}
         </p>}
         {pendingSetup && <Link className="text-sm underline" href="/calendar?setup=independent">Set up an independent practice</Link>}
-        {(ownerResolution || pendingSetup || practitionerReview || clientConfirmation) && (
+        {transferred && !destinationControls && <Link className="text-sm underline" href={calendarPracticeHref(`/calendar/handoffs#${handoff.id}`, independentPracticeId || undefined)}>
+          Open appointment in independent practice
+        </Link>}
+        {(ownerResolution || pendingSetup || practitionerReview || clientConfirmation || destinationControls || canRetryNotice) && (
           <form action={updateAppointmentHandoffAction} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="handoffId" value={handoff.id} />
             <input type="hidden" name="revision" value={handoff.revision} />
@@ -78,6 +90,13 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
             {pendingSetup && <Button type="submit" name="operation" value="claim">Move to my independent practice</Button>}
             {practitionerReview && <Button type="submit" name="operation" value="refresh" variant="outline">Refresh proposed terms</Button>}
             {clientConfirmation && <Button type="submit" name="operation" value="confirm">Confirm appointment changes</Button>}
+            {destinationControls && handoff.appointmentStatus === "REQUESTED" && <>
+              <Button type="submit" name="operation" value="approve">Approve request</Button>
+              <Button type="submit" name="operation" value="decline" variant="destructive">Decline request</Button>
+            </>}
+            {destinationControls && handoff.appointmentStatus === "CONFIRMED" &&
+              <Button type="submit" name="operation" value="cancel" variant="destructive">Cancel appointment</Button>}
+            {canRetryNotice && <Button type="submit" name="operation" value="retry-notice" variant="outline">Send client notice</Button>}
           </form>
         )}
       </div>

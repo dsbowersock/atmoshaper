@@ -2964,6 +2964,7 @@ model PracticeAppointmentDepartureNotice {
   state PracticeAppointmentDepartureState
   emailAttemptedAt DateTime?
   emailDeliveredAt DateTime?
+  guestConfirmedAt DateTime?
   createdAt DateTime @default(now())
   departure PracticeAppointmentDeparture @relation(fields: [departureId], references: [id], onDelete: Cascade)
 

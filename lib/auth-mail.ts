@@ -7,6 +7,7 @@ import { PUBLIC_PRODUCT_IDENTITY } from "./public-product-identity.js"
 type MailResult = {
   delivered: boolean
   devLink?: string
+  notAttempted?: true
 }
 
 type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF"
@@ -52,15 +53,19 @@ async function sendMail(
   text: string,
   actorId?: string,
 ): Promise<MailResult> {
+  // Handoff callers persist a claim before dispatch and need explicit proof that SMTP never began.
+  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF"
+    ? { delivered: false, notAttempted: true }
+    : { delivered: false }
   if (!isMailAttemptClass(mailClass)) {
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
   if (!hasSmtpConfig()) {
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
 
   const practiceMail = mailClass === "PRACTICE_INVITATION" || mailClass === "PRACTICE_HANDOFF"
-  if (practiceMail && !actorId) return { delivered: false }
+  if (practiceMail && !actorId) return unavailable
   const decision = await consumeOperationalRateLimit(practiceMail
     ? { operation: mailClass === "PRACTICE_INVITATION" ? "EMAIL_PRACTICE_INVITATION" : "EMAIL_PRACTICE_HANDOFF", actorId: actorId! }
     : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
@@ -69,7 +74,7 @@ async function sendMail(
     // attacker-triggered denials must not amplify into unbounded logging/Sentry cost.
     // Future aggregate or sampled caller telemetry may include only allowlisted mail class/policy and reason;
     // never recipient, subject, or decision details.
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
 
   const transporter = nodemailer.createTransport({
@@ -164,8 +169,8 @@ export function sendPracticeInvitationEmail(email: string, url: string, actorId:
 }
 
 /** Fixed text carries no service name, time, or client information outside the app. */
-export function sendAppointmentHandoffEmail(email: string, url: string, actorId: string) {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false })
+export function sendAppointmentHandoffEmail(email: string, url: string, actorId: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false, notAttempted: true })
   return sendMail(
     "PRACTICE_HANDOFF",
     { name: "", address: email },

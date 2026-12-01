@@ -13,7 +13,7 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { clearSidebarCalendarContextCache } from "@/lib/sidebar-calendar-context"
 import { fieldString } from "../actions/access"
 import { prisma } from "@/lib/prisma"
-import { managePracticeDepartureMember } from "@/lib/practice-departures"
+import { managePracticeDepartureMember, RejectedDepartureWrite } from "@/lib/practice-departures"
 import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
 
@@ -34,7 +34,10 @@ export async function managePracticeMemberAction(formData: FormData) {
   const actorId = session.user.id
   const result = await prisma.$transaction((tx) => managePracticeDepartureMember(tx, {
     practiceId, memberId, actorId, operation, offerVersion: fieldString(formData, "offerVersion"),
-  }))
+  })).catch((error) => {
+    if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [] }
+    throw error
+  })
   if (result.status === "member-removed") {
     clearSidebarCalendarContextCache(memberId)
     revalidateCalendarRoutes()

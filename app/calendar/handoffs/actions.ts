@@ -5,11 +5,12 @@ import { revalidatePath } from "next/cache"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
-import { updatePracticeAppointmentHandoff } from "@/lib/practice-departures"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { RejectedDepartureWrite, updatePracticeAppointmentHandoff } from "@/lib/practice-departures"
 import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { prisma } from "@/lib/prisma"
 import { fieldString } from "../actions/access"
-import { assertNoCalendarEventConflict, assertProviderAvailability } from "../actions/availability"
+import { assertNoCalendarEventConflict, assertNoResourceConflict, assertProviderAvailability, lockAppointmentSchedulingRows } from "../actions/availability"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
 
 /** Applies a signed-in or guest submission only against the current notice revision. */
@@ -25,34 +26,58 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
   if (!guestToken && !session?.user?.id) redirect("/login?callbackUrl=%2Fcalendar%2Fhandoffs")
   const destination = guestToken ? "/calendar/handoffs/guest" : "/calendar/handoffs"
   if (!id || !Number.isSafeInteger(revision) || revision < 1 || !(await isCalendarDatabaseReady())
-    || (operation !== "confirm" && operation !== "claim" && operation !== "refresh" && operation !== "cancel" && operation !== "reassign")) {
+    || (operation !== "confirm" && operation !== "claim" && operation !== "refresh" && operation !== "cancel"
+      && operation !== "reassign" && operation !== "approve" && operation !== "decline" && operation !== "retry-notice")) {
     redirect(`${destination}?status=handoff-unavailable`)
   }
   if (guestToken && operation !== "confirm") redirect(`${destination}?status=handoff-unavailable`)
 
   const userId = session?.user?.id
   const result = await prisma.$transaction((tx) => updatePracticeAppointmentHandoff(tx, {
-    id, revision, operation,
-    actor: userId ? { id: userId, email: session.user.email ?? null, emailVerified: Boolean(session.user.emailVerified) } : null,
+    id, revision, operation, practiceId,
+    actor: !guestToken && userId ? { id: userId, email: session.user.email ?? null, emailVerified: Boolean(session.user.emailVerified) } : null,
     guestToken, guestSecret: getAuthSecret(),
     therapistId: operation === "reassign" ? fieldString(formData, "therapistId") : undefined,
+    async checkTransferredApproval(tx, handoff) {
+      const { practitionerId, originalStartsAt: startsAt, originalEndsAt: endsAt } = handoff
+      try {
+        await assertNoCalendarEventConflict({ db: tx, ownerUserId: practitionerId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
+      } catch {
+        throw new RejectedDepartureWrite("appointment-time-unavailable")
+      }
+    },
     async checkReassignment(tx, handoff, therapistId) {
-      const practiceId = handoff.appointment.practiceId
-      const member = await tx.practiceMembership.findFirst({
-        where: { practiceId, userId: therapistId, role: { in: ["OWNER", "THERAPIST"] } },
-        select: { practice: { select: { timezone: true } } },
-      })
-      if (!member) throw new Error("Choose a therapist who currently belongs to this practice.")
+      const { practiceId, practice, event, eventId } = handoff.appointment
       const startsAt = handoff.originalStartsAt
       const endsAt = handoff.originalEndsAt
-      await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: member.practice.timezone })
-      await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
+      // Check the rooms already booked for this appointment. Keep its service and room snapshots intact.
+      const resourceIds = event.resourceBookings.map(({ resourceId }) => resourceId)
+      try {
+        await lockAppointmentSchedulingRows(tx, {
+          practiceId, therapistId, resourceIds, startsAt, endsAt, eventIds: [eventId],
+          practitionerLocked: true, requirePracticeTherapist: true,
+        })
+        if (resourceIds.length > 0 && await tx.calendarResource.count({ where: { id: { in: resourceIds }, practiceId, active: true } }) !== new Set(resourceIds).size) {
+          throw new RejectedDepartureWrite("reassignment-unavailable")
+        }
+        await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
+        await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: eventId })
+        await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt, excludeEventId: eventId })
+      } catch {
+        throw new RejectedDepartureWrite("reassignment-unavailable")
+      }
     },
-  }))
+  })).catch((error) => {
+    if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [], calendarEventId: undefined }
+    throw error
+  })
+  if (result.calendarEventId) await pushCalendarEventToGoogleBestEffort(result.calendarEventId)
   revalidateCalendarRoutes()
   revalidatePath("/calendar/handoffs")
-  if (userId) await notifyPracticeDepartureClients(result.noticeIds, userId)
-  query.set("status", result.status)
-  if (guestToken && result.status !== "TRANSFERRED") query.set("notice", guestToken)
+  const delivered = !guestToken && userId && await notifyPracticeDepartureClients(result.noticeIds, userId)
+  let status = result.status
+  if (status === "notice-retry") status = delivered ? "notice-delivered" : "notice-undelivered"
+  query.set("status", status)
+  if (guestToken) query.set("notice", guestToken)
   redirect(`${destination}?${query}`)
 }

@@ -20,8 +20,12 @@ export function departureNoticeTokenId(token: string) {
 }
 
 export function validDepartureAccessToken(token: string, notice: { id: string; revision: number; createdAt: Date }, secret: string, now: Date) {
-  if (departureNoticeTokenId(token) !== notice.id || now < notice.createdAt
-    || now.getTime() - notice.createdAt.getTime() >= accessLifetimeMs) return false
+  if (departureNoticeTokenId(token) !== notice.id || !departureNoticeUnexpired(notice.createdAt, now)) return false
   const expected = departureAccessToken(notice.id, notice.revision, notice.createdAt, secret)
   return expected.length === token.length && timingSafeEqual(Buffer.from(expected), Buffer.from(token))
+}
+
+/** Use the guest link lifetime for both capability reads and manual notice recovery. */
+export function departureNoticeUnexpired(createdAt: Date, now: Date) {
+  return now >= createdAt && now.getTime() - createdAt.getTime() < accessLifetimeMs
 }

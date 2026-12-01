@@ -14,15 +14,15 @@ export default async function GuestAppointmentHandoffPage({ searchParams }: {
   searchParams?: Promise<{ notice?: string; status?: string }>
 }) {
   const { notice, status } = (await searchParams) ?? {}
-  const handoff = typeof notice === "string" && await isCalendarDatabaseReady()
+  const result = typeof notice === "string" && await isCalendarDatabaseReady()
     ? await readGuestDepartureNotice(prisma, notice, getAuthSecret())
     : null
   return (
     <CalendarOperatorShell width="standard">
-      {handoff ? <>
+      {result?.kind === "notice" ? <>
         {status === "handoff-terms-stale" && <p role="status">The terms changed. Ask the practitioner for an updated notice.</p>}
-        <AppointmentHandoffCard handoff={handoff} guest={notice} />
-      </> : <AppSurface title="Appointment update" description={status === "TRANSFERRED"
+        <AppointmentHandoffCard handoff={result.handoff} guest={notice} />
+      </> : <AppSurface title="Appointment update" description={result?.kind === "confirmation"
         ? "Your confirmation was saved. Contact the practitioner if you have questions about the appointment."
         : "This link is unavailable. Check your most recent appointment notice or contact the practice."}
       />}

@@ -13,6 +13,7 @@ import {
   fieldInteger,
   fieldString,
   getPracticeOrThrow,
+  lockCalendarOperatorAccess,
 } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -44,16 +45,13 @@ export async function saveBookingPolicy(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
-  const membership = await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+  await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
   const approvalMode = fieldString(formData, "approvalMode") === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL"
   const staffVisibility = fieldString(formData, "staffVisibility") === "HIDE_STAFF" ? "HIDE_STAFF" : "PUBLIC_LABELS"
   const practice = await getPracticeOrThrow(practiceId)
 
-  if (!["OWNER", "STAFF"].includes(membership.role)) {
-    throw new Error("Only owners and staff can manage practice-wide booking settings.")
-  }
-
   await prisma.$transaction(async (tx) => {
+    await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
     await tx.practice.update({
       where: { id: practiceId },
       data: {
