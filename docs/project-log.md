@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## November 30 Stripe appointment checkout batch 5
+
+Continued #138 from `cba033b6` after verifying live `origin/main` at `366e90ec`. Integrated #144 with connected-account Checkout, authoritatively verified merchant readiness, and separate Connect receipt handling. The grouped review corrections protect ambiguous OAuth, bind the Owner-confirmed public seller and statement descriptor to buyer consent and receipts, and distinguish a voidable preparation from a committed dispatch claim. The disposable PostgreSQL fixture used Stripe's SDK with an intercepted transport and preserved existing appointment and membership billing records. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)
+
 ## November 30 cross-practice availability and member handoff batch 4
 
 Continued #138 from `6e37b5c3` and verified `origin/main` at `366e90ec`. Integrated #142 and #143. PostgreSQL confirmed that separate practices block the same practitioner and that disjoint concurrent bookings both succeed after the exact Prisma serialization retry. Review fenced scheduling authority against member removal, added destination approval for transferred requests, preserved guest confirmation, and made proven pre-dispatch notice failures retryable. The source appointment and original merchant record remained intact through synthetic handoffs. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-4.md)

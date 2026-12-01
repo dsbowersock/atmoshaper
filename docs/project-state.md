@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## November 30 Stripe appointment checkout checkpoint
+
+Batch 5 of #138 integrates #144 locally on `codex/web-practice-138`. A practice Owner can connect a compatible US Stripe account or use Stripe-hosted setup. The Owner confirms the public seller and statement descriptor. Signed-in clients can pay a confirmed USD appointment in full through Checkout for the appointment's recorded merchant. The signed Connect endpoint retrieves the payment in that exact account and records one durable receipt. Appointment payments remain disabled by default. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Stripe checkout #144](https://github.com/dsbowersock/atmoshaper/issues/144) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)
+
+A cancellation or merchant-changing handoff can void a preparation before dispatch. A claimed Checkout retains its exact recovery key and must reach a verified state before either change. Ambiguous merchant connection attempts require reconciliation. Existing appointment snapshots and Supporter billing remain separate.
+
+#145 can build on the local integration. GitHub still lists #144 as its open blocker. Stripe sandbox acceptance is pending separate authorization, as are draft publication, merge, deployment, and the live pilot. [#145](https://github.com/dsbowersock/atmoshaper/issues/145)
+
 ## November 30 cross-practice availability and member handoff checkpoint
 
 Batch 4 of #138 is integrated locally on `codex/web-practice-138`. #142 keeps each practice's hours separate and blocks the same practitioner across practices. Another practice's Calendar shows a generic busy interval. The booking picker keeps the selected practitioner through confirmation, and concurrent booking writes use a shared practitioner lock. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Availability #142](https://github.com/dsbowersock/atmoshaper/issues/142) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-4.md)
