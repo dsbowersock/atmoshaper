@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## November 30 cross-practice availability and member handoff checkpoint
+
+Batch 4 of #138 is integrated locally on `codex/web-practice-138`. #142 keeps each practice's hours separate and blocks the same practitioner across practices. Another practice's Calendar shows a generic busy interval. The booking picker keeps the selected practitioner through confirmation, and concurrent booking writes use a shared practitioner lock. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Availability #142](https://github.com/dsbowersock/atmoshaper/issues/142) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-4.md)
+
+#143 revokes workspace and roster access on removal. Existing appointments default to practice ownership and remain available to the source Owner for resolution. A mutual ownership agreement applies to future bookings. Practitioner-owned appointments appear in the verified independent workspace after handoff or remain pending until the workspace and venue are ready. The original booking and merchant record stay with the source. The destination practitioner can approve or decline a transferred request after any required client confirmation. Live handoff email activation is a separate release decision. [Member handoff #143](https://github.com/dsbowersock/atmoshaper/issues/143)
+
+#144 has both prerequisites on the integration branch. Its GitHub dependencies remain open. #156 still depends on #155. Draft publication, deployment and running the migrations beyond disposable local PostgreSQL need separate authorization. [Stripe appointment checkout #144](https://github.com/dsbowersock/atmoshaper/issues/144) · [Practice handover #156](https://github.com/dsbowersock/atmoshaper/issues/156)
+
 ## November 30 public booking and Supporter access checkpoint
 
 Batch 3 of #138 is integrated locally on `codex/web-practice-138`. #141 adds private owner preview, roster selection, and a publication check for a service and an available time. Practice and therapist pages keep their addresses through display-name changes. Previously configured branded booking URLs still resolve. A booking submission verifies the selected therapists, services, times and displayed approval mode before creating an appointment. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Public booking #141](https://github.com/dsbowersock/atmoshaper/issues/141) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-3.md)
