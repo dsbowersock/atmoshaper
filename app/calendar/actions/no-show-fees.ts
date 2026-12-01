@@ -6,7 +6,7 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { NO_SHOW_FEE_PATH, recordCardReserveOutcome } from "@/lib/practice-payments/no-show-fee-review"
 import { decideAppointmentFee } from "@/lib/practice-payments/no-show-fee-stripe"
 import { feeRecoveryPath, startClientFeeRecovery } from "@/lib/practice-payments/no-show-fee-recovery"
-import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentStripeConfig, appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { currentUserId, fieldString } from "./access"
 
 function reviewIds(formData: FormData) {
@@ -27,9 +27,10 @@ export async function recordCardReserveAppointmentOutcome(formData: FormData) {
   const { practiceId, appointmentId } = reviewIds(formData)
   const outcome = fieldString(formData, "outcome")
   if (outcome !== "NO_SHOW" && outcome !== "CANCELLED") redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId))
-  const saved = await recordCardReserveOutcome(userId, practiceId, appointmentId, outcome).then(() => true, () => false)
-  if (saved) revalidatePath("/calendar")
-  redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId, status: saved ? "outcome-saved" : "unavailable" }))
+  const status = await recordCardReserveOutcome(userId, practiceId, appointmentId, outcome,
+    fieldString(formData, "cancellationTime")).catch(() => "unavailable")
+  if (status === "outcome-saved") revalidatePath("/calendar")
+  redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId, status }))
 }
 
 /** An explicit reviewed amount and decision are required for either charge or waiver. */
@@ -39,7 +40,7 @@ export async function reviewAppointmentNoShowFee(formData: FormData) {
   const decision = fieldString(formData, "decision")
   if (decision !== "charge" && decision !== "waive") redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId }))
   const saved = await decideAppointmentFee(userId, practiceId, appointmentId, decision, displayedFee(formData),
-    appointmentStripeCreationConfig()).then(() => true, () => false)
+    decision === "waive" ? appointmentStripeConfig() : appointmentStripeCreationConfig()).then(() => true, () => false)
   redirect(calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment: appointmentId, ...(saved ? {} : { status: "unavailable" }) }))
 }
 

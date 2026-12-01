@@ -7,12 +7,11 @@ import { isCurrentStripeSellerConfirmation } from "./appointment-stripe-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
 import { lockBookingPrepayment, settleBookingCardReserve } from "./booking-prepayment-service"
 import { CARD_RESERVE_POLICY, matchesCardSetupSession, verifiedCardSetup } from "./booking-card-reserve"
-import { stripeCheckoutId, stripeMerchantId } from "./stripe-appointment-checkout"
+import { STRIPE_SAFE_REPLAY_MS, stripeCheckoutId, stripeMerchantId } from "./stripe-appointment-checkout"
 import { APPOINTMENT_PAYMENT_PATH, stripeHostedUrl, stripeSellerIdentityKey, verifyStripeMerchant } from "./stripe-appointment-provider"
 
-export const STRIPE_SAFE_REPLAY_MS = 23 * 60 * 60 * 1000
 type Config = { stripe: Stripe; livemode: boolean; origin: string }
-type Signal = { groupId: string; sessionId: string; merchantAccountId: string }
+type Signal = { groupId: string; sessionId: string; merchantAccountId: string; type?: "checkout.session.completed" | "checkout.session.expired" }
 
 const cardHold = {
   cardConsent: true,
@@ -80,6 +79,10 @@ export async function startBookingCardSetup(
     if (hold.expiresAt <= now || (!consent.dispatchStartedAt && !canDispatchPrepayment(hold.expiresAt, now))) {
       throw new Error("This card setup window has ended.")
     }
+    if (!consent.dispatchStartedAt) {
+      // Force a Serializable scheduler with a stale consent snapshot to retry.
+      await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state: hold.state } })
+    }
     const saved = consent.dispatchStartedAt ? consent : await tx.bookingCardConsent.update({
       where: { bookingGroupId: hold.bookingGroupId },
       data: { ...seller, authorizedAt: now, dispatchStartedAt: now, returnOrigin: config.origin },
@@ -143,6 +146,10 @@ export async function reconcileBookingCardSetup(stripe: Stripe, livemode: boolea
       || current.customerId !== consent.customerId) return []
     if (current.sessionId && current.sessionId !== session.id) throw new Error("A different Stripe Session is already recorded.")
     const verified = verifiedCardSetup({ ...current, livemode, anchorAppointmentId: hold.anchorAppointmentId, expiresAt: hold.expiresAt }, session)
+    if ((signal.type === "checkout.session.completed" && !verified)
+      || (signal.type === "checkout.session.expired" && session.status !== "expired")) {
+      throw new Error("Stripe card setup has not converged with its terminal event.")
+    }
     if (session.status === "complete" && !verified) throw new Error("Stripe has yet to verify this card setup.")
     const confirmed = verified || session.status === "expired" ? await settleBookingCardReserve(tx, hold, verified ? "SAVED" : "EXPIRED") : []
     await tx.bookingCardConsent.update({
@@ -171,5 +178,5 @@ export function stripeCardSetupSignal(event: Stripe.Event, livemode: boolean): S
   return groupId && groupId.length <= 200
     && session.mode === "setup" && event.livemode === livemode && session.livemode === livemode
     && stripeMerchantId(event.account) && stripeCheckoutId(session.id)
-    ? { groupId, sessionId: session.id, merchantAccountId: event.account! } : null
+    ? { groupId, sessionId: session.id, merchantAccountId: event.account!, type: event.type } : null
 }

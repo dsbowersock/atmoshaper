@@ -1,6 +1,21 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { cardReserveQuote, verifiedCardSetup, verifiedFeeIntentOutcome } from "../lib/practice-payments/booking-card-reserve.js"
+import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
+
+test("staff can record a no-show at the accepted grace deadline", () => {
+  const startsAt = new Date("2026-12-01T15:00:00Z")
+  assert.equal(cardReserve.noShowGraceEndsAt(startsAt, 10).toISOString(), "2026-12-01T15:10:00.000Z")
+})
+
+test("reported cancellation uses practice time and rejects ambiguous, nonexistent, or future local minutes", () => {
+  const now = new Date("2026-12-01T15:00:00Z")
+  const occurrence = (value) => cardReserve.verifiedCancellationTime(value, "America/New_York", now)
+  assert.equal(occurrence("2026-11-30T09:00")?.toISOString(), "2026-11-30T14:00:00.000Z")
+  for (const invalid of ["", "2026-02-30T10:00", "2026-03-08T02:30", "2026-11-01T01:30", "2026-12-01T10:01"]) {
+    assert.equal(occurrence(invalid), null, invalid)
+  }
+})
 
 test("a card reservation shows each accepted fee cap and charges nothing at booking", () => {
   const rows = [

@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
-import { CARD_RESERVE_POLICY, cardReservePolicy } from "./booking-card-reserve"
+import { CARD_RESERVE_POLICY, cardReservePolicy, noShowGraceEndsAt, verifiedCancellationTime } from "./booking-card-reserve"
 import { paymentPolicyKey, reviewNoShowFee } from "./domain"
 import { lockBookingPrepayment } from "./booking-prepayment-service"
 
@@ -66,7 +66,18 @@ export function cardReserveScope(appointment: FeeAppointment) {
 
 /** Changed appointments require fresh terms before any new fee or recovery dispatch. */
 export function hasOriginalFeeContext(appointment: FeeAppointment) {
-  return appointment.departures.length === 0 && appointment.startsAt.getTime() === appointment.cardReserveOriginalStart?.getTime()
+  return !appointment.cardReserveFeeRevokedAt && appointment.departures.length === 0
+    && appointment.startsAt.getTime() === appointment.cardReserveOriginalStart?.getTime()
+}
+
+/** Shared outcome controls and the locked write use the same accepted grace and checkout gate. */
+export function cardReserveOutcomeWindow(appointment: FeeAppointment) {
+  const policy = cardReservePolicy(appointment.bookingGroup?.prepayment?.cardConsent)
+  return {
+    graceEndsAt: policy ? noShowGraceEndsAt(appointment.startsAt, policy.graceMinutes) : null,
+    hasUnresolvedCheckout: Boolean(appointment.stripePayment?.attempts.some((attempt) =>
+      attempt.state === "PENDING" || (attempt.state === "RESERVED" && attempt.dispatchStartedAt))),
+  }
 }
 
 /** Owning or being granted a reception account does not authorize fees on another seller's account. */
@@ -98,8 +109,7 @@ export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Da
   if (!scope || !hasOriginalFeeContext(appointment)) return null
   const { hold, consent, policy, priceCents } = scope
   const payment = appointment.stripePayment
-  const unresolved = payment?.attempts.some((attempt) =>
-    attempt.state === "PENDING" || (attempt.state === "RESERVED" && attempt.dispatchStartedAt))
+  const { hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
   if (payment && (payment.merchantAccountId !== hold.merchantAccountId || payment.livemode !== hold.livemode
     || payment.currency !== "usd" || (payment.paidAt && !payment.paymentIntentId))) return null
   if (appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt) return null
@@ -113,7 +123,7 @@ export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Da
     consent: { ...recordScope, policyKey: paymentPolicyKey(policy), policyVersion: hold.policyVersion,
       acceptedAt: consent.authorizedAt!.toISOString(), authorizesFee: true, revokedAt: null },
     savedCard: { ...recordScope, clientRef, active: true },
-    records: payment && (payment.paidAt || unresolved)
+    records: payment && (payment.paidAt || hasUnresolvedCheckout)
       ? [{ ...recordScope, id: payment.paymentIntentId ?? appointment.id, currency: "USD", verified: true,
         amountCents: payment.amountCents, refundedCents: 0, status: payment.paidAt ? "SUCCEEDED" : "UNKNOWN" }]
       : [],
@@ -135,19 +145,32 @@ export async function lockFeeAppointment(tx: Db, initial: FeeAppointment) {
 }
 
 /** An outcome write updates scheduling and audit only. A separate merchant action reserves a charge. */
-export async function recordCardReserveOutcome(userId: string, practiceId: string, appointmentId: string, outcome: "NO_SHOW" | "CANCELLED") {
+export async function recordCardReserveOutcome(
+  userId: string, practiceId: string, appointmentId: string, outcome: "NO_SHOW" | "CANCELLED",
+  reportedCancellationTime = "", now: () => Date = () => new Date(),
+) {
   const initial = await findFeeAppointment({ id: appointmentId, practiceId })
   if (!initial || !await feeCalendarRole(userId, practiceId)) throw new Error("Appointment unavailable.")
-  await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const appointment = await lockFeeAppointment(tx, initial)
     const member = await feeCalendarRole(userId, practiceId, tx)
     if (!appointment || !member || (member.role === "THERAPIST" && appointment.therapistId !== userId)
       || appointment.status !== "CONFIRMED" || appointment.departures.length > 0) throw new Error("Appointment unavailable.")
-    const now = new Date()
-    if (outcome === "NO_SHOW" && now < appointment.startsAt) throw new Error("The appointment has not started.")
+    const currentTime = now()
+    const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
+    // Keep an ordinary checkout's existing key recoverable from the confirmed appointment.
+    if (hasUnresolvedCheckout) return "checkout-pending"
+    if (outcome === "NO_SHOW" && (!graceEndsAt || currentTime < graceEndsAt)) return "grace-pending"
+    const cancellationTime = outcome === "CANCELLED"
+      ? appointment.cardReserveCancelledAt ?? verifiedCancellationTime(reportedCancellationTime, appointment.practice.timezone, currentTime)
+      : null
+    if (outcome === "CANCELLED" && ((reportedCancellationTime && !cancellationTime)
+      || (cancellationTime && (cancellationTime < appointment.createdAt || cancellationTime > currentTime)))) {
+      return "invalid-cancellation-time"
+    }
     await tx.calendarEvent.update({ where: { id: appointment.eventId }, data: { status: outcome, blocksAvailability: false } })
     await tx.appointment.update({ where: { id: appointmentId }, data: {
-      status: outcome, ...(outcome === "CANCELLED" && { cardReserveCancelledAt: now }),
+      status: outcome, ...(outcome === "CANCELLED" && { cardReserveCancelledAt: cancellationTime }),
     } })
     await tx.calendarResourceBooking.deleteMany({ where: { eventId: appointment.eventId } })
     await writeCalendarAuditAndNotifications(tx, {
@@ -155,6 +178,8 @@ export async function recordCardReserveOutcome(userId: string, practiceId: strin
       recipientUserIds: appointment.practiceClient.userId ? [appointment.practiceClient.userId] : [],
       payload: { action: outcome === "CANCELLED" ? "APPOINTMENT_CANCELLED" : "APPOINTMENT_NO_SHOW", appointmentId },
     })
+    return "outcome-saved"
   })
-  if (outcome === "CANCELLED") await pushCalendarEventToGoogleBestEffort(initial.eventId)
+  if (result === "outcome-saved" && outcome === "CANCELLED") await pushCalendarEventToGoogleBestEffort(initial.eventId)
+  return result
 }

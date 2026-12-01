@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { formatPaymentMoney as money } from "@/lib/practice-payments/domain"
-import { appointmentStripeCreationConfig, PRACTICE_RECEPTION_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentStripeConfig, appointmentStripeCreationConfig, PRACTICE_RECEPTION_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import {
-  feeCalendarRole, feeMerchantAccess, findFeeAppointment, listFeeAppointments, NO_SHOW_FEE_PATH, reviewedAppointmentFee,
+  cardReserveOutcomeWindow, feeCalendarRole, feeMerchantAccess, findFeeAppointment, listFeeAppointments, NO_SHOW_FEE_PATH, reviewedAppointmentFee,
 } from "@/lib/practice-payments/no-show-fee-review"
 import { recordCardReserveAppointmentOutcome, reviewAppointmentNoShowFee } from "@/app/calendar/actions/no-show-fees"
+import { mayWaiveFeeOperation } from "@/lib/practice-payments/no-show-fee-stripe"
 
 const reviewHref = (practiceId: string, appointment: string) => calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId, { appointment })
 const date = (startsAt: Date, timeZone: string) => startsAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone })
@@ -48,21 +49,43 @@ export default async function NoShowFees({ searchParams }: {
   const review = scope && reviewedAppointmentFee(appointment)
   const operation = scope && appointment.noShowFee
   const config = appointmentStripeCreationConfig()
+  const processor = appointmentStripeConfig()
+  const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
+  const canRecordNoShow = graceEndsAt && graceEndsAt <= new Date()
   const canCharge = review?.eligible && review.additionalChargeCents >= 50 && config && scope?.merchant.collectionEnabled
     && config.livemode === scope.hold.livemode && (!operation || operation.state === "RESERVED")
-  const canWaive = review?.eligible && (!operation || (operation.state === "RECOVERY_READY" && !operation.recoveryStartedAt))
+  const canWaive = scope && (operation || review?.eligible)
+    && mayWaiveFeeOperation(operation, processor?.livemode === scope.hold.livemode)
   return <AppSurface title="No-show fee review" description={date(appointment.startsAt, appointment.practice.timezone)}>
     <div className="space-y-3">
       <Link className="underline" href={calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId)}>All card-reserved appointments</Link>
       {status === "outcome-saved" && <p role="status">Appointment outcome recorded.</p>}
       {status === "unavailable" && <p role="status">The request could not be completed. Review the current appointment and fee status.</p>}
+      {status === "invalid-cancellation-time" && <p role="status">Enter a valid past cancellation time in {appointment.practice.timezone}. Leave it blank if the time is unknown.</p>}
+      {status === "grace-pending" && !canRecordNoShow && <p role="status">The accepted no-show grace period is still in effect.</p>}
       <p>{appointment.serviceName ?? "Appointment"}</p>
-      {appointment.status === "CONFIRMED" && <form action={recordCardReserveAppointmentOutcome} className="flex flex-wrap gap-3">
-        <input type="hidden" name="practiceId" value={practiceId} />
-        <input type="hidden" name="appointmentId" value={appointmentId} />
-        {appointment.startsAt <= new Date() && <Button type="submit" name="outcome" value="NO_SHOW" variant="outline">Record no-show</Button>}
-        <Button type="submit" name="outcome" value="CANCELLED" variant="outline">Record client cancellation</Button>
-      </form>}
+      {appointment.status === "CONFIRMED" && (hasUnresolvedCheckout
+        ? <p role="status">Resolve the existing Stripe Checkout through Appointment payments or Reception payments before recording an outcome.</p>
+        : <>
+          {canRecordNoShow ? <form action={recordCardReserveAppointmentOutcome}>
+            <input type="hidden" name="practiceId" value={practiceId} />
+            <input type="hidden" name="appointmentId" value={appointmentId} />
+            <Button type="submit" name="outcome" value="NO_SHOW" variant="outline">Record no-show</Button>
+          </form> : graceEndsAt && <p>Record a no-show from {date(graceEndsAt, appointment.practice.timezone)} ({appointment.practice.timezone}).</p>}
+          <form action={recordCardReserveAppointmentOutcome} className="space-y-2">
+            <input type="hidden" name="practiceId" value={practiceId} />
+            <input type="hidden" name="appointmentId" value={appointmentId} />
+            {appointment.cardReserveCancelledAt
+              ? <p>Client cancellation reported at {date(appointment.cardReserveCancelledAt, appointment.practice.timezone)} ({appointment.practice.timezone}).</p>
+              : <>
+                <label className="block" htmlFor="cancellationTime">When the client canceled ({appointment.practice.timezone})</label>
+                <input className="block rounded-md border bg-background px-3 py-2" id="cancellationTime" name="cancellationTime"
+                  type="datetime-local" aria-describedby="cancellationTimeHelp" />
+                <p id="cancellationTimeHelp">Leave the time blank if it is unknown. Fee collection requires the original cancellation time.</p>
+              </>}
+            <Button type="submit" name="outcome" value="CANCELLED" variant="outline">Record client cancellation</Button>
+          </form>
+        </>)}
       {!scope && <p>Fee review requires authority for the original collecting business and unchanged booking terms.</p>}
       {scope && <>
         <p>Collecting business {scope.consent.sellerName}. Stripe statement descriptor {scope.consent.statementDescriptor}.</p>
@@ -70,6 +93,7 @@ export default async function NoShowFees({ searchParams }: {
           Cancellation notice {scope.consent.cancelHours} hours. No-show grace {scope.consent.graceMinutes} minutes.</p>
         {appointment.status === "NO_SHOW" && <p>Recorded outcome · No-show</p>}
         {appointment.status === "CANCELLED" && <p>Recorded outcome · Client cancellation</p>}
+        {appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt && <p>The original cancellation time is unknown. Fee collection is unavailable.</p>}
         {operation?.state === "PAID" && <p role="status">Stripe verified the fee payment of {money(operation.amountCents)}.</p>}
         {operation?.state === "WAIVED" && <p role="status">Fee waived.</p>}
         {operation?.state === "RESERVED" && <p role="status">Stripe has yet to verify this fee. Rechecking uses the original operation.</p>}
@@ -79,11 +103,11 @@ export default async function NoShowFees({ searchParams }: {
           <p>Prior payment applied {money(review.creditCents)}. Additional fee {money(review.additionalChargeCents)}.</p>
           {review.refundReviewCents > 0 && <p>The prior payment exceeds the fee by {money(review.refundReviewCents)}. Review any refund separately.</p>}
         </>}
-        {(canCharge || canWaive) && review && <form action={reviewAppointmentNoShowFee} className="flex flex-wrap gap-3">
+        {(canCharge || canWaive) && <form action={reviewAppointmentNoShowFee} className="flex flex-wrap gap-3">
           <input type="hidden" name="practiceId" value={practiceId} />
           <input type="hidden" name="appointmentId" value={appointmentId} />
-          <input type="hidden" name="amountCents" value={review.additionalChargeCents} />
-          {canCharge && <Button type="submit" name="decision" value="charge">
+          <input type="hidden" name="amountCents" value={operation?.amountCents ?? review?.additionalChargeCents} />
+          {canCharge && review && <Button type="submit" name="decision" value="charge">
             {operation ? "Check original fee with Stripe" : `Charge ${money(review.additionalChargeCents)}`}
           </Button>}
           {canWaive && <Button type="submit" name="decision" value="waive" variant="outline">Waive fee</Button>}

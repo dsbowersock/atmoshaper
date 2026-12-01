@@ -186,9 +186,13 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
     })
 
     if (currentEvent.appointment) {
+      const appointment = currentEvent.appointment
+      // Changing either endpoint permanently ends the appointment's original fee authorization.
+      const changedAcceptedTime = appointment.cardReserveOriginalStart && !appointment.cardReserveFeeRevokedAt
+        && (+appointment.startsAt !== +startsAt || +appointment.endsAt !== +endsAt)
       await tx.appointment.update({
-        where: { id: currentEvent.appointment.id },
-        data: { startsAt, endsAt },
+        where: { id: appointment.id },
+        data: { startsAt, endsAt, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
       })
     }
 

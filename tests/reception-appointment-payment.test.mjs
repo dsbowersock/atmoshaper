@@ -335,3 +335,49 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
   assert.equal(fallback.props.title, "Appointment payments")
   assert.equal(findElement(fallback, (node) => typeof node.props.href === "string" && node.props.href.includes("shared")), null)
 })
+
+test("buyers can find a payable non-anchor card-reserved service and see its current outcome", async () => {
+  const policyVersion = cardPolicy.CARD_RESERVE_POLICY
+  const prepayment = { policyVersion, state: "CONFIRMED", anchorAppointmentId: "anchor" }
+  const practice = { name: "Practice", timezone: "America/New_York" }
+  const appointment = { id: "addon", practice, startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
+  const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},
+    "@/components/ui/app-surface": {}, "@/components/ui/button": {}, "@/lib/calendar-practice-navigation": {},
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
+    "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
+      assert.equal(where.practiceClient.userId, "buyer")
+      const eligible = where.OR.find((option) => option.status === "CONFIRMED")?.AND[0].OR
+      return eligible?.some((option) => option.bookingGroup?.prepayment?.policyVersion === policyVersion
+        && option.bookingGroup.prepayment.state === "CONFIRMED"
+        && option.bookingGroup.prepayment.cardConsent?.verifiedAt.not === null) ? [appointment] : []
+    } } } },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      appointmentStripeQuote: (row) => row.status === "CONFIRMED" ? { amountCents: 2400, merchant: { id: "merchant" } } : null,
+      confirmedAppointmentStripeSeller: async () => ({ sellerName: "Practice" }),
+      loadPaymentAppointment: async () => appointment,
+    },
+    "@/lib/practice-payments/booking-card-stripe": { loadClientCardHold: async () => null },
+    "@/lib/practice-payments/stripe-appointment-checkout": checkout,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      appointmentStripeCreationConfig: () => ({ livemode: false }), appointmentStripeConfig: () => ({ livemode: false }),
+    },
+  })
+  const open = (params) => appointmentPaymentsPage({ searchParams: Promise.resolve(params) })
+  const list = await open({})
+  assert.ok(findElement(list, (node) => node.props.href === "/calendar/appointment-payments?appointment=addon"))
+  for (const [status, message] of [
+    ["CONFIRMED", "Stripe verified your card setup. Your appointment is confirmed."],
+    ["NO_SHOW", "The practice marked this appointment as a no-show."],
+    ["CANCELLED", "This appointment was canceled."],
+  ]) {
+    appointment.status = status
+    const detail = await open({ appointment: "addon" })
+    assert.ok(findElement(detail, (node) => node.props.role === "status" && node.props.children === message))
+    if (status !== "CONFIRMED") {
+      assert.equal(findElement(detail, (node) => node.props.role === "status"
+        && typeof node.props.children === "string" && /is confirmed/.test(node.props.children)), null)
+    }
+  }
+})

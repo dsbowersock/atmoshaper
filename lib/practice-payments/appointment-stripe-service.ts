@@ -8,13 +8,12 @@ import { canDispatchPrepayment } from "./booking-prepayment"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import {
-  appointmentCheckoutAttemptId, appointmentCheckoutState, buildAppointmentCheckout, stripeCheckoutId,
+  STRIPE_SAFE_REPLAY_MS, appointmentCheckoutAttemptId, appointmentCheckoutState, buildAppointmentCheckout, stripeCheckoutId,
 } from "./stripe-appointment-checkout"
 import {
   APPOINTMENT_PAYMENT_PATH, stripeHostedUrl, stripeSellerIdentityKey, verifyStripeMerchant, type StripeSeller,
 } from "./stripe-appointment-provider"
 
-const SAME_KEY_RETRY_MS = 23 * 60 * 60 * 1000
 const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
@@ -131,12 +130,13 @@ export function appointmentStripeAmount(appointment: PaymentAppointment) {
   return amountCents >= 50 && amountCents <= 99_999_999 ? amountCents : null
 }
 
-/** Offer ordinary payment only for the appointment's own charging business and current terms. */
+/** A confirmed card-only reservation permits ordinary payment. Other holds keep their payment gates. */
 export function paymentRequiredHold(appointment: PaymentAppointment | null | undefined) {
   const hold = appointment?.bookingGroup?.prepayment
   return hold?.policyVersion === CARD_RESERVE_POLICY && hold.state === "CONFIRMED" ? null : hold
 }
 
+/** Offer ordinary payment only for the appointment's own charging business and current terms. */
 export function appointmentStripeQuote(appointment: PaymentAppointment, reception = false) {
   const { merchant, originalMerchantPracticeId, originalMerchantLabel, stripePayment } = appointment
   const current = stripePayment?.attempts[0]
@@ -378,7 +378,7 @@ export async function startAppointmentCheckout(
 
     let sessionId = attempt.sessionId
     if (!sessionId) {
-      if (Date.now() - attempt.dispatchStartedAt.getTime() >= SAME_KEY_RETRY_MS
+      if (Date.now() - attempt.dispatchStartedAt.getTime() >= STRIPE_SAFE_REPLAY_MS
         || (attempt.bookingExpiresAt && !canDispatchPrepayment(attempt.bookingExpiresAt))) {
         if (ownsFirstDispatch && attempt.bookingExpiresAt) {
           // The exclusive first dispatcher missed the cutoff before any POST.

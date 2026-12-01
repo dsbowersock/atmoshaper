@@ -3,7 +3,8 @@ ALTER TABLE "Practice" ADD COLUMN "cardReserveFeeCents" INTEGER,
   ADD COLUMN "cardReserveCancelHours" INTEGER, ADD COLUMN "cardReserveGraceMinutes" INTEGER;
 ALTER TABLE "PracticeMembership" ADD COLUMN "cardReservePolicyKey" TEXT;
 ALTER TABLE "Appointment" ADD COLUMN "cardReserveCancelledAt" TIMESTAMP(3),
-  ADD COLUMN "cardReserveOriginalStart" TIMESTAMP(3);
+  ADD COLUMN "cardReserveOriginalStart" TIMESTAMP(3),
+  ADD COLUMN "cardReserveFeeRevokedAt" TIMESTAMP(3);
 CREATE TABLE "PracticeStripeNoShowGrant" (
   "membershipId" TEXT NOT NULL REFERENCES "PracticeMembership"(id) ON DELETE CASCADE ON UPDATE CASCADE,
   "merchantId" TEXT NOT NULL REFERENCES "PracticeStripeMerchant"(id) ON DELETE CASCADE ON UPDATE CASCADE,

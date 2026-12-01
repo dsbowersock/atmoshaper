@@ -2,15 +2,17 @@ import "server-only"
 
 import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
-import { stripeObjectId, verifiedFeeIntentOutcome } from "./booking-card-reserve"
-import { STRIPE_SAFE_REPLAY_MS } from "./booking-card-stripe"
-import { appointmentCheckoutAttemptId, stripeCheckoutId, stripeMerchantId } from "./stripe-appointment-checkout"
+import { stripeObjectId } from "./booking-card-reserve"
+import { STRIPE_SAFE_REPLAY_MS, appointmentCheckoutAttemptId, stripeCheckoutId, stripeMerchantId } from "./stripe-appointment-checkout"
 import { stripeHostedUrl } from "./stripe-appointment-provider"
-import { feeAudit, persistFeeIntent, verifyFeeSeller, type FeeStripeConfig } from "./no-show-fee-stripe"
+import { cancelUncollectedFeeIntent, feeAudit, persistFeeIntent, verifyFeeSeller, type FeeStripeConfig } from "./no-show-fee-stripe"
 import { cardReserveScope, findBuyerFeeAppointment, findFeeAppointment, hasOriginalFeeContext, lockFeeAppointment, NO_SHOW_FEE_PAYMENT_PATH } from "./no-show-fee-review"
 
 const RECOVERY_PURPOSE = "no_show_fee_recovery_v1"
-type RecoverySignal = { operationId: string; sessionId: string; merchantAccountId: string; sequence: number }
+type RecoverySignal = {
+  operationId: string; sessionId: string; merchantAccountId: string; sequence: number
+  type?: "checkout.session.completed" | "checkout.session.expired"
+}
 
 export const feeRecoveryPath = (appointmentId: string) => NO_SHOW_FEE_PAYMENT_PATH + "?appointment=" + encodeURIComponent(appointmentId)
 
@@ -29,16 +31,8 @@ export async function startClientFeeRecovery(userId: string, appointmentId: stri
 
   const stripeAccount = initialScope.hold.merchantAccountId
   if (original.state === "RECOVERY_REQUIRED") {
-    let intent = await config.stripe.paymentIntents.retrieve(original.paymentIntentId, {}, { stripeAccount })
-    const expected = { ...original, customerId: initialScope.consent.customerId, livemode: config.livemode }
-    const state = verifiedFeeIntentOutcome(expected, intent)
-    if (!state) throw new Error("The original fee could not be verified.")
-    if (state === "RECOVERY_REQUIRED") {
-      // A fresh payment can never coexist with a collectible original intent.
-      intent = await config.stripe.paymentIntents.cancel(intent.id, {}, {
-        stripeAccount, idempotencyKey: "cancel_fee_" + original.operationId,
-      })
-    }
+    // A fresh payment can never coexist with a collectible original intent.
+    const intent = await cancelUncollectedFeeIntent(config, initialScope, original)
     if (await persistFeeIntent(initial, original, intent) !== "RECOVERY_READY") return null
   }
 
@@ -115,6 +109,9 @@ export async function reconcileFeeRecovery(stripe: Stripe, livemode: boolean, si
     const current = appointment?.noShowFee
     if (!appointment || !current || current.operationId !== operation.operationId || current.state !== "RECOVERY_READY"
       || current.recoverySequence !== signal.sequence || (current.recoverySessionId && current.recoverySessionId !== session.id)) return
+    if ((signal.type === "checkout.session.completed" && !paid) || (signal.type === "checkout.session.expired" && !expired)) {
+      throw new Error("Stripe fee checkout has not converged with its terminal event.")
+    }
     await tx.appointmentNoShowFee.update({
       where: { appointmentId: operation.appointmentId },
       data: paid ? { state: "PAID", paidAt: new Date(), recoverySessionId: session.id, recoveryPaymentIntentId: expanded!.id }
@@ -136,7 +133,7 @@ export function stripeFeeRecoverySignal(event: Stripe.Event, livemode: boolean):
     || !Number.isSafeInteger(sequence) || sequence < 1 || session.client_reference_id !== metadata.fee_ref
     || event.livemode !== livemode || session.livemode !== livemode || !stripeMerchantId(event.account)
     || !stripeCheckoutId(session.id)) return null
-  return { operationId: metadata.fee_ref, sessionId: session.id, merchantAccountId: event.account!, sequence }
+  return { operationId: metadata.fee_ref, sessionId: session.id, merchantAccountId: event.account!, sequence, type: event.type }
 }
 
 export async function reconcileClientFeeRecovery(stripe: Stripe, mode: boolean, userId: string, appointmentId: string, sessionId: string) {

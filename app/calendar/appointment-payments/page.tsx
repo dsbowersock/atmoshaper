@@ -71,7 +71,11 @@ export default async function AppointmentPayments({ searchParams }: {
         OR: [
           ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, OR: [
             { practice: { stripeMerchant: { accountId: { not: null } } } }, { originalStripeMerchantId: { not: null } },
-          ], AND: [{ OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } }] }] }] : []),
+          ], AND: [{ OR: [
+            { bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+            { bookingGroup: { prepayment: { policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED" as const,
+              cardConsent: { verifiedAt: { not: null } } } } },
+          ] }] }] : []),
           { bookingPrepaymentAnchor: { isNot: null } },
           { stripePayment: { isNot: null } },
         ],
@@ -129,7 +133,6 @@ export default async function AppointmentPayments({ searchParams }: {
             {!cardHold.cardConsent?.dispatchStartedAt && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(cardHold.expiresAt), appointment.practice.timezone, "medium")}. </>}
             Stripe must verify card setup by {dateLabel(cardHold.expiresAt, appointment.practice.timezone)} to confirm your booking.
           </p>}
-          {cardHold.state === "CONFIRMED" && <p role="status">Stripe verified your card setup. Your booking is confirmed.</p>}
           {cardHold.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
           {feeAppointments.length > 0 && <ul className="space-y-1">{feeAppointments.map((row) => <li key={row.id}>
             <Link className="underline" href={feeRecoveryPath(row.id)}>Review fee · {row.serviceName ?? "Appointment"}</Link>
@@ -152,6 +155,10 @@ export default async function AppointmentPayments({ searchParams }: {
             <Button type="submit">{cardHold.cardConsent.sessionId ? "Return to Stripe card setup" : "Save card with Stripe"}</Button>
           </form>}
         </>}
+        {card && bookingHold.state === "CONFIRMED" && appointment.status === "CONFIRMED"
+          && <p role="status">Stripe verified your card setup. Your appointment is confirmed.</p>}
+        {appointment.status === "NO_SHOW" && <p role="status">The practice marked this appointment as a no-show.</p>}
+        {appointment.status === "CANCELLED" && <p role="status">This appointment was canceled.</p>}
         {payment?.paidAt && <p role="status">
           Stripe confirmed a payment of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
           {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
@@ -161,7 +168,7 @@ export default async function AppointmentPayments({ searchParams }: {
           {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), appointment.practice.timezone, "medium")}. </>}
           Stripe must verify full payment by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
         </p>}
-        {hold?.state === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
+        {hold?.state === "CONFIRMED" && appointment.status === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
         {hold?.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
         {hold?.state === "PAID_REVIEW" && <p role="status">A verified payment needs review by the collecting business. The appointment was not confirmed.</p>}
         {!payment?.paidAt && unresolved && (!hold || hold.state === "AWAITING_PAYMENT") && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
