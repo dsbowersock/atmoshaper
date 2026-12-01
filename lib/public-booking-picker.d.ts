@@ -7,7 +7,7 @@ export type SequenceOptionLike = {
   startsAt: string
   endsAt?: string
   status?: string
-  items?: unknown[]
+  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string }>
 }
 
 export function providerPreferenceModel(providers: ProviderPreference[]): {

@@ -98,6 +98,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     draft: "Booking page returned to draft.",
     "needs-service": "Add an active, client-visible primary service and duration before publishing.",
     "needs-time": "Make an appointment time available for a listed practitioner before publishing.",
+    "needs-roster": "Save the public roster before publishing.",
     "scheduling-unavailable": "This practice needs active client scheduling access before publishing.",
   }
   const publicationMessage = Object.entries(publicationMessages).find(([status]) => status === query?.publication)?.[1]

@@ -26,7 +26,13 @@ async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: strin
   if (owned.length === 0) notFound()
   const practice = await tx.practice.findUnique({
     where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
-    select: { id: true, slug: true, publicBookingSlug: true, publicBookingStateSlug: true },
+    select: {
+      id: true,
+      slug: true,
+      publicBookingSlug: true,
+      publicBookingStateSlug: true,
+      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true } },
+    },
   })
   if (!practice) notFound()
   return practice
@@ -121,6 +127,11 @@ export async function setPublicBookingPublication(formData: FormData) {
         select: { id: true },
       })
       if (variants.length === 0) return { practice, status: "needs-service" }
+      // Legacy live pages keep their roster fallback. New publications require
+      // the owner to save the roster that assigns stable practitioner addresses.
+      if (!practice.bookingPolicy?.enabled && !practice.bookingPolicy?.publicRosterConfigured) {
+        return { practice, status: "needs-roster" }
+      }
 
       let hasAvailableTime = false
       for (const { id } of variants) {

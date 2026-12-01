@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -448,6 +449,7 @@ function loadWaitlistAction({
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
+      "@/lib/public-booking-picker": { sequenceOptionKey },
       "@/lib/public-booking-sequences": {
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 8,
         async publicBookingSequenceOptions(input) {

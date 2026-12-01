@@ -6,7 +6,7 @@ import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-p
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
@@ -41,7 +41,8 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         publicBookingStateSlug: normalizePublicBookingStateSlug(lookup.stateSlug),
         publicBookingSlug: normalizePublicBookingSlug(lookup.bookingSlug),
       }
-      : { slug: normalizePublicBookingSlug(lookup.practiceSlug) }
+      : { slug: canonicalPracticeBookingSlug(lookup.practiceSlug) }
+  if ("slug" in practiceWhere && !practiceWhere.slug) notFound()
 
   let practice
   let availableToPublic = false
@@ -142,7 +143,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
     : lookup.kind === "therapist"
       ? therapistPublicBookingPath(practice.slug, lookup.practitionerSlug)
-      : `/book/${practice.slug}`
+      : legalPublicBookingPath(practice)
 
   if (!preview && !availableToPublic) {
     return (
@@ -268,7 +269,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       ) : null}
       {therapist ? (
         <BookingShellSection>
-          <Link className="text-sm text-primary underline" href={`/book/${practice.slug}`}>Book with {practice.name}</Link>
+          <Link className="text-sm text-primary underline" href={legalPublicBookingPath(practice)}>Book with {practice.name}</Link>
         </BookingShellSection>
       ) : listedProviders.length > 0 ? (
         <BookingShellSection>

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS } from "../lib/public-booking-sequences.js"
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -49,6 +50,28 @@ const publicBookingStateModule = loadCompiledModule(
 
 const BOOKING_REQUEST_ID = "123e4567-e89b-42d3-a456-426614174000"
 const BOOKING_START = "2026-09-02T14:00:00.000Z"
+const ADD_ON_START = "2026-09-02T15:00:00.000Z"
+const ADD_ON_END = "2026-09-02T15:15:00.000Z"
+const BOOKING_OPTION = {
+  startsAt: BOOKING_START,
+  status: "REQUESTED",
+  items: [
+    { sortOrder: 0, providerUserId: "provider-1", serviceVariantId: "primary-60", startsAt: BOOKING_START, endsAt: ADD_ON_START, massageCapacityMinutes: 60 },
+    { sortOrder: 1, providerUserId: "provider-1", serviceVariantId: "addon-15", startsAt: ADD_ON_START, endsAt: ADD_ON_END, massageCapacityMinutes: 15 },
+  ],
+}
+const TEAM_BOOKING_OPTION = {
+  ...BOOKING_OPTION,
+  items: [BOOKING_OPTION.items[0], { ...BOOKING_OPTION.items[1], providerUserId: "provider-2" }],
+}
+const BOOKING_SEQUENCE_KEY = JSON.stringify([
+  BOOKING_START,
+  [
+    ["provider-1", "primary-60", BOOKING_START, ADD_ON_START],
+    ["provider-1", "addon-15", ADD_ON_START, ADD_ON_END],
+  ],
+])
+const TEAM_BOOKING_SEQUENCE_KEY = BOOKING_SEQUENCE_KEY.replace('"provider-1","addon-15"', '"provider-2","addon-15"')
 
 function bookingForm(overrides = {}) {
   const values = {
@@ -58,6 +81,7 @@ function bookingForm(overrides = {}) {
     addOnServiceVariantIds: ["addon-15"],
     requestedPressureLevel: "3",
     startsAt: BOOKING_START,
+    sequenceOptionKey: BOOKING_SEQUENCE_KEY,
     preferredProviderId: "provider-1",
     guestName: "Guest Person",
     guestEmail: "Guest@Example.COM",
@@ -112,12 +136,14 @@ function storedBookingRow({
         serviceVariantId: "primary-60",
         therapistId: "provider-1",
         startsAt: new Date(BOOKING_START),
+        endsAt: new Date(ADD_ON_START),
       },
       {
         bookingGroupOrder: 1,
         serviceVariantId: "addon-15",
-        therapistId: "provider-2",
-        startsAt: new Date("2026-09-02T15:00:00.000Z"),
+        therapistId: "provider-1",
+        startsAt: new Date(ADD_ON_START),
+        endsAt: new Date(ADD_ON_END),
       },
     ],
   }
@@ -156,6 +182,7 @@ function loadBookingCreateAction({
   failLimiterUniqueWithoutWinner = false,
   failFirstRevalidation = false,
   dropSecondSolverOptionAfterCommit = false,
+  solverOptions = [BOOKING_OPTION],
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -332,6 +359,7 @@ function loadBookingCreateAction({
               serviceVariantId: data.serviceVariantId,
               therapistId: data.therapistId,
               startsAt: data.startsAt,
+              endsAt: data.endsAt,
             })
             return { id: `appointment-${nextId++}`, ...data }
           },
@@ -539,36 +567,16 @@ function loadBookingCreateAction({
               timezone: "America/New_York",
             },
             policy: {},
-            providers: [{ userId: "provider-1" }],
+            providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
               { id: "primary-60", serviceTypeId: "service-primary" },
               { id: "addon-15", serviceTypeId: "service-addon" },
             ],
-            options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : [{
-              startsAt: BOOKING_START,
-              status: "REQUESTED",
-              items: [
-                {
-                  sortOrder: 0,
-                  providerUserId: "provider-1",
-                  serviceVariantId: "primary-60",
-                  startsAt: BOOKING_START,
-                  endsAt: "2026-09-02T15:00:00.000Z",
-                  massageCapacityMinutes: 60,
-                },
-                {
-                  sortOrder: 1,
-                  providerUserId: "provider-1",
-                  serviceVariantId: "addon-15",
-                  startsAt: "2026-09-02T15:00:00.000Z",
-                  endsAt: "2026-09-02T15:15:00.000Z",
-                  massageCapacityMinutes: 15,
-                },
-              ],
-            }],
+            options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
           }
         },
       },
+      "@/lib/public-booking-picker": { sequenceOptionKey },
       "@/lib/public-booking-url": {
         publicBookingPathForPractice(practice) {
           events.push("public-path")
@@ -641,6 +649,20 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
+  it("books the selected team at a shared start and refuses to substitute another team", async () => {
+    const form = bookingForm({ sequenceOptionKey: TEAM_BOOKING_SEQUENCE_KEY })
+    const available = loadBookingCreateAction({ solverOptions: [BOOKING_OPTION, TEAM_BOOKING_OPTION] })
+    assert.equal((await available.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
+    assert.deepEqual(available.bookingRows[0].appointments.map((item) => item.therapistId), ["provider-1", "provider-2"])
+    assert.equal((await available.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
+    assert.equal((await available.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "CONFLICT")
+
+    const stale = loadBookingCreateAction()
+    assert.equal((await stale.requestBookingSequence({ status: "IDLE" }, form)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(stale.bookingRows.length, 0)
+    assert.equal(stale.durable.appointments, 0)
+  })
+
   it("pauses new online bookings after the practice loses access and preserves exact replays", async () => {
     const lapsed = loadBookingCreateAction({ clientScheduling: false })
     assert.deepEqual(await lapsed.requestBookingSequence({ status: "IDLE" }, bookingForm()),
@@ -653,6 +675,19 @@ describe("public booking create traffic", () => {
     assert.equal((await replay.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
     assert.equal(replay.bookingRows.length, 1)
     assert.deepEqual(replay.limiterCalls, [])
+  })
+
+  it("accepts earlier forms only for committed replays", async () => {
+    const form = bookingForm()
+    form.delete("sequenceOptionKey")
+    const existing = loadBookingCreateAction({ existingRows: [storedBookingRow()] })
+    assert.equal((await existing.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
+    assert.deepEqual(existing.limiterCalls, [])
+
+    const fresh = loadBookingCreateAction()
+    assert.equal((await fresh.requestBookingSequence({ status: "IDLE" }, form)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(fresh.bookingRows.length, 0)
+    assert.deepEqual(fresh.limiterCalls, [])
   })
 
   it("validates canonical bounded booking input before replay or quota", async () => {

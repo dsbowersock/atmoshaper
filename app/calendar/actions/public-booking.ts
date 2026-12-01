@@ -31,6 +31,7 @@ import {
   publicWaitlistRequestOwner,
   type PublicWaitlistRequestSelection,
 } from "@/lib/public-booking-idempotency"
+import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
@@ -56,6 +57,7 @@ import {
 import {
   publicBookingConflict,
   publicBookingRateLimited,
+  publicBookingSelectionUnavailable,
   publicBookingSuccess,
   publicBookingUnavailable,
   publicBookingValidationError,
@@ -74,6 +76,7 @@ type PublicBookingOwner = ReturnType<typeof publicBookingRequestOwner>
 type ExistingPublicBookingRequest = Awaited<ReturnType<typeof findPublicBookingRequest>>
 type PublicWaitlistOwner = ReturnType<typeof publicWaitlistRequestOwner>
 type ExistingPublicWaitlistRequest = Awaited<ReturnType<typeof findPublicWaitlistRequest>>
+type SelectedPublicBookingRequest = PublicBookingRequestSelection & { sequenceOptionKey: string }
 
 type PreparedPublicBookingRequest = {
   userId: string | null
@@ -84,7 +87,7 @@ type PreparedPublicBookingRequest = {
   requestedPressureLevel: number
   startsAt: Date
   preferredProviderId: string
-  selection: PublicBookingRequestSelection
+  selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
   limiterOwner:
     | { kind: "ACCOUNT_ID"; value: string }
@@ -193,11 +196,14 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   const requestedPressureLevel = normalizePressureLevel(fieldString(formData, "requestedPressureLevel"))
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
+  const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
     || !requestedPressureLevel
-    || !startsAtValue) {
+    || !startsAtValue
+    || typeof submittedSequenceKey !== "string"
+    || submittedSequenceKey.length > 4096) {
     throw new Error("Provide a valid public booking request.")
   }
 
@@ -225,7 +231,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     requestedPressureLevel,
     startsAt,
     preferredProviderId,
-    selection,
+    selection: { ...selection, sequenceOptionKey: submittedSequenceKey },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -309,7 +315,7 @@ function publicRequestCallerOwnsRow(
 
 function publicBookingPersistedSelectionMatches(
   existing: NonNullable<ExistingPublicBookingRequest>,
-  selection: PublicBookingRequestSelection,
+  selection: SelectedPublicBookingRequest,
 ): boolean {
   if (existing.requestedPressureLevel !== selection.requestedPressureLevel
     || !Array.isArray(existing.appointments)
@@ -327,6 +333,18 @@ function publicBookingPersistedSelectionMatches(
 
   try {
     if (dateValue(appointments[0].startsAt).toISOString() !== selection.requestedStartsAt) {
+      return false
+    }
+    // Older forms can still replay their committed request using the original selection.
+    if (selection.sequenceOptionKey && sequenceOptionKey({
+      startsAt: selection.requestedStartsAt,
+      items: appointments.map((appointment) => ({
+        providerUserId: appointment.therapistId,
+        serviceVariantId: appointment.serviceVariantId,
+        startsAt: dateValue(appointment.startsAt).toISOString(),
+        endsAt: dateValue(appointment.endsAt).toISOString(),
+      })),
+    }) !== selection.sequenceOptionKey) {
       return false
     }
   } catch {
@@ -663,6 +681,9 @@ async function createBookingSequenceMutation({
           createdEventIds: [] as string[],
         }
       }
+      if (!publicRequest.selection.sequenceOptionKey) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
+      }
 
       const limiterDecision = await consumeOperationalRateLimitInTransaction({
         operation: "BOOKING_CREATE",
@@ -696,7 +717,9 @@ async function createBookingSequenceMutation({
       )
     }
     const requestedStart = startsAt.toISOString()
-    const option = context.options.find((candidate: { startsAt: string }) => candidate.startsAt === requestedStart)
+    // A fresh solve proves the exact therapist, service and time of every selected item.
+    const option = context.options.find((candidate) => candidate.startsAt === requestedStart
+      && (!publicRequest || sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
     }
@@ -942,6 +965,9 @@ export async function requestBookingSequence(
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
+    if (error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION") {
+      return publicBookingSelectionUnavailable()
+    }
     reportPublicBookingFailureOnce("BOOKING_CREATE", error)
     return publicBookingUnavailable()
   }

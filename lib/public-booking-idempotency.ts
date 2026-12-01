@@ -103,6 +103,7 @@ export async function findPublicBookingRequest(
           serviceVariantId: true,
           therapistId: true,
           startsAt: true,
+          endsAt: true,
         },
       },
     },

@@ -213,7 +213,7 @@ function PublicBookingActionStatus({
   state: PublicBookingActionState
   retrySeconds: number
 }) {
-  const urgent = state.status === "VALIDATION_ERROR" || state.status === "CONFLICT"
+  const urgent = state.status === "VALIDATION_ERROR" || state.status === "CONFLICT" || state.status === "SELECTION_UNAVAILABLE"
   return (
     <div className="grid gap-1 text-sm text-muted-foreground">
       <p
@@ -776,8 +776,18 @@ export function BookingPicker({
                     <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
                     <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
+                    <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
                     <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
+                    {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
+                      <Button type="button" variant="outline" className="mt-2" onClick={() => {
+                        startNewBookingRequest()
+                        setSelectedSequenceKey("")
+                        setReloadToken((value) => value + 1)
+                      }}>
+                        Refresh times
+                      </Button>
+                    ) : null}
                     {visibleBookingActionState.status === "VALIDATION_ERROR" || visibleBookingActionState.status === "CONFLICT" ? (
                       <Button type="button" variant="outline" className="mt-2" disabled={bookingPending} onClick={startNewBookingRequest}>
                         Start a new booking request
@@ -786,7 +796,7 @@ export function BookingPicker({
                     <Button
                       type="submit"
                       className="bg-primary hover:bg-brand-orange-glow"
-                      disabled={!selectedSequenceOption || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0}
+                      disabled={!selectedSequenceOption || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0 || visibleBookingActionState.status === "SELECTION_UNAVAILABLE"}
                     >
                       {bookingPending
                         ? "Submitting request..."
