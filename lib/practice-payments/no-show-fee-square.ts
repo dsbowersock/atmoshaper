@@ -157,29 +157,60 @@ async function readSquareFeeOutcome(tx: Db, appointment: FeeAppointment, operati
   await writeSquareFeeOutcome(tx, appointment, operation, state, paymentId)
 }
 
+/** Find the single original payment in the frozen dispatch window, including later pages. */
+async function findSquareFeePayment(config: SquareConfig, token: string,
+  fee: AppointmentNoShowFee & { dispatchStartedAt: Date }, locationId: string, customerId: string) {
+  const params = new URLSearchParams({ location_id: locationId, total: String(fee.amountCents), sort_order: "ASC", limit: "100",
+    begin_time: new Date(fee.dispatchStartedAt.getTime() - 60_000).toISOString(),
+    end_time: new Date(fee.dispatchStartedAt.getTime() + 15 * 60_000).toISOString() })
+  let found: string | undefined
+  const seen = new Set<string>()
+  for (;;) {
+    const { payments, cursor } = await squareRequest<{ payments?: Sale[]; cursor?: string }>(
+      config, "/v2/payments?" + params, token,
+    )
+    for (const payment of Array.isArray(payments) ? payments : []) {
+      if (payment.reference_id !== fee.operationId || payment.customer_id !== customerId || payment.location_id !== locationId) continue
+      if (!squareProviderId(payment.id) || (found && found !== payment.id)) return
+      found = payment.id
+    }
+    if (!cursor) return found
+    if (seen.has(cursor)) return
+    seen.add(cursor)
+    params.set("cursor", cursor)
+  }
+}
+
 /** An authorized status check can resolve an ambiguous send without initiating another charge. */
 export async function checkSquareFeeStatus(config: SquareConfig, userId: string, practiceId: string, appointmentId: string) {
   const initial = await findFeeAppointment({ id: appointmentId, practiceId })
   if (!initial || !await squareFeeMerchantAccess(initial, userId)) throw new Error("Fee review unavailable.")
+  const search = await prisma.$transaction(async (tx) => {
+    const current = await lockFeeAppointment(tx, initial)
+    const fee = current?.noShowFee
+    const scope = current && await squareFeeMerchantAccess(current, userId, tx)
+    if (!scope || !fee?.dispatchStartedAt || fee.state !== "RESERVED") return
+    const token = fee.squarePaymentId ? null : await authorizedSquareSeller(tx, scope.merchant, config)
+    return { fee: { ...fee, dispatchStartedAt: fee.dispatchStartedAt }, scope, token }
+  }, { timeout: 25_000 })
+  if (!search) return
+  const { fee: originalFee, scope: originalScope, token } = search
+  // A high-volume provider search can span many requests. Release the locks while reading pages.
+  const paymentId = originalFee.squarePaymentId
+    ?? (token && await findSquareFeePayment(config, token, originalFee, originalScope.locationId, originalScope.customerId))
+  if (!paymentId) return
+
   await prisma.$transaction(async (tx) => {
     const current = await lockFeeAppointment(tx, initial)
     const fee = current?.noShowFee
     const scope = current && await squareFeeMerchantAccess(current, userId, tx)
-    if (!current || !scope || !fee?.dispatchStartedAt || fee.state !== "RESERVED") return
-    const { merchant, locationId } = scope
-    const token = await authorizedSquareSeller(tx, merchant, config)
-    let paymentId = fee.squarePaymentId
-    if (!paymentId) {
-      const params = new URLSearchParams({ location_id: locationId, total: String(fee.amountCents), sort_order: "ASC", limit: "100",
-        begin_time: new Date(fee.dispatchStartedAt.getTime() - 60_000).toISOString(),
-        end_time: new Date(fee.dispatchStartedAt.getTime() + 15 * 60_000).toISOString() })
-      const { payments } = await squareRequest<{ payments?: Sale[] }>(config, "/v2/payments?" + params, token)
-      const matches = (Array.isArray(payments) ? payments : []).filter((payment) =>
-        payment.reference_id === fee.operationId && payment.customer_id === scope.customerId && payment.location_id === locationId)
-      if (matches.length !== 1 || !matches[0].id || !squareProviderId(matches[0].id)) return
-      paymentId = matches[0].id
-    }
-    await readSquareFeeOutcome(tx, current, fee, scope, locationId, config, token, paymentId)
+    if (!current || !scope || !fee?.dispatchStartedAt || fee.state !== "RESERVED"
+      || fee.operationId !== originalFee.operationId || fee.amountCents !== originalFee.amountCents
+      || fee.dispatchStartedAt.getTime() !== originalFee.dispatchStartedAt.getTime()
+      || scope.merchant.id !== originalScope.merchant.id || scope.locationId !== originalScope.locationId
+      || scope.customerId !== originalScope.customerId || (fee.squarePaymentId && fee.squarePaymentId !== paymentId)) return
+    const currentToken = await authorizedSquareSeller(tx, scope.merchant, config)
+    await readSquareFeeOutcome(tx, current, fee, scope, scope.locationId, config, currentToken, paymentId)
   }, { timeout: 25_000 })
 }
 

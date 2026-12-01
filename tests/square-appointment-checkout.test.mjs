@@ -126,6 +126,60 @@ test("signed revocation uses the nested timestamp even when the envelope was cre
 const servicePath = "lib/practice-payments/square-appointment-service.ts"
 const serviceSource = await readFile(new URL("../" + servicePath, import.meta.url), "utf8")
 const load = createCompiledModuleLoader(import.meta.url)
+
+test("Square fee recovery finds an exact payment on a later page without holding database locks", async () => {
+  const fee = { operationId: operation.id, state: "RESERVED", amountCents: operation.amountCents, dispatchStartedAt: new Date("2026-12-01T12:00Z") }
+  const matching = { ...payment, reference_id: fee.operationId, customer_id: "fixture-customer" }
+  const appointment = { id: "fee-appointment", practiceId: "fixture-practice", noShowFee: fee }
+  const merchant = { id: "fixture-merchant-row", practiceId: appointment.practiceId, practice: { memberships: [{}] } }
+  const hold = { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: "fixture-merchant", livemode: false }
+  const requests = []
+  const updates = []
+  let inTransaction = false
+  const db = {
+    practiceSquareMerchant: { findFirst: async () => merchant },
+    practiceSquareNoShowGrant: { findUnique: async () => null },
+    appointmentNoShowFee: { update: async ({ data }) => { assert.ok(inTransaction); updates.push(data) } },
+    async $transaction(callback) {
+      inTransaction = true
+      try { return await callback(db) } finally { inTransaction = false }
+    },
+  }
+  const path = "lib/practice-payments/no-show-fee-square.ts"
+  const service = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./provider-contracts": {},
+    "./no-show-fee-stripe": { feeAudit: async () => {} },
+    "./no-show-fee-review": {
+      cardReserveScope: () => ({ hold, merchantPracticeId: merchant.practiceId, consent: { squareCardId: "fixture-card", customerId: matching.customer_id } }),
+      feeCalendarRole: async () => ({ id: "fixture-member", role: "OWNER" }), hasOriginalFeeContext: () => true,
+      findFeeAppointment: async () => appointment, lockFeeAppointment: async () => appointment,
+    },
+    "./square-appointment-merchant": { authorizedSquareSeller: async () => "fixture-token" },
+    "./square-appointment-contract": contract,
+    "./square-booking-policy": { originalSquareBookingLocation: () => operation.locationId },
+    "./square-appointment-provider": {
+      async squareRequest(_config, path) {
+        requests.push(path)
+        const url = new URL(path, "https://example.test")
+        if (url.pathname === "/v2/payments") {
+          assert.equal(inTransaction, false)
+          assert.equal(url.searchParams.get("location_id"), operation.locationId)
+          return url.searchParams.has("cursor") ? { payments: [matching] } : { payments: [], cursor: "page-2" }
+        }
+        assert.ok(inTransaction)
+        return { payment: matching }
+      },
+    },
+  })
+
+  await service.checkSquareFeeStatus({}, "fixture-owner", appointment.practiceId, appointment.id)
+
+  assert.equal(requests.length, 3)
+  assert.match(requests[1], /cursor=page-2$/)
+  assert.equal(requests[2], "/v2/payments/" + matching.id)
+  assert.equal(updates[0].state, "PAID")
+  assert.equal(updates[0].squarePaymentId, matching.id)
+})
 const policyPath = "lib/practice-payments/square-booking-policy.ts"
 const bookingPolicy = load(await readFile(new URL("../" + policyPath, import.meta.url), "utf8"), policyPath, {
   "server-only": {}, "./booking-prepayment": prepayment, "./booking-card-reserve": cardReserve, "./domain": paymentDomain,
