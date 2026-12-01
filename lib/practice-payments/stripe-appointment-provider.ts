@@ -119,5 +119,10 @@ export async function createHostedMerchantLink(stripe: Stripe, accountId: string
     },
   })
   if (link.account !== accountId || link.livemode !== livemode) throw new Error("Invalid Stripe onboarding response.")
+  // Accounts v2 also returns its hosted onboarding links under Connect's setup path.
+  const hosted = URL.canParse(link.url) ? new URL(link.url) : null
+  if (hosted?.hostname === "connect.stripe.com" && hosted.pathname.startsWith("/setup/")) {
+    return stripeHostedUrl(link.url, "connect.stripe.com")
+  }
   return stripeHostedUrl(link.url, "accounts.stripe.com")
 }

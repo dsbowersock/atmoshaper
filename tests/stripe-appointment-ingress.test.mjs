@@ -24,6 +24,23 @@ function moduleWith(relative, dependencies) {
 
 const attemptId = "b1996376-c9f6-4976-aa02-65fd172f9718"
 const stripe = new Stripe("sk_test_synthetic_only")
+
+test("Accounts v2 accepts Stripe's Connect setup address with strict origin and path checks", async () => {
+  const { createHostedMerchantLink } = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+    "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
+  })
+  const fixture = { account: "acct_TestSeller", livemode: false }
+  const open = (url) => createHostedMerchantLink({
+    v2: { core: { accountLinks: { create: async () => ({ ...fixture, url }) } } },
+  }, fixture.account, "https://example.test/calendar/stripe-payments", false)
+  for (const valid of ["https://connect.stripe.com/setup/s/synthetic", "https://accounts.stripe.com/synthetic"]) {
+    assert.equal(await open(valid), valid)
+  }
+  for (const invalid of ["https://connect.stripe.com/oauth/authorize", "http://connect.stripe.com/setup/s/synthetic",
+    "https://connect.stripe.com.example.test/setup/s/synthetic", "https://remark@connect.stripe.com/setup/s/synthetic"]) {
+    await assert.rejects(open(invalid), /did not return a supported hosted page/)
+  }
+})
 const webhookSecret = "whsec_synthetic_connect_fixture"
 const config = { stripe, webhookSecret, livemode: false }
 const openSession = {
