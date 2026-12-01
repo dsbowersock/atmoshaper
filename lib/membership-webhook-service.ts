@@ -611,7 +611,8 @@ async function writeSubscriptionSnapshot(tx: Prisma.TransactionClient, {
   const observedSelfPaidCoverage = normalized.membershipLevel === "SUPPORTER" && normalized.status === "active"
     && normalized.currentPeriodStart && normalized.currentPeriodStart <= observedAt
     && normalized.currentPeriodEnd && normalized.currentPeriodEnd > observedAt
-    ? { selfPaidCoverageEnd: normalized.currentPeriodEnd } : {}
+    ? { selfPaidCoverageEnd: normalized.currentPeriodEnd, selfPaidLapseBoundary: null }
+    : normalized.membershipLevel !== "SUPPORTER" ? { selfPaidCoverageEnd: null, selfPaidLapseBoundary: null } : {}
   const normalizedFields = {
     stripeCustomerId: normalized.stripeCustomerId,
     status: normalized.status,

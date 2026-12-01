@@ -7,10 +7,18 @@ type SchedulingAccessDb = Pick<Prisma.TransactionClient,
 
 /** Admission follows the currently qualifying member and the existing feature entitlement. */
 export async function hasPracticeClientScheduling(db: SchedulingAccessDb, practiceId: string, now = new Date()): Promise<boolean> {
+  return hasPracticeSchedulingFeature(db, practiceId, FEATURE_KEYS.calendarClientScheduling, now)
+}
+
+/** Team invitations and public bookings use the same account to qualify the workspace. */
+export async function hasPracticeSchedulingFeature(
+  db: SchedulingAccessDb, practiceId: string,
+  feature: typeof FEATURE_KEYS.calendarClientScheduling | typeof FEATURE_KEYS.practiceInvitations, now = new Date(),
+): Promise<boolean> {
   const ownerId = await practiceSchedulingOwner(db, practiceId)
   if (!ownerId) return false
   const entitlements = await getUserEntitlementState(db, ownerId, now)
-  return entitlements.hasFeature(FEATURE_KEYS.calendarClientScheduling)
+  return entitlements.hasFeature(feature)
 }
 
 /** Returns the same qualifying account for booking admission and shared lapse notices. */

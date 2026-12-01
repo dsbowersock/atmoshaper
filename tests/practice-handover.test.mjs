@@ -7,6 +7,7 @@ import { appointmentHandoffState } from "../lib/practice-departure-policy.ts"
 import { managePracticeHandover } from "../lib/practice-handover.ts"
 import { hasPracticeClientScheduling, practiceSchedulingOwner } from "../lib/practice-scheduling-access.ts"
 import { offerSupporterSponsorship } from "../lib/supporter-sponsorship/offers.ts"
+import * as lapseEvidence from "../lib/supporter-sponsorship/lapse-evidence.ts"
 
 function handoverFixture() {
   const members = new Map([
@@ -31,8 +32,12 @@ function handoverFixture() {
     temporaryFeatureGrant: { findMany: async () => [] },
     userRole: { findFirst: async () => null },
     practiceMembership: {
-      findUnique: async ({ where }) => members.get(where.practiceId_userId.userId),
-      findFirst: async ({ where }) => [...members.values()].find(({ id }) => id === where.id),
+      findUnique: async ({ where }) => {
+        const member = members.get(where.practiceId_userId.userId)
+        return member && Object.assign(member, { supporterBillingGrant: grants.has(member.id) ? { membershipId: member.id } : null })
+      },
+      findFirst: async ({ where }) => [...members.values()].find(({ id, role }) =>
+        where.supporterBillingGrant ? grants.has(id) : id === where.id && where.role.in.includes(role)),
       findMany: async ({ where }) => [...members.values()].filter(({ role }) => role === where.role),
       update: async ({ where, data }) => Object.assign([...members.values()].find(({ id }) => id === where.id), data),
     },
@@ -42,7 +47,7 @@ function handoverFixture() {
     },
     practiceSupporterSponsorship: {
       findFirst: async () => null,
-      findMany: async ({ where }) => where.OR.some(({ payerUserId }) => payerUserId === paid.payerUserId) ? [paid] : [],
+      findMany: async ({ where }) => (!where.OR || where.OR.some(({ payerUserId }) => payerUserId === paid.payerUserId)) ? [paid] : [],
       updateMany: async ({ data }) => { Object.assign(paid, data); return { count: 1 } },
     },
     supporterSponsorshipNotice: { createMany: async () => {} },
@@ -106,6 +111,47 @@ test("a billing-only handover queues a precise old-payer stop and preserves cove
   assert.equal(paid.providerEndedAt, null)
 })
 
+test("a combined handover preserves the previous scheduling qualifier and paid through boundary", async () => {
+  const { db, members, grants, paid } = handoverFixture()
+  const now = new Date("2031-01-02T12:00Z")
+  assert.equal(await managePracticeHandover(db, { ...scope, actorId: "former", operation: "offer", successorId: "successor", scope: "BOTH" }, now), "offered")
+  assert.equal(await managePracticeHandover(db, { ...scope, actorId: "successor", operation: "accept", offerId: "offer" }, now), "accepted")
+  assert.equal(members.get("successor").role, "OWNER")
+  assert.deepEqual([...grants], ["m2"])
+  assert.equal(await practiceSchedulingOwner(db, "practice"), "former")
+  assert.equal(await hasPracticeClientScheduling(db, "practice", now), true)
+  assert.equal(await hasPracticeClientScheduling(db, "practice", paid.paidThrough), false)
+})
+
+test("a vacant billing grant can only be reassigned by an Owner with the verified successor's acceptance", async () => {
+  const { db, members, grants, practice, paid } = handoverFixture()
+  const now = new Date("2031-01-02T12:00Z")
+  practice.billingDelegatedAt = now
+  paid.payerUserId = "departed-payer"
+  paid.expectedPayerUserId = "departed-payer"
+  const offer = { ...scope, actorId: "former", operation: "offer", successorId: "successor", scope: "BILLING" }
+  const accept = { ...scope, actorId: "successor", operation: "accept", offerId: "offer" }
+  grants.add("m3")
+  assert.equal(await managePracticeHandover(db, offer, now), "unavailable")
+  grants.delete("m3")
+  assert.equal(await managePracticeHandover(db, { ...offer, actorId: "other" }, now), "unavailable")
+  assert.equal(await managePracticeHandover(db, offer, now), "offered")
+  assert.deepEqual([...grants], [])
+  assert.equal(paid.renewalStopRequestedAt, null)
+  assert.equal(await managePracticeHandover(db, { ...accept, actorId: "other" }, now), "unavailable")
+  grants.add("m3")
+  assert.equal(await managePracticeHandover(db, accept, now), "unavailable")
+  assert.equal(paid.expectedPayerUserId, "departed-payer")
+  grants.delete("m3")
+  assert.equal(await managePracticeHandover(db, accept, now), "accepted")
+  assert.deepEqual([...grants], ["m2"])
+  assert.equal(members.get("former").role, "OWNER")
+  assert.equal(paid.payerUserId, "departed-payer")
+  assert.equal(paid.expectedPayerUserId, "successor")
+  assert.equal(paid.renewalStopRequestedAt, now)
+  assert.equal(paid.providerEndedAt, null)
+})
+
 test("removal and rejoining void the old nomination", async () => {
   const { db, members } = handoverFixture()
   assert.equal(await managePracticeHandover(db, { ...scope, actorId: "former", operation: "offer", successorId: "successor", scope: "BOTH" }), "offered")
@@ -115,17 +161,18 @@ test("removal and rejoining void the old nomination", async () => {
 })
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
-const { proposePracticeAppointmentChange, updatePracticeAppointmentHandoff } = createCompiledModuleLoader(import.meta.url)(
+const { listPracticeAppointmentChanges, proposePracticeAppointmentChange, updatePracticeAppointmentHandoff } = createCompiledModuleLoader(import.meta.url)(
   departureSource, "lib/practice-departures.ts", {
     "./practice-departure-policy": departurePolicy,
     "./practice-departure-capability": {},
     "./practice-payments/booking-prepayment-service": {},
     "./practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
     "./supporter-sponsorship/renewal": {},
-    "./practice-scheduling-access": { practiceSchedulingOwner: async () => null },
+    "./practice-scheduling-access": { practiceSchedulingOwner: async (db) => db.qualifierId ?? null },
+    "./supporter-sponsorship/lapse-evidence": lapseEvidence,
     "./membership.js": {
       FEATURE_KEYS: { calendarClientScheduling: "calendarClientScheduling" },
-      getUserEntitlementState: async (_db, id) => ({ hasFeature: () => id !== "therapist" }),
+      getUserEntitlementState: async (db, id) => ({ hasFeature: () => db.activeUsers.has(id) }),
     },
   },
 )
@@ -133,7 +180,7 @@ const { proposePracticeAppointmentChange, updatePracticeAppointmentHandoff } = c
 function bookingFixture() {
   const startsAt = new Date("2031-01-15T15:00Z")
   const endsAt = new Date("2031-01-15T16:00Z")
-  const practice = { name: "Renamed practice", publicLocationLabel: "New room" }
+  const practice = { name: "Renamed practice", publicLocationLabel: "New room", timezone: "UTC" }
   const appointment = { id: "booking", eventId: "event", practiceId: "practice", status: "CONFIRMED",
     therapistId: "therapist", bookingOwnership: "PRACTICE", startsAt, endsAt, bookingLocation: "Old room",
     departures: [], originalMerchantPracticeId: "billing-practice", originalMerchantLabel: "Original merchant",
@@ -143,9 +190,14 @@ function bookingFixture() {
   const payment = { merchant: "billing-practice", collected: 9000 }
   let handoff
   let unresolvedPayment = false
+  const roster = new Map([["therapist", { sponsorshipEndedAt: new Date("2031-01-01T12:00Z") }]])
+  const appointmentRows = [appointment]
   const db = {
+    activeUsers: new Set(),
     $queryRaw: async () => [],
-    practice: { findFirst: async () => destination },
+    practice: { findFirst: async ({ where }) => where.id === "practice"
+      ? { ...practice, memberships: [{ role: where.memberships.some.userId === "former" ? "OWNER" : "THERAPIST" }] }
+      : destination },
     practiceMembership: { findFirst: async ({ where }) => where.userId === "former" ? { id: "owner" } : null },
     practiceAppointmentDeparture: {
       create: async ({ data }) => {
@@ -158,11 +210,35 @@ function bookingFixture() {
       },
       findUnique: async () => handoff,
     },
-    practiceSupporterSponsorship: { findFirst: async ({ where }) => where.beneficiaryUserId === "therapist" ? { id: "lapsed" } : null },
+    user: { findMany: async ({ where }) => {
+      const [scope, evidence] = where.AND
+      const [sponsored, selfPaid] = evidence.OR
+      return [...roster.entries()].flatMap(([id, row]) => {
+        const scoped = scope.id ? scope.id.in.includes(id)
+          : scope.OR.some((branch) => branch.id === id || (branch.appointmentsAsTherapist
+            && appointmentRows.some((booking) => booking.therapistId === id
+              && (!branch.appointmentsAsTherapist.some.therapistId || branch.appointmentsAsTherapist.some.therapistId === id))))
+        const personal = selfPaid.membershipSubscriptions.some
+        const matched = (row.sponsorshipEndedAt && row.sponsorshipEndedAt <= sponsored.supporterSponsorships.some.accessEndedAt.lte)
+          || (row.membershipLevel === personal.membershipLevel && personal.status.in.includes(row.status)
+            && personal.OR.some((branch) => Object.entries(branch).every(([key, condition]) => row[key] && row[key] <= condition.lte)))
+        return scoped && matched ? [{ id }] : []
+      })
+    } },
     appointmentSquarePayment: { findFirst: async () => unresolvedPayment ? { id: "checkout" } : null },
     bookingPolicy: { updateMany: async () => {} },
     appointment: {
       findFirst: async () => appointment,
+      findMany: async ({ where, take, orderBy }) => {
+        assert.deepEqual(orderBy, [{ startsAt: "asc" }, { id: "asc" }])
+        const [visibility, eligibility] = where.AND
+        return appointmentRows.filter((row) => (!visibility.therapistId || (visibility.therapistId === row.therapistId
+          && visibility.bookingOwnership === row.bookingOwnership)) && eligibility.OR.some((branch) => {
+          if (branch.AND) return !row.departures.length && branch.AND[1].OR.some(({ bookingLocation }) => bookingLocation
+            ? row.bookingLocation !== bookingLocation.not : row.bookingLocation === null)
+          return !branch.therapistId || branch.therapistId.in.includes(row.therapistId)
+        })).slice(0, take)
+      },
       update: async ({ data }) => Object.assign(appointment, data),
     },
   }
@@ -171,7 +247,8 @@ function bookingFixture() {
     new Date("2031-01-10T12:00Z"))
   const confirm = (id = "client") => updatePracticeAppointmentHandoff(db,
     { id: "handoff", revision: 1, operation: "confirm", actor: { id } }, new Date("2031-01-10T13:00Z"))
-  return { propose, confirm, appointment, practice, payment, handoff: () => handoff,
+  const list = (actorId = "former") => listPracticeAppointmentChanges(db, "practice", actorId, new Date("2031-01-10T12:00Z"))
+  return { propose, confirm, list, db, roster, appointmentRows, appointment, practice, payment, handoff: () => handoff,
     blockPayment: (flag) => { unresolvedPayment = flag } }
 }
 
@@ -214,6 +291,48 @@ test("a practitioner-owned appointment can follow the practitioner after lapse w
   assert.equal((await propose("LAPSE", "therapist")).status, "AWAITING_CLIENT")
   assert.equal((await confirm()).status, "TRANSFERRED")
   assert.equal(handoff().independentPracticeId, "independent")
+})
+
+test("a verified self-paid lapse is actionable both before and after the notice worker consumes the paid period", async () => {
+  for (const field of ["selfPaidCoverageEnd", "selfPaidLapseBoundary"]) {
+    const f = bookingFixture()
+    f.appointment.bookingOwnership = "PRACTITIONER"
+    f.roster.set("therapist", { membershipLevel: "SUPPORTER", status: "past_due", [field]: new Date("2031-01-08T00:00Z") })
+    assert.deepEqual((await f.list("therapist")).map(({ id, canTransfer }) => ({ id, canTransfer })), [{ id: "booking", canTransfer: true }])
+    assert.equal((await f.propose("LAPSE", "therapist")).status, "AWAITING_CLIENT")
+  }
+})
+
+test("the workspace qualifier can trigger a lapse handoff, while historical data and restored coverage cannot", async () => {
+  const f = bookingFixture()
+  f.roster.clear()
+  f.db.qualifierId = "former"
+  f.practice.publicLocationLabel = f.appointment.bookingLocation
+  const selfPaid = { membershipLevel: "SUPPORTER", status: "canceled", currentPeriodEnd: new Date("2031-01-08T00:00Z") }
+  f.roster.set("former", selfPaid)
+  assert.deepEqual(await f.list(), [])
+  await assert.rejects(f.propose("LAPSE"), { message: "handoff-unavailable" })
+  selfPaid.selfPaidLapseBoundary = selfPaid.currentPeriodEnd
+  f.db.activeUsers.add("former")
+  assert.deepEqual(await f.list(), [])
+  await assert.rejects(f.propose("LAPSE"), { message: "handoff-unavailable" })
+  f.db.activeUsers.clear()
+  assert.equal((await f.list())[0].canTransfer, true)
+  assert.deepEqual(await f.list("therapist"), [])
+  assert.equal((await f.propose("LAPSE")).status, "AWAITING_CLIENT")
+})
+
+test("unactionable upcoming appointments do not consume the handoff queue's display cap", async () => {
+  const f = bookingFixture()
+  f.practice.publicLocationLabel = f.appointment.bookingLocation
+  f.appointmentRows.unshift(...Array.from({ length: 105 }, (_, index) => ({
+    ...f.appointment, id: `early-${index}`, therapistId: "covered", startsAt: new Date("2031-01-11T00:00Z"),
+  })))
+  f.appointmentRows.push({ ...f.appointment, id: "venue", bookingLocation: null, therapistId: "covered" })
+  assert.deepEqual((await f.list()).map(({ id, venue, canTransfer }) => ({ id, venue, canTransfer })), [
+    { id: "booking", venue: null, canTransfer: true },
+    { id: "venue", venue: f.practice.publicLocationLabel, canTransfer: false },
+  ])
 })
 
 test("only the accepted successor can offer a replacement and the offer carries no recurring authorization", async () => {

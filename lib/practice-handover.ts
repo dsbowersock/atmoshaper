@@ -7,6 +7,15 @@ type Decision = { operation: "accept" | "revoke"; offerId: string }
 type Offer = { operation: "offer"; successorId: string; scope: PracticeHandoverScope }
 type Input = (Decision | Offer) & { practiceId: string; actorId: string }
 
+/** A delegated practice can recover billing after its last granted membership is gone. */
+export async function hasUnassignedPracticeBilling(
+  tx: Pick<Prisma.TransactionClient, "practiceMembership">, practiceId: string,
+) {
+  return !await tx.practiceMembership.findFirst({
+    where: { practiceId, supporterBillingGrant: { isNot: null } }, select: { id: true },
+  })
+}
+
 /** The practice lock orders handovers against member removal and workspace settings writes. */
 export async function managePracticeHandover(tx: Prisma.TransactionClient, input: Input, now = new Date()) {
   const { practiceId, actorId, operation } = input
@@ -29,15 +38,16 @@ export async function managePracticeHandover(tx: Prisma.TransactionClient, input
 
   const practice = await tx.practice.findUnique({ where: { id: practiceId }, select: { billingDelegatedAt: true } })
   if (!practice) return "unavailable"
-  function canTransfer(grantor: NonNullable<typeof actor>, successor: NonNullable<typeof actor>, scope: PracticeHandoverScope) {
+  async function transferAuthority(grantor: NonNullable<typeof actor>, successor: NonNullable<typeof actor>, scope: PracticeHandoverScope) {
     if (grantor.userId === successor.userId || !grantor.user.emailVerified || !successor.user.emailVerified) return false
     if (scope !== "BILLING" && (grantor.role !== "OWNER" || successor.role === "OWNER")) return false
-    return scope === "ADMINISTRATION" || Boolean(grantor.supporterBillingGrant || (!practice?.billingDelegatedAt && grantor.role === "OWNER"))
+    if (scope === "ADMINISTRATION" || grantor.supporterBillingGrant || (!practice?.billingDelegatedAt && grantor.role === "OWNER")) return "transfer"
+    return grantor.role === "OWNER" && await hasUnassignedPracticeBilling(tx, practiceId) ? "recovery" : false
   }
 
   if (operation === "offer") {
     const successor = await membership(input.successorId)
-    if (!successor || !canTransfer(actor, successor, input.scope)) return "unavailable"
+    if (!successor || !await transferAuthority(actor, successor, input.scope)) return "unavailable"
     if (pendingOffer) return "already-offered"
     await tx.practiceHandover.create({
       data: { practiceId, offeredByUserId: actorId, successorUserId: input.successorId,
@@ -49,8 +59,9 @@ export async function managePracticeHandover(tx: Prisma.TransactionClient, input
   if (!pendingOffer || pendingOffer.id !== input.offerId || pendingOffer.successorUserId !== actorId) return "unavailable"
   const { scope, offeredByUserId } = pendingOffer
   const grantor = await membership(offeredByUserId)
-  if (!grantor || grantor.id !== pendingOffer.grantorMembershipId || actor.id !== pendingOffer.successorMembershipId
-    || !canTransfer(grantor, actor, scope)) return "unavailable"
+  if (!grantor || grantor.id !== pendingOffer.grantorMembershipId || actor.id !== pendingOffer.successorMembershipId) return "unavailable"
+  const authority = await transferAuthority(grantor, actor, scope)
+  if (!authority) return "unavailable"
 
   // Once any authority has transferred, retain legacy owners' billing explicitly.
   // Newly promoted Owners receive workspace authority without recurring billing authority.
@@ -60,9 +71,9 @@ export async function managePracticeHandover(tx: Prisma.TransactionClient, input
       await tx.practiceSupporterBillingGrant.upsert({ where: { membershipId: owner.id }, create: { membershipId: owner.id }, update: {} })
     }
   }
-  // Keep working bookings on their current entitlement for an admin-only
-  // handover. The existing feature resolution still expires at paid-through.
-  const previousQualifier = scope === "ADMINISTRATION" ? await practiceSchedulingOwner(tx, practiceId) : null
+  // Administration can change without changing the qualifying entitlement.
+  // The preserved feature still expires at its paid-through boundary.
+  const previousQualifier = scope !== "BILLING" ? await practiceSchedulingOwner(tx, practiceId) : null
   const qualifyingMembership = previousQualifier
     && (await getUserEntitlementState(tx, previousQualifier, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling)
     ? await tx.practiceMembership.findUnique({
@@ -78,7 +89,8 @@ export async function managePracticeHandover(tx: Prisma.TransactionClient, input
   if (scope !== "ADMINISTRATION") {
     await tx.practiceSupporterBillingGrant.upsert({ where: { membershipId: actor.id }, create: { membershipId: actor.id }, update: {} })
     await tx.practiceSupporterBillingGrant.deleteMany({ where: { membershipId: grantor.id } })
-    const funding = { practiceId, OR: [
+    // With no remaining grantee, every payer designation is orphaned.
+    const funding = authority === "recovery" ? { practiceId } : { practiceId, OR: [
       { expectedPayerUserId: offeredByUserId },
       { expectedPayerUserId: null, payerUserId: offeredByUserId },
       { expectedPayerUserId: null, payerUserId: null, offeredByUserId },

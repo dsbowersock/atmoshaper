@@ -2,6 +2,7 @@ import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
+import { hasUnassignedPracticeBilling } from "@/lib/practice-handover"
 import { prisma } from "@/lib/prisma"
 import { updatePracticeHandoverAction } from "./handover-actions"
 
@@ -20,8 +21,8 @@ const scopeLabels = {
 }
 
 /** Display only this workspace's handover to its current Owner and the two named members. */
-export async function PracticeHandoverPanel({ practiceId, actorId, isOwner, canBill, status }: {
-  practiceId: string; actorId: string; isOwner: boolean; canBill: boolean; status?: string
+export async function PracticeHandoverPanel({ practiceId, actorId, isOwner, canBill, isVerified, status }: {
+  practiceId: string; actorId: string; isOwner: boolean; canBill: boolean; isVerified: boolean; status?: string
 }) {
   const pending = await prisma.practiceHandover.findFirst({
     where: {
@@ -31,11 +32,13 @@ export async function PracticeHandoverPanel({ practiceId, actorId, isOwner, canB
     select: { id: true, offeredByUserId: true, successorUserId: true, scope: true },
   })
   if (!isOwner && !canBill && !pending && !status) return null
-  const candidates = !pending && (isOwner || canBill) ? await prisma.practiceMembership.findMany({
+  const candidates = !pending && isVerified && (isOwner || canBill) ? await prisma.practiceMembership.findMany({
     where: { practiceId, userId: { not: actorId }, user: { emailVerified: { not: null } } },
     select: { userId: true, role: true, user: { select: { name: true, email: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   }) : []
+  const canRecoverBilling = candidates.length > 0 && isOwner && !canBill && await hasUnassignedPracticeBilling(prisma, practiceId)
+  const canNominateBiller = canBill || canRecoverBilling
   const names = pending ? await prisma.practiceMembership.findMany({
     where: { practiceId, userId: { in: [pending.offeredByUserId, pending.successorUserId] } },
     select: { userId: true, user: { select: { name: true, email: true } } },
@@ -73,8 +76,8 @@ export async function PracticeHandoverPanel({ practiceId, actorId, isOwner, canB
             <select name="scope" className="rounded-md border bg-background p-2" defaultValue="" required>
               <option value="" disabled>Choose responsibilities</option>
               {isOwner && <option value="ADMINISTRATION">{scopeLabels.ADMINISTRATION}</option>}
-              {canBill && <option value="BILLING">{scopeLabels.BILLING}</option>}
-              {isOwner && canBill && <option value="BOTH">{scopeLabels.BOTH}</option>}
+              {canNominateBiller && <option value="BILLING">{canRecoverBilling ? "Assign vacant sponsorship billing" : scopeLabels.BILLING}</option>}
+              {isOwner && canNominateBiller && <option value="BOTH">{scopeLabels.BOTH}</option>}
             </select>
           </label>
           <Button name="operation" value="offer">Offer handover</Button>

@@ -3,8 +3,7 @@ import { FEATURE_KEYS, getUserEntitlementState } from "../membership.js"
 import { practiceSchedulingOwner } from "../practice-scheduling-access.ts"
 import { canManageSupporterSponsorship } from "./offers.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
-
-const SELF_PAID_LAPSE_STATUSES = ["past_due", "unpaid", "canceled", "incomplete_expired", "paused"]
+import { SELF_PAID_LAPSE_STATUSES } from "./lapse-evidence.ts"
 
 /** Use the same qualifying owner as shared booking admission. Snapshot only their current teammates. */
 async function teamLapseRecipients(tx: Prisma.TransactionClient, userId: string, coverageBoundary: Date) {
@@ -22,7 +21,7 @@ async function teamLapseRecipients(tx: Prisma.TransactionClient, userId: string,
 /** A verified previous paid period and current converged nonpaying status together prove a self-paid lapse. */
 export async function recordSelfPaidMembershipLapses(db: Pick<PrismaClient, "membershipSubscription" | "$transaction">, now: Date) {
   const candidates = await db.membershipSubscription.findMany({
-    where: { selfPaidCoverageEnd: { lte: now }, status: { in: SELF_PAID_LAPSE_STATUSES } },
+    where: { selfPaidCoverageEnd: { lte: now }, membershipLevel: "SUPPORTER", status: { in: SELF_PAID_LAPSE_STATUSES } },
     select: { id: true, userId: true, selfPaidCoverageEnd: true, updatedAt: true },
     orderBy: [{ selfPaidCoverageEnd: "asc" }, { id: "asc" }], take: 25,
   })
@@ -32,9 +31,9 @@ export async function recordSelfPaidMembershipLapses(db: Pick<PrismaClient, "mem
     try {
       await withSupporterSponsorshipTransaction(db, async (tx) => {
         const claimed = await tx.membershipSubscription.updateMany({
-          where: { id, userId, selfPaidCoverageEnd, updatedAt, status: { in: SELF_PAID_LAPSE_STATUSES } },
-          // Notice processing does not change the membership revision exposed to account readers.
-          data: { selfPaidCoverageEnd: null, updatedAt },
+          where: { id, userId, selfPaidCoverageEnd, updatedAt, membershipLevel: "SUPPORTER", status: { in: SELF_PAID_LAPSE_STATUSES } },
+          // Preserve the verified boundary for handoff eligibility without changing the membership revision.
+          data: { selfPaidCoverageEnd: null, selfPaidLapseBoundary: selfPaidCoverageEnd, updatedAt },
         })
         if (!claimed.count || (await getUserEntitlementState(tx, userId, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling)) return
         const team = await teamLapseRecipients(tx, userId, selfPaidCoverageEnd)
@@ -99,7 +98,8 @@ async function noticePath(db: PrismaClient, notice: SupporterSponsorshipNotice, 
   const { recipientUserId, kind } = notice
   if (kind === "TEAM_ACCESS_PAUSED") {
     const owner = notice.membershipSubscriptionId ? (await db.membershipSubscription.findFirst({
-      where: { id: notice.membershipSubscriptionId, status: { in: SELF_PAID_LAPSE_STATUSES } }, select: { userId: true },
+      where: { id: notice.membershipSubscriptionId, membershipLevel: "SUPPORTER",
+        selfPaidLapseBoundary: notice.coverageBoundary, status: { in: SELF_PAID_LAPSE_STATUSES } }, select: { userId: true },
     }))?.userId : notice.sponsorshipId ? (await db.practiceSupporterSponsorship.findUnique({
       where: { id: notice.sponsorshipId }, select: { beneficiaryUserId: true },
     }))?.beneficiaryUserId : null

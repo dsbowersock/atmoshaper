@@ -2,7 +2,8 @@ import Link from "next/link"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { getPracticeInvitationDelivery } from "@/lib/practice-invitation-mail"
-import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
+import { FEATURE_KEYS } from "@/lib/membership"
+import { hasPracticeSchedulingFeature } from "@/lib/practice-scheduling-access"
 import { calendarPracticeHref, calendarPracticeRoleLabel } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
 import { sponsorshipEnabled } from "@/lib/supporter-sponsorship/terms"
@@ -21,7 +22,7 @@ const statuses = {
   revoked: "Invitation revoked.",
   unavailable: "That invitation is unavailable. Refresh the invitation list and try again.",
   denied: "Only a practice owner can manage invitations.",
-  featureUnavailable: "Your membership does not currently include practice invitations.",
+  featureUnavailable: "This practice’s membership coverage does not currently include invitations.",
   invalid: "Enter one valid email address and choose Therapist or Staff.",
   alreadyIssued: "An invitation is already pending for this address. Use Resend to replace its link.",
   deliveryFailed: "The email could not be confirmed as delivered. Use Resend to replace the previous link.",
@@ -68,8 +69,7 @@ export default async function PracticeTeamPage({ searchParams }: {
   const hasSponsorshipReceipts = !canBill && session?.user?.id && await prisma.practiceSupporterSponsorship.findFirst({
     where: { practiceId, payerUserId: session.user.id, firstPaidAt: { not: null } }, select: { id: true },
   })
-  const entitlements = isOwner && session?.user?.id ? await getUserEntitlementState(prisma, session.user.id) : null
-  const canInvite = entitlements?.hasFeature(FEATURE_KEYS.practiceInvitations) ?? false
+  const canInvite = isOwner && await hasPracticeSchedulingFeature(prisma, practiceId, FEATURE_KEYS.practiceInvitations)
   const canDeliver = canInvite && Boolean(session?.user?.emailVerified && getPracticeInvitationDelivery(session.user.id))
   const invitations = isOwner ? await prisma.practiceInvitation.findMany({
     where: { practiceId },
@@ -122,14 +122,14 @@ export default async function PracticeTeamPage({ searchParams }: {
                 <option value="STAFF">Staff</option>
               </select>
             </div>
-            {canDeliver && sponsorshipEnabled() && <SponsorshipTermsOptions optional />}
+            {canDeliver && canBill && sponsorshipEnabled() && <SponsorshipTermsOptions optional />}
             <Button type="submit" disabled={!canDeliver}>Send invitation</Button>
             {!canDeliver && <p className="text-sm text-muted-foreground">{statuses.deliveryDisabled}</p>}
           </form>
         )}
       </AppSurface>
       {session?.user?.id && <PracticeHandoverPanel practiceId={practiceId} actorId={session.user.id}
-        isOwner={isOwner} canBill={canBill} status={params?.handover} />}
+        isOwner={isOwner} canBill={canBill} isVerified={Boolean(session.user.emailVerified)} status={params?.handover} />}
       {teamRows.length > 0 && (
         <AppSurface title={isOwner ? "Current team members" : "Appointment ownership"}>
           <ul className="space-y-3">

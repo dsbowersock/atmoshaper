@@ -26,7 +26,8 @@ function lapseFixture() {
       findMany: async ({ where }) => where.userId ? where.userId === source.userId ? [source] : []
         : source.selfPaidCoverageEnd && source.selfPaidCoverageEnd <= where.selfPaidCoverageEnd.lte && where.status.in.includes(source.status)
           ? [{ ...source }] : [],
-      findFirst: async ({ where }) => where.id === source.id && where.status.in.includes(source.status) ? source : null,
+      findFirst: async ({ where }) => where.id === source.id && where.membershipLevel === source.membershipLevel
+        && +where.selfPaidLapseBoundary === +source.selfPaidLapseBoundary && where.status.in.includes(source.status) ? source : null,
       updateMany: async ({ where, data }) => {
         if (source.id !== where.id || source.userId !== where.userId || !where.status.in.includes(source.status)
           || source.selfPaidCoverageEnd?.getTime() !== where.selfPaidCoverageEnd.getTime()) return { count: 0 }
@@ -86,6 +87,8 @@ test("self-paid lapses wait until paid through and queue only the current qualif
   assert.deepEqual(await recordSelfPaidMembershipLapses(f.db, new Date(boundary.getTime() - 1)), { examined: 0, failed: 0 })
   assert.equal(f.notices.length, 0)
   assert.deepEqual(await recordSelfPaidMembershipLapses(f.db, atLapse), { examined: 1, failed: 0 })
+  assert.equal(f.source.selfPaidCoverageEnd, null)
+  assert.equal(f.source.selfPaidLapseBoundary, boundary)
   assert.deepEqual(await recordSelfPaidMembershipLapses(f.db, atLapse), { examined: 0, failed: 0 })
   assert.deepEqual(f.notices.map(({ membershipSubscriptionId, practiceId, recipientUserId, kind }) =>
     ({ membershipSubscriptionId, practiceId, recipientUserId, kind })), ["staff", "departing", "unverified"].map((recipientUserId) => ({

@@ -68,6 +68,7 @@ const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeA
   "./practice-departure-capability": capability,
   "./practitioner-calendar-lock": { lockPractitionerCalendar: async (tx, ids) => tx.revisionWrites.push(...ids) },
   "./supporter-sponsorship/renewal": { endSponsorshipOnDeparture },
+  "./supporter-sponsorship/lapse-evidence": {},
 })
 
 test("an outsider or unknown member cannot cause a calendar revision write", async () => {

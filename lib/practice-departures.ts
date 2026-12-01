@@ -6,6 +6,7 @@ import { releasePractitionerPrepaymentHolds } from "./practice-payments/booking-
 import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
 import { practiceSchedulingOwner } from "./practice-scheduling-access"
 import { endSponsorshipOnDeparture } from "./supporter-sponsorship/renewal"
+import { selfPaidLapseEvidence } from "./supporter-sponsorship/lapse-evidence"
 
 type Db = Prisma.TransactionClient
 export type DepartureActor = { id: string; email: string | null; emailVerified: boolean }
@@ -626,20 +627,26 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   return { status: status ?? state, noticeIds: notices.map(({ id }) => id), calendarEventId }
 }
 
-/** A recorded sponsored lapse qualifies only while the practitioner still lacks scheduling access. */
-async function hasUnresolvedPractitionerLapse(tx: Db, practitionerId: string, now: Date) {
-  const lapse = await tx.practiceSupporterSponsorship.findFirst({
-    where: { beneficiaryUserId: practitionerId, accessEndedAt: { lte: now } },
+/** Evaluate previously verified coverage from either funding source against the current feature state. */
+async function unresolvedPractitionerLapses(tx: Db, scope: Prisma.UserWhereInput, now: Date) {
+  const candidates = await tx.user.findMany({
+    where: { AND: [scope, { OR: [
+      { supporterSponsorships: { some: { accessEndedAt: { lte: now } } } },
+      { membershipSubscriptions: { some: selfPaidLapseEvidence(now) } },
+    ] }] },
     select: { id: true },
   })
-  return Boolean(lapse && !(await getUserEntitlementState(tx, practitionerId, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling))
+  const snapshots = await Promise.all(candidates.map(async ({ id }) =>
+    (await getUserEntitlementState(tx, id, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling) ? [] : [id],
+  ))
+  return new Set(snapshots.flat())
 }
 
 /** A lapse may disable the assigned therapist's account or the workspace's shared bookings. */
 async function hasUnresolvedAppointmentLapse(tx: Db, appointment: { practiceId: string; therapistId: string }, now: Date) {
-  if (await hasUnresolvedPractitionerLapse(tx, appointment.therapistId, now)) return true
   const qualifyingOwner = await practiceSchedulingOwner(tx, appointment.practiceId)
-  return Boolean(qualifyingOwner && qualifyingOwner !== appointment.therapistId && await hasUnresolvedPractitionerLapse(tx, qualifyingOwner, now))
+  const ids = qualifyingOwner ? [appointment.therapistId, qualifyingOwner] : [appointment.therapistId]
+  return (await unresolvedPractitionerLapses(tx, { id: { in: ids } }, now)).size > 0
 }
 
 const laterAppointmentSelect = {
@@ -668,31 +675,42 @@ export async function listPracticeAppointmentChanges(tx: Db, practiceId: string,
   })
   if (!practice) return []
   const isOwner = practice.memberships[0]?.role === "OWNER"
+  const visible = {
+    ...upcomingForHandover(practiceId, now),
+    ...(isOwner ? {} : { therapistId: actorId, bookingOwnership: "PRACTITIONER" as const }),
+  }
+  const qualifyingOwner = await practiceSchedulingOwner(tx, practiceId)
+  const unresolved = await unresolvedPractitionerLapses(tx, { OR: [
+    { appointmentsAsTherapist: { some: visible } },
+    ...(qualifyingOwner ? [{ id: qualifyingOwner }] : []),
+  ] }, now)
+  const sharedLapse = Boolean(qualifyingOwner && unresolved.has(qualifyingOwner))
+  const venueLabel = isOwner ? practice.publicLocationLabel : null
+  const eligible: Prisma.AppointmentWhereInput[] = []
+  if (venueLabel) eligible.push({
+    AND: [
+      upcomingForHandover(practiceId, now, "VENUE"),
+      { OR: [{ bookingLocation: { not: venueLabel } }, { bookingLocation: null }] },
+    ],
+  })
+  if (sharedLapse || unresolved.size) eligible.push({
+    ...(sharedLapse ? {} : { therapistId: { in: [...unresolved] } }),
+  })
+  // Apply the eligibility predicates before the display cap so unrelated bookings cannot hide a later action.
+  if (!eligible.length) return []
   const appointments = await tx.appointment.findMany({
-    where: {
-      ...upcomingForHandover(practiceId, now),
-      ...(isOwner ? {} : { therapistId: actorId, bookingOwnership: "PRACTITIONER" }),
-    },
+    where: { AND: [visible, { OR: eligible }] },
     select: { id: true, therapistId: true, startsAt: true, bookingLocation: true,
       departures: { where: { state: "OWNER_RESOLUTION" }, select: { id: true }, take: 1 },
       serviceName: true, serviceType: { select: { name: true } },
       practiceClient: { select: { displayName: true } } },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 100,
   })
-  const qualifyingOwner = await practiceSchedulingOwner(tx, practiceId)
-  const sharedLapse = Boolean(qualifyingOwner && await hasUnresolvedPractitionerLapse(tx, qualifyingOwner, now))
-  const lapses = new Set((await tx.practiceSupporterSponsorship.findMany({
-    where: { beneficiaryUserId: { in: [...new Set(appointments.map(({ therapistId }) => therapistId))] }, accessEndedAt: { lte: now } },
-    select: { beneficiaryUserId: true }, distinct: ["beneficiaryUserId"],
-  })).map(({ beneficiaryUserId }) => beneficiaryUserId))
-  const unresolved = new Set(await Promise.all([...lapses].map(async (id) =>
-    id && !(await getUserEntitlementState(tx, id, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling) ? id : null,
-  )))
-  return appointments.flatMap((row) => {
-    const venue = isOwner && !row.departures.length && practice.publicLocationLabel !== row.bookingLocation ? practice.publicLocationLabel : null
+  return appointments.map((row) => {
+    const venue = !row.departures.length && venueLabel !== row.bookingLocation ? venueLabel : null
     const canTransfer = sharedLapse || unresolved.has(row.therapistId)
-    return venue || canTransfer ? [{ id: row.id, startsAt: row.startsAt.toISOString(), timezone: practice.timezone, venue, canTransfer,
-      serviceName: row.serviceName ?? row.serviceType.name, clientName: row.practiceClient.displayName }] : []
+    return { id: row.id, startsAt: row.startsAt.toISOString(), timezone: practice.timezone, venue, canTransfer,
+      serviceName: row.serviceName ?? row.serviceType.name, clientName: row.practiceClient.displayName }
   })
 }
 

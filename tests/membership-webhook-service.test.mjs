@@ -168,6 +168,7 @@ function semanticSubscriptionState(subscription) {
   delete semanticState.lastStripeEventCreatedAt
   delete semanticState.lastStripeAuthoritativeAt
   delete semanticState.selfPaidCoverageEnd
+  delete semanticState.selfPaidLapseBoundary
   delete semanticState.updatedAt
   return semanticState
 }
@@ -366,6 +367,16 @@ describe("membership webhook service", () => {
     const historical = createPrismaFixture()
     await processMembershipEvent(historical, active, { now: () => boundary })
     assert.equal(historical.subscriptions[0].selfPaidCoverageEnd, undefined)
+
+    // Simulate the notice worker consuming the verified boundary before renewal recovers.
+    fixture.subscriptions[0].selfPaidCoverageEnd = null
+    fixture.subscriptions[0].selfPaidLapseBoundary = boundary
+    const recovered = subscriptionEvent({ eventId: "evt_renewal_recovered", created: failed.created + 60, status: "active" })
+    recovered.data.object.current_period_start = failed.created
+    recovered.data.object.current_period_end = failed.data.object.current_period_end
+    await processMembershipEvent(fixture, recovered, { now: () => new Date(recovered.created * 1000) })
+    assert.equal(fixture.subscriptions[0].selfPaidLapseBoundary, null)
+    assert.equal(+fixture.subscriptions[0].selfPaidCoverageEnd, recovered.data.object.current_period_end * 1000)
   })
 
   it("returns completed receipts as duplicates without rewriting the snapshot", async () => {
