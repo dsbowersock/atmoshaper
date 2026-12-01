@@ -10,7 +10,7 @@ import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
-import { practiceRequiresFullPrepayment, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
+import { lockedBookingPaymentMode, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import {
@@ -592,8 +592,9 @@ export async function requestAppointment(formData: FormData) {
   await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [therapistId])
     // Checkout takes the practice fence before the booking hold.
-    if (await practiceRequiresFullPrepayment(tx, practiceId)) {
-      throw new Error("Use this practice’s public booking page to review and accept full prepayment.")
+    const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    if (paymentMode === "FULL_PREPAYMENT" || paymentMode === "CARD_TO_RESERVE") {
+      throw new Error("Use this practice’s public booking page to review and accept the payment or card terms.")
     }
     await lockAppointmentSchedulingRows(tx, {
       practiceId, therapistId, resourceIds, startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
@@ -740,7 +741,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const prepayment = appointment.bookingGroup?.prepayment
   if (prepayment) {
     if (nextStatus === "CONFIRMED" && !appointmentStripeCreationConfig()) {
-      throw new Error("Online prepayment is unavailable.")
+      throw new Error("Online payment setup is unavailable.")
     }
     await prisma.$transaction(async (tx) => {
       const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, STAFF_ROLES)

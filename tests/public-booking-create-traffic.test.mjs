@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
@@ -444,8 +445,10 @@ function loadBookingCreateAction({
     {
       "server-only": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
+      "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+      "@/lib/practice-payments/card-reserve-settings": {},
       "@/lib/practice-payments/booking-prepayment-service": {
-        practiceRequiresFullPrepayment: async () => requiresPrepayment,
+        lockedBookingPaymentMode: async () => requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
         prepaymentDeadline: () => new Date(BOOKING_START),
       },
       "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => ({ livemode: false }) },

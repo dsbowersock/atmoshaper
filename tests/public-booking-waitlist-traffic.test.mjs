@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
@@ -347,7 +348,9 @@ function loadWaitlistAction({
     {
       "server-only": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
-      "@/lib/practice-payments/booking-prepayment-service": { practiceRequiresFullPrepayment: async () => false },
+      "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+      "@/lib/practice-payments/card-reserve-settings": {},
+      "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => "PAY_AT_APPOINTMENT" },
       "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {
         async headers() {

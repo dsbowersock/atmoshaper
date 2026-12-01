@@ -2586,6 +2586,7 @@ model AccountSecurityEmailIntent {
 enum PracticeBookingPaymentMode {
   FULL_PREPAYMENT
   PAY_AT_APPOINTMENT
+  CARD_TO_RESERVE
 }
 
 model Practice {
@@ -2599,6 +2600,9 @@ model Practice {
   publicBookingStateSlug String?
   publicBookingSlug String?
   bookingPaymentMode PracticeBookingPaymentMode?
+  cardReserveFeeCents Int?
+  cardReserveCancelHours Int?
+  cardReserveGraceMinutes Int?
   independentOwnerId String?
   createdById       String?
   createdAt         DateTime                   @default(now())
@@ -2650,6 +2654,7 @@ model PracticeInvitation {
 
 model PracticeMembership {
   prepaymentPolicyKey String?
+  cardReservePolicyKey String?
   id         String       @id @default(cuid())
   practiceId String
   userId     String
@@ -2660,6 +2665,7 @@ model PracticeMembership {
   practitionerMerchantId String?
   practitionerMerchant PracticeStripeMerchant? @relation("PractitionerMerchantRoutes", fields: [practitionerMerchantId], references: [id], onDelete: Restrict)
   receptionGrants PracticeStripeReceptionGrant[]
+  noShowFeeGrants PracticeStripeNoShowGrant[]
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   practice   Practice     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -2879,6 +2885,9 @@ model CalendarBlock {
 
 model Appointment {
   bookingPrepaymentAnchor BookingPrepayment?
+  noShowFee             AppointmentNoShowFee?
+  cardReserveCancelledAt DateTime?
+  cardReserveOriginalStart DateTime?
   id               String            @id @default(cuid())
   eventId          String            @unique
   practiceId       String
@@ -3078,6 +3087,7 @@ enum BookingPrepaymentState {
 }
 
 model BookingPrepayment {
+  cardConsent          BookingCardConsent?
   bookingGroupId       String                 @id
   anchorAppointmentId  String                 @unique
   itemCount            Int
@@ -3093,6 +3103,55 @@ model BookingPrepayment {
   anchorAppointment    Appointment            @relation(fields: [anchorAppointmentId], references: [id], onDelete: NoAction, map: "BookingPrepayment_anchor_fkey")
 
   @@index([state, expiresAt])
+}
+
+// Setup references stay scoped to this booking, connected account and accepted terms.
+model BookingCardConsent {
+  bookingGroupId   String @id
+  termsKey         String
+  feeCents         Int
+  cancelHours      Int
+  graceMinutes     Int
+  acceptedAt       DateTime @default(now())
+  sellerName       String?
+  statementDescriptor String?
+  authorizedAt     DateTime?
+  returnOrigin     String?
+  dispatchStartedAt DateTime?
+  customerId       String?
+  sessionId        String? @unique
+  setupIntentId    String? @unique
+  paymentMethodId  String?
+  verifiedAt       DateTime?
+  hold             BookingPrepayment @relation(fields: [bookingGroupId], references: [bookingGroupId], onDelete: Cascade)
+}
+
+enum AppointmentNoShowFeeState {
+  RESERVED
+  RECOVERY_REQUIRED
+  RECOVERY_READY
+  PAID
+  WAIVED
+}
+
+// A single deliberate decision and its original dispatch key follow each appointment.
+model AppointmentNoShowFee {
+  appointmentId    String @id
+  operationId      String @unique @default(uuid())
+  actorUserId      String
+  outcome         AppointmentStatus
+  amountCents     Int
+  state           AppointmentNoShowFeeState
+  createdAt       DateTime @default(now())
+  dispatchStartedAt DateTime?
+  paymentIntentId String? @unique
+  recoveryStartedAt DateTime?
+  recoverySequence  Int @default(1)
+  recoveryOrigin  String?
+  recoverySessionId String? @unique
+  recoveryPaymentIntentId String? @unique
+  paidAt          DateTime?
+  appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
 }
 
 model BookingGroup {
@@ -3500,12 +3559,24 @@ model PracticeStripeMerchant {
   practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
   practitionerRoutes PracticeMembership[] @relation("PractitionerMerchantRoutes")
   receptionGrants PracticeStripeReceptionGrant[]
+  noShowFeeGrants PracticeStripeNoShowGrant[]
 
   @@unique([accountId, livemode])
 }
 
 // A grant belongs to one enrollment and one merchant. Removing the member retires the grant.
 model PracticeStripeReceptionGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeStripeMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+// A fee grant is separate from reception Checkout authority.
+model PracticeStripeNoShowGrant {
   membershipId String
   merchantId String
   membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)

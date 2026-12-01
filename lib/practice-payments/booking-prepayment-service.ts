@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
+import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 
 type Db = Prisma.TransactionClient
 const deadlineEnv = () => process.env.ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES
@@ -44,12 +45,12 @@ export function prepaymentDeadline(startsAt: Date, now = new Date()): Date | nul
   return bookingPrepaymentDeadline(deadlineEnv(), startsAt, now)
 }
 
-/** Hold a shared lock so a policy edit cannot race a new client booking. */
-export async function practiceRequiresFullPrepayment(tx: Db, practiceId: string) {
+/** Read the locked current mode before admitting any booking requiring online setup. */
+export async function lockedBookingPaymentMode(tx: Db, practiceId: string) {
   const [current] = await tx.$queryRaw<Array<{ mode: string | null }>>`
     SELECT "bookingPaymentMode"::text AS mode FROM "Practice" WHERE id = ${practiceId} FOR SHARE
   `
-  return current?.mode === "FULL_PREPAYMENT"
+  return current?.mode
 }
 
 /** A practitioner accepts the exact assigned merchant and payment policy version. */
@@ -119,6 +120,7 @@ async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
 async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, state: "CONFIRMED" | "RELEASED" | "PAID_REVIEW") {
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
+  const card = hold.policyVersion === CARD_RESERVE_POLICY
   // Keep any historical departure/independent resolution untouched.
   const heldRows = rows.filter((row) => row.event.status === "REQUESTED" && row.status === "REQUESTED")
   if (heldRows.length) {
@@ -134,7 +136,8 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
   if (confirm || state === "PAID_REVIEW" || heldRows.length > 0) {
     for (const row of confirm ? heldRows : rows.filter((item) => item.id === hold.anchorAppointmentId)) {
       const action = confirm ? "APPOINTMENT_CONFIRMED"
-        : state === "PAID_REVIEW" ? "APPOINTMENT_PREPAYMENT_REVIEW" : "APPOINTMENT_PREPAYMENT_RELEASED"
+        : state === "PAID_REVIEW" ? "APPOINTMENT_PREPAYMENT_REVIEW"
+          : card ? "APPOINTMENT_CARD_RESERVE_RELEASED" : "APPOINTMENT_PREPAYMENT_RELEASED"
       const ownerRecipients = state === "PAID_REVIEW" ? await tx.practiceMembership.findMany({
         where: { role: "OWNER", practiceId: row.practiceId },
         select: { userId: true },
@@ -160,6 +163,16 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
     }
   }
   return confirm ? heldRows.map((row) => row.eventId) : []
+}
+
+/** Saved-card success shares the booking hold fence, with no payment receipt on late setup. */
+export async function settleBookingCardReserve(tx: Db, hold: BookingPrepayment, receipt: "SAVED" | "EXPIRED") {
+  if (hold.policyVersion !== CARD_RESERVE_POLICY || hold.state !== "AWAITING_PAYMENT") return []
+  const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, receipt === "SAVED")
+  const available = receipt === "SAVED" && intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
+  const now = new Date()
+  const canConfirm = available && hold.expiresAt && hold.expiresAt > now && rows.every((row) => row.startsAt > now)
+  return finishHold(tx, hold, rows, canConfirm ? "CONFIRMED" : "RELEASED")
 }
 
 /** Apply an already verified Connect outcome in the same transaction as its receipt. */
@@ -244,6 +257,9 @@ export async function reviewBookingPrepayment(
     practiceId, eventId: anchor.eventId, actorUserId: userId,
     action: "calendar.booking_prepayment.approve",
     recipientUserIds: anchor.practiceClient.userId ? [anchor.practiceClient.userId] : [],
-    payload: { action: "APPOINTMENT_PREPAYMENT_REQUIRED", appointmentId: anchor.id, title: anchor.serviceName || "Appointment" },
+    payload: {
+      action: hold.policyVersion === CARD_RESERVE_POLICY ? "APPOINTMENT_CARD_SETUP_REQUIRED" : "APPOINTMENT_PREPAYMENT_REQUIRED",
+      appointmentId: anchor.id, title: anchor.serviceName || "Appointment",
+    },
   })
 }

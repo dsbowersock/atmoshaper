@@ -1,6 +1,9 @@
 import { appointmentStripeConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { stripeAppointmentEvent } from "@/lib/practice-payments/stripe-appointment-checkout"
 import { reconcileAppointmentCheckout } from "@/lib/practice-payments/appointment-stripe-service"
+import { reconcileBookingCardSetup, stripeCardSetupSignal } from "@/lib/practice-payments/booking-card-stripe"
+import { reconcileFeeIntentEvent } from "@/lib/practice-payments/no-show-fee-stripe"
+import { reconcileFeeRecovery, stripeFeeRecoverySignal } from "@/lib/practice-payments/no-show-fee-recovery"
 
 export const runtime = "nodejs"
 const MAX_WEBHOOK_BYTES = 128 * 1024
@@ -37,9 +40,13 @@ export async function POST(request: Request) {
     return new Response(null, { status: 400 })
   }
   const signal = stripeAppointmentEvent(event, config.livemode)
-  if (!signal) return new Response(null, { status: 204 })
+  const card = stripeCardSetupSignal(event, config.livemode)
+  const recovery = stripeFeeRecoverySignal(event, config.livemode)
   try {
-    await reconcileAppointmentCheckout(config.stripe, config.livemode, signal)
+    if (signal) await reconcileAppointmentCheckout(config.stripe, config.livemode, signal)
+    else if (card) await reconcileBookingCardSetup(config.stripe, config.livemode, card)
+    else if (recovery) await reconcileFeeRecovery(config.stripe, config.livemode, recovery)
+    else await reconcileFeeIntentEvent(config.stripe, config.livemode, event)
   } catch {
     // Ask Stripe for another delivery without disclosing merchant, event, or payment identifiers.
     return new Response(null, { status: 503 })

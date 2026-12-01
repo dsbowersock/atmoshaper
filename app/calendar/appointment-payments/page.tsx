@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { beginAppointmentStripePayment } from "@/app/calendar/actions/stripe-appointment"
+import { beginBookingCardSetup } from "@/app/calendar/actions/booking-card-reserve"
+import { confirmedCardReserveSeller, loadClientCardHold, reconcileClientCardSetup } from "@/lib/practice-payments/booking-card-stripe"
+import { CARD_RESERVE_POLICY } from "@/lib/practice-payments/booking-card-reserve"
+import { feeRecoveryPath } from "@/lib/practice-payments/no-show-fee-recovery"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import {
   appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateClientCheckoutReturn, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
@@ -25,7 +29,7 @@ function money(amountCents: number) {
 }
 
 export default async function AppointmentPayments({ searchParams }: {
-  searchParams: Promise<{ appointment?: string; attempt?: string; session_id?: string; checkout?: string; status?: string }>
+  searchParams: Promise<{ appointment?: string; attempt?: string; session_id?: string; checkout?: string; status?: string; card_session?: string }>
 }) {
   const receiptConfig = appointmentStripeConfig()
   if (!receiptConfig) notFound()
@@ -36,7 +40,9 @@ export default async function AppointmentPayments({ searchParams }: {
   if (!userId) {
     // The login callback can locate the saved receipt after authorization without carrying a Stripe Session ID.
     const reference = cancelReturn ?? successReturn
-    const callback = reference ? APPOINTMENT_PAYMENT_PATH + "?checkout=" + encodeURIComponent(reference) : APPOINTMENT_PAYMENT_PATH
+    const callback = reference ? APPOINTMENT_PAYMENT_PATH + "?checkout=" + encodeURIComponent(reference)
+      : typeof params.appointment === "string" && params.appointment.length <= 120
+        ? APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(params.appointment) : APPOINTMENT_PAYMENT_PATH
     redirect("/login?callbackUrl=" + encodeURIComponent(callback))
   }
   if (cancelReturn) {
@@ -54,6 +60,9 @@ export default async function AppointmentPayments({ searchParams }: {
     if (reception) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, reception.practiceId, { appointment: reception.appointmentId }))
   }
   const appointmentId = returned || (typeof params.appointment === "string" ? params.appointment : "")
+  if (appointmentId && typeof params.card_session === "string") {
+    await reconcileClientCardSetup(receiptConfig.stripe, receiptConfig.livemode, userId, appointmentId, params.card_session).catch(() => undefined)
+  }
   await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceClient: { userId } } })
   if (!appointmentId) {
     const appointments = await prisma.appointment.findMany({
@@ -88,11 +97,20 @@ export default async function AppointmentPayments({ searchParams }: {
   if (!appointment) notFound()
   const payment = appointment.stripePayment
   const attempt = payment?.attempts[0]
-  const hold = appointment.bookingGroup?.prepayment
+  const bookingHold = appointment.bookingGroup?.prepayment
+  const card = bookingHold?.policyVersion === CARD_RESERVE_POLICY
+  const hold = card ? null : bookingHold
   if (hold && hold.anchorAppointmentId !== appointment.id) {
     redirect(APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(hold.anchorAppointmentId))
   }
   const quote = creation && appointmentStripeQuote(appointment)
+  const cardHold = card && await loadClientCardHold(userId, appointmentId)
+  const cardSeller = creation && cardHold && await confirmedCardReserveSeller(cardHold, creation).catch(() => null)
+  const feeAppointments = cardHold && cardHold.state === "CONFIRMED" && cardHold.livemode === receiptConfig.livemode
+    ? await prisma.appointment.findMany({
+      where: { bookingGroupId: cardHold.bookingGroupId, practiceClient: { userId }, noShowFee: { isNot: null } },
+      select: { id: true, serviceName: true },
+    }) : []
   const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
   const summary = dateLabel(appointment.startsAt, appointment.practice.timezone)
   const waiting = attempt?.state === "PENDING"
@@ -102,9 +120,38 @@ export default async function AppointmentPayments({ searchParams }: {
     : null
 
   return (
-    <AppSurface title="Appointment payment" description={summary}>
+    <AppSurface title={card ? "Card to reserve" : "Appointment payment"} description={summary}>
       <div className="space-y-4">
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
+        {cardHold && <>
+          {cardHold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before card setup opens.</p>}
+          {cardHold.state === "AWAITING_PAYMENT" && cardHold.expiresAt && <p role="status">
+            {!cardHold.cardConsent?.dispatchStartedAt && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(cardHold.expiresAt), appointment.practice.timezone, "medium")}. </>}
+            Stripe must verify card setup by {dateLabel(cardHold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+          </p>}
+          {cardHold.state === "CONFIRMED" && <p role="status">Stripe verified your card setup. Your booking is confirmed.</p>}
+          {cardHold.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
+          {feeAppointments.length > 0 && <ul className="space-y-1">{feeAppointments.map((row) => <li key={row.id}>
+            <Link className="underline" href={feeRecoveryPath(row.id)}>Review fee · {row.serviceName ?? "Appointment"}</Link>
+          </li>)}</ul>}
+          {params.status === "card-setup-unavailable" && <p role="status">Stripe setup could not be opened. Check the setup status or retry using the same booking.</p>}
+          {cardHold.state === "AWAITING_PAYMENT" && cardHold.cardConsent?.sessionId && <Link className="underline"
+            href={APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(appointment.id) + "&card_session=" + encodeURIComponent(cardHold.cardConsent.sessionId)}>
+            Check card setup status</Link>}
+          {cardSeller && cardHold.cardConsent && <form action={beginBookingCardSetup} className="space-y-3">
+            <p>Save a card for {cardSeller.sellerName} through Stripe. The statement descriptor for any authorized fee is {cardSeller.statementDescriptor}.</p>
+            <p>The accepted fee is up to {money(cardHold.cardConsent.feeCents)} per appointment, capped at its displayed price. Give {cardHold.cardConsent.cancelHours} hours of cancellation notice. The no-show grace period is {cardHold.cardConsent.graceMinutes} minutes.</p>
+            <p>Card setup charges $0 and holds no funds.</p>
+            <input type="hidden" name="appointmentId" value={appointment.id} />
+            <input type="hidden" name="sellerName" value={cardSeller.sellerName} />
+            <input type="hidden" name="statementDescriptor" value={cardSeller.statementDescriptor} />
+            <label className="flex items-start gap-2">
+              <input className="mt-1" type="checkbox" name="cardSetupAuthorized" value="yes" required />
+              <span>I authorize this business to save my card for the late cancellation and no-show fees I accepted when booking.</span>
+            </label>
+            <Button type="submit">{cardHold.cardConsent.sessionId ? "Return to Stripe card setup" : "Save card with Stripe"}</Button>
+          </form>}
+        </>}
         {payment?.paidAt && <p role="status">
           Stripe confirmed a payment of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
           {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
@@ -138,7 +185,7 @@ export default async function AppointmentPayments({ searchParams }: {
             <Button type="submit">{waiting ? "Return to Stripe Checkout" : "Pay with Stripe"}</Button>
           </form>
         )}
-        {!seller && !payment?.paidAt && !unresolved && (!hold || hold.state === "AWAITING_PAYMENT")
+        {!card && !seller && !payment?.paidAt && !unresolved && (!hold || hold.state === "AWAITING_PAYMENT")
           && <p>{hold ? "Online prepayment is unavailable for this hold." : "Online payment is unavailable. Contact the practice about paying at the appointment."}</p>}
       </div>
     </AppSurface>

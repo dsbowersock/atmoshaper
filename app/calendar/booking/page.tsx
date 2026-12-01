@@ -7,7 +7,10 @@ import {
   saveProviderCapacityRulesAction,
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
-import { acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
+import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
@@ -91,6 +94,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
   const merchant = membership.practitionerMerchant
   const prepaymentPolicyKey = merchant && practitionerPrepaymentKey(merchant)
+  const reserveTerms = practiceCardReserveTerms(practice)
+  const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && merchant && practitionerCardReserveKey(merchant, reserveTerms)
   const paymentAvailable = Boolean(appointmentStripeCreationConfig() && prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const published = practice.bookingPolicy?.enabled === true
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
@@ -154,7 +159,21 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
                     <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
                     <option value="FULL_PREPAYMENT" disabled={!paymentAvailable}>Full prepayment</option>
+                    <option value="CARD_TO_RESERVE" disabled={!paymentAvailable}>Card to reserve</option>
                   </select>
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Card to reserve terms</legend>
+                    <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>
+                    <Label htmlFor="card-reserve-fee">Maximum fee in US dollars</Label>
+                    <input className="block rounded-md border bg-background p-2" id="card-reserve-fee" name="cardReserveFee" inputMode="decimal"
+                      defaultValue={reserveTerms.feeCents == null ? "" : (reserveTerms.feeCents / 100).toFixed(2)} />
+                    <Label htmlFor="card-reserve-notice">Cancellation notice in hours</Label>
+                    <input className="block rounded-md border bg-background p-2" id="card-reserve-notice" name="cardReserveCancelHours" type="number"
+                      min="0" max="720" defaultValue={reserveTerms.cancelHours ?? ""} />
+                    <Label htmlFor="card-reserve-grace">No-show grace in minutes</Label>
+                    <input className="block rounded-md border bg-background p-2" id="card-reserve-grace" name="cardReserveGraceMinutes" type="number"
+                      min="0" max="1440" defaultValue={reserveTerms.graceMinutes ?? ""} />
+                  </fieldset>
                   {!paymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
                   <Button type="submit">Save payment policy</Button>
                 </form>}
@@ -165,6 +184,15 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   {membership.prepaymentPolicyKey === prepaymentPolicyKey
                     ? <p role="status">Prepayment policy accepted.</p>
                     : <Button type="submit">Accept prepayment policy</Button>}
+                </form>}
+                {merchant && reserveKey && <form action={acceptPractitionerCardReservePolicy} className="space-y-3">
+                  <input type="hidden" name="practiceId" value={practice.id} />
+                  <input type="hidden" name="policyKey" value={reserveKey} />
+                  <p className="text-sm">For bookings under {merchant.practice.name}, I accept a fee of up to {formatPaymentMoney(reserveTerms.feeCents)},
+                    with {reserveTerms.cancelHours} hours of cancellation notice and {reserveTerms.graceMinutes} minutes of no-show grace.</p>
+                  {membership.cardReservePolicyKey === reserveKey
+                    ? <p role="status">Card reserve policy accepted.</p>
+                    : <Button type="submit">Accept card reserve policy</Button>}
                 </form>}
               </CardContent>
             </Card>

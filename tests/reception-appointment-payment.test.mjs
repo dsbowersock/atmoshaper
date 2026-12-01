@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
@@ -12,6 +13,12 @@ function load(relative, dependencies = {}) {
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
+    "./booking-card-reserve": cardPolicy,
+    "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+    "@/app/calendar/actions/booking-card-reserve": {},
+    "@/lib/practice-payments/booking-card-stripe": {},
+    "@/lib/practice-payments/no-show-fee-recovery": {},
+    "@/lib/practice-payments/no-show-fee-review": { NO_SHOW_FEE_PATH: "/calendar/no-show-fees" },
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/practice-payments/booking-prepayment-service": {
       sweepExpiredBookingPrepayments: async () => {},
@@ -265,6 +272,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
       role: "OWNER", practice: { name: "Shared Practice", timezone: "America/New_York" },
     }) } } },
     "@/lib/practice-payments/appointment-stripe-service": {
+      paymentRequiredHold: (row) => row.bookingGroup?.prepayment,
       listReceptionAppointments: async (_userId, _practiceId, _page, mode) => {
         readModes.push(mode)
         return { appointments: [appointment], hasOlder: false }

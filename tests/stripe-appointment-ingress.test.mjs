@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import Stripe from "stripe"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
@@ -12,6 +13,10 @@ function moduleWith(relative, dependencies) {
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
+    "./booking-card-reserve": cardPolicy,
+    "@/lib/practice-payments/booking-card-stripe": { stripeCardSetupSignal: () => null },
+    "@/lib/practice-payments/no-show-fee-recovery": { stripeFeeRecoverySignal: () => null },
+    "@/lib/practice-payments/no-show-fee-stripe": { reconcileFeeIntentEvent: async () => {} },
     ...dependencies,
   })
 }

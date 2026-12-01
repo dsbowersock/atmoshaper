@@ -96,7 +96,8 @@ export async function findPublicBookingRequest(
       requestedPressureLevel: true,
       status: true,
       practiceClient: { select: { userId: true, email: true } },
-      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true } },
+      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true,
+        cardConsent: { select: { termsKey: true } } } },
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },
         select: {

@@ -225,6 +225,7 @@ async function buildPublicBookingFixtureBundle() {
           "@/components/ui/popover$": uiPath,
           "@/components/ui/separator$": uiPath,
           "@/lib/practice-payments/booking-prepayment$": path.join(projectRoot, "lib/practice-payments/booking-prepayment.js"),
+          "@/lib/practice-payments/booking-card-reserve$": path.join(projectRoot, "lib/practice-payments/booking-card-reserve.js"),
           "@/lib/public-booking-constants$": constantsPath,
           "@/lib/public-booking-picker$": path.join(projectRoot, "lib/public-booking-picker.js"),
           "@/lib/utils$": utilsPath,

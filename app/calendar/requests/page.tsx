@@ -58,7 +58,8 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         event: true,
         practiceClient: true,
         serviceType: true,
-        bookingGroup: { select: { prepayment: true, appointments: { select: { therapistId: true } } } },
+        bookingGroup: { select: { prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
+          appointments: { select: { therapistId: true } } } },
         therapist: { select: { name: true, email: true } },
       },
       orderBy: { startsAt: "asc" },
@@ -119,14 +120,14 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">Awaiting full prepayment</p>}
+                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : "Awaiting full prepayment"}</p>}
                   {canReview && (!hold || hold.state === "AWAITING_APPROVAL") && (
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CONFIRMED" />
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">
                       <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                      {hold ? "Approve for payment" : "Confirm"}
+                      {hold?.cardConsent ? "Approve for card setup" : hold ? "Approve for payment" : "Confirm"}
                     </Button>
                   </form>)}
                   {canReview && <form action={updateAppointmentRequestStatusAction}>
@@ -152,8 +153,8 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             <Clock className="h-5 w-5 text-brand-orange" />
             Waitlist
           </CardTitle>
-          <CardDescription>{membership.practice.bookingPaymentMode === "FULL_PREPAYMENT"
-            ? "Waitlist conversion is unavailable while this practice requires full prepayment."
+          <CardDescription>{membership.practice.bookingPaymentMode === "FULL_PREPAYMENT" || membership.practice.bookingPaymentMode === "CARD_TO_RESERVE"
+            ? "Waitlist conversion is unavailable while this practice requires online payment or card setup."
             : "Convert capacity waitlist entries into confirmed appointments when a sequence opens up."}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -176,7 +177,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       Pressure preference: {entry.requestedPressureLevel}
                     </p>
                   </div>
-                  {membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && <form action={convertWaitlistEntryAction} className="grid gap-3">
+                  {membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>

@@ -64,9 +64,11 @@ export async function updateReceptionSettings(
     return true
   }
 
-  if ((operation !== "grant" && operation !== "revoke") || (membership?.role !== "OWNER" && membership?.role !== "STAFF")) return false
+  const feeGrant = operation === "no-show-grant" || operation === "no-show-revoke"
+  if ((!feeGrant && operation !== "grant" && operation !== "revoke")
+    || (membership?.role !== "OWNER" && membership?.role !== "STAFF")) return false
   const key = { membershipId: membership.id, merchantId: merchant.id }
-  if (operation === "revoke") {
+  if (!feeGrant && operation === "revoke") {
     await tx.practiceStripeReceptionGrant.deleteMany({ where: key })
     return true
   }
@@ -82,6 +84,11 @@ export async function updateReceptionSettings(
       select: { id: true },
     })
     if (!alreadyBooked) return false
+  }
+  if (feeGrant) {
+    if (operation === "no-show-revoke") await tx.practiceStripeNoShowGrant.deleteMany({ where: key })
+    else await tx.practiceStripeNoShowGrant.upsert({ where: { membershipId_merchantId: key }, create: key, update: {} })
+    return true
   }
   await tx.practiceStripeReceptionGrant.upsert({ where: { membershipId_merchantId: key }, create: key, update: {} })
   return true

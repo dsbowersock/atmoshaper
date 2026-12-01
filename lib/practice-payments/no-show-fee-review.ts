@@ -1,0 +1,160 @@
+import "server-only"
+
+import type { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { CARD_RESERVE_POLICY, cardReservePolicy } from "./booking-card-reserve"
+import { paymentPolicyKey, reviewNoShowFee } from "./domain"
+import { lockBookingPrepayment } from "./booking-prepayment-service"
+
+type Db = Prisma.TransactionClient
+export const NO_SHOW_FEE_PATH = "/calendar/no-show-fees"
+export const NO_SHOW_FEE_PAYMENT_PATH = NO_SHOW_FEE_PATH + "/payment"
+
+const feeAppointment = {
+  practice: { select: { timezone: true, name: true } },
+  practiceClient: { select: { userId: true, displayName: true } },
+  bookingGroup: { include: { prepayment: { include: { cardConsent: true } } } },
+  noShowFee: true,
+  departures: { where: { state: { not: "CANCELLED" } }, take: 1, select: { id: true } },
+  stripePayment: { include: { attempts: { select: { state: true, dispatchStartedAt: true } } } },
+} satisfies Prisma.AppointmentInclude
+export type FeeAppointment = Prisma.AppointmentGetPayload<{ include: typeof feeAppointment }>
+
+const reserveWhere: Prisma.AppointmentWhereInput = {
+  bookingGroup: { prepayment: { policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED",
+    cardConsent: { verifiedAt: { not: null } } } },
+}
+
+export function findFeeAppointment(where: Prisma.AppointmentWhereInput, db: Db = prisma) {
+  return db.appointment.findFirst({ where: { AND: [where, reserveWhere] }, include: feeAppointment })
+}
+
+/** Only the original signed-in booking owner can view or recover this fee. */
+export function findBuyerFeeAppointment(userId: string, appointmentId: string) {
+  return findFeeAppointment({ id: appointmentId, practiceClient: { userId }, bookingGroup: { createdById: userId } })
+}
+
+export async function feeCalendarRole(userId: string, practiceId: string, db: Db = prisma) {
+  const member = await db.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId } },
+    select: { id: true, role: true } })
+  return member && (member.role === "OWNER" || member.role === "STAFF" || member.role === "THERAPIST") ? member : null
+}
+
+export function listFeeAppointments(userId: string, practiceId: string, role: string, page = 1) {
+  return prisma.appointment.findMany({
+    where: { ...reserveWhere, practiceId, ...(role === "THERAPIST" && { therapistId: userId }),
+      status: { in: ["CONFIRMED", "NO_SHOW", "CANCELLED"] }, departures: { none: { state: { not: "CANCELLED" } } } },
+    select: { id: true, startsAt: true, serviceName: true, status: true, practice: { select: { timezone: true } } },
+    orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * 30, take: 31,
+  })
+}
+
+export function cardReserveScope(appointment: FeeAppointment) {
+  const hold = appointment.bookingGroup?.prepayment
+  const consent = hold?.cardConsent
+  if (!hold || hold.policyVersion !== CARD_RESERVE_POLICY || hold.state !== "CONFIRMED"
+    || !consent?.verifiedAt || !consent.authorizedAt || !consent.customerId || !consent.paymentMethodId
+    || !consent.setupIntentId || !consent.sellerName || !consent.statementDescriptor || !appointment.originalMerchantPracticeId
+    || (appointment.originalStripeMerchantId && appointment.originalStripeMerchantId !== hold.merchantRef)
+    || appointment.servicePriceCents == null || appointment.serviceCurrency?.toLowerCase() !== "usd") return null
+  const policy = cardReservePolicy(consent)
+  return policy ? { hold, consent, policy, priceCents: appointment.servicePriceCents,
+    merchantPracticeId: appointment.originalMerchantPracticeId } : null
+}
+
+/** Changed appointments require fresh terms before any new fee or recovery dispatch. */
+export function hasOriginalFeeContext(appointment: FeeAppointment) {
+  return appointment.departures.length === 0 && appointment.startsAt.getTime() === appointment.cardReserveOriginalStart?.getTime()
+}
+
+/** Owning or being granted a reception account does not authorize fees on another seller's account. */
+export async function feeMerchantAccess(appointment: FeeAppointment, userId: string, db: Db = prisma) {
+  const scope = cardReserveScope(appointment)
+  if (!scope || !hasOriginalFeeContext(appointment)) return null
+  const member = await feeCalendarRole(userId, appointment.practiceId, db)
+  if (!member || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
+  const merchant = await db.practiceStripeMerchant.findFirst({
+    where: { id: scope.hold.merchantRef, practiceId: scope.merchantPracticeId,
+      accountId: scope.hold.merchantAccountId, livemode: scope.hold.livemode },
+    include: { practice: { select: { independentOwnerId: true, memberships: {
+      where: { userId, role: "OWNER" }, select: { id: true },
+    } } } },
+  })
+  if (!merchant) return null
+  const ownsSeller = merchant.practice.memberships.length > 0
+    && (merchant.practiceId === appointment.practiceId || merchant.practice.independentOwnerId === userId)
+  const granted = member.role !== "THERAPIST" && await db.practiceStripeNoShowGrant.findUnique({
+    where: { membershipId_merchantId: { membershipId: member.id, merchantId: merchant.id } },
+    select: { membershipId: true },
+  })
+  return ownsSeller || granted ? { ...scope, merchant } : null
+}
+
+/** Identify pending ordinary payment conservatively before deciding how much may be charged. */
+export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Date()) {
+  const scope = cardReserveScope(appointment)
+  if (!scope || !hasOriginalFeeContext(appointment)) return null
+  const { hold, consent, policy, priceCents } = scope
+  const payment = appointment.stripePayment
+  const unresolved = payment?.attempts.some((attempt) =>
+    attempt.state === "PENDING" || (attempt.state === "RESERVED" && attempt.dispatchStartedAt))
+  if (payment && (payment.merchantAccountId !== hold.merchantAccountId || payment.livemode !== hold.livemode
+    || payment.currency !== "usd" || (payment.paidAt && !payment.paymentIntentId))) return null
+  if (appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt) return null
+  const clientRef = appointment.practiceClientId
+  const recordScope = { appointmentId: appointment.id, practiceId: appointment.practiceId, merchantRef: hold.merchantRef, provider: "stripe" }
+  return reviewNoShowFee({
+    appointment: { ...recordScope, id: appointment.id, totalCents: priceCents, clientRef,
+      startsAt: appointment.startsAt.toISOString(), canceledAt: appointment.cardReserveCancelledAt?.toISOString(),
+      status: appointment.status === "CANCELLED" ? "CANCELED" : appointment.status },
+    policy,
+    consent: { ...recordScope, policyKey: paymentPolicyKey(policy), policyVersion: hold.policyVersion,
+      acceptedAt: consent.authorizedAt!.toISOString(), authorizesFee: true, revokedAt: null },
+    savedCard: { ...recordScope, clientRef, active: true },
+    records: payment && (payment.paidAt || unresolved)
+      ? [{ ...recordScope, id: payment.paymentIntentId ?? appointment.id, currency: "USD", verified: true,
+        amountCents: payment.amountCents, refundedCents: 0, status: payment.paidAt ? "SUCCEEDED" : "UNKNOWN" }]
+      : [],
+    now: now.toISOString(),
+  })
+}
+
+/** Reuse the Practice → hold → event → appointment → receipt lock order before changing outcome or reserving a fee. */
+export async function lockFeeAppointment(tx: Db, initial: FeeAppointment) {
+  const sellerPracticeId = initial.originalMerchantPracticeId
+  if (!sellerPracticeId || !initial.bookingGroupId) return null
+  await tx.$queryRaw`SELECT id FROM "Practice" WHERE id IN (${initial.practiceId}, ${sellerPracticeId}) ORDER BY id FOR NO KEY UPDATE`
+  await lockBookingPrepayment(tx, initial.bookingGroupId)
+  await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${initial.eventId} FOR UPDATE`
+  await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${initial.id} FOR UPDATE`
+  await tx.$queryRaw`SELECT "appointmentId" FROM "AppointmentStripePayment" WHERE "appointmentId" = ${initial.id} FOR UPDATE`
+  return findFeeAppointment({ id: initial.id, practiceId: initial.practiceId, originalMerchantPracticeId: sellerPracticeId,
+    bookingGroupId: initial.bookingGroupId, eventId: initial.eventId }, tx)
+}
+
+/** An outcome write updates scheduling and audit only. A separate merchant action reserves a charge. */
+export async function recordCardReserveOutcome(userId: string, practiceId: string, appointmentId: string, outcome: "NO_SHOW" | "CANCELLED") {
+  const initial = await findFeeAppointment({ id: appointmentId, practiceId })
+  if (!initial || !await feeCalendarRole(userId, practiceId)) throw new Error("Appointment unavailable.")
+  await prisma.$transaction(async (tx) => {
+    const appointment = await lockFeeAppointment(tx, initial)
+    const member = await feeCalendarRole(userId, practiceId, tx)
+    if (!appointment || !member || (member.role === "THERAPIST" && appointment.therapistId !== userId)
+      || appointment.status !== "CONFIRMED" || appointment.departures.length > 0) throw new Error("Appointment unavailable.")
+    const now = new Date()
+    if (outcome === "NO_SHOW" && now < appointment.startsAt) throw new Error("The appointment has not started.")
+    await tx.calendarEvent.update({ where: { id: appointment.eventId }, data: { status: outcome, blocksAvailability: false } })
+    await tx.appointment.update({ where: { id: appointmentId }, data: {
+      status: outcome, ...(outcome === "CANCELLED" && { cardReserveCancelledAt: now }),
+    } })
+    await tx.calendarResourceBooking.deleteMany({ where: { eventId: appointment.eventId } })
+    await writeCalendarAuditAndNotifications(tx, {
+      practiceId, eventId: appointment.eventId, actorUserId: userId, action: "calendar.card_reserve.record_outcome",
+      recipientUserIds: appointment.practiceClient.userId ? [appointment.practiceClient.userId] : [],
+      payload: { action: outcome === "CANCELLED" ? "APPOINTMENT_CANCELLED" : "APPOINTMENT_NO_SHOW", appointmentId },
+    })
+  })
+  if (outcome === "CANCELLED") await pushCalendarEventToGoogleBestEffort(initial.eventId)
+}

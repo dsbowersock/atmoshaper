@@ -32,6 +32,7 @@ import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-constants"
 import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
 import { cn } from "@/lib/utils"
 
 type BookingVariant = {
@@ -85,6 +86,7 @@ type BookingOptionModel = {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
     prepaymentPolicyVersion?: string
+    cardReserveTerms?: { feeCents: number | null; cancelHours: number | null; graceMinutes: number | null }
     requireClientAccount: boolean
   }
   viewer: {
@@ -345,9 +347,12 @@ export function BookingPicker({
       .find((variant) => variant.id === item.serviceVariantId),
     business: model.merchants?.[item.providerUserId]?.reviewKey,
   })) ?? []
-  const prepaidTotal = requiresPrepayment ? fullPrepaymentAmount(terms.map(({ variant, business }) => ({
+  const paymentRows = terms.map(({ variant, business }) => ({
     merchantRef: business, amountCents: variant?.priceCents, currency: variant?.currency,
-  }))) : null
+  }))
+  const reserveTerms = model.policy.cardReserveTerms
+  const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms) : null
+  const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
   const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
@@ -855,8 +860,21 @@ export function BookingPicker({
                     {requiresPrepayment && <>
                       <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
-                      {prepaymentUnavailable ? <p role="status">This selection cannot be prepaid together. Choose services priced in USD from one collecting business.</p>
-                        : prepaidTotal !== null && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                      {prepaymentUnavailable ? <p role="status">This selection needs services priced in USD from one collecting business.</p>
+                        : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                      {reserveTerms && cardQuote && <fieldset key={selectedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
+                        <legend className="font-semibold">Card to reserve</legend>
+                        <input type="hidden" name="cardReserveTerms" value={cardReserveTermsKey(reserveTerms, cardQuote)} />
+                        <p>You will pay $0 today. Save your card with Stripe to confirm your booking.</p>
+                        <p>Cancel at least {reserveTerms.cancelHours} hours before an appointment to avoid a late cancellation fee. A no-show can be reviewed after {reserveTerms.graceMinutes} minutes.</p>
+                        <ul className="list-disc pl-5">{selectedSequenceOption?.items.map((item, index) => <li key={item.sortOrder}>
+                          {item.serviceName} · Fee up to {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cardQuote.feeCaps[index] / 100)}
+                        </li>)}</ul>
+                        <label className="flex items-start gap-2">
+                          <input className="mt-1" type="checkbox" name="cardReserveAccepted" value="yes" required />
+                          <span>I agree to save my card with the collecting business shown below and authorize the disclosed late cancellation or no-show fees.</span>
+                        </label>
+                      </fieldset>}
                     </>}
                     {selectedSequenceOption?.items.map((item) => {
                       const merchant = model.merchants?.[item.providerUserId]
@@ -887,7 +905,7 @@ export function BookingPicker({
                         : bookingRetrySeconds > 0
                           ? `Try again in ${bookingRetrySeconds}s`
                           : selectedSequenceOption?.status === "CONFIRMED"
-                            ? (requiresPrepayment ? "Continue to payment" : "Book selected time")
+                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment ? "Continue to payment" : "Book selected time")
                             : "Request selected time"}
                     </Button>
                   </form>

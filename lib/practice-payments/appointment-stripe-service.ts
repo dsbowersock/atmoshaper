@@ -5,6 +5,7 @@ import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
+import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import {
   appointmentCheckoutAttemptId, appointmentCheckoutState, buildAppointmentCheckout, stripeCheckoutId,
@@ -104,7 +105,8 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
       { OR: merchantScopes },
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
-          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } }] },
+          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+            { bookingGroup: { prepayment: { state: "CONFIRMED", policyVersion: CARD_RESERVE_POLICY } } }] },
         { stripePayment: { paidAt: { not: null } } },
       ] },
     ] },
@@ -130,13 +132,19 @@ export function appointmentStripeAmount(appointment: PaymentAppointment) {
 }
 
 /** Offer ordinary payment only for the appointment's own charging business and current terms. */
+export function paymentRequiredHold(appointment: PaymentAppointment | null | undefined) {
+  const hold = appointment?.bookingGroup?.prepayment
+  return hold?.policyVersion === CARD_RESERVE_POLICY && hold.state === "CONFIRMED" ? null : hold
+}
+
 export function appointmentStripeQuote(appointment: PaymentAppointment, reception = false) {
   const { merchant, originalMerchantPracticeId, originalMerchantLabel, stripePayment } = appointment
   const current = stripePayment?.attempts[0]
   // A proposal freezes new checkout, but a dispatch claim can still recover
   // its original key while that appointment and charging business remain current.
   const recovering = activeCheckout(current) && Boolean(current?.dispatchStartedAt)
-  const hold = appointment.bookingGroup?.prepayment
+  const hold = paymentRequiredHold(appointment)
+  if (hold?.policyVersion === CARD_RESERVE_POLICY) return null
   if (hold && (reception || hold.anchorAppointmentId !== appointment.id || hold.state !== "AWAITING_PAYMENT"
     || !hold.expiresAt || hold.expiresAt <= new Date() || appointment.status !== "REQUESTED"
     || !merchant || hold.merchantRef !== merchant.id || hold.merchantAccountId !== merchant.accountId
@@ -287,7 +295,7 @@ export async function startAppointmentCheckout(
     const current = appointment?.stripePayment?.attempts[0]
     const previousActive = current && activeCheckout(current) ? current : null
     if (previousActive && matchesSeller(previousActive, consent)) return previousActive
-    const hold = appointment?.bookingGroup?.prepayment
+    const hold = paymentRequiredHold(appointment)
     if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
       throw new Error("The booking payment window is unavailable.")
     }
@@ -319,7 +327,7 @@ export async function startAppointmentCheckout(
     }
     await verifyCheckoutSeller(quote, consent, config)
     if (!attempt.dispatchStartedAt) {
-      const hold = appointment?.bookingGroup?.prepayment
+      const hold = paymentRequiredHold(appointment)
       if (hold) {
         if (hold.expiresAt && !canDispatchPrepayment(hold.expiresAt)) return false
         // Publish dispatch evidence through the row used as the scheduler's fence.

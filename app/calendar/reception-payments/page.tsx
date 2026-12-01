@@ -7,8 +7,9 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { listIndependentMerchantReviewReceipts } from "@/lib/practice-payments/booking-prepayment-service"
+import { NO_SHOW_FEE_PATH } from "@/lib/practice-payments/no-show-fee-review"
 import {
-  appointmentStripeAmount, appointmentStripeQuote, confirmedAppointmentStripeSeller, listReceptionAppointments, loadPaymentAppointment,
+  appointmentStripeAmount, appointmentStripeQuote, confirmedAppointmentStripeSeller, listReceptionAppointments, loadPaymentAppointment, paymentRequiredHold,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
@@ -45,7 +46,7 @@ export default async function ReceptionPayments({ searchParams }: {
   if (appointmentId) {
     const appointment = await loadPaymentAppointment(userId, appointmentId, prisma, { practiceId, receiptMode })
     if (!appointment) notFound()
-    const hold = appointment.bookingGroup?.prepayment
+    const hold = paymentRequiredHold(appointment)
     if (hold && (hold.anchorAppointmentId !== appointment.id || !appointment.stripePayment?.paidAt)) notFound()
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
@@ -122,6 +123,7 @@ export default async function ReceptionPayments({ searchParams }: {
         practitionerMerchant: { select: { practice: { select: { name: true } } } },
         user: { select: { name: true, email: true } },
         receptionGrants: { where: { merchantId: merchant?.id ?? "" }, select: { merchantId: true } },
+        noShowFeeGrants: { where: { merchantId: merchant?.id ?? "" }, select: { merchantId: true } },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }) : []
@@ -129,6 +131,7 @@ export default async function ReceptionPayments({ searchParams }: {
   return <AppSurface title="Reception payments" description={member.practice.name}>
     <div className="space-y-6">
       <Link className="underline" href={calendarPracticeHref("/calendar", practiceId)}>Back to practice Calendar</Link>
+      <Link className="block underline" href={calendarPracticeHref(NO_SHOW_FEE_PATH, practiceId)}>Review no-show fees</Link>
       {status === "settings-saved" && <p role="status">Payment settings saved.</p>}
       {status === "settings-unavailable" && <p role="status">Payment settings could not be changed. Review the current practice and connection.</p>}
       {merchantReviews && (merchantReviews.receipts.length > 0 || page > 1) && <section className="space-y-3">
@@ -191,6 +194,22 @@ export default async function ReceptionPayments({ searchParams }: {
             <input type="hidden" name="membershipId" value={teammate.id} />
             <Button type="submit" variant="outline" name="operation" value={granted ? "revoke" : "grant"}>
               {granted ? "Revoke collection" : "Allow collection"}
+            </Button>
+          </form>
+        })}
+      </section>}
+      {merchant && (member.role === "OWNER" || practitionerRoute || historicalRoute) && <section className="space-y-3">
+        <h2 className="text-lg font-semibold">No-show fee permissions for {merchant.practice.name}</h2>
+        <p>These permissions allow a practice member to review, charge or waive an eligible fee for this business.</p>
+        {team.filter((teammate) => teammate.role === "STAFF" || teammate.role === "OWNER").map((teammate) => {
+          const granted = teammate.noShowFeeGrants.length > 0
+          return <form key={teammate.id} action={manageReceptionPaymentSettings} className="space-y-2">
+            <p>{teammate.user.name || teammate.user.email || "Practice member"} · {granted ? "Fee review allowed" : "No fee authority"}</p>
+            <input type="hidden" name="practiceId" value={practiceId} />
+            <input type="hidden" name="merchantPracticeId" value={merchant.practiceId} />
+            <input type="hidden" name="membershipId" value={teammate.id} />
+            <Button type="submit" variant="outline" name="operation" value={granted ? "no-show-revoke" : "no-show-grant"}>
+              {granted ? "Revoke fee authority" : "Allow fee review and collection"}
             </Button>
           </form>
         })}

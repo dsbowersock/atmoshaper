@@ -3,15 +3,16 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { appointmentCheckoutState, buildAppointmentCheckout } from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
-function prepaymentServiceFixture({ dispatched = false, busy = false } = {}) {
+function prepaymentServiceFixture({ dispatched = false, busy = false, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
   const hold = { bookingGroupId: "group", anchorAppointmentId: "anchor", state: "AWAITING_PAYMENT", itemCount: 1,
-    expiresAt: new Date(Date.now() + 15 * 60_000) }
+    expiresAt: new Date(Date.now() + 15 * 60_000), policyVersion }
   const appointment = {
     id: "anchor", eventId: "event", status: "REQUESTED", practiceId: "team", therapistId: "provider",
     startsAt: new Date(Date.now() + 60 * 60_000), endsAt: new Date(Date.now() + 120 * 60_000),
@@ -53,9 +54,29 @@ function prepaymentServiceFixture({ dispatched = false, busy = false } = {}) {
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
     "./booking-prepayment": prepaymentPolicy,
+    "./booking-card-reserve": cardPolicy,
   })
   return { actions, appointment, hold, operations, tx }
 }
+
+test("card setup success cannot bypass manual approval or revive a released slot", async () => {
+  const card = prepaymentServiceFixture({ policyVersion: cardPolicy.CARD_RESERVE_POLICY })
+  card.hold.state = "AWAITING_APPROVAL"
+  assert.deepEqual(await card.actions.settleBookingCardReserve(card.tx, card.hold, "SAVED"), [])
+  assert.equal(card.appointment.status, "REQUESTED")
+
+  card.hold.state = "AWAITING_PAYMENT"
+  assert.deepEqual(await card.actions.settleBookingCardReserve(card.tx, card.hold, "SAVED"), ["event"])
+  assert.equal(card.appointment.status, "CONFIRMED")
+  assert.deepEqual(await card.actions.settleBookingCardReserve(card.tx, card.hold, "SAVED"), [])
+
+  const late = prepaymentServiceFixture({ policyVersion: cardPolicy.CARD_RESERVE_POLICY })
+  late.hold.expiresAt = new Date(0)
+  assert.deepEqual(await late.actions.settleBookingCardReserve(late.tx, late.hold, "SAVED"), [])
+  assert.equal(late.hold.state, "RELEASED")
+  assert.equal(late.appointment.status, "CANCELLED")
+  assert.ok(late.operations.includes("release-resources"))
+})
 
 test("the write sweep releases only a hold still undispatched after taking its lock", async () => {
   const unopened = prepaymentServiceFixture()

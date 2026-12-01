@@ -43,7 +43,7 @@ export async function manageReceptionPaymentSettings(formData: FormData) {
   const offer = fieldString(formData, "offer")
   const operation = fieldString(formData, "operation")
   if (!config || !practiceId || [practiceId, merchantPracticeId, membershipId, offer].some((id) => id.length > 120)
-    || !["offer", "reset", "accept", "grant", "revoke", "enable", "disable"].includes(operation)) redirect("/calendar")
+    || !["offer", "reset", "accept", "grant", "revoke", "enable", "disable", "no-show-grant", "no-show-revoke"].includes(operation)) redirect("/calendar")
   const saved = await prisma.$transaction((tx) => updateReceptionSettings(tx, {
     actorId, practiceId, merchantPracticeId, membershipId, offer, operation,
   }, config), { timeout: 21_000 }).catch(() => false)
