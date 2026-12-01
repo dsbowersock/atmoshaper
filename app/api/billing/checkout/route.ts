@@ -19,6 +19,7 @@ import {
 } from "@/lib/legal-acceptance"
 import { requiredLegalDocumentsForEvent } from "@/lib/legal-documents"
 import { createMembershipCheckoutPostHandler } from "@/lib/membership-checkout"
+import { claimSelfFundedCheckout } from "@/lib/supporter-sponsorship/funding"
 import { prisma } from "@/lib/prisma"
 import { getPublicLaunchControls } from "@/lib/public-launch-controls"
 
@@ -49,5 +50,6 @@ export const POST = createMembershipCheckoutPostHandler({
   recordLegalAcceptances,
   requiredLegalDocumentsForEvent,
   hasSubscriptionBlockingNewCheckout,
+  claimSelfFundedCheckout: (userId: string) => claimSelfFundedCheckout(prisma, userId),
   prisma,
 })

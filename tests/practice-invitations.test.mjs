@@ -254,6 +254,8 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-practice-navigation": calendarPracticeNavigation,
     "@/lib/practice-invitation-mail": { getPracticeInvitationDelivery: () => f.dependencies.deliver },
+    "@/lib/supporter-sponsorship/terms": await import("../lib/supporter-sponsorship/terms.ts"),
+    "../sponsorship/terms-options": { SponsorshipTermsOptions: () => null },
     "@/lib/membership": membership,
     "@/lib/practice-invitations": { acceptPracticeInvitation, managePracticeInvitation, validPracticeInviteToken },
   }

@@ -1,6 +1,6 @@
 import type { BackgroundOwnershipStatus, Prisma, PrismaClient } from "@prisma/client"
 import { backgroundRegistry } from "../../components/backgrounds/backgroundRegistry.ts"
-import { FEATURE_KEYS, buildEntitlements, loadActiveTemporaryGrants } from "../membership.js"
+import { FEATURE_KEYS, buildEntitlements, loadActiveTemporaryGrants, loadSponsoredSupporterCoverage } from "../membership.js"
 import { resolveCommerceProduct } from "./catalog.ts"
 import { activeBackgroundCollections } from "./background-collection.ts"
 import { COMMERCE_PRODUCT_BACKGROUND_COLLECTION } from "./constants.js"
@@ -118,7 +118,7 @@ async function resolveBackgroundAccessInTransaction(
   }
 
   const now = new Date()
-  const [user, subscriptions, studentAccess, temporaryGrants, ownership, wallet, reservedOrder, collection] = await Promise.all([
+  const [user, subscriptions, studentAccess, temporaryGrants, ownership, wallet, reservedOrder, collection, sponsoredCoverage] = await Promise.all([
     tx.user.findUnique({
       where: { id: userId },
       select: {
@@ -154,11 +154,12 @@ async function resolveBackgroundAccessInTransaction(
       select: { id: true, reservationExpiresAt: true },
     }),
     findActiveCollectionForBackground(tx, userId, background.id),
+    loadSponsoredSupporterCoverage(tx, userId, now),
   ])
 
   const entitlements = buildEntitlements({
     adminAccess: Boolean(user?.roles?.length),
-    subscriptions,
+    subscriptions: [...subscriptions, ...sponsoredCoverage],
     studentAccess,
     temporaryGrants,
     now,

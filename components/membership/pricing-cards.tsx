@@ -51,7 +51,7 @@ type MembershipPricingCatalog = {
 type MembershipPricingCardsProps = {
   catalog: MembershipPricingCatalog
   activeMembershipLevel?: string | null
-  mode: "checkout" | "auth" | "portal"
+  mode: "checkout" | "auth" | "portal" | "sponsored"
   portalActionAvailable?: boolean
   supporterCheckoutOpen?: boolean
   className?: string
@@ -134,7 +134,7 @@ function PlanCard({
   plan: MembershipPlan
   interval: string
   active: boolean
-  mode: "checkout" | "auth" | "portal"
+  mode: "checkout" | "auth" | "portal" | "sponsored"
   portalActionAvailable: boolean
   supporterCheckoutOpen: boolean
 }) {
@@ -221,12 +221,20 @@ function PlanActions({
   availableAmountChoices,
 }: {
   plan: MembershipPlan
-  mode: "checkout" | "auth" | "portal"
+  mode: "checkout" | "auth" | "portal" | "sponsored"
   portalActionAvailable: boolean
   supporterCheckoutOpen: boolean
   resolvedAmountChoices: ResolvedAmountChoice[]
   availableAmountChoices: ResolvedAmountChoice[]
 }) {
+  if (mode === "sponsored") {
+    return (
+      <Button asChild variant="outline" className="mt-auto self-start">
+        <Link href="/calendar/sponsorship">View Supporter sponsorship</Link>
+      </Button>
+    )
+  }
+
   if (mode === "portal") {
     return portalActionAvailable ? (
       <div className="mt-auto space-y-3">

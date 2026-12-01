@@ -1,3 +1,4 @@
+import { sponsorshipEnabled } from "@/lib/supporter-sponsorship/terms"
 import Link from "next/link"
 import { Suspense } from "react"
 import {
@@ -751,6 +752,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
   const subscriptionPricingMode = resolveMembershipPricingMode({
     signedIn: true,
     subscriptions: membershipSummary.subscriptions,
+    sponsorshipClaimed: membershipSummary.sponsorshipClaimed,
   })
   // A stored billing profile keeps invoices and payment management reachable
   // even when terminal subscription history returns pricing to Checkout mode.
@@ -874,6 +876,9 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
             </div>
           ) : null}
 
+          {(sponsorshipEnabled() || membershipSummary.sponsorshipClaimed) && (
+            <Button asChild variant="outline"><Link href="/calendar/sponsorship">View Supporter sponsorship</Link></Button>
+          )}
           <div id="billing-portal" className="flex flex-col gap-3">
             {canOpenBillingPortal ? (
               <form action="/api/billing/portal" method="post">
@@ -887,7 +892,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
                 </Button>
               </form>
             ) : null}
-            {!canOpenBillingPortal && membershipSummary.subscriptions.length === 0 ? (
+            {!canOpenBillingPortal && membershipSummary.subscriptions.length === 0 && !membershipSummary.sponsorshipClaimed ? (
               <p className="text-sm text-muted-foreground">
                 You do not have a paid subscription yet.
               </p>
@@ -1227,6 +1232,7 @@ function billingMessage(code: string) {
   if (code === "checkout-paused") return SUPPORTER_CHECKOUT_PAUSED_MESSAGE
   if (code === "unsupported-plan") return "That membership option is not available yet."
   if (code === "price-not-configured") return "That membership option is not available yet."
+  if (code === "sponsored-coverage") return "This account has a Supporter sponsorship in progress or active."
   if (code === "existing-subscription") return "Use Change support amount or billing period to update your current membership."
   if (code === "billing-terms-required") return "Accept the membership billing and refund terms before starting checkout."
   if (code === "account-not-found") return "The signed-in account could not be found."
