@@ -22,7 +22,7 @@ function isRetryableTransactionError(error: unknown): boolean {
   if (RETRYABLE_TRANSACTION_CODES.has(candidateCode)) {
     return true
   }
-  if (candidateCode !== "P2039") {
+  if (candidateCode !== "P2039" && candidateCode !== "P2010") {
     return false
   }
 
@@ -40,7 +40,12 @@ function isRetryableTransactionError(error: unknown): boolean {
   if (!cause || typeof cause !== "object") {
     return false
   }
-  const originalCode = (cause as { originalCode?: unknown }).originalCode
+  const { originalCode, kind } = cause as { originalCode?: unknown; kind?: unknown }
+  // Prisma uses P2010 for a raw SQL write conflict even when its adapter
+  // identifies the database transaction as aborted by Serializable isolation.
+  if (candidateCode === "P2010") {
+    return originalCode === "40001" && kind === "TransactionWriteConflict"
+  }
   return typeof originalCode === "string" && RETRYABLE_ADAPTER_ORIGINAL_CODES.has(originalCode)
 }
 
