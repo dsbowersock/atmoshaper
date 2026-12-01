@@ -91,7 +91,7 @@ test("only the verified practitioner consents and Stripe first payment activates
       upsert: async ({ create }) => { claim = create; return claim },
     },
     membershipSubscription: { findMany: async ({ where }) => where.userId === "practitioner"
-      ? [{ status: "active", membershipLevel: "BACKGROUNDS" }] : [] },
+      ? [{ status: "active", membershipLevel: "BACKGROUNDS", currentPeriodEnd: new Date(now.getTime() + 86_400_000) }] : [] },
     studentAccess: { findUnique: async () => null },
     userRole: { findFirst: async () => null },
     temporaryFeatureGrant: { findMany: async () => [] },
