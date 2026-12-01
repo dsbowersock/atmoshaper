@@ -103,6 +103,10 @@ type BookingOptionModel = {
 type BookingStep = "services" | "details" | "time"
 type SequenceWeekGrid = ReturnType<typeof buildSequenceWeekGrid<SequenceOption>>
 type SequenceDay = SequenceWeekGrid["days"][number]
+type RejectedSequenceSelection = { descriptorKey: string; optionKey: string; status: string }
+
+// Public availability can serve a cached result for up to one minute during an outage.
+const REJECTED_SEQUENCE_CACHE_WINDOW_MS = 60_000
 
 function moneyLabel(cents: number | null, currency: string) {
   if (cents == null) return null
@@ -241,6 +245,8 @@ export function BookingPicker({
   const router = useRouter()
   const [bookingResultRequestId, setBookingResultRequestId] = useState("")
   const [waitlistResultRequestId, setWaitlistResultRequestId] = useState("")
+  const rejectedSequence = useRef<RejectedSequenceSelection | null>(null)
+  const suppressedSequence = useRef<(RejectedSequenceSelection & { expiresAt: number }) | null>(null)
   const requestBookingSequenceWithRecovery = useCallback(async (
     previousState: PublicBookingActionState,
     formData: FormData,
@@ -251,6 +257,17 @@ export function BookingPicker({
       previousState,
       formData,
     )
+    if (result.status === "SELECTION_UNAVAILABLE") {
+      rejectedSequence.current = {
+        descriptorKey: JSON.stringify([
+          formData.get("practiceId"), formData.get("primaryServiceVariantId"),
+          formData.get("preferredProviderId"), formData.get("requestedPressureLevel"),
+          ...formData.getAll("addOnServiceVariantIds"),
+        ]),
+        optionKey: String(formData.get("sequenceOptionKey") ?? ""),
+        status: String(formData.get("expectedBookingStatus") ?? ""),
+      }
+    }
     setBookingResultRequestId(requestId)
     return result
   }, [])
@@ -287,6 +304,7 @@ export function BookingPicker({
   const [sequenceLoading, setSequenceLoading] = useState(false)
   const [sequenceError, setSequenceError] = useState("")
   const [sequenceLoaded, setSequenceLoaded] = useState(false)
+  const [sequenceHasSuppressedOption, setSequenceHasSuppressedOption] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const [sequenceRetryDeadlineMs, setSequenceRetryDeadlineMs] = useState(0)
   const [sequenceRetryClockMs, setSequenceRetryClockMs] = useState(0)
@@ -317,6 +335,8 @@ export function BookingPicker({
   ), [addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
+    ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(
     sequenceRetryDeadlineMs,
     sequenceRetryClockMs || Date.now(),
@@ -374,10 +394,12 @@ export function BookingPicker({
   }, [sequenceRetryDeadlineMs])
 
   useEffect(() => {
+    suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
+    setSequenceHasSuppressedOption(false)
     if (!selectedPrimaryVariantId) {
       setSequenceOptions([])
       setSequenceError("")
@@ -437,7 +459,16 @@ export function BookingPicker({
           throw new Error("Unable to load available times.")
         }
 
-        setSequenceOptions(Array.isArray(payload.options) ? payload.options : [])
+        const options: SequenceOption[] = Array.isArray(payload.options) ? payload.options : []
+        const suppressed = suppressedSequence.current
+        // Hide only the rejected option while a cached response can still carry it.
+        const visibleOptions = suppressed && suppressed.expiresAt > Date.now()
+          ? options.filter((option) => option.status !== suppressed.status || sequenceOptionKey(option) !== suppressed.optionKey)
+          : options
+        const hidRejectedOption = visibleOptions.length < options.length
+        if (!hidRejectedOption) suppressedSequence.current = null
+        setSequenceHasSuppressedOption(hidRejectedOption)
+        setSequenceOptions(visibleOptions)
         setSequenceLoaded(true)
       } catch (error) {
         if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
@@ -478,6 +509,21 @@ export function BookingPicker({
 
   function startNewBookingRequest() {
     setBookingRequestId(createBrowserPublicBookingRequestId())
+  }
+
+  /** Refreshes after a rejected submit and scopes suppression to that exact selection. */
+  function refreshRejectedSequence() {
+    const rejected = rejectedSequence.current
+    const descriptorKey = JSON.stringify([
+      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel),
+      ...orderedSelectedAddOnVariantIds,
+    ])
+    if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
+      suppressedSequence.current = { ...rejected, expiresAt: Date.now() + REJECTED_SEQUENCE_CACHE_WINDOW_MS }
+    }
+    startNewBookingRequest()
+    setSelectedSequenceKey("")
+    setReloadToken((value) => value + 1)
   }
 
   function startNewWaitlistRequest() {
@@ -712,7 +758,7 @@ export function BookingPicker({
                   Choose a time
                 </CardTitle>
                 <CardDescription>
-                  {model.policy.approvalMode === "AUTO_CONFIRM" ? "These times confirm immediately." : "These times are sent as appointment requests."}
+                  {displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
             </div>
@@ -729,6 +775,14 @@ export function BookingPicker({
                     ? "Available times are ready."
                     : ""}
             </p>
+            {sequenceHasSuppressedOption ? (
+              <Button type="button" variant="outline" className="mx-4 w-fit sm:mx-6" disabled={bookingPending} onClick={() => {
+                setSelectedSequenceKey("")
+                setReloadToken((value) => value + 1)
+              }}>
+                Check availability again
+              </Button>
+            ) : null}
             {sequenceLoading && !sequenceLoaded ? (
               <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
@@ -777,14 +831,11 @@ export function BookingPicker({
                     <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
+                    <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
                     <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
-                      <Button type="button" variant="outline" className="mt-2" onClick={() => {
-                        startNewBookingRequest()
-                        setSelectedSequenceKey("")
-                        setReloadToken((value) => value + 1)
-                      }}>
+                      <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
                         Refresh times
                       </Button>
                     ) : null}

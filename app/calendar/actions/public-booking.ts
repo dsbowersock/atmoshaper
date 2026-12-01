@@ -87,6 +87,7 @@ type PreparedPublicBookingRequest = {
   requestedPressureLevel: number
   startsAt: Date
   preferredProviderId: string
+  expectedBookingStatus: "REQUESTED" | "CONFIRMED" | ""
   selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
   limiterOwner:
@@ -197,13 +198,15 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
   const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
+  const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
     || !requestedPressureLevel
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
-    || submittedSequenceKey.length > 4096) {
+    || submittedSequenceKey.length > 4096
+    || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
     throw new Error("Provide a valid public booking request.")
   }
 
@@ -231,6 +234,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     requestedPressureLevel,
     startsAt,
     preferredProviderId,
+    expectedBookingStatus,
     selection: { ...selection, sequenceOptionKey: submittedSequenceKey },
     owner,
     limiterOwner: userId
@@ -681,7 +685,7 @@ async function createBookingSequenceMutation({
           createdEventIds: [] as string[],
         }
       }
-      if (!publicRequest.selection.sequenceOptionKey) {
+      if (!publicRequest.selection.sequenceOptionKey || !publicRequest.expectedBookingStatus) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
       }
 
@@ -717,9 +721,11 @@ async function createBookingSequenceMutation({
       )
     }
     const requestedStart = startsAt.toISOString()
-    // A fresh solve proves the exact therapist, service and time of every selected item.
+    // New bookings preserve both the selected sequence and its displayed approval mode.
+    // A committed replay can succeed after the appointment is approved.
     const option = context.options.find((candidate) => candidate.startsAt === requestedStart
-      && (!publicRequest || sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey))
+      && (!publicRequest || (candidate.status === publicRequest.expectedBookingStatus
+        && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
     }

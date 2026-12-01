@@ -82,6 +82,7 @@ function bookingForm(overrides = {}) {
     requestedPressureLevel: "3",
     startsAt: BOOKING_START,
     sequenceOptionKey: BOOKING_SEQUENCE_KEY,
+    expectedBookingStatus: "REQUESTED",
     preferredProviderId: "provider-1",
     guestName: "Guest Person",
     guestEmail: "Guest@Example.COM",
@@ -649,6 +650,17 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
+  it("requires the displayed approval mode for a new booking and preserves replay after approval", async () => {
+    const accepted = loadBookingCreateAction({ solverOptions: [{ ...BOOKING_OPTION, status: "CONFIRMED" }] })
+    assert.equal((await accepted.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SELECTION_UNAVAILABLE")
+    assert.equal(accepted.bookingRows.length, 0)
+    assert.equal((await accepted.requestBookingSequence({ status: "IDLE" }, bookingForm({ expectedBookingStatus: "CONFIRMED" }))).status, "SUCCESS")
+
+    const approved = loadBookingCreateAction({ existingRows: [{ ...storedBookingRow(), status: "CONFIRMED" }] })
+    assert.equal((await approved.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+    assert.deepEqual(approved.limiterCalls, [])
+  })
+
   it("books the selected team at a shared start and refuses to substitute another team", async () => {
     const form = bookingForm({ sequenceOptionKey: TEAM_BOOKING_SEQUENCE_KEY })
     const available = loadBookingCreateAction({ solverOptions: [BOOKING_OPTION, TEAM_BOOKING_OPTION] })
@@ -680,6 +692,7 @@ describe("public booking create traffic", () => {
   it("accepts earlier forms only for committed replays", async () => {
     const form = bookingForm()
     form.delete("sequenceOptionKey")
+    form.delete("expectedBookingStatus")
     const existing = loadBookingCreateAction({ existingRows: [storedBookingRow()] })
     assert.equal((await existing.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
     assert.deepEqual(existing.limiterCalls, [])

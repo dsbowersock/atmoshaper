@@ -580,7 +580,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
     signedIn: true,
     anyProvider: true,
     availability: async (route, call) => fulfillJson(route, 200, {
-      options: [call === 1 ? original : replacement],
+      options: call === 1 ? [original] : call === 2 ? [original, replacement] : [{ ...replacement, status: "REQUESTED" }],
     }),
   })
   await page.clock.fastForward(350)
@@ -599,12 +599,19 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   await expect(book).toBeDisabled()
   await page.getByRole("button", { name: "Refresh times", exact: true }).click()
   await page.clock.fastForward(350)
+  await expect(time).toHaveCount(1)
   await expect(time).toBeVisible()
   await expect(time).toHaveAttribute("aria-pressed", "false")
   await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
   await time.click()
   await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
-  await book.click()
+  const checkAgain = page.getByRole("button", { name: "Check availability again" })
+  await checkAgain.click()
+  await page.clock.fastForward(350)
+  await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()
+  await expect(checkAgain).toHaveCount(0)
+  await time.click()
+  await page.getByRole("button", { name: "Request selected time" }).click()
   await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
 
   const { calls } = await actionSnapshot(page)
@@ -612,6 +619,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
     '["2026-09-02T10:00:00.000Z",[["provider-1","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
     '["2026-09-02T10:00:00.000Z",[["provider-2","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
   ])
+  expect(calls.map(({ fields }) => fields.expectedBookingStatus)).toEqual(["CONFIRMED", "REQUESTED"])
   expect(calls[1].fields.requestId).not.toBe(calls[0].fields.requestId)
   expect(fixture.unexpectedRequests).toEqual([])
 })
