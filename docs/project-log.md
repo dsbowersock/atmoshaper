@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-01 - Verified private appointment booking and merchant routing
+
+Started [#158](https://github.com/dsbowersock/atmoshaper/issues/158) from the merged #138 release at `773c387c`. The hosted sandbox verified a private booking by the designated synthetic buyer and denial for four other roles, with zero Stripe or Square receipts. Local and browser simulations verified optional processor setup and the original collecting merchant. Review tightened owner-side checkout and fee admission and rejected legacy Stripe collection without matching evidence. Closed #159 and #160 with their receipts and published [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169).
+
+The approved isolated database replayed all 68 migrations. Stripe Connect and Square Sandbox webhook settings were verified for the dedicated test origin. The next milestone is both providers’ confirmed checkout, automatic signed settlement and separate recovery. [Implementation and verification plan](superpowers/plans/2026-12-01-private-appointment-pilot-158.md)
+
 ## 2026-12-01 - Finished the remaining web practice tickets locally
 
 Rechecked the live #138 dependency graph and confirmed `origin/main` at `366e90ec`. Integrated Square booking policies and expiry (#149), background-only subscription (#152), sponsorship first payment and renewal (#154 and #155), and practice handover (#156) on `codex/web-practice-138`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
