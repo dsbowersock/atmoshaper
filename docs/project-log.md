@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 1 full appointment prepayment batch 7
+
+Continued #138 from `cfbadc4d` and verified live `origin/main` at `366e90ec`. Integrated #146 with frozen seller and amount terms, automatic and manual payment holds, and signed Connect settlement. Review corrected booking lock order, first Checkout cutoff and expired holds, merchant-only late receipt access, and the final availability check before confirmation. Disposable PostgreSQL and intercepted Stripe responses verified that a late payment keeps its receipt after the original time has been booked again. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-11-30-booking-prepayment-146.md)
+
 ## November 30 reception appointment payments batch 6
 
 Continued #138 from `cd60eec4` after checking live `origin/main` at `366e90ec` and integrated #145. Practice and practitioner merchants settled separate appointment balances at one front desk in disposable PostgreSQL and intercepted Stripe SDK fixtures. Reviewed corrections preserve reception context on Checkout returns, retain scoped receipts during a pause, and distinguish a revoked and undispatched attempt from genuine provider uncertainty. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and verification](superpowers/plans/2026-11-30-web-practice-batch-6.md)
