@@ -1,0 +1,212 @@
+import "server-only"
+
+import type { AppointmentNoShowFee, Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import { buildSavedCardCharge } from "./provider-contracts"
+import { feeAudit } from "./no-show-fee-stripe"
+import {
+  cardReserveScope, feeCalendarRole, findFeeAppointment, hasOriginalFeeContext, lockFeeAppointment, reviewedAppointmentFee,
+  type FeeAppointment,
+} from "./no-show-fee-review"
+import { authorizedSquareSeller, verifySquareCollection } from "./square-appointment-merchant"
+import { squareFeePaymentOutcome, squareProviderId } from "./square-appointment-contract"
+import { SquareFeeDeclinedError, squareRequest, type SquareConfig } from "./square-appointment-provider"
+import { squareBookingRouteReady, squareBookingSellerKey } from "./square-booking-policy"
+
+type Db = Prisma.TransactionClient
+type Sale = { id?: string; location_id?: string; customer_id?: string; reference_id?: string; status?: string;
+  amount_money?: { amount?: number; currency?: string }; total_money?: { amount?: number; currency?: string } }
+
+function originalSquareFee(appointment: FeeAppointment) {
+  const scope = cardReserveScope(appointment)
+  return scope?.hold.paymentProvider === "SQUARE" && scope.consent.squareCardId && scope.consent.customerId
+    ? { ...scope, customerId: scope.consent.customerId, cardId: scope.consent.squareCardId } : null
+}
+
+export async function squareFeeMerchantAccess(appointment: FeeAppointment, userId: string, db: Db = prisma) {
+  const scope = originalSquareFee(appointment)
+  if (!scope || !hasOriginalFeeContext(appointment)) return null
+  const member = await feeCalendarRole(userId, appointment.practiceId, db)
+  if (!member || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
+  const merchant = await db.practiceSquareMerchant.findFirst({
+    where: { id: scope.hold.merchantRef, practiceId: scope.merchantPracticeId, merchantId: scope.hold.merchantAccountId,
+      mode: scope.hold.livemode ? "production" : "sandbox" },
+    include: { practice: { select: { independentOwnerId: true, memberships: {
+      where: { userId, role: "OWNER" }, select: { id: true },
+    } } } },
+  })
+  if (!merchant || squareBookingSellerKey(merchant) !== scope.hold.sellerIdentityKey) return null
+  const ownsSeller = merchant.practice.memberships.length > 0
+    && (merchant.practiceId === appointment.practiceId || merchant.practice.independentOwnerId === userId)
+  const grant = member.role !== "THERAPIST" && await db.practiceSquareNoShowGrant.findUnique({
+    where: { membershipId_merchantId: { membershipId: member.id, merchantId: merchant.id } }, select: { membershipId: true },
+  })
+  return ownsSeller || grant ? { ...scope, merchant } : null
+}
+
+export function mayWaiveSquareFee(operation: AppointmentNoShowFee | null | false) {
+  return !operation || operation.state === "RECOVERY_READY" || (operation.state === "RESERVED" && !operation.dispatchStartedAt)
+}
+
+/** An explicit reviewed fee can cross the dispatch fence only once. */
+export async function decideSquareAppointmentFee(userId: string, practiceId: string, appointmentId: string,
+  decision: "charge" | "waive", amountCents: number, config: SquareConfig | null) {
+  const initial = await findFeeAppointment({ id: appointmentId, practiceId })
+  if (!initial || !await squareFeeMerchantAccess(initial, userId)) throw new Error("Fee review unavailable.")
+  const claim = await prisma.$transaction(async (tx) => {
+    const current = await lockFeeAppointment(tx, initial)
+    const scope = current && await squareFeeMerchantAccess(current, userId, tx)
+    if (!current || !scope || (current.status !== "NO_SHOW" && current.status !== "CANCELLED")) throw new Error("Fee review unavailable.")
+    const operation = current.noShowFee
+    if (operation?.state === "WAIVED" || operation?.state === "PAID") return null
+    const review = reviewedAppointmentFee(current)
+    if (decision === "waive" ? !(operation ? operation.amountCents === amountCents : review?.eligible && review.additionalChargeCents === amountCents)
+      : !review?.eligible || review.additionalChargeCents !== amountCents || amountCents < 50) {
+      throw new Error("Review the original fee and current payment history.")
+    }
+    if (decision === "waive") {
+      if (!mayWaiveSquareFee(operation)) throw new Error("Square has yet to verify the existing charge.")
+      await tx.appointmentNoShowFee.upsert({
+        where: { appointmentId },
+        create: { appointmentId, actorUserId: userId, state: "WAIVED", outcome: current.status, amountCents },
+        update: { state: "WAIVED" },
+      })
+      await feeAudit(tx, current, userId, "waived")
+      return null
+    }
+    if (!config || !squareBookingRouteReady(scope.merchant, config, true)) throw new Error("Square fee collection unavailable.")
+    if (operation && (operation.state !== "RESERVED" || operation.amountCents !== amountCents
+      || operation.outcome !== current.status || operation.dispatchStartedAt)) return null
+    const token = await verifySquareCollection(tx, scope.merchant, config)
+    const dispatchStartedAt = new Date()
+    const claimed = await tx.appointmentNoShowFee.upsert({
+      where: { appointmentId },
+      create: { appointmentId, actorUserId: userId, state: "RESERVED", outcome: current.status, amountCents, dispatchStartedAt },
+      update: { dispatchStartedAt, actorUserId: userId },
+    })
+    if (!operation) await feeAudit(tx, current, userId, "charge_authorized")
+    return { operationId: claimed.operationId, token, dispatchStartedAt, grantAt: scope.merchant.authorizedAt?.getTime() }
+  }, { timeout: 25_000 })
+  if (!claim || !config) return
+  await prisma.$transaction(async (tx) => {
+    const current = await lockFeeAppointment(tx, initial)
+    const operation = current?.noShowFee
+    if (!current || !operation || operation.operationId !== claim.operationId || operation.state !== "RESERVED"
+      || operation.dispatchStartedAt?.getTime() !== claim.dispatchStartedAt.getTime()) return
+    const scope = await squareFeeMerchantAccess(current, userId, tx)
+    const review = reviewedAppointmentFee(current)
+    if (!scope || !scope.merchant.locationId || !squareBookingRouteReady(scope.merchant, config, true)
+      || scope.merchant.authorizedAt?.getTime() !== claim.grantAt || current.status !== operation.outcome
+      || !review?.eligible || review.additionalChargeCents !== operation.amountCents) {
+      await tx.appointmentNoShowFee.update({ where: { appointmentId }, data: { dispatchStartedAt: null } })
+      return
+    }
+    try {
+      const merchantRef = scope.hold.merchantAccountId
+      const connectionRef = scope.hold.merchantRef
+      const clientRef = current.practiceClientId
+      const environment = scope.hold.livemode ? "live" : "sandbox"
+      const request = buildSavedCardCharge({
+        connection: { provider: "square", status: "READY", capabilityVerified: true, practiceId: scope.merchantPracticeId,
+          id: connectionRef, merchantRef, locationRef: scope.merchant.locationId, environment },
+        operation: { id: operation.operationId, clientRef, practiceId: scope.merchantPracticeId, connectionRef, merchantRef,
+          provider: "square", environment, currency: "USD", amountCents: operation.amountCents, purpose: "NO_SHOW",
+          reviewConfirmed: true, reviewRef: operation.operationId, dispatchState: "RESERVED" },
+        source: { practiceId: scope.merchantPracticeId, merchantRef, provider: "square", clientRef, active: true, revokedAt: null,
+          paymentMethodRef: scope.cardId, customerRef: scope.customerId, authorizesFee: true, usage: "off_session" },
+      })
+      const { payment } = await squareRequest<{ payment?: Sale }>(config, request.path, claim.token, request.body)
+      if (!payment?.id || !squareProviderId(payment.id) || payment.reference_id !== operation.operationId
+        || payment.customer_id !== scope.customerId || payment.location_id !== scope.merchant.locationId) {
+        throw new Error("Square has yet to verify the original fee.")
+      }
+      await readSquareFeeOutcome(tx, current, operation, scope, scope.merchant.locationId, config, claim.token, payment.id)
+    } catch (error) {
+      if (!(error instanceof SquareFeeDeclinedError)) throw error
+      await writeSquareFeeOutcome(tx, current, operation, "RECOVERY_READY")
+    }
+  }, { timeout: 25_000 })
+}
+
+async function writeSquareFeeOutcome(tx: Db, appointment: FeeAppointment, operation: AppointmentNoShowFee,
+  state: "PAID" | "RECOVERY_READY", paymentId?: string) {
+  if (operation.state === "PAID" || operation.state === "WAIVED" || operation.state === state) return
+  await tx.appointmentNoShowFee.update({ where: { appointmentId: appointment.id }, data: {
+    state, squarePaymentId: paymentId, ...(state === "PAID" && { paidAt: new Date() }),
+  } })
+  await feeAudit(tx, appointment, null, state === "PAID" ? "paid" : "payment_needed")
+}
+
+async function readSquareFeeOutcome(tx: Db, appointment: FeeAppointment, operation: AppointmentNoShowFee,
+  scope: NonNullable<ReturnType<typeof originalSquareFee>>, locationId: string, config: SquareConfig, token: string, paymentId: string) {
+  const { payment } = await squareRequest<{ payment?: Sale }>(config, "/v2/payments/" + encodeURIComponent(paymentId), token)
+  const state = squareFeePaymentOutcome({ ...operation, customerId: scope.customerId, locationId }, payment, paymentId)
+  if (!state) {
+    if (payment?.id === paymentId && payment.reference_id === operation.operationId && payment.customer_id === scope.customerId
+      && payment.location_id === locationId && (payment.status === "PENDING" || payment.status === "APPROVED")) {
+      await tx.appointmentNoShowFee.update({ where: { appointmentId: appointment.id }, data: { squarePaymentId: paymentId } })
+      return
+    }
+    throw new Error("Square has yet to verify the original fee.")
+  }
+  await writeSquareFeeOutcome(tx, appointment, operation, state, paymentId)
+}
+
+/** An authorized status check can resolve an ambiguous send without initiating another charge. */
+export async function checkSquareFeeStatus(config: SquareConfig, userId: string, practiceId: string, appointmentId: string) {
+  const initial = await findFeeAppointment({ id: appointmentId, practiceId })
+  if (!initial || !await squareFeeMerchantAccess(initial, userId)) throw new Error("Fee review unavailable.")
+  await prisma.$transaction(async (tx) => {
+    const current = await lockFeeAppointment(tx, initial)
+    const fee = current?.noShowFee
+    const scope = current && await squareFeeMerchantAccess(current, userId, tx)
+    if (!current || !scope?.merchant.locationId || !fee?.dispatchStartedAt || fee.state !== "RESERVED") return
+    const { merchant } = scope
+    const locationId = scope.merchant.locationId
+    const token = await authorizedSquareSeller(tx, merchant, config)
+    let paymentId = fee.squarePaymentId
+    if (!paymentId) {
+      const params = new URLSearchParams({ location_id: locationId, total: String(fee.amountCents), sort_order: "ASC", limit: "100",
+        begin_time: new Date(fee.dispatchStartedAt.getTime() - 60_000).toISOString(),
+        end_time: new Date(fee.dispatchStartedAt.getTime() + 15 * 60_000).toISOString() })
+      const { payments } = await squareRequest<{ payments?: Sale[] }>(config, "/v2/payments?" + params, token)
+      const matches = (Array.isArray(payments) ? payments : []).filter((payment) =>
+        payment.reference_id === fee.operationId && payment.customer_id === scope.customerId && payment.location_id === locationId)
+      if (matches.length !== 1 || !matches[0].id || !squareProviderId(matches[0].id)) return
+      paymentId = matches[0].id
+    }
+    await readSquareFeeOutcome(tx, current, fee, scope, locationId, config, token, paymentId)
+  }, { timeout: 25_000 })
+}
+
+/** Authenticate and reread the original processor payment before accepting a reordered or duplicate event. */
+export async function reconcileSquareFeeEvent(config: SquareConfig, signal: {
+  merchantId: string; referenceId?: string; paymentId: string | null; type: string; locationId: string | null;
+}) {
+  const { referenceId, paymentId } = signal
+  if (!paymentId || (signal.type !== "payment.created" && signal.type !== "payment.updated")) return false
+  const operation = await prisma.appointmentNoShowFee.findUnique({
+    where: referenceId && /^[a-f0-9-]{36}$/.test(referenceId) ? { operationId: referenceId } : { squarePaymentId: paymentId },
+    select: { appointmentId: true, operationId: true },
+  })
+  if (!operation) return false
+  const initial = await findFeeAppointment({ id: operation.appointmentId })
+  const scope = initial && originalSquareFee(initial)
+  if (!initial || !scope) return false
+  if (scope.hold.merchantAccountId !== signal.merchantId || scope.hold.livemode !== (config.mode === "production")) return true
+  await prisma.$transaction(async (tx) => {
+    const current = await lockFeeAppointment(tx, initial)
+    const fee = current?.noShowFee
+    const original = current && originalSquareFee(current)
+    if (!current || !fee?.dispatchStartedAt || !original || fee.operationId !== operation.operationId
+      || fee.state === "WAIVED" || (fee.squarePaymentId && fee.squarePaymentId !== paymentId)) return
+    if (fee.state === "PAID") return
+    const merchant = await tx.practiceSquareMerchant.findUnique({ where: { id: original.hold.merchantRef } })
+    if (!merchant?.locationId || merchant.practiceId !== original.merchantPracticeId || merchant.merchantId !== signal.merchantId
+      || original.hold.sellerIdentityKey !== squareBookingSellerKey(merchant)
+      || (signal.locationId && merchant.locationId !== signal.locationId)) return
+    const token = await authorizedSquareSeller(tx, merchant, config)
+    await readSquareFeeOutcome(tx, current, fee, original, merchant.locationId, config, token, paymentId)
+  }, { timeout: 25_000 })
+  return true
+}

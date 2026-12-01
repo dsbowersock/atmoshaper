@@ -6,6 +6,7 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { squareProviderId } from "@/lib/practice-payments/square-appointment-contract"
 import { setSquareLocation, startSquareOAuth } from "@/lib/practice-payments/square-appointment-merchant"
 import { openSquareAppointmentCheckout, refreshSquareAppointmentStatus } from "@/lib/practice-payments/square-appointment-service"
+import { checkSquareBookingCard, saveSquareBookingCard } from "@/lib/practice-payments/booking-card-square"
 import { changeSquareReception } from "@/lib/practice-payments/square-reception-settings"
 import { revalidateCalendarRoutes } from "./revalidation"
 import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
@@ -24,7 +25,7 @@ export async function connectAppointmentSquare(form: FormData) {
   const practiceId = field(form, "practiceId")
   const userId = (await getCurrentRscSession())?.user?.id
   const config = squareConfig()
-  const url = config?.enabled && practiceId && userId && await startSquareOAuth(config, practiceId, userId).catch(() => null)
+  const url = config?.enabled && practiceId && userId && await startSquareOAuth(config, practiceId, userId, field(form, "cardReserve") === "yes").catch(() => null)
   redirect(url || setupHref(practiceId, "unavailable"))
 }
 
@@ -79,6 +80,33 @@ export async function beginSquareAppointmentPayment(form: FormData) {
   redirect(SQUARE_PAYMENT_PATH + "?" + params)
 }
 
+
+/** Accept the explicit signed-in buyer decision and Square's single-use card token. */
+export async function saveSquareBookingCardAction(formData: FormData) {
+  const appointmentId = field(formData, "appointmentId")
+  const termsKey = field(formData, "termsKey", 2048)
+  const sellerKey = field(formData, "sellerKey")
+  const nonce = field(formData, "nonce", 16_384)
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const saved = config?.enabled && config.cardReserveEnabled && userId && appointmentId && termsKey && sellerKey
+    && field(formData, "consent") === "yes" && /^cnon:[a-zA-Z0-9_-]+$/.test(nonce)
+    && await saveSquareBookingCard(config, userId, appointmentId, { termsKey, sellerKey }, nonce).then(() => true, () => false)
+  const params = new URLSearchParams({ appointment: appointmentId })
+  if (!saved) params.set("status", "card-unavailable")
+  redirect(SQUARE_PAYMENT_PATH + "?" + params)
+}
+
+/** Check a lost card setup response without dispatching a new card or charge. */
+export async function checkSquareBookingCardAction(formData: FormData) {
+  const appointmentId = field(formData, "appointmentId")
+  const userId = (await getCurrentRscSession())?.user?.id
+  const config = squareConfig()
+  const params = new URLSearchParams({ appointment: appointmentId })
+  if (!config || !userId || !appointmentId) redirect(SQUARE_PAYMENT_PATH)
+  await checkSquareBookingCard(config, userId, appointmentId).catch(() => params.set("status", "card-unavailable"))
+  redirect(SQUARE_PAYMENT_PATH + "?" + params)
+}
 
 /** Reconcile the original checkout only for a currently authorized buyer or reception actor. */
 export async function checkSquareAppointmentStatus(form: FormData) {

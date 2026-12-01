@@ -17,6 +17,7 @@ const feeAppointment = {
   practiceClient: { select: { userId: true, displayName: true } },
   bookingGroup: { include: { prepayment: { include: { cardConsent: true } } } },
   noShowFee: true,
+  squarePayment: true,
   departures: { where: { state: { not: "CANCELLED" } }, take: 1, select: { id: true } },
   stripePayment: { include: { attempts: { select: { state: true, dispatchStartedAt: true } } } },
 } satisfies Prisma.AppointmentInclude
@@ -55,9 +56,11 @@ export function cardReserveScope(appointment: FeeAppointment) {
   const hold = appointment.bookingGroup?.prepayment
   const consent = hold?.cardConsent
   if (!hold || hold.policyVersion !== CARD_RESERVE_POLICY || hold.state !== "CONFIRMED"
-    || !consent?.verifiedAt || !consent.authorizedAt || !consent.customerId || !consent.paymentMethodId
-    || !consent.setupIntentId || !consent.sellerName || !consent.statementDescriptor || !appointment.originalMerchantPracticeId
-    || (appointment.originalStripeMerchantId && appointment.originalStripeMerchantId !== hold.merchantRef)
+    || !consent?.verifiedAt || !consent.authorizedAt || !consent.customerId || !consent.sellerName || !appointment.originalMerchantPracticeId
+    || (hold.paymentProvider === "SQUARE"
+      ? !consent.squareCardId || !consent.squareSetupRef || appointment.originalSquareMerchantId !== hold.merchantRef
+      : !consent.paymentMethodId || !consent.setupIntentId || !consent.statementDescriptor || Boolean(appointment.originalSquareMerchantId)
+        || Boolean(appointment.originalStripeMerchantId && appointment.originalStripeMerchantId !== hold.merchantRef))
     || appointment.servicePriceCents == null || appointment.serviceCurrency?.toLowerCase() !== "usd") return null
   const policy = cardReservePolicy(consent)
   return policy ? { hold, consent, policy, priceCents: appointment.servicePriceCents,
@@ -76,14 +79,15 @@ export function cardReserveOutcomeWindow(appointment: FeeAppointment) {
   return {
     graceEndsAt: policy ? noShowGraceEndsAt(appointment.startsAt, policy.graceMinutes) : null,
     hasUnresolvedCheckout: Boolean(appointment.stripePayment?.attempts.some((attempt) =>
-      attempt.state === "PENDING" || (attempt.state === "RESERVED" && attempt.dispatchStartedAt))),
+      attempt.state === "PENDING" || (attempt.state === "RESERVED" && attempt.dispatchStartedAt)))
+      || Boolean(appointment.squarePayment?.dispatchStartedAt && !appointment.squarePayment.paidAt && !appointment.squarePayment.orderCanceledAt),
   }
 }
 
 /** Owning or being granted a reception account does not authorize fees on another seller's account. */
 export async function feeMerchantAccess(appointment: FeeAppointment, userId: string, db: Db = prisma) {
   const scope = cardReserveScope(appointment)
-  if (!scope || !hasOriginalFeeContext(appointment)) return null
+  if (!scope || scope.hold.paymentProvider === "SQUARE" || !hasOriginalFeeContext(appointment)) return null
   const member = await feeCalendarRole(userId, appointment.practiceId, db)
   if (!member || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
   const merchant = await db.practiceStripeMerchant.findFirst({
@@ -108,13 +112,21 @@ export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Da
   const scope = cardReserveScope(appointment)
   if (!scope || !hasOriginalFeeContext(appointment)) return null
   const { hold, consent, policy, priceCents } = scope
-  const payment = appointment.stripePayment
+  const square = hold.paymentProvider === "SQUARE"
+  const stripePayment = appointment.stripePayment
+  const squarePayment = appointment.squarePayment
   const { hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
-  if (payment && (payment.merchantAccountId !== hold.merchantAccountId || payment.livemode !== hold.livemode
-    || payment.currency !== "usd" || (payment.paidAt && !payment.paymentIntentId))) return null
+  if (square ? stripePayment || (squarePayment && (squarePayment.merchantRef !== hold.merchantRef
+    || squarePayment.merchantId !== hold.merchantAccountId || (squarePayment.mode === "production") !== hold.livemode
+    || squarePayment.currency !== "USD" || (squarePayment.paidAt && !squarePayment.paymentId)))
+    : squarePayment || (stripePayment && (stripePayment.merchantAccountId !== hold.merchantAccountId
+      || stripePayment.livemode !== hold.livemode || stripePayment.currency !== "usd"
+      || (stripePayment.paidAt && !stripePayment.paymentIntentId)))) return null
+  const payment = square ? squarePayment : stripePayment
+  const receiptId = square ? squarePayment?.paymentId : stripePayment?.paymentIntentId
   if (appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt) return null
   const clientRef = appointment.practiceClientId
-  const recordScope = { appointmentId: appointment.id, practiceId: appointment.practiceId, merchantRef: hold.merchantRef, provider: "stripe" }
+  const recordScope = { appointmentId: appointment.id, practiceId: appointment.practiceId, merchantRef: hold.merchantRef, provider: square ? "square" : "stripe" }
   return reviewNoShowFee({
     appointment: { ...recordScope, id: appointment.id, totalCents: priceCents, clientRef,
       startsAt: appointment.startsAt.toISOString(), canceledAt: appointment.cardReserveCancelledAt?.toISOString(),
@@ -124,7 +136,7 @@ export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Da
       acceptedAt: consent.authorizedAt!.toISOString(), authorizesFee: true, revokedAt: null },
     savedCard: { ...recordScope, clientRef, active: true },
     records: payment && (payment.paidAt || hasUnresolvedCheckout)
-      ? [{ ...recordScope, id: payment.paymentIntentId ?? appointment.id, currency: "USD", verified: true,
+      ? [{ ...recordScope, id: receiptId ?? appointment.id, currency: "USD", verified: true,
         amountCents: payment.amountCents, refundedCents: 0, status: payment.paidAt ? "SUCCEEDED" : "UNKNOWN" }]
       : [],
     now: now.toISOString(),
@@ -139,7 +151,11 @@ export async function lockFeeAppointment(tx: Db, initial: FeeAppointment) {
   await lockBookingPrepayment(tx, initial.bookingGroupId)
   await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${initial.eventId} FOR UPDATE`
   await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${initial.id} FOR UPDATE`
-  await tx.$queryRaw`SELECT "appointmentId" FROM "AppointmentStripePayment" WHERE "appointmentId" = ${initial.id} FOR UPDATE`
+  if (initial.bookingGroup?.prepayment?.paymentProvider === "SQUARE") {
+    await tx.$queryRaw`SELECT "appointmentId" FROM "AppointmentSquarePayment" WHERE "appointmentId" = ${initial.id} FOR UPDATE`
+  } else {
+    await tx.$queryRaw`SELECT "appointmentId" FROM "AppointmentStripePayment" WHERE "appointmentId" = ${initial.id} FOR UPDATE`
+  }
   return findFeeAppointment({ id: initial.id, practiceId: initial.practiceId, originalMerchantPracticeId: sellerPracticeId,
     bookingGroupId: initial.bookingGroupId, eventId: initial.eventId }, tx)
 }

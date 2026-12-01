@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { readSquareEvent } from "@/lib/practice-payments/square-appointment-contract"
 import { SQUARE_WEBHOOK_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { reconcileSquareAppointmentEvent } from "@/lib/practice-payments/square-appointment-service"
+import { reconcileSquareFeeEvent } from "@/lib/practice-payments/no-show-fee-square"
 
 export const runtime = "nodejs"
 
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   const signal = raw && readSquareEvent(raw, signature, config.origin + SQUARE_WEBHOOK_PATH, config.signingKey)
   if (!signal) return new NextResponse(null, { status: 400 })
   try {
-    await reconcileSquareAppointmentEvent(config, signal)
+    if (!await reconcileSquareFeeEvent(config, signal)) await reconcileSquareAppointmentEvent(config, signal)
     return new NextResponse(null, { status: 204 })
   } catch {
     return new NextResponse(null, { status: 503 })

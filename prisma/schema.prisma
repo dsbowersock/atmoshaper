@@ -2678,6 +2678,7 @@ model PracticeMembership {
   practitionerSquareOffer String?
   practitionerSquareMerchantId String?
   practitionerSquareMerchant PracticeSquareMerchant? @relation(fields: [practitionerSquareMerchantId], references: [id], onDelete: Restrict)
+  squareNoShowGrants PracticeSquareNoShowGrant[]
   squareReceptionGrants PracticeSquareReceptionGrant[]
   supporterBillingGrant PracticeSupporterBillingGrant?
   receptionGrants PracticeStripeReceptionGrant[]
@@ -3114,6 +3115,7 @@ model BookingPrepayment {
   anchorAppointmentId  String                 @unique
   itemCount            Int
   policyVersion        String
+  paymentProvider      String                 @default("STRIPE")
   merchantRef          String
   merchantAccountId    String
   sellerIdentityKey    String
@@ -3143,6 +3145,8 @@ model BookingCardConsent {
   customerId       String?
   sessionId        String? @unique
   setupIntentId    String? @unique
+  squareSetupRef   String? @unique
+  squareCardId     String? @unique
   paymentMethodId  String?
   verifiedAt       DateTime?
   hold             BookingPrepayment @relation(fields: [bookingGroupId], references: [bookingGroupId], onDelete: Cascade)
@@ -3172,6 +3176,7 @@ model AppointmentNoShowFee {
   recoveryOrigin  String?
   recoverySessionId String? @unique
   recoveryPaymentIntentId String? @unique
+  squarePaymentId  String? @unique
   paidAt          DateTime?
   appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
 }
@@ -3615,13 +3620,26 @@ model PracticeSquareMerchant {
   oauthOwnerId String?
   oauthExpiresAt DateTime?
   oauthClaimedAt DateTime?
+  oauthCardReserve Boolean @default(false)
+  cardReserveAuthorized Boolean @default(false)
   practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
   routes PracticeMembership[]
   grants PracticeSquareReceptionGrant[]
+  feeGrants PracticeSquareNoShowGrant[]
   payments AppointmentSquarePayment[]
   routedAppointments Appointment[]
 
   @@unique([mode, merchantId])
+}
+
+model PracticeSquareNoShowGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeSquareMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
 }
 
 model PracticeSquareReceptionGrant {
@@ -3646,6 +3664,7 @@ model AppointmentSquarePayment {
   currency String
   sellerName String
   receptionPracticeId String?
+  bookingPrepayment Boolean @default(false)
   dispatchStartedAt DateTime?
   checkoutSearchCursor String?
   checkoutSearchOffset Int @default(0)

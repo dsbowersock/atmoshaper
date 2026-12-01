@@ -95,7 +95,7 @@ type BookingOptionModel = {
   primaryServices: BookingService[]
   addOnServices: BookingService[]
   providers: ProviderPreference[]
-  merchants?: Record<string, { label: string; reviewKey: string }>
+  merchants?: Record<string, { label: string; reviewKey: string; processor?: "Stripe" | "Square" }>
   proximity: {
     enabled: boolean
     label: string | null
@@ -351,6 +351,7 @@ export function BookingPicker({
     merchantRef: business, amountCents: variant?.priceCents, currency: variant?.currency,
   }))
   const reserveTerms = model.policy.cardReserveTerms
+  const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
   const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms) : null
   const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
   const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
@@ -865,7 +866,9 @@ export function BookingPicker({
                       {reserveTerms && cardQuote && <fieldset key={selectedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>
                         <input type="hidden" name="cardReserveTerms" value={cardReserveTermsKey(reserveTerms, cardQuote)} />
-                        <p>You will pay $0 today. Save your card with Stripe to confirm your booking.</p>
+                        <p>You will pay $0 today. {selectedSequenceOption?.status === "REQUESTED"
+                          ? "After the practice approves your request, save your card"
+                          : "Save your card"} with {reservationProcessor ?? "Stripe"} to confirm your booking.</p>
                         <p>Cancel at least {reserveTerms.cancelHours} hours before an appointment to avoid a late cancellation fee. A no-show can be reviewed after {reserveTerms.graceMinutes} minutes.</p>
                         <ul className="list-disc pl-5">{selectedSequenceOption?.items.map((item, index) => <li key={item.sortOrder}>
                           {item.serviceName} · Fee up to {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cardQuote.feeCaps[index] / 100)}

@@ -26,7 +26,7 @@ export function mayWaiveFeeOperation(operation: AppointmentNoShowFee | null, can
 /** Verify the currently usable connection against the seller who received the client's consent. */
 export async function verifyFeeSeller(config: FeeProcessor, appointment: FeeAppointment, db: Db) {
   const scope = cardReserveScope(appointment)
-  if (!scope || !hasOriginalFeeContext(appointment) || scope.hold.livemode !== config.livemode) return false
+  if (!scope || scope.hold.paymentProvider === "SQUARE" || !hasOriginalFeeContext(appointment) || scope.hold.livemode !== config.livemode) return false
   const merchant = await db.practiceStripeMerchant.findUnique({ where: { id: scope.hold.merchantRef } })
   if (!merchant?.collectionEnabled || merchant.accountId !== scope.hold.merchantAccountId
     || merchant.practiceId !== scope.merchantPracticeId || merchant.livemode !== config.livemode
