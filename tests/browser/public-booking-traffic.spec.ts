@@ -18,7 +18,7 @@ let fixtureBundle: string | null = null
 type ActionState =
   | { status: "IDLE" }
   | { status: "SUCCESS"; redirectTo: string }
-  | { status: "VALIDATION_ERROR" | "CONFLICT" | "UNAVAILABLE"; message: string }
+  | { status: "VALIDATION_ERROR" | "CONFLICT" | "UNAVAILABLE" | "SELECTION_UNAVAILABLE"; message: string }
   | { status: "RATE_LIMITED"; message: string; retryAfterSeconds: number }
 
 type ActionResponse =
@@ -162,7 +162,12 @@ async function buildPublicBookingFixtureBundle() {
       actionCalls: [],
       pushes: [],
     };
-    const signedIn = new URLSearchParams(window.location.search).get("signedIn") === "1";
+    const params = new URLSearchParams(window.location.search);
+    const signedIn = params.get("signedIn") === "1";
+    const anyProvider = params.get("anyProvider") === "1";
+    const previewOptionsAction = params.get("preview") === "1"
+      ? async () => ${JSON.stringify([option("2026-09-02T10:00:00.000Z")])}
+      : undefined;
     const variant = (id, name, durationMinutes) => ({
       id,
       serviceId: "service-1",
@@ -186,10 +191,14 @@ async function buildPublicBookingFixtureBundle() {
         variants: [variant("variant-1", "Restorative", 60), variant("variant-2", "Deep reset", 75)],
       }],
       addOnServices: [],
-      providers: [{ id: "provider-1", label: "QA Provider" }],
+      providers: [
+        ...(anyProvider ? [{ id: "", label: "Any available provider" }] : []),
+        { id: "provider-1", label: "QA Provider" },
+        ...(anyProvider ? [{ id: "provider-2", label: "Other Provider" }] : []),
+      ],
       proximity: { enabled: false, label: null, latitude: null, longitude: null, radiusMiles: 50 },
     };
-    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model }));
+    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model, previewOptionsAction }));
   `)
 
   const webpack = require("next/dist/compiled/webpack/webpack").webpack
@@ -215,6 +224,8 @@ async function buildPublicBookingFixtureBundle() {
           "@/components/ui/label$": uiPath,
           "@/components/ui/popover$": uiPath,
           "@/components/ui/separator$": uiPath,
+          "@/lib/practice-payments/booking-prepayment$": path.join(projectRoot, "lib/practice-payments/booking-prepayment.js"),
+          "@/lib/practice-payments/booking-card-reserve$": path.join(projectRoot, "lib/practice-payments/booking-card-reserve.js"),
           "@/lib/public-booking-constants$": constantsPath,
           "@/lib/public-booking-picker$": path.join(projectRoot, "lib/public-booking-picker.js"),
           "@/lib/utils$": utilsPath,
@@ -267,10 +278,14 @@ async function fulfillJson(route: Route, status: number, payload: unknown, heade
 async function openFixture({
   page,
   signedIn = false,
+  preview = false,
+  anyProvider = false,
   availability,
 }: {
   page: Page
   signedIn?: boolean
+  preview?: boolean
+  anyProvider?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -298,7 +313,7 @@ async function openFixture({
     })
   })
 
-  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
+  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}&preview=${preview ? "1" : "0"}&anyProvider=${anyProvider ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
   return {
     availabilityCalls: () => availabilityCalls,
@@ -337,6 +352,23 @@ async function actionSnapshot(page: Page) {
 
 test.afterAll(() => {
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
+})
+
+test("owner preview can select a time without exposing public availability or submission controls", async ({ page }) => {
+  await pauseClock(page)
+  const fixture = await openFixture({
+    page,
+    signedIn: true,
+    preview: true,
+    availability: async (route) => route.abort(),
+  })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await expect(page.getByText("Appointment submission is disabled in preview.")).toBeVisible()
+  await expect(page.locator("form")).toHaveCount(0)
+  expect(fixture.availabilityCalls()).toBe(0)
+  expect((await actionSnapshot(page)).calls).toEqual([])
 })
 
 test("availability waits 350ms and ignores an aborted stale response", async ({ page }) => {
@@ -535,6 +567,69 @@ test("guest booking keeps one request identity through pending and recovery, the
     guestPhone: "555-0100",
   })
   expect(snapshot.pushes).toHaveLength(1)
+  expect(fixture.unexpectedRequests).toEqual([])
+})
+
+test("a stale appointment requires a fresh selection and submits the newly chosen therapist", async ({ page }) => {
+  await pauseClock(page)
+  const original = option("2026-09-02T10:00:00.000Z")
+  const replacement = {
+    ...original,
+    items: original.items.map((item) => ({ ...item, providerUserId: "provider-2", providerLabel: "Other Provider" })),
+  }
+  const cachedOptions = [[original], [original], [original, replacement]]
+  const fixture = await openFixture({
+    page,
+    signedIn: true,
+    anyProvider: true,
+    availability: async (route, call) => fulfillJson(route, 200, {
+      options: cachedOptions[call - 1] ?? [{ ...replacement, status: "REQUESTED" }],
+    }),
+  })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await setActionResponses(page, "booking", [
+    { state: { status: "SELECTION_UNAVAILABLE", message: "Refresh times and choose another appointment." } },
+    { state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } },
+  ])
+
+  const time = page.getByRole("button", { name: "10:00 AM", exact: true })
+  const book = page.getByRole("button", { name: "Book selected time" })
+  await time.click()
+  await expect(page.getByText("QA Provider", { exact: true })).toBeVisible()
+  await book.click()
+  await expect(page.getByRole("alert")).toHaveText("Refresh times and choose another appointment.")
+  await expect(book).toBeDisabled()
+  await page.getByRole("button", { name: "Refresh times", exact: true }).click()
+  await page.clock.fastForward(350)
+  const checkAgain = page.getByRole("button", { name: "Check availability again" })
+  await expect(checkAgain).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Updated times are still pending." })).toBeVisible()
+  await expect(page.getByText(/No available time fits/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Join waitlist" })).toHaveCount(0)
+  await checkAgain.click()
+  await page.clock.fastForward(350)
+  await expect(time).toHaveCount(1)
+  await expect(time).toBeVisible()
+  await expect(time).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
+  await time.click()
+  await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
+  await checkAgain.click()
+  await page.clock.fastForward(350)
+  await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()
+  await expect(checkAgain).toHaveCount(0)
+  await time.click()
+  await page.getByRole("button", { name: "Request selected time" }).click()
+  await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
+
+  const { calls } = await actionSnapshot(page)
+  expect(calls.map(({ fields }) => fields.sequenceOptionKey)).toEqual([
+    '["2026-09-02T10:00:00.000Z",[["provider-1","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
+    '["2026-09-02T10:00:00.000Z",[["provider-2","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
+  ])
+  expect(calls.map(({ fields }) => fields.expectedBookingStatus)).toEqual(["CONFIRMED", "REQUESTED"])
+  expect(calls[1].fields.requestId).not.toBe(calls[0].fields.requestId)
   expect(fixture.unexpectedRequests).toEqual([])
 })
 

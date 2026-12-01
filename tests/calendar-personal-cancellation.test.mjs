@@ -35,7 +35,7 @@ function fixture(options = {}) {
       assert.equal(committed, true); assert.equal(id, snapshot.id); calls.push("google")
       return options.googleFailure ? { pushed: false, error: "Calendar sync failed." } : { deleted: true }
     } },
-    "next/navigation": { redirect: (path) => { assert.equal(path, `/calendar/availability?block=cancelled${options.googleFailure ? "&google=error" : ""}`); calls.push("redirect") } },
+    "next/navigation": { redirect: (path) => { assert.equal(path, `/calendar/availability?block=cancelled${options.googleFailure ? "&google=error" : ""}&practice=practice-test`); calls.push("redirect") } },
     "./availability": { lockAppointmentSchedulingRows: async (db, input) => {
       assert.equal(db, tx); assert.equal(input.practiceId, snapshot.practiceId)
       assert.equal(input.therapistId, snapshot.ownerUserId); assert.deepEqual(input.eventIds, [snapshot.id]); calls.push("lock")

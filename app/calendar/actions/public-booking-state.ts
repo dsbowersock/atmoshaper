@@ -3,6 +3,7 @@ export type PublicBookingActionState =
   | { status: "SUCCESS"; redirectTo: string }
   | { status: "VALIDATION_ERROR"; message: string }
   | { status: "CONFLICT"; message: string }
+  | { status: "SELECTION_UNAVAILABLE"; message: string }
   | { status: "RATE_LIMITED"; message: string; retryAfterSeconds: number }
   | { status: "UNAVAILABLE"; message: string }
 
@@ -68,6 +69,14 @@ export function publicBookingConflict(): PublicBookingActionState {
   return {
     status: "CONFLICT",
     message: "This request could not be completed. Start a new request and try again.",
+  }
+}
+
+/** Prompts clients to reload and explicitly choose a fresh sequence. */
+export function publicBookingSelectionUnavailable(): PublicBookingActionState {
+  return {
+    status: "SELECTION_UNAVAILABLE",
+    message: "The selected appointment is no longer available. Refresh times and choose another appointment.",
   }
 }
 

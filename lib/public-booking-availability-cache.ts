@@ -110,6 +110,8 @@ export function publicAvailabilityCacheKey(input: {
   accountMode: "guest" | "signed-in"
   descriptor: PublicBookingSequenceDescriptor
   maxOptions: number
+  policyRevision?: string
+  calendarRevision?: string
 }): string {
   const practiceId = cleanRequiredString(input.practiceId)
   if (!practiceId) throw new Error("A practice is required for the public availability cache.")
@@ -127,6 +129,8 @@ export function publicAvailabilityCacheKey(input: {
     accountMode: input.accountMode,
     descriptor,
     maxOptions: input.maxOptions,
+    policyRevision: input.policyRevision,
+    calendarRevision: input.calendarRevision,
   })
 }
 

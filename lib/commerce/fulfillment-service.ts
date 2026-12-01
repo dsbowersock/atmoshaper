@@ -6,8 +6,11 @@ import {
   BACKGROUND_PURCHASE_SCHEMA_VERSION,
 } from "../stripe-billing.js"
 import {
+  BACKGROUND_COLLECTION_ADAPTER_VERSION,
+  BACKGROUND_COLLECTION_PRODUCT_KEY,
   BACKGROUND_COMMERCE_TAX_PRODUCT_CODE,
   COMMERCE_PRODUCT_BACKGROUND,
+  COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
 } from "./constants.js"
 import { runCommerceTransaction } from "./transactions.ts"
 
@@ -52,6 +55,8 @@ type StoredOrderItem = {
   userId: string
   productType: string
   productKey: string
+  collectionOfferRevision?: string | null
+  collectionBackgroundKeys?: string[]
   displayName: string
   unitPriceCents: number
   quantity: number
@@ -106,6 +111,7 @@ type SessionEvidence = {
   items: Array<{
     productType: string
     productKey: string
+    collectionOfferRevision: string | null
     displayName: string
     quantity: number | null
     currency: string
@@ -229,6 +235,7 @@ function sessionEvidence(session: Stripe.Checkout.Session): SessionEvidence {
       return {
         productType: productMetadata.productType ?? "",
         productKey: productMetadata.productKey ?? "",
+        collectionOfferRevision: productMetadata.collectionOfferRevision ?? null,
         displayName: stringValue(product?.name) || stringValue(line.description),
         quantity: integerValue(line.quantity),
         currency: stringValue(line.currency ?? price?.currency).toLowerCase(),
@@ -276,6 +283,7 @@ function itemMismatchIds(
     if (
       !line
       || line.productType !== item.productType
+      || line.collectionOfferRevision !== (item.collectionOfferRevision ?? null)
       || line.displayName !== item.displayName
       || line.quantity !== item.quantity
       || line.currency !== item.currency
@@ -322,10 +330,17 @@ function evidenceFailure(
   }
 
   const unsupportedItems = order.items
-    .filter((item) => (
-      item.productType !== COMMERCE_PRODUCT_BACKGROUND
-      || item.fulfillmentAdapterVersion !== FULFILLMENT_ADAPTER_VERSION
-    ))
+    .filter((item) => {
+      if (item.productType === COMMERCE_PRODUCT_BACKGROUND_COLLECTION) {
+        return order.items.length !== 1
+          || item.productKey !== BACKGROUND_COLLECTION_PRODUCT_KEY
+          || item.fulfillmentAdapterVersion !== BACKGROUND_COLLECTION_ADAPTER_VERSION
+          || !item.collectionOfferRevision
+          || !item.collectionBackgroundKeys?.length
+      }
+      return item.productType !== COMMERCE_PRODUCT_BACKGROUND
+        || item.fulfillmentAdapterVersion !== FULFILLMENT_ADAPTER_VERSION
+    })
     .map((item) => item.id)
   if (unsupportedItems.length > 0) {
     return { code: "FULFILLMENT_ADAPTER_UNAVAILABLE", itemIds: unsupportedItems }
@@ -842,10 +857,11 @@ async function fulfillPaidOrder(
     })
   }
 
-  const ownerships = await tx.backgroundOwnership.findMany({
+  const individualItems = input.order.items.filter((item) => item.productType === COMMERCE_PRODUCT_BACKGROUND)
+  const ownerships = individualItems.length === 0 ? [] : await tx.backgroundOwnership.findMany({
     where: {
       userId: input.order.userId,
-      backgroundKey: { in: input.order.items.map((item) => item.productKey) },
+      backgroundKey: { in: individualItems.map((item) => item.productKey) },
     },
   })
   if (ownerships.length > 0) {
@@ -863,8 +879,8 @@ async function fulfillPaidOrder(
   }
 
   try {
-    const created = await tx.backgroundOwnership.createMany({
-      data: input.order.items.map((item) => ({
+    const created = individualItems.length === 0 ? { count: 0 } : await tx.backgroundOwnership.createMany({
+      data: individualItems.map((item) => ({
         userId: input.order.userId,
         backgroundKey: item.productKey,
         source: "PURCHASE",
@@ -875,7 +891,7 @@ async function fulfillPaidOrder(
         statusChangedAt: input.now,
       })),
     })
-    if (created.count !== input.order.items.length) throw new OwnershipGrantError()
+    if (created.count !== individualItems.length) throw new OwnershipGrantError()
   } catch {
     // Throwing aborts the whole transaction, including any partial fake/driver
     // result. The caller retries once through the explicit review path.
@@ -891,6 +907,8 @@ async function fulfillPaidOrder(
     data: {
       fulfillmentStatus: "FULFILLED",
       fulfilledAt: input.now,
+      // The immutable manifest becomes one durable, source-scoped grant.
+      ...(individualItems.length === 0 ? { collectionAccessStatus: "ACTIVE" } : {}),
     },
   })
   if (fulfilledItems.count !== input.order.items.length) {

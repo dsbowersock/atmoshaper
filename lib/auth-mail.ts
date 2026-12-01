@@ -7,9 +7,10 @@ import { PUBLIC_PRODUCT_IDENTITY } from "./public-product-identity.js"
 type MailResult = {
   delivered: boolean
   devLink?: string
+  notAttempted?: true
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -36,7 +37,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF"
 }
 
 /**
@@ -47,26 +48,33 @@ function isMailAttemptClass(value: unknown): value is MailAttemptClass {
  */
 async function sendMail(
   mailClass: MailAttemptClass,
-  to: string,
+  to: string | { name: string; address: string },
   subject: string,
   text: string,
+  actorId?: string,
 ): Promise<MailResult> {
+  // Handoff callers persist a claim before dispatch and need explicit proof that SMTP never began.
+  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF"
+    ? { delivered: false, notAttempted: true }
+    : { delivered: false }
   if (!isMailAttemptClass(mailClass)) {
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
   if (!hasSmtpConfig()) {
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
 
-  const decision = await consumeOperationalRateLimit({
-    operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY",
-  })
+  const practiceMail = mailClass === "PRACTICE_INVITATION" || mailClass === "PRACTICE_HANDOFF"
+  if (practiceMail && !actorId) return unavailable
+  const decision = await consumeOperationalRateLimit(practiceMail
+    ? { operation: mailClass === "PRACTICE_INVITATION" ? "EMAIL_PRACTICE_INVITATION" : "EMAIL_PRACTICE_HANDOFF", actorId: actorId! }
+    : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
     // Expected limiter denials are intentionally silent at this shared mail boundary:
     // attacker-triggered denials must not amplify into unbounded logging/Sentry cost.
     // Future aggregate or sampled caller telemetry may include only allowlisted mail class/policy and reason;
     // never recipient, subject, or decision details.
-    return { delivered: false } satisfies MailResult
+    return unavailable
   }
 
   const transporter = nodemailer.createTransport({
@@ -147,6 +155,34 @@ export async function sendExistingAccountRegistrationNotice(email: string): Prom
     EXISTING_ACCOUNT_NOTICE_SUBJECT,
     EXISTING_ACCOUNT_NOTICE_MESSAGE,
   )
+}
+
+/** Sends the fixed practice invitation mail without allowing caller-controlled headers or message text. */
+export function sendPracticeInvitationEmail(email: string, url: string, actorId: string) {
+  return sendMail(
+    "PRACTICE_INVITATION",
+    { name: "", address: email },
+    `Practice invitation from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `You were invited to join a practice on ${PUBLIC_PRODUCT_IDENTITY.name}. Sign in with this verified email address and accept before the link expires.\n\n${url}\n\nIf you were not expecting this invitation, you can ignore this email.`,
+    actorId,
+  )
+}
+
+/** Fixed text carries no service name, time, or client information outside the app. */
+export function sendAppointmentHandoffEmail(email: string, url: string, actorId: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false, notAttempted: true })
+  return sendMail(
+    "PRACTICE_HANDOFF",
+    { name: "", address: email },
+    `Appointment update from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `There is an update to an appointment you booked. Review it here: ${url}\n\nIf you were not expecting this email, you can ignore it.`,
+    actorId,
+  )
+}
+
+/** Reports SMTP configuration without contacting the provider. */
+export function isPracticeInvitationMailConfigured() {
+  return hasSmtpConfig()
 }
 
 function isSafeAccountChangeMailField(value: string, maxLength: number, allowLineBreaks = false): boolean {

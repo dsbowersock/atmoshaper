@@ -31,6 +31,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-constants"
+import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
 import { cn } from "@/lib/utils"
 
 type BookingVariant = {
@@ -83,6 +85,8 @@ type BookingOptionModel = {
   policy: {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
+    prepaymentPolicyVersion?: string
+    cardReserveTerms?: { feeCents: number | null; cancelHours: number | null; graceMinutes: number | null }
     requireClientAccount: boolean
   }
   viewer: {
@@ -91,6 +95,7 @@ type BookingOptionModel = {
   primaryServices: BookingService[]
   addOnServices: BookingService[]
   providers: ProviderPreference[]
+  merchants?: Record<string, { label: string; reviewKey: string; processor?: "Stripe" | "Square" }>
   proximity: {
     enabled: boolean
     label: string | null
@@ -103,6 +108,10 @@ type BookingOptionModel = {
 type BookingStep = "services" | "details" | "time"
 type SequenceWeekGrid = ReturnType<typeof buildSequenceWeekGrid<SequenceOption>>
 type SequenceDay = SequenceWeekGrid["days"][number]
+type RejectedSequenceSelection = { descriptorKey: string; optionKey: string; status: string }
+
+// Public availability can serve a cached result for up to one minute during an outage.
+const REJECTED_SEQUENCE_CACHE_WINDOW_MS = 60_000
 
 function moneyLabel(cents: number | null, currency: string) {
   if (cents == null) return null
@@ -213,7 +222,7 @@ function PublicBookingActionStatus({
   state: PublicBookingActionState
   retrySeconds: number
 }) {
-  const urgent = state.status === "VALIDATION_ERROR" || state.status === "CONFLICT"
+  const urgent = state.status === "VALIDATION_ERROR" || state.status === "CONFLICT" || state.status === "SELECTION_UNAVAILABLE"
   return (
     <div className="grid gap-1 text-sm text-muted-foreground">
       <p
@@ -230,11 +239,19 @@ function PublicBookingActionStatus({
   )
 }
 
-export function BookingPicker({ model }: { model: BookingOptionModel }) {
+export function BookingPicker({
+  model,
+  previewOptionsAction,
+}: {
+  model: BookingOptionModel
+  previewOptionsAction?: (selection: unknown) => Promise<SequenceOption[]>
+}) {
   const pathname = usePathname()
   const router = useRouter()
   const [bookingResultRequestId, setBookingResultRequestId] = useState("")
   const [waitlistResultRequestId, setWaitlistResultRequestId] = useState("")
+  const rejectedSequence = useRef<RejectedSequenceSelection | null>(null)
+  const suppressedSequence = useRef<(RejectedSequenceSelection & { expiresAt: number }) | null>(null)
   const requestBookingSequenceWithRecovery = useCallback(async (
     previousState: PublicBookingActionState,
     formData: FormData,
@@ -245,6 +262,17 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
       previousState,
       formData,
     )
+    if (result.status === "SELECTION_UNAVAILABLE") {
+      rejectedSequence.current = {
+        descriptorKey: JSON.stringify([
+          formData.get("practiceId"), formData.get("primaryServiceVariantId"),
+          formData.get("preferredProviderId"), formData.get("requestedPressureLevel"),
+          ...formData.getAll("addOnServiceVariantIds"),
+        ]),
+        optionKey: String(formData.get("sequenceOptionKey") ?? ""),
+        status: String(formData.get("expectedBookingStatus") ?? ""),
+      }
+    }
     setBookingResultRequestId(requestId)
     return result
   }, [])
@@ -281,6 +309,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
   const [sequenceLoading, setSequenceLoading] = useState(false)
   const [sequenceError, setSequenceError] = useState("")
   const [sequenceLoaded, setSequenceLoaded] = useState(false)
+  const [sequenceHasSuppressedOption, setSequenceHasSuppressedOption] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const [sequenceRetryDeadlineMs, setSequenceRetryDeadlineMs] = useState(0)
   const [sequenceRetryClockMs, setSequenceRetryClockMs] = useState(0)
@@ -311,6 +340,23 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
   ), [addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const awaitsAvailabilityRecheck = sequenceHasSuppressedOption && sequenceOptions.length === 0
+  const requiresPrepayment = Boolean(model.policy.prepaymentPolicyVersion)
+  const terms = selectedSequenceOption?.items.map((item) => ({
+    variant: [...model.primaryServices, ...model.addOnServices].flatMap((service) => service.variants)
+      .find((variant) => variant.id === item.serviceVariantId),
+    business: model.merchants?.[item.providerUserId]?.reviewKey,
+  })) ?? []
+  const paymentRows = terms.map(({ variant, business }) => ({
+    merchantRef: business, amountCents: variant?.priceCents, currency: variant?.currency,
+  }))
+  const reserveTerms = model.policy.cardReserveTerms
+  const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
+  const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms) : null
+  const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
+  const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
+  const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
+    ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(
     sequenceRetryDeadlineMs,
     sequenceRetryClockMs || Date.now(),
@@ -368,10 +414,12 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
   }, [sequenceRetryDeadlineMs])
 
   useEffect(() => {
+    suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
+    setSequenceHasSuppressedOption(false)
     if (!selectedPrimaryVariantId) {
       setSequenceOptions([])
       setSequenceError("")
@@ -389,15 +437,23 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
     return schedulePublicAvailabilityRequest(async (signal) => {
       try {
+        const selection = {
+          primaryServiceVariantId: selectedPrimaryVariantId,
+          addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
+          requestedPressureLevel,
+          preferredProviderId,
+        }
+        if (previewOptionsAction) {
+          const options = await previewOptionsAction(selection)
+          if (signal.aborted) return
+          setSequenceOptions(options)
+          setSequenceLoaded(true)
+          return
+        }
         const response = await fetch(`/api/book/${model.practiceSlug}/sequence-options`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            primaryServiceVariantId: selectedPrimaryVariantId,
-            addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
-            requestedPressureLevel,
-            preferredProviderId,
-          }),
+          body: JSON.stringify(selection),
           signal,
         })
         const payload = await response.json().catch(() => ({}))
@@ -423,7 +479,16 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
           throw new Error("Unable to load available times.")
         }
 
-        setSequenceOptions(Array.isArray(payload.options) ? payload.options : [])
+        const options: SequenceOption[] = Array.isArray(payload.options) ? payload.options : []
+        const suppressed = suppressedSequence.current
+        // Hide only the rejected option while a cached response can still carry it.
+        const visibleOptions = suppressed && suppressed.expiresAt > Date.now()
+          ? options.filter((option) => option.status !== suppressed.status || sequenceOptionKey(option) !== suppressed.optionKey)
+          : options
+        const hidRejectedOption = visibleOptions.length < options.length
+        if (!hidRejectedOption) suppressedSequence.current = null
+        setSequenceHasSuppressedOption(hidRejectedOption)
+        setSequenceOptions(visibleOptions)
         setSequenceLoaded(true)
       } catch (error) {
         if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
@@ -439,7 +504,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
         }
       }
     })
-  }, [model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -464,6 +529,22 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
   function startNewBookingRequest() {
     setBookingRequestId(createBrowserPublicBookingRequestId())
+  }
+
+  /** Refreshes after a rejected submit and scopes suppression to that exact selection. */
+  function refreshRejectedSequence() {
+    const rejected = rejectedSequence.current
+    const descriptorKey = JSON.stringify([
+      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel),
+      ...orderedSelectedAddOnVariantIds,
+    ])
+    if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
+      suppressedSequence.current = { ...rejected, expiresAt: Date.now() + REJECTED_SEQUENCE_CACHE_WINDOW_MS }
+    }
+    startNewBookingRequest()
+    setSelectedSequenceKey("")
+    setReloadToken((value) => value + 1)
+    router.refresh()
   }
 
   function startNewWaitlistRequest() {
@@ -698,23 +779,36 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                   Choose a time
                 </CardTitle>
                 <CardDescription>
-                  {model.policy.approvalMode === "AUTO_CONFIRM" ? "These times confirm immediately." : "These times are sent as appointment requests."}
+                  {requiresPrepayment
+                    ? (displayedBookingStatus === "CONFIRMED"
+                      ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
+                    : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent className="grid gap-4 p-0 pb-6">
-            <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-              {sequenceLoading && !sequenceLoaded
-                ? "Loading available times."
-                : sequenceError
-                  ? sequenceRetryDeadlineMs > 0 && sequenceRetrySeconds === 0
-                    ? PUBLIC_BOOKING_RETRY_READY_MESSAGE
-                    : sequenceError
-                  : sequenceLoaded
-                    ? "Available times are ready."
-                    : ""}
+            <p role="status" aria-live="polite" aria-atomic="true" className={awaitsAvailabilityRecheck ? "mx-4 text-sm text-muted-foreground sm:mx-6" : "sr-only"}>
+              {awaitsAvailabilityRecheck
+                ? "Updated times are still pending."
+                : sequenceLoading && !sequenceLoaded
+                  ? "Loading available times."
+                  : sequenceError
+                    ? sequenceRetryDeadlineMs > 0 && sequenceRetrySeconds === 0
+                      ? PUBLIC_BOOKING_RETRY_READY_MESSAGE
+                      : sequenceError
+                    : sequenceLoaded
+                      ? "Available times are ready."
+                      : ""}
             </p>
+            {sequenceHasSuppressedOption ? (
+              <Button type="button" variant="outline" className="mx-4 w-fit sm:mx-6" disabled={bookingPending} onClick={() => {
+                setSelectedSequenceKey("")
+                setReloadToken((value) => value + 1)
+              }}>
+                Check availability again
+              </Button>
+            ) : null}
             {sequenceLoading && !sequenceLoaded ? (
               <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
@@ -751,6 +845,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
                   <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>
+                  {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
                   <form action={bookingFormAction} aria-busy={bookingPending}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
                     <input type="hidden" name="practiceId" value={model.practiceId} />
@@ -761,8 +856,43 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                     <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
                     <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
+                    <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
+                    <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
+                    {requiresPrepayment && <>
+                      <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
+                      <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
+                      {prepaymentUnavailable ? <p role="status">This selection needs services priced in USD from one collecting business.</p>
+                        : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                      {reserveTerms && cardQuote && <fieldset key={selectedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
+                        <legend className="font-semibold">Card to reserve</legend>
+                        <input type="hidden" name="cardReserveTerms" value={cardReserveTermsKey(reserveTerms, cardQuote)} />
+                        <p>You will pay $0 today. {selectedSequenceOption?.status === "REQUESTED"
+                          ? "After the practice approves your request, save your card"
+                          : "Save your card"} with {reservationProcessor ?? "Stripe"} to confirm your booking.</p>
+                        <p>Cancel at least {reserveTerms.cancelHours} hours before an appointment to avoid a late cancellation fee. A no-show can be reviewed after {reserveTerms.graceMinutes} minutes.</p>
+                        <ul className="list-disc pl-5">{selectedSequenceOption?.items.map((item, index) => <li key={item.sortOrder}>
+                          {item.serviceName} · Fee up to {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cardQuote.feeCaps[index] / 100)}
+                        </li>)}</ul>
+                        <label className="flex items-start gap-2">
+                          <input className="mt-1" type="checkbox" name="cardReserveAccepted" value="yes" required />
+                          <span>I agree to save my card with the collecting business shown below and authorize the disclosed late cancellation or no-show fees.</span>
+                        </label>
+                      </fieldset>}
+                    </>}
+                    {selectedSequenceOption?.items.map((item) => {
+                      const merchant = model.merchants?.[item.providerUserId]
+                      return merchant && <div key={item.sortOrder} className="text-sm">
+                        <p>{item.serviceName} · Payment to {merchant.label}</p>
+                        <input type="hidden" name="merchantTerms" value={merchant.reviewKey} />
+                      </div>
+                    })}
                     <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
+                    {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
+                      <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
+                        Refresh times
+                      </Button>
+                    ) : null}
                     {visibleBookingActionState.status === "VALIDATION_ERROR" || visibleBookingActionState.status === "CONFLICT" ? (
                       <Button type="button" variant="outline" className="mt-2" disabled={bookingPending} onClick={startNewBookingRequest}>
                         Start a new booking request
@@ -771,22 +901,26 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                     <Button
                       type="submit"
                       className="bg-primary hover:bg-brand-orange-glow"
-                      disabled={!selectedSequenceOption || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0}
+                      disabled={!selectedSequenceOption || Boolean(prepaymentUnavailable) || !guestContactComplete || !bookingRequestId || bookingPending || bookingRetrySeconds > 0 || visibleBookingActionState.status === "SELECTION_UNAVAILABLE"}
                     >
                       {bookingPending
                         ? "Submitting request..."
                         : bookingRetrySeconds > 0
                           ? `Try again in ${bookingRetrySeconds}s`
                           : selectedSequenceOption?.status === "CONFIRMED"
-                            ? "Book selected time"
+                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment ? "Continue to payment" : "Book selected time")
                             : "Request selected time"}
                     </Button>
                   </form>
+                  )}
                 </div>
               </>
-            ) : sequenceLoaded ? (
+            ) : sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
+                {previewOptionsAction ? (
+                  <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
+                ) : requiresPrepayment ? null : (
                 <form action={waitlistFormAction} aria-busy={waitlistPending} className="mt-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />
@@ -818,6 +952,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                     </Button>
                   </div>
                 </form>
+                )}
               </div>
             ) : (
               <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">

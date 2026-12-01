@@ -1,5 +1,86 @@
 # AtmoShaper Project State
 
+## December 1 web practice integration
+
+All 18 child tickets of #138 are implemented on the local `codex/web-practice-138` branch. The verified application revision is `083b31c2`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
+
+- Square supports full prepayment, card-to-reserve consent, and explicit no-show fee charge or waiver. The authenticated expiry worker releases the hold and cancels the original Square link. A verified payment that races expiry goes to the original seller for review without confirming the booking. [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+- Standalone background subscriptions cover eligible current and future premium releases through their own Stripe billing relationship. Supporter and permanent purchases retain independent access grants. [Background subscriptions #152](https://github.com/dsbowersock/atmoshaper/issues/152)
+- Verified first payment activates sponsorship after separate practitioner and payer consent. Renewal preserves paid time, prevents a replacement charge while the original payer can still collect, and gives sponsored renewals a seven-day recovery window. Billing recovery stays private to the payer. Affected teams receive generic access notices. [First payment #154](https://github.com/dsbowersock/atmoshaper/issues/154) · [Renewal and transitions #155](https://github.com/dsbowersock/atmoshaper/issues/155)
+- A practice can transfer administration, sponsorship billing, or both. A handover preserves the existing workspace and paid coverage. Venue and lapse handoffs require the applicable client confirmation and retain the original merchant and payment history. [Practice handover #156](https://github.com/dsbowersock/atmoshaper/issues/156)
+
+Final verification passed 1,403 selected Node tests, 20 desktop and mobile Chromium cases, ESLint, TypeScript, Prisma generation and schema validation, and the provider-disabled build. The clean disposable database replayed all 68 migrations. The upgrade applied the five new migrations and preserved the seeded original merchant, Stripe receipt, and Supporter subscription through browser verification. [Final review and test plan](superpowers/plans/2026-12-01-web-practice-final-review-138.md)
+
+The next GitHub decision is approval to push the branch and publish a draft pull request. Processor sandbox acceptance, hosted scheduler and email configuration, production migrations, merging to main, and deployment require separate authorization.
+
+## December 1 Square appointment checkout checkpoint
+
+Batch 9 of #138 integrates the reviewed #148 code on `codex/web-practice-138`. A practice Owner authorizes its Square seller, confirms an eligible location, and explicitly chooses Square for future pay-at-appointment bookings. Confirmed appointments keep their original collecting business. Buyers and reception staff with the matching merchant grant can open Square Checkout. Square credentials and signed settlement remain separate from Stripe and membership billing. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
+
+A lost response retains the original checkout operation. Authorized status checks can resume a read-only search for the original link. An unresolved checkout fences cancellation and handoff. Independently verified payment, or an exact terminal canceled order with no tenders, resolves the fence. Removing a practice member still ends access immediately.
+
+Batch 9 local verification is complete. The exact application passed 1,068 selected regression tests and the provider-disabled build. All three migrations applied to the two approved disposable PostgreSQL databases and preserved the seeded Stripe and Supporter records. Signed-in Chromium verified merchant-scoped Square checkout, recovery across multiple pages, and closure of a verified canceled order. #149 can build on the local integration after batch approval. Real Square sandbox verification and release actions require separate approval. [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+
+## December 1 card reservation and no-show fee checkpoint
+
+Batch 8 of #138 integrates #147 locally on `codex/web-practice-138`. Practice Owners can require a card through Stripe Checkout. Buyers explicitly accept the collecting business, fees and timing. Automatic reservations hold the slot immediately, while manual requests open the hold after approval. Verified setup confirms the booking and collects $0. An expired setup releases the reserved time and resources. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)
+
+The original collecting business or its separately authorized staff can charge or waive a reviewed fee. A recorded appointment outcome has no payment side effect. The review uses the accepted terms, actual cancellation time or completed no-show grace, and verified prior payments. A decline can move to buyer-initiated Checkout once Stripe verifies cancellation of the original intent.
+
+#149 has both Stripe booking-policy prerequisites on the integration branch and still needs #148. The 45-minute hold was used for local tests. Production hold duration, Stripe sandbox acceptance, draft publication, merge, deployment and provider changes require separate approval. [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+
+## December 1 full appointment prepayment checkpoint
+
+Batch 7 of #138 integrates #146 locally on `codex/web-practice-138`. A practice Owner can require full prepayment for public bookings. A practitioner who uses their own merchant accepts the policy for that account. Signed-in buyers can prepay one same-merchant group using one frozen USD total. Automatic bookings start on a payment hold. Manual bookings remain in review until approval opens the hold. Only a verified payment from the recorded merchant account can confirm the group. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Full prepayment #146](https://github.com/dsbowersock/atmoshaper/issues/146) · [Plan and verification](superpowers/plans/2026-11-30-booking-prepayment-146.md)
+
+Elapsed holds release appointment time and resources. A verified late payment remains a receipt for the original merchant to review without reviving the booking. The production hold duration requires approval. The 45-minute synthetic fixture establishes local behavior.
+
+#146 satisfies one local prerequisite for #149. #147 and #148 are still required and remain separately available from Batch 6. Stripe sandbox acceptance, draft publication, merge, deployment, and live activation require separate authorization. [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+
+## November 30 reception appointment payment checkpoint
+
+Batch 6 of #138 integrates #145 locally on `codex/web-practice-138`. One front desk can open Stripe Checkout for the displayed appointment balance under the recorded practice or practitioner merchant. A practitioner authorizes their own business for future bookings. Reception collection requires a current role and permission for that merchant. An unavailable or disabled connection keeps its recorded destination and blocks new collection. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Reception payments #145](https://github.com/dsbowersock/atmoshaper/issues/145) · [Batch plan and verification](superpowers/plans/2026-11-30-web-practice-batch-6.md)
+
+Reception and the client use the same Checkout operation. A confirmed receipt stays with its original merchant. Checkout creation can be paused while reception reads receipts within its current permissions. Stripe events from sessions that already opened can still settle the recorded payment.
+
+#146, #147 and #148 can build on the local integration. GitHub still lists #145 as their open blocker. Stripe sandbox acceptance, draft publication, merge, deployment and the live pilot require separate authorization. [Full prepayment #146](https://github.com/dsbowersock/atmoshaper/issues/146) · [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148)
+
+## November 30 Stripe appointment checkout checkpoint
+
+Batch 5 of #138 integrates #144 locally on `codex/web-practice-138`. A practice Owner can connect a compatible US Stripe account or use Stripe-hosted setup. The Owner confirms the public seller and statement descriptor. Signed-in clients can pay a confirmed USD appointment in full through Checkout for the appointment's recorded merchant. The signed Connect endpoint retrieves the payment in that exact account and records one durable receipt. Appointment payments remain disabled by default. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Stripe checkout #144](https://github.com/dsbowersock/atmoshaper/issues/144) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)
+
+A cancellation or merchant-changing handoff can void a preparation before dispatch. A claimed Checkout retains its exact recovery key and must reach a verified state before either change. Ambiguous merchant connection attempts require reconciliation. Existing appointment snapshots and Supporter billing remain separate.
+
+#145 can build on the local integration. GitHub still lists #144 as its open blocker. Stripe sandbox acceptance is pending separate authorization, as are draft publication, merge, deployment, and the live pilot. [#145](https://github.com/dsbowersock/atmoshaper/issues/145)
+
+## November 30 cross-practice availability and member handoff checkpoint
+
+Batch 4 of #138 is integrated locally on `codex/web-practice-138`. #142 keeps each practice's hours separate and blocks the same practitioner across practices. Another practice's Calendar shows a generic busy interval. The booking picker keeps the selected practitioner through confirmation, and concurrent booking writes use a shared practitioner lock. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Availability #142](https://github.com/dsbowersock/atmoshaper/issues/142) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-4.md)
+
+#143 revokes workspace and roster access on removal. Existing appointments default to practice ownership and remain available to the source Owner for resolution. A mutual ownership agreement applies to future bookings. Practitioner-owned appointments appear in the verified independent workspace after handoff or remain pending until the workspace and venue are ready. The original booking and merchant record stay with the source. The destination practitioner can approve or decline a transferred request after any required client confirmation. Live handoff email activation is a separate release decision. [Member handoff #143](https://github.com/dsbowersock/atmoshaper/issues/143)
+
+#144 has both prerequisites on the integration branch. Its GitHub dependencies remain open. #156 still depends on #155. Draft publication, deployment and running the migrations beyond disposable local PostgreSQL need separate authorization. [Stripe appointment checkout #144](https://github.com/dsbowersock/atmoshaper/issues/144) · [Practice handover #156](https://github.com/dsbowersock/atmoshaper/issues/156)
+
+## November 30 public booking and Supporter access checkpoint
+
+Batch 3 of #138 is integrated locally on `codex/web-practice-138`. #141 adds private owner preview, roster selection, and a publication check for a service and an available time. Practice and therapist pages keep their addresses through display-name changes. Previously configured branded booking URLs still resolve. A booking submission verifies the selected therapists, services, times and displayed approval mode before creating an appointment. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Public booking #141](https://github.com/dsbowersock/atmoshaper/issues/141) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-3.md)
+
+#150 gives active current and new Supporters client scheduling and practice invitation access through feature keys. Clock, premium backgrounds, permanent purchases, basic Calendar and legacy billing retain their existing rules. A verified qualifying Owner and the applicable actor role govern shared paid actions. [Supporter features #150](https://github.com/dsbowersock/atmoshaper/issues/150)
+
+The seven-day invitation lifetime is approved. The sender's provisional mail cap and the permanent collection's price and included backgrounds await release decisions. #142, #143, #152 and #154 have their recorded prerequisites on the integration branch. GitHub still lists those dependencies as open. Draft publication, deployment and applying the migration outside disposable local PostgreSQL require separate approval.
+
+## November 30 practice invitations and permanent collection checkpoint
+
+Batch 2 of #138 is integrated locally on `codex/web-practice-138`. #140 adds expiring Therapist and Staff invitations, one-time acceptance by the matching verified account, and Calendar actions scoped to the selected practice. #153 adds the permanent collection checkout, preserves the reviewed contents and price with the order, and keeps collection grants independent across fulfillment, reversals and retirement. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Invitations #140](https://github.com/dsbowersock/atmoshaper/issues/140) · [Permanent collection #153](https://github.com/dsbowersock/atmoshaper/issues/153) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)
+
+The invitation mail and collection offers remain off by default. The provisional invitation lifetime is seven days. The collection price and eligible backgrounds await approval. #141 and #150 can build on this branch, and GitHub still shows #140 as their blocker. Draft publication awaits separate authorization because pushing can trigger Vercel Preview. The two migrations were exercised on disposable local PostgreSQL, and applying them to a deployed environment is a separate release step.
+
+## November 30 web practice and background purchase checkpoint
+
+The first batch of web practice spec #138 is integrated locally on `codex/web-practice-138`, based on `origin/main` at `366e90ec`. #139 adds private independent practice setup through Calendar, saves the account’s reusable practitioner profile, and records pay at the appointment without a merchant connection. #151 keeps the individual background purchase flow and verifies the returned order and its active ownership before confirming access. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Practice setup #139](https://github.com/dsbowersock/atmoshaper/issues/139) · [Individual backgrounds #151](https://github.com/dsbowersock/atmoshaper/issues/151) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)
+
+#140 and #153 have their prerequisites on this branch. Their GitHub blockers remain open pending release review. #152 also depends on #150. Draft publication awaits authorization because GitHub pushes can trigger Vercel Preview. The additive Calendar migration remains unapplied. [Teammate invitations #140](https://github.com/dsbowersock/atmoshaper/issues/140) · [Permanent collection #153](https://github.com/dsbowersock/atmoshaper/issues/153) · [Background-only subscription #152](https://github.com/dsbowersock/atmoshaper/issues/152)
+
 ## November 25 native Android Stage 1 closeout
 
 Native Android Stage 1 under [#82](https://github.com/dsbowersock/atmoshaper/issues/82) is complete. PR #135 delivered #87 and #92. The remaining timer, audio, downloads, station catalog, and offline background access work merged into `main` through PR #136 as `9a3811de0aeb70ac7eb43dd310f19906ddeeb569`. Post-merge Android and web CI both passed on that commit. [PR #136](https://github.com/dsbowersock/atmoshaper/pull/136) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676106) · [Web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676078)

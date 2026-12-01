@@ -332,6 +332,20 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum AppointmentBookingOwnership {
+  PRACTICE
+  PRACTITIONER
+}
+
+enum PracticeAppointmentDepartureState {
+  OWNER_RESOLUTION
+  PENDING_SETUP
+  AWAITING_CLIENT
+  TRANSFERRED
+  RESOLVED
+  CANCELLED
+}
+
 enum AppointmentSource {
   CLIENT_REQUEST
   THERAPIST_CREATED
@@ -450,6 +464,7 @@ enum MembershipLevel {
   SUPPORTER
   THERAPIST
   PRACTICE
+  BACKGROUNDS
 }
 
 enum MembershipWebhookReceiptStatus {
@@ -578,6 +593,10 @@ model User {
   auditLogs             AnatomyAuditLog[]         @relation("AnatomyAuditActor")
   createdPractices      Practice[]               @relation("PracticeCreator")
   practiceMemberships   PracticeMembership[]
+  supporterSponsorships PracticeSupporterSponsorship[] @relation("SupporterBeneficiary")
+  supporterSponsorshipOffers PracticeSupporterSponsorship[] @relation("SupporterOfferedBy")
+  supporterSponsorshipPayments PracticeSupporterSponsorship[] @relation("SupporterPayer")
+  supporterFundingClaim SupporterFundingClaim?
   practiceClients       PracticeClient[]
   availabilityRules     TherapistAvailabilityRule[] @relation("AvailabilityTherapist")
   availabilitySchedules CalendarAvailabilitySchedule[] @relation("AvailabilityScheduleTherapist")
@@ -585,6 +604,7 @@ model User {
   providerBookingPolicies ProviderBookingPolicy[] @relation("ProviderBookingPolicyProvider")
   providerBookingCapacityRules ProviderBookingCapacityRule[] @relation("ProviderBookingCapacityRuleProvider")
   ownedCalendarEvents   CalendarEvent[]          @relation("CalendarEventOwner")
+  practitionerCalendarRevision PractitionerCalendarRevision?
   createdCalendarEvents CalendarEvent[]          @relation("CalendarEventCreator")
   calendarBlocks        CalendarBlock[]          @relation("CalendarBlockTherapist")
   calendarConnections   CalendarConnection[]     @relation("CalendarConnectionUser")
@@ -598,6 +618,7 @@ model User {
   createdNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationActor")
   receivedNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationRecipient")
   stripeCustomer        StripeCustomer?
+  backgroundSubscriptionCustomer BackgroundSubscriptionCustomer?
   membershipSubscriptions MembershipSubscription[]
   membershipWebhookReceipts MembershipWebhookReceipt[]
   studentAccess         StudentAccess?
@@ -846,6 +867,11 @@ model CommerceOrderItem {
   fulfillmentAdapterVersion String
   fulfillmentStatus CommerceFulfillmentStatus @default(PENDING)
   fulfilledAt        DateTime?
+  /// Immutable checkout manifest for a collection line.
+  collectionOfferRevision String?
+  collectionBackgroundKeys String[]            @default([])
+  /// Access is granted only when verified payment fulfills the collection.
+  collectionAccessStatus BackgroundOwnershipStatus?
   createdAt          DateTime                  @default(now())
   updatedAt          DateTime                  @updatedAt
   order              CommerceOrder             @relation(fields: [orderId, userId], references: [id, userId], onDelete: Restrict, map: "CommerceOrderItem_order_user_consistency_fkey")
@@ -858,6 +884,7 @@ model CommerceOrderItem {
   @@unique([id, userId])
   @@unique([id, userId, productType, productKey])
   @@index([productType, productKey])
+  @@index([userId, collectionAccessStatus], map: "CommerceOrderItem_collection_access_idx")
 }
 
 model CommercePayment {
@@ -2562,6 +2589,12 @@ model AccountSecurityEmailIntent {
   @@index([userId, createdAt])
 }
 
+enum PracticeBookingPaymentMode {
+  FULL_PREPAYMENT
+  PAY_AT_APPOINTMENT
+  CARD_TO_RESERVE
+}
+
 model Practice {
   id                String                     @id @default(cuid())
   slug              String                     @unique
@@ -2572,11 +2605,21 @@ model Practice {
   publicLongitude   Float?
   publicBookingStateSlug String?
   publicBookingSlug String?
+  bookingPaymentMode PracticeBookingPaymentMode?
+  cardReserveFeeCents Int?
+  cardReserveCancelHours Int?
+  cardReserveGraceMinutes Int?
+  independentOwnerId String?
+  billingDelegatedAt DateTime?
+  schedulingSponsorMembershipId String?
+  handovers PracticeHandover[]
   createdById       String?
   createdAt         DateTime                   @default(now())
   updatedAt         DateTime                   @updatedAt
   createdBy         User?                      @relation("PracticeCreator", fields: [createdById], references: [id], onDelete: SetNull)
   memberships       PracticeMembership[]
+  invitations       PracticeInvitation[]
+  supporterSponsorships PracticeSupporterSponsorship[]
   clients           PracticeClient[]
   bookingPolicy     BookingPolicy?
   providerBookingPolicies ProviderBookingPolicy[]
@@ -2589,18 +2632,82 @@ model Practice {
   calendarEvents    CalendarEvent[]
   calendarBlocks    CalendarBlock[]
   appointments      Appointment[]
+  incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  stripeMerchant PracticeStripeMerchant?
+  squareMerchant PracticeSquareMerchant?
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
 }
 
+enum PracticeHandoverScope {
+  ADMINISTRATION
+  BILLING
+  BOTH
+}
+
+model PracticeHandover {
+  id              String                @id @default(cuid())
+  practiceId      String
+  offeredByUserId String
+  successorUserId String
+  grantorMembershipId String
+  successorMembershipId String
+  scope           PracticeHandoverScope
+  offeredAt       DateTime              @default(now())
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  practice        Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@index([practiceId, acceptedAt, revokedAt])
+}
+
+enum PracticeInvitationRole {
+  THERAPIST
+  STAFF
+}
+
+model PracticeInvitation {
+  id         String                 @id @default(cuid())
+  practiceId String
+  email      String
+  role       PracticeInvitationRole
+  tokenHash  String                 @unique
+  requiresSupporterSponsorship Boolean @default(false)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  acceptedAt DateTime?
+  revision   Int                    @default(1)
+  createdAt  DateTime               @default(now())
+  practice   Practice               @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  supporterSponsorships PracticeSupporterSponsorship[]
+
+  @@unique([practiceId, email])
+}
+
 model PracticeMembership {
+  prepaymentPolicyKey String?
+  cardReservePolicyKey String?
   id         String       @id @default(cuid())
   practiceId String
   userId     String
   role       PracticeRole @default(THERAPIST)
+  practitionerOwnershipOfferedAt DateTime?
+  practitionerOwnershipAcceptedAt DateTime?
+  practitionerMerchantOffer String?
+  practitionerMerchantId String?
+  practitionerMerchant PracticeStripeMerchant? @relation("PractitionerMerchantRoutes", fields: [practitionerMerchantId], references: [id], onDelete: Restrict)
+  practitionerSquareOffer String?
+  practitionerSquareMerchantId String?
+  practitionerSquareMerchant PracticeSquareMerchant? @relation(fields: [practitionerSquareMerchantId], references: [id], onDelete: Restrict)
+  squareNoShowGrants PracticeSquareNoShowGrant[]
+  squareReceptionGrants PracticeSquareReceptionGrant[]
+  supporterBillingGrant PracticeSupporterBillingGrant?
+  receptionGrants PracticeStripeReceptionGrant[]
+  noShowFeeGrants PracticeStripeNoShowGrant[]
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   practice   Practice     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -2608,6 +2715,8 @@ model PracticeMembership {
 
   @@unique([practiceId, userId])
   @@index([userId, role])
+  @@index([practitionerMerchantId])
+  @@index([practitionerSquareMerchantId])
 }
 
 model PracticeClient {
@@ -2818,6 +2927,11 @@ model CalendarBlock {
 }
 
 model Appointment {
+  bookingPrepaymentAnchor BookingPrepayment?
+  noShowFee             AppointmentNoShowFee?
+  cardReserveCancelledAt DateTime?
+  cardReserveOriginalStart DateTime?
+  cardReserveFeeRevokedAt DateTime?
   id               String            @id @default(cuid())
   eventId          String            @unique
   practiceId       String
@@ -2831,6 +2945,13 @@ model Appointment {
   startsAt         DateTime
   endsAt           DateTime
   status           AppointmentStatus @default(REQUESTED)
+  bookingOwnership AppointmentBookingOwnership @default(PRACTICE)
+  bookingLocation String?
+  originalMerchantPracticeId String?
+  originalMerchantLabel String?
+  originalStripeMerchantId String?
+  originalSquareMerchantId String?
+  originalSquareMerchant PracticeSquareMerchant? @relation(fields: [originalSquareMerchantId], references: [id], onDelete: Restrict)
   source           AppointmentSource @default(CLIENT_REQUEST)
   requestedPressureLevel Int?
   massageCapacityMinutes Int @default(0)
@@ -2856,12 +2977,72 @@ model Appointment {
   bookingGroup     BookingGroup?      @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
+  stripePayment    AppointmentStripePayment?
+  squarePayment    AppointmentSquarePayment?
+  departures       PracticeAppointmentDeparture[]
 
   @@index([practiceId, startsAt])
   @@index([therapistId, startsAt])
   @@index([practiceClientId, startsAt])
   @@index([serviceVariantId])
   @@index([bookingGroupId, bookingGroupOrder])
+  @@index([originalSquareMerchantId])
+}
+
+// A restricted operational projection. The source appointment is the original practice's record.
+enum PracticeAppointmentHandoverKind {
+  VENUE
+  LAPSE
+}
+
+model PracticeAppointmentDeparture {
+  handoverKind PracticeAppointmentHandoverKind?
+  id String @id @default(cuid())
+  appointmentId String
+  practitionerId String
+  independentPracticeId String?
+  state PracticeAppointmentDepartureState
+  originalStartsAt DateTime
+  originalEndsAt DateTime
+  originalLocation String?
+  originalMerchantPracticeId String?
+  originalMerchantLabel String?
+  proposedStartsAt DateTime?
+  proposedEndsAt DateTime?
+  proposedLocation String?
+  proposedMerchantPracticeId String?
+  proposedMerchantLabel String?
+  clientUserId String?
+  clientEmail String?
+  clientName String?
+  serviceName String
+  revision Int @default(1)
+  clientConfirmedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  independentPractice Practice? @relation(fields: [independentPracticeId], references: [id], onDelete: SetNull)
+  notices PracticeAppointmentDepartureNotice[]
+
+  @@index([practitionerId, state])
+  @@index([appointmentId, state])
+  @@index([independentPracticeId, state])
+  @@index([clientUserId])
+  @@index([clientEmail])
+}
+
+model PracticeAppointmentDepartureNotice {
+  id String @id @default(cuid())
+  departureId String
+  revision Int
+  state PracticeAppointmentDepartureState
+  emailAttemptedAt DateTime?
+  emailDeliveredAt DateTime?
+  guestConfirmedAt DateTime?
+  createdAt DateTime @default(now())
+  departure PracticeAppointmentDeparture @relation(fields: [departureId], references: [id], onDelete: Cascade)
+
+  @@unique([departureId, revision])
 }
 
 model AppointmentServiceItem {
@@ -2895,6 +3076,7 @@ model BookingPolicy {
   id                    String                @id @default(cuid())
   practiceId            String                @unique
   enabled               Boolean               @default(true)
+  publicRosterConfigured Boolean              @default(false)
   approvalMode          BookingApprovalMode   @default(MANUAL)
   minNoticeMinutes      Int                   @default(0)
   maxAdvanceDays        Int                   @default(7)
@@ -2916,6 +3098,7 @@ model ProviderBookingPolicy {
   practiceId            String
   providerUserId        String
   publiclyBookable      Boolean  @default(true)
+  practitionerSlug      String?
   displayLabel          String?
   minRestMinutes        Int      @default(0)
   dailyAppointmentLimit Int?
@@ -2927,6 +3110,7 @@ model ProviderBookingPolicy {
   provider              User     @relation("ProviderBookingPolicyProvider", fields: [providerUserId], references: [id], onDelete: Cascade)
 
   @@unique([practiceId, providerUserId])
+  @@unique([practiceId, practitionerSlug])
   @@index([providerUserId])
 }
 
@@ -2948,7 +3132,90 @@ model ProviderBookingCapacityRule {
   @@index([providerUserId, period, dayOfWeek])
 }
 
+enum BookingPrepaymentState {
+  AWAITING_APPROVAL
+  AWAITING_PAYMENT
+  CONFIRMED
+  RELEASED
+  PAID_REVIEW
+}
+
+model BookingPrepayment {
+  cardConsent          BookingCardConsent?
+  bookingGroupId       String                 @id
+  anchorAppointmentId  String                 @unique
+  itemCount            Int
+  policyVersion        String
+  paymentProvider      String                 @default("STRIPE")
+  merchantRef          String
+  merchantAccountId    String
+  sellerIdentityKey    String
+  squareLocationId      String?
+  squareLocationName    String?
+  livemode             Boolean
+  amountCents          Int
+  state                BookingPrepaymentState
+  expiresAt            DateTime?
+  bookingGroup         BookingGroup           @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade, map: "BookingPrepayment_group_fkey")
+  anchorAppointment    Appointment            @relation(fields: [anchorAppointmentId], references: [id], onDelete: NoAction, map: "BookingPrepayment_anchor_fkey")
+
+  @@index([state, expiresAt])
+}
+
+// Setup references stay scoped to this booking, connected account and accepted terms.
+model BookingCardConsent {
+  bookingGroupId   String @id
+  termsKey         String
+  feeCents         Int
+  cancelHours      Int
+  graceMinutes     Int
+  acceptedAt       DateTime @default(now())
+  sellerName       String?
+  statementDescriptor String?
+  authorizedAt     DateTime?
+  returnOrigin     String?
+  dispatchStartedAt DateTime?
+  customerId       String?
+  sessionId        String? @unique
+  setupIntentId    String? @unique
+  squareSetupRef   String? @unique
+  squareCardId     String? @unique
+  paymentMethodId  String?
+  verifiedAt       DateTime?
+  hold             BookingPrepayment @relation(fields: [bookingGroupId], references: [bookingGroupId], onDelete: Cascade)
+}
+
+enum AppointmentNoShowFeeState {
+  RESERVED
+  RECOVERY_REQUIRED
+  RECOVERY_READY
+  PAID
+  WAIVED
+}
+
+// A single deliberate decision and its original dispatch key follow each appointment.
+model AppointmentNoShowFee {
+  appointmentId    String @id
+  operationId      String @unique @default(uuid())
+  actorUserId      String
+  outcome         AppointmentStatus
+  amountCents     Int
+  state           AppointmentNoShowFeeState
+  createdAt       DateTime @default(now())
+  dispatchStartedAt DateTime?
+  paymentIntentId String? @unique
+  recoveryStartedAt DateTime?
+  recoverySequence  Int @default(1)
+  recoveryOrigin  String?
+  recoverySessionId String? @unique
+  recoveryPaymentIntentId String? @unique
+  squarePaymentId  String? @unique
+  paidAt          DateTime?
+  appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+}
+
 model BookingGroup {
+  prepayment            BookingPrepayment?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
@@ -2989,6 +3256,12 @@ model BookingWaitlistEntry {
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+}
+
+model PractitionerCalendarRevision {
+  userId   String @id
+  revision BigInt @default(0)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model CalendarEvent {
@@ -3251,6 +3524,14 @@ model StripeCustomer {
   @@index([stripeCustomerId])
 }
 
+// Dedicated customer isolates the background-only Portal from Supporter and sponsorship billing.
+model BackgroundSubscriptionCustomer {
+  userId           String   @id
+  stripeCustomerId String   @unique
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model MembershipSubscription {
   id                       String          @id @default(cuid())
   userId                   String
@@ -3269,13 +3550,17 @@ model MembershipSubscription {
   lastStripeEventId         String?
   lastStripeEventCreatedAt  DateTime?
   lastStripeAuthoritativeAt DateTime?
+  selfPaidCoverageEnd      DateTime?
+  selfPaidLapseBoundary    DateTime?
   createdAt                DateTime        @default(now())
   updatedAt                DateTime        @updatedAt
   user                     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceLapseNotices     SupporterSponsorshipNotice[]
 
   @@index([userId, status])
   @@index([membershipLevel, status])
   @@index([stripeCustomerId])
+  @@index([selfPaidCoverageEnd])
 }
 
 model MembershipWebhookReceipt {
@@ -3312,4 +3597,303 @@ model StudentAccess {
   user                           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([studentStatus, studentAccessExpiresAt])
+}
+
+enum PracticeStripeOnboardingKind {
+  HOSTED_V2
+  EXISTING_STANDARD
+}
+
+enum AppointmentStripeCheckoutState {
+  RESERVED
+  PENDING
+  PAID
+  EXPIRED
+  FAILED
+  VOIDED
+}
+
+// The initial connection remains bound to its original practice and Stripe mode.
+model PracticeStripeMerchant {
+  practiceId String @id
+  id String @unique @default(uuid())
+  kind PracticeStripeOnboardingKind
+  accountId String?
+  livemode Boolean
+  oauthState String? @unique
+  oauthOwnerId String?
+  oauthExpiresAt DateTime?
+  oauthClaimedAt DateTime?
+  sellerIdentityKey String?
+  sellerConfirmedById String?
+  collectionEnabled Boolean @default(true)
+  createdAt DateTime @default(now())
+  practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  practitionerRoutes PracticeMembership[] @relation("PractitionerMerchantRoutes")
+  receptionGrants PracticeStripeReceptionGrant[]
+  noShowFeeGrants PracticeStripeNoShowGrant[]
+
+  @@unique([accountId, livemode])
+}
+
+model PracticeSquareMerchant {
+  practiceId String @id
+  id String @unique @default(uuid())
+  mode String
+  applicationId String
+  merchantId String?
+  locationId String?
+  locationName String?
+  sellerName String?
+  confirmedById String?
+  useForNewAppointments Boolean @default(false)
+  collectionEnabled Boolean @default(false)
+  encryptedAccessToken String?
+  encryptedRefreshToken String?
+  tokenExpiresAt DateTime?
+  authorizedAt DateTime?
+  revokedAt DateTime?
+  oauthState String? @unique
+  oauthOwnerId String?
+  oauthExpiresAt DateTime?
+  oauthClaimedAt DateTime?
+  oauthCardReserve Boolean @default(false)
+  cardReserveAuthorized Boolean @default(false)
+  practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  routes PracticeMembership[]
+  grants PracticeSquareReceptionGrant[]
+  feeGrants PracticeSquareNoShowGrant[]
+  payments AppointmentSquarePayment[]
+  routedAppointments Appointment[]
+
+  @@unique([mode, merchantId])
+}
+
+model PracticeSquareNoShowGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeSquareMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+model PracticeSquareReceptionGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeSquareMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+// This one-shot dispatch and receipt pin the seller, location, order and money.
+model AppointmentSquarePayment {
+  appointmentId String @id
+  id String @unique @default(uuid())
+  merchantRef String
+  merchantId String
+  locationId String
+  mode String
+  amountCents Int
+  currency String
+  sellerName String
+  receptionPracticeId String?
+  bookingPrepayment Boolean @default(false)
+  dispatchStartedAt DateTime?
+  checkoutSearchCursor String?
+  checkoutSearchOffset Int @default(0)
+  orderCanceledAt DateTime?
+  expiryCheckAfter DateTime?
+  expiryDeleteStartedAt DateTime?
+  linkId String?
+  checkoutUrl String?
+  orderId String?
+  paymentId String?
+  paidAt DateTime?
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  merchant PracticeSquareMerchant @relation(fields: [merchantRef], references: [id], onDelete: Restrict)
+
+  @@unique([mode, orderId])
+  @@unique([mode, paymentId])
+  @@index([mode, bookingPrepayment, expiryCheckAfter], map: "AppointmentSquarePayment_expiry_idx")
+  @@index([merchantRef])
+}
+
+model AppointmentSquareEvent {
+  mode String
+  eventId String
+  processedAt DateTime @default(now())
+
+  @@id([mode, eventId])
+}
+
+// A grant belongs to one enrollment and one merchant. Removing the member retires the grant.
+model PracticeStripeReceptionGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeStripeMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+// A fee grant is separate from reception Checkout authority.
+model PracticeStripeNoShowGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeStripeMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
+}
+
+// Provider-confirmed purchase receipt. This snapshot outlives connection changes.
+model AppointmentStripePayment {
+  appointmentId String @id
+  merchantAccountId String
+  livemode Boolean
+  amountCents Int
+  currency String
+  paymentIntentId String?
+  paidAt DateTime?
+  sellerName String?
+  statementDescriptor String?
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  attempts AppointmentStripeCheckoutAttempt[]
+
+  @@unique([merchantAccountId, livemode, paymentIntentId])
+}
+
+model AppointmentStripeCheckoutAttempt {
+  bookingExpiresAt  DateTime?
+  id String @id @default(uuid())
+  appointmentId String
+  state AppointmentStripeCheckoutState @default(RESERVED)
+  sessionId String? @unique
+  sequence Int @default(1)
+  returnUrl String
+  sellerName String?
+  statementDescriptor String?
+  dispatchStartedAt DateTime?
+  firstDispatchToken String?
+  scopedCancelReturn Boolean @default(false)
+  createdAt DateTime @default(now())
+  payment AppointmentStripePayment @relation(fields: [appointmentId], references: [appointmentId], onDelete: Restrict)
+
+  @@unique([appointmentId, sequence])
+}
+
+enum PracticeSupporterSponsorshipState {
+  OFFERED
+  ACCEPTED
+  CHECKOUT_PENDING
+  FIRST_PAYMENT_FAILED
+  ACTIVE
+  CANCELED
+}
+
+// This grant follows current membership and is separate from workspace and merchant administration.
+model PracticeSupporterBillingGrant {
+  membershipId String             @id
+  grantedAt    DateTime           @default(now())
+  membership  PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+}
+
+// Payer authorization and Stripe records belong to the practice purchase. Coverage belongs to the beneficiary.
+model PracticeSupporterSponsorship {
+  id                      String                          @id @default(cuid())
+  practiceId              String
+  invitationId            String?
+  beneficiaryUserId       String?
+  offeredByUserId         String?
+  payerUserId             String?
+  expectedPayerUserId     String?
+  state                   PracticeSupporterSponsorshipState @default(OFFERED)
+  amountChoiceId          String
+  amountCents             Int
+  interval                String
+  priceId                 String
+  createdAt               DateTime                        @default(now())
+  roleAcceptedAt          DateTime?
+  sponsorshipAcceptedAt   DateTime?
+  payerAuthorizedAt       DateTime?
+  billingAcceptanceId     String?
+  dispatchStartedAt       DateTime?
+  checkoutExpiresAt       DateTime?
+  stripeCustomerId        String?                         @unique
+  stripeCheckoutSessionId String?                        @unique
+  stripeSubscriptionId    String?                        @unique
+  firstInvoiceId           String?                        @unique
+  firstPaymentFailedAt     DateTime?
+  firstPaidAt              DateTime?
+  coverageStartsAt         DateTime?
+  paidThrough             DateTime?
+  renewalInvoiceId        String?                         @unique
+  recoveryUntil           DateTime?
+  renewalStopRequestedAt  DateTime?
+  renewalStopConfirmedAt  DateTime?
+  providerEndedAt         DateTime?
+  accessEndedAt           DateTime?
+  scheduledStartAt        DateTime?
+  replacesSelfSubscriptionId String?
+  replacesSelfCustomerId  String?
+  replacesSelfPriceId     String?
+  scheduledCardReadyAt    DateTime?
+  scheduledSelfStopAuthorizedAt DateTime?
+  scheduledDispatchAt     DateTime?
+  renewalCheckedAt        DateTime?
+  practice                Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  invitation              PracticeInvitation? @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  beneficiary             User? @relation("SupporterBeneficiary", fields: [beneficiaryUserId], references: [id], onDelete: Restrict)
+  offeredBy               User? @relation("SupporterOfferedBy", fields: [offeredByUserId], references: [id], onDelete: SetNull)
+  payer                   User? @relation("SupporterPayer", fields: [payerUserId], references: [id], onDelete: Restrict)
+  fundingClaim            SupporterFundingClaim?
+  renewalNotices          SupporterSponsorshipNotice[]
+
+  @@index([practiceId, createdAt])
+  @@index([beneficiaryUserId, state])
+  @@index([invitationId, state])
+  @@index([state, paidThrough])
+}
+
+enum SupporterSponsorshipNoticeKind {
+  FIRST_PAYMENT_RECOVERY
+  PAYMENT_RECOVERY
+  RENEWAL_ENDING
+  ACCESS_PAUSED
+  TEAM_ACCESS_PAUSED
+}
+
+// Delivery uses current verified contact details, never a stored address or Stripe data.
+model SupporterSponsorshipNotice {
+  id              String                        @id @default(cuid())
+  sponsorshipId   String?
+  membershipSubscriptionId String?
+  coverageUserId  String?
+  recipientUserId String
+  kind            SupporterSponsorshipNoticeKind
+  coverageBoundary DateTime
+  practiceId      String                        @default("")
+  attemptedAt     DateTime?
+  deliveredAt     DateTime?
+  sponsorship     PracticeSupporterSponsorship?  @relation(fields: [sponsorshipId], references: [id], onDelete: Restrict)
+  membershipSubscription MembershipSubscription? @relation(fields: [membershipSubscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([sponsorshipId, recipientUserId, kind, coverageBoundary, practiceId], map: "SupporterSponsorshipNotice_delivery_key")
+  @@index([attemptedAt])
+  @@index([membershipSubscriptionId])
+}
+
+// Each beneficiary has at most one active payer claim or one open self-paid checkout window.
+model SupporterFundingClaim {
+  userId            String                     @id
+  sponsorshipId     String?                    @unique
+  selfCheckoutUntil DateTime?
+  user              User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sponsorship       PracticeSupporterSponsorship? @relation(fields: [sponsorshipId], references: [id], onDelete: Restrict)
 }

@@ -69,6 +69,12 @@ describe("background checkout review", () => {
           backgroundIds: ["background-one"],
         }),
       ]])
+      harness.acceptCheckoutOrder("new-order")
+      assert.deepEqual(JSON.parse(harness.storageWrites[1][1]), {
+        returnPath: "/clock?panel=background",
+        backgroundIds: ["background-one"],
+        orderId: "new-order",
+      })
     } finally {
       harness.resolveCheckout()
       await new Promise((resolve) => setImmediate(resolve))
@@ -127,6 +133,7 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
   const source = await readFile(reviewPath, "utf8")
   const checkoutCalls = []
   const storageWrites = []
+  let acceptCheckoutOrder
   let resolveCheckout
   const pendingCheckout = new Promise((resolve) => { resolveCheckout = resolve })
   const hooks = createHookHarness()
@@ -160,8 +167,9 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
           },
         },
         backgroundPurchasesAvailable,
-        startCheckout: (input) => {
+        startCheckout: (input, onOrderAccepted) => {
           checkoutCalls.push(input)
+          acceptCheckoutOrder = onOrderAccepted
           return pendingCheckout
         },
       }),
@@ -200,6 +208,7 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
 
   return {
     checkoutCalls,
+    acceptCheckoutOrder: (id) => acceptCheckoutOrder(id),
     storageWrites,
     resolveCheckout,
     render: () => hooks.render(review.BackgroundCheckoutReview, { open: true, onOpenChange: () => {} }),
@@ -215,17 +224,29 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
 }
 
 /** Executes the real checkout-return component with inert browser timers and rejected refreshes. */
-async function loadCheckoutReturnHarness() {
+async function loadCheckoutReturnHarness({
+  orderId,
+  storedOrderId = orderId,
+  storedReturnPath = "/clock?panel=background",
+  pathname = "/clock",
+  recentOrders = [],
+  ownedBackgroundIds = [],
+  orderReturn = () => null,
+} = {}) {
   const source = await readFile(returnPath, "utf8")
   const hooks = createHookHarness()
   const Div = passThroughElement("div")
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage")
+  const previousFetch = globalThis.fetch
   const timers = new Map()
-  const router = { replace() {} }
+  const replacements = []
+  const removedStorageKeys = []
+  const router = { replace: (url) => replacements.push(url) }
   let nextTimerId = 1
   let ensureSnapshotCalls = 0
   let refreshCalls = 0
+  const returnReads = []
   const refreshSettlements = []
   const ensureSnapshot = async () => { ensureSnapshotCalls += 1 }
   const refresh = () => {
@@ -238,9 +259,10 @@ async function loadCheckoutReturnHarness() {
   const sessionStorage = {
     getItem: () => JSON.stringify({
       backgroundIds: ["background-one"],
-      returnPath: "/clock?panel=background",
+      returnPath: storedReturnPath,
+      orderId: storedOrderId,
     }),
-    removeItem() {},
+    removeItem: (key) => removedStorageKeys.push(key),
   }
   const returnStatus = loadCompiledModule(source, "BackgroundCheckoutReturnStatus.behavior.test.tsx", {
     react: hooks.react,
@@ -251,9 +273,12 @@ async function loadCheckoutReturnHarness() {
     },
     "next/link": { __esModule: true, default: passThroughElement("a") },
     "next/navigation": {
-      usePathname: () => "/clock",
+      usePathname: () => pathname,
       useRouter: () => router,
-      useSearchParams: () => new URLSearchParams("backgroundPurchase=success"),
+      useSearchParams: () => new URLSearchParams({
+        backgroundPurchase: "success",
+        ...(orderId ? { orderId } : {}),
+      }),
     },
     "@/components/backgrounds/BackgroundCheckoutReview": {
       BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY: "massagelab-background-checkout-return-v1",
@@ -264,9 +289,9 @@ async function loadCheckoutReturnHarness() {
         refresh,
         state: {
           snapshot: {
-            ownedBackgroundIds: [],
+            ownedBackgroundIds,
             ownerships: [],
-            recentOrders: [],
+            recentOrders,
           },
         },
       }),
@@ -300,10 +325,23 @@ async function loadCheckoutReturnHarness() {
     configurable: true,
     value: sessionStorage,
   })
+  globalThis.fetch = async (path, options) => {
+    returnReads.push(new URL(path, "https://massagelab.test").searchParams.get("returnOrderId"))
+    assert.equal(options.cache, "no-store")
+    const value = orderReturn()
+    return Response.json(value, { status: value ? 200 : 404 })
+  }
 
   return {
     get ensureSnapshotCalls() { return ensureSnapshotCalls },
     get refreshCalls() { return refreshCalls },
+    replacements,
+    removedStorageKeys,
+    returnReads,
+    async settleReturn() {
+      await new Promise((resolve) => setImmediate(resolve))
+      return hooks.render(returnStatus.BackgroundCheckoutReturnStatus)
+    },
     async waitForRefreshSettlement(callNumber) {
       const settlement = refreshSettlements[callNumber - 1]
       assert.ok(settlement, `refresh call ${callNumber} must start before settlement wait`)
@@ -318,6 +356,7 @@ async function loadCheckoutReturnHarness() {
       try {
         hooks.unmount()
       } finally {
+        globalThis.fetch = previousFetch
         try {
           if (previousStorage) Object.defineProperty(globalThis, "sessionStorage", previousStorage)
           else delete globalThis.sessionStorage
@@ -461,6 +500,70 @@ function dependenciesChanged(previous, next) {
 }
 
 describe("checkout return recovery", () => {
+  it("opens the paid order’s own destination when another checkout was stored in the tab", async () => {
+    const harness = await loadCheckoutReturnHarness({
+      pathname: "/account",
+      orderId: "returned-order",
+      storedOrderId: "different-order",
+      storedReturnPath: "/chimer?panel=background&source=music",
+      orderReturn: () => ({ status: "PAID", returnPath: "/clock", accessReady: true }),
+    })
+    try {
+      harness.render()
+      assert.match(elementText(await harness.settleReturn()), /Purchase confirmed/)
+      assert.deepEqual(harness.returnReads, ["returned-order"])
+      assert.ok(harness.replacements.length > 0)
+      assert.ok(harness.replacements.every((url) => (
+        url === "/clock?panel=background&backgroundPurchase=success&orderId=returned-order"
+      )))
+      assert.deepEqual(harness.removedStorageKeys, [])
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it("does not show confirmation for a paid order with a purchase on hold, even with a mismatched stored cart", async () => {
+    const harness = await loadCheckoutReturnHarness({
+      pathname: "/account",
+      orderId: "returned-order",
+      storedOrderId: "different-order",
+      recentOrders: [{ id: "returned-order", status: "PAID", returnPath: "/clock" }],
+      orderReturn: () => ({ status: "PAID", returnPath: "/clock", accessReady: false, accessIssue: "REFUND_PENDING" }),
+    })
+    try {
+      harness.render()
+      const contents = elementText(await harness.settleReturn())
+      assert.match(contents, /refund pending/i)
+      assert.doesNotMatch(contents, /Purchase confirmed/)
+      assert.deepEqual(harness.replacements, [])
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it("waits for the returned order when permanent access already exists", async () => {
+    let status = "AWAITING_PAYMENT"
+    const harness = await loadCheckoutReturnHarness({
+      orderId: "new-order",
+      ownedBackgroundIds: ["background-one"],
+      recentOrders: [{ id: "older-order", status: "PAID" }],
+      orderReturn: () => ({ status, accessReady: false }),
+    })
+    try {
+      harness.render()
+      const pending = await harness.settleReturn()
+      assert.match(elementText(pending), /Confirming purchase/)
+
+      status = "REVIEW_REQUIRED"
+      findElement(pending, (element) => element.type === "button" && elementText(element) === "Check again").props.onClick()
+      harness.render()
+      assert.match(elementText(await harness.settleReturn()), /Payment needs manual review/)
+      assert.doesNotMatch(elementText(harness.render()), /Purchase confirmed/)
+    } finally {
+      harness.cleanup()
+    }
+  })
+
   it("hydrates on mount and advances retry state when refresh rejects", async () => {
     const harness = await loadCheckoutReturnHarness()
     try {
@@ -477,6 +580,7 @@ describe("checkout return recovery", () => {
         ))
         assert.ok(checkAgain, `retry button missing before check ${expectedChecks}`)
         checkAgain.props.onClick()
+        harness.render()
         await harness.waitForRefreshSettlement(expectedChecks)
         tree = harness.render()
         assert.equal(harness.refreshCalls, expectedChecks)
@@ -492,7 +596,7 @@ describe("checkout return recovery", () => {
   it("never grants ownership from URL state", async () => {
     const source = await readFile(returnPath, "utf8")
     assert.match(source, /Confirming purchase/)
-    assert.match(source, /ownedBackgroundIds/)
+    assert.match(source, /returnOrderId/)
     assert.match(source, /Check again/)
     assert.doesNotMatch(source, /session_id|ownedBackgroundIds\.push|grantOwnership/)
   })
@@ -504,8 +608,7 @@ describe("checkout return recovery", () => {
     assert.match(source, /if \(orderId\) url\.searchParams\.set\("orderId", orderId\)/)
     assert.match(source, /returnUrl\(resolvedReturnPath, "success", orderId\)/)
     assert.match(source, /\[fulfilled, orderId, pathname/)
-    assert.match(source, /\/clock/)
-    assert.match(source, /\/chimer/)
+    assert.match(source, /clock\|chimer/)
     const review = await readFile(reviewPath, "utf8")
     assert.match(review, /music/)
     const page = await readFile(chimerPagePath, "utf8")
@@ -520,6 +623,24 @@ describe("checkout return recovery", () => {
     assert.match(setup, /\}, \[initialStep\]\)/)
     assert.match(setup, /const canAdvanceStep = isTimerSet/)
     assert.match(setup, /stepIndex === 0 \? isTimerSet : stepIndex < activeStep/)
+  })
+
+  it("restores the matching Music options after verifying the order’s Chimer destination", async () => {
+    const harness = await loadCheckoutReturnHarness({
+      pathname: "/account",
+      orderId: "music-order",
+      storedReturnPath: "/chimer?source=music&panel=background&returnTo=%2Fmusic",
+      orderReturn: () => ({ status: "PAID", returnPath: "/chimer", accessReady: true }),
+    })
+    try {
+      harness.render()
+      await harness.settleReturn()
+      assert.deepEqual(harness.replacements, [
+        "/chimer?source=music&panel=background&returnTo=%2Fmusic&backgroundPurchase=success&orderId=music-order",
+      ])
+    } finally {
+      harness.cleanup()
+    }
   })
 
   it("distinguishes delayed review and access exception states without processor ids", async () => {

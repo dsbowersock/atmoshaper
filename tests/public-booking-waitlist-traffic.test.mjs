@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
+import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
+import { snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -343,6 +347,13 @@ function loadWaitlistAction({
     "app/calendar/actions/public-booking.waitlist-traffic-test.ts",
     {
       "server-only": {},
+      "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
+      "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+      "@/lib/practice-payments/card-reserve-settings": {},
+      "@/lib/practice-payments/square-appointment-provider": {},
+      "@/lib/practice-payments/square-booking-policy": {},
+      "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => "PAY_AT_APPOINTMENT" },
+      "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {
         async headers() {
           events.push("headers")
@@ -445,8 +456,12 @@ function loadWaitlistAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+      "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
+      "@/lib/public-booking-picker": { sequenceOptionKey },
       "@/lib/public-booking-sequences": {
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 8,
         async publicBookingSequenceOptions(input) {
@@ -488,6 +503,8 @@ function loadWaitlistAction({
         },
       },
       "./availability": {
+        async lockAppointmentSchedulingBusySources() {},
+        async sweepAppointmentSchedulingPrepayments() {},
         assertNoCalendarEventConflict: async () => {},
         assertNoResourceConflict: async () => {},
         assertProviderAvailability: async () => {},

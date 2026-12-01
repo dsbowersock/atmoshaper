@@ -42,6 +42,7 @@ export async function reconcileCommerceOrderIssueAction(formData: FormData) {
     ...(formString(formData, "paymentId") ? { paymentId: formString(formData, "paymentId") } : {}),
     ...(formString(formData, "refundId") ? { refundId: formString(formData, "refundId") } : {}),
     ...(formString(formData, "disputeId") ? { disputeId: formString(formData, "disputeId") } : {}),
+    ...(formString(formData, "collectionOrderItemId") ? { collectionOrderItemId: formString(formData, "collectionOrderItemId") } : {}),
     ...(formString(formData, "ownershipId") ? { ownershipId: formString(formData, "ownershipId") } : {}),
   }
   const result = await reconcileCommerceAdminIssue({ prismaClient: prisma, issue })

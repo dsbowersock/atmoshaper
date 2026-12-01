@@ -14,6 +14,7 @@ function createAccessDatabase({
   subscriptions = [],
   temporaryGrants = [],
   ownership = null,
+  collectionKeys = [],
   balance = 2,
   reservation = null,
 } = {}) {
@@ -91,6 +92,14 @@ function createAccessDatabase({
         return state.reservation
       },
     },
+    commerceOrderItem: {
+      async findFirst({ where }) {
+        record("commerceOrderItem")
+        return where.userId === "user-1" && where.productType === "background_collection"
+          && where.collectionAccessStatus === "ACTIVE" && collectionKeys.includes(where.collectionBackgroundKeys.has)
+          ? { id: "collection-line" } : null
+      },
+    },
   }
 
   const database = {
@@ -132,6 +141,15 @@ async function resolve(database, backgroundId = PREMIUM_BACKGROUND) {
 }
 
 describe("canonical background access", () => {
+  it("keeps active collection ownership when an overlapping individual purchase is reversed", async () => {
+    const { database } = createAccessDatabase({
+      ownership: { status: "REFUND_REVOKED", source: "PURCHASE" },
+      collectionKeys: [PREMIUM_BACKGROUND],
+    })
+    assert.equal((await resolve(database)).accessSource, "ownership")
+    assert.equal((await resolve(database)).canCustomizeColors, true)
+    assert.equal((await resolve(database, LATER_PREMIUM_BACKGROUND)).canUse, false)
+  })
   it("aligns color customization with canonical selected-background access", async () => {
     const colorAccessMatrix = [
       { name: "free background", fixture: "free", expected: true },
@@ -412,4 +430,24 @@ describe("canonical background access", () => {
     assert.equal(decision.purchaseEligibility.eligible, false)
     assert.equal(decision.purchaseEligibility.disabledReason, "Verify your email to purchase this background.")
   })
+})
+
+it("unlocks current premium catalog entries and preserves independent purchases through a standalone subscription lapse", async () => {
+  const { database, state } = createAccessDatabase({
+    subscriptions: [{ membershipLevel: "BACKGROUNDS", status: "active", currentPeriodEnd: new Date(Date.now() + 3600_000) }],
+    collectionKeys: [PREMIUM_BACKGROUND],
+  })
+  const resolve = (backgroundId) => resolveBackgroundAccessForUser({ prismaClient: database, userId: "user-1", backgroundId })
+  assert.equal((await resolve(PREMIUM_BACKGROUND)).accessSource, "ownership")
+  const newRelease = await resolve(LATER_PREMIUM_BACKGROUND)
+  assert.equal(newRelease.canUse, true)
+  assert.equal(newRelease.canCustomizeColors, true)
+  assert.equal(newRelease.accessSource, "subscription")
+  assert.equal(newRelease.isPermanentlyOwned, false)
+
+  state.subscriptions[0].status = "past_due"
+  assert.equal((await resolve(LATER_PREMIUM_BACKGROUND)).canUse, false)
+  assert.equal((await resolve(PREMIUM_BACKGROUND)).accessSource, "ownership")
+  state.subscriptions[0].status = "active"
+  assert.equal((await resolve(LATER_PREMIUM_BACKGROUND)).accessSource, "subscription")
 })

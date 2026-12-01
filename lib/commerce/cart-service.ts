@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client"
 import { backgroundRegistry } from "../../components/backgrounds/backgroundRegistry.ts"
+import { activeBackgroundCollections } from "./background-collection.ts"
 import { COMMERCE_CURRENCY, COMMERCE_PRODUCT_BACKGROUND } from "./constants.js"
 import { resolveCommerceProduct, type CommerceProduct } from "./catalog.ts"
 import type { PrismaClientOrTransaction } from "./credit-service.ts"
@@ -18,7 +19,7 @@ export type CommerceCartNoticeCode =
 
 export type CommerceCartSnapshot = {
   items: CommerceProduct[]
-  reservedOrder: { orderId: string; expiresAt: string } | null
+  reservedOrder: { orderId: string; expiresAt: string; collectionOfferRevision?: string } | null
   subtotalAmount: number
   currency: typeof COMMERCE_CURRENCY
   notices: Array<{ code: CommerceCartNoticeCode; productKey: string }>
@@ -50,6 +51,7 @@ type ActiveOrder = {
     displayName?: string
     unitPriceCents?: number
     currency?: string
+    collectionOfferRevision?: string | null
   }>
 }
 
@@ -232,6 +234,7 @@ export async function reconcileCommerceCartInTransaction(
             displayName: true,
             unitPriceCents: true,
             currency: true,
+            collectionOfferRevision: true,
           },
         },
       },
@@ -241,16 +244,23 @@ export async function reconcileCommerceCartInTransaction(
   const backgroundKeys = rows
     .filter((row) => row.productType === COMMERCE_PRODUCT_BACKGROUND)
     .map((row) => row.productKey)
-  const ownerships = backgroundKeys.length === 0
-    ? []
-    : await tx.backgroundOwnership.findMany({
-        where: {
-          userId: input.userId,
-          backgroundKey: { in: backgroundKeys },
-        },
-        select: { backgroundKey: true },
-      })
-  const ownedBackgroundKeys = new Set(ownerships.map((ownership) => ownership.backgroundKey))
+  const [ownerships, collections] = backgroundKeys.length === 0 ? [[], []] : await Promise.all([
+    tx.backgroundOwnership.findMany({
+      where: {
+        userId: input.userId,
+        backgroundKey: { in: backgroundKeys },
+      },
+      select: { backgroundKey: true },
+    }),
+    tx.commerceOrderItem.findMany({
+      where: { ...activeBackgroundCollections(input.userId), collectionBackgroundKeys: { hasSome: backgroundKeys } },
+      select: { collectionBackgroundKeys: true },
+    }),
+  ])
+  const ownedBackgroundKeys = new Set([
+    ...ownerships.map((ownership) => ownership.backgroundKey),
+    ...collections.flatMap((item) => item.collectionBackgroundKeys),
+  ])
   const reservedKeys = new Set(
     (activeOrder?.items ?? []).map((item) => item.productType + ":" + item.productKey),
   )
@@ -279,6 +289,7 @@ export async function reconcileCommerceCartInTransaction(
   }
 
   const items = retainedRows.map((row) => productFromReservedSnapshot(row, activeOrder))
+  const collectionOfferRevision = activeOrder?.items[0]?.collectionOfferRevision
   return {
     cartId: cart.id,
     rows: retainedRows,
@@ -289,6 +300,7 @@ export async function reconcileCommerceCartInTransaction(
         ? {
             orderId: activeOrder.id,
             expiresAt: activeOrder.reservationExpiresAt.toISOString(),
+            ...(collectionOfferRevision ? { collectionOfferRevision } : {}),
           }
         : null,
       subtotalAmount: items.reduce((total, item) => total + item.unitAmount, 0),
@@ -345,6 +357,11 @@ export async function addCommerceCartItem(
       ))) {
         throw new CommerceError({ code: COMMERCE_ERROR_CODES.ALREADY_OWNED })
       }
+      const collection = await tx.commerceOrderItem.findFirst({
+        where: { ...activeBackgroundCollections(input.userId), collectionBackgroundKeys: { has: product.productKey } },
+        select: { id: true },
+      })
+      if (collection) throw new CommerceError({ code: COMMERCE_ERROR_CODES.ALREADY_OWNED })
       const reserved = reconciled.activeOrder?.items.some((item) => (
         item.productType === product.productType && item.productKey === product.productKey
       ))

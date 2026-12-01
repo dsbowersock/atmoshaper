@@ -1,6 +1,7 @@
 import "server-only"
 
 import { redirect } from "next/navigation"
+import type { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { canCreateCalendarFlow } from "@/lib/calendar-flows"
@@ -103,12 +104,28 @@ export async function assertPracticeAccess(practiceId: string, userId: string, a
   return membership
 }
 
-export async function assertPracticeTherapist(practiceId: string, therapistId: string) {
-  const therapist = await prisma.practiceMembership.findFirst({
+/** Serializes the operator's authorization check with member removal until the write commits. */
+export async function lockCalendarOperatorAccess(
+  tx: Prisma.TransactionClient, practiceId: string, userId: string, allowedRoles: readonly string[],
+) {
+  await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
+  const membership = await tx.practiceMembership.findUnique({
+    where: { practiceId_userId: { practiceId, userId } },
+    select: { role: true },
+  })
+  if (!membership || !allowedRoles.includes(membership.role)) {
+    throw new Error("You do not have access to this practice calendar.")
+  }
+  return membership
+}
+
+/** Accepts the caller's locked practice transaction for write-time checks. */
+export async function assertPracticeTherapist(practiceId: string, therapistId: string, db: Prisma.TransactionClient = prisma) {
+  const therapist = await db.practiceMembership.findFirst({
     where: {
       practiceId,
       userId: therapistId,
-      role: { in: ["OWNER", "THERAPIST"] },
+      role: { in: [...THERAPIST_ROLES] },
     },
     select: { id: true },
   })

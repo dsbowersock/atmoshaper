@@ -90,6 +90,26 @@ async function withSmtpConfig(configured, callback) {
 }
 
 describe("global authentication mail ceiling", () => {
+  it("rate-limits practice mail as the verified actor before opening SMTP", async () => {
+    const fixture = loadAuthMail({ decisions: [{ allowed: false }] })
+    const result = await withSmtpConfig(true, () => fixture.module.sendPracticeInvitationEmail(
+      "member@example.com", "https://massagelab.example/calendar/invitation", "owner-account",
+    ))
+    assert.equal(result.delivered, false)
+    assert.deepEqual(fixture.limiterCalls, [{ operation: "EMAIL_PRACTICE_INVITATION", actorId: "owner-account" }])
+    assert.deepEqual(fixture.transportOptions, [])
+  })
+
+  it("reports that quota prevented an appointment notice from reaching SMTP", async () => {
+    const fixture = loadAuthMail({ decisions: [{ allowed: false }] })
+    const result = await withSmtpConfig(true, () => fixture.module.sendAppointmentHandoffEmail(
+      "client@example.com", "https://massagelab.example/calendar/handoffs", "owner-account",
+    ))
+    assert.deepEqual(result, { delivered: false, notAttempted: true })
+    assert.deepEqual(fixture.limiterCalls, [{ operation: "EMAIL_PRACTICE_HANDOFF", actorId: "owner-account" }])
+    assert.deepEqual(fixture.transportOptions, [])
+  })
+
   it("matches only the intended delivery-budget export expression", () => {
     const splitExpression = `
 export const ACCOUNT_CHANGE_EMAIL_DELIVERY_BUDGET_MS = SMTP_DNS_TIMEOUT_MS

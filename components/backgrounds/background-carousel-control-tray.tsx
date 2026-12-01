@@ -51,6 +51,7 @@ export interface BackgroundCarouselControlTrayProps {
 /** Maps permanent ownership provenance to the non-visual screen-reader detail. */
 function ownershipSourceLabel(source: string | null) {
   if (source === "purchase") return "Purchased"
+  if (source === "collection") return "Collection purchase"
   if (source === "credit") return "Credit"
   return null
 }

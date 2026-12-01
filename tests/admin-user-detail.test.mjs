@@ -122,6 +122,8 @@ describe("admin user detail", () => {
     assert.deepEqual(result.data.features, [
       { key: "calendar_basic_scheduling", source: "FREE", expiresAt: null },
       { key: "premium_backgrounds", source: "SUPPORTER", expiresAt: "2026-09-01T00:00:00.000Z" },
+      { key: "calendar_client_scheduling", source: "SUPPORTER", expiresAt: "2026-09-01T00:00:00.000Z" },
+      { key: "practice_invitations", source: "SUPPORTER", expiresAt: "2026-09-01T00:00:00.000Z" },
     ])
     assert.deepEqual(result.data.featureAccess, [
       { featureKey: "calendar_basic_scheduling", sources: [] },
@@ -132,6 +134,8 @@ describe("admin user detail", () => {
           { source: "temporary", expiresAt: "2026-09-15T00:00:00.000Z" },
         ],
       },
+      { featureKey: "calendar_client_scheduling", sources: [{ source: "membership", expiresAt: "2026-09-01T00:00:00.000Z" }] },
+      { featureKey: "practice_invitations", sources: [{ source: "membership", expiresAt: "2026-09-01T00:00:00.000Z" }] },
     ])
     assert.deepEqual(result.data.temporaryGrants, {
       items: [{

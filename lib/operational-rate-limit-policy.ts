@@ -25,6 +25,8 @@ export type OperationalRateLimitRequest =
   | { operation: "PROBLEM_REPORT"; networkIdentifier: string }
   | { operation: "EMAIL_PUBLIC_AUTH" }
   | { operation: "EMAIL_SECURITY" }
+  | { operation: "EMAIL_PRACTICE_INVITATION"; actorId: string }
+  | { operation: "EMAIL_PRACTICE_HANDOFF"; actorId: string }
 
 export type OperationalRateLimitRule = {
   policy: string
@@ -79,15 +81,36 @@ export function resolveOperationalRateLimitRules(
     case "PROBLEM_REPORT":
       return problemReportRules(request)
     case "EMAIL_PUBLIC_AUTH":
+      return publicEmailRules()
+    case "EMAIL_PRACTICE_INVITATION": {
+      const actor = accountComponents({ kind: "ACCOUNT_ID", value: request.actorId })
+      if (!actor) return null
       return [
-        rule("email.public-auth.global.24h.v1", "GLOBAL", 70, 24 * HOUR_MS, GLOBAL_COMPONENTS),
-        rule("email.total.global.24h.v1", "GLOBAL", 90, 24 * HOUR_MS, GLOBAL_COMPONENTS),
+        rule("email.practice-invitation.account.24h.v1", "ACCOUNT", 10, 24 * HOUR_MS, actor),
+        ...publicEmailRules(),
       ]
+    }
+    case "EMAIL_PRACTICE_HANDOFF": {
+      const actor = accountComponents({ kind: "ACCOUNT_ID", value: request.actorId })
+      if (!actor) return null
+      return [
+        rule("email.practice-handoff.account.24h.v1", "ACCOUNT", 10, 24 * HOUR_MS, actor),
+        ...publicEmailRules(),
+      ]
+    }
     case "EMAIL_SECURITY":
       return [rule("email.total.global.24h.v1", "GLOBAL", 90, 24 * HOUR_MS, GLOBAL_COMPONENTS)]
     default:
       return null
   }
+}
+
+/** Invitation delivery shares the public ceiling and cannot draw on the security reserve. */
+function publicEmailRules() {
+  return [
+    rule("email.public-auth.global.24h.v1", "GLOBAL", 70, 24 * HOUR_MS, GLOBAL_COMPONENTS),
+    rule("email.total.global.24h.v1", "GLOBAL", 90, 24 * HOUR_MS, GLOBAL_COMPONENTS),
+  ]
 }
 
 function roomCreateRules(request: UnknownRecord) {

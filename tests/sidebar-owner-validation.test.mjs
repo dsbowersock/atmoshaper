@@ -67,7 +67,7 @@ it("loads practice roles for an exact authenticated sidebar owner id", async () 
   assert.deepEqual(practiceRoleQuery, {
     where: { userId: "user-1" },
     select: { practiceId: true, role: true },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   })
 })
 

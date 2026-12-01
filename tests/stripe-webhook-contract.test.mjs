@@ -5,6 +5,7 @@ import {
   STRIPE_BACKGROUND_COMMERCE_WEBHOOK_EVENTS,
   STRIPE_MEMBERSHIP_WEBHOOK_EVENTS,
   STRIPE_PINNED_WEBHOOK_EVENTS,
+  STRIPE_SPONSORSHIP_INVOICE_EVENTS,
   STRIPE_PINNED_WEBHOOK_URL,
   validatePinnedStripeWebhookEndpoint,
 } from "../lib/stripe-webhook-contract.js"
@@ -45,7 +46,7 @@ describe("pinned Stripe webhook endpoint contract", () => {
   })
 
   it("accepts only the enabled pinned endpoint with the app API version and exact event set", () => {
-    assert.deepEqual(validatePinnedStripeWebhookEndpoint(endpoint()), {
+    assert.deepEqual(validatePinnedStripeWebhookEndpoint(endpoint(), {}), {
       ready: true,
       endpointFound: true,
       enabled: true,
@@ -103,4 +104,16 @@ describe("pinned Stripe webhook endpoint contract", () => {
       eventSetExact: false,
     })
   })
+})
+
+it("a sponsorship-enabled deployment requires the exact added invoice webhook events", () => {
+  const enabled = { ATMOSHAPER_SUPPORTER_SPONSORSHIP_ENABLED: "1" }
+  const withSponsorship = endpoint({ enabled_events: [...STRIPE_PINNED_WEBHOOK_EVENTS, ...STRIPE_SPONSORSHIP_INVOICE_EVENTS] })
+  assert.equal(validatePinnedStripeWebhookEndpoint(withSponsorship, enabled).ready, true)
+  assert.equal(validatePinnedStripeWebhookEndpoint(endpoint(), enabled).ready, false)
+  assert.equal(validatePinnedStripeWebhookEndpoint(withSponsorship, {}).ready, true)
+  assert.equal(validatePinnedStripeWebhookEndpoint(endpoint(), {}).ready, true)
+  const incomplete = endpoint({ enabled_events: [...STRIPE_PINNED_WEBHOOK_EVENTS, STRIPE_SPONSORSHIP_INVOICE_EVENTS[0]] })
+  assert.equal(validatePinnedStripeWebhookEndpoint(incomplete, {}).ready, false)
+  assert.equal(validatePinnedStripeWebhookEndpoint(incomplete, enabled).ready, false)
 })

@@ -72,6 +72,9 @@ function createRedemptionDatabase({
         return ownership
       },
     },
+    commerceOrderItem: {
+      async findFirst() { return null },
+    },
     backgroundCreditWallet: {
       async findUnique({ where }) {
         if (where.userId && where.userId !== state.wallet.userId) return null

@@ -75,7 +75,7 @@ export default async function CommerceAdminOrderPage({ params }: { params: Promi
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Deterministic reconciliation</h2>
               {detail.reconciliationIssues.map((issue) => (
-                <div key={[issue.code, issue.orderId, issue.paymentId, issue.refundId, issue.disputeId, issue.ownershipId].filter(Boolean).join(":")} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                <div key={[issue.code, issue.orderId, issue.paymentId, issue.refundId, issue.disputeId, issue.ownershipId, issue.collectionOrderItemId].filter(Boolean).join(":")} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                   <span className="font-mono text-xs">{issue.code}</span>
                   {issue.repairable ? (
                     <form action={reconcileCommerceOrderIssueFormAction}>
@@ -84,6 +84,7 @@ export default async function CommerceAdminOrderPage({ params }: { params: Promi
                       {issue.paymentId ? <input type="hidden" name="paymentId" value={issue.paymentId} /> : null}
                       {issue.refundId ? <input type="hidden" name="refundId" value={issue.refundId} /> : null}
                       {issue.disputeId ? <input type="hidden" name="disputeId" value={issue.disputeId} /> : null}
+                      {issue.collectionOrderItemId ? <input type="hidden" name="collectionOrderItemId" value={issue.collectionOrderItemId} /> : null}
                       {issue.ownershipId ? <input type="hidden" name="ownershipId" value={issue.ownershipId} /> : null}
                       <Button type="submit" variant="outline">Apply exact repair</Button>
                     </form>

@@ -73,7 +73,11 @@ export function LayoutWrapper({
           />
         </>
       )}
-      <CalendarOperatorTopBar user={user} calendarActions={navigation.calendarSidebarActions} />
+      <CalendarOperatorTopBar
+        user={user}
+        calendarActions={navigation.calendarSidebarActions}
+        calendarPracticeMenus={navigation.calendarPracticeMenus}
+      />
       <div
         className={cn(
           "ml-app-scroll relative z-10 min-h-0 min-w-0 w-full flex-1 overscroll-contain",

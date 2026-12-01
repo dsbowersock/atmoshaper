@@ -15,6 +15,7 @@ import {
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
 } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 
 const MAX_PUBLIC_AVAILABILITY_JSON_BYTES = 4096
 const MAX_PUBLIC_BOOKING_IDENTIFIER_LENGTH = 191
@@ -39,22 +40,24 @@ export async function POST(
   const { practiceSlug } = await params
   const publicPractice = await prisma.practice.findUnique({
     where: { slug: practiceSlug },
-    select: { id: true },
+    select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
   })
 
-  if (!publicPractice) {
+  if (!publicPractice || publicPractice.bookingPolicy?.enabled !== true) {
     return NextResponse.json({ error: "Practice not found" }, { status: 404 })
+  }
+
+  try {
+    if (!(await hasPracticeClientScheduling(prisma, publicPractice.id))) {
+      return NextResponse.json({ error: "Practice not found" }, { status: 404 })
+    }
+  } catch {
+    return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503 })
   }
 
   const networkIdentifier = authRequestNetworkIdentifier(request)
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
-  const availabilityCacheKey = publicAvailabilityCacheKey({
-    practiceId: publicPractice.id,
-    accountMode: viewerUserId ? "signed-in" : "guest",
-    descriptor,
-    maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
-  })
   const limiterDecision = await consumeOperationalRateLimit({
     operation: "BOOKING_AVAILABILITY",
     networkIdentifier,
@@ -64,17 +67,45 @@ export async function POST(
       : {}),
   })
 
-  if (!limiterDecision.allowed) {
-    if (limiterDecision.reason === "RATE_LIMITED") {
-      return NextResponse.json(
-        { error: "Too many booking availability requests. Please try again later." },
-        {
-          status: 429,
-          headers: { "Retry-After": String(Math.max(1, Math.ceil(limiterDecision.retryAfterSeconds))) },
-        },
-      )
-    }
+  if (!limiterDecision.allowed && limiterDecision.reason === "RATE_LIMITED") {
+    return NextResponse.json(
+      { error: "Too many booking availability requests. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.max(1, Math.ceil(limiterDecision.retryAfterSeconds))) },
+      },
+    )
+  }
 
+  let calendarRevision: string
+  try {
+    const providers = await prisma.practiceMembership.findMany({
+      where: { practiceId: publicPractice.id, role: { in: ["OWNER", "THERAPIST"] } },
+      orderBy: { userId: "asc" },
+      select: {
+        userId: true,
+        user: { select: { practitionerCalendarRevision: { select: { revision: true } } } },
+      },
+    })
+    // Check current scheduling even during a limiter outage. This signature
+    // contains no appointment data and changes after bookings in any practice.
+    calendarRevision = JSON.stringify(providers.map(({ userId, user }) =>
+      [userId, user.practitionerCalendarRevision?.revision.toString()],
+    ))
+  } catch {
+    return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503 })
+  }
+
+  const availabilityCacheKey = publicAvailabilityCacheKey({
+    practiceId: publicPractice.id,
+    accountMode: viewerUserId ? "signed-in" : "guest",
+    descriptor,
+    maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+    policyRevision: publicPractice.bookingPolicy.updatedAt?.toISOString(),
+    calendarRevision,
+  })
+
+  if (!limiterDecision.allowed) {
     const cachedOptions = readPublicAvailabilityCache(availabilityCacheKey, { allowStale: true })
     if (cachedOptions !== null) {
       return NextResponse.json({ options: cachedOptions })
@@ -100,7 +131,7 @@ export async function POST(
       },
     })
 
-    if (!practice) {
+    if (!practice || practice.bookingPolicy?.enabled !== true) {
       return NextResponse.json({ error: "Practice not found" }, { status: 404 })
     }
 

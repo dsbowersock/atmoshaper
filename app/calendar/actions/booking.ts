@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client"
 import {
   PRACTICE_SCHEDULING_ROLES,
   STAFF_ROLES,
+  THERAPIST_ROLES,
   assertCanManageTherapistSchedule,
   assertPracticeAccess,
   assertPracticeTherapist,
@@ -13,6 +14,7 @@ import {
   fieldInteger,
   fieldString,
   getPracticeOrThrow,
+  lockCalendarOperatorAccess,
 } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -44,20 +46,28 @@ export async function saveBookingPolicy(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
-  const membership = await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+  await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
   const approvalMode = fieldString(formData, "approvalMode") === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL"
   const staffVisibility = fieldString(formData, "staffVisibility") === "HIDE_STAFF" ? "HIDE_STAFF" : "PUBLIC_LABELS"
   const practice = await getPracticeOrThrow(practiceId)
 
-  if (!["OWNER", "STAFF"].includes(membership.role)) {
-    throw new Error("Only owners and staff can manage practice-wide booking settings.")
-  }
-
   await prisma.$transaction(async (tx) => {
+    await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    const publicLocationLabel = fieldString(formData, "publicLocationLabel") || null
+    const previous = await tx.practice.findUnique({ where: { id: practiceId }, select: { publicLocationLabel: true } })
+    if (previous?.publicLocationLabel && previous.publicLocationLabel !== publicLocationLabel) {
+      // Older bookings did not freeze a venue. Record what clients were shown
+      // before editing the public page, so only client confirmation changes it.
+      await tx.appointment.updateMany({
+        where: { practiceId, startsAt: { gt: new Date() }, status: { in: ["REQUESTED", "CONFIRMED"] },
+          originalMerchantPracticeId: null, bookingLocation: null },
+        data: { bookingLocation: previous.publicLocationLabel },
+      })
+    }
     await tx.practice.update({
       where: { id: practiceId },
       data: {
-        publicLocationLabel: fieldString(formData, "publicLocationLabel") || null,
+        publicLocationLabel,
         publicLatitude: validLatitude(fieldString(formData, "publicLatitude")),
         publicLongitude: validLongitude(fieldString(formData, "publicLongitude")),
       },
@@ -67,7 +77,7 @@ export async function saveBookingPolicy(formData: FormData) {
       where: { practiceId },
       create: {
         practiceId,
-        enabled: fieldBoolean(formData, "enabled"),
+        enabled: false,
         approvalMode,
         minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
@@ -81,7 +91,6 @@ export async function saveBookingPolicy(formData: FormData) {
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
       },
       update: {
-        enabled: fieldBoolean(formData, "enabled"),
         approvalMode,
         minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
@@ -98,75 +107,52 @@ export async function saveBookingPolicy(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function savePublicBookingUrl(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
-  const membership = await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
+  await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
   const practice = await getPracticeOrThrow(practiceId)
-  const therapistCount = await prisma.practiceMembership.count({
-    where: {
-      practiceId,
-      role: { in: ["OWNER", "THERAPIST"] },
-    },
-  })
-  const canManagePublicBookingUrl = ["OWNER", "STAFF"].includes(membership.role) || (
-    membership.role === "THERAPIST" && therapistCount === 1
-  )
-
-  if (!canManagePublicBookingUrl) {
-    throw new Error("Only owners and staff can manage public booking links.")
-  }
 
   const requestedStateSlug = fieldString(formData, "publicBookingStateSlug")
   const requestedBookingSlug = fieldString(formData, "publicBookingSlug")
   const publicBookingStateSlug = normalizePublicBookingStateSlug(requestedStateSlug)
   const publicBookingSlug = normalizePublicBookingSlug(requestedBookingSlug)
+  const clear = !requestedStateSlug && !requestedBookingSlug
 
-  if (!requestedStateSlug && !requestedBookingSlug) {
-    await prisma.practice.update({
+  await prisma.$transaction(async (tx) => {
+    const membership = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    if (membership.role === "THERAPIST") {
+      const therapistCount = await tx.practiceMembership.count({ where: { practiceId, role: { in: [...THERAPIST_ROLES] } } })
+      if (therapistCount !== 1) throw new Error("Only owners and staff can manage public booking links.")
+    }
+
+    if (!clear) {
+      if (!publicBookingStateSlug) throw new Error("Choose a state before saving a branded booking URL.")
+      if (!publicBookingSlug || publicBookingSlug.length < 3) {
+        throw new Error("Choose a branded booking URL name with at least three letters or numbers.")
+      }
+      const existing = await tx.practice.findFirst({
+        where: { publicBookingStateSlug, publicBookingSlug, NOT: { id: practiceId } },
+        select: { id: true },
+      })
+      if (existing) throw new Error("That public booking URL is already in use in this state.")
+    }
+
+    await tx.practice.update({
       where: { id: practiceId },
       data: {
-        publicBookingStateSlug: null,
-        publicBookingSlug: null,
+        publicBookingStateSlug: clear ? null : publicBookingStateSlug,
+        publicBookingSlug: clear ? null : publicBookingSlug,
       },
     })
-    revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-    redirect("/calendar/booking")
-  }
-
-  if (!publicBookingStateSlug) {
-    throw new Error("Choose a state before saving a branded booking URL.")
-  }
-  if (!publicBookingSlug || publicBookingSlug.length < 3) {
-    throw new Error("Choose a branded booking URL name with at least three letters or numbers.")
-  }
-
-  const existing = await prisma.practice.findFirst({
-    where: {
-      publicBookingStateSlug,
-      publicBookingSlug,
-      NOT: { id: practiceId },
-    },
-    select: { id: true },
-  })
-  if (existing) {
-    throw new Error("That public booking URL is already in use in this state.")
-  }
-
-  await prisma.practice.update({
-    where: { id: practiceId },
-    data: {
-      publicBookingStateSlug,
-      publicBookingSlug,
-    },
   })
 
-  revalidateCalendarRoutes(practice.slug, `/book/${publicBookingStateSlug}/${publicBookingSlug}`)
-  redirect("/calendar/booking")
+  revalidateCalendarRoutes(practice.slug, clear ? publicBookingPathForPractice(practice) : `/book/${publicBookingStateSlug}/${publicBookingSlug}`)
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function saveProviderBookingPolicy(formData: FormData) {
@@ -179,35 +165,25 @@ export async function saveProviderBookingPolicy(formData: FormData) {
   assertCanManageTherapistSchedule(membership.role, userId, providerUserId)
   await assertPracticeTherapist(practiceId, providerUserId)
 
-  await prisma.providerBookingPolicy.upsert({
-    where: {
-      practiceId_providerUserId: {
-        practiceId,
-        providerUserId,
-      },
-    },
-    create: {
-      practiceId,
-      providerUserId,
-      publiclyBookable: fieldBoolean(formData, "publiclyBookable"),
+  await prisma.$transaction(async (tx) => {
+    const settings = {
       displayLabel: fieldString(formData, "displayLabel") || null,
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
       dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
       weeklyAppointmentLimit: parseOptionalPositive(formData, "weeklyAppointmentLimit"),
       requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
-    },
-    update: {
-      publiclyBookable: fieldBoolean(formData, "publiclyBookable"),
-      displayLabel: fieldString(formData, "displayLabel") || null,
-      minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
-      dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
-      weeklyAppointmentLimit: parseOptionalPositive(formData, "weeklyAppointmentLimit"),
-      requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
-    },
+    }
+    await tx.providerBookingPolicy.upsert({
+      where: { practiceId_providerUserId: { practiceId, providerUserId } },
+      create: { practiceId, providerUserId, ...settings },
+      update: settings,
+    })
+    // A previously cached guest projection can include this provider.
+    await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { updatedAt: new Date() } })
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function saveProviderCapacityRules(formData: FormData) {
@@ -252,5 +228,5 @@ export async function saveProviderCapacityRules(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }

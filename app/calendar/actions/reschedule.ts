@@ -29,6 +29,8 @@ const RESCHEDULE_EVENT_INCLUDE = {
   appointment: {
     include: {
       practiceClient: { select: { userId: true } },
+      bookingGroup: { select: { prepayment: { select: { state: true } } } },
+      departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
     },
   },
   personalBlock: true,
@@ -110,12 +112,20 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       startsAt,
       endsAt,
       eventIds: [event.id],
+      operator: { userId, roles: STAFF_ROLES },
     })
 
     const currentEvent = await getRescheduleEvent(tx, event.id)
 
     if (!currentEvent) {
       throw new Error("Choose a valid calendar event.")
+    }
+    const prepayment = currentEvent.appointment?.bookingGroup?.prepayment
+    if (prepayment?.state === "AWAITING_APPROVAL" || prepayment?.state === "AWAITING_PAYMENT") {
+      throw new Error("Decline the pending booking before changing its time.")
+    }
+    if (currentEvent.appointment?.departures.length) {
+      throw new Error("Resolve this appointment from Appointment handoffs.")
     }
 
     const currentMembership = await tx.practiceMembership.findUnique({
@@ -157,7 +167,6 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
 
     await assertNoCalendarEventConflict({
       db: tx,
-      practiceId: currentEvent.practiceId,
       ownerUserId: currentOwnerUserId,
       startsAt,
       endsAt,
@@ -177,9 +186,13 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
     })
 
     if (currentEvent.appointment) {
+      const appointment = currentEvent.appointment
+      // Changing either endpoint permanently ends the appointment's original fee authorization.
+      const changedAcceptedTime = appointment.cardReserveOriginalStart && !appointment.cardReserveFeeRevokedAt
+        && (+appointment.startsAt !== +startsAt || +appointment.endsAt !== +endsAt)
       await tx.appointment.update({
-        where: { id: currentEvent.appointment.id },
-        data: { startsAt, endsAt },
+        where: { id: appointment.id },
+        data: { startsAt, endsAt, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
       })
     }
 

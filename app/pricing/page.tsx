@@ -59,6 +59,7 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
     : resolveMembershipPricingMode({
         signedIn,
         subscriptions: membershipStatus?.subscriptions ?? [],
+        sponsorshipClaimed: membershipStatus?.sponsorshipClaimed ?? false,
       })
 
   return (

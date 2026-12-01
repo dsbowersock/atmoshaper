@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from "node:crypto"
 import type { Prisma, PrismaClient } from "@prisma/client"
+import { COMMERCE_PRODUCT_BACKGROUND_COLLECTION } from "./constants.js"
 import { runCommerceTransaction } from "./transactions.ts"
 
 type ProcessorRefundRequest = {
@@ -31,6 +32,8 @@ type InitiateRefundInput = {
 
 type RefundableItem = {
   id: string
+  productType?: string
+  collectionAccessStatus?: string | null
   orderId: string
   lineTotalCents: number
   currency: string
@@ -49,6 +52,20 @@ type RefundableItem = {
     amountCents?: number
   }>
   ownership: { id: string; source: string; status: string } | null
+}
+
+function isCollectionItem(item: { productType?: string } | null | undefined) {
+  return item?.productType === COMMERCE_PRODUCT_BACKGROUND_COLLECTION
+}
+
+/** A collection is refundable as one purchased line covering its frozen manifest. */
+export function hasActivePurchasedAccess(item: {
+  productType?: string
+  collectionAccessStatus?: string | null
+  ownership: { source: string; status: string } | null
+}) {
+  return isCollectionItem(item) ? item.collectionAccessStatus === "ACTIVE"
+    : item.ownership?.source === "PURCHASE" && item.ownership.status === "ACTIVE"
 }
 
 type RefundOrder = {
@@ -89,8 +106,7 @@ function assertRefundSelection(order: RefundOrder | null, orderItemIds: string[]
       || item.currency !== order.currency
       || item.lineTotalCents <= 0
       || blocked
-      || item.ownership?.source !== "PURCHASE"
-      || item.ownership.status !== "ACTIVE"
+      || !hasActivePurchasedAccess(item)
     ) {
       throw new Error("Select distinct refundable order items from this order.")
     }
@@ -185,10 +201,15 @@ export async function initiateBackgroundRefund(input: InitiateRefundInput) {
     })
 
     for (const item of selection.items) {
-      const changed = await tx.backgroundOwnership.updateMany({
-        where: { id: item.ownership!.id, source: "PURCHASE", status: "ACTIVE" },
-        data: { status: "REFUND_PENDING", statusChangedAt: new Date() },
-      })
+      const changed = isCollectionItem(item)
+        ? await tx.commerceOrderItem.updateMany({
+            where: { id: item.id, collectionAccessStatus: "ACTIVE" },
+            data: { collectionAccessStatus: "REFUND_PENDING" },
+          })
+        : await tx.backgroundOwnership.updateMany({
+            where: { id: item.ownership!.id, source: "PURCHASE", status: "ACTIVE" },
+            data: { status: "REFUND_PENDING", statusChangedAt: new Date() },
+          })
       if (changed.count !== 1) throw new Error("Refund ownership transition conflicted.")
     }
     await tx.commerceEvent.create({
@@ -247,7 +268,7 @@ type StoredRefundForResume = {
   items: Array<{
     orderItemId: string
     amountCents: number
-    orderItem: { ownership: { id: string; source: string; status: string } | null }
+    orderItem: { productType?: string; ownership: { id: string; source: string; status: string } | null }
   }>
 }
 
@@ -439,6 +460,18 @@ export async function resumePendingBackgroundRefund(input: {
         statusChangedAt: now,
       },
     })
+    const collectionOrderItemIds = current.items.filter((item) => isCollectionItem(item.orderItem)).map((item) => item.orderItemId)
+    if (collectionOrderItemIds.length > 0) {
+      await tx.commerceOrderItem.updateMany({
+        where: {
+          id: { in: collectionOrderItemIds },
+          collectionAccessStatus: targetStatus === "SUCCEEDED"
+            ? { in: ["REFUND_PENDING", "DISPUTE_SUSPENDED"] }
+            : "REFUND_PENDING",
+        },
+        data: { collectionAccessStatus: targetStatus === "SUCCEEDED" ? "REFUND_REVOKED" : failedStatus },
+      })
+    }
 
     if (targetStatus === "SUCCEEDED") {
       const otherSucceeded = (current.payment.refunds ?? [])
@@ -688,6 +721,18 @@ export async function applyStripeRefundEvent(input: RefundWebhookInput) {
         statusChangedAt: now,
       },
     })
+    const collectionOrderItemIds = stored.items.filter((item) => isCollectionItem(item.orderItem)).map((item) => item.orderItemId)
+    if (collectionOrderItemIds.length > 0) {
+      await tx.commerceOrderItem.updateMany({
+        where: {
+          id: { in: collectionOrderItemIds },
+          collectionAccessStatus: targetStatus === "SUCCEEDED"
+            ? { in: ["REFUND_PENDING", "DISPUTE_SUSPENDED"] }
+            : "REFUND_PENDING",
+        },
+        data: { collectionAccessStatus: targetStatus === "SUCCEEDED" ? "REFUND_REVOKED" : failedRestoreStatus },
+      })
+    }
 
     if (targetStatus === "SUCCEEDED") {
       const otherSucceeded = (stored.payment.refunds ?? [])
@@ -875,6 +920,23 @@ export async function applyStripeDisputeEvent(input: {
     if (!paymentDisputeProjection) throw new Error("A payment dispute projection is required.")
 
     const orderItemIds = payment.order.items.map((item: { id: string }) => item.id)
+    const collectionOrderItemIds = payment.order.items.filter(isCollectionItem).map((item) => item.id)
+    if (collectionOrderItemIds.length > 0) {
+      const fromStatus = paymentDisputeProjection.status === "OPEN"
+        ? ["ACTIVE"] as const
+        : paymentDisputeProjection.status === "WON"
+          ? ["DISPUTE_SUSPENDED"] as const
+          : ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"] as const
+      const status = {
+        OPEN: "DISPUTE_SUSPENDED",
+        WON: "ACTIVE",
+        LOST: "DISPUTE_REVOKED",
+      } as const
+      await tx.commerceOrderItem.updateMany({
+        where: { id: { in: collectionOrderItemIds }, collectionAccessStatus: { in: [...fromStatus] } },
+        data: { collectionAccessStatus: status[paymentDisputeProjection.status] },
+      })
+    }
     if (paymentDisputeProjection.status === "OPEN") {
       await tx.backgroundOwnership.updateMany({
         where: {
@@ -955,28 +1017,50 @@ export async function transitionRetiredBackgroundOwnership(input: {
   }
 
   return runCommerceTransaction(input.prismaClient, async (tx) => {
-    const ownership = await tx.backgroundOwnership.findUnique({
-      where: { userId_backgroundKey: { userId: input.userId, backgroundKey: input.backgroundKey } },
-    })
-    if (!ownership) return { changed: false, status: "UNOWNED", requiresRefund: false }
-
-    const idempotencyKey = `background-credit:retirement-replacement:${ownership.id}`
-    const existingEntry = await tx.backgroundCreditEntry.findUnique({ where: { idempotencyKey } })
-    if (ownership.status === "RETIRED" && existingEntry) {
+    const { userId, backgroundKey } = input
+    // All collection orders covering a background share one replacement boundary.
+    // Keep the original individual-ownership namespace for existing receipts.
+    const collectionKey = `background-credit:collection-retirement:${eventPayloadHash([userId, backgroundKey])}`
+    if (await tx.backgroundCreditEntry.findUnique({ where: { idempotencyKey: collectionKey } })) {
       return { changed: false, status: "RETIRED", requiresRefund: false }
     }
-    if (ownership.status !== "ACTIVE" || existingEntry) {
+    const ownership = await tx.backgroundOwnership.findUnique({
+      where: { userId_backgroundKey: { userId, backgroundKey } },
+    })
+    const individualKey = ownership && `background-credit:retirement-replacement:${ownership.id}`
+    if (individualKey) {
+      const existingEntry = await tx.backgroundCreditEntry.findUnique({ where: { idempotencyKey: individualKey } })
+      if (ownership.status === "RETIRED" && existingEntry) {
+        return { changed: false, status: "RETIRED", requiresRefund: false }
+      }
+      if (ownership.status === "RETIRED" || existingEntry) throw new Error("Retirement ownership requires reconciliation.")
+    }
+    const collection = ownership?.status === "ACTIVE" ? null : await tx.commerceOrderItem.findFirst({
+      where: {
+        userId, productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
+        collectionAccessStatus: "ACTIVE", collectionBackgroundKeys: { has: backgroundKey },
+      },
+      orderBy: [{ fulfilledAt: "asc" }, { id: "asc" }],
+      select: { id: true, orderId: true },
+    })
+    const sourceId = collection?.id ?? ownership?.id
+    const idempotencyKey = collection ? collectionKey : individualKey
+    if (!sourceId || !idempotencyKey) return { changed: false, status: "UNOWNED", requiresRefund: false }
+    if (!collection && ownership?.status !== "ACTIVE") {
       throw new Error("Retirement ownership requires reconciliation.")
     }
 
-    const wallet = await tx.backgroundCreditWallet.findUnique({ where: { userId: input.userId } })
+    const wallet = await tx.backgroundCreditWallet.findUnique({ where: { userId } }) ?? (collection
+      ? await tx.backgroundCreditWallet.upsert({ where: { userId }, create: { userId }, update: {} })
+      : null)
     if (!wallet) throw new Error("Retirement credit wallet requires reconciliation.")
-    const now = new Date()
-    const ownershipChanged = await tx.backgroundOwnership.updateMany({
-      where: { id: ownership.id, status: "ACTIVE" },
-      data: { status: "RETIRED", statusChangedAt: now },
-    })
-    if (ownershipChanged.count !== 1) throw new Error("Retirement ownership transition conflicted.")
+    if (!collection && ownership) {
+      const ownershipChanged = await tx.backgroundOwnership.updateMany({
+        where: { id: ownership.id, status: "ACTIVE" },
+        data: { status: "RETIRED", statusChangedAt: new Date() },
+      })
+      if (ownershipChanged.count !== 1) throw new Error("Retirement ownership transition conflicted.")
+    }
 
     const walletChanged = await tx.backgroundCreditWallet.updateMany({
       where: { id: wallet.id, version: wallet.version },
@@ -987,26 +1071,27 @@ export async function transitionRetiredBackgroundOwnership(input: {
     await tx.backgroundCreditEntry.create({
       data: {
         walletId: wallet.id,
-        userId: input.userId,
+        userId,
         type: "RETIREMENT_REPLACEMENT",
         delta: 1,
         balanceAfter: wallet.balance + 1,
         idempotencyKey,
-        sourceOrderItemId: ownership.sourceOrderItemId,
+        sourceOrderItemId: collection?.id ?? ownership?.sourceOrderItemId,
         reasonCode: input.reasonCode,
       },
     })
     await tx.commerceEvent.create({
       data: {
-        userId: input.userId,
-        eventType: "BACKGROUND_OWNERSHIP_RETIRED",
+        userId,
+        orderId: collection?.orderId,
+        eventType: collection ? "BACKGROUND_COLLECTION_ITEM_RETIRED" : "BACKGROUND_OWNERSHIP_RETIRED",
         source: "catalog-retirement",
         reasonCode: input.reasonCode,
-        aggregateType: "BackgroundOwnership",
-        aggregateId: ownership.id,
-        fromState: ownership.status,
+        aggregateType: collection ? "CommerceOrderItem" : "BackgroundOwnership",
+        aggregateId: sourceId,
+        fromState: "ACTIVE",
         toState: "RETIRED",
-        payload: { replacementCredits: 1 },
+        payload: collection ? { backgroundKey, replacementCredits: 1 } : { replacementCredits: 1 },
       },
     })
     return { changed: true, status: "RETIRED", requiresRefund: false, creditBalance: wallet.balance + 1 }
@@ -1019,7 +1104,8 @@ type ReconciliationIssue = {
   paymentId?: string
   refundId?: string
   disputeId?: string
-  ownershipId: string
+  ownershipId?: string
+  collectionOrderItemId?: string
 }
 
 const REPAIR_TRANSITIONS: Record<string, { from: string[]; to: string }> = {
@@ -1047,17 +1133,32 @@ export async function repairCommerceReversalIssue(input: {
   const transition = { ...configuredTransition, from: [...configuredTransition.from] }
 
   return runCommerceTransaction(input.prismaClient, async (tx) => {
-    const ownership = await tx.backgroundOwnership.findUnique({
-      where: { id: input.issue.ownershipId },
-      include: { sourceOrderItem: true },
-    })
-    if (
-      !ownership
-      || ownership.source !== "PURCHASE"
-      || ownership.sourceOrderItem?.orderId !== input.issue.orderId
-    ) {
+    const { collectionOrderItemId, ownershipId, orderId, refundId, disputeId } = input.issue
+    const isRefund = input.issue.code.includes("REFUND_")
+    if (Boolean(collectionOrderItemId) === Boolean(ownershipId)
+      || (isRefund ? !refundId || disputeId : !disputeId || refundId)) {
       return { changed: false, status: "STALE" }
     }
+    const collection = collectionOrderItemId ? await tx.commerceOrderItem.findUnique({
+      where: { id: collectionOrderItemId, orderId, productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION },
+      include: { order: { select: { userId: true } }, refundItems: { include: { refund: true } } },
+    }) : null
+    const ownership = ownershipId ? await tx.backgroundOwnership.findUnique({
+      where: { id: ownershipId },
+      include: { sourceOrderItem: true },
+    }) : null
+    const source = collection?.collectionAccessStatus ? {
+      id: collection.id, userId: collection.order.userId, status: collection.collectionAccessStatus,
+      orderItemId: collection.id, aggregateType: "CommerceOrderItem",
+    } : ownership?.source === "PURCHASE" && ownership.sourceOrderItem?.orderId === orderId ? {
+      id: ownership.id, userId: ownership.userId, status: ownership.status,
+      orderItemId: ownership.sourceOrderItemId, aggregateType: "BackgroundOwnership",
+    } : null
+    if (!source) return { changed: false, status: "STALE" }
+
+    // A newer exact refund can own this same collection's suspended state.
+    const hasOtherActiveRefund = collection?.refundItems.some(({ refund }) =>
+      refund.id !== refundId && (refund.status === "PENDING" || refund.status === "SUCCEEDED"))
 
     if (input.issue.refundId) {
       const refund = await tx.commerceRefund.findUnique({
@@ -1074,12 +1175,16 @@ export async function repairCommerceReversalIssue(input: {
         || refund.orderId !== input.issue.orderId
         || refund.paymentId !== input.issue.paymentId
         || refund.status !== expectedStatus
-        || !refund.items.some((item) => item.orderItemId === ownership.sourceOrderItemId)
+        || !refund.items.some((item) => item.orderItemId === source.orderItemId)
       ) {
         return { changed: false, status: "STALE" }
       }
+      const disputeProjection = derivePaymentDisputeProjection(refund.payment.disputes)
+      if (collection && expectedStatus === "SUCCEEDED" && disputeProjection?.status === "LOST") {
+        return { changed: false, status: "STALE" }
+      }
       if (input.issue.code === "FAILED_REFUND_OWNERSHIP_NOT_RESTORED") {
-        const disputeProjection = derivePaymentDisputeProjection(refund.payment.disputes)
+        if (hasOtherActiveRefund) return { changed: false, status: "STALE" }
         if (disputeProjection?.status === "LOST") {
           transition.to = "DISPUTE_REVOKED"
         } else if (disputeProjection?.status === "OPEN") {
@@ -1117,27 +1222,31 @@ export async function repairCommerceReversalIssue(input: {
         transition.from = ["ACTIVE"]
         transition.to = "DISPUTE_SUSPENDED"
       } else {
+        if (hasOtherActiveRefund) return { changed: false, status: "STALE" }
         transition.from = ["DISPUTE_SUSPENDED"]
         transition.to = "ACTIVE"
       }
     }
 
-    const now = new Date()
-    const changed = await tx.backgroundOwnership.updateMany({
-      where: { id: ownership.id, source: "PURCHASE", status: { in: transition.from as never[] } },
-      data: { status: transition.to as never, statusChangedAt: now },
+    const changed = collection ? await tx.commerceOrderItem.updateMany({
+      where: { id: source.id, orderId, productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
+        collectionAccessStatus: { in: transition.from as never[] } },
+      data: { collectionAccessStatus: transition.to as never },
+    }) : await tx.backgroundOwnership.updateMany({
+      where: { id: source.id, source: "PURCHASE", status: { in: transition.from as never[] } },
+      data: { status: transition.to as never, statusChangedAt: new Date() },
     })
     if (changed.count !== 1) return { changed: false, status: "STALE" }
     await tx.commerceEvent.create({
       data: {
-        userId: ownership.userId,
+        userId: source.userId,
         orderId: input.issue.orderId,
         eventType: "COMMERCE_REVERSAL_RECONCILED",
         source: "commerce-reconcile",
         reasonCode: input.issue.code,
-        aggregateType: "BackgroundOwnership",
-        aggregateId: ownership.id,
-        fromState: ownership.status,
+        aggregateType: source.aggregateType,
+        aggregateId: source.id,
+        fromState: source.status,
         toState: transition.to,
         payload: {
           ...(input.issue.refundId ? { refundId: input.issue.refundId } : {}),

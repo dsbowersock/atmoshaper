@@ -1,5 +1,51 @@
 # AtmoShaper Project Log
 
+## 2026-12-01 - Finished the remaining web practice tickets locally
+
+Rechecked the live #138 dependency graph and confirmed `origin/main` at `366e90ec`. Integrated Square booking policies and expiry (#149), background-only subscription (#152), sponsorship first payment and renewal (#154 and #155), and practice handover (#156) on `codex/web-practice-138`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
+
+Independent spec and standards reviews corrected Square merchant reconciliation, sponsorship recovery and payer transitions, shared booking and invitation coverage, and lapse handoff permissions. Admin and billing handover preserves the current qualifying membership through its paid term. A verified Owner can nominate a new billing administrator when the previous grant has ended, and the successor still authorizes their own recurring charges. [Final review plan](superpowers/plans/2026-12-01-web-practice-final-review-138.md)
+
+Application commit `083b31c2` passed 1,403 selected Node tests, lint, TypeScript, Prisma generation and validation, and the provider-disabled build. The existing membership browser fixture now seeds current registration acceptance for signed-in cases. All 20 desktop and mobile Chromium cases passed. Both approved disposable migration runs passed. The seeded original merchant, Stripe appointment receipt, and Supporter subscription were verified before and after the upgrade and after browser testing.
+
+## December 1 Square appointment checkout batch 9
+
+Continued #138 from `bb6f8ce1` and verified live `origin/main` at `366e90ec`. Integrated #148 through independently reviewed application commit `1a181973`. Review added a dispatch fence, protection for cancellation and handoff, resumable read-only recovery, fixed checkout amounts, and handling for delayed revocation. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
+
+The final application passed the production-mode build and all 1,068 selected tests. After explicit approval, both disposable PostgreSQL fixtures upgraded from 60 to 63 migrations and retained the seeded records. Signed-in Chromium verified recovery of the original link beyond the first two pages and closure of a verified canceled order without replacing the link.
+
+## December 1 card reservation and no-show fee batch 8
+
+Continued #138 from `a6d1f31a` and verified live `origin/main` at `366e90ec`. Integrated #147 through reviewed application commit `0b1ca614`. Review added second-precision cancellation time, no-show grace enforcement, protection for unresolved ordinary payments, retry of terminal Stripe events during processor lag, and permanent fee-consent revocation when an appointment time changes. It also added safe waiver after decline and kept payable add-ons available to the buyer. Verification used seeded PostgreSQL and intercepted Stripe responses. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)
+
+## December 1 full appointment prepayment batch 7
+
+Continued #138 from `cfbadc4d` and verified live `origin/main` at `366e90ec`. Integrated #146 with frozen seller and amount terms, automatic and manual payment holds, and signed Connect settlement. Review corrected booking lock order, first Checkout cutoff and expired holds, merchant-only late receipt access, and the final availability check before confirmation. Disposable PostgreSQL and intercepted Stripe responses verified that a late payment keeps its receipt after the original time has been booked again. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-11-30-booking-prepayment-146.md)
+
+## November 30 reception appointment payments batch 6
+
+Continued #138 from `cd60eec4` after checking live `origin/main` at `366e90ec` and integrated #145. Practice and practitioner merchants settled separate appointment balances at one front desk in disposable PostgreSQL and intercepted Stripe SDK fixtures. Reviewed corrections preserve reception context on Checkout returns, retain scoped receipts during a pause, and distinguish a revoked and undispatched attempt from genuine provider uncertainty. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and verification](superpowers/plans/2026-11-30-web-practice-batch-6.md)
+
+## November 30 Stripe appointment checkout batch 5
+
+Continued #138 from `cba033b6` after verifying live `origin/main` at `366e90ec`. Integrated #144 with connected-account Checkout, authoritatively verified merchant readiness, and separate Connect receipt handling. The grouped review corrections protect ambiguous OAuth, bind the Owner-confirmed public seller and statement descriptor to buyer consent and receipts, and distinguish a voidable preparation from a committed dispatch claim. The disposable PostgreSQL fixture used Stripe's SDK with an intercepted transport and preserved existing appointment and membership billing records. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)
+
+## November 30 cross-practice availability and member handoff batch 4
+
+Continued #138 from `6e37b5c3` and verified `origin/main` at `366e90ec`. Integrated #142 and #143. PostgreSQL confirmed that separate practices block the same practitioner and that disjoint concurrent bookings both succeed after the exact Prisma serialization retry. Review fenced scheduling authority against member removal, added destination approval for transferred requests, preserved guest confirmation, and made proven pre-dispatch notice failures retryable. The source appointment and original merchant record remained intact through synthetic handoffs. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-4.md)
+
+## November 30 public booking and Supporter access batch 3
+
+Continued #138 from `100fcc62` and confirmed `origin/main` at `366e90ec`. Integrated #141 and #150. The grouped review corrections match the exact therapist sequence and approval mode at submission, keep committed requests replayable after approval, and protect recovery from a rejected cached option. New publication requires a saved roster, and practice and therapist pages resolve the full saved practice slug. A disposable PostgreSQL upgrade preserved legacy branded booking and billing records and verified both persisted booking approval modes. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-3.md)
+
+## November 30 practice invitations and permanent collection batch 2
+
+Continued #138 from `1b558840` after rechecking the live issue graph and `origin/main` at `366e90ec`. The grouped review corrections carry invitation sign-in through a protected browser cookie and use the public mail ceiling. Calendar navigation validates the explicit workspace and keeps its role-specific actions across linked screens. The collection correction resumes accepted orders from frozen terms and includes exact collection grants in reconciliation and retirement compensation. Both new migrations preserved baseline synthetic practice and purchase data on disposable PostgreSQL. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-2.md)
+
+## November 30 web practice and background purchase batch 1
+
+Verified the live 18-ticket graph for #138 and started from `366e90ec` on `origin/main`. Separate ticket worktrees delivered #139 and #151 to `codex/web-practice-138`. The grouped local review correction gave self-founded practice workspaces precedence, required confirmation and exact workspace revalidation for legacy reuse, and checked the signed-in buyer’s exact order and linked ownership independently of recent purchase history. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-1.md)
+
 ## November 25 native Android Stage 1 CodeRabbit corrections
 
 CodeRabbit completed the authorized Stage 1 source range through 9aeef6e. Review follow-up correlates each transport reply with its own transition, preserves the live audio state when a command is rejected, and closes an idle service after a late Resume. Clock reads reject a null current appearance, a ready effect survives its startup deadline, and incomplete WebView setup releases the renderer. The legacy activity retries one renderer replacement when an access receipt is still queued. Aisatsana and Downloads fixtures invalidate old success receipts before new checks, and Downloads can reopen its guarded connection to clean up its owned test row. The [#94 evidence record](audits/2026-11-24-native-android-stage-1-acceptance.md) records each finding and the bounds of its validation.

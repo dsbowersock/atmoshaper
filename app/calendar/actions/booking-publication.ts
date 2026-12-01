@@ -1,0 +1,187 @@
+"use server"
+
+import { notFound, redirect } from "next/navigation"
+import { Prisma } from "@prisma/client"
+import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import {
+  normalizePublicBookingSequenceDescriptor,
+  publicBookingSequenceOptions,
+  PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+} from "@/lib/public-booking-sequences"
+import { normalizePublicBookingSlug, publicBookingPathForPractice } from "@/lib/public-booking-url"
+import { currentUserId, fieldString } from "./access"
+import { revalidateCalendarRoutes } from "./revalidation"
+
+/** All publication mutations use one owner-scoped transaction and stable practice address. */
+async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: string, userId: string) {
+  const owned = await tx.$queryRaw<{ id: string }[]>`
+    SELECT p."id" FROM "Practice" p
+    JOIN "PracticeMembership" m ON m."practiceId" = p."id"
+    WHERE p."id" = ${practiceId} AND m."userId" = ${userId} AND m."role" = 'OWNER'
+    FOR NO KEY UPDATE OF p
+    FOR UPDATE OF m
+  `
+  if (owned.length === 0) notFound()
+  const practice = await tx.practice.findUnique({
+    where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
+    select: {
+      id: true,
+      slug: true,
+      publicBookingSlug: true,
+      publicBookingStateSlug: true,
+      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true } },
+    },
+  })
+  if (!practice) notFound()
+  return practice
+}
+
+function finishPublication(practice: Awaited<ReturnType<typeof lockOwnedPractice>>, status: string) {
+  revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=public-page&publication=${status}`)
+}
+
+/** Allocate each address once, even if the owner later removes and relists the provider. */
+export async function savePublicBookingRoster(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const name = fieldString(formData, "name")
+  if (!name || name.length > 120) throw new Error("Enter a practice name of up to 120 characters.")
+
+  const practice = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    const providers = await tx.practiceMembership.findMany({
+      where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } },
+      select: {
+        userId: true,
+        user: { select: { name: true, profile: { select: { therapistName: true } } } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    })
+    const requested = new Set(formData.getAll("providerUserIds"))
+    const selected = providers.filter((provider) => requested.has(provider.userId))
+    if (selected.length !== requested.size) throw new Error("Choose practitioners in this practice.")
+
+    const existing = await tx.providerBookingPolicy.findMany({
+      where: { practiceId },
+      select: { providerUserId: true, practitionerSlug: true, displayLabel: true },
+    })
+    const policiesByProvider = new Map(existing.map((policy) => [policy.providerUserId, policy]))
+    const usedSlugs = new Set(existing.map((policy) => policy.practitionerSlug).filter(Boolean))
+
+    await tx.providerBookingPolicy.updateMany({
+      where: { practiceId, providerUserId: { notIn: selected.map((provider) => provider.userId) }, publiclyBookable: true },
+      data: { publiclyBookable: false },
+    })
+    for (const provider of selected) {
+      const policy = policiesByProvider.get(provider.userId)
+      let practitionerSlug = policy?.practitionerSlug
+      if (!practitionerSlug) {
+        const base = normalizePublicBookingSlug(policy?.displayLabel || provider.user.profile?.therapistName || provider.user.name).slice(0, 70).replace(/-+$/, "") || "therapist"
+        practitionerSlug = base
+        for (let suffix = 2; usedSlugs.has(practitionerSlug); suffix += 1) {
+          practitionerSlug = `${base}-${suffix}`
+        }
+        usedSlugs.add(practitionerSlug)
+      }
+      await tx.providerBookingPolicy.upsert({
+        where: { practiceId_providerUserId: { practiceId, providerUserId: provider.userId } },
+        create: { practiceId, providerUserId: provider.userId, practitionerSlug, publiclyBookable: true },
+        update: { practitionerSlug, publiclyBookable: true },
+      })
+    }
+
+    await tx.practice.update({ where: { id: practiceId }, data: { name } })
+    await tx.bookingPolicy.upsert({
+      where: { practiceId },
+      create: { practiceId, enabled: false, publicRosterConfigured: true },
+      update: { publicRosterConfigured: true, updatedAt: new Date() },
+    })
+    return practice
+  })
+  finishPublication(practice, "saved")
+}
+
+/** Require an immediately bookable primary service using real Calendar availability. */
+export async function setPublicBookingPublication(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const publish = fieldString(formData, "publish") === "yes"
+
+  const result = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    if (publish) {
+      if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+        return { practice, status: "scheduling-unavailable" }
+      }
+      const variants = await tx.serviceVariant.findMany({
+        where: {
+          active: true,
+          clientVisible: true,
+          serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
+        },
+        select: { id: true },
+      })
+      if (variants.length === 0) return { practice, status: "needs-service" }
+      // Legacy live pages keep their roster fallback. New publications require
+      // the owner to save the roster that assigns stable practitioner addresses.
+      if (!practice.bookingPolicy?.enabled && !practice.bookingPolicy?.publicRosterConfigured) {
+        return { practice, status: "needs-roster" }
+      }
+
+      let hasAvailableTime = false
+      for (const { id } of variants) {
+        const { options } = await publicBookingSequenceOptions({
+          practiceId,
+          primaryServiceVariantId: id,
+          requestedPressureLevel: 3,
+          viewerUserId: userId,
+          maxOptions: 1,
+          draftPreview: true,
+          publicationCheck: true,
+          db: tx,
+        })
+        if (options.length > 0) {
+          hasAvailableTime = true
+          break
+        }
+      }
+      if (!hasAvailableTime) return { practice, status: "needs-time" }
+    }
+
+    await tx.bookingPolicy.upsert({
+      where: { practiceId },
+      create: { practiceId, enabled: publish },
+      update: { enabled: publish },
+    })
+    return { practice, status: publish ? "published" : "draft" }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 })
+  finishPublication(result.practice, result.status)
+}
+
+/** Draft availability is only returned to a current owner of the exact practice. */
+export async function previewBookingSequenceOptions(practiceId: string, selection: unknown) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const descriptor = normalizePublicBookingSequenceDescriptor(selection)
+  return prisma.$transaction(async (tx) => {
+    const owner = await tx.practiceMembership.findFirst({
+      where: { practiceId, userId, role: "OWNER" },
+      select: { id: true },
+    })
+    if (!owner) notFound()
+    const { options } = await publicBookingSequenceOptions({
+      practiceId,
+      ...descriptor,
+      viewerUserId: userId,
+      maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+      draftPreview: true,
+      db: tx,
+    })
+    return options
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+}

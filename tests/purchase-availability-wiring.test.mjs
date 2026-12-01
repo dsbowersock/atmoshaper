@@ -136,6 +136,28 @@ it("disables only acquisition Buy, retaining credits and membership without zero
   }
 })
 
+it("queues a membership-included background in the same cart at the existing individual price", async () => {
+  const addedIds = []
+  const context = {
+    state,
+    signedIn: true,
+    backgroundPurchasesAvailable: true,
+    addToCart: async (backgroundId) => { addedIds.push(backgroundId) },
+  }
+  const { BackgroundAcquisitionDialog } = await surface("components/backgrounds/BackgroundAcquisitionDialog.tsx", context)
+  const tree = renderFunctionComponents(BackgroundAcquisitionDialog({
+    background: { id: "two", label: "Two" },
+    mode: "keep-permanently",
+    open: true,
+    onOpenChange() {},
+    onAcquired() {},
+  }))
+  const buy = findElement(tree, (node) => node.type === "button" && elementText(node) === "Buy permanently for $1")
+  assert.equal(buy.props.disabled, false)
+  buy.props.onClick()
+  assert.deepEqual(addedIds, ["two"])
+})
+
 it("keeps unavailable cart removal and reservation cancellation while guest checkout anchors are inactive", async () => {
   for (const signedIn of [false, true]) for (const reserved of [false, true]) for (const available of [false, true]) {
     let removes = 0; let cancels = 0

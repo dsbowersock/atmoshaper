@@ -42,7 +42,8 @@ export type PurchaseConsentInput = {
   combinedConsentAccepted: boolean
   purchaseCountry: "US"
   returnPath?: string
-}
+  collectionOfferRevision?: string
+} | { resumeCollectionOrderId: string }
 
 export type BackgroundCommerceContextValue = {
   state: BackgroundCommerceClientState
@@ -58,7 +59,7 @@ export type BackgroundCommerceContextValue = {
   addToCart(backgroundId: string): Promise<void>
   removeFromCart(backgroundId: string): Promise<void>
   redeemCredit(backgroundId: string, idempotencyKey: string): Promise<void>
-  startCheckout(consent: PurchaseConsentInput): Promise<void>
+  startCheckout(consent: PurchaseConsentInput, onOrderAccepted?: (orderId: string) => void): Promise<void>
   cancelReservation(orderId: string): Promise<void>
   cartOpen: boolean
   openCart(): void
@@ -500,7 +501,10 @@ function OwnerScopedBackgroundCommerceProvider({
     })
   }, [signedIn, enqueueMutation])
 
-  const startCheckout = useCallback(async (consent: PurchaseConsentInput) => {
+  const startCheckout = useCallback(async (
+    consent: PurchaseConsentInput,
+    onOrderAccepted?: (orderId: string) => void,
+  ) => {
     const assertPurchasesAvailable = () => {
       if (!purchasesAvailableRef.current) {
         throw new BackgroundCommerceClientError({
@@ -560,6 +564,8 @@ function OwnerScopedBackgroundCommerceProvider({
             message: PUBLIC_ERROR_MESSAGES.INVALID_CHECKOUT_URL,
           })
         }
+        // Bind local return intent after the server accepts this owner's order.
+        if (typeof record.orderId === "string" && record.orderId) onOrderAccepted?.(record.orderId)
         window.location.assign(url)
       } catch (error) {
         if (
