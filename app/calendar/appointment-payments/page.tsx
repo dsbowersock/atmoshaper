@@ -5,11 +5,12 @@ import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { beginAppointmentStripePayment } from "@/app/calendar/actions/stripe-appointment"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import {
-  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, reconcileAppointmentCheckoutReturn,
+  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
-  APPOINTMENT_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
+  APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 
 function dateLabel(value: Date, timeZone: string) {
@@ -32,13 +33,19 @@ export default async function AppointmentPayments({ searchParams }: {
   const returned = typeof params.attempt === "string" && typeof params.session_id === "string"
     ? await reconcileAppointmentCheckoutReturn(receiptConfig.stripe, receiptConfig.livemode, userId, params.attempt, params.session_id).catch(() => null)
     : null
+  if (!returned && typeof params.attempt === "string" && typeof params.session_id === "string") {
+    const reception = await reconcileReceptionCheckoutReturn(receiptConfig.stripe, receiptConfig.livemode, userId, params.attempt, params.session_id).catch(() => null)
+    if (reception) redirect(calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, reception.practiceId, { appointment: reception.appointmentId }))
+  }
   const appointmentId = returned || (typeof params.appointment === "string" ? params.appointment : "")
   if (!appointmentId) {
     const appointments = await prisma.appointment.findMany({
       where: {
         practiceClient: { userId },
         OR: [
-          ...(creation ? [{ status: "CONFIRMED" as const, practice: { stripeMerchant: { accountId: { not: null } } }, originalMerchantPracticeId: { not: null } }] : []),
+          ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, OR: [
+            { practice: { stripeMerchant: { accountId: { not: null } } } }, { originalStripeMerchantId: { not: null } },
+          ] }] : []),
           { stripePayment: { isNot: null } },
         ],
       },
@@ -46,6 +53,7 @@ export default async function AppointmentPayments({ searchParams }: {
       orderBy: [{ startsAt: "desc" }, { id: "desc" }], take: 25,
     }).catch(() => null)
     return <AppSurface title="Appointment payments">
+      <Link className="underline" href="/calendar">Back to Calendar</Link>
       {appointments === null ? <p role="status">Appointment payments are temporarily unavailable.</p>
         : appointments.length === 0 ? <p>You have no appointment payments to review.</p>
           : <ul className="space-y-3">{appointments.map((appointment) => (

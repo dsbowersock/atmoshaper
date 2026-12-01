@@ -21,7 +21,7 @@ import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
+import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
   acquirePublicRequestLock,
@@ -90,6 +90,7 @@ type PreparedPublicBookingRequest = {
   startsAt: Date
   preferredProviderId: string
   expectedBookingStatus: "REQUESTED" | "CONFIRMED" | ""
+  merchantTerms: string[]
   selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
   limiterOwner:
@@ -201,6 +202,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   const preferredProviderId = fieldString(formData, "preferredProviderId")
   const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
   const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
+  const merchantTerms = formData.getAll("merchantTerms")
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
@@ -208,6 +210,8 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
     || submittedSequenceKey.length > 4096
+    || merchantTerms.length > addOnServiceVariantIds.length + 1
+    || merchantTerms.some((value) => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
     || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
     throw new Error("Provide a valid public booking request.")
   }
@@ -237,6 +241,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     startsAt,
     preferredProviderId,
     expectedBookingStatus,
+    merchantTerms: merchantTerms as string[],
     selection: { ...selection, sequenceOptionKey: submittedSequenceKey },
     owner,
     limiterOwner: userId
@@ -772,7 +777,7 @@ async function createBookingSequenceMutation({
       }
     }
 
-    for (const item of option.items) {
+    for (const [index, item] of option.items.entries()) {
       const variant = variantById.get(item.serviceVariantId)
       const provider = providerById.get(item.providerUserId)
       if (!variant) {
@@ -795,6 +800,14 @@ async function createBookingSequenceMutation({
         practitionerLocked: true,
         requirePracticeTherapist: true,
       })
+      const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
+      // Legacy forms may still book the practice's default. A practitioner
+      // destination or any newly displayed terms must match this locked snapshot.
+      if (publicRequest && (ownership.originalStripeMerchantId || publicRequest.merchantTerms.length)
+        && (publicRequest.merchantTerms.length !== option.items.length
+          || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
+      }
       await assertProviderBookingPolicyLimits({
         tx,
         practiceId,
@@ -834,7 +847,7 @@ async function createBookingSequenceMutation({
           eventId: event.id,
           practiceId,
           therapistId: item.providerUserId,
-          ...await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId),
+          ...ownership,
           practiceClientId: practiceClient.id,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,

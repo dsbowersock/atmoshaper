@@ -91,6 +91,7 @@ type BookingOptionModel = {
   primaryServices: BookingService[]
   addOnServices: BookingService[]
   providers: ProviderPreference[]
+  merchants?: Record<string, { label: string; reviewKey: string }>
   proximity: {
     enabled: boolean
     label: string | null
@@ -525,6 +526,7 @@ export function BookingPicker({
     startNewBookingRequest()
     setSelectedSequenceKey("")
     setReloadToken((value) => value + 1)
+    router.refresh()
   }
 
   function startNewWaitlistRequest() {
@@ -835,6 +837,13 @@ export function BookingPicker({
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
+                    {selectedSequenceOption?.items.map((item) => {
+                      const merchant = model.merchants?.[item.providerUserId]
+                      return merchant && <div key={item.sortOrder} className="text-sm">
+                        <p>{item.serviceName} · Payment to {merchant.label}</p>
+                        <input type="hidden" name="merchantTerms" value={merchant.reviewKey} />
+                      </div>
+                    })}
                     <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (

@@ -1,4 +1,28 @@
+import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
+
+export const practitionerMerchantSelection = {
+  select: { id: true, practiceId: true, practice: { select: { name: true } } },
+} satisfies Prisma.PracticeStripeMerchantDefaultArgs
+
+/** Use the accepted business even when its connection cannot currently collect. */
+export function appointmentMerchantTerms(
+  practice: { id: string; name: string },
+  route: { id: string; practiceId: string; practice: { name: string } } | null | undefined,
+) {
+  return {
+    originalMerchantPracticeId: route?.practiceId ?? practice.id,
+    originalMerchantLabel: route?.practice.name ?? practice.name,
+    originalStripeMerchantId: route?.id ?? null,
+  }
+}
+
+/** Bind the rendered charging business without exposing private connection identifiers. */
+export function appointmentMerchantReviewKey(terms: ReturnType<typeof appointmentMerchantTerms>) {
+  return createHash("sha256").update(JSON.stringify([
+    terms.originalMerchantPracticeId, terms.originalMerchantLabel, terms.originalStripeMerchantId,
+  ])).digest("hex")
+}
 
 /**
  * Read under the scheduling transaction lock. A stale listing or operator
@@ -11,6 +35,7 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
       role: true,
       practitionerOwnershipOfferedAt: true,
       practitionerOwnershipAcceptedAt: true,
+      practitionerMerchant: practitionerMerchantSelection,
       practice: { select: { name: true, publicLocationLabel: true } },
     },
   })
@@ -23,8 +48,6 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
   return {
     bookingOwnership: agreed ? "PRACTITIONER" as const : "PRACTICE" as const,
     bookingLocation: member.practice.publicLocationLabel,
-    // This records the charging business. Any online payment separately verifies and freezes its Stripe account.
-    originalMerchantPracticeId: practiceId,
-    originalMerchantLabel: member.practice.name,
+    ...appointmentMerchantTerms({ id: practiceId, name: member.practice.name }, member.practitionerMerchant),
   }
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
+import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "../lib/practice-appointment-ownership.ts"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
@@ -185,6 +185,7 @@ function loadBookingCreateAction({
   failFirstRevalidation = false,
   dropSecondSolverOptionAfterCommit = false,
   solverOptions = [BOOKING_OPTION],
+  practitionerMerchant = null,
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -245,8 +246,9 @@ function loadBookingCreateAction({
       },
     },
     practiceMembership: {
-      async findUnique() {
-        return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null } }
+      async findUnique({ where }) {
+        return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null },
+          practitionerMerchant: where.practiceId_userId.userId === "provider-2" ? practitionerMerchant : null }
       },
       async findMany() {
         events.push("staff-read")
@@ -365,6 +367,7 @@ function loadBookingCreateAction({
               therapistId: data.therapistId,
               startsAt: data.startsAt,
               endsAt: data.endsAt,
+              originalMerchantLabel: data.originalMerchantLabel,
             })
             return { id: `appointment-${nextId++}`, ...data }
           },
@@ -552,7 +555,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/prisma": { prisma },
-      "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practitioner-calendar-lock": {
         async lockPractitionerCalendar() { events.push("practitioner-lock") },
       },
@@ -681,6 +684,24 @@ describe("public booking create traffic", () => {
     assert.equal((await stale.requestBookingSequence({ status: "IDLE" }, form)).status, "SELECTION_UNAVAILABLE")
     assert.equal(stale.bookingRows.length, 0)
     assert.equal(stale.durable.appointments, 0)
+  })
+
+  it("requires current displayed charging businesses for both appointments in a public booking", async () => {
+    const preferred = loadBookingCreateAction({
+      solverOptions: [TEAM_BOOKING_OPTION],
+      practitionerMerchant: { id: "solo_connection", practiceId: "solo", practice: { name: "Solo Massage" } },
+    })
+    const practiceTerms = { originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: null }
+    const practitionerTerms = { originalMerchantPracticeId: "solo", originalMerchantLabel: "Solo Massage", originalStripeMerchantId: "solo_connection" }
+    const confirm = (terms) => preferred.requestBookingSequence({ status: "IDLE" }, bookingForm({
+      sequenceOptionKey: TEAM_BOOKING_SEQUENCE_KEY,
+      merchantTerms: terms.map(appointmentMerchantReviewKey),
+    }))
+    assert.equal((await confirm([])).status, "SELECTION_UNAVAILABLE")
+    assert.equal((await confirm([practiceTerms, practiceTerms])).status, "SELECTION_UNAVAILABLE")
+    assert.equal(preferred.durable.appointments, 0)
+    assert.equal((await confirm([practiceTerms, practitionerTerms])).status, "SUCCESS")
+    assert.deepEqual(preferred.bookingRows[0].appointments.map((appointment) => appointment.originalMerchantLabel), ["Synthetic Practice", "Solo Massage"])
   })
 
   it("pauses new online bookings after the practice loses access and preserves exact replays", async () => {

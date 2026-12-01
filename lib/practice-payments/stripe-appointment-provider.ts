@@ -7,6 +7,7 @@ import { stripeMerchantId } from "./stripe-appointment-checkout"
 
 export const APPOINTMENT_PAYMENT_PATH = "/calendar/appointment-payments"
 export const PRACTICE_STRIPE_PATH = "/calendar/stripe-payments"
+export const PRACTICE_RECEPTION_PAYMENT_PATH = "/calendar/reception-payments"
 
 type StripeConnection = { accountId: string | null; livemode: boolean; kind: PracticeStripeOnboardingKind }
 export type StripeSeller = { sellerName: string; statementDescriptor: string }

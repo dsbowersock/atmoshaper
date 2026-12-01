@@ -179,6 +179,9 @@ export default async function CalendarPage({
           {membership.role === "OWNER" && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
             <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>Stripe payments</Link>
           )}
+          {process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
+            <Link className="underline" href={`/calendar/reception-payments?practice=${encodeURIComponent(practice.id)}`}>Reception payments</Link>
+          )}
           {hasAppointmentStripeReceipts && <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link>}
         </nav>
         {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (

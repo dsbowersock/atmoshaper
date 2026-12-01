@@ -2654,6 +2654,10 @@ model PracticeMembership {
   role       PracticeRole @default(THERAPIST)
   practitionerOwnershipOfferedAt DateTime?
   practitionerOwnershipAcceptedAt DateTime?
+  practitionerMerchantOffer String?
+  practitionerMerchantId String?
+  practitionerMerchant PracticeStripeMerchant? @relation("PractitionerMerchantRoutes", fields: [practitionerMerchantId], references: [id], onDelete: Restrict)
+  receptionGrants PracticeStripeReceptionGrant[]
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   practice   Practice     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -2661,6 +2665,7 @@ model PracticeMembership {
 
   @@unique([practiceId, userId])
   @@index([userId, role])
+  @@index([practitionerMerchantId])
 }
 
 model PracticeClient {
@@ -2888,6 +2893,7 @@ model Appointment {
   bookingLocation String?
   originalMerchantPracticeId String?
   originalMerchantLabel String?
+  originalStripeMerchantId String?
   source           AppointmentSource @default(CLIENT_REQUEST)
   requestedPressureLevel Int?
   massageCapacityMinutes Int @default(0)
@@ -3459,10 +3465,24 @@ model PracticeStripeMerchant {
   oauthClaimedAt DateTime?
   sellerIdentityKey String?
   sellerConfirmedById String?
+  collectionEnabled Boolean @default(true)
   createdAt DateTime @default(now())
   practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  practitionerRoutes PracticeMembership[] @relation("PractitionerMerchantRoutes")
+  receptionGrants PracticeStripeReceptionGrant[]
 
   @@unique([accountId, livemode])
+}
+
+// A grant belongs to one enrollment and one merchant. Removing the member retires the grant.
+model PracticeStripeReceptionGrant {
+  membershipId String
+  merchantId String
+  membership PracticeMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  merchant PracticeStripeMerchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, merchantId])
+  @@index([merchantId])
 }
 
 // Provider-confirmed purchase receipt. This snapshot outlives connection changes.

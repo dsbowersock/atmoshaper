@@ -65,10 +65,13 @@ async function loadCalendarDatabaseReadiness() {
           ('Practice', 'independentOwnerId'),
           ('PracticeMembership', 'practitionerOwnershipOfferedAt'),
           ('PracticeMembership', 'practitionerOwnershipAcceptedAt'),
+          ('PracticeMembership', 'practitionerMerchantOffer'),
+          ('PracticeMembership', 'practitionerMerchantId'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'bookingLocation'),
           ('Appointment', 'originalMerchantPracticeId'),
           ('Appointment', 'originalMerchantLabel'),
+          ('Appointment', 'originalStripeMerchantId'),
           ('PracticeAppointmentDepartureNotice', 'guestConfirmedAt')
         ) AS ownership_columns(table_name, column_name)
         WHERE NOT EXISTS (

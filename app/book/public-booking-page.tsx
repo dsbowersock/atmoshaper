@@ -7,6 +7,7 @@ import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
@@ -113,7 +114,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         },
         memberships: {
           where: { role: { in: ["OWNER", "THERAPIST"] } },
-          select: { userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
+          select: { userId: true, practitionerMerchant: practitionerMerchantSelection, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -169,6 +170,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     const fallbackLabel = (providerPolicy?.practitionerSlug && therapist.user.profile?.therapistName) || therapist.user.name || "Provider"
     return {
       userId: therapist.userId,
+      merchant: appointmentMerchantTerms(practice, therapist.practitionerMerchant),
       label: showStaffLabels ? (providerPolicy?.displayLabel || fallbackLabel) : "Available provider",
       practitionerSlug: providerPolicy?.practitionerSlug,
       publiclyBookable: isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy),
@@ -247,6 +249,9 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       })),
     })),
     providers: providerPreferences,
+    merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
+      label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
+    }])),
     proximity: {
       enabled: policy.proximityNoticeEnabled && typeof practice.publicLatitude === "number" && typeof practice.publicLongitude === "number",
       label: practice.publicLocationLabel,
