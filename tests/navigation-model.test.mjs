@@ -13,6 +13,7 @@ import {
   selectCalendarPracticeMenu,
   secondaryNavigationRoutes,
 } from "../lib/navigation.js"
+import { calendarNavigationHref, selectedCalendarPractice } from "../lib/calendar-practice-navigation.ts"
 import { FEATURE_KEYS } from "../lib/membership.js"
 
 function primaryHrefs(navigation) {
@@ -387,6 +388,18 @@ describe("Navigation IA model", () => {
     assert.equal(primaryHrefs(adminNavigation).includes("/admin/anatomy"), true)
     assert.equal(primaryHrefs(adminNavigation).includes("/admin/anatomy/media-review"), true)
     assert.equal(primaryGroupIds(pendingAdminNavigation).includes("admin"), false)
+  })
+
+  it("keeps a verified workspace and existing query on practice-bound calendar links", () => {
+    const query = new URLSearchParams("practice=practice%2Ftwo")
+    const selected = selectedCalendarPractice("/calendar/team", query)
+    assert.equal(calendarNavigationHref("/calendar?setup=practice", selected), "/calendar?setup=practice&practice=practice%2Ftwo")
+    assert.equal(calendarNavigationHref("/calendar/new/personal", selected), "/calendar/new/personal?practice=practice%2Ftwo")
+    assert.equal(calendarNavigationHref("/calendar?date=2026-11-30", selected), "/calendar?date=2026-11-30&practice=practice%2Ftwo")
+    assert.equal(calendarNavigationHref("/calendar/personal", selected), "/calendar/personal")
+    assert.equal(calendarNavigationHref("/calendar/sync", selected), "/calendar/sync")
+    assert.equal(selectedCalendarPractice("/account", query), undefined)
+    assert.equal(selectedCalendarPractice("/calendar/team", new URLSearchParams("practice=a&practice=b")), "")
   })
 
   it("switches calendar actions to the chosen verified practice without borrowing another role", () => {

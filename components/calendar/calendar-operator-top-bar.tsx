@@ -1,8 +1,8 @@
 "use client"
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import {
   CalendarCog,
   CalendarDays,
@@ -16,7 +16,7 @@ import {
 import { useCalendarOperatorToolbarSlot } from "@/components/calendar/calendar-operator-toolbar-context"
 import { CommerceCartTrigger } from "@/components/commerce/CommerceCartTrigger"
 import { useResolvedTheme, useSettings } from "@/components/providers/settings-provider"
-import type { SidebarUser } from "@/components/sidebar/app-sidebar-client"
+import type { SidebarNavigation, SidebarUser } from "@/components/sidebar/app-sidebar-client"
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
 import { ThemeSwitcherMultiButton } from "@/components/theme-switcher-multi-button"
 import { Badge } from "@/components/ui/badge"
@@ -37,7 +37,8 @@ import { usePendingNavigation } from "@/components/shell/use-pending-navigation"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { resolveMainBarLayout } from "@/lib/app-shell"
-import { isNavigationRouteActive } from "@/lib/navigation"
+import { calendarNavigationHref, selectedCalendarPractice } from "@/lib/calendar-practice-navigation"
+import { isNavigationRouteActive, selectCalendarPracticeMenu } from "@/lib/navigation"
 import { cn } from "@/lib/utils"
 
 const routeIcons = {
@@ -188,22 +189,45 @@ function parseCalendarDateParam(value: string | null) {
   return date
 }
 
+type CalendarDrawerProps = {
+  calendarActions: CalendarAction[]
+  user: SidebarUser
+  side: "left" | "right"
+}
+
+/** Chooses the current verified practice before showing its scheduling shortcuts. */
+function SelectedPracticeCalendarDrawer({
+  calendarPracticeMenus,
+  ...drawer
+}: CalendarDrawerProps & { calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"] }) {
+  const pathname = usePathname() ?? "/"
+  const search = useSearchParams()
+  const selectedPractice = selectedCalendarPractice(pathname, search)
+  const selection = selectCalendarPracticeMenu(calendarPracticeMenus ?? [], selectedPractice)
+  return (
+    <CalendarDrawerButton
+      {...drawer}
+      calendarActions={selection?.sidebarActions ?? drawer.calendarActions}
+      practice={selection && { id: selection.practiceId, explicitlySelected: selectedPractice !== undefined }}
+    />
+  )
+}
+
 function CalendarDrawerButton({
   calendarActions,
   user,
   side,
-}: {
-  calendarActions: CalendarAction[]
-  user: SidebarUser
-  side: "left" | "right"
-}) {
+  practice,
+}: CalendarDrawerProps & { practice?: { id: string; explicitlySelected: boolean } }) {
   const pathname = usePathname() ?? "/"
   const { isPending, push } = usePendingNavigation()
   const [open, setOpen] = useState(false)
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
   const { calendarContext } = useSidebarCalendarContext()
-  const pendingAppointmentRequestCount = calendarContext.pendingAppointmentRequestCount ?? 0
-  const openWaitlistEntryCount = calendarContext.openWaitlistEntryCount ?? 0
+  const practiceId = practice?.explicitlySelected ? practice.id : undefined
+  const matchingSummary = practice && calendarContext.practice?.id === practice.id
+  const pendingAppointmentRequestCount = matchingSummary ? calendarContext.pendingAppointmentRequestCount : 0
+  const openWaitlistEntryCount = matchingSummary ? calendarContext.openWaitlistEntryCount : 0
   const hasActionableRequests = pendingAppointmentRequestCount > 0 || openWaitlistEntryCount > 0
 
   const updateOpen = useCallback((nextOpen: boolean) => {
@@ -226,9 +250,10 @@ function CalendarDrawerButton({
 
     const params = new URLSearchParams(pathname === "/calendar" ? window.location.search : "")
     params.set("date", formatCalendarDateParam(date))
-    push(`/calendar?${params.toString()}`)
+    params.delete("practice")
+    push(calendarNavigationHref(`/calendar?${params}`, practiceId))
     setOpen(false)
-  }, [isPending, pathname, push])
+  }, [isPending, pathname, practiceId, push])
 
   return (
     <Sheet open={open || isPending} onOpenChange={updateOpen}>
@@ -266,7 +291,7 @@ function CalendarDrawerButton({
           <div className="flex items-start justify-between gap-3 pr-8">
             <SheetHeader className="min-w-0 space-y-1 text-left">
               <SheetTitle className="truncate text-base">
-                {calendarContext.practice?.name ?? "Calendar"}
+                {matchingSummary ? calendarContext.practice?.name : "Calendar"}
               </SheetTitle>
               <SheetDescription className="text-xs">
                 {user ? "Scheduling shortcuts and request status" : "Sign in to manage scheduling"}
@@ -326,7 +351,7 @@ function CalendarDrawerButton({
                       variant={active ? "secondary" : "ghost"}
                       className="h-9 justify-start text-sm"
                     >
-                      <Link href={action.href} onClick={() => setOpen(false)}>
+                      <Link href={calendarNavigationHref(action.href, practiceId)} onClick={() => setOpen(false)}>
                         <Icon data-icon="inline-start" />
                         {action.label}
                         {action.id === "calendar-requests" && hasActionableRequests && (
@@ -358,9 +383,11 @@ function CalendarDrawerButton({
 
 export function CalendarOperatorTopBar({
   calendarActions,
+  calendarPracticeMenus,
   user,
 }: {
   calendarActions: CalendarAction[]
+  calendarPracticeMenus?: SidebarNavigation["calendarPracticeMenus"]
   user: SidebarUser
 }) {
   const pathname = usePathname() ?? "/"
@@ -499,7 +526,14 @@ export function CalendarOperatorTopBar({
   )
 
   const calendarControl = (
-    <CalendarDrawerButton calendarActions={calendarActions} user={user} side={sidebarIsRight ? "left" : "right"} />
+    <Suspense fallback={<CalendarDrawerButton calendarActions={calendarActions} user={user} side={sidebarIsRight ? "left" : "right"} />}>
+      <SelectedPracticeCalendarDrawer
+        calendarActions={calendarActions}
+        calendarPracticeMenus={calendarPracticeMenus}
+        user={user}
+        side={sidebarIsRight ? "left" : "right"}
+      />
+    </Suspense>
   )
   const musicControl = (
     <Tooltip>

@@ -379,6 +379,48 @@ it("filters actionable candidates before applying the 100-order display cap", as
   assert.equal(queries.every((query) => query.where && query.take === 100), true)
 })
 
+it("includes linked collection refund and closed-dispute drift in the bounded operations queue", async () => {
+  const createdAt = new Date("2026-07-01T12:00:00.000Z")
+  const base = {
+    status: "PAID", totalCents: 1500, createdAt,
+    user: { id: "collection-buyer", name: null, email: null },
+  }
+  const refunded = { id: "refund-line", productType: "background_collection", collectionAccessStatus: "ACTIVE" }
+  const disputed = { id: "dispute-line", productType: "background_collection", collectionAccessStatus: "DISPUTE_SUSPENDED" }
+  const refundOrder = {
+    ...base, id: "collection-refund", items: [refunded],
+    payments: [{ id: "refund-payment", status: "SUCCEEDED", disputes: [] }],
+    refunds: [{
+      id: "refund", paymentId: "refund-payment", status: "SUCCEEDED", processedAt: createdAt,
+      items: [{ orderItemId: refunded.id, orderItem: refunded }],
+    }],
+  }
+  const disputeOrder = {
+    ...base, id: "collection-dispute", items: [disputed], refunds: [],
+    payments: [{ id: "dispute-payment", status: "SUCCEEDED",
+      disputes: [{ id: "dispute", status: "WON", closedAt: createdAt }] }],
+  }
+  const prismaClient = { commerceOrder: { async findMany({ where, take }) {
+    assert.equal(take, 100)
+    if (where.OR.some((candidate) => candidate.status === "REVIEW_REQUIRED")) return []
+    const linkedRefund = where.OR.find((candidate) => candidate.refunds?.some.status === "SUCCEEDED")
+    const wonDispute = where.OR.find((candidate) => candidate.payments?.some.disputes?.some.status === "WON")
+    assert.deepEqual(linkedRefund?.refunds.some.items.some.orderItem.OR, [
+      { ownership: { is: { source: "PURCHASE", status: { not: "REFUND_REVOKED" } } } },
+      { productType: "background_collection", collectionAccessStatus: { not: "REFUND_REVOKED" } },
+    ])
+    assert.deepEqual(wonDispute?.items.some.OR, [
+      { ownership: { is: { source: "PURCHASE", status: "DISPUTE_SUSPENDED" } } },
+      { productType: "background_collection", collectionAccessStatus: "DISPUTE_SUSPENDED" },
+    ])
+    return [refundOrder, disputeOrder]
+  } } }
+  const queue = await listCommerceAdminOperations({ prismaClient })
+  assert.deepEqual(queue.map(({ orderId, reconciliationIssueCount }) => [orderId, reconciliationIssueCount]), [
+    ["collection-refund", 1], ["collection-dispute", 1],
+  ])
+})
+
 it("refuses manual-review reconciliation codes while preserving supported exact repairs", async () => {
   let repairCalls = 0
   const unsupported = await reconcileCommerceAdminIssue({

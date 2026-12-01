@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises"
 import { beforeEach, describe, it } from "node:test"
 
 import { canSyncAccountPreferences } from "../lib/account-preferences.js"
+import { resolveNavigation, selectCalendarPracticeMenu } from "../lib/navigation.js"
+import { FEATURE_KEYS } from "../lib/membership.js"
 import { PUBLIC_PRODUCT_IDENTITY } from "../lib/public-product-identity.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import { createStrictLegalAcceptanceGateDouble } from "./helpers/legal-acceptance-gate-double.mjs"
@@ -130,7 +132,7 @@ function captureAuthCallbacks(getUserAuthState) {
 }
 
 /** Compiles the sidebar projection with an injected practice-role database and session. */
-function loadSidebar(database, session = null) {
+function loadSidebar(database, session = null, navigationResolver = (context) => context) {
   return loadCompiledModule(sidebarSource, "components/sidebar/sidebar.feature-keys.test.tsx", {
     "@/auth": { getCurrentSession: async () => session },
     "@/components/sidebar/app-sidebar-client": { AppSidebarClient: () => null },
@@ -140,7 +142,7 @@ function loadSidebar(database, session = null) {
     "@/lib/membership": {
       FEATURE_KEYS: { therapistDocumentationTools: "therapist_documentation_tools" },
     },
-    "@/lib/navigation": { resolveNavigation: (context) => context },
+    "@/lib/navigation": { resolveNavigation: navigationResolver },
     "@/lib/prisma": { prisma: database },
     "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY },
   })
@@ -276,6 +278,35 @@ describe("auth session feature-key reuse", () => {
     assert.equal(shell.canSyncAccountSettings, true)
     assert.equal(shell.accountBootstrap.ownerKey, "user-1")
     assert.equal(shell.accountBootstrap.syncEnabled, true)
+  })
+
+  it("projects top-bar shortcuts for the active workspace without borrowing another role", async () => {
+    const database = {
+      practiceMembership: { findMany: async () => [
+        { practiceId: "primary", role: "OWNER" },
+        { practiceId: "second", role: "STAFF" },
+        { practiceId: "third", role: "THERAPIST" },
+      ] },
+      userPreference: { findUnique: async () => ({ appSettings: {} }) },
+    }
+    const session = { user: { id: "workspace-member", featureKeys: [FEATURE_KEYS.externalCalendarSync] } }
+    const { getAppSidebarData } = loadSidebar(database, session, resolveNavigation)
+    const { navigation } = await getAppSidebarData()
+    const actions = (practice) => (
+      selectCalendarPracticeMenu(navigation.calendarPracticeMenus, practice)?.sidebarActions
+        ?? navigation.calendarSidebarActions
+    ).map(({ id }) => id)
+
+    assert.deepEqual(actions(undefined), [
+      "calendar-open", "calendar-add", "calendar-availability", "calendar-services",
+      "calendar-booking", "calendar-sync", "calendar-requests",
+    ])
+    assert.deepEqual(actions("second"), [
+      "calendar-open", "calendar-add", "calendar-services", "calendar-booking", "calendar-requests",
+    ])
+    assert.ok(actions("third").includes("calendar-availability"))
+    assert.deepEqual(actions("stale"), ["calendar-open"])
+    assert.deepEqual(actions(""), ["calendar-open"])
   })
 
   it("keeps a whitespace-only session owner out of the complete account shell", async () => {

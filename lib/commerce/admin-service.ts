@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client"
+import type { BackgroundOwnershipStatus, Prisma, PrismaClient } from "@prisma/client"
 import { COMMERCE_PRODUCT_BACKGROUND_COLLECTION } from "./constants.js"
 import type { CommerceAdminUser } from "./admin-access.ts"
 import {
@@ -261,6 +261,16 @@ const ADMIN_ORDER_INCLUDE = {
   refunds: { include: { items: { include: { orderItem: { include: { ownership: true } } } } } },
 } as const
 
+/** Matches the individual purchase or the exact paid collection line on the candidate order. */
+function reconciliationSourceFilter(
+  status: BackgroundOwnershipStatus | { not: BackgroundOwnershipStatus } | { in: BackgroundOwnershipStatus[] },
+): Prisma.CommerceOrderItemWhereInput {
+  return { OR: [
+    { ownership: { is: { source: "PURCHASE", status } } },
+    { productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION, collectionAccessStatus: status },
+  ] }
+}
+
 /** Loads one stable operator queue and emits only internal IDs plus a minimal account label. */
 export async function listCommerceAdminOperations(input: { prismaClient: PrismaClient }): Promise<CommerceAdminQueueItem[]> {
   const queryShape = {
@@ -286,16 +296,16 @@ export async function listCommerceAdminOperations(input: { prismaClient: PrismaC
           { status: { not: "PARTIALLY_REFUNDED" }, payments: { some: { status: "PARTIALLY_REFUNDED" } } },
           { status: { not: "REFUNDED" }, payments: { some: { status: "REFUNDED" } } },
           { refunds: { some: { status: "PENDING", processedAt: { not: null } } } },
-          { refunds: { some: { status: "SUCCEEDED", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: { not: "REFUND_REVOKED" } } } } } } } } },
-          { refunds: { some: { status: "FAILED", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: "REFUND_PENDING" } } } } } } } },
-          { refunds: { some: { status: "PENDING", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: "ACTIVE" } } } } } } } },
+          { refunds: { some: { status: "SUCCEEDED", items: { some: { orderItem: reconciliationSourceFilter({ not: "REFUND_REVOKED" }) } } } } },
+          { refunds: { some: { status: "FAILED", items: { some: { orderItem: reconciliationSourceFilter("REFUND_PENDING") } } } } },
+          { refunds: { some: { status: "PENDING", items: { some: { orderItem: reconciliationSourceFilter("ACTIVE") } } } } },
           { payments: { some: { disputes: { some: { OR: [
             { status: "OPEN", closedAt: { not: null } },
             { status: { not: "OPEN" }, closedAt: null },
           ] } } } } },
-          { payments: { some: { disputes: { some: { status: "OPEN" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: "ACTIVE" } } } } },
-          { payments: { some: { disputes: { some: { status: "WON" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: "DISPUTE_SUSPENDED" } } } } },
-          { payments: { some: { disputes: { some: { status: "LOST" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: { in: ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"] } } } } } },
+          { payments: { some: { disputes: { some: { status: "OPEN" } } } }, items: { some: reconciliationSourceFilter("ACTIVE") } },
+          { payments: { some: { disputes: { some: { status: "WON" } } } }, items: { some: reconciliationSourceFilter("DISPUTE_SUSPENDED") } },
+          { payments: { some: { disputes: { some: { status: "LOST" } } } }, items: { some: reconciliationSourceFilter({ in: ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"] }) } },
         ],
       },
     }),

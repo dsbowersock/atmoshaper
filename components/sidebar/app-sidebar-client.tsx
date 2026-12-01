@@ -81,6 +81,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
+import { calendarNavigationHref, selectedCalendarPractice } from "@/lib/calendar-practice-navigation"
 import { isNavigationRouteActive, selectCalendarPracticeMenu } from "@/lib/navigation"
 import { shouldExpandSidebarFromRail } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
@@ -233,7 +234,7 @@ export type SidebarNavigation = {
   secondaryNavigationRoutes: NavigationRoute[]
   accountMenuRoutes: NavigationRoute[]
   calendarSidebarActions: NavigationRoute[]
-  calendarPracticeMenus?: Array<{ practiceId: string; routes: NavigationRoute[] }>
+  calendarPracticeMenus?: Array<{ practiceId: string; routes: NavigationRoute[]; sidebarActions: NavigationRoute[] }>
 }
 
 function initials(name: string, email: string) {
@@ -472,9 +473,7 @@ function CalendarSidebarRoute(props: CalendarSidebarRouteProps) {
 
 function SelectedCalendarSidebarRoute(props: CalendarSidebarRouteProps) {
   const params = useSearchParams()
-  const practiceParams = props.pathname === "/calendar" || props.pathname.startsWith("/calendar/")
-    ? params?.getAll("practice") : undefined
-  const selectedPractice = (practiceParams?.length ?? 0) > 1 ? "" : practiceParams?.[0] || undefined
+  const selectedPractice = selectedCalendarPractice(props.pathname, params)
   return <CalendarSidebarRouteContent {...props} selectedPractice={selectedPractice} />
 }
 
@@ -508,11 +507,7 @@ function CalendarSidebarRouteContent({
   const pendingAppointmentRequestCount = matchingContext ? calendarContext.pendingAppointmentRequestCount : 0
   const openWaitlistEntryCount = matchingContext ? calendarContext.openWaitlistEntryCount : 0
 
-  function practiceHref(href: string) {
-    if (!selectedPractice || !activePracticeMenu || href === "/calendar/sync" || href === "/calendar/personal"
-      || href === "/calendar/new/personal") return href
-    return `${href}?practice=${encodeURIComponent(selectedPractice)}`
-  }
+  const practiceId = activePracticeMenu ? selectedPractice : undefined
 
   return (
     <SidebarMenuItem>
@@ -522,7 +517,7 @@ function CalendarSidebarRouteContent({
         tooltip={{ children: route.label, side: tooltipSide }}
         className={cn("ml-sidebar-route max-w-full group-has-[[data-sidebar=menu-action]]/menu-item:pr-9 md:group-has-[[data-sidebar=menu-action]]/menu-item:pr-[5.75rem]", nested && primaryChildRouteButtonClass)}
       >
-        <Link href={practiceHref(route.href)} onNavigate={closeMobileSidebar} className="group relative">
+        <Link href={calendarNavigationHref(route.href, practiceId)} onNavigate={closeMobileSidebar} className="group relative">
           <SidebarPendingLinkContent icon={CalendarDays}>
             <span>{route.label}</span>
           </SidebarPendingLinkContent>
@@ -553,7 +548,7 @@ function CalendarSidebarRouteContent({
 
               return (
                 <DropdownMenuItem key={route.id} asChild>
-                  <Link href={practiceHref(route.href)} onNavigate={closeMobileSidebar} className="group relative">
+                  <Link href={calendarNavigationHref(route.href, practiceId)} onNavigate={closeMobileSidebar} className="group relative">
                     <SidebarPendingLinkContent icon={Icon} className="mr-2">
                       {route.label}
                     </SidebarPendingLinkContent>

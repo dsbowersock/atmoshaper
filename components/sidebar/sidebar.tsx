@@ -59,10 +59,14 @@ export async function getAppSidebarData() {
   const canSyncAccountSettings = Boolean(authenticatedUser)
   const navigationGroups = resolveNavigation({ ...navigationContext, practiceRoles: [] })
   const calendarPracticeMenus = navigationContext.authState === "signed-in"
-    ? navigationContext.practiceRoles.map((practiceRole) => ({
-      practiceId: practiceRole.practiceId,
-      routes: resolveNavigation({ ...navigationContext, practiceRoles: [practiceRole] }).calendarMenuActions,
-    }))
+    ? navigationContext.practiceRoles.map((practiceRole) => {
+      const navigation = resolveNavigation({ ...navigationContext, practiceRoles: [practiceRole] })
+      return {
+        practiceId: practiceRole.practiceId,
+        routes: navigation.calendarMenuActions,
+        sidebarActions: navigation.calendarSidebarActions,
+      }
+    })
     : []
   const navigation = { ...navigationGroups, calendarPracticeMenus } as SidebarNavigation
   const accountBootstrap: AccountShellBootstrap = {
