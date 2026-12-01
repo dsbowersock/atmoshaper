@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { buildEntitlements, FEATURE_KEYS } from "../lib/membership.js"
+import { backgroundSubscriptionAuthority, isBackgroundSubscriptionStripeEvent } from "../lib/background-subscription/webhook.ts"
 import {
   MembershipWebhookRetryableError,
   processStripeMembershipEvent,
@@ -177,6 +178,7 @@ function semanticSubscriptionState(subscription) {
 function createPrismaFixture({
   customers = [{ id: "customer_123", userId: "user_123", stripeCustomerId: "cus_123" }],
   subscriptions = [],
+  backgroundCustomers = [],
   receipts = [],
   conflicts = 0,
   receiptCreateRaces = [],
@@ -204,6 +206,9 @@ function createPrismaFixture({
     }
 
     return {
+      backgroundSubscriptionCustomer: {
+        findUnique: async ({ where }) => clone(backgroundCustomers.find(({ stripeCustomerId }) => stripeCustomerId === where.stripeCustomerId) ?? null),
+      },
       stripeCustomer: {
         findUnique: async ({ where }) => {
           if (where.stripeCustomerId) return clone(working.customers.get(where.stripeCustomerId) ?? null)
@@ -785,4 +790,67 @@ describe("membership webhook service", () => {
     assert.equal(fixture.receipts.length, 1)
     assert.equal(fixture.receipts[0].status, "APPLIED")
   })
+})
+
+it("reconciles standalone Checkout and renewal events only against the dedicated background customer", async () => {
+  const userId = "user_123"
+  const customer = "cus_background"
+  const priceId = "price_background_fixture"
+  const id = "sub_background"
+  const fixture = createPrismaFixture({
+    subscriptions: [persistedSubscription({ stripeSubscriptionId: "sub_supporter" })],
+    backgroundCustomers: [{ userId, stripeCustomerId: customer }],
+  })
+  const seconds = Math.floor(BASE_TIME.getTime() / 1000)
+  const backgroundSnapshot = (status, periodOffset = 3600) => ({
+    ...stripeSubscription({ id, customer, userId, status, priceId }),
+    current_period_start: seconds - 3600,
+    current_period_end: seconds + periodOffset,
+    metadata: { userId, purpose: "background_subscription", membershipLevel: "BACKGROUNDS", backgroundPriceId: priceId },
+    items: { data: [{ quantity: 1, price: { id: priceId, product: "prod_background" } }] },
+  })
+  const session = checkoutEvent({ eventId: "evt_background_checkout", created: seconds, customer, subscriptionId: id, userId })
+  session.data.object.metadata.purpose = "background_subscription"
+  let currentProviderSnapshot = backgroundSnapshot("active")
+  const options = {
+    prismaClient: fixture.prismaClient,
+    // The old subscribed Price still reconciles even if the checkout offer was rotated or closed.
+    env: { ...ENV, BACKGROUND_SUBSCRIPTION_STRIPE_PRICE_ID: "price_new_background_offer" },
+    now: () => BASE_TIME,
+    authority: backgroundSubscriptionAuthority,
+    retrieveSubscription: async () => currentProviderSnapshot,
+  }
+  assert.equal(isBackgroundSubscriptionStripeEvent(session), true)
+  assert.equal((await processStripeMembershipEvent({ ...options, event: session })).changed, true)
+  assert.equal((await processStripeMembershipEvent({ ...options, event: session })).outcome, "duplicate")
+  const current = () => buildEntitlements({ subscriptions: fixture.subscriptions, now: BASE_TIME })
+  const sources = () => current().featureAccess.find(({ featureKey }) => featureKey === FEATURE_KEYS.premiumBackgrounds).sources
+    .map(({ source }) => source)
+  assert.deepEqual(sources(), ["membership", "background_subscription"])
+
+  for (const [sequence, status, expected] of [
+    [1, "past_due", ["membership"]],
+    [2, "active", ["membership", "background_subscription"]],
+    [3, "canceled", ["membership"]],
+  ]) {
+    currentProviderSnapshot = backgroundSnapshot(status, 3600 + sequence)
+    const event = {
+      id: `evt_background_${sequence}`,
+      type: status === "canceled" ? "customer.subscription.deleted" : "customer.subscription.updated",
+      created: seconds + sequence,
+      data: { object: backgroundSnapshot(status, 3600 + sequence) },
+    }
+    assert.equal(isBackgroundSubscriptionStripeEvent(event), true)
+    assert.equal((await processStripeMembershipEvent({ ...options, event })).changed, true)
+    assert.deepEqual(sources(), expected)
+    assert.equal(current().hasFeature(FEATURE_KEYS.practiceInvitations), true)
+  }
+
+  const unrelatedCustomerEvent = {
+    id: "evt_background_wrong_customer", type: "customer.subscription.updated", created: seconds + 4,
+    data: { object: { ...backgroundSnapshot("active"), customer: "cus_123" } },
+  }
+  await assert.rejects(processStripeMembershipEvent({ ...options, event: unrelatedCustomerEvent }),
+    (error) => error instanceof MembershipWebhookRetryableError && error.code === "ownership_mismatch")
+  assert.deepEqual(sources(), ["membership"])
 })

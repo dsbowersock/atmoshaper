@@ -5,6 +5,7 @@ import {
   BACKGROUND_PURCHASE_PURPOSE,
   classifyStripeCheckoutSessionPurpose,
 } from "../lib/stripe-billing.js"
+import { backgroundSubscriptionAuthority, isBackgroundSubscriptionStripeEvent } from "../lib/background-subscription/webhook.ts"
 import { MembershipWebhookRetryableError } from "../lib/membership-webhook-service.ts"
 import {
   STRIPE_BACKGROUND_CHECKOUT_WEBHOOK_EVENTS,
@@ -104,6 +105,19 @@ describe("signed membership webhook route", () => {
       assert.equal(harness.membershipInputs.length, 1)
     })
   }
+
+  it("routes background subscription Checkout through its dedicated authority exactly once", async () => {
+    const harness = createWebhookHarness({
+      membershipResult: { outcome: "applied", changed: true, userId: "background_user" },
+    })
+    const event = checkoutEvent({ purpose: "background_subscription", mode: "subscription" })
+    const response = await harness.POST(webhookRequest(JSON.stringify(event)))
+    assert.equal(response.status, 200)
+    assert.equal(harness.membershipInputs.length, 1)
+    assert.equal(harness.membershipInputs[0].authority, backgroundSubscriptionAuthority)
+    assert.deepEqual(harness.calls.map(([name]) => name), ["signature", "membership", "cache"])
+    assert.deepEqual(harness.fulfillmentInputs, [])
+  })
 
   it("routes membership-purpose Checkout completion through convergence with the current retrieval owner", async () => {
     const harness = createWebhookHarness({
@@ -416,6 +430,7 @@ function createWebhookHarness({
         calls.push(["cache", userId, scope])
       },
     },
+    "@/lib/background-subscription/webhook": { backgroundSubscriptionAuthority, isBackgroundSubscriptionStripeEvent },
     "@/lib/commerce/fulfillment-service": {
       fulfillBackgroundPurchase: async (input) => {
         calls.push(["background", input.eventType])

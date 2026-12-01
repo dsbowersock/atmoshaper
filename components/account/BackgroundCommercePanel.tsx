@@ -238,10 +238,10 @@ export function BackgroundCommercePanel({
       {subscriberIncludesPremium ? (
         <Card>
           <CardHeader>
-            <CardTitle>Included with membership</CardTitle>
+            <CardTitle>Premium background access</CardTitle>
             <CardDescription>
-              Premium backgrounds remain selectable while membership is active. Permanent
-              ownership is separate and remains after membership ends.
+              Premium backgrounds remain selectable while your access is active. Permanent
+              ownership remains after that access ends.
             </CardDescription>
           </CardHeader>
         </Card>
