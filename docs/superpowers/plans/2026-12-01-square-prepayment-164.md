@@ -29,3 +29,5 @@
 The test restored the original Square practice payment and acceptance settings. The focused Square checkout, Square booking policy and shared prepayment suites passed 57 tests.
 
 The temporary scheduler used a one-minute Cloudflare cron and had no public route. Its initial invocation stopped before sending a request because the Workers runtime rejected the configured Fetch redirect mode. The updated wrapper declined to follow redirects and treated any redirect response as an error. A new scheduled invocation returned HTTP 200 and zero closures before the fixture was due. The natural expiry used the scheduled request without a direct fallback call.
+
+The following scheduled run released the separate declined booking and returned one manual-review result. Its original link returned HTTP 404. Square still reported the order open with one failed tender, and AtmoShaper recorded no paid receipt or terminal provider cancellation. The completed abandonment and exact slot-reuse results were independently verified again. Cloudflare confirmed removal of the temporary worker after the run.
