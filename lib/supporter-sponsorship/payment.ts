@@ -38,12 +38,12 @@ export type SponsorshipSubscription = {
   }[] }
 }
 
-function stripeId(ref?: StripeReference) {
+export function processorId(ref?: StripeReference) {
   return typeof ref === "string" ? ref : ref?.id
 }
 
 export function sponsorshipInvoiceSubscription(invoice: SponsorshipInvoice) {
-  return stripeId(invoice.parent?.subscription_details?.subscription)
+  return processorId(invoice.parent?.subscription_details?.subscription)
 }
 
 function validSeconds(value: number | null): value is number {
@@ -54,7 +54,7 @@ function matchesSponsorshipInvoice(offer: InvoiceOffer, invoice: SponsorshipInvo
   const [item] = subscription.items.data
   return Boolean(invoice.id && offer.stripeCustomerId && subscription.metadata.purpose === SPONSORSHIP_PURPOSE
     && subscription.metadata.sponsorshipId === offer.id && subscription.id === sponsorshipInvoiceSubscription(invoice)
-    && stripeId(invoice.customer) === offer.stripeCustomerId && stripeId(subscription.customer) === offer.stripeCustomerId
+    && processorId(invoice.customer) === offer.stripeCustomerId && processorId(subscription.customer) === offer.stripeCustomerId
     && invoice.collection_method === "charge_automatically" && invoice.currency === "usd"
     && invoice.subtotal === offer.amountCents && invoice.amount_due >= offer.amountCents
     && !subscription.items.has_more && subscription.items.data.length === 1
@@ -97,7 +97,7 @@ export function sponsorshipRenewalOutcome(
   const [line] = lines.data
   const details = line.parent?.subscription_item_details
   if (details?.subscription !== subscription.id || details.proration || line.amount !== offer.amountCents
-    || line.quantity !== 1 || stripeId(line.pricing?.price_details?.price) !== offer.priceId
+    || line.quantity !== 1 || processorId(line.pricing?.price_details?.price) !== offer.priceId
     || !validSeconds(line.period.start) || !validSeconds(line.period.end) || line.period.end <= line.period.start
     || !invoice.attempted) return null
 
