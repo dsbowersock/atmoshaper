@@ -48,6 +48,39 @@ test("bookings in one practice freeze two charging businesses independently of a
   assert.equal(second.bookingOwnership, "PRACTICE")
 })
 
+test("a newer Stripe connection cannot claim an unpaid appointment with no recorded processor", async () => {
+  const merchant = { id: "host-stripe", practiceId: "host", accountId: "acct_host",
+    livemode: false, collectionEnabled: true, createdAt: new Date("2026-11-04T12:00Z") }
+  const fixture = {
+    id: "booking", practiceId: "host", originalMerchantPracticeId: "host", originalMerchantLabel: "Original business",
+    originalStripeMerchantId: null, originalSquareMerchantId: null, status: "CONFIRMED",
+    createdAt: new Date("2026-11-02T12:00Z"),
+    practice: { stripeMerchant: merchant }, departures: [],
+    serviceItems: [{ servicePriceCents: 3400, serviceCurrency: "USD" }], stripePayment: null,
+  }
+  const db = { appointment: { findFirst: async () => fixture } }
+  const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
+  const quote = async () => appointmentStripeQuote(await loadPaymentAppointment("buyer", "booking"))
+  assert.equal(await quote(), null)
+  fixture.stripePayment = { merchantAccountId: "acct_host", livemode: false, amountCents: 3400, currency: "usd", attempts: [] }
+  assert.equal((await quote()).merchant.id, "host-stripe")
+  fixture.stripePayment.merchantAccountId = "acct_other"
+  assert.equal(await quote(), null)
+  fixture.stripePayment = null
+  fixture.createdAt = new Date("2026-11-06T12:00Z")
+  assert.equal((await quote()).merchant.id, "host-stripe")
+  fixture.originalStripeMerchantId = "host-stripe"
+  assert.equal((await quote()).merchantLabel, "Original business")
+  merchant.collectionEnabled = false
+  assert.equal(await quote(), null)
+  merchant.collectionEnabled = true
+  fixture.originalStripeMerchantId = null
+  fixture.originalSquareMerchantId = "host-square"
+  assert.equal(await quote(), null)
+})
+
 test("one front desk can collect ordinary payments for its two granted merchants only", async () => {
   const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
   const merchant = (practiceId) => ({ practiceId, id: practiceId + "_connection", accountId: "acct_" + practiceId,

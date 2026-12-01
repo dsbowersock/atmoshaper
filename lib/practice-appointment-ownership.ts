@@ -9,11 +9,15 @@ export const squareMerchantSelection = {
   select: { id: true, practiceId: true, sellerName: true, useForNewAppointments: true },
 } satisfies Prisma.PracticeSquareMerchantDefaultArgs
 
+export const practiceStripeMerchantSelection = {
+  select: { id: true },
+} satisfies Prisma.PracticeStripeMerchantDefaultArgs
+
 type SquareRoute = { id: string; practiceId: string; sellerName: string | null; useForNewAppointments: boolean }
 
 /** Use the accepted business even when its connection cannot currently collect. */
 export function appointmentMerchantTerms(
-  practice: { id: string; name: string; squareMerchant?: SquareRoute | null },
+  practice: { id: string; name: string; squareMerchant?: SquareRoute | null; stripeMerchant?: { id: string } | null },
   route: { id: string; practiceId: string; practice: { name: string } } | null | undefined,
   square?: SquareRoute | null,
 ) {
@@ -21,7 +25,7 @@ export function appointmentMerchantTerms(
   return {
     originalMerchantPracticeId: squareRoute?.practiceId ?? route?.practiceId ?? practice.id,
     originalMerchantLabel: squareRoute?.sellerName ?? route?.practice.name ?? practice.name,
-    originalStripeMerchantId: squareRoute ? null : route?.id ?? null,
+    originalStripeMerchantId: squareRoute ? null : route?.id ?? practice.stripeMerchant?.id ?? null,
     originalSquareMerchantId: squareRoute?.id ?? null,
   }
 }
@@ -46,7 +50,7 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
       practitionerOwnershipAcceptedAt: true,
       practitionerMerchant: practitionerMerchantSelection,
       practitionerSquareMerchant: squareMerchantSelection,
-      practice: { select: { name: true, publicLocationLabel: true, squareMerchant: squareMerchantSelection } },
+      practice: { select: { name: true, publicLocationLabel: true, squareMerchant: squareMerchantSelection, stripeMerchant: practiceStripeMerchantSelection } },
     },
   })
   if (!member || (member.role !== "THERAPIST" && member.role !== "OWNER")) {

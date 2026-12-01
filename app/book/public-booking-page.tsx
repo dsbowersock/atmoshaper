@@ -9,7 +9,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
-import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
@@ -119,6 +119,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           orderBy: { name: "asc" },
         },
         squareMerchant: squareMerchantSelection,
+        stripeMerchant: practiceStripeMerchantSelection,
         memberships: {
           where: { role: { in: ["OWNER", "THERAPIST"] } },
           select: { userId: true, practitionerMerchant: practitionerMerchantSelection, practitionerSquareMerchant: squareMerchantSelection, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
@@ -262,7 +263,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     providers: providerPreferences,
     merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
       label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
-      processor: merchant.originalSquareMerchantId ? "Square" as const : "Stripe" as const,
+      processor: merchant.originalSquareMerchantId ? "Square" as const : merchant.originalStripeMerchantId ? "Stripe" as const : undefined,
     }])),
     proximity: {
       enabled: policy.proximityNoticeEnabled && typeof practice.publicLatitude === "number" && typeof practice.publicLongitude === "number",
