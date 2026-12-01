@@ -822,7 +822,9 @@ async function createBookingSequenceMutation({
     })
     const createdEventIds: string[] = []
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
-    let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string; sellerIdentityKey: string; livemode: boolean } | undefined
+    let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
+      sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
+    let squareConsentSeller: string | undefined
 
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId })
     const bookingGroup = await tx.bookingGroup.create({
@@ -872,7 +874,8 @@ async function createBookingSequenceMutation({
       if (requiresPrepayment && ownership.originalSquareMerchantId) {
         const merchant = await tx.practiceSquareMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         const sellerIdentityKey = merchant && squareBookingSellerKey(merchant)
-        if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId
+        if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId || !merchant.locationId
+          || !merchant.locationName || !merchant.sellerName || merchant.sellerName !== ownership.originalMerchantLabel
           || !sellerIdentityKey || !merchant.confirmedById || !squareBookingRouteReady(merchant, square, requiresCardReserve)) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
         }
@@ -890,11 +893,14 @@ async function createBookingSequenceMutation({
             throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
           }
         }
-        if (frozenMerchant && (frozenMerchant.paymentProvider !== "SQUARE" || frozenMerchant.merchantRef !== merchant.id)) {
+        if (frozenMerchant && (frozenMerchant.paymentProvider !== "SQUARE" || frozenMerchant.merchantRef !== merchant.id
+          || frozenMerchant.sellerIdentityKey !== sellerIdentityKey)) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
         }
         frozenMerchant ??= { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: merchant.merchantId,
-          sellerIdentityKey, livemode: merchant.mode === "production" }
+          sellerIdentityKey, livemode: merchant.mode === "production", squareLocationId: merchant.locationId,
+          squareLocationName: merchant.locationName }
+        squareConsentSeller ??= merchant.sellerName
       } else if (requiresPrepayment) {
         const merchant = await tx.practiceStripeMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         if (!merchant?.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
@@ -1045,6 +1051,7 @@ async function createBookingSequenceMutation({
         expiresAt: option.status === "CONFIRMED" ? expiresAt : null,
         ...(cardTerms && termsKey && { cardConsent: { create: {
           termsKey, feeCents: cardTerms.feeCents!, cancelHours: cardTerms.cancelHours!, graceMinutes: cardTerms.graceMinutes!,
+          sellerName: squareConsentSeller,
         } } }),
       } })
     }

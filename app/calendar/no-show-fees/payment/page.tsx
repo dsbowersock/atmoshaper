@@ -36,6 +36,10 @@ export default async function FeePayment({ searchParams }: {
     <div className="space-y-3">
       <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
       <p>{fee.outcome === "NO_SHOW" ? "No-show fee" : "Late cancellation fee"} · {scope.consent.sellerName}</p>
+      {square && (fee.state === "RESERVED" || fee.state === "WAIVED") && <dl>
+        <dt className="font-medium">Fee amount</dt>
+        <dd>{money(fee.amountCents)}</dd>
+      </dl>}
       {fee.state === "PAID" && <p role="status">{processorName} confirmed your payment of {money(fee.amountCents)}.</p>}
       {fee.state === "WAIVED" && <p role="status">The collecting business waived the fee.</p>}
       {fee.state === "RESERVED" && <p role="status">{processorName} has yet to verify this fee.</p>}

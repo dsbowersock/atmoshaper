@@ -6,7 +6,7 @@ import { appointmentStripeAmount } from "./appointment-stripe-service"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import { FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
-import { squareBookingSellerKey } from "./square-booking-policy"
+import { originalSquareBookingLocation } from "./square-booking-policy"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { authorizedSquareSeller, currentSquareOwner, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
 import { readSquareEvent, squareCheckoutRequest, squareOrderMatches, squarePaymentOutcome, squareProviderId } from "./square-appointment-contract"
@@ -101,8 +101,8 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
 
 export function squareAppointmentQuote(appointment: Appointment, merchant: PracticeSquareMerchant, reception: boolean, allowIssuedCheckout = true) {
   const hold = appointment.bookingGroup?.prepayment
-  const squareScope = hold?.paymentProvider === "SQUARE" && hold.merchantRef === merchant.id
-    && hold.merchantAccountId === merchant.merchantId && hold.sellerIdentityKey === squareBookingSellerKey(merchant)
+  const originalLocation = hold && originalSquareBookingLocation(hold, merchant)
+  const squareScope = hold && originalLocation && originalLocation === merchant.locationId && hold.squareLocationName === merchant.locationName
   const fullPrepay = squareScope && hold.policyVersion === FULL_PREPAYMENT_POLICY
   const activeHold = fullPrepay && !reception && hold.anchorAppointmentId === appointment.id && appointment.status === "REQUESTED"
     && hold.state === "AWAITING_PAYMENT" && hold.expiresAt && hold.expiresAt > new Date()

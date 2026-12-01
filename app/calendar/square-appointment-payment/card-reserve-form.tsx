@@ -14,11 +14,11 @@ type SquareCard = {
 type SquareWindow = Window & { Square?: { payments: (app: string, location: string) => { card: () => Promise<SquareCard> } } }
 
 type Props = { mode: string; applicationId: string; locationId: string; appointmentId: string; termsKey: string;
-  sellerKey: string; sellerName: string; maximumFee: string; cancelHours: number; graceMinutes: number }
+  sellerKey: string; sellerName: string; locationName: string; maximumFee: string; cancelHours: number; graceMinutes: number }
 
 /** Square renders card inputs and returns a token. AtmoShaper's form submits only the token and consent. */
 export function SquareCardReserveForm(props: Props) {
-  const { mode, applicationId, locationId, appointmentId, termsKey, sellerKey, sellerName, maximumFee, cancelHours, graceMinutes } = props
+  const { mode, applicationId, locationId, appointmentId, termsKey, sellerKey, sellerName, locationName, maximumFee, cancelHours, graceMinutes } = props
   const target = useRef<HTMLDivElement>(null)
   const nonce = useRef<HTMLInputElement>(null)
   const card = useRef<SquareCard | null>(null)
@@ -79,7 +79,7 @@ export function SquareCardReserveForm(props: Props) {
     <div id="square-reservation-card" ref={target} />
     <label className="flex items-start gap-2">
       <input className="mt-1" type="checkbox" name="consent" value="yes" required />
-      <span>I authorize {sellerName} to save this card through Square and charge the accepted fee for this booking only.
+      <span>I authorize {sellerName} at {locationName} to save this card through Square and charge the accepted fee for this booking only.
         The maximum combined fee is {maximumFee}, with {cancelHours} hours of cancellation notice and a {graceMinutes}-minute no-show grace period.
         Nothing is due now.</span>
     </label>

@@ -36,6 +36,7 @@ import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as domain from "../lib/practice-payments/domain.js"
 import * as contract from "../lib/practice-payments/square-appointment-contract.js"
 import * as requestContracts from "../lib/practice-payments/provider-contracts.js"
+import { renderToStaticMarkup } from "react-dom/server"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const source = (name) => readFile(new URL("../" + name, import.meta.url), "utf8")
@@ -60,10 +61,13 @@ const feeOperationId = "7832b65c-8f71-4fae-bd25-9da229f65eb6"
 class Declined extends Error {}
 
 function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {}) {
+  const currentMerchant = { ...merchant }
   const hold = { bookingGroupId: "group", paymentProvider: "SQUARE", policyVersion: cardReserve.CARD_RESERVE_POLICY,
     state, merchantRef: merchant.id, merchantAccountId: merchant.merchantId, sellerIdentityKey: merchantKey,
-    expiresAt: new Date(Date.now() + 120_000), livemode: false, cardConsent: { termsKey: "displayed-terms" },
-    anchorAppointment: { practiceId: "practice", originalMerchantPracticeId: "practice", status: "REQUESTED", originalSquareMerchant: merchant } }
+    squareLocationId: merchant.locationId, squareLocationName: merchant.locationName,
+    expiresAt: new Date(Date.now() + 120_000), livemode: false,
+    cardConsent: { termsKey: "displayed-terms", sellerName: merchant.sellerName },
+    anchorAppointment: { practiceId: "practice", originalMerchantPracticeId: "practice", status: "REQUESTED", originalSquareMerchant: currentMerchant } }
   const calls = []
   let processorCard
   const db = {
@@ -84,7 +88,7 @@ function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {})
       },
     },
     "./square-appointment-merchant": { lockSquarePractices: async () => undefined,
-      verifySquareCollection: async () => "seller-token" },
+      verifySquareCollection: async () => "seller-token", authorizedSquareSeller: async () => "seller-token" },
     "./square-appointment-provider": { SquareCardRejectedError: Declined, verifySquareToken: async () => ["CUSTOMERS_WRITE"],
       squareRequest: async (_config, path, token, body) => {
         assert.equal(token, "seller-token")
@@ -107,7 +111,7 @@ function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {})
   })
   const save = (userId = "buyer", termsKey = "displayed-terms") =>
     api.saveSquareBookingCard(config, userId, "appointment", { termsKey, sellerKey: merchantKey }, "cnon:synthetic")
-  return { hold, calls, save, check: () => api.checkSquareBookingCard(config, "buyer", "appointment") }
+  return { hold, currentMerchant, calls, save, check: () => api.checkSquareBookingCard(config, "buyer", "appointment") }
 }
 
 test("Square card setup requires the original signed-in buyer, approval and current consent", async () => {
@@ -124,22 +128,35 @@ test("Square card setup requires the original signed-in buyer, approval and curr
 })
 
 test("a lost Square card response confirms only after finding the original saved card and never dispatches again", async () => {
-  const { calls, hold, save, check } = cardApplication({ replyLost: true })
+  const { calls, hold, currentMerchant, save, check } = cardApplication({ replyLost: true })
   await assert.rejects(save(), /lost response/)
   assert.equal(hold.state, "AWAITING_PAYMENT")
   await save()
+  Object.assign(currentMerchant, { sellerName: "Renamed business", locationName: "Other location", locationId: "other-location" })
+  await assert.rejects(save(), /current booking/)
   await check()
   assert.equal(hold.state, "CONFIRMED")
+  assert.equal(hold.cardConsent.sellerName, merchant.sellerName)
   await check()
   assert.equal(calls.filter((path) => path === "/v2/cards").length, 1)
   assert.equal(calls.filter((path) => path.startsWith("/v2/cards?")).length, 1)
 })
 
+test("Square identity survives display renames while new setup still requires the reviewed terms", async () => {
+  const { calls, currentMerchant, save } = cardApplication()
+  currentMerchant.sellerName = "Renamed business"
+  assert.equal(policy.squareBookingSellerKey(currentMerchant), merchantKey)
+  assert.notEqual(policy.squarePractitionerPolicyKey(currentMerchant), policy.squarePractitionerPolicyKey(merchant))
+  await assert.rejects(save(), /current booking/)
+  assert.deepEqual(calls, [])
+})
+
 function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = false } = {}) {
+  const currentMerchant = { ...merchant }
   const startsAt = new Date(Date.now() - 7_200_000)
   const hold = { bookingGroupId: "group", paymentProvider: "SQUARE", policyVersion: cardReserve.CARD_RESERVE_POLICY,
     state: "CONFIRMED", merchantRef: merchant.id, merchantAccountId: merchant.merchantId,
-    sellerIdentityKey: merchantKey, livemode: false, cardConsent: {
+    sellerIdentityKey: merchantKey, livemode: false, squareLocationId: merchant.locationId, cardConsent: {
       customerId: "customer", squareSetupRef: "setup", squareCardId: "ccof:opaque", sellerName: merchant.sellerName,
       authorizedAt: new Date(Date.now() - 100_000_000), verifiedAt: new Date(Date.now() - 100_000_000),
       feeCents: 2500, cancelHours: 24, graceMinutes: 10,
@@ -155,7 +172,7 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
     $transaction: async (callback) => callback(db), $queryRaw: async () => [],
     appointment: { findFirst: async () => appointment },
     practiceMembership: { findUnique: async ({ where }) => ({ id: where.practiceId_userId.userId, role: "STAFF" }) },
-    practiceSquareMerchant: { findFirst: async () => merchant, findUnique: async () => merchant },
+    practiceSquareMerchant: { findFirst: async () => currentMerchant, findUnique: async () => currentMerchant },
     practiceSquareNoShowGrant: { findUnique: async ({ where }) => where.membershipId_merchantId.membershipId === "granted" ? {} : null },
     appointmentNoShowFee: {
       findUnique: async ({ where }) => where.operationId === feeOperationId
@@ -190,6 +207,7 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
           total_money: { amount: 2500, currency: "USD" } }
         if (path === "/v2/payments") {
           assert.equal(body.source_id, "ccof:opaque")
+          assert.equal(body.location_id, merchant.locationId)
           assert.equal(body.idempotency_key, feeOperationId)
           assert.equal(appointment.noShowFee.dispatchStartedAt instanceof Date, true)
           if (fail) throw new Declined("declined")
@@ -202,7 +220,7 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
     api.decideSquareAppointmentFee(userId, "practice", "appt", decision, amount, config)
   const event = (overrides = {}) => api.reconcileSquareFeeEvent(config, { type: "payment.updated", merchantId: merchant.merchantId,
     paymentId: "fee-payment", locationId: merchant.locationId, referenceId: feeOperationId, ...overrides })
-  return { appointment, calls, decide, event, status: (value) => { providerStatus = value } }
+  return { appointment, currentMerchant, calls, decide, event, status: (value) => { providerStatus = value } }
 }
 
 test("a Square fee decline leaves the original amount unpaid and a separate authorized waiver closes it", async () => {
@@ -220,10 +238,13 @@ test("a Square fee decline leaves the original amount unpaid and a separate auth
 })
 
 test("an ambiguous Square fee settles only for the original seller and a duplicate or older event keeps the receipt", async () => {
-  const { appointment, calls, decide, event, status } = feeApplication({ lostCreate: true })
+  const { appointment, currentMerchant, calls, decide, event, status } = feeApplication({ lostCreate: true })
   await assert.rejects(decide("charge"), /lost response/)
   await assert.rejects(decide("waive"), /yet to verify/)
   await event({ merchantId: "unrelated-seller" })
+  assert.equal(appointment.noShowFee.state, "RESERVED")
+  Object.assign(currentMerchant, { sellerName: "Renamed business", locationName: "Other location", locationId: "other-location" })
+  await event({ locationId: currentMerchant.locationId })
   assert.equal(appointment.noShowFee.state, "RESERVED")
   await event()
   const paidAt = appointment.noShowFee.paidAt
@@ -234,6 +255,15 @@ test("an ambiguous Square fee settles only for the original seller and a duplica
   assert.deepEqual(calls, ["/v2/payments", "/v2/payments/fee-payment"])
 })
 
+test("a new Square fee uses the original location while waiver survives a change in current location", async () => {
+  const { appointment, currentMerchant, calls, decide } = feeApplication()
+  Object.assign(currentMerchant, { sellerName: "Renamed business", locationName: "Other location", locationId: "other-location" })
+  await assert.rejects(decide("charge"), /collection unavailable/)
+  await decide("waive")
+  assert.equal(appointment.noShowFee.state, "WAIVED")
+  assert.deepEqual(calls, [])
+})
+
 test("prior verified Square collection is applied before a separate fee dispatch", async () => {
   const { calls, decide } = feeApplication({ ordinaryPayment: {
     merchantRef: merchant.id, merchantId: merchant.merchantId, mode: config.mode, currency: "USD",
@@ -241,4 +271,32 @@ test("prior verified Square collection is applied before a separate fee dispatch
   } })
   await assert.rejects(decide("charge"), /original fee/)
   assert.deepEqual(calls, [])
+})
+
+test("Square's buyer fee status shows the signed collecting business, amount and outcome", async () => {
+  const { appointment } = feeApplication()
+  const feePagePath = "app/calendar/no-show-fees/payment/page.tsx"
+  const { default: feePayment } = load(await source(feePagePath), feePagePath, {
+    "next/link": "a",
+    "next/navigation": {},
+    "@/components/ui/app-surface": { AppSurface: "section" },
+    "@/components/ui/button": { Button: "button" },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
+    "@/lib/practice-payments/domain": domain,
+    "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeConfig: () => null },
+    "@/lib/practice-payments/no-show-fee-review": {
+      findBuyerFeeAppointment: async (userId) => { assert.equal(userId, "buyer"); return appointment },
+      cardReserveScope: () => ({ hold: appointment.bookingGroup.prepayment, consent: appointment.bookingGroup.prepayment.cardConsent }),
+    },
+    "@/lib/practice-payments/no-show-fee-recovery": {},
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => config },
+    "@/app/calendar/actions/no-show-fees": {},
+  })
+  for (const [state, status] of [["RESERVED", "Square has yet to verify this fee."], ["WAIVED", "The collecting business waived the fee."]]) {
+    appointment.noShowFee = { outcome: "NO_SHOW", state, amountCents: 2500 }
+    const html = renderToStaticMarkup(await feePayment({ searchParams: Promise.resolve({ appointment: appointment.id }) }))
+    assert.match(html, /No-show fee · Recorded seller/)
+    assert.match(html, /<dd>\$25\.00<\/dd>/)
+    assert.ok(html.includes('<p role="status">' + status + '</p>'))
+  }
 })

@@ -149,7 +149,8 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
   const hold = paymentHold && { bookingGroupId: "booking-group", anchorAppointmentId: appointment.id, paymentProvider: "SQUARE",
     policyVersion: prepayment.FULL_PREPAYMENT_POLICY, expiresAt: new Date(Date.now() + 120_000), state: "AWAITING_PAYMENT",
     merchantRef: merchant.id, merchantAccountId: merchant.merchantId, sellerIdentityKey: bookingPolicy.squareBookingSellerKey(merchant),
-    livemode: false, amountCents: 8750, ...paymentHold }
+    livemode: false, amountCents: 8750, squareLocationId: merchant.locationId, squareLocationName: merchant.locationName,
+    ...paymentHold }
   if (hold) Object.assign(appointment, { bookingGroupId: hold.bookingGroupId, status: "REQUESTED", bookingGroup: { prepayment: hold } })
   const state = { hold, row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
   let transaction = Promise.resolve()
@@ -389,16 +390,19 @@ test("terminal unpaid tenders consume their own event and a later exact tender r
 const bookingPath = "app/calendar/actions/booking-prepayment.ts"
 const bookingSource = await readFile(new URL("../" + bookingPath, import.meta.url), "utf8")
 
-test("booking policy uses the locked Square default and keeps existing Stripe and ordinary flows available", async () => {
+test("booking policy can use a ready practitioner-only Square route and keeps existing defaults available", async () => {
   let locked = false
   let squareDefault = null
   let squareConfig = { ...config, cardReserveEnabled: true }
+  let stripeAvailable = true
+  let practitioners = []
   const changes = []
   const db = {
     $transaction: async (callback) => {
       try { return await callback(db) } finally { locked = false }
     },
     practiceSquareMerchant: { findUnique: async () => { assert.ok(locked); return squareDefault } },
+    practiceMembership: { findMany: async () => { assert.ok(locked); return practitioners } },
     practice: {
       update: async ({ data }) => { assert.ok(locked); changes.push(data); return { slug: "practice" } },
     },
@@ -407,7 +411,7 @@ test("booking policy uses the locked Square default and keeps existing Stripe an
     "next/navigation": { redirect: (location) => { throw new Error(location) } },
     "@/lib/prisma": { prisma: db },
     "@/lib/practice-payments/booking-prepayment-service": { prepaymentDeadline: () => new Date() },
-    "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => ({}) },
+    "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => stripeAvailable ? {} : null },
     "@/lib/practice-payments/booking-card-reserve": { cardReservePolicy: () => ({}) },
     "@/lib/practice-payments/card-reserve-settings": {},
     "@/lib/practice-payments/domain": { parseMoneyCents: () => 1000 },
@@ -435,13 +439,27 @@ test("booking policy uses the locked Square default and keeps existing Stripe an
   await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
   squareDefault.cardReserveAuthorized = true
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  const practitionerMerchant = { ...squareDefault, useForNewAppointments: false, cardReserveAuthorized: false,
+    practice: { independentOwnerId: "practitioner", memberships: [{ userId: "owner" }, { userId: "practitioner" }] } }
   squareDefault = null
+  stripeAvailable = false
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  practitioners = [{ userId: "practitioner", role: "THERAPIST", practitionerSquareMerchant: practitionerMerchant }]
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  form.set("bookingPaymentMode", "FULL_PREPAYMENT")
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  form.set("bookingPaymentMode", "CARD_TO_RESERVE")
+  practitionerMerchant.cardReserveAuthorized = true
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  practitionerMerchant.practice.memberships.shift()
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  stripeAvailable = true
   squareConfig = null
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   form.set("bookingPaymentMode", "PAY_AT_APPOINTMENT")
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   assert.deepEqual(changes.map(({ bookingPaymentMode }) => bookingPaymentMode),
-    ["FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
+    ["FULL_PREPAYMENT", "CARD_TO_RESERVE", "FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
 })
 
 
