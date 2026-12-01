@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client"
 import {
   PRACTICE_SCHEDULING_ROLES,
   STAFF_ROLES,
+  THERAPIST_ROLES,
   assertCanManageTherapistSchedule,
   assertPracticeAccess,
   assertPracticeTherapist,
@@ -102,67 +103,44 @@ export async function savePublicBookingUrl(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
-  const membership = await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
+  await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
   const practice = await getPracticeOrThrow(practiceId)
-  const therapistCount = await prisma.practiceMembership.count({
-    where: {
-      practiceId,
-      role: { in: ["OWNER", "THERAPIST"] },
-    },
-  })
-  const canManagePublicBookingUrl = ["OWNER", "STAFF"].includes(membership.role) || (
-    membership.role === "THERAPIST" && therapistCount === 1
-  )
-
-  if (!canManagePublicBookingUrl) {
-    throw new Error("Only owners and staff can manage public booking links.")
-  }
 
   const requestedStateSlug = fieldString(formData, "publicBookingStateSlug")
   const requestedBookingSlug = fieldString(formData, "publicBookingSlug")
   const publicBookingStateSlug = normalizePublicBookingStateSlug(requestedStateSlug)
   const publicBookingSlug = normalizePublicBookingSlug(requestedBookingSlug)
+  const clear = !requestedStateSlug && !requestedBookingSlug
 
-  if (!requestedStateSlug && !requestedBookingSlug) {
-    await prisma.practice.update({
+  await prisma.$transaction(async (tx) => {
+    const membership = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    if (membership.role === "THERAPIST") {
+      const therapistCount = await tx.practiceMembership.count({ where: { practiceId, role: { in: [...THERAPIST_ROLES] } } })
+      if (therapistCount !== 1) throw new Error("Only owners and staff can manage public booking links.")
+    }
+
+    if (!clear) {
+      if (!publicBookingStateSlug) throw new Error("Choose a state before saving a branded booking URL.")
+      if (!publicBookingSlug || publicBookingSlug.length < 3) {
+        throw new Error("Choose a branded booking URL name with at least three letters or numbers.")
+      }
+      const existing = await tx.practice.findFirst({
+        where: { publicBookingStateSlug, publicBookingSlug, NOT: { id: practiceId } },
+        select: { id: true },
+      })
+      if (existing) throw new Error("That public booking URL is already in use in this state.")
+    }
+
+    await tx.practice.update({
       where: { id: practiceId },
       data: {
-        publicBookingStateSlug: null,
-        publicBookingSlug: null,
+        publicBookingStateSlug: clear ? null : publicBookingStateSlug,
+        publicBookingSlug: clear ? null : publicBookingSlug,
       },
     })
-    revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-    redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
-  }
-
-  if (!publicBookingStateSlug) {
-    throw new Error("Choose a state before saving a branded booking URL.")
-  }
-  if (!publicBookingSlug || publicBookingSlug.length < 3) {
-    throw new Error("Choose a branded booking URL name with at least three letters or numbers.")
-  }
-
-  const existing = await prisma.practice.findFirst({
-    where: {
-      publicBookingStateSlug,
-      publicBookingSlug,
-      NOT: { id: practiceId },
-    },
-    select: { id: true },
-  })
-  if (existing) {
-    throw new Error("That public booking URL is already in use in this state.")
-  }
-
-  await prisma.practice.update({
-    where: { id: practiceId },
-    data: {
-      publicBookingStateSlug,
-      publicBookingSlug,
-    },
   })
 
-  revalidateCalendarRoutes(practice.slug, `/book/${publicBookingStateSlug}/${publicBookingSlug}`)
+  revalidateCalendarRoutes(practice.slug, clear ? publicBookingPathForPractice(practice) : `/book/${publicBookingStateSlug}/${publicBookingSlug}`)
   redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 

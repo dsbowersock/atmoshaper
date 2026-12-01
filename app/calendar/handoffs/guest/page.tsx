@@ -5,7 +5,7 @@ import { readGuestDepartureNotice } from "@/lib/practice-departures"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
-import { AppointmentHandoffCard } from "../handoff-card"
+import { AppointmentHandoffCard, HandoffTerms } from "../handoff-card"
 
 export const metadata: Metadata = { title: "Appointment update", referrer: "no-referrer", robots: { index: false, follow: false } }
 
@@ -22,10 +22,13 @@ export default async function GuestAppointmentHandoffPage({ searchParams }: {
       {result?.kind === "notice" ? <>
         {status === "handoff-terms-stale" && <p role="status">The terms changed. Ask the practitioner for an updated notice.</p>}
         <AppointmentHandoffCard handoff={result.handoff} guest={notice} />
-      </> : <AppSurface title="Appointment update" description={result?.kind === "confirmation"
-        ? "Your confirmation was saved. Contact the practitioner if you have questions about the appointment."
-        : "This link is unavailable. Check your most recent appointment notice or contact the practice."}
-      />}
+      </> : result?.kind === "confirmation" ? <AppSurface title="Appointment confirmation receipt" description={result.cancelled
+        ? "This appointment was later cancelled. These are the terms you previously accepted."
+        : "Your confirmation was saved for the terms below."}
+      >
+        <HandoffTerms terms={result.terms} timeZone="UTC" includeYear />
+      </AppSurface> : <AppSurface title="Appointment update"
+        description="This link is unavailable. Check your most recent appointment notice or contact the practice." />}
     </CalendarOperatorShell>
   )
 }

@@ -12,6 +12,7 @@ import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import {
   buildCalendarCreationPlan,
+  canCreateCalendarFlow,
   sanitizeCalendarAuditMetadata,
 } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
@@ -27,6 +28,7 @@ import {
   fieldInteger,
   fieldString,
   getPracticeOrThrow,
+  lockCalendarOperatorAccess,
   operationalCalendarNote,
 } from "./access"
 import {
@@ -511,6 +513,11 @@ export async function createReminder(formData: FormData) {
   })
 
   await prisma.$transaction(async (tx) => {
+    const { role } = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    if (!canCreateCalendarFlow({ flow: "REMINDER", role, actorUserId: userId, targetUserId })) {
+      throw new Error("You do not have access to create this calendar item.")
+    }
+    await assertPracticeTherapist(practiceId, targetUserId, tx)
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
 
     await tx.calendarReminder.create({

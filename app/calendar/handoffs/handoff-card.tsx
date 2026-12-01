@@ -16,9 +16,14 @@ const descriptions = {
   CANCELLED: "This appointment was cancelled.",
 }
 
-function Terms({ terms, timeZone }: { terms: Handoff["original"]; timeZone: string }) {
+export function HandoffTerms({ terms, timeZone, includeYear = false }: {
+  terms: Pick<Handoff["original"], "startsAt" | "endsAt" | "location" | "merchantLabel">
+  timeZone: string
+  includeYear?: boolean
+}) {
   const dayAndTime = new Intl.DateTimeFormat("en-US", {
     timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    year: includeYear ? "numeric" : undefined,
   })
   return (
     <div className="space-y-1 text-sm">
@@ -55,11 +60,11 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
         </p>}
         <section aria-label="Original appointment">
           <h3 className="font-medium">Original appointment</h3>
-          <Terms terms={handoff.original} timeZone={handoff.timeZone} />
+          <HandoffTerms terms={handoff.original} timeZone={handoff.timeZone} />
         </section>
         {handoff.proposed && <section aria-label="Handoff terms">
           <h3 className="font-medium">{handoff.state === "TRANSFERRED" ? "Current appointment" : "Proposed appointment"}</h3>
-          <Terms terms={handoff.proposed} timeZone={handoff.timeZone} />
+          <HandoffTerms terms={handoff.proposed} timeZone={handoff.timeZone} />
         </section>}
         {notice && <p className="text-sm">
           {notice.delivered ? "Client notice sent by email." : notice.account ? "Notice available in the client’s AtmoShaper account."

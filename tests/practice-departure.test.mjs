@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
 import * as capability from "../lib/practice-departure-capability.ts"
+import * as publicBookingUrl from "../lib/public-booking-url.js"
 import {
   appointmentHandoffState,
   ownsDepartureNotice,
@@ -103,20 +105,102 @@ test("a proven pre-dispatch failure leaves a guest notice retryable, while an am
   assert.equal(sent, false)
 })
 
-test("an unexpired consumed guest notice shows a limited receipt even after another revision", async () => {
+test("an unexpired consumed guest notice shows only the accepted terms after cancellation", async () => {
   const secret = "synthetic-notice-test-secret"
   const now = new Date("2031-01-01T12:00Z")
   const notice = {
     id: "cdummy1234567890abcdefghi", revision: 2, createdAt: now, guestConfirmedAt: now,
-    departure: { clientUserId: null, revision: 4 },
+    departure: { clientUserId: null, revision: 4, state: "CANCELLED", appointment: { status: "CANCELLED" },
+      proposedStartsAt: original.startsAt, proposedEndsAt: original.endsAt, proposedLocation: "Room 2",
+      proposedMerchantLabel: "Independent practice", proposedMerchantPracticeId: "private-id", clientEmail: "guest@example.test" },
   }
   const token = departureAccessToken(notice.id, notice.revision, notice.createdAt, secret)
   const db = { practiceAppointmentDepartureNotice: { findUnique: async () => notice } }
-  assert.deepEqual(await readGuestDepartureNotice(db, token, secret, now), { kind: "confirmation" })
+  assert.deepEqual(await readGuestDepartureNotice(db, token, secret, now), {
+    kind: "confirmation", cancelled: true, terms: {
+      startsAt: original.startsAt, endsAt: original.endsAt, location: "Room 2", merchantLabel: "Independent practice",
+    },
+  })
   assert.equal(await readGuestDepartureNotice(db, token, "other-secret", now), null)
   assert.equal(await readGuestDepartureNotice(db, token, secret, new Date("2031-01-08T12:00Z")), null)
   notice.guestConfirmedAt = null
   assert.equal(await readGuestDepartureNotice(db, token, secret, now), null)
+})
+
+const operatorActionSources = await Promise.all(["access", "booking", "events"].map((name) => (
+  readFile(new URL(`../app/calendar/actions/${name}.ts`, import.meta.url), "utf8")
+)))
+
+/** Expose the preflight snapshot and the later locked view at the real action boundary. */
+function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole = "THERAPIST", therapistCount = 1 } = {}) {
+  const writes = []
+  const practice = { id: "practice", slug: "practice", timezone: "UTC" }
+  const practiceDelegate = { findUnique: async () => practice, findFirst: async () => null,
+    update: async ({ data }) => { writes.push(data) } }
+  const tx = {
+    $queryRaw: async () => [{ id: practice.id }],
+    practice: practiceDelegate,
+    practiceMembership: {
+      findUnique: async () => currentRole && { role: currentRole },
+      findFirst: async () => targetRole && { role: targetRole },
+      count: async () => therapistCount,
+    },
+    calendarEvent: { create: async () => { writes.push("reminder event"); return { id: "event" } } },
+    calendarReminder: { create: async () => writes.push("reminder") },
+  }
+  const db = {
+    practice: practiceDelegate,
+    practiceMembership: { findUnique: async () => ({ role }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
+    $transaction: (work) => work(tx),
+  }
+  const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
+    "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
+  const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
+  Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
+    "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
+  const booking = load(operatorActionSources[1], "booking.ts", { ...deps, "@/lib/public-booking-url": publicBookingUrl })
+  const events = load(operatorActionSources[2], "events.ts", { ...deps,
+    "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
+    "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
+    "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {}, "./availability": {}, "./service-catalog": {},
+    "./audit": { writeCalendarAuditAndNotifications: async () => writes.push("notification") },
+  })
+  return { ...booking, ...events, writes }
+}
+
+test("a removed Staff member cannot clear or change the public booking link after preflight", async () => {
+  const fixture = revokedOperatorFixture()
+  const form = new FormData()
+  form.set("practiceId", "practice")
+  await assert.rejects(() => fixture.savePublicBookingUrl(form), /do not have access/)
+  form.set("publicBookingStateSlug", "ohio")
+  form.set("publicBookingSlug", "new-booking-link")
+  await assert.rejects(() => fixture.savePublicBookingUrl(form), /do not have access/)
+  assert.deepEqual(fixture.writes, [])
+})
+
+test("a Therapist can change a public booking link only while they are the sole current provider", async () => {
+  const shared = revokedOperatorFixture({ role: "THERAPIST", currentRole: "THERAPIST", therapistCount: 2 })
+  const solo = revokedOperatorFixture({ role: "THERAPIST", currentRole: "THERAPIST" })
+  const form = new FormData()
+  form.set("practiceId", "practice")
+  await assert.rejects(() => shared.savePublicBookingUrl(form), /Only owners and staff/)
+  await assert.rejects(() => solo.savePublicBookingUrl(form), /redirected/)
+  assert.deepEqual(shared.writes, [])
+  assert.deepEqual(solo.writes, [{ publicBookingStateSlug: null, publicBookingSlug: null }])
+})
+
+test("a reminder is rejected when either the operator or target was removed after preflight", async () => {
+  const removedOperator = revokedOperatorFixture()
+  const removedTarget = revokedOperatorFixture({ currentRole: "STAFF", targetRole: null })
+  const form = new FormData()
+  form.set("practiceId", "practice")
+  form.set("targetUserId", "target")
+  form.set("startsAt", "2031-01-01T12:00:00Z")
+  await assert.rejects(() => removedOperator.createReminder(form), /do not have access/)
+  await assert.rejects(() => removedTarget.createReminder(form), /Choose a therapist/)
+  assert.deepEqual(removedOperator.writes, [])
+  assert.deepEqual(removedTarget.writes, [])
 })
 
 test("only the current destination practitioner can approve a transferred request", async () => {

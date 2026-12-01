@@ -119,12 +119,13 @@ export async function lockCalendarOperatorAccess(
   return membership
 }
 
-export async function assertPracticeTherapist(practiceId: string, therapistId: string) {
-  const therapist = await prisma.practiceMembership.findFirst({
+/** Accepts the caller's locked practice transaction for write-time checks. */
+export async function assertPracticeTherapist(practiceId: string, therapistId: string, db: Prisma.TransactionClient = prisma) {
+  const therapist = await db.practiceMembership.findFirst({
     where: {
       practiceId,
       userId: therapistId,
-      role: { in: ["OWNER", "THERAPIST"] },
+      role: { in: [...THERAPIST_ROLES] },
     },
     select: { id: true },
   })

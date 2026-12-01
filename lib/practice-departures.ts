@@ -301,7 +301,18 @@ async function verifiedGuestNotice(tx: Db, token: string, secret: string, now: D
 export async function readGuestDepartureNotice(tx: Db, token: string, secret: string, now = new Date()) {
   const notice = await verifiedGuestNotice(tx, token, secret, now)
   if (!notice) return null
-  if (notice.guestConfirmedAt) return { kind: "confirmation" as const }
+  if (notice.guestConfirmedAt) {
+    const { departure } = notice
+    const accepted = proposedTerms(departure)
+    if (!accepted) return null
+    // Once transferred, these fields are frozen. Later status changes only annotate the receipt.
+    const { startsAt, endsAt, location, merchantLabel } = accepted
+    return {
+      kind: "confirmation" as const,
+      cancelled: departure.appointment.status === "CANCELLED",
+      terms: { startsAt, endsAt, location, merchantLabel },
+    }
+  }
   return notice.departure.revision === notice.revision
     ? { kind: "notice" as const, handoff: displayHandoff(notice.departure, "client") }
     : null
