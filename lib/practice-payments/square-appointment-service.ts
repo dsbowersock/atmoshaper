@@ -10,7 +10,7 @@ import { originalSquareBookingLocation } from "./square-booking-policy"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { authorizedSquareSeller, currentSquareOwner, lockSquarePractices, verifySquareCollection } from "./square-appointment-merchant"
 import { readSquareEvent, squareCheckoutRequest, squareOrderMatches, squarePaymentOutcome, squareProviderId } from "./square-appointment-contract"
-import { SQUARE_PAYMENT_PATH, SquareInvalidCursorError, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
+import { deleteSquarePaymentLink, SQUARE_PAYMENT_PATH, SquareInvalidCursorError, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
 
 const appointmentSelect = {
   id: true, practiceId: true, status: true, startsAt: true, serviceName: true,
@@ -19,7 +19,7 @@ const appointmentSelect = {
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   practice: { select: { timezone: true } },
   practiceClient: { select: { displayName: true } },
-  bookingGroup: { select: { prepayment: true } },
+  bookingGroup: { select: { practiceId: true, prepayment: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
     select: { state: true, proposedMerchantPracticeId: true, proposedMerchantLabel: true } },
   stripePayment: { select: { appointmentId: true } },
@@ -171,10 +171,10 @@ function linkDetails(config: SquareConfig, link?: PaymentLink) {
 
 const clearedSearch = { checkoutSearchCursor: null, checkoutSearchOffset: 0 }
 
-/** Call only with the exact verified order. Square documents CANCELED as terminal and unpaid. */
-async function closeCanceledSquareOrder(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment, order: Order) {
+/** Record a terminal canceled order after checking its tender evidence. */
+async function closeCanceledSquareOrder(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment, order: Order, verifiedUnpaid = false) {
   if (order.state !== "CANCELED" || !order.id
-    || (order.tenders !== undefined && (!Array.isArray(order.tenders) || order.tenders.length !== 0))) return false
+    || (!verifiedUnpaid && order.tenders !== undefined && (!Array.isArray(order.tenders) || order.tenders.length !== 0))) return false
   await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: {
     orderId: order.id, orderCanceledAt: new Date(), ...clearedSearch,
   } })
@@ -329,6 +329,164 @@ async function findSquareCheckoutLink(tx: Prisma.TransactionClient, config: Squa
     } })
   }
   return null
+}
+
+const expiryBatchSize = 3
+const expiryRetryMs = 5 * 60_000
+type ExpiryCandidate = { id: string; appointmentId: string; appointment: CheckoutLockScope }
+type ExpiryResult = "closed" | "paidReview" | "pending" | "manualReview" | "skipped"
+
+/** The job derives both lock scopes from the frozen booking and original seller. */
+async function lockSquareExpiry(tx: Prisma.TransactionClient, config: SquareConfig, candidate: ExpiryCandidate) {
+  const { appointmentId, appointment: { practiceId, originalMerchantPracticeId, bookingGroupId } } = candidate
+  if (!originalMerchantPracticeId || !bookingGroupId) return null
+  await lockSquarePractices(tx, practiceId, originalMerchantPracticeId)
+  const hold = await lockBookingPrepayment(tx, bookingGroupId)
+  await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
+  const appointment = await tx.appointment.findFirst({
+    where: { id: appointmentId, originalStripeMerchantId: null },
+    select: { ...appointmentSelect, originalSquareMerchant: true },
+  })
+  const operation = appointment?.squarePayment
+  const merchant = appointment?.originalSquareMerchant
+  if (!appointment || !merchant || !operation || !hold?.expiresAt || hold.expiresAt > new Date()
+    || (hold.state !== "AWAITING_PAYMENT" && hold.state !== "RELEASED")
+    || hold.policyVersion !== FULL_PREPAYMENT_POLICY || hold.anchorAppointmentId !== appointmentId
+    || appointment.practiceId !== practiceId || appointment.bookingGroup?.practiceId !== practiceId
+    || appointment.bookingGroupId !== bookingGroupId || appointment.originalMerchantPracticeId !== originalMerchantPracticeId
+    || merchant.practiceId !== originalMerchantPracticeId || merchant.applicationId !== config.applicationId || merchant.mode !== config.mode
+    || operation.id !== candidate.id || !operation.bookingPrepayment || operation.receptionPracticeId || !operation.dispatchStartedAt
+    || operation.paidAt || (operation.orderCanceledAt && (!operation.expiryDeleteStartedAt || !operation.expiryCheckAfter))
+    || operation.mode !== config.mode || operation.currency !== "USD"
+    || operation.amountCents !== hold.amountCents || operation.merchantRef !== merchant.id || operation.merchantId !== merchant.merchantId
+    || originalSquareBookingLocation(hold, merchant) !== operation.locationId) return null
+  return { operation, merchant, hold }
+}
+
+type ExpiryScope = NonNullable<Awaited<ReturnType<typeof lockSquareExpiry>>>
+
+/** Inspect every bounded, order-bound tender before treating a link as unpaid. */
+async function readSquareExpiryOrder(config: SquareConfig, token: string, operation: AppointmentSquarePayment) {
+  if (!operation.orderId) return null
+  const { order } = await getSquareOrder(config, token, operation.orderId)
+  if (!order || !squareOrderMatches(operation, order)) return null
+  if (order.tenders !== undefined && (!Array.isArray(order.tenders) || order.tenders.length > 5)) return null
+  const ids = new Set<string>()
+  for (const tender of order.tenders ?? []) {
+    if (!tender?.payment_id || !squareProviderId(tender.payment_id)) return null
+    ids.add(tender.payment_id)
+  }
+  const results = await Promise.allSettled([...ids].map(async (id) => ({
+    id, outcome: squarePaymentOutcome(operation, order, (await getSquarePayment(config, token, id)).payment, id),
+  })))
+  const paid = results.flatMap((result) => result.status === "fulfilled" && result.value.outcome === "paid" ? [result.value.id] : [])
+  if (paid.length === 1) return { order, paidId: paid[0], unpaid: false }
+  return { order, unpaid: results.every((result) => result.status === "fulfilled" && result.value.outcome === "unpaid") }
+}
+
+async function settleSquareExpiryOrder(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment,
+  result: Awaited<ReturnType<typeof readSquareExpiryOrder>>): Promise<ExpiryResult | null> {
+  if (result?.paidId && operation.orderId) {
+    await persistSquareOutcome(tx, operation, operation.orderId, result.paidId, "paid")
+    return "paidReview"
+  }
+  if (result?.unpaid && result.order.state === "CANCELED" && operation.orderCanceledAt) {
+    // One delayed reread covers tender projection lag after the immediate
+    // canceled-order response. Later receipts can still arrive by webhook.
+    await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: { expiryCheckAfter: null } })
+    return "skipped"
+  }
+  if (result?.unpaid && await closeCanceledSquareOrder(tx, operation, result.order, true)) return "closed"
+  return null
+}
+
+/** An expired hold releases locally even when Square cannot be reached. */
+async function prepareSquareExpiry(tx: Prisma.TransactionClient, config: SquareConfig, current: ExpiryScope) {
+  let { operation } = current
+  if (operation.expiryCheckAfter && operation.expiryCheckAfter > new Date()) return "skipped" as const
+  await settleBookingPrepayment(tx, current.hold, "EXPIRED")
+  await tx.appointmentSquarePayment.update({ where: { id: operation.id },
+    data: { expiryCheckAfter: new Date(Date.now() + expiryRetryMs) } })
+  const retry = operation.expiryDeleteStartedAt ? "manualReview" as const : "pending" as const
+  const token = await authorizedSquareSeller(tx, current.merchant, config).catch(() => null)
+  if (!token) return retry
+  if ((!operation.orderId || !operation.linkId) && !operation.expiryDeleteStartedAt) {
+    const found = await findSquareCheckoutLink(tx, config, token, operation).catch(() => null)
+    if (found) operation = { ...operation, ...found.link }
+  }
+  const before = await readSquareExpiryOrder(config, token, operation).catch(() => null)
+  const settled = await settleSquareExpiryOrder(tx, operation, before)
+  if (settled) return settled
+  if (retry === "manualReview" || !before?.unpaid || !["DRAFT", "OPEN"].includes(before.order.state ?? "")
+    || !operation.orderId || !operation.linkId || !squareProviderId(operation.linkId)) return retry
+  const { payment_link: link } = await squareRequest<{ payment_link?: PaymentLink }>(config,
+    PAYMENT_LINKS + "/" + encodeURIComponent(operation.linkId), token).catch(() => ({ payment_link: undefined }))
+  if (link?.id !== operation.linkId || link.order_id !== operation.orderId) return retry
+  const startedAt = new Date()
+  await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: { expiryDeleteStartedAt: startedAt } })
+  return { startedAt, linkId: operation.linkId, orderId: operation.orderId, expiresAt: current.hold.expiresAt?.getTime() }
+}
+
+async function expireSquareBookingPrepayment(config: SquareConfig, candidate: ExpiryCandidate): Promise<ExpiryResult> {
+  const prepared = await prisma.$transaction(async (tx) => {
+    const current = await lockSquareExpiry(tx, config, candidate)
+    return current ? prepareSquareExpiry(tx, config, current) : "skipped"
+  }, { timeout: 55_000 })
+  if (typeof prepared === "string") return prepared
+
+  // Commit the attempt before DELETE. A lost reply or process failure leaves
+  // the row available for read-only recovery through this worker and webhooks.
+  return prisma.$transaction(async (tx) => {
+    const current = await lockSquareExpiry(tx, config, candidate)
+    const operation = current?.operation
+    if (!current || !operation || operation.orderCanceledAt
+      || operation.expiryDeleteStartedAt?.getTime() !== prepared.startedAt.getTime()
+      || operation.linkId !== prepared.linkId || operation.orderId !== prepared.orderId
+      || current.hold.expiresAt?.getTime() !== prepared.expiresAt) return "skipped"
+    const token = await authorizedSquareSeller(tx, current.merchant, config).catch(() => null)
+    const before = token ? await readSquareExpiryOrder(config, token, operation).catch(() => null) : null
+    if (!token || !before?.unpaid || !["DRAFT", "OPEN"].includes(before.order.state ?? "")) {
+      // This invocation still owns the claim and has made no cancellation call.
+      await tx.appointmentSquarePayment.update({ where: { id: operation.id }, data: { expiryDeleteStartedAt: null } })
+      return await settleSquareExpiryOrder(tx, operation, before) ?? "pending"
+    }
+    const reply = await deleteSquarePaymentLink(config, token, prepared.linkId).catch(() => null)
+    const after = await readSquareExpiryOrder(config, token, operation).catch(() => null)
+    // Even an unsuccessful DELETE can race a receipt. The reread determines
+    // the booking outcome, and an unexpected reply never targets another link.
+    const settled = await settleSquareExpiryOrder(tx, operation, after)
+    if (settled) return settled
+    return reply?.id === prepared.linkId && reply.cancelled_order_id === prepared.orderId ? "pending" : "manualReview"
+  }, { timeout: 50_000 })
+}
+
+/** Select a bounded batch by the persisted deadline, independent of any browser visit. */
+export async function expireSquareBookingPrepayments(config: SquareConfig) {
+  const now = new Date()
+  const candidates = await prisma.appointmentSquarePayment.findMany({
+    where: {
+      mode: config.mode, merchant: { applicationId: config.applicationId }, bookingPrepayment: true,
+      dispatchStartedAt: { not: null }, paidAt: null, receptionPracticeId: null,
+      AND: [{ OR: [{ orderCanceledAt: null }, { expiryDeleteStartedAt: { not: null }, expiryCheckAfter: { not: null } }] }],
+      OR: [{ expiryCheckAfter: null }, { expiryCheckAfter: { lte: now } }],
+      appointment: {
+        bookingGroupId: { not: null }, originalMerchantPracticeId: { not: null }, originalStripeMerchantId: null,
+        bookingPrepaymentAnchor: { paymentProvider: "SQUARE", policyVersion: FULL_PREPAYMENT_POLICY,
+          expiresAt: { lte: now }, state: { in: ["AWAITING_PAYMENT", "RELEASED"] } },
+      },
+    },
+    orderBy: [{ expiryCheckAfter: { sort: "asc", nulls: "first" } }, { id: "asc" }], take: expiryBatchSize,
+    select: { id: true, appointmentId: true, appointment: { select: {
+      practiceId: true, originalMerchantPracticeId: true, bookingGroupId: true,
+    } } },
+  })
+  const results = await Promise.allSettled(candidates.map((candidate) => expireSquareBookingPrepayment(config, candidate)))
+  const counts = { closed: 0, paidReview: 0, pending: 0, manualReview: 0, skipped: 0, failed: 0 }
+  for (const result of results) {
+    if (result.status === "fulfilled") counts[result.value]++
+    else counts.failed++
+  }
+  return counts
 }
 
 /** An explicitly requested status check repairs only the existing operation using its original seller. */

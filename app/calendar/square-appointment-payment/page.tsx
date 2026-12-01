@@ -106,6 +106,8 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       </p>}
       {originalHold && hold.state === "RELEASED" && <p role="status">This booking hold ended. Choose another available time to book.</p>}
       {originalHold && hold.state === "PAID_REVIEW" && <p role="status">Square reported payment after the booking could no longer be confirmed. Contact the collecting business to review your payment.</p>}
+      {practiceId && hold?.paymentProvider === "SQUARE" && hold.state === "PAID_REVIEW" && receipt?.paidAt
+        && <p role="status">This late payment needs review by the collecting business. The booking hold ended.</p>}
       {originalHold && hold.state === "CONFIRMED" && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
       {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">
         <p role="status">Square has yet to verify the card. Check the original setup before continuing.</p>

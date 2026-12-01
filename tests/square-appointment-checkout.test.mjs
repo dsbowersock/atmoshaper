@@ -151,7 +151,8 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
     merchantRef: merchant.id, merchantAccountId: merchant.merchantId, sellerIdentityKey: bookingPolicy.squareBookingSellerKey(merchant),
     livemode: false, amountCents: 8750, squareLocationId: merchant.locationId, squareLocationName: merchant.locationName,
     ...paymentHold }
-  if (hold) Object.assign(appointment, { bookingGroupId: hold.bookingGroupId, status: "REQUESTED", bookingGroup: { prepayment: hold } })
+  if (hold) Object.assign(appointment, { bookingGroupId: hold.bookingGroupId, status: "REQUESTED",
+    bookingGroup: { practiceId: appointment.practiceId, prepayment: hold } })
   const state = { hold, row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
   let transaction = Promise.resolve()
   let appointmentLocked = false
@@ -165,6 +166,7 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
           const result = await callback(db)
           state.commits.push(structuredClone(state.row))
           if (state.row?.dispatchStartedAt && !previous?.dispatchStartedAt && state.onFence) state.onFence()
+          if (state.row?.expiryDeleteStartedAt && !previous?.expiryDeleteStartedAt && state.onExpiryFence) state.onExpiryFence()
           return result
         } catch (error) {
           state.row = previous
@@ -189,11 +191,14 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
     } },
     bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
+      findMany: async () => state.row && hold ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
+        originalMerchantPracticeId: merchant.practiceId, bookingGroupId: hold.bookingGroupId } }] : [],
       create: async ({ data }) => {
         locksHeld()
         assert.equal(state.row, null)
         state.row = { dispatchStartedAt: null, orderId: null, paidAt: null, linkId: null,
-          checkoutSearchCursor: null, checkoutSearchOffset: 0, orderCanceledAt: null, ...data }
+          checkoutSearchCursor: null, checkoutSearchOffset: 0, orderCanceledAt: null,
+          expiryCheckAfter: null, expiryDeleteStartedAt: null, ...data }
         return state.row
       },
       findUnique: async ({ where }) => {
@@ -259,7 +264,11 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
         assert.ok(source === appointment.practiceId ? seller === merchant.practiceId : source === merchant.practiceId)
         practicesLocked = true
       },
-      authorizedSquareSeller: async () => { assert.ok(practicesLocked); return "original-seller-token" },
+      authorizedSquareSeller: async () => {
+        assert.ok(practicesLocked)
+        if (state.authorizationUnavailable) throw new Error("seller authorization unavailable")
+        return "original-seller-token"
+      },
       currentSquareOwner: async () => { locksHeld(); return { id: "owner" } },
       verifySquareCollection: async () => {
         locksHeld()
@@ -272,6 +281,16 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
       SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment",
       SquareInvalidCursorError,
       squareHostedUrl: (_config, url) => url === hostedUrl ? url : null,
+      deleteSquarePaymentLink: async (_config, token, id) => {
+        locksHeld()
+        assert.equal(token, "original-seller-token")
+        assert.equal(id, link.id)
+        assert.ok(state.commits.at(-1).expiryDeleteStartedAt instanceof Date)
+        state.paths.push("DELETE " + id)
+        state.orderOverride = { ...state.orderOverride, state: "CANCELED" }
+        if (state.onDelete) await state.onDelete()
+        return { id, cancelled_order_id: order.id }
+      },
       squareRequest: async (_config, path, token, body) => {
         assert.equal(token, "original-seller-token")
         assert.ok(practicesLocked)
@@ -287,12 +306,16 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
           const cursor = new URL(path, config.origin).searchParams.get("cursor")
           return state.catalog ? state.catalog(cursor, link) : { payment_links: state.catalogMissing ? [] : [link] }
         }
+        if (path === "/v2/online-checkout/payment-links/" + link.id) return { payment_link: { ...link, ...state.linkOverride } }
         if (path === "/v2/orders/batch-retrieve") {
           assert.equal(body.location_id, operation.locationId)
           assert.ok(body.order_ids.length <= 100)
           return { orders: body.order_ids.includes(order.id) ? [providerOrder()] : [] }
         }
-        if (path === "/v2/orders/" + order.id) return { order: providerOrder() }
+        if (path === "/v2/orders/" + order.id) {
+          if (state.orderUnavailable) throw new Error("order unavailable")
+          return { order: providerOrder() }
+        }
         if (path === "/v2/payments/" + payment.id) return { payment: { ...payment, status: state.paymentStatus ?? payment.status } }
         assert.fail("unexpected Square request " + path)
       },
@@ -300,10 +323,168 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
   })
   return { api, state, merchant, open: () => api.openSquareAppointmentCheckout(config, scope, appointment.id, consent),
     refresh: () => api.refreshSquareAppointmentStatus(config, scope, appointment.id),
+    expire: () => api.expireSquareBookingPrepayments(config),
     webhook: (signal) => api.reconcileSquareAppointmentEvent(config, {
       type: "payment.updated", merchantId: merchant.merchantId, orderId: order.id, locationId: merchant.locationId, ...signal,
     }) }
 }
+
+test("the expiry worker closes the exact abandoned prepayment link only after its hold deadline", async () => {
+  const { state, open, expire } = squareServiceFixture({ paymentHold: {} })
+  assert.equal(await open(), hostedUrl)
+  state.orderOverride = { state: "DRAFT" }
+  await expire()
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  assert.ok(!state.paths.some((path) => path.startsWith("DELETE")))
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  await expire()
+  assert.equal(state.hold.state, "RELEASED")
+  assert.ok(state.row.orderCanceledAt instanceof Date)
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+  await expire()
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+})
+
+test("a payment that races expiry cancellation remains an exact merchant review receipt", async () => {
+  const { state, open, expire, webhook } = squareServiceFixture({ paymentHold: {} })
+  await open()
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  state.onDelete = () => { state.orderOverride.tenders = [{ payment_id: payment.id }] }
+  const results = await Promise.all([expire(), expire()])
+  assert.equal(results.reduce((sum, run) => sum + run.paidReview, 0), 1)
+  assert.equal(state.row.paymentId, payment.id)
+  assert.equal(state.hold.state, "PAID_REVIEW")
+  assert.ok(state.paths.includes("/v2/payments/" + payment.id))
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+  await webhook({ eventId: "late-replay", paymentId: payment.id })
+  assert.equal(state.hold.state, "PAID_REVIEW")
+  assert.equal(state.writes.filter((write) => write.paymentId === payment.id).length, 1)
+})
+
+test("a tender that appears after the canceled-order read still goes to merchant review", async () => {
+  const { state, open, expire } = squareServiceFixture({ paymentHold: {} })
+  await open()
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  assert.equal((await expire()).closed, 1)
+  state.row.expiryCheckAfter = new Date(Date.now() - 1000)
+  state.orderOverride.tenders = [{ payment_id: payment.id }]
+  assert.equal((await expire()).paidReview, 1)
+  assert.equal(state.row.paymentId, payment.id)
+  assert.equal(state.hold.state, "PAID_REVIEW")
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+})
+
+test("a lost cancellation reply recovers by reading the original order without sending a second DELETE", async () => {
+  const { state, open, expire } = squareServiceFixture({ paymentHold: {} })
+  await open()
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "OPEN" }
+  state.onDelete = () => {
+    state.orderUnavailable = true
+    throw new Error("cancellation reply lost")
+  }
+  assert.equal((await expire()).manualReview, 1)
+  assert.equal(state.hold.state, "RELEASED")
+  assert.equal(state.row.orderCanceledAt, null)
+  state.row.expiryCheckAfter = new Date(Date.now() - 1000)
+  state.orderUnavailable = false
+  assert.equal((await expire()).closed, 1)
+  assert.ok(state.row.orderCanceledAt instanceof Date)
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+})
+
+test("expiry still releases the booking when the original authorization or link cannot be verified", async () => {
+  const { state, merchant, open, expire } = squareServiceFixture({ paymentHold: {} })
+  await open()
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  state.authorizationUnavailable = true
+  assert.equal((await expire()).pending, 1)
+  assert.equal(state.hold.state, "RELEASED")
+  assert.equal(state.row.expiryDeleteStartedAt, null)
+  state.authorizationUnavailable = false
+  state.row.expiryCheckAfter = new Date(Date.now() - 1000)
+  state.linkOverride = { order_id: "unrelated-order" }
+  assert.equal((await expire()).pending, 1)
+  assert.equal(state.row.expiryDeleteStartedAt, null)
+  state.row.expiryCheckAfter = new Date(Date.now() - 1000)
+  state.linkOverride = {}
+  merchant.locationId = "new-location"
+  assert.equal((await expire()).closed, 1)
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+})
+
+test("when the seller authorization disappears after the fence, the unsent cancellation can recover", async () => {
+  const { state, open, expire } = squareServiceFixture({ paymentHold: {} })
+  await open()
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  state.onExpiryFence = () => { state.authorizationUnavailable = true }
+  assert.equal((await expire()).pending, 1)
+  assert.equal(state.row.expiryDeleteStartedAt, null)
+  assert.ok(!state.paths.some((path) => path.startsWith("DELETE")))
+  state.authorizationUnavailable = false
+  delete state.onExpiryFence
+  state.row.expiryCheckAfter = new Date(Date.now() - 1000)
+  assert.equal((await expire()).closed, 1)
+  assert.equal(state.paths.filter((path) => path.startsWith("DELETE")).length, 1)
+})
+
+test("an expired booking recovers its lost checkout response before canceling the link", async () => {
+  const { state, open, expire } = squareServiceFixture({ sale: { lostReply: true }, paymentHold: {} })
+  await assert.rejects(open(), /ambiguous reply/)
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  assert.equal((await expire()).closed, 1)
+  assert.equal(state.row.orderId, order.id)
+  assert.equal(state.row.linkId, "fixture-link")
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("only an authenticated scheduler can run Square expiry", async () => {
+  const routePath = "app/api/appointments/square/expire-prepayments/route.ts"
+  const route = load(await readFile(new URL("../" + routePath, import.meta.url), "utf8"), routePath, {
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => config },
+    "@/lib/practice-payments/square-appointment-service": { expireSquareBookingPrepayments: async () => ({ closed: 1, failed: 0 }) },
+  })
+  const name = "ATMO_APPOINTMENT_SQUARE_EXPIRY_SECRET"
+  const saved = process.env[name]
+  const request = (token) => new Request(config.origin + "/api/appointments/square/expire-prepayments", {
+    method: "POST", headers: { authorization: "Bearer " + token },
+  })
+  try {
+    delete process.env[name]
+    assert.equal((await route.POST(request("scheduler-fixture"))).status, 404)
+    process.env[name] = "scheduler-fixture"
+    assert.equal((await route.POST(request("wrong"))).status, 401)
+    const result = await route.POST(request("scheduler-fixture"))
+    assert.equal(result.status, 200)
+    assert.deepEqual(await result.json(), { closed: 1, failed: 0 })
+  } finally {
+    if (saved === undefined) delete process.env[name]
+    else process.env[name] = saved
+  }
+})
+
+test("Square cancellation sends a DELETE to the exact link using the seller token", async (t) => {
+  const providerPath = "lib/practice-payments/square-appointment-provider.ts"
+  const { deleteSquarePaymentLink } = load(await readFile(new URL("../" + providerPath, import.meta.url), "utf8"), providerPath, {
+    "server-only": {}, "@/lib/auth-security": {}, "./square-appointment-contract": contract,
+  })
+  const api = "https://square-api.example"
+  const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ id: "fixture-link", cancelled_order_id: order.id }))
+  const reply = await deleteSquarePaymentLink({ ...config, api }, "original-seller-token", "fixture-link")
+  assert.deepEqual(reply, { id: "fixture-link", cancelled_order_id: order.id })
+  assert.equal(fetchMock.mock.callCount(), 1)
+  const [url, request] = fetchMock.mock.calls[0].arguments
+  assert.equal(url, api + "/v2/online-checkout/payment-links/fixture-link")
+  assert.equal(request.method, "DELETE")
+  assert.equal(request.headers.Authorization, "Bearer original-seller-token")
+  assert.equal(request.body, undefined)
+})
 
 test("a temporary preflight failure leaves an unspent claim and concurrent retries send one checkout", async () => {
   const { state, open } = squareServiceFixture({ sale: { preflight: false } })

@@ -3671,6 +3671,8 @@ model AppointmentSquarePayment {
   checkoutSearchCursor String?
   checkoutSearchOffset Int @default(0)
   orderCanceledAt DateTime?
+  expiryCheckAfter DateTime?
+  expiryDeleteStartedAt DateTime?
   linkId String?
   checkoutUrl String?
   orderId String?
@@ -3681,6 +3683,7 @@ model AppointmentSquarePayment {
 
   @@unique([mode, orderId])
   @@unique([mode, paymentId])
+  @@index([mode, bookingPrepayment, expiryCheckAfter], map: "AppointmentSquarePayment_expiry_idx")
   @@index([merchantRef])
 }
 
