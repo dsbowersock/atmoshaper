@@ -4,7 +4,7 @@
 
 Continued #138 from `bb6f8ce1` and verified live `origin/main` at `366e90ec`. Integrated #148 through independently reviewed application commit `1a181973`. Review added a dispatch fence, protection for cancellation and handoff, resumable read-only recovery, fixed checkout amounts, and handling for delayed revocation. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-square-appointment-148.md)
 
-The earlier application passed the disposable migration and signed-in Square checkout, settlement and recovery journey. The final application passed the production-mode build and selected tests. Automatic approval review blocked applying the final schemas to the disposable fixtures pending separate database-write authorization.
+The final application passed the production-mode build and all 1,068 selected tests. After explicit approval, both disposable PostgreSQL fixtures upgraded from 60 to 63 migrations and retained the seeded records. Signed-in Chromium verified recovery of the original link beyond the first two pages and closure of a verified canceled order without replacing the link.
 
 ## December 1 card reservation and no-show fee batch 8
 
