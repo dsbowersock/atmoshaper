@@ -50,7 +50,7 @@ export default async function PracticeTeamPage({ searchParams }: {
 
   const { practiceId, practice, role } = membership
   const isOwner = role === "OWNER"
-  const canDeliver = isOwner && Boolean(getPracticeInvitationDelivery())
+  const canDeliver = isOwner && Boolean(session?.user?.emailVerified && getPracticeInvitationDelivery(session.user.id))
   const invitations = isOwner ? await prisma.practiceInvitation.findMany({
     where: { practiceId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],

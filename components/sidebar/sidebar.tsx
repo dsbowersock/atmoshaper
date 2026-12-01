@@ -57,7 +57,14 @@ export async function getAppSidebarData() {
     }
     : null
   const canSyncAccountSettings = Boolean(authenticatedUser)
-  const navigation = resolveNavigation(navigationContext) as SidebarNavigation
+  const navigationGroups = resolveNavigation({ ...navigationContext, practiceRoles: [] })
+  const calendarPracticeMenus = navigationContext.authState === "signed-in"
+    ? navigationContext.practiceRoles.map((practiceRole) => ({
+      practiceId: practiceRole.practiceId,
+      routes: resolveNavigation({ ...navigationContext, practiceRoles: [practiceRole] }).calendarMenuActions,
+    }))
+    : []
+  const navigation = { ...navigationGroups, calendarPracticeMenus } as SidebarNavigation
   const accountBootstrap: AccountShellBootstrap = {
     ownerKey: authenticatedUser?.id ?? null,
     syncEnabled: canSyncAccountSettings,
@@ -181,7 +188,7 @@ async function loadSidebarPracticeRoles(userId: string, database: SidebarDatabas
     return await database.practiceMembership.findMany({
       where: { userId },
       select: { practiceId: true, role: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
   } catch (error) {
     logSidebarContextLoadError("Failed to load sidebar practice role context", error)

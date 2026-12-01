@@ -265,14 +265,20 @@ it("rejects duplicate selected IDs before any processor call", async () => {
   assert.equal(processorCalls, 0)
 })
 
-function createRetirementDouble({ ownership = { id: "own_1", userId: "user_1", backgroundKey: "aurora", source: "PURCHASE", status: "ACTIVE", sourceOrderItemId: "item_1" } } = {}) {
+function createRetirementDouble({ ownership = { id: "own_1", userId: "user_1", backgroundKey: "aurora", source: "PURCHASE", status: "ACTIVE", sourceOrderItemId: "item_1" }, collections = [] } = {}) {
   const state = {
     ownership: ownership ? structuredClone(ownership) : null,
     wallet: { id: "wallet_1", userId: "user_1", balance: 0, version: 0 },
     entries: [],
     events: [],
+    collections,
   }
   const tx = {
+    commerceOrderItem: {
+      findFirst: async ({ where }) => state.collections.find((item) => item.userId === where.userId
+        && item.productType === where.productType && item.collectionAccessStatus === where.collectionAccessStatus
+        && item.collectionBackgroundKeys.includes(where.collectionBackgroundKeys.has)) ?? null,
+    },
     backgroundOwnership: {
       findUnique: async () => state.ownership ? structuredClone(state.ownership) : null,
       updateMany: async ({ where, data }) => {
@@ -318,6 +324,25 @@ it("retires active ownership and grants exactly one replacement credit", async (
   assert.equal(state.entries[0].type, "RETIREMENT_REPLACEMENT")
   assert.equal(state.entries[0].idempotencyKey, "background-credit:retirement-replacement:own_1")
   assert.equal(state.events.length, 1)
+})
+
+it("compensates a retired collection background only once across overlapping collection sources", async () => {
+  const collections = ["collection_1", "collection_2"].map((id) => ({
+    id, userId: "user_1", productType: "background_collection", collectionAccessStatus: "ACTIVE",
+    collectionBackgroundKeys: ["aurora", "vortex"],
+  }))
+  const { prismaClient, state } = createRetirementDouble({ ownership: null, collections })
+  const input = { prismaClient, userId: "user_1", backgroundKey: "aurora", transition: "RETIRED", reasonCode: "LICENSE_RETIRED" }
+
+  assert.equal((await transitionRetiredBackgroundOwnership(input)).changed, true)
+  assert.equal((await transitionRetiredBackgroundOwnership(input)).changed, false)
+  assert.equal(state.wallet.balance, 1)
+  assert.equal(state.entries.length, 1)
+  assert.equal(state.entries[0].sourceOrderItemId, "collection_1")
+  assert.deepEqual(state.collections.map(({ collectionAccessStatus, collectionBackgroundKeys }) => (
+    [collectionAccessStatus, collectionBackgroundKeys]
+  )), [["ACTIVE", ["aurora", "vortex"]], ["ACTIVE", ["aurora", "vortex"]]])
+  assert.equal(state.events[0].aggregateType, "CommerceOrderItem")
 })
 
 it("does not compensate unowned, legal-refund, or free-conversion cases", async () => {

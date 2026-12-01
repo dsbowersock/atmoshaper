@@ -37,6 +37,7 @@ export type PrepareBackgroundOrderInput = {
   returnPath?: unknown
   now?: Date
   collectionOffer?: BackgroundCollectionOffer
+  resumeCollectionOrderId?: string
 }
 
 export type PreparedBackgroundOrder = {
@@ -46,6 +47,7 @@ export type PreparedBackgroundOrder = {
   expiresAt: string
   subtotalAmount: number
   currency: typeof COMMERCE_CURRENCY
+  reservedCollection?: { purchaseCountry: string; legalAcceptance: CommerceLegalAcceptanceSnapshot }
   items: Array<{
     productType: typeof COMMERCE_PRODUCT_BACKGROUND | typeof COMMERCE_PRODUCT_BACKGROUND_COLLECTION
     productKey: string
@@ -70,6 +72,8 @@ type StoredOrder = {
   subtotalCents: number
   currency: string
   reservationExpiresAt: Date | null
+  purchaseCountry: string
+  legalAcceptance: unknown
   items: Array<{
     productType: string
     productKey: string
@@ -78,6 +82,7 @@ type StoredOrder = {
     quantity: number
     currency: string
     collectionOfferRevision?: string | null
+    collectionBackgroundKeys?: string[]
   }>
 }
 
@@ -245,6 +250,33 @@ async function prepareBackgroundOrderInTransaction(
   tx: Prisma.TransactionClient,
   input: Omit<PrepareBackgroundOrderInput, "prismaClient"> & { now: Date },
 ): Promise<PreparedBackgroundOrder> {
+  // An explicit resume may use the exact owner's immutable collection snapshot
+  // only. It never falls through to new-order preparation.
+  if (input.resumeCollectionOrderId) {
+    const stored = await loadStoredOrder(tx, input.resumeCollectionOrderId)
+    if (
+      !stored || stored.userId !== input.userId
+      || !stored.reservationExpiresAt || stored.reservationExpiresAt <= input.now
+      || stored.items.length !== 1
+      || stored.items[0].productType !== COMMERCE_PRODUCT_BACKGROUND_COLLECTION
+      || !stored.items[0].collectionBackgroundKeys?.length
+    ) {
+      throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+    }
+    const prepared = preparedOrderResult(stored)
+    const acceptedAt = (stored.legalAcceptance as { acceptedAt?: unknown } | null)?.acceptedAt
+    if (typeof acceptedAt !== "string" || !Number.isFinite(Date.parse(acceptedAt)) || Date.parse(acceptedAt) > input.now.getTime()) {
+      throw new CommerceError({ code: COMMERCE_ERROR_CODES.LEGAL_CONSENT_REQUIRED })
+    }
+    return {
+      ...prepared,
+      reservedCollection: {
+        purchaseCountry: normalizedPurchaseCountry(stored.purchaseCountry),
+        legalAcceptance: legalAcceptanceSnapshot(stored.legalAcceptance, new Date(acceptedAt)),
+      },
+    }
+  }
+
   const reconciled = await reconcileCommerceCartInTransaction(tx, {
     userId: input.userId,
     now: input.now,
@@ -377,6 +409,7 @@ export async function prepareBackgroundOrder(
     legalAcceptance: input.legalAcceptance,
     returnPath: input.returnPath,
     collectionOffer: input.collectionOffer,
+    resumeCollectionOrderId: input.resumeCollectionOrderId,
     now,
   })
 

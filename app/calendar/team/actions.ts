@@ -1,5 +1,7 @@
 "use server"
 
+import { cookies } from "next/headers"
+import { clearPracticeInvitationHandoff, PRACTICE_INVITATION_LOGIN_PATH, PRACTICE_INVITATION_PATH, readPracticeInvitationHandoff, writePracticeInvitationHandoff } from "@/lib/practice-invitation-handoff"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { getCurrentSession } from "@/auth"
@@ -28,7 +30,7 @@ export async function managePracticeInvitationAction(formData: FormData) {
     : { ...actor, operation, id: fieldString(formData, "invitationId"), revision: Number(fieldString(formData, "revision")) }
   const status = await managePracticeInvitation(input, {
     transaction: withPracticeInvitationTransaction,
-    deliver: getPracticeInvitationDelivery(),
+    deliver: session.user.emailVerified ? getPracticeInvitationDelivery(actor.actorId) : undefined,
     lifetimeHours: Number(process.env.PRACTICE_INVITATION_LIFETIME_HOURS),
   })
   revalidatePath("/calendar/team")
@@ -38,14 +40,19 @@ export async function managePracticeInvitationAction(formData: FormData) {
 /** Accepts only through a user submission. Visiting an email link grants nothing. */
 export async function acceptPracticeInvitationAction(formData: FormData) {
   const session = await getCurrentSession()
-  const token = fieldString(formData, "token")
-  if (!validPracticeInviteToken(token) || !(await isCalendarDatabaseReady())) redirect("/calendar/invitation?status=unavailable")
-  if (!session?.user?.id) redirect(`/login?callbackUrl=${encodeURIComponent(`/calendar/invitation?token=${token}`)}`)
+  const cookieStore = await cookies()
+  const token = fieldString(formData, "token") || readPracticeInvitationHandoff(cookieStore)
+  if (!token || !validPracticeInviteToken(token) || !(await isCalendarDatabaseReady())) redirect(`${PRACTICE_INVITATION_PATH}?status=unavailable`)
+  if (!session?.user?.id) {
+    if (!writePracticeInvitationHandoff(cookieStore, token)) redirect(`${PRACTICE_INVITATION_PATH}?status=unavailable`)
+    redirect(PRACTICE_INVITATION_LOGIN_PATH)
+  }
 
   const result = await acceptPracticeInvitation({ actorId: session.user.id, token }, {
     transaction: withPracticeInvitationTransaction,
   })
-  if (result.status !== "accepted") redirect(`/calendar/invitation?status=${result.status}`)
+  clearPracticeInvitationHandoff(cookieStore)
+  if (result.status !== "accepted") redirect(`${PRACTICE_INVITATION_PATH}?status=${result.status}`)
   clearSidebarCalendarContextCache(session.user.id)
   revalidatePath("/calendar")
   redirect(calendarPracticeHref("/calendar", result.practiceId))

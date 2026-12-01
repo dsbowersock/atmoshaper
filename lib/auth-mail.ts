@@ -9,7 +9,7 @@ type MailResult = {
   devLink?: string
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -36,7 +36,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION"
 }
 
 /**
@@ -50,6 +50,7 @@ async function sendMail(
   to: string | { name: string; address: string },
   subject: string,
   text: string,
+  actorId?: string,
 ): Promise<MailResult> {
   if (!isMailAttemptClass(mailClass)) {
     return { delivered: false } satisfies MailResult
@@ -58,9 +59,10 @@ async function sendMail(
     return { delivered: false } satisfies MailResult
   }
 
-  const decision = await consumeOperationalRateLimit({
-    operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY",
-  })
+  if (mailClass === "PRACTICE_INVITATION" && !actorId) return { delivered: false }
+  const decision = await consumeOperationalRateLimit(mailClass === "PRACTICE_INVITATION"
+    ? { operation: "EMAIL_PRACTICE_INVITATION", actorId: actorId! }
+    : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
     // Expected limiter denials are intentionally silent at this shared mail boundary:
     // attacker-triggered denials must not amplify into unbounded logging/Sentry cost.
@@ -150,12 +152,13 @@ export async function sendExistingAccountRegistrationNotice(email: string): Prom
 }
 
 /** Sends the fixed practice invitation mail without allowing caller-controlled headers or message text. */
-export function sendPracticeInvitationEmail(email: string, url: string) {
+export function sendPracticeInvitationEmail(email: string, url: string, actorId: string) {
   return sendMail(
-    "SECURITY",
+    "PRACTICE_INVITATION",
     { name: "", address: email },
     `Practice invitation from ${PUBLIC_PRODUCT_IDENTITY.name}`,
     `You were invited to join a practice on ${PUBLIC_PRODUCT_IDENTITY.name}. Sign in with this verified email address and accept before the link expires.\n\n${url}\n\nIf you were not expecting this invitation, you can ignore this email.`,
+    actorId,
   )
 }
 

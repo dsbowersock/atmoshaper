@@ -81,7 +81,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
-import { isNavigationRouteActive } from "@/lib/navigation"
+import { isNavigationRouteActive, selectCalendarPracticeMenu } from "@/lib/navigation"
 import { shouldExpandSidebarFromRail } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
@@ -233,7 +233,7 @@ export type SidebarNavigation = {
   secondaryNavigationRoutes: NavigationRoute[]
   accountMenuRoutes: NavigationRoute[]
   calendarSidebarActions: NavigationRoute[]
-  calendarMenuActions: NavigationRoute[]
+  calendarPracticeMenus?: Array<{ practiceId: string; routes: NavigationRoute[] }>
 }
 
 function initials(name: string, email: string) {
@@ -323,12 +323,12 @@ function SidebarRoute({
 }
 
 function NavPrimary({
-  calendarMenuRoutes,
+  calendarPracticeMenus,
   pathname,
   primaryGroups,
   tooltipSide,
 }: {
-  calendarMenuRoutes: NavigationRoute[]
+  calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"]
   pathname: string
   primaryGroups: NavigationGroup[]
   tooltipSide: "left" | "right"
@@ -363,7 +363,7 @@ function NavPrimary({
                 <SidebarMenu>
                   {group.routes.map((route) => (
                     route.id === "calendar" ? (
-                      <CalendarSidebarRoute key={route.id} route={route} calendarMenuRoutes={calendarMenuRoutes} pathname={pathname} tooltipSide={tooltipSide} />
+                      <CalendarSidebarRoute key={route.id} route={route} calendarPracticeMenus={calendarPracticeMenus} pathname={pathname} tooltipSide={tooltipSide} />
                     ) : (
                       <SidebarRoute key={route.id} route={route} pathname={pathname} tooltipSide={tooltipSide} />
                     )
@@ -394,7 +394,7 @@ function NavPrimary({
                   <SidebarMenu className="gap-0.5">
                     {group.routes.map((route) => (
                       route.id === "calendar" ? (
-                        <CalendarSidebarRoute key={route.id} route={route} nested calendarMenuRoutes={calendarMenuRoutes} pathname={pathname} tooltipSide={tooltipSide} />
+                        <CalendarSidebarRoute key={route.id} route={route} nested calendarPracticeMenus={calendarPracticeMenus} pathname={pathname} tooltipSide={tooltipSide} />
                     ) : (
                         <SidebarRoute key={route.id} nested route={route} pathname={pathname} tooltipSide={tooltipSide} />
                       )
@@ -464,7 +464,7 @@ function CalendarRequestBadges({
 
 function CalendarSidebarRoute(props: CalendarSidebarRouteProps) {
   return (
-    <React.Suspense fallback={<CalendarSidebarRouteContent {...props} />}>
+    <React.Suspense fallback={<CalendarSidebarRouteContent {...props} calendarPracticeMenus={[]} />}>
       <SelectedCalendarSidebarRoute {...props} />
     </React.Suspense>
   )
@@ -472,14 +472,15 @@ function CalendarSidebarRoute(props: CalendarSidebarRouteProps) {
 
 function SelectedCalendarSidebarRoute(props: CalendarSidebarRouteProps) {
   const params = useSearchParams()
-  const selectedPractice = props.pathname === "/calendar" || props.pathname.startsWith("/calendar/")
-    ? params?.get("practice") ?? undefined : undefined
+  const practiceParams = props.pathname === "/calendar" || props.pathname.startsWith("/calendar/")
+    ? params?.getAll("practice") : undefined
+  const selectedPractice = (practiceParams?.length ?? 0) > 1 ? "" : practiceParams?.[0] || undefined
   return <CalendarSidebarRouteContent {...props} selectedPractice={selectedPractice} />
 }
 
 type CalendarSidebarRouteProps = {
   route: NavigationRoute
-  calendarMenuRoutes: NavigationRoute[]
+  calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"]
   nested?: boolean
   pathname: string
   tooltipSide: "left" | "right"
@@ -487,7 +488,7 @@ type CalendarSidebarRouteProps = {
 
 function CalendarSidebarRouteContent({
   route,
-  calendarMenuRoutes,
+  calendarPracticeMenus,
   nested = false,
   pathname,
   tooltipSide,
@@ -499,14 +500,17 @@ function CalendarSidebarRouteContent({
   const { closeMobileSidebar } = useSidebarNavigation()
   const menuSide = isMobile ? "bottom" : settings.sidebarPosition === "right" ? "left" : "right"
   const menuAlign = isMobile ? "end" : "start"
-  // The account-level sidebar summary describes its default practice. Suppress it
-  // when the current URL selects another workspace.
-  const matchingContext = !selectedPractice || calendarContext.practice?.id === selectedPractice
+  const activePracticeMenu = selectCalendarPracticeMenu(calendarPracticeMenus ?? [], selectedPractice)
+  const calendarMenuRoutes = activePracticeMenu?.routes ?? []
+  // The summary is independently loaded for the default workspace. Display it
+  // only when that workspace matches the current verified menu selection.
+  const matchingContext = Boolean(activePracticeMenu && calendarContext.practice?.id === activePracticeMenu.practiceId)
   const pendingAppointmentRequestCount = matchingContext ? calendarContext.pendingAppointmentRequestCount : 0
   const openWaitlistEntryCount = matchingContext ? calendarContext.openWaitlistEntryCount : 0
 
   function practiceHref(href: string) {
-    if (!selectedPractice || href === "/calendar/sync" || href === "/calendar/personal") return href
+    if (!selectedPractice || !activePracticeMenu || href === "/calendar/sync" || href === "/calendar/personal"
+      || href === "/calendar/new/personal") return href
     return `${href}?practice=${encodeURIComponent(selectedPractice)}`
   }
 
@@ -824,7 +828,7 @@ export function AppSidebarClient({
               settings.sidebarPosition === "right" && "group-data-[state=expanded]:order-2",
             )}>
               <NavPrimary
-                calendarMenuRoutes={navigation.calendarMenuActions}
+                calendarPracticeMenus={navigation.calendarPracticeMenus}
                 pathname={pathname}
                 primaryGroups={navigation.primaryNavigationGroups}
                 tooltipSide={tooltipSide}
@@ -854,7 +858,7 @@ export function AppSidebarClient({
         <>
           <SidebarContent className="gap-0">
             <NavPrimary
-              calendarMenuRoutes={navigation.calendarMenuActions}
+              calendarPracticeMenus={navigation.calendarPracticeMenus}
               pathname={pathname}
               primaryGroups={navigation.primaryNavigationGroups}
               tooltipSide={tooltipSide}

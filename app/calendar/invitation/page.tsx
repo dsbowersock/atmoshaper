@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { cookies } from "next/headers"
+import { readPracticeInvitationHandoff } from "@/lib/practice-invitation-handoff"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { validPracticeInviteToken } from "@/lib/practice-invitations"
 import { PRIVATE_ROUTE_METADATA } from "@/lib/seo"
@@ -16,22 +18,22 @@ export default async function PracticeInvitationPage({ searchParams }: {
 }) {
   const params = await searchParams
   const token = typeof params.token === "string" && validPracticeInviteToken(params.token) ? params.token : null
-  const session = token ? await getCurrentRscSession() : null
+  const session = params.status ? null : await getCurrentRscSession()
+  const hasHandoff = !token && !params.status && Boolean(readPracticeInvitationHandoff(await cookies()))
+  const hasInvitation = Boolean(token || hasHandoff)
 
   return (
     <CalendarOperatorShell width="standard">
       <AppSurface title="Practice invitation" description={
         params.status === "duplicate" ? "This invitation has already been used."
-          : token ? "Accept this invitation using the verified email address it was sent to."
+          : hasInvitation ? "Accept this invitation using the verified email address it was sent to."
             : "This invitation is unavailable. Check that you are signed in with the invited verified address, or ask the practice owner for a current link."
       }>
-        {token && session?.user?.id ? (
+        {hasInvitation ? (
           <form action={acceptPracticeInvitationAction}>
-            <input type="hidden" name="token" value={token} />
-            <Button type="submit">Accept invitation</Button>
+            {token ? <input type="hidden" name="token" value={token} /> : null}
+            <Button type="submit">{session?.user?.id ? "Accept invitation" : "Sign in to accept"}</Button>
           </form>
-        ) : token ? (
-          <Button asChild><Link prefetch={false} href={`/login?callbackUrl=${encodeURIComponent(`/calendar/invitation?token=${token}`)}`}>Sign in to accept</Link></Button>
         ) : (
           <Button asChild variant="outline"><Link href="/calendar">Open Calendar</Link></Button>
         )}

@@ -10,6 +10,7 @@ import {
   navigationGroups,
   primaryNavigationGroups,
   resolveNavigation,
+  selectCalendarPracticeMenu,
   secondaryNavigationRoutes,
 } from "../lib/navigation.js"
 import { FEATURE_KEYS } from "../lib/membership.js"
@@ -386,6 +387,27 @@ describe("Navigation IA model", () => {
     assert.equal(primaryHrefs(adminNavigation).includes("/admin/anatomy"), true)
     assert.equal(primaryHrefs(adminNavigation).includes("/admin/anatomy/media-review"), true)
     assert.equal(primaryGroupIds(pendingAdminNavigation).includes("admin"), false)
+  })
+
+  it("switches calendar actions to the chosen verified practice without borrowing another role", () => {
+    const memberships = [
+      { practiceId: "owned-practice", role: "OWNER" },
+      { practiceId: "staff-practice", role: "STAFF" },
+      { practiceId: "therapist-practice", role: "THERAPIST" },
+    ]
+    const practiceMenus = memberships.map((membership) => ({
+      practiceId: membership.practiceId,
+      routes: resolveNavigation({ authState: "signed-in", practiceRoles: [membership] }).calendarMenuActions,
+    }))
+    const actions = (id) => selectCalendarPracticeMenu(practiceMenus, id)?.routes.map((route) => route.id) ?? []
+
+    assert.ok(actions(undefined).includes("calendar-new-personal"))
+    assert.ok(actions("staff-practice").includes("calendar-new-class"))
+    assert.ok(!actions("staff-practice").includes("calendar-new-personal"))
+    assert.ok(actions("therapist-practice").includes("calendar-new-personal"))
+    assert.ok(!actions("therapist-practice").includes("calendar-new-class"))
+    assert.deepEqual(actions("foreign-practice"), [])
+    assert.deepEqual(actions(""), [])
   })
 
   it("does not expose direct professional-record routes from sidebar navigation", () => {

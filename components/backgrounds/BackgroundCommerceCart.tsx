@@ -43,7 +43,7 @@ function CartContents({
   search: string
   signedIn: boolean
 }) {
-  const { state, removeFromCart, cancelReservation, backgroundPurchasesAvailable } = useBackgroundCommerce()
+  const { state, removeFromCart, cancelReservation, startCheckout, backgroundPurchasesAvailable } = useBackgroundCommerce()
   const [localError, setLocalError] = useState("")
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const cart = state.snapshot?.cart
@@ -57,7 +57,6 @@ function CartContents({
 
   const reservedOrder = cart.reservedOrder
   const collectionOffer = signedIn && purchasesAvailable ? state.snapshot?.collectionOffer : undefined
-  const canResumeCollection = reservedOrder?.collectionOfferRevision === collectionOffer?.revision
   if (compact && cart.items.length === 0 && !reservedOrder && cart.notices.length === 0 && !collectionOffer) {
     return null
   }
@@ -77,6 +76,15 @@ function CartContents({
       await cancelReservation(reservedOrder.orderId)
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : "The reservation could not be canceled.")
+    }
+  }
+
+  const resumeCollection = async (orderId: string) => {
+    setLocalError("")
+    try {
+      await startCheckout({ resumeCollectionOrderId: orderId })
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : "Checkout could not be reopened.")
     }
   }
 
@@ -144,16 +152,19 @@ function CartContents({
               {new Date(reservedOrder.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </time>.
           </p>
-          {reservedOrder.collectionOfferRevision && !canResumeCollection ? (
-            <p>Cancel this reservation to review a new offer.</p>
+          {reservedOrder.collectionOfferRevision ? (
+            <p>Return to the collection you reviewed with its reserved price and backgrounds.</p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={!purchasesAvailable || Boolean(reservedOrder.collectionOfferRevision && !canResumeCollection)}
+              disabled={!purchasesAvailable || mutationPending}
               className={!purchasesAvailable ? "disabled:pointer-events-auto disabled:cursor-not-allowed" : undefined}
-              onClick={() => onReviewCheckout?.(reservedOrder.collectionOfferRevision ? collectionOffer : undefined)}
+              onClick={() => {
+                if (reservedOrder.collectionOfferRevision) void resumeCollection(reservedOrder.orderId)
+                else onReviewCheckout?.()
+              }}
             >
               Return to checkout
             </Button>

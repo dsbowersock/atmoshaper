@@ -5,6 +5,7 @@ import {
   collectCommerceReconciliationIssues,
   runCommerceReconciliation,
 } from "../scripts/commerce-reconcile.mjs"
+import { collectCommerceAdminReconciliationIssues, reconcileCommerceAdminIssue } from "../lib/commerce/admin-service.ts"
 import { repairCommerceReversalIssue } from "../lib/commerce/reversal-service.ts"
 
 function driftedSnapshot() {
@@ -305,6 +306,69 @@ describe("commerce reconciliation", () => {
 
       assert.equal(result.changed, expectedChanged)
       assert.equal(state.ownership.status, expectedStatus)
+    })
+  }
+
+  for (const [kind, target, code] of [
+    ["refund", "REFUND_REVOKED", "REFUND_OWNERSHIP_NOT_REVOKED"],
+    ["dispute", "DISPUTE_SUSPENDED", "OPEN_DISPUTE_OWNERSHIP_NOT_SUSPENDED"],
+  ]) {
+    it(`reports and explicitly repairs an exact collection ${kind} without touching other sources`, async () => {
+      const collection = { id: "collection_line", orderId: "collection_order", productType: "background_collection",
+        collectionAccessStatus: "ACTIVE", order: { userId: "buyer" }, refundItems: [] }
+      const individual = { id: "individual_source", source: "PURCHASE", status: "ACTIVE" }
+      const credit = { id: "credit_source", source: "CREDIT", status: "ACTIVE" }
+      const overlappingCollection = { ...collection, id: "other_collection_line", orderId: "other_order" }
+      const refund = { id: "exact_refund", orderId: collection.orderId, paymentId: "payment", status: "SUCCEEDED",
+        items: [{ orderItemId: collection.id, orderItem: collection }], payment: { disputes: [] } }
+      const dispute = { id: "exact_dispute", status: "OPEN" }
+      const payment = { id: "payment", orderId: collection.orderId, status: "SUCCEEDED",
+        disputes: kind === "dispute" ? [dispute] : [] }
+      if (kind === "refund") collection.refundItems = [{ refund }]
+      const orders = [
+        { id: collection.orderId, status: "PAID", items: [collection], payments: [payment],
+          refunds: kind === "refund" ? [refund] : [] },
+        { id: "other_order", status: "PAID", items: [overlappingCollection, { ownership: individual }, { ownership: credit }] },
+      ]
+      const repairs = []
+      const prismaClient = {
+        commerceOrder: { findMany: async () => orders },
+        $transaction: async (callback) => callback({
+          commerceOrderItem: {
+            findUnique: async ({ where }) => [collection, overlappingCollection].find((item) =>
+              item.id === where.id && item.orderId === where.orderId && item.productType === where.productType),
+            updateMany: async ({ where, data }) => {
+              assert.equal(where.id, collection.id)
+              assert.equal(where.orderId, collection.orderId)
+              if (!where.collectionAccessStatus.in.includes(collection.collectionAccessStatus)) return { count: 0 }
+              Object.assign(collection, data)
+              return { count: 1 }
+            },
+          },
+          commerceRefund: { findUnique: async () => refund },
+          commercePayment: { findUnique: async () => payment },
+          commerceEvent: { create: async ({ data }) => repairs.push(data) },
+        }),
+      }
+      const audit = await runCommerceReconciliation({ prismaClient, repair: true })
+      const [issue] = audit.issues
+      assert.deepEqual(issue, {
+        code, orderId: collection.orderId, paymentId: payment.id, collectionOrderItemId: collection.id,
+        ...(kind === "refund" ? { refundId: refund.id } : { disputeId: dispute.id }),
+      })
+      assert.equal(audit.repaired, 0)
+      assert.equal(collection.collectionAccessStatus, "ACTIVE")
+      assert.equal(collectCommerceAdminReconciliationIssues(orders)[0].repairable, true)
+      assert.equal((await reconcileCommerceAdminIssue({
+        prismaClient, issue: { ...issue, collectionOrderItemId: overlappingCollection.id },
+      })).changed, false)
+      assert.deepEqual(await reconcileCommerceAdminIssue({ prismaClient, issue }), { changed: true, status: target })
+      assert.equal(collection.collectionAccessStatus, target)
+      assert.equal(individual.status, "ACTIVE")
+      assert.equal(credit.status, "ACTIVE")
+      assert.equal(overlappingCollection.collectionAccessStatus, "ACTIVE")
+      assert.equal(repairs[0].aggregateId, collection.id)
+      assert.deepEqual(collectCommerceReconciliationIssues(orders), [])
     })
   }
 

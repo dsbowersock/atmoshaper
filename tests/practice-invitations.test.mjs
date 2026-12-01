@@ -1,3 +1,10 @@
+import {
+  PRACTICE_INVITATION_LOGIN_PATH,
+  clearPracticeInvitationHandoff,
+  readPracticeInvitationHandoff,
+  writePracticeInvitationHandoff,
+} from "../lib/practice-invitation-handoff.ts"
+import * as invitationHandoff from "../lib/practice-invitation-handoff.ts"
 import assert from "node:assert/strict"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { readFile } from "node:fs/promises"
@@ -180,10 +187,30 @@ test("disabled delivery creates no invitation, and ambiguous delivery is never a
   assert.equal(attempts, 1)
 })
 
-test("signed-in browsers can send, revoke, resend, and accept an invitation", { timeout: 30_000 }, async () => {
+test("browsers can send, revoke, resend, and accept across a token-free sign-in handoff", { timeout: 30_000 }, async (t) => {
+  const previousSecret = process.env.AUTH_SECRET
+  process.env.AUTH_SECRET = "synthetic-handoff-browser-key"
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.AUTH_SECRET
+    else process.env.AUTH_SECRET = previousSecret
+  })
   const f = fixture()
-  const actors = new AsyncLocalStorage()
-  const getCurrentSession = async () => ({ user: { id: actors.getStore() } })
+  const requests = new AsyncLocalStorage()
+  const getCurrentSession = async () => {
+    const id = requests.getStore().cookieHeader.match(/fixture-user=([\w-]+)/)?.[1]
+    return id ? { user: { id, emailVerified: true } } : null
+  }
+  const cookies = async () => ({
+    get(name) {
+      const entry = requests.getStore().cookieHeader.split("; ")
+        .find((value) => value.startsWith(`${name}=`))
+      return entry ? { value: entry.slice(name.length + 1) } : undefined
+    },
+    set(name, value, options) {
+      requests.getStore().response.setHeader("Set-Cookie",
+        `${name}=${value}; Max-Age=${options.maxAge}; Path=${options.path}; HttpOnly; SameSite=Lax`)
+    },
+  })
   const active = {
     "/calendar/team": "app/calendar/team/page.tsx",
     "/calendar/invitation": "app/calendar/invitation/page.tsx",
@@ -194,6 +221,8 @@ test("signed-in browsers can send, revoke, resend, and accept an invitation", { 
   class Redirect extends Error {}
   const calendarPracticeNavigation = await import("../lib/calendar-practice-navigation.ts")
   const shared = {
+    "next/headers": { cookies },
+    "@/lib/practice-invitation-handoff": invitationHandoff,
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-practice-navigation": calendarPracticeNavigation,
     "@/lib/practice-invitation-mail": { getPracticeInvitationDelivery: () => f.dependencies.deliver },
@@ -243,7 +272,7 @@ test("signed-in browsers can send, revoke, resend, and accept an invitation", { 
   }
   const pages = Object.fromEntries(await Promise.all(Object.entries(active).map(async ([route, path]) =>
     [route, (await compile(path, dependencies)).default])))
-  const server = createServer((request, response) => actors.run(request.headers.cookie?.match(/fixture-user=([\w-]+)/)?.[1], async () => {
+  const server = createServer((request, response) => requests.run({ cookieHeader: request.headers.cookie ?? "", response }, async () => {
     try {
       const url = new URL(request.url, "http://localhost")
       if (request.method === "POST" && dispatch[url.pathname]) {
@@ -259,6 +288,7 @@ test("signed-in browsers can send, revoke, resend, and accept an invitation", { 
         const html = renderToStaticMarkup(await pages[url.pathname](props))
         return response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html)
       }
+      if (url.pathname === "/login") return response.end("Sign-in fixture destination")
       if (url.pathname === "/calendar") return response.end("Calendar fixture destination")
       response.writeHead(404).end()
     } catch (error) {
@@ -300,7 +330,21 @@ test("signed-in browsers can send, revoke, resend, and accept an invitation", { 
     await wrongAccount.getByRole("button", { name: "Accept invitation" }).click()
     await expect(wrongAccount.getByText(/invitation is unavailable/)).toBeVisible()
 
+    await invitee.context().clearCookies()
     await invitee.goto(currentLink)
+    await expect(invitee.getByRole("button", { name: "Sign in to accept" })).toBeVisible()
+    assert.equal((await invitee.context().cookies()).length, 0, "initial GET must not create a handoff")
+    await invitee.getByRole("button", { name: "Sign in to accept" }).click()
+    await expect(invitee).toHaveURL(`${origin}${PRACTICE_INVITATION_LOGIN_PATH}`)
+    const cookiesAfterPost = await invitee.context().cookies()
+    assert.equal(cookiesAfterPost.length, 1)
+    assert.equal(cookiesAfterPost[0].httpOnly, true)
+    assert.ok(!cookiesAfterPost[0].value.includes(f.messages[1].token))
+    await invitee.context().addCookies([{ name: "fixture-user", value: "teammate", url: origin }])
+    await invitee.goto(`${origin}/calendar/invitation`)
+    await invitee.reload()
+    assert.ok(!f.state().invitations[0].acceptedAt)
+    assert.ok(!(await invitee.content()).includes(f.messages[1].token))
     await invitee.getByRole("button", { name: "Accept invitation" }).click()
     await expect(invitee).toHaveURL(`${origin}/calendar?practice=studio`)
     await invitee.goto(`${origin}/calendar/team?practice=studio`)
@@ -322,4 +366,37 @@ test("signed-in browsers can send, revoke, resend, and accept an invitation", { 
   } finally {
     try { await browser?.close() } finally { await new Promise((resolve) => server.close(resolve)) }
   }
+})
+
+test("carries an invitation across sign-in in an expiring cookie with a token-free callback", (t) => {
+  const token = "x".repeat(43)
+  const previousSecret = process.env.AUTH_SECRET
+  process.env.AUTH_SECRET = "synthetic-handoff-test-key"
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.AUTH_SECRET
+    else process.env.AUTH_SECRET = previousSecret
+  })
+  let current
+  let writes = 0
+  const cookieStore = {
+    get: (name) => name === current?.name ? current : undefined,
+    set(name, value, options) {
+      writes += 1
+      current = { name, value, options }
+    },
+  }
+  const now = Date.UTC(2026, 10, 30)
+  assert.equal(writePracticeInvitationHandoff(cookieStore, token, now), true)
+  assert.ok(!current.value.includes(token))
+  assert.equal(current.options.httpOnly, true)
+  assert.equal(current.options.sameSite, "lax")
+  assert.equal(current.options.path, "/calendar/invitation")
+  assert.equal(new URL(PRACTICE_INVITATION_LOGIN_PATH, "https://example.test").searchParams.get("callbackUrl"), "/calendar/invitation")
+  assert.equal(readPracticeInvitationHandoff(cookieStore, now + 1), token)
+  assert.equal(readPracticeInvitationHandoff(cookieStore, now + 2), token)
+  assert.equal(writes, 1)
+  assert.equal(readPracticeInvitationHandoff(cookieStore, now + 600_000), null)
+  clearPracticeInvitationHandoff(cookieStore)
+  assert.equal(readPracticeInvitationHandoff(cookieStore, now), null)
+  assert.equal(current.options.maxAge, 0)
 })
