@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { appointmentCheckoutState, buildAppointmentCheckout } from "../lib/practice-payments/stripe-appointment-checkout.js"
+import * as stripeCheckout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
+const { appointmentCheckoutState, buildAppointmentCheckout } = stripeCheckout
 const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
@@ -241,6 +242,85 @@ test("only verified payment before a still-active deadline confirms, and late fu
   assert.equal(bookingPrepaymentOutcome("RELEASED", deadline, "PAID", before), "PAID_REVIEW")
   assert.equal(bookingPrepaymentOutcome("AWAITING_APPROVAL", null, "PENDING", before), "AWAITING_APPROVAL")
   assert.equal(bookingPrepaymentOutcome("CONFIRMED", deadline, "EXPIRED", before), "CONFIRMED")
+})
+
+test("a delayed Stripe payment stays with the original merchant after another buyer reuses the released slot", async (t) => {
+  const deadline = new Date("2026-11-30T13:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T12:59:59Z") })
+  const { actions, appointment, hold, tx } = prepaymentServiceFixture({ dispatched: true })
+  Object.assign(hold, { expiresAt: deadline, merchantRef: "merchant_original", merchantAccountId: "acct_original", amountCents: 150 })
+  appointment.startsAt = new Date("2026-11-30T14:00:00Z")
+  appointment.endsAt = new Date("2026-11-30T14:30:00Z")
+
+  const receipts = [{ appointmentId: appointment.id, merchantAccountId: "acct_original", livemode: false,
+    currency: "usd", amountCents: 150, paidAt: null, paymentIntentId: null }]
+  const attempt = { id: "b1996376-c9f6-4976-aa02-65fd172f9718", appointmentId: appointment.id, bookingExpiresAt: deadline,
+    sessionId: "cs_test_original", state: "PENDING", dispatchStartedAt: new Date(), payment: receipts[0],
+    sellerName: "Original seller", statementDescriptor: "ORIGINAL SELLER" }
+  const paidWrites = []
+  tx.$transaction = (run) => run(tx)
+  tx.appointmentStripeCheckoutAttempt = {
+    findUnique: async () => attempt, findUniqueOrThrow: async () => attempt,
+    update: async ({ data }) => Object.assign(attempt, data),
+  }
+  tx.appointmentStripePayment = { update: async ({ where, data }) => {
+    const receipt = receipts.find(({ appointmentId }) => appointmentId === where.appointmentId)
+    paidWrites.push(Object.assign(receipt, data))
+  } }
+  const stripeService = "../lib/practice-payments/appointment-stripe-service.ts"
+  const { reconcileAppointmentCheckout } = loadCompiled(readFileSync(new URL(stripeService, import.meta.url), "utf8"), stripeService, {
+    "server-only": {}, "@/lib/prisma": { prisma: tx },
+    "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => assert.fail("released booking cannot sync a confirmation") },
+    "./booking-prepayment": prepaymentPolicy, "./booking-prepayment-service": actions, "./booking-card-reserve": cardPolicy,
+    "./stripe-appointment-checkout": stripeCheckout, "./stripe-appointment-provider": {},
+  })
+  let session = { id: attempt.sessionId, expires_at: 1796043600, mode: "payment", livemode: false,
+    client_reference_id: attempt.id, metadata: { purpose: "appointment_v1", attempt_ref: attempt.id },
+    currency: "usd", amount_total: 150, status: "complete", payment_status: "unpaid",
+    payment_intent: { id: "pi_original", status: "processing", amount_received: 0, currency: "usd", livemode: false } }
+  const stripe = { checkout: { sessions: { retrieve: async (id, _params, options) => {
+    assert.equal(id, "cs_test_original")
+    assert.equal(options.stripeAccount, "acct_original")
+    return session
+  } } } }
+  const signal = { attemptId: attempt.id, sessionId: attempt.sessionId, merchantAccountId: "acct_original", type: "checkout.session.completed" }
+  await reconcileAppointmentCheckout(stripe, false, signal)
+  assert.equal(appointment.status, "REQUESTED")
+  assert.equal(paidWrites.length, 0)
+
+  t.mock.timers.setTime(deadline.getTime())
+  await actions.sweepExpiredBookingPrepayments(tx)
+  assert.equal(hold.state, "RELEASED")
+  assert.equal(appointment.status, "CANCELLED")
+  assert.equal(appointment.event.status, "CANCELLED")
+
+  const replacement = { ...appointment, id: "replacement", eventId: "replacement-event", status: "CONFIRMED",
+    event: { status: "CONFIRMED", blocksAvailability: true }, practiceClient: { userId: "other-buyer" } }
+  const appointmentsByGroup = { group: [appointment], "replacement-group": [replacement] }
+  tx.appointment.findMany = async ({ where }) => appointmentsByGroup[where.bookingGroupId]
+  tx.appointment.updateMany = async ({ where, data }) => {
+    for (const row of [appointment, replacement].filter(({ id }) => where.id.in.includes(id))) Object.assign(row, data)
+  }
+  tx.calendarEvent.updateMany = async ({ where, data }) => {
+    for (const row of [appointment, replacement].filter(({ eventId }) => where.id.in.includes(eventId))) Object.assign(row.event, data)
+  }
+  session = { ...session, payment_status: "paid", payment_intent: {
+    ...session.payment_intent, status: "succeeded", amount_received: 150,
+  } }
+  await reconcileAppointmentCheckout(stripe, false, { ...signal, type: "checkout.session.async_payment_succeeded" })
+  await reconcileAppointmentCheckout(stripe, false, signal)
+  assert.equal(paidWrites.length, 1)
+  assert.equal(paidWrites[0].appointmentId, appointment.id)
+  assert.equal(paidWrites[0].merchantAccountId, "acct_original")
+  assert.equal(paidWrites[0].paymentIntentId, "pi_original")
+  assert.equal(paidWrites[0].sellerName, "Original seller")
+  assert.equal(paidWrites[0].statementDescriptor, "ORIGINAL SELLER")
+  assert.equal(hold.state, "PAID_REVIEW")
+  assert.equal(appointment.status, "CANCELLED")
+  assert.equal(appointment.event.status, "CANCELLED")
+  assert.equal(replacement.status, "CONFIRMED")
+  assert.equal(replacement.event.status, "CONFIRMED")
+  assert.equal(+replacement.startsAt, +appointment.startsAt)
 })
 
 test("prepayment fixes the hosted card deadline in the idempotent request and in receipt verification", () => {
