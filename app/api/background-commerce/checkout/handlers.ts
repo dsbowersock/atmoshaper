@@ -12,6 +12,7 @@ import {
   retrieveBackgroundPurchaseCheckoutSession,
 } from "../../../../lib/stripe-billing.js"
 import { prepareBackgroundOrder } from "../../../../lib/commerce/order-service.ts"
+import { getBackgroundCollectionOffer, type BackgroundCollectionOffer } from "../../../../lib/commerce/background-collection.ts"
 import { runCommerceTransaction } from "../../../../lib/commerce/transactions.ts"
 import {
   COMMERCE_ERROR_CODES,
@@ -62,6 +63,7 @@ export type BackgroundCheckoutDependencies = {
     legalAcceptance: unknown
     returnPath?: unknown
     now: Date
+    collectionOffer?: BackgroundCollectionOffer
   }) => Promise<PreparedOrder>
   ensureCustomer: (user: CheckoutUser) => Promise<{ stripeCustomerId: string }>
   createCheckoutSession: (input: {
@@ -658,12 +660,22 @@ export function createBackgroundCheckoutPostHandler(
         catalogReady: deps.catalogReady,
       })
 
+      let collectionOffer: BackgroundCollectionOffer | undefined
+      if (body.collectionOfferRevision !== undefined) {
+        const publishedOffer = getBackgroundCollectionOffer(deps.env)
+        if (!publishedOffer || body.collectionOfferRevision !== publishedOffer.revision) {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+        }
+        collectionOffer = publishedOffer
+      }
+
       preparedOrder = await deps.prepareOrder({
         userId: user.id,
         purchaseCountry,
         legalAcceptance: legalConsent,
         returnPath: body.returnPath,
         now: deps.now(),
+        ...(collectionOffer ? { collectionOffer } : {}),
       })
 
       if (preparedOrder.status === "AWAITING_PAYMENT") {

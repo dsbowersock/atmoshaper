@@ -42,6 +42,7 @@ export type PurchaseConsentInput = {
   combinedConsentAccepted: boolean
   purchaseCountry: "US"
   returnPath?: string
+  collectionOfferRevision?: string
 }
 
 export type BackgroundCommerceContextValue = {

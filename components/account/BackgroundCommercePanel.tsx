@@ -11,7 +11,7 @@ import { formatCommerceAmount } from "@/lib/background-commerce-client.js"
 
 type Ownership = {
   backgroundId: string
-  source: "credit" | "purchase"
+  source: "credit" | "purchase" | "collection"
   status: string
   acquiredAt: string
 }
@@ -69,6 +69,7 @@ function dateLabel(value: string) {
 }
 
 function sourceLabel(source: Ownership["source"]) {
+  if (source === "collection") return "Permanent background collection"
   return source === "credit" ? "Credit redemption" : "Purchase"
 }
 

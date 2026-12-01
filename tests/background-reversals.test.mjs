@@ -574,7 +574,7 @@ it("ignores replayed and older out-of-order dispute events", async () => {
   assert.equal(state.events.length, afterLost.events.length)
 })
 
-function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses = {} } = {}) {
+function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses = {}, collection = null } = {}) {
   const state = {
     order: { id: "order_1", userId: "user_1", status: "PAID", fulfillmentStatus: "FULFILLED" },
     payment: { id: "payment_1", orderId: "order_1", status: "SUCCEEDED", stripePaymentIntentId: "pi_1", amountCents: 200, currency: "usd" },
@@ -590,6 +590,7 @@ function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses
     },
     receipts: [],
     events: [],
+    collection,
   }
   const tx = {
     commerceWebhookReceipt: {
@@ -611,7 +612,9 @@ function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses
         payment: structuredClone(state.payment),
         items: state.refund.items.map((item) => ({
           ...structuredClone(item),
-          orderItem: { id: item.orderItemId, ownership: structuredClone(state.ownerships.find((ownership) => ownership.sourceOrderItemId === item.orderItemId)) },
+          orderItem: state.collection?.id === item.orderItemId
+            ? structuredClone(state.collection)
+            : { id: item.orderItemId, ownership: structuredClone(state.ownerships.find((ownership) => ownership.sourceOrderItemId === item.orderItemId)) },
         })),
         })
       },
@@ -638,6 +641,14 @@ function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses
       },
     },
     commercePayment: { update: async ({ data }) => Object.assign(state.payment, structuredClone(data)) },
+    commerceOrderItem: {
+      updateMany: async ({ where, data }) => {
+        if (!where.id.in.includes(state.collection?.id)
+          || !where.collectionAccessStatus.in.includes(state.collection.collectionAccessStatus)) return { count: 0 }
+        Object.assign(state.collection, structuredClone(data))
+        return { count: 1 }
+      },
+    },
     commerceOrder: { update: async ({ data }) => Object.assign(state.order, structuredClone(data)) },
     commerceEvent: { create: async ({ data }) => state.events.push(structuredClone(data)) },
   }
@@ -655,6 +666,33 @@ function createRefundWebhookDouble({ selectedIds = ["item_1"], ownershipStatuses
     },
   }
 }
+
+it("revokes only the exact refunded collection source and leaves other purchases and credits intact", async () => {
+  const collection = {
+    id: "collection_line",
+    productType: "background_collection",
+    collectionBackgroundKeys: ["aurora", "vortex"],
+    collectionAccessStatus: "REFUND_PENDING",
+  }
+  const { prismaClient, state } = createRefundWebhookDouble({
+    selectedIds: [collection.id],
+    ownershipStatuses: { item_1: "ACTIVE" },
+    collection,
+  })
+  state.payment.amountCents = state.refund.amountCents = 1500
+  const orderBefore = structuredClone(state.ownerships)
+  const input = {
+    prismaClient, eventId: "evt_collection_refunded", eventType: "refund.updated",
+    refund: { id: "re_1", status: "succeeded", amount: 1500, currency: "usd", payment_intent: "pi_1" },
+  }
+
+  assert.equal((await applyStripeRefundEvent(input)).changed, true)
+  assert.equal((await applyStripeRefundEvent(input)).changed, false)
+  assert.equal(state.order.status, "REFUNDED")
+  assert.equal(state.collection.collectionAccessStatus, "REFUND_REVOKED")
+  assert.deepEqual(state.collection.collectionBackgroundKeys, ["aurora", "vortex"])
+  assert.deepEqual(state.ownerships, orderBefore)
+})
 
 it("finalizes a selected partial refund and is idempotent by webhook event ID", async () => {
   const { prismaClient, state } = createRefundWebhookDouble()

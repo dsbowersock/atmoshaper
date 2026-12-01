@@ -164,7 +164,7 @@ export type AccountBackgroundCommerceSurfaceData = {
     ownedBackgroundIds: string[]
     ownerships: Array<{
       backgroundId: string
-      source: "credit" | "purchase"
+      source: "credit" | "purchase" | "collection"
       status: string
       acquiredAt: string
     }>

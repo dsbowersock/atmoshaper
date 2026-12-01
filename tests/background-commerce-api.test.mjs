@@ -16,6 +16,7 @@ const ORDER_CREATED_AT = new Date("2026-07-20T11:00:00.000Z")
  */
 function createSnapshotDatabase() {
   const state = {
+    collectionRows: [],
     wallet: {
       id: "wallet-internal",
       userId: USER_ID,
@@ -86,6 +87,13 @@ function createSnapshotDatabase() {
         return structuredClone(state.ownerships)
       },
     },
+    commerceOrderItem: {
+      async findMany({ where }) {
+        assert.equal(where.userId, USER_ID)
+        assert.equal(where.productType, "background_collection")
+        return structuredClone(state.collectionRows)
+      },
+    },
     commerceCart: {
       async upsert() {
         return { id: "cart-internal", userId: USER_ID, currency: "usd" }
@@ -125,7 +133,46 @@ function snapshotInput(database) {
   return { prismaClient: database, userId: USER_ID }
 }
 
+it("confirms an exact owner's paid collection return only while that collection source is active", async () => {
+  const item = {
+    productType: "background_collection",
+    productKey: "permanent-background-collection",
+    collectionBackgroundKeys: ["massage-lab-aurora", "massage-lab-dotted-glow"],
+    collectionAccessStatus: "ACTIVE",
+  }
+  const database = {
+    commerceOrder: { findUnique: async ({ where }) => (
+      where.userId === USER_ID && where.id === "collection-order"
+        ? { status: "PAID", returnPath: "/clock", items: [item] }
+        : null
+    ) },
+  }
+  assert.equal((await getBackgroundCheckoutReturn(database, USER_ID, "collection-order")).accessReady, true)
+  assert.equal(await getBackgroundCheckoutReturn(database, "another-user", "collection-order"), null)
+  item.collectionAccessStatus = "DISPUTE_SUSPENDED"
+  assert.deepEqual(await getBackgroundCheckoutReturn(database, USER_ID, "collection-order"), {
+    status: "PAID", returnPath: "/clock", accessReady: false, accessIssue: "DISPUTE_SUSPENDED",
+  })
+})
+
 describe("background commerce safe snapshot", () => {
+  it("projects overlapping ownership once and preserves the independent purchase on collection reversal", async () => {
+    const { database, state } = createSnapshotDatabase()
+    const row = {
+      collectionBackgroundKeys: ["massage-lab-aurora", "massage-lab-dotted-glow"],
+      collectionAccessStatus: "ACTIVE",
+      fulfilledAt: ACQUIRED_AT,
+    }
+    state.collectionRows.push(row)
+    const live = await getBackgroundCommerceSnapshot(snapshotInput(database))
+    assert.deepEqual(live.ownedBackgroundIds, ["massage-lab-aurora", "massage-lab-dotted-glow"])
+    assert.deepEqual(live.ownerships.map(({ source }) => source), ["purchase", "collection"])
+
+    row.collectionAccessStatus = "REFUND_REVOKED"
+    const reversed = await getBackgroundCommerceSnapshot(snapshotInput(database))
+    assert.deepEqual(reversed.ownedBackgroundIds, ["massage-lab-aurora"])
+    assert.equal(reversed.ownerships.find(({ backgroundId }) => backgroundId === "massage-lab-dotted-glow").status, "refund_revoked")
+  })
   it("returns exactly the picker and Account/Billing fields without sensitive leakage", async () => {
     const { database } = createSnapshotDatabase()
 

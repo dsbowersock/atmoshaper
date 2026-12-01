@@ -172,6 +172,11 @@ function createPrismaDouble(seed = initialState()) {
       },
     },
     commerceOrderItem: {
+      findFirst: async ({ where }) => clone(state.order?.items.find((item) => (
+        item.userId === where.userId && item.productType === where.productType
+        && item.collectionAccessStatus === where.collectionAccessStatus
+        && item.collectionBackgroundKeys?.includes(where.collectionBackgroundKeys.has)
+      )) ?? null),
       updateMany: async ({ where, data }) => {
         let count = 0
         for (const item of state.order?.items ?? []) {
@@ -373,6 +378,43 @@ async function createSignedCheckoutFixture(prismaClient, session) {
 }
 
 describe("background purchase fulfillment", () => {
+  it("grants the frozen collection through a signed paid checkout once, including an already owned item", async () => {
+    const revision = "a".repeat(64)
+    const key = "permanent-background-collection"
+    const label = "Permanent background collection"
+    const seed = initialState()
+    seed.order.items = [orderItem("item_collection", key, {
+      productType: "background_collection",
+      displayName: label,
+      unitPriceCents: 1500,
+      lineTotalCents: 1500,
+      fulfillmentAdapterVersion: "background-collection-v1",
+      collectionOfferRevision: revision,
+      collectionBackgroundKeys: ["massage-lab-aurora", "massage-lab-dotted-glow"],
+      collectionAccessStatus: null,
+    })]
+    seed.order.subtotalCents = seed.order.totalCents = 1500
+    seed.ownerships.push({ userId: "user_1", backgroundKey: "massage-lab-aurora", source: "PURCHASE", status: "ACTIVE" })
+    const line = lineItem(key, label)
+    line.amount_subtotal = line.amount_total = line.price.unit_amount = 1500
+    Object.assign(line.price.product.metadata, { productType: "background_collection", collectionOfferRevision: revision })
+    const session = paidSession({ amount_subtotal: 1500, amount_total: 1500 })
+    session.payment_intent.amount = session.payment_intent.amount_received = 1500
+    session.line_items.data = [line]
+    const { prismaClient, state } = createPrismaDouble(seed)
+    const fixture = await createSignedCheckoutFixture(prismaClient, session)
+    const access = (backgroundId) => resolveBackgroundAccessForUser({ prismaClient, userId: "user_1", backgroundId })
+
+    assert.equal((await fixture.deliver({ tamper: true })).status, 400)
+    assert.equal((await access("massage-lab-dotted-glow")).canUse, false)
+    assert.equal((await fixture.deliver()).status, 200)
+    assert.equal((await fixture.deliver()).status, 200)
+    assert.equal((await access("massage-lab-dotted-glow")).isPermanentlyOwned, true)
+    assert.equal((await access("massage-lab-photon-beam")).canUse, false)
+    assert.equal(state.ownerships.length, 1)
+    assert.equal(state.receipts.length, 1)
+    assert.equal(state.events.filter(({ eventType }) => eventType === "BACKGROUND_PURCHASE_FULFILLED").length, 1)
+  })
   it("keeps one individually purchased background after Supporter lapses", async () => {
     const purchased = resolveCommerceProduct("background", "massage-lab-aurora")
     const includedOnly = resolveCommerceProduct("background", "massage-lab-dotted-glow")

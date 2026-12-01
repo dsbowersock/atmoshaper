@@ -554,6 +554,33 @@ describe("background card commerce states", () => {
     }).state, "locked-no-credit")
   })
 
+  it("shows an active collection acquisition as permanent and preserves membership after collection reversal", () => {
+    const collection = {
+      backgroundId: premium.id,
+      source: "collection",
+      status: "active",
+      acquiredAt: "2026-07-20T10:00:00.000Z",
+    }
+    const cardFor = (access, row) => backgroundCardCommerceState({
+      background: premium,
+      access,
+      snapshot: snapshot({ ownerships: [row] }),
+    })
+    const active = cardFor({ canUse: false, accessSource: "locked" }, collection)
+    assert.equal(active.state, "owned-purchase")
+    assert.equal(active.canSelect, true)
+    assert.equal(active.ownershipSource, "collection")
+    assert.equal(hasActivePermanentOwnership(active), true)
+
+    const reversed = { ...collection, status: "refund_revoked" }
+    const included = cardFor({ canUse: true, accessSource: "subscription" }, reversed)
+    assert.equal(included.state, "included-subscription")
+    assert.equal(included.canSelect, true)
+    assert.equal(included.showKeepPermanently, true)
+    assert.equal(hasActivePermanentOwnership(included), false)
+    assert.equal(cardFor({ canUse: false, accessSource: "locked" }, reversed).state, "locked-no-credit")
+  })
+
   it("keeps subscription access independent of pending refunds and reports cart/reservation state", () => {
     const unavailable = backgroundCardCommerceState({
       background: premium,
