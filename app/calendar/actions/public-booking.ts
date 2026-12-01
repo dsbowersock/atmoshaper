@@ -1012,11 +1012,16 @@ export async function joinBookingWaitlist(
       })
 
       // Guest policy is not form validation: return generic UNAVAILABLE and emit only the bounded POLICY diagnostic.
-      if (!prepared.userId && !context.allowGuestBooking) {
+      if (context.policy.enabled === false || (!prepared.userId && !context.allowGuestBooking)) {
         throw new PublicBookingExpectedUnavailableError(
           "POLICY",
-          "Sign in before requesting an appointment with this practice.",
+          "This practice is not accepting this request.",
         )
+      }
+      if (context.policy.publicRosterConfigured && !context.providers.some((provider) => (
+        provider.publiclyBookable && (!prepared.preferredProviderId || provider.userId === prepared.preferredProviderId)
+      ))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available provider.")
       }
       if (context.options.length > 0) {
         throw new PublicBookingConflictError()

@@ -2,21 +2,26 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { normalizeBookingPolicy } from "@/lib/booking-policy"
+import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { normalizePublicBookingSlug, normalizePublicBookingStateSlug } from "@/lib/public-booking-url"
+import { normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
+import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
 type PublicBookingLookup =
   | { kind: "legal"; practiceSlug: string }
   | { kind: "branded"; stateSlug: string; bookingSlug: string }
+  | { kind: "therapist"; practiceSlug: string; practitionerSlug: string }
+  | { kind: "preview"; practiceId: string }
 
 export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookingLookup }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
+  const preview = lookup.kind === "preview"
+  if (lookup.kind === "preview" && (!lookup.practiceId || !viewerUserId)) notFound()
 
   if (!(await isCalendarDatabaseReady())) {
     return (
@@ -28,12 +33,14 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     )
   }
 
-  const practiceWhere = lookup.kind === "legal"
-    ? { slug: normalizePublicBookingSlug(lookup.practiceSlug) }
-    : {
+  const practiceWhere = lookup.kind === "preview"
+    ? { id: lookup.practiceId, memberships: { some: { userId: viewerUserId, role: "OWNER" as const } } }
+    : lookup.kind === "branded"
+      ? {
         publicBookingStateSlug: normalizePublicBookingStateSlug(lookup.stateSlug),
         publicBookingSlug: normalizePublicBookingSlug(lookup.bookingSlug),
       }
+      : { slug: normalizePublicBookingSlug(lookup.practiceSlug) }
 
   let practice
 
@@ -51,6 +58,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         bookingPolicy: {
           select: {
             enabled: true,
+            publicRosterConfigured: true,
             approvalMode: true,
             minNoticeMinutes: true,
             maxAdvanceDays: true,
@@ -68,6 +76,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           select: {
             providerUserId: true,
             publiclyBookable: true,
+            practitionerSlug: true,
             displayLabel: true,
             minRestMinutes: true,
             dailyAppointmentLimit: true,
@@ -100,7 +109,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         },
         memberships: {
           where: { role: { in: ["OWNER", "THERAPIST"] } },
-          select: { userId: true, user: { select: { name: true } } },
+          select: { userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -123,23 +132,15 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
   const currentBookingPath = lookup.kind === "branded"
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
-    : `/book/${practice.slug}`
+    : lookup.kind === "therapist"
+      ? therapistPublicBookingPath(practice.slug, lookup.practitionerSlug)
+      : `/book/${practice.slug}`
 
-  if (!policy.enabled) {
+  if (!preview && practice.bookingPolicy?.enabled !== true) {
     return (
-      <BookingShell practiceName={practice.name}>
+      <BookingShell practiceName="Booking">
         <BookingShellSection>
           <CalendarUnavailableNotice />
-        </BookingShellSection>
-      </BookingShell>
-    )
-  }
-
-  if (!viewerUserId && policy.requireClientAccount) {
-    return (
-      <BookingShell practiceName={practice.name}>
-        <BookingShellSection>
-          <AccountRequiredCard bookingPath={currentBookingPath} />
         </BookingShellSection>
       </BookingShell>
     )
@@ -157,22 +158,37 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   const showStaffLabels = policy.staffVisibility === "PUBLIC_LABELS"
   const providers = practice.memberships.map((therapist) => {
     const providerPolicy = providerPolicyByUserId.get(therapist.userId)
-    const fallbackLabel = therapist.user.name ?? "Provider"
+    const fallbackLabel = (providerPolicy?.practitionerSlug && therapist.user.profile?.therapistName) || therapist.user.name || "Provider"
     return {
       userId: therapist.userId,
       label: showStaffLabels ? (providerPolicy?.displayLabel || fallbackLabel) : "Available provider",
-      publiclyBookable: providerPolicy?.publiclyBookable ?? true,
-      minRestMinutes: providerPolicy?.minRestMinutes ?? 0,
-      dailyAppointmentLimit: providerPolicy?.dailyAppointmentLimit ?? null,
-      weeklyAppointmentLimit: providerPolicy?.weeklyAppointmentLimit ?? null,
+      practitionerSlug: providerPolicy?.practitionerSlug,
+      publiclyBookable: isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy),
       requireClientAccount: providerPolicy?.requireClientAccount ?? false,
     }
   })
   const publiclyBookableProviders = providers.filter((provider) => provider.publiclyBookable)
+  const listedProviders = showStaffLabels ? publiclyBookableProviders.filter((provider) => provider.practitionerSlug) : []
+  const therapist = lookup.kind === "therapist"
+    ? listedProviders.find((provider) => provider.practitionerSlug === lookup.practitionerSlug)
+    : undefined
+  if (lookup.kind === "therapist" && !therapist) notFound()
+
+  const pageName = therapist?.label ?? practice.name
+  if (!viewerUserId && (policy.requireClientAccount || therapist?.requireClientAccount)) {
+    return (
+      <BookingShell practiceName={pageName}>
+        <BookingShellSection>
+          <AccountRequiredCard bookingPath={currentBookingPath} />
+        </BookingShellSection>
+      </BookingShell>
+    )
+  }
+
   const guestEligibleProviders = viewerUserId
     ? publiclyBookableProviders
     : publiclyBookableProviders.filter((provider) => !provider.requireClientAccount)
-  const providerPreferences = [
+  const providerPreferences = therapist ? [{ id: therapist.userId, label: therapist.label }] : [
     ...(policy.anyProviderEnabled && guestEligibleProviders.length > 0 ? [{ id: "", label: "Any available provider" }] : []),
     ...guestEligibleProviders.map((provider) => ({ id: provider.userId, label: provider.label })),
   ]
@@ -229,7 +245,31 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   }
 
   return (
-    <BookingShell practiceName={practice.name}>
+    <BookingShell practiceName={pageName}>
+      {preview ? (
+        <BookingShellSection>
+          <AppSurface title="Private booking preview" description="Browse the practice page and try choosing a time. This preview cannot submit appointments.">
+            <Button asChild variant="outline">
+              <Link href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=public-page`}>Return to booking settings</Link>
+            </Button>
+          </AppSurface>
+        </BookingShellSection>
+      ) : null}
+      {therapist ? (
+        <BookingShellSection>
+          <Link className="text-sm text-primary underline" href={`/book/${practice.slug}`}>Book with {practice.name}</Link>
+        </BookingShellSection>
+      ) : listedProviders.length > 0 ? (
+        <BookingShellSection>
+          <nav aria-label="Practitioner booking pages" className="flex flex-wrap gap-x-4 gap-y-2">
+            {listedProviders.map((provider) => (
+              preview || !provider.practitionerSlug
+                ? <span className="text-sm" key={provider.userId}>{provider.label}</span>
+                : <Link className="text-sm text-primary underline" key={provider.userId} href={therapistPublicBookingPath(practice.slug, provider.practitionerSlug)}>{provider.label}</Link>
+            ))}
+          </nav>
+        </BookingShellSection>
+      ) : null}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>
@@ -244,7 +284,11 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           </BookingShellSection>
         )
       ) : (
-        <BookingPicker model={bookingModel} />
+        <BookingPicker
+          key={therapist?.userId ?? practice.id}
+          model={bookingModel}
+          previewOptionsAction={preview ? previewBookingSequenceOptions.bind(null, practice.id) : undefined}
+        />
       )}
     </BookingShell>
   )

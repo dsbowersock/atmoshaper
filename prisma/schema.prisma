@@ -2928,6 +2928,7 @@ model BookingPolicy {
   id                    String                @id @default(cuid())
   practiceId            String                @unique
   enabled               Boolean               @default(true)
+  publicRosterConfigured Boolean              @default(false)
   approvalMode          BookingApprovalMode   @default(MANUAL)
   minNoticeMinutes      Int                   @default(0)
   maxAdvanceDays        Int                   @default(7)
@@ -2949,6 +2950,7 @@ model ProviderBookingPolicy {
   practiceId            String
   providerUserId        String
   publiclyBookable      Boolean  @default(true)
+  practitionerSlug      String?
   displayLabel          String?
   minRestMinutes        Int      @default(0)
   dailyAppointmentLimit Int?
@@ -2960,6 +2962,7 @@ model ProviderBookingPolicy {
   provider              User     @relation("ProviderBookingPolicyProvider", fields: [providerUserId], references: [id], onDelete: Cascade)
 
   @@unique([practiceId, providerUserId])
+  @@unique([practiceId, practitionerSlug])
   @@index([providerUserId])
 }
 

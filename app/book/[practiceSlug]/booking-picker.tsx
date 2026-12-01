@@ -230,7 +230,13 @@ function PublicBookingActionStatus({
   )
 }
 
-export function BookingPicker({ model }: { model: BookingOptionModel }) {
+export function BookingPicker({
+  model,
+  previewOptionsAction,
+}: {
+  model: BookingOptionModel
+  previewOptionsAction?: (selection: unknown) => Promise<SequenceOption[]>
+}) {
   const pathname = usePathname()
   const router = useRouter()
   const [bookingResultRequestId, setBookingResultRequestId] = useState("")
@@ -389,15 +395,23 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
     return schedulePublicAvailabilityRequest(async (signal) => {
       try {
+        const selection = {
+          primaryServiceVariantId: selectedPrimaryVariantId,
+          addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
+          requestedPressureLevel,
+          preferredProviderId,
+        }
+        if (previewOptionsAction) {
+          const options = await previewOptionsAction(selection)
+          if (signal.aborted) return
+          setSequenceOptions(options)
+          setSequenceLoaded(true)
+          return
+        }
         const response = await fetch(`/api/book/${model.practiceSlug}/sequence-options`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            primaryServiceVariantId: selectedPrimaryVariantId,
-            addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
-            requestedPressureLevel,
-            preferredProviderId,
-          }),
+          body: JSON.stringify(selection),
           signal,
         })
         const payload = await response.json().catch(() => ({}))
@@ -439,7 +453,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
         }
       }
     })
-  }, [model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -751,6 +765,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
                   <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>
+                  {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
                   <form action={bookingFormAction} aria-busy={bookingPending}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
                     <input type="hidden" name="practiceId" value={model.practiceId} />
@@ -782,11 +797,15 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                             : "Request selected time"}
                     </Button>
                   </form>
+                  )}
                 </div>
               </>
             ) : sequenceLoaded ? (
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
+                {previewOptionsAction ? (
+                  <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
+                ) : (
                 <form action={waitlistFormAction} aria-busy={waitlistPending} className="mt-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />
@@ -818,6 +837,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
                     </Button>
                   </div>
                 </form>
+                )}
               </div>
             ) : (
               <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">

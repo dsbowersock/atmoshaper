@@ -67,7 +67,7 @@ export async function saveBookingPolicy(formData: FormData) {
       where: { practiceId },
       create: {
         practiceId,
-        enabled: fieldBoolean(formData, "enabled"),
+        enabled: false,
         approvalMode,
         minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
@@ -81,7 +81,6 @@ export async function saveBookingPolicy(formData: FormData) {
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
       },
       update: {
-        enabled: fieldBoolean(formData, "enabled"),
         approvalMode,
         minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
@@ -189,7 +188,6 @@ export async function saveProviderBookingPolicy(formData: FormData) {
     create: {
       practiceId,
       providerUserId,
-      publiclyBookable: fieldBoolean(formData, "publiclyBookable"),
       displayLabel: fieldString(formData, "displayLabel") || null,
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
       dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
@@ -197,7 +195,6 @@ export async function saveProviderBookingPolicy(formData: FormData) {
       requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
     },
     update: {
-      publiclyBookable: fieldBoolean(formData, "publiclyBookable"),
       displayLabel: fieldString(formData, "displayLabel") || null,
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
       dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),

@@ -39,10 +39,10 @@ export async function POST(
   const { practiceSlug } = await params
   const publicPractice = await prisma.practice.findUnique({
     where: { slug: practiceSlug },
-    select: { id: true },
+    select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
   })
 
-  if (!publicPractice) {
+  if (!publicPractice || publicPractice.bookingPolicy?.enabled !== true) {
     return NextResponse.json({ error: "Practice not found" }, { status: 404 })
   }
 
@@ -54,6 +54,7 @@ export async function POST(
     accountMode: viewerUserId ? "signed-in" : "guest",
     descriptor,
     maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+    policyRevision: publicPractice.bookingPolicy?.updatedAt?.toISOString(),
   })
   const limiterDecision = await consumeOperationalRateLimit({
     operation: "BOOKING_AVAILABILITY",
@@ -100,7 +101,7 @@ export async function POST(
       },
     })
 
-    if (!practice) {
+    if (!practice || practice.bookingPolicy?.enabled !== true) {
       return NextResponse.json({ error: "Practice not found" }, { status: 404 })
     }
 

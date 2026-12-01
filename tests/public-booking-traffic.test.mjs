@@ -138,10 +138,20 @@ function exactSizeDescriptorBody(byteLength) {
   return serialized
 }
 
+it("keeps unpublished availability private even when an old public response is cached", async () => {
+  const { POST } = loadAvailabilityRoute({
+    bookingPolicy: { enabled: false },
+    limiterDecision: { allowed: false, reason: "UNAVAILABLE" },
+    cachedOptions: COMPLETE_OPTIONS,
+  })
+  const response = await POST(routeRequest(), { params: Promise.resolve({ practiceSlug: "practice-slug" }) })
+  assert.equal(response.status, 404)
+})
+
 function loadAvailabilityRoute({
   session = null,
   practiceExists = true,
-  bookingPolicy = {},
+  bookingPolicy = { enabled: true },
   providerBookingPolicies = [],
   limiterDecision = { allowed: true },
   cachedOptions = null,
@@ -159,7 +169,7 @@ function loadAvailabilityRoute({
         practiceReads.push(query)
         if (Object.hasOwn(query.where, "slug")) {
           events.push("practice-id")
-          return practiceExists ? { id: "practice-1" } : null
+          return practiceExists ? { id: "practice-1", bookingPolicy } : null
         }
         events.push("practice-policy")
         return practiceExists
@@ -459,19 +469,19 @@ describe("public booking availability traffic", () => {
     }
   })
 
-  it("availability resolves a missing practice with an id-only lookup and consumes no quota", async () => {
+  it("availability resolves a missing practice with one lookup and consumes no quota", async () => {
     const route = loadAvailabilityRoute({ practiceExists: false })
     const response = await postAvailability(route)
 
     assert.equal(response.status, 404)
     assert.deepEqual(await response.json(), { error: "Practice not found" })
     assert.equal(route.practiceReads.length, 1)
-    assert.deepEqual(route.practiceReads[0].select, { id: true })
+    assert.deepEqual(route.practiceReads[0].select, { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } })
     assert.deepEqual(route.limiterCalls, [])
     assert.doesNotMatch(route.events.join(","), /session|network|limiter|policy|solver/)
   })
 
-  it("availability consumes authenticated account and network policy before policy or solver reads", async () => {
+  it("availability consumes authenticated account and network policy before detailed policy or solver reads", async () => {
     const route = loadAvailabilityRoute({
       session: { user: { id: "account-1" } },
     })
@@ -502,7 +512,7 @@ describe("public booking availability traffic", () => {
     ])
     assert.deepEqual(route.practiceReads[0], {
       where: { slug: "practice-slug" },
-      select: { id: true },
+      select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
     })
     assert.deepEqual(route.limiterCalls, [{
       operation: "BOOKING_AVAILABILITY",
@@ -577,9 +587,9 @@ describe("public booking availability traffic", () => {
 
   it("availability preserves practice and provider account requirements after allowance", async () => {
     for (const input of [
-      { bookingPolicy: { requireClientAccount: true }, providerBookingPolicies: [] },
+      { bookingPolicy: { enabled: true, requireClientAccount: true }, providerBookingPolicies: [] },
       {
-        bookingPolicy: {},
+        bookingPolicy: { enabled: true },
         providerBookingPolicies: [{ providerUserId: "provider-1", requireClientAccount: true }],
       },
     ]) {

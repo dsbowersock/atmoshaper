@@ -61,7 +61,7 @@ describe("calendar booking settings schema and route surface", () => {
   })
 
   it("organizes booking settings into tabs and exposes public booking links", () => {
-    assert.match(bookingSettingsPage, /Tabs defaultValue="booking-rules"/)
+    assert.match(bookingSettingsPage, /Tabs defaultValue=\{query\?\.tab === "public-page" \? "public-page" : "booking-rules"\}/)
     assert.match(bookingSettingsPage, /TabsTrigger value="public-page"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="providers"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="capacity"/)
@@ -232,8 +232,8 @@ describe("calendar booking settings schema and route surface", () => {
     assert.match(sequenceOptionsRoute, /error: "Unable to load booking options\."/)
     assert.doesNotMatch(sequenceOptionsRoute, /error: message/)
     assert.match(publicBookingPage, /console\.error\("Unable to load public booking page"/)
-    assert.match(publicBookingPage, /const fallbackLabel = therapist\.user\.name \?\? "Provider"/)
-    assert.match(publicBookingSequences, /const fallbackLabel = membership\.user\.name \?\? "Provider"/)
+    assert.match(publicBookingPage, /const fallbackLabel = .*therapist\.user\.profile\?\.therapistName.*therapist\.user\.name \|\| "Provider"/)
+    assert.match(publicBookingSequences, /const fallbackLabel = .*membership\.user\.profile\?\.therapistName.*membership\.user\.name \|\| "Provider"/)
     assert.doesNotMatch(publicBookingPage, /fallbackLabel = therapist\.user\.name \?\? therapist\.user\.email/)
     assert.doesNotMatch(publicBookingSequences, /fallbackLabel = membership\.user\.name \?\? membership\.user\.email/)
   })

@@ -245,6 +245,7 @@ export async function createPractice(formData: FormData, { independentSetup = fa
         slug,
         createdById: userId,
         bookingPaymentMode,
+        bookingPolicy: { create: { enabled: false, publicRosterConfigured: true } },
         memberships: {
           create: {
             userId,
