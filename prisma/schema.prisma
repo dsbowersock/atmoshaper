@@ -3794,16 +3794,55 @@ model PracticeSupporterSponsorship {
   firstPaidAt              DateTime?
   coverageStartsAt         DateTime?
   paidThrough             DateTime?
+  renewalInvoiceId        String?                         @unique
+  recoveryUntil           DateTime?
+  renewalStopRequestedAt  DateTime?
+  renewalStopConfirmedAt  DateTime?
+  providerEndedAt         DateTime?
+  accessEndedAt           DateTime?
+  scheduledStartAt        DateTime?
+  replacesSelfSubscriptionId String?
+  replacesSelfCustomerId  String?
+  replacesSelfPriceId     String?
+  scheduledCardReadyAt    DateTime?
+  scheduledDispatchAt     DateTime?
+  renewalCheckedAt        DateTime?
   practice                Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
   invitation              PracticeInvitation? @relation(fields: [invitationId], references: [id], onDelete: Restrict)
   beneficiary             User? @relation("SupporterBeneficiary", fields: [beneficiaryUserId], references: [id], onDelete: Restrict)
   offeredBy               User? @relation("SupporterOfferedBy", fields: [offeredByUserId], references: [id], onDelete: SetNull)
   payer                   User? @relation("SupporterPayer", fields: [payerUserId], references: [id], onDelete: Restrict)
   fundingClaim            SupporterFundingClaim?
+  renewalNotices          SupporterSponsorshipNotice[]
 
   @@index([practiceId, createdAt])
   @@index([beneficiaryUserId, state])
   @@index([invitationId, state])
+  @@index([state, paidThrough])
+}
+
+enum SupporterSponsorshipNoticeKind {
+  FIRST_PAYMENT_RECOVERY
+  PAYMENT_RECOVERY
+  RENEWAL_ENDING
+  ACCESS_PAUSED
+  TEAM_ACCESS_PAUSED
+}
+
+// Delivery uses current verified contact details, never a stored address or Stripe data.
+model SupporterSponsorshipNotice {
+  id              String                        @id @default(cuid())
+  sponsorshipId   String
+  recipientUserId String
+  kind            SupporterSponsorshipNoticeKind
+  coverageBoundary DateTime
+  practiceId      String                        @default("")
+  attemptedAt     DateTime?
+  deliveredAt     DateTime?
+  sponsorship     PracticeSupporterSponsorship   @relation(fields: [sponsorshipId], references: [id], onDelete: Restrict)
+
+  @@unique([sponsorshipId, recipientUserId, kind, coverageBoundary, practiceId], map: "SupporterSponsorshipNotice_delivery_key")
+  @@index([attemptedAt])
 }
 
 // Each beneficiary has at most one active payer claim or one open self-paid checkout window.

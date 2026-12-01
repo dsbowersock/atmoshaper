@@ -17,6 +17,8 @@ import { prisma } from "@/lib/prisma"
 import { managePracticeDepartureMember, RejectedDepartureWrite } from "@/lib/practice-departures"
 import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
+import { withSupporterSponsorshipTransaction } from "@/lib/supporter-sponsorship/transaction"
+import { sponsorshipRenewalEnabled } from "@/lib/supporter-sponsorship/terms"
 
 const teamHref = (practiceId: string, status: string) => calendarPracticeHref("/calendar/team", practiceId, { status })
 
@@ -28,24 +30,28 @@ export async function managePracticeMemberAction(formData: FormData) {
   const memberId = fieldString(formData, "memberId")
   const operation = fieldString(formData, "operation")
   if (!practiceId || !memberId || !(await isCalendarDatabaseReady())) redirect("/calendar/team?status=unavailable")
-  if (operation !== "offer" && operation !== "accept" && operation !== "reset" && operation !== "remove") {
+  if (operation !== "offer" && operation !== "accept" && operation !== "reset" && operation !== "remove" && operation !== "leave") {
+    redirect(teamHref(practiceId, "invalid"))
+  }
+  if (operation === "leave" && (!sponsorshipRenewalEnabled() || fieldString(formData, "confirmLeave") !== "yes")) {
     redirect(teamHref(practiceId, "invalid"))
   }
 
   const actorId = session.user.id
-  const result = await prisma.$transaction((tx) => managePracticeDepartureMember(tx, {
+  const result = await withSupporterSponsorshipTransaction(prisma, (tx) => managePracticeDepartureMember(tx, {
     practiceId, memberId, actorId, operation, offerVersion: fieldString(formData, "offerVersion"),
   })).catch((error) => {
     if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [] }
     throw error
   })
-  if (result.status === "member-removed") {
+  if (result.status === "member-removed" || result.status === "member-left") {
     clearSidebarCalendarContextCache(memberId)
     revalidateCalendarRoutes()
     revalidatePath("/calendar/handoffs")
   }
   revalidatePath("/calendar/team")
   await notifyPracticeDepartureClients(result.noticeIds, actorId)
+  if (result.status === "member-left") redirect("/calendar/sponsorship?status=member-left")
   redirect(teamHref(practiceId, result.status))
 }
 

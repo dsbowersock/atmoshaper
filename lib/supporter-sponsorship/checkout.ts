@@ -7,12 +7,12 @@ import { getPublicLaunchControls } from "../public-launch-controls.js"
 import { classifyStripeCheckoutSessionPurpose } from "../stripe-billing.js"
 import { canManageSupporterSponsorship, cancelUnstartedSponsorship } from "./offers.ts"
 import { SPONSORSHIP_PURPOSE } from "./payment.ts"
-import { confirmSponsorshipPrice, sponsorshipTerms } from "./terms.ts"
+import { confirmSponsorshipPrice, sponsorshipRenewalEnabled, sponsorshipTerms } from "./terms.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
 
 type Input = {
   actorId: string; practiceId: string; sponsorshipId: string; returnUrl: string
-  authorizationAccepted: boolean; legalAcceptedIds: unknown
+  authorizationAccepted: boolean; legalAcceptedIds: unknown; expectedRenewal?: string
 }
 
 const CHECKOUT_EXPIRY_MINUTES = 60
@@ -37,12 +37,17 @@ export async function openSponsorshipCheckout(
       where: { id: input.sponsorshipId, practiceId: input.practiceId },
       include: { beneficiary: { select: { stripeCustomer: true } } },
     })
-    if (!offer || (offer.state === "ACCEPTED" && !input.authorizationAccepted)
+    if (!offer || offer.renewalStopRequestedAt || (offer.state === "ACCEPTED" && !input.authorizationAccepted)
       || !offer.beneficiaryUserId || offer.beneficiaryUserId === input.actorId
       || (offer.payerUserId && offer.payerUserId !== input.actorId)) return null
     return offer
   })
   if (!first) return { status: "unavailable" } as const
+  const takeover = Boolean(first.scheduledStartAt)
+  if (takeover && (!sponsorshipRenewalEnabled(env) || (first.state === "ACCEPTED"
+    && (first.scheduledStartAt!.toISOString() !== input.expectedRenewal || first.scheduledStartAt! <= now)))) {
+    return { status: "unavailable" } as const
+  }
 
   const documents = requiredLegalDocumentsForEvent("checkout")
   if (first.state === "ACCEPTED") {
@@ -51,7 +56,8 @@ export async function openSponsorshipCheckout(
     const terms = sponsorshipTerms(first.amountChoiceId, first.interval, env)
     if (terms?.priceId !== first.priceId || terms.amountCents !== first.amountCents) return { status: "unavailable" } as const
     const personalCustomer = first.beneficiary?.stripeCustomer?.stripeCustomerId
-    if ((personalCustomer && await hasProviderPersonalFunding(stripe, personalCustomer))
+    if ((takeover && personalCustomer !== first.replacesSelfCustomerId)
+      || (personalCustomer && await hasProviderPersonalFunding(stripe, personalCustomer, first.replacesSelfSubscriptionId ?? undefined))
       || !(await confirmSponsorshipPrice(stripe, terms))) return { status: "unavailable" } as const
   }
   const claimed = await withSupporterSponsorshipTransaction(db, async (tx) => {
@@ -61,7 +67,7 @@ export async function openSponsorshipCheckout(
       include: { invitation: true, beneficiary: { select: { email: true, emailVerified: true } } },
     })
     const payer = await tx.user.findUnique({ where: { id: input.actorId }, select: { email: true, emailVerified: true } })
-    if (!offer || !payer?.email || !payer.emailVerified || !offer.beneficiaryUserId || !offer.beneficiary?.emailVerified
+    if (!offer || offer.renewalStopRequestedAt || !payer?.email || !payer.emailVerified || !offer.beneficiaryUserId || !offer.beneficiary?.emailVerified
       || !offer.sponsorshipAcceptedAt || offer.beneficiaryUserId === input.actorId
       || (offer.payerUserId && offer.payerUserId !== input.actorId)) return null
     if (pending(offer.state)) return offer
@@ -71,9 +77,10 @@ export async function openSponsorshipCheckout(
 
     const claim = await tx.supporterFundingClaim.findUnique({ where: { userId: offer.beneficiaryUserId } })
     const subscriptions = await tx.membershipSubscription.findMany({
-      where: { userId: offer.beneficiaryUserId }, select: { status: true, membershipLevel: true },
+      where: { userId: offer.beneficiaryUserId }, select: { status: true, membershipLevel: true, stripeSubscriptionId: true },
     })
-    if (claim?.sponsorshipId !== offer.id || hasSubscriptionBlockingNewCheckout(subscriptions)
+    if (claim?.sponsorshipId !== offer.id || hasSubscriptionBlockingNewCheckout(subscriptions.filter((subscription) =>
+      !offer.replacesSelfSubscriptionId || offer.replacesSelfSubscriptionId !== subscription.stripeSubscriptionId))
       || !(await beneficiaryStillEligible(tx, offer, now))) return null
 
     await recordLegalAcceptances({ prismaClient: tx, userId: input.actorId, documents })
@@ -112,9 +119,13 @@ export async function openSponsorshipCheckout(
     session = await stripe.checkout.sessions.retrieve(offer.stripeCheckoutSessionId)
   } else if (now.getTime() + 30 * 60_000 < offer.checkoutExpiresAt.getTime()) {
     session = await stripe.checkout.sessions.create({
-      mode: "subscription", customer: customerId, payment_method_types: ["card"],
-      billing_address_collection: "required", customer_update: { address: "auto" }, automatic_tax: { enabled: true },
-      line_items: [{ price: offer.priceId, quantity: 1 }], metadata, subscription_data: { metadata },
+      ...(takeover ? { mode: "setup", currency: "usd", setup_intent_data: { metadata } } : {
+        mode: "subscription", automatic_tax: { enabled: true },
+        line_items: [{ price: offer.priceId, quantity: 1 }], subscription_data: { metadata },
+      }),
+      customer: customerId, payment_method_types: ["card"],
+      billing_address_collection: "required", customer_update: { address: "auto" },
+      metadata,
       client_reference_id: offer.id, success_url: input.returnUrl, cancel_url: input.returnUrl,
       expires_at: Math.floor(offer.checkoutExpiresAt.getTime() / 1000),
     }, { idempotencyKey: `atmoshaper-supporter-sponsorship:${offer.id}:checkout` })
@@ -128,7 +139,7 @@ export async function openSponsorshipCheckout(
     if (offer.checkoutExpiresAt <= now) return { status: "needs-reconciliation" } as const
     return { status: "payment-pending" } as const
   }
-  if (objectId(session.customer) !== customerId || session.mode !== "subscription"
+  if (objectId(session.customer) !== customerId || session.mode !== (takeover ? "setup" : "subscription")
     || session.metadata?.purpose !== SPONSORSHIP_PURPOSE || session.metadata.sponsorshipId !== offer.id) {
     return { status: "needs-reconciliation" } as const
   }
@@ -136,6 +147,7 @@ export async function openSponsorshipCheckout(
     where: { id: offer.id, stripeCheckoutSessionId: null }, data: { stripeCheckoutSessionId: session.id },
   })
   if (session.status === "expired" && !session.subscription) return closeExpiredCheckout(db, offer.id)
+  if (takeover && session.status === "complete") return { status: "takeover-pending" } as const
   const url = session.status === "open" ? stripeHostedUrl(session.url, "checkout.stripe.com") : null
   return url ? { status: "open", url } as const : { status: "payment-pending" } as const
 }
@@ -159,7 +171,7 @@ async function beneficiaryStillEligible(
 }
 
 /** Pre-feature sessions and provider-only subscriptions can outlive local membership snapshots. */
-async function hasProviderPersonalFunding(stripe: Stripe, customer: string) {
+export async function hasProviderPersonalFunding(stripe: Stripe, customer: string, allowedSubscription?: string) {
   const [sessions, subscriptions] = await Promise.all([
     stripe.checkout.sessions.list({ customer, status: "open", limit: 100 }),
     stripe.subscriptions.list({ customer, status: "all", limit: 100 }),
@@ -167,7 +179,7 @@ async function hasProviderPersonalFunding(stripe: Stripe, customer: string) {
   return sessions.has_more || subscriptions.has_more
     || sessions.data.some((entry) => classifyStripeCheckoutSessionPurpose(entry) === "membership")
     || hasSubscriptionBlockingNewCheckout(subscriptions.data.filter((entry) =>
-      !entry.metadata.purpose || entry.metadata.purpose === "membership",
+      entry.id !== allowedSubscription && (!entry.metadata.purpose || entry.metadata.purpose === "membership"),
     ))
 }
 
@@ -193,10 +205,12 @@ export async function sponsorshipInvoiceUrl(
   if (!(await canManageSupporterSponsorship(db, input))) return null
   const offer = await db.practiceSupporterSponsorship.findUnique({
     where: { id: input.sponsorshipId, practiceId: input.practiceId, payerUserId: input.actorId },
-    select: { firstInvoiceId: true, stripeCustomerId: true },
+    select: { firstInvoiceId: true, renewalInvoiceId: true, recoveryUntil: true, stripeCustomerId: true },
   })
-  if (!offer?.firstInvoiceId) return null
-  const invoice = await stripe.invoices.retrieve(offer.firstInvoiceId)
-  if (!offer.stripeCustomerId || invoice.id !== offer.firstInvoiceId || objectId(invoice.customer) !== offer.stripeCustomerId) return null
+  if (!offer) return null
+  const invoiceId = offer.renewalInvoiceId ?? offer.firstInvoiceId
+  if (!invoiceId || (offer.recoveryUntil && offer.recoveryUntil <= new Date())) return null
+  const invoice = await stripe.invoices.retrieve(invoiceId)
+  if (!offer.stripeCustomerId || invoice.id !== invoiceId || objectId(invoice.customer) !== offer.stripeCustomerId) return null
   return stripeHostedUrl(invoice.hosted_invoice_url, "invoice.stripe.com")
 }

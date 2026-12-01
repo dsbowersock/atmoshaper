@@ -12,6 +12,14 @@ type SchedulingAccessDb = Pick<Prisma.TransactionClient,
  * Where neither identifies one authority, leave new client bookings unavailable.
  */
 export async function hasPracticeClientScheduling(db: SchedulingAccessDb, practiceId: string): Promise<boolean> {
+  const ownerId = await practiceSchedulingOwner(db, practiceId)
+  if (!ownerId) return false
+  const entitlements = await getUserEntitlementState(db, ownerId)
+  return entitlements.hasFeature(FEATURE_KEYS.calendarClientScheduling)
+}
+
+/** Returns the same qualifying account for booking admission and shared lapse notices. */
+export async function practiceSchedulingOwner(db: Pick<SchedulingAccessDb, "practice">, practiceId: string) {
   const practice = await db.practice.findUnique({
     where: { id: practiceId },
     select: {
@@ -19,12 +27,9 @@ export async function hasPracticeClientScheduling(db: SchedulingAccessDb, practi
       memberships: { where: { role: "OWNER" }, select: { userId: true } },
     },
   })
-  if (!practice) return false
+  if (!practice) return null
 
   const { createdById, memberships: owners } = practice
   const creator = owners.find(({ userId }) => userId === createdById)
-  const owner = creator ?? (owners.length === 1 ? owners[0] : null)
-  if (!owner) return false
-  const entitlements = await getUserEntitlementState(db, owner.userId)
-  return entitlements.hasFeature(FEATURE_KEYS.calendarClientScheduling)
+  return (creator ?? (owners.length === 1 ? owners[0] : null))?.userId ?? null
 }

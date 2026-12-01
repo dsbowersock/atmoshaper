@@ -135,6 +135,7 @@ export async function POST(request: Request) {
 
   if (!event?.account && SPONSORSHIP_INVOICE_EVENTS.some((type) => type === event?.type)
     && object?.parent?.subscription_details?.metadata?.purpose === SPONSORSHIP_PURPOSE) {
+    if (membershipWebhookWritesPaused(processEnv)) return membershipRetryResponse()
     try {
       const stripe = getStripeClient()
       const userId = await reconcileSupporterSponsorship(prisma, {

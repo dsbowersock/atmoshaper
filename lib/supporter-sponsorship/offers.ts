@@ -1,5 +1,5 @@
 import type { PracticeSupporterSponsorship, Prisma } from "@prisma/client"
-import { claimSponsorshipFunding } from "./funding.ts"
+import { claimSponsorshipFunding, selfPaidRenewalForTakeover } from "./funding.ts"
 import type { SponsorshipTerms } from "./terms.ts"
 
 type Actor = { actorId: string; practiceId: string }
@@ -34,10 +34,16 @@ export async function offerSupporterSponsorship(
   }
 
   const existing = await tx.practiceSupporterSponsorship.findFirst({
-    where: { practiceId, ...(invitationId ? { invitationId } : { beneficiaryUserId }), state: { not: "CANCELED" } },
+    where: { practiceId, ...(invitationId ? { invitationId } : { beneficiaryUserId }), state: { not: "CANCELED" }, providerEndedAt: null },
     select: { id: true },
   })
   if (existing) return "already-offered"
+  if (beneficiaryUserId && await tx.practiceSupporterSponsorship.findFirst({
+    where: { practiceId, beneficiaryUserId, providerEndedAt: { not: null }, firstPaidAt: { not: null } }, select: { id: true },
+  })) {
+    const actor = await tx.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId: input.actorId } }, select: { role: true } })
+    if (actor?.role !== "OWNER") return "denied"
+  }
   await tx.practiceSupporterSponsorship.create({
     data: { practiceId, invitationId, beneficiaryUserId, offeredByUserId: input.actorId, ...input.terms },
   })
@@ -62,14 +68,16 @@ export async function recordSponsoredInvitationRole(
 
 /** Only the verified practitioner can choose this sponsorship as their funding arrangement. */
 export async function acceptSupporterSponsorship(
-  tx: Prisma.TransactionClient, { actorId, sponsorshipId }: { actorId: string; sponsorshipId: string }, now = new Date(),
+  tx: Prisma.TransactionClient, { actorId, sponsorshipId, expectedRenewal }: {
+    actorId: string; sponsorshipId: string; expectedRenewal?: string
+  }, now = new Date(),
 ) {
   const offer = await tx.practiceSupporterSponsorship.findUnique({
     where: { id: sponsorshipId, beneficiaryUserId: actorId },
     include: { beneficiary: { select: { email: true, emailVerified: true } }, invitation: true },
   })
   if (!offer?.beneficiary?.emailVerified || offer.state === "CANCELED" || !offer.beneficiary.email) return "unavailable"
-  if (offer.sponsorshipAcceptedAt) return "accepted"
+  if (offer.sponsorshipAcceptedAt) return offer.scheduledStartAt ? "takeover-accepted" : "accepted"
   if (offer.invitation) {
     if (!offer.roleAcceptedAt || offer.invitation.revokedAt || offer.invitation.expiresAt <= now
       || offer.beneficiary.email.trim().toLowerCase() !== offer.invitation.email) return "unavailable"
@@ -80,11 +88,13 @@ export async function acceptSupporterSponsorship(
     if (membership?.role !== "THERAPIST") return "unavailable"
   }
 
-  if (!(await claimSponsorshipFunding(tx, actorId, offer.id, now))) return "funding-in-use"
+  const takeover = expectedRenewal ? await selfPaidRenewalForTakeover(tx, actorId, now) : null
+  if (expectedRenewal && takeover?.scheduledStartAt.toISOString() !== expectedRenewal) return "funding-in-use"
+  if (!(await claimSponsorshipFunding(tx, actorId, offer.id, now, takeover?.replacesSelfSubscriptionId))) return "funding-in-use"
   await tx.practiceSupporterSponsorship.update({
-    where: { id: offer.id }, data: { state: "ACCEPTED", sponsorshipAcceptedAt: now },
+    where: { id: offer.id }, data: { state: "ACCEPTED", sponsorshipAcceptedAt: now, ...takeover },
   })
-  return "accepted"
+  return takeover ? "takeover-accepted" : "accepted"
 }
 
 /** A beneficiary or current billing administrator can withdraw before the payer has started Checkout. */

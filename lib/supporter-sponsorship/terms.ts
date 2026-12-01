@@ -4,7 +4,12 @@ import { recurringPriceSemanticsMatch, SUPPORTER_MEMBERSHIP_PRICE_CONTRACT, SUPP
 import { getConfiguredMembershipOptions, SUPPORTER_AMOUNT_CHOICES } from "../membership.js"
 import { getSupporterRecurringTaxReadiness } from "../stripe-readiness.js"
 
+export const sponsorshipRenewalEnabled = (env = process.env) => env.ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_ENABLED === "1"
+  && (env.ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_SECRET?.length ?? 0) >= 32
+
+/** Avoid opening a new funding relationship until the renewal path is configured. */
 export const sponsorshipEnabled = (env = process.env) => env.ATMOSHAPER_SUPPORTER_SPONSORSHIP_ENABLED === "1"
+  && sponsorshipRenewalEnabled(env)
 
 /** A new practice purchase can use only the opted-in business Supporter catalog. */
 export function sponsorshipTerms(amountChoiceId: string, interval: string, env = process.env) {

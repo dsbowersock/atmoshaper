@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client"
 import {
-  SPONSORSHIP_INVOICE_EVENTS, SPONSORSHIP_PURPOSE, sponsorshipInvoiceOutcome, sponsorshipInvoiceSubscription,
+  SPONSORED_RECOVERY_MS, SPONSORSHIP_INVOICE_EVENTS, SPONSORSHIP_PURPOSE, sponsorshipInvoiceOutcome, sponsorshipInvoiceSubscription, sponsorshipRenewalOutcome,
   type SponsorshipInvoice, type SponsorshipSubscription,
 } from "./payment.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
@@ -17,7 +17,8 @@ export async function reconcileSupporterSponsorship(
   if (!SPONSORSHIP_INVOICE_EVENTS.some((type) => eventType === type) || !invoiceId.startsWith("in_")) return null
   const invoice = await provider.invoice(invoiceId)
   const subscriptionId = sponsorshipInvoiceSubscription(invoice)
-  if (invoice.id !== invoiceId || !subscriptionId || invoice.billing_reason !== "subscription_create") return null
+  if (invoice.id !== invoiceId || !subscriptionId || (invoice.billing_reason !== "subscription_create"
+    && invoice.billing_reason !== "subscription_cycle")) return null
   const subscription = await provider.subscription(subscriptionId)
   if (subscription.metadata.purpose !== SPONSORSHIP_PURPOSE || !subscription.metadata.sponsorshipId) return null
 
@@ -27,6 +28,31 @@ export async function reconcileSupporterSponsorship(
     })
     if (!offer?.beneficiaryUserId || !offer.payerAuthorizedAt || !offer.payerUserId
       || !offer.sponsorshipAcceptedAt || !offer.billingAcceptanceId) return null
+    if (invoice.billing_reason === "subscription_cycle") {
+      if (offer.state !== "ACTIVE" || offer.providerEndedAt || !offer.paidThrough || subscriptionId !== offer.stripeSubscriptionId) return null
+      const outcome = sponsorshipRenewalOutcome(eventType, offer, invoice, subscription)
+      if (!outcome || outcome.startsAt.getTime() !== offer.paidThrough.getTime()
+        || (offer.renewalInvoiceId && offer.renewalInvoiceId !== outcome.invoiceId)) return null
+      const funding = await tx.supporterFundingClaim.findUnique({ where: { userId: offer.beneficiaryUserId } })
+      if (funding?.sponsorshipId !== offer.id) return null
+
+      if (outcome.kind === "failed") {
+        if (offer.renewalInvoiceId || offer.renewalStopRequestedAt) return null
+        const recoveryUntil = new Date(outcome.startsAt.getTime() + SPONSORED_RECOVERY_MS)
+        await tx.practiceSupporterSponsorship.update({
+          where: { id: offer.id }, data: { renewalInvoiceId: outcome.invoiceId, recoveryUntil },
+        })
+        await tx.supporterSponsorshipNotice.createMany({ skipDuplicates: true, data: [{
+          sponsorshipId: offer.id, recipientUserId: offer.payerUserId, kind: "PAYMENT_RECOVERY", coverageBoundary: outcome.startsAt,
+        }] })
+      } else {
+        await tx.practiceSupporterSponsorship.update({
+          where: { id: offer.id }, data: { paidThrough: outcome.paidThrough, recoveryUntil: null, renewalInvoiceId: null,
+            renewalStopConfirmedAt: null, accessEndedAt: null },
+        })
+      }
+      return offer.beneficiaryUserId
+    }
     if (offer.state !== "CHECKOUT_PENDING" && offer.state !== "FIRST_PAYMENT_FAILED") return null
     const outcome = sponsorshipInvoiceOutcome(eventType, offer, invoice, subscription)
     if (!outcome || (offer.firstInvoiceId && offer.firstInvoiceId !== outcome.invoiceId)
@@ -38,6 +64,9 @@ export async function reconcileSupporterSponsorship(
         await tx.practiceSupporterSponsorship.update({
           where: { id: offer.id }, data: { ...stripeIdentity, state: "FIRST_PAYMENT_FAILED", firstPaymentFailedAt: now },
         })
+        await tx.supporterSponsorshipNotice.createMany({ skipDuplicates: true, data: [{
+          sponsorshipId: offer.id, recipientUserId: offer.payerUserId, kind: "FIRST_PAYMENT_RECOVERY", coverageBoundary: now,
+        }] })
       }
       return null
     }
@@ -55,7 +84,7 @@ export async function reconcileSupporterSponsorship(
       where: { id: offer.id },
       data: {
         ...stripeIdentity, state: "ACTIVE", coverageStartsAt: outcome.startsAt, paidThrough: outcome.paidThrough,
-        firstPaidAt: outcome.paidAt,
+        firstPaidAt: outcome.paidAt, recoveryUntil: null,
       },
     })
     return offer.beneficiaryUserId
