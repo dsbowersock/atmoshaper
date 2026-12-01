@@ -1,7 +1,7 @@
 import type { PracticeSupporterSponsorship, Prisma, PrismaClient } from "@prisma/client"
 import type Stripe from "stripe"
 import { hasProviderPersonalFunding, readSponsorshipCheckout } from "./checkout.ts"
-import { canManageSupporterSponsorship } from "./offers.ts"
+import { canManageSupporterSponsorship, isPracticeSponsorshipPractitioner } from "./offers.ts"
 import { processorId, SPONSORED_RECOVERY_MS, SPONSORSHIP_PURPOSE, sponsorshipInvoiceSubscription } from "./payment.ts"
 import { confirmSponsorshipPrice, sponsorshipTerms } from "./terms.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
@@ -31,7 +31,7 @@ async function currentTakeover(tx: Prisma.TransactionClient, offer: PracticeSupp
   const invite = current.invitation
   // The role was accepted while the invite was usable. The billing date can be months later.
   if (invite ? !current.roleAcceptedAt || current.roleAcceptedAt >= invite.expiresAt || invite.revokedAt || invite.acceptedAt
-    || invite.practiceId !== offer.practiceId || invite.role !== "THERAPIST" : member?.role !== "THERAPIST") return null
+    || invite.practiceId !== offer.practiceId || invite.role !== "THERAPIST" : !isPracticeSponsorshipPractitioner(member?.role)) return null
   return current
 }
 

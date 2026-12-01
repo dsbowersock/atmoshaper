@@ -44,11 +44,15 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
   const ownerResolution = handoff.role === "owner" && handoff.state === "OWNER_RESOLUTION"
   // A pending handoff with saved terms is waiting for the original Square checkout.
   const pendingSquareHandoff = handoff.state === "PENDING_SETUP" && Boolean(handoff.proposed)
+  const withdrawn = handoff.state === "CANCELLED" && handoff.kind && handoff.appointmentStatus !== "CANCELLED"
+  const venueConfirmed = handoff.kind === "VENUE" && handoff.state === "RESOLVED"
+  const canWithdraw = (handoff.role === "owner" || (handoff.role === "practitioner" && handoff.kind === "LAPSE"))
+    && handoff.kind && handoff.state === "AWAITING_CLIENT" && practiceId
   const description = pendingSquareHandoff
     ? "The transfer was paused while Square Checkout was unresolved. The practitioner can resume the handoff after Square confirms the payment outcome."
-    : descriptions[handoff.state]
+    : withdrawn ? "The proposed change has been withdrawn." : venueConfirmed ? "The client confirmed the new venue." : descriptions[handoff.state]
   const pendingSetup = handoff.role === "practitioner" && handoff.state === "PENDING_SETUP"
-  const practitionerReview = handoff.role === "practitioner" && handoff.state === "AWAITING_CLIENT"
+  const practitionerReview = handoff.role === "practitioner" && handoff.state === "AWAITING_CLIENT" && !handoff.kind
   const clientConfirmation = handoff.role === "client" && handoff.state === "AWAITING_CLIENT"
   const notice = handoff.notice
   const independentPracticeId = handoff.independentPracticeId
@@ -68,9 +72,13 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
           <HandoffTerms terms={handoff.original} timeZone={handoff.timeZone} />
         </section>
         {handoff.proposed && <section aria-label="Handoff terms">
-          <h3 className="font-medium">{handoff.state === "TRANSFERRED" ? "Current appointment" : "Proposed appointment"}</h3>
+          <h3 className="font-medium">{(handoff.state === "TRANSFERRED" || venueConfirmed) ? "Current appointment" : "Proposed appointment"}</h3>
           <HandoffTerms terms={handoff.proposed} timeZone={handoff.timeZone} />
         </section>}
+        {handoff.kind === "LAPSE" && handoff.proposed && (handoff.original.merchantLabel !== handoff.proposed.merchantLabel
+          || handoff.original.merchantPracticeId !== handoff.proposed.merchantPracticeId) && (
+          <p className="text-sm">Payments already collected stay with the original business. If a balance is due to the new business, pay it at the appointment.</p>
+        )}
         {notice && <p className="text-sm">
           {notice.delivered ? "Client notice sent by email." : notice.account ? "Notice available in the client’s AtmoShaper account."
             : notice.attempted ? "Guest email delivery could not be confirmed. Follow up with the client."
@@ -80,7 +88,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
         {transferred && !destinationControls && <Link className="text-sm underline" href={calendarPracticeHref(`/calendar/handoffs#${handoff.id}`, independentPracticeId || undefined)}>
           Open appointment in independent practice
         </Link>}
-        {(ownerResolution || pendingSetup || practitionerReview || clientConfirmation || destinationControls || canRetryNotice) && (
+        {(ownerResolution || pendingSetup || practitionerReview || clientConfirmation || destinationControls || canRetryNotice || canWithdraw) && (
           <form action={updateAppointmentHandoffAction} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="handoffId" value={handoff.id} />
             <input type="hidden" name="revision" value={handoff.revision} />
@@ -106,6 +114,7 @@ export function AppointmentHandoffCard({ handoff, practiceId, guest, therapists 
             </>}
             {destinationControls && handoff.appointmentStatus === "CONFIRMED" &&
               <Button type="submit" name="operation" value="cancel" variant="destructive">Cancel appointment</Button>}
+            {canWithdraw && <Button type="submit" name="operation" value="revoke-proposal" variant="outline">Withdraw proposal</Button>}
             {canRetryNotice && <Button type="submit" name="operation" value="retry-notice" variant="outline">Send client notice</Button>}
           </form>
         )}

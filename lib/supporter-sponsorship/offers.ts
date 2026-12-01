@@ -5,13 +5,18 @@ import type { SponsorshipTerms } from "./terms.ts"
 type Actor = { actorId: string; practiceId: string }
 type Choice = { invitationId: string; beneficiaryUserId?: never } | { beneficiaryUserId: string; invitationId?: never }
 
+/** A practitioner remains eligible for sponsorship when they assume workspace administration. */
+export function isPracticeSponsorshipPractitioner(role?: string) {
+  return role === "THERAPIST" || role === "OWNER"
+}
+
 /** Billing authority is granted separately and follows the current practice membership. */
 export async function canManageSupporterSponsorship(tx: Prisma.TransactionClient, { practiceId, actorId }: Actor) {
   const membership = await tx.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId: actorId } },
-    select: { role: true, supporterBillingGrant: { select: { membershipId: true } } },
+    select: { role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { billingDelegatedAt: true } } },
   })
-  return membership?.role === "OWNER" || Boolean(membership?.supporterBillingGrant)
+  return Boolean(membership?.supporterBillingGrant || (membership?.role === "OWNER" && !membership.practice?.billingDelegatedAt))
 }
 
 /** Creates only a local offer. No payer is charged or authorized by making it. */
@@ -30,7 +35,7 @@ export async function offerSupporterSponsorship(
       where: { practiceId_userId: { practiceId, userId: beneficiaryUserId! } },
       select: { role: true, user: { select: { emailVerified: true } } },
     })
-    if (member?.role !== "THERAPIST" || !member.user.emailVerified || beneficiaryUserId === input.actorId) return "unavailable"
+    if (!member || !isPracticeSponsorshipPractitioner(member.role) || !member.user.emailVerified || beneficiaryUserId === input.actorId) return "unavailable"
   }
 
   const existing = await tx.practiceSupporterSponsorship.findFirst({
@@ -38,14 +43,22 @@ export async function offerSupporterSponsorship(
     select: { id: true },
   })
   if (existing) return "already-offered"
-  if (beneficiaryUserId && await tx.practiceSupporterSponsorship.findFirst({
-    where: { practiceId, beneficiaryUserId, providerEndedAt: { not: null }, firstPaidAt: { not: null } }, select: { id: true },
-  })) {
-    const actor = await tx.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId: input.actorId } }, select: { role: true } })
+  const previous = beneficiaryUserId ? await tx.practiceSupporterSponsorship.findFirst({
+    where: { practiceId, beneficiaryUserId, providerEndedAt: { not: null }, firstPaidAt: { not: null } },
+    select: { expectedPayerUserId: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  }) : null
+  if (previous?.expectedPayerUserId && previous.expectedPayerUserId !== input.actorId) return "denied"
+  if (previous && !previous.expectedPayerUserId) {
+    const actor = await tx.practiceMembership.findUnique({
+      where: { practiceId_userId: { practiceId, userId: input.actorId } }, select: { role: true },
+    })
     if (actor?.role !== "OWNER") return "denied"
   }
+  // The replacement still requires beneficiary acceptance and the separately
+  // authorized checkout; the offer cannot transfer the outgoing payer's contract.
   await tx.practiceSupporterSponsorship.create({
-    data: { practiceId, invitationId, beneficiaryUserId, offeredByUserId: input.actorId, ...input.terms },
+    data: { practiceId, invitationId, beneficiaryUserId, offeredByUserId: input.actorId,
+      expectedPayerUserId: previous?.expectedPayerUserId, ...input.terms },
   })
   if (invitationId) {
     await tx.practiceInvitation.update({ where: { id: invitationId }, data: { requiresSupporterSponsorship: true } })
@@ -85,7 +98,7 @@ export async function acceptSupporterSponsorship(
     const membership = await tx.practiceMembership.findUnique({
       where: { practiceId_userId: { practiceId: offer.practiceId, userId: actorId } }, select: { role: true },
     })
-    if (membership?.role !== "THERAPIST") return "unavailable"
+    if (!isPracticeSponsorshipPractitioner(membership?.role)) return "unavailable"
   }
 
   const takeover = expectedRenewal ? await selfPaidRenewalForTakeover(tx, actorId, now) : null

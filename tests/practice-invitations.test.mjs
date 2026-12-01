@@ -314,6 +314,7 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
           userId === where.userId && (!where.practiceId || where.practiceId === practiceId))
         return row && { ...row, practice: { name: practices[row.practiceId], timezone: "UTC" } }
       } },
+      practiceSupporterSponsorship: { findFirst: async () => null },
       practiceInvitation: { findMany: async ({ where }) =>
         f.state().invitations.filter(({ practiceId }) => practiceId === where.practiceId) },
     } },
@@ -323,6 +324,7 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/components/ui/label": { Label: (props) => jsx("label", props) },
     "@/components/ui/input": { Input: (props) => jsx("input", props) },
     "../calendar-operator-shell": { CalendarOperatorShell: ({ children }) => jsx("main", { children }) },
+    "./handover-panel": { PracticeHandoverPanel: () => null },
     "./actions": actions,
     "../team/actions": actions,
   }

@@ -3,18 +3,23 @@ import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
-import { listPracticeAppointmentHandoffs } from "@/lib/practice-departures"
+import { listPracticeAppointmentChanges, listPracticeAppointmentHandoffs } from "@/lib/practice-departures"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
 import { AppointmentHandoffCard } from "./handoff-card"
+
+import { proposePracticeAppointmentChangeAction } from "./actions"
 
 const statuses: Record<string, string> = {
   "handoff-unavailable": "This appointment or notice is no longer available. Refresh to review the latest update.",
   "handoff-square-payment-pending": "Square Checkout is still unresolved for this appointment. Review the original payment status before changing the booking.",
   "handoff-payment-pending": "Stripe Checkout is still unresolved for this appointment. Wait for Stripe to confirm its outcome before changing the booking.",
   "handoff-needs-setup": "Complete independent practice setup and provide a location before moving this appointment from a known venue.",
-  "handoff-terms-stale": "The terms have changed since this notice was issued. Ask the practitioner to update the proposal.",
+  "handoff-terms-stale": "The terms have changed since the notice was issued. Ask the practice or practitioner to send a new proposal.",
+  "handoff-client-unavailable": "This booking needs a client account or email address before sending a confirmation.",
+  "venue-confirmed": "Appointment venue confirmed.",
+  "proposal-withdrawn": "The change proposal has been withdrawn.",
   "handoff-terms-current": "The current proposal already matches the independent practice settings.",
   "appointment-time-unavailable": "The practitioner is no longer available at the original time.",
   "appointment-approved": "Appointment request approved.",
@@ -55,6 +60,8 @@ export default async function AppointmentHandoffsPage({ searchParams }: {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
     : []
+  const proposals = practiceId && session.user.emailVerified
+    ? await listPracticeAppointmentChanges(prisma, practiceId, session.user.id) : []
   const status = params?.status && Object.hasOwn(statuses, params.status) ? statuses[params.status] : null
   return (
     <CalendarOperatorShell width="standard">
@@ -66,6 +73,28 @@ export default async function AppointmentHandoffsPage({ searchParams }: {
         </div>
         {!handoffs.length && <p className="mt-3 text-sm">No appointment handoffs to show.</p>}
       </AppSurface>
+      {proposals.length > 0 && (
+        <AppSurface title="Upcoming appointments">
+          <ul className="space-y-3">
+            {proposals.map((item) => (
+              <li key={item.id} className="space-y-2 rounded-md border p-3">
+                <p>{item.serviceName} · {item.clientName}</p>
+                <time dateTime={item.startsAt}>{new Date(item.startsAt).toLocaleString("en-US", { timeZone: item.timezone, timeZoneName: "short" })}</time>
+                <form action={proposePracticeAppointmentChangeAction} className="flex flex-wrap gap-2">
+                  <input type="hidden" name="practiceId" value={practiceId} />
+                  <input type="hidden" name="appointmentId" value={item.id} />
+                  <input type="hidden" name="expectedStartsAt" value={item.startsAt} />
+                  {item.venue && <>
+                    <input type="hidden" name="expectedVenue" value={item.venue} />
+                    <Button name="kind" value="VENUE" variant="outline">Ask client to confirm {item.venue}</Button>
+                  </>}
+                  {item.canTransfer && <Button name="kind" value="LAPSE" variant="outline">Propose move to independent practice</Button>}
+                </form>
+              </li>
+            ))}
+          </ul>
+        </AppSurface>
+      )}
       {handoffs.map((handoff) => <AppointmentHandoffCard key={`${handoff.role}:${handoff.id}`}
         handoff={handoff} practiceId={practiceId}
         therapists={therapists.map(({ userId, user }) => ({ id: userId, label: user.profile?.therapistName ?? user.name ?? "Therapist" }))}

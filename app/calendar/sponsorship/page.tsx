@@ -5,6 +5,7 @@ import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { legalDocumentAcceptanceId, requiredLegalDocumentsForEvent } from "@/lib/legal-documents"
 import { PRIVATE_ROUTE_METADATA } from "@/lib/seo"
 import { sponsorshipEnabled, sponsorshipRenewalEnabled } from "@/lib/supporter-sponsorship/terms"
+import { isPracticeSponsorshipPractitioner } from "@/lib/supporter-sponsorship/offers"
 import { selfPaidRenewalForTakeover } from "@/lib/supporter-sponsorship/funding"
 import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -43,6 +44,7 @@ type PracticeOffer = {
   id: string
   state: string
   payerUserId: string | null
+  expectedPayerUserId: string | null
   firstInvoiceId: string | null
   amountCents: number
   interval: string
@@ -161,52 +163,54 @@ async function PracticeSponsorships({ actorId, practiceId, enabled, status }: {
 }) {
   const authority = await prisma.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId: actorId } },
-    select: { role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { name: true } } },
+    select: { role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { name: true, billingDelegatedAt: true } } },
   })
-  if (!authority || (authority.role !== "OWNER" && !authority.supporterBillingGrant)) {
+  if (!authority) {
     return <p>Practice sponsorship requires a current billing role.</p>
   }
+  const canManage = Boolean(authority.supporterBillingGrant || (authority.role === "OWNER" && !authority.practice.billingDelegatedAt))
   const [rows, members, invitations] = await Promise.all([
     prisma.practiceSupporterSponsorship.findMany({
-      where: { practiceId, state: { not: "CANCELED" } },
+      where: { practiceId, state: { not: "CANCELED" }, ...(canManage ? {} : { payerUserId: actorId, firstPaidAt: { not: null } }) },
       select: {
-        id: true, state: true, payerUserId: true, firstInvoiceId: true, amountCents: true, interval: true,
+        id: true, state: true, payerUserId: true, expectedPayerUserId: true, firstInvoiceId: true, amountCents: true, interval: true,
         scheduledStartAt: true, scheduledCardReadyAt: true, recoveryUntil: true, renewalInvoiceId: true,
         renewalStopRequestedAt: true, renewalStopConfirmedAt: true, providerEndedAt: true,
         firstPaidAt: true, paidThrough: true, beneficiary: { select: { name: true, email: true } }, invitation: { select: { email: true } },
       },
       orderBy: { createdAt: "desc" },
     }),
-    enabled ? prisma.practiceMembership.findMany({
-      where: { practiceId, role: { not: "OWNER" }, userId: { not: actorId } },
+    enabled && canManage ? prisma.practiceMembership.findMany({
+      where: { practiceId, userId: { not: actorId } },
       select: { id: true, userId: true, role: true, supporterBillingGrant: { select: { membershipId: true } }, user: { select: { name: true, email: true } } },
     }) : [],
-    enabled ? prisma.practiceInvitation.findMany({
+    enabled && canManage ? prisma.practiceInvitation.findMany({
       where: { practiceId, role: "THERAPIST", acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
       select: { id: true, email: true },
     }) : [],
   ])
-  const therapists = members.filter((member) => member.role === "THERAPIST")
+  const practitioners = members.filter((member) => isPracticeSponsorshipPractitioner(member.role))
+  const grantableMembers = members.filter(({ role }) => role !== "OWNER")
   return (
     <div className="space-y-4">
       <h2 className="font-medium">{authority.practice.name}</h2>
       {status && Object.hasOwn(billingMessages, status) && <p role="status">{billingMessages[status]}</p>}
       {rows.length > 0 ? (
         <ul className="space-y-3">{rows.map((row) =>
-          <BillingOffer key={row.id} row={row} actorId={actorId} practiceId={practiceId} enabled={enabled} />,
+          <BillingOffer key={row.id} row={row} actorId={actorId} practiceId={practiceId} enabled={enabled && canManage} canManage={canManage} />,
         )}</ul>
       ) : <p>No sponsorships have been offered.</p>}
-      {therapists.length > 0 && (
+      {practitioners.length > 0 && (
         <form action={offerSponsorshipAction} className="grid gap-2 rounded-md border p-3">
           <input type="hidden" name="practiceId" value={practiceId} />
-          <label className="grid gap-1">Therapist
+          <label className="grid gap-1">Practitioner
             <select name="beneficiaryUserId" defaultValue="" required className="rounded-md border bg-background p-2">
-              <option value="" disabled>Choose a therapist</option>
-              {therapists.map((member) => <option key={member.id} value={member.userId}>{member.user.name ?? member.user.email}</option>)}
+              <option value="" disabled>Choose a practitioner</option>
+              {practitioners.map((member) => <option key={member.id} value={member.userId}>{member.user.name ?? member.user.email}</option>)}
             </select>
           </label>
           <SponsorshipTermsOptions />
-          <Button>Offer sponsorship to therapist</Button>
+          <Button>Offer sponsorship</Button>
         </form>
       )}
       {invitations.length > 0 && (
@@ -222,10 +226,10 @@ async function PracticeSponsorships({ actorId, practiceId, enabled, status }: {
           <Button>Add sponsorship to invitation</Button>
         </form>
       )}
-      {authority.role === "OWNER" && members.length > 0 && (
+      {authority.role === "OWNER" && !authority.practice.billingDelegatedAt && grantableMembers.length > 0 && (
         <div className="space-y-2">
           <h3 className="font-medium">Sponsorship billing permissions</h3>
-          {members.map((member) => (
+          {grantableMembers.map((member) => (
             <form action={manageSupporterBillingGrantAction} key={member.id} className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="practiceId" value={practiceId} />
               <input type="hidden" name="membershipId" value={member.id} />
@@ -241,9 +245,9 @@ async function PracticeSponsorships({ actorId, practiceId, enabled, status }: {
   )
 }
 
-function BillingOffer({ row, actorId, practiceId, enabled }: { row: PracticeOffer; actorId: string; practiceId: string; enabled: boolean }) {
+function BillingOffer({ row, actorId, practiceId, enabled, canManage }: { row: PracticeOffer; actorId: string; practiceId: string; enabled: boolean; canManage: boolean }) {
   const isPayer = row.payerUserId === actorId
-  const authorizing = enabled && row.state === "ACCEPTED"
+  const authorizing = enabled && row.state === "ACCEPTED" && (!row.expectedPayerUserId || row.expectedPayerUserId === actorId)
   const pending = row.state === "CHECKOUT_PENDING" || row.state === "FIRST_PAYMENT_FAILED"
   const ending = row.renewalStopRequestedAt && !row.providerEndedAt
   const recoverable = row.recoveryUntil && row.recoveryUntil > new Date()
@@ -282,11 +286,11 @@ function BillingOffer({ row, actorId, practiceId, enabled }: { row: PracticeOffe
           </div>
         )}
         {enabled && isPayer && row.state === "CHECKOUT_PENDING" && !ending && !row.scheduledCardReadyAt && <Button name="operation" value="checkout">Continue Stripe Checkout</Button>}
-        {isPayer && (row.renewalInvoiceId ? recoverable : row.firstInvoiceId) && <Button name="operation" value="invoice" variant="outline">Open Stripe invoice</Button>}
-        {sponsorshipRenewalEnabled() && row.state === "ACTIVE" && !ending && !row.providerEndedAt && (
+        {isPayer && ((canManage && recoverable && row.renewalInvoiceId) || row.firstInvoiceId && (canManage || row.firstPaidAt)) && <Button name="operation" value="invoice" variant="outline">Open Stripe invoice</Button>}
+        {canManage && sponsorshipRenewalEnabled() && row.state === "ACTIVE" && !ending && !row.providerEndedAt && (
           <Button name="operation" value="end-renewal" variant="outline" formNoValidate>End renewal and keep practice role</Button>
         )}
-        {(row.state === "OFFERED" || row.state === "ACCEPTED") &&
+        {canManage && (row.state === "OFFERED" || row.state === "ACCEPTED") &&
           <Button name="operation" value="withdraw" variant="outline" formNoValidate>Withdraw offer</Button>}
       </form>
     </li>

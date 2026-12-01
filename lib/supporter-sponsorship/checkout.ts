@@ -5,7 +5,7 @@ import { legalDocumentAcceptanceId, requiredLegalDocumentsForEvent } from "../le
 import { hasSubscriptionBlockingNewCheckout } from "../membership.js"
 import { getPublicLaunchControls } from "../public-launch-controls.js"
 import { classifyStripeCheckoutSessionPurpose } from "../stripe-billing.js"
-import { canManageSupporterSponsorship, cancelUnstartedSponsorship } from "./offers.ts"
+import { canManageSupporterSponsorship, cancelUnstartedSponsorship, isPracticeSponsorshipPractitioner } from "./offers.ts"
 import { processorId, SPONSORSHIP_PURPOSE } from "./payment.ts"
 import { confirmSponsorshipPrice, sponsorshipRenewalEnabled, sponsorshipTerms } from "./terms.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
@@ -63,7 +63,8 @@ export async function openSponsorshipCheckout(
     })
     if (!offer || offer.renewalStopRequestedAt || (offer.state === "ACCEPTED" && !input.authorizationAccepted)
       || !offer.beneficiaryUserId || offer.beneficiaryUserId === input.actorId
-      || (offer.payerUserId && offer.payerUserId !== input.actorId)) return null
+      || (offer.payerUserId && offer.payerUserId !== input.actorId)
+      || (offer.expectedPayerUserId && offer.expectedPayerUserId !== input.actorId)) return null
     return offer
   })
   if (!first) return { status: "unavailable" } as const
@@ -93,7 +94,8 @@ export async function openSponsorshipCheckout(
     const payer = await tx.user.findUnique({ where: { id: input.actorId }, select: { email: true, emailVerified: true } })
     if (!offer || offer.renewalStopRequestedAt || !payer?.email || !payer.emailVerified || !offer.beneficiaryUserId || !offer.beneficiary?.emailVerified
       || !offer.sponsorshipAcceptedAt || offer.beneficiaryUserId === input.actorId
-      || (offer.payerUserId && offer.payerUserId !== input.actorId)) return null
+      || (offer.payerUserId && offer.payerUserId !== input.actorId)
+      || (offer.expectedPayerUserId && offer.expectedPayerUserId !== input.actorId)) return null
     if (pending(offer.state)) return offer
     if (offer.state !== "ACCEPTED" || !input.authorizationAccepted) return null
     const terms = sponsorshipTerms(offer.amountChoiceId, offer.interval, env)
@@ -194,7 +196,7 @@ async function beneficiaryStillEligible(
   const member = await tx.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId: offer.practiceId, userId: offer.beneficiaryUserId! } },
   })
-  return member?.role === "THERAPIST"
+  return isPracticeSponsorshipPractitioner(member?.role)
 }
 
 /** Pre-feature sessions and provider-only subscriptions can outlive local membership snapshots. */
@@ -216,18 +218,19 @@ export function stripeHostedUrl(value: string | null | undefined, hostname: stri
   return parsed?.protocol === "https:" && parsed.host === hostname && !parsed.username && !parsed.password ? parsed.href : null
 }
 
-/** Provides the current hosted invoice only to the recorded payer with present billing authority. */
+/** The named payer retains their own paid receipt after changing workspace billing authority. */
 export async function sponsorshipInvoiceUrl(
   db: Prisma.TransactionClient, stripe: Stripe, input: Pick<Input, "actorId" | "practiceId" | "sponsorshipId">,
 ) {
-  if (!(await canManageSupporterSponsorship(db, input))) return null
   const offer = await db.practiceSupporterSponsorship.findUnique({
     where: { id: input.sponsorshipId, practiceId: input.practiceId, payerUserId: input.actorId },
-    select: { firstInvoiceId: true, renewalInvoiceId: true, recoveryUntil: true, stripeCustomerId: true },
+    select: { firstInvoiceId: true, renewalInvoiceId: true, recoveryUntil: true, stripeCustomerId: true, firstPaidAt: true },
   })
   if (!offer) return null
-  const invoiceId = offer.renewalInvoiceId ?? offer.firstInvoiceId
-  if (!invoiceId || (offer.recoveryUntil && offer.recoveryUntil <= new Date())) return null
+  const canManage = await canManageSupporterSponsorship(db, input)
+  const activeRecovery = canManage && (!offer.recoveryUntil || offer.recoveryUntil > new Date())
+  const invoiceId = activeRecovery ? offer.renewalInvoiceId ?? offer.firstInvoiceId : offer.firstPaidAt ? offer.firstInvoiceId : null
+  if (!invoiceId) return null
   const invoice = await stripe.invoices.retrieve(invoiceId)
   if (!offer.stripeCustomerId || invoice.id !== invoiceId || processorId(invoice.customer) !== offer.stripeCustomerId) return null
   return stripeHostedUrl(invoice.hosted_invoice_url, "invoice.stripe.com")

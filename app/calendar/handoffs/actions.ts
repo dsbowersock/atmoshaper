@@ -6,9 +6,10 @@ import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
-import { RejectedDepartureWrite, updatePracticeAppointmentHandoff } from "@/lib/practice-departures"
+import { proposePracticeAppointmentChange, RejectedDepartureWrite, updatePracticeAppointmentHandoff } from "@/lib/practice-departures"
 import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { prisma } from "@/lib/prisma"
+import { withSupporterSponsorshipTransaction } from "@/lib/supporter-sponsorship/transaction"
 import { fieldString } from "../actions/access"
 import { assertNoCalendarEventConflict, assertNoResourceConflict, assertProviderAvailability, lockAppointmentSchedulingRows } from "../actions/availability"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
@@ -27,13 +28,13 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
   const destination = guestToken ? "/calendar/handoffs/guest" : "/calendar/handoffs"
   if (!id || !Number.isSafeInteger(revision) || revision < 1 || !(await isCalendarDatabaseReady())
     || (operation !== "confirm" && operation !== "claim" && operation !== "refresh" && operation !== "cancel"
-      && operation !== "reassign" && operation !== "approve" && operation !== "decline" && operation !== "retry-notice")) {
+      && operation !== "reassign" && operation !== "approve" && operation !== "decline" && operation !== "retry-notice" && operation !== "revoke-proposal")) {
     redirect(`${destination}?status=handoff-unavailable`)
   }
   if (guestToken && operation !== "confirm") redirect(`${destination}?status=handoff-unavailable`)
 
   const userId = session?.user?.id
-  const result = await prisma.$transaction((tx) => updatePracticeAppointmentHandoff(tx, {
+  const result = await withSupporterSponsorshipTransaction(prisma, (tx) => updatePracticeAppointmentHandoff(tx, {
     id, revision, operation, practiceId,
     actor: !guestToken && userId ? { id: userId, email: session.user.email ?? null, emailVerified: Boolean(session.user.emailVerified) } : null,
     guestToken, guestSecret: getAuthSecret(),
@@ -80,4 +81,30 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
   query.set("status", status)
   if (guestToken) query.set("notice", guestToken)
   redirect(`${destination}?${query}`)
+}
+
+/** Submit the selected appointment from Calendar's workspace handoff queue. */
+export async function proposePracticeAppointmentChangeAction(form: FormData) {
+  const session = await getCurrentSession()
+  if (!session?.user?.id) redirect("/login?callbackUrl=%2Fcalendar%2Fhandoffs")
+  const actorId = session.user.id
+  const practiceId = fieldString(form, "practiceId")
+  const appointmentId = fieldString(form, "appointmentId")
+  const kind = fieldString(form, "kind")
+  const expectedVenue = fieldString(form, "expectedVenue")
+  const expectedStartsAt = fieldString(form, "expectedStartsAt")
+  const params = new URLSearchParams({ practice: practiceId, status: "handoff-unavailable" })
+  if (practiceId && appointmentId && expectedStartsAt && (kind === "VENUE" || kind === "LAPSE") && session.user.emailVerified
+    && await isCalendarDatabaseReady()) {
+    const result = await withSupporterSponsorshipTransaction(prisma, (tx) =>
+      proposePracticeAppointmentChange(tx, { actorId, practiceId, appointmentId, kind, expectedVenue, expectedStartsAt }),
+    ).catch((error) => {
+      if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [] }
+      throw error
+    })
+    params.set("status", result.status)
+    await notifyPracticeDepartureClients(result.noticeIds, actorId)
+    revalidatePath("/calendar/handoffs")
+  }
+  redirect(`/calendar/handoffs?${params}`)
 }

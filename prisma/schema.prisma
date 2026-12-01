@@ -2610,6 +2610,9 @@ model Practice {
   cardReserveCancelHours Int?
   cardReserveGraceMinutes Int?
   independentOwnerId String?
+  billingDelegatedAt DateTime?
+  schedulingSponsorMembershipId String?
+  handovers PracticeHandover[]
   createdById       String?
   createdAt         DateTime                   @default(now())
   updatedAt         DateTime                   @updatedAt
@@ -2637,6 +2640,28 @@ model Practice {
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
+}
+
+enum PracticeHandoverScope {
+  ADMINISTRATION
+  BILLING
+  BOTH
+}
+
+model PracticeHandover {
+  id              String                @id @default(cuid())
+  practiceId      String
+  offeredByUserId String
+  successorUserId String
+  grantorMembershipId String
+  successorMembershipId String
+  scope           PracticeHandoverScope
+  offeredAt       DateTime              @default(now())
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  practice        Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@index([practiceId, acceptedAt, revokedAt])
 }
 
 enum PracticeInvitationRole {
@@ -2965,7 +2990,13 @@ model Appointment {
 }
 
 // A restricted operational projection. The source appointment is the original practice's record.
+enum PracticeAppointmentHandoverKind {
+  VENUE
+  LAPSE
+}
+
 model PracticeAppointmentDeparture {
+  handoverKind PracticeAppointmentHandoverKind?
   id String @id @default(cuid())
   appointmentId String
   practitionerId String
@@ -3780,6 +3811,7 @@ model PracticeSupporterSponsorship {
   beneficiaryUserId       String?
   offeredByUserId         String?
   payerUserId             String?
+  expectedPayerUserId     String?
   state                   PracticeSupporterSponsorshipState @default(OFFERED)
   amountChoiceId          String
   amountCents             Int

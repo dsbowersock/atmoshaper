@@ -9,9 +9,10 @@ export type AppointmentHandoffTerms = {
 }
 
 /** Identical appointment terms carry forward without asking the client to confirm again. */
-export function appointmentHandoffState(ownership: Ownership, original: AppointmentHandoffTerms, proposed: AppointmentHandoffTerms | null) {
-  if (ownership === "PRACTICE") return "OWNER_RESOLUTION"
+export function appointmentHandoffState(ownership: Ownership, original: AppointmentHandoffTerms, proposed: AppointmentHandoffTerms | null, kind?: "LAPSE") {
+  if (ownership === "PRACTICE" && !kind) return "OWNER_RESOLUTION"
   if (!proposed) return "PENDING_SETUP"
+  if (ownership === "PRACTICE") return "AWAITING_CLIENT"
   const changed = proposed.startsAt.getTime() !== original.startsAt.getTime()
     || proposed.endsAt.getTime() !== original.endsAt.getTime()
     || proposed.location !== original.location

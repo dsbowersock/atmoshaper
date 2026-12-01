@@ -164,7 +164,7 @@ test("a takeover fences departure and recovers the exact old stop and replacemen
     replacesSelfPriceId: "price_personal" }
   const old = { id: "sub_personal", customer: "cus_personal", metadata: {}, status: "active",
     items: { data: [{ price: { id: "price_personal" }, current_period_end: boundary.getTime() / 1000 }] } }
-  let therapist = true
+  let beneficiaryRole = "THERAPIST"
   let departDuringRead = true
   let claim = { sponsorshipId: row.id }
   let stopCalls = 0
@@ -184,7 +184,9 @@ test("a takeover fences departure and recovers the exact old stop and replacemen
       findUnique: async () => row, update: async ({ data }) => Object.assign(row, data),
     },
     practiceMembership: { findUnique: async ({ where }) =>
-      where.practiceId_userId.userId === "payer" ? { role: "OWNER" } : therapist ? { role: "THERAPIST" } : null },
+      where.practiceId_userId.userId === "payer"
+        ? { role: beneficiaryRole === "OWNER" ? "THERAPIST" : "OWNER", supporterBillingGrant: { membershipId: "m-payer" } }
+        : beneficiaryRole ? { role: beneficiaryRole } : null },
     supporterFundingClaim: { findUnique: async () => claim, deleteMany: async () => { claim = null } },
   }
   db.$transaction = async (work) => work(db)
@@ -200,7 +202,7 @@ test("a takeover fences departure and recovers the exact old stop and replacemen
     subscriptions: {
       retrieve: async (id) => {
         if (id !== old.id) return receipts[0]
-        if (departDuringRead) therapist = false
+        if (departDuringRead) beneficiaryRole = null
         return old
       },
       list: async ({ customer }) => customer === old.customer ? { data: [old] }
@@ -248,7 +250,8 @@ test("a takeover fences departure and recovers the exact old stop and replacemen
   assert.equal(stopCalls, 0)
   assert.equal(row.scheduledSelfStopAuthorizedAt, undefined)
   departDuringRead = false
-  therapist = true
+  // The same consenting member can accept administration while a takeover is pending.
+  beneficiaryRole = "OWNER"
   await assert.rejects(advanceScheduledSponsorship(db, stripe, row, consent, env), /old stop response lost/)
   assert.equal(row.scheduledCardReadyAt, undefined)
   assert.equal(await advanceScheduledSponsorship(db, stripe, row, boundary, env), false)

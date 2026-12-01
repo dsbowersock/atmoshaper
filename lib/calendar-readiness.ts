@@ -24,6 +24,7 @@ const CALENDAR_MODEL_DELEGATES = [
   "calendarReminder",
   "calendarAuditLog",
   "calendarNotificationIntent",
+  "practiceHandover",
   "practiceAppointmentDeparture",
   "practiceAppointmentDepartureNotice",
 ] as const
@@ -63,6 +64,10 @@ async function loadCalendarDatabaseReadiness() {
         SELECT 1
         FROM (VALUES
           ('Practice', 'independentOwnerId'),
+          ('Practice', 'billingDelegatedAt'),
+          ('Practice', 'schedulingSponsorMembershipId'),
+          ('PracticeAppointmentDeparture', 'handoverKind'),
+          ('PracticeSupporterSponsorship', 'expectedPayerUserId'),
           ('PracticeMembership', 'practitionerOwnershipOfferedAt'),
           ('PracticeMembership', 'practitionerOwnershipAcceptedAt'),
           ('PracticeMembership', 'practitionerMerchantOffer'),
@@ -107,6 +112,7 @@ async function loadCalendarDatabaseReadiness() {
         'CalendarReminder',
         'CalendarAuditLog',
         'CalendarNotificationIntent',
+        'PracticeHandover',
         'PracticeAppointmentDeparture',
         'PracticeSquareMerchant',
         'PracticeAppointmentDepartureNotice'
@@ -141,6 +147,7 @@ async function loadCalendarDatabaseReadiness() {
           'CalendarReminder',
           'CalendarAuditLog',
           'CalendarNotificationIntent',
+          'PracticeHandover',
           'PracticeAppointmentDeparture',
           'PracticeSquareMerchant',
         'PracticeAppointmentDepartureNotice'

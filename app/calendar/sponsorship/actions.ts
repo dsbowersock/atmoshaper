@@ -111,6 +111,10 @@ export async function manageSupporterBillingGrantAction(form: FormData) {
       tx.practiceMembership.findUnique({ where: { id: membershipId, practiceId } }),
     ])
     if (!sponsorshipEnabled() || actor?.role !== "OWNER" || !member || member.role === "OWNER") return "unavailable"
+    // The owner can approve a billing successor through the separately accepted
+    // handover after authority has been delegated.
+    const practice = await tx.practice.findUnique({ where: { id: practiceId }, select: { billingDelegatedAt: true } })
+    if (practice?.billingDelegatedAt) return "unavailable"
     if (operation === "grant") {
       await tx.practiceSupporterBillingGrant.upsert({ where: { membershipId }, create: { membershipId }, update: {} })
     } else if (operation === "revoke") {

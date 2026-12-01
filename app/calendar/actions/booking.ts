@@ -53,10 +53,21 @@ export async function saveBookingPolicy(formData: FormData) {
 
   await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    const publicLocationLabel = fieldString(formData, "publicLocationLabel") || null
+    const previous = await tx.practice.findUnique({ where: { id: practiceId }, select: { publicLocationLabel: true } })
+    if (previous?.publicLocationLabel && previous.publicLocationLabel !== publicLocationLabel) {
+      // Older bookings did not freeze a venue. Record what clients were shown
+      // before editing the public page, so only client confirmation changes it.
+      await tx.appointment.updateMany({
+        where: { practiceId, startsAt: { gt: new Date() }, status: { in: ["REQUESTED", "CONFIRMED"] },
+          originalMerchantPracticeId: null, bookingLocation: null },
+        data: { bookingLocation: previous.publicLocationLabel },
+      })
+    }
     await tx.practice.update({
       where: { id: practiceId },
       data: {
-        publicLocationLabel: fieldString(formData, "publicLocationLabel") || null,
+        publicLocationLabel,
         publicLatitude: validLatitude(fieldString(formData, "publicLatitude")),
         publicLongitude: validLongitude(fieldString(formData, "publicLongitude")),
       },
