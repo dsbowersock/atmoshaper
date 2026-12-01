@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { signOut } from "next-auth/react"
 import {
   BadgeDollarSign,
@@ -462,27 +462,53 @@ function CalendarRequestBadges({
   )
 }
 
-function CalendarSidebarRoute({
-  route,
-  calendarMenuRoutes,
-  nested = false,
-  pathname,
-  tooltipSide,
-}: {
+function CalendarSidebarRoute(props: CalendarSidebarRouteProps) {
+  return (
+    <React.Suspense fallback={<CalendarSidebarRouteContent {...props} />}>
+      <SelectedCalendarSidebarRoute {...props} />
+    </React.Suspense>
+  )
+}
+
+function SelectedCalendarSidebarRoute(props: CalendarSidebarRouteProps) {
+  const params = useSearchParams()
+  const selectedPractice = props.pathname === "/calendar" || props.pathname.startsWith("/calendar/")
+    ? params?.get("practice") ?? undefined : undefined
+  return <CalendarSidebarRouteContent {...props} selectedPractice={selectedPractice} />
+}
+
+type CalendarSidebarRouteProps = {
   route: NavigationRoute
   calendarMenuRoutes: NavigationRoute[]
   nested?: boolean
   pathname: string
   tooltipSide: "left" | "right"
-}) {
+}
+
+function CalendarSidebarRouteContent({
+  route,
+  calendarMenuRoutes,
+  nested = false,
+  pathname,
+  tooltipSide,
+  selectedPractice,
+}: CalendarSidebarRouteProps & { selectedPractice?: string }) {
   const { isMobile } = useSidebar()
   const { settings } = useSettings()
   const { calendarContext } = useSidebarCalendarContext()
   const { closeMobileSidebar } = useSidebarNavigation()
   const menuSide = isMobile ? "bottom" : settings.sidebarPosition === "right" ? "left" : "right"
   const menuAlign = isMobile ? "end" : "start"
-  const pendingAppointmentRequestCount = calendarContext.pendingAppointmentRequestCount ?? 0
-  const openWaitlistEntryCount = calendarContext.openWaitlistEntryCount ?? 0
+  // The account-level sidebar summary describes its default practice. Suppress it
+  // when the current URL selects another workspace.
+  const matchingContext = !selectedPractice || calendarContext.practice?.id === selectedPractice
+  const pendingAppointmentRequestCount = matchingContext ? calendarContext.pendingAppointmentRequestCount : 0
+  const openWaitlistEntryCount = matchingContext ? calendarContext.openWaitlistEntryCount : 0
+
+  function practiceHref(href: string) {
+    if (!selectedPractice || href === "/calendar/sync" || href === "/calendar/personal") return href
+    return `${href}?practice=${encodeURIComponent(selectedPractice)}`
+  }
 
   return (
     <SidebarMenuItem>
@@ -492,7 +518,7 @@ function CalendarSidebarRoute({
         tooltip={{ children: route.label, side: tooltipSide }}
         className={cn("ml-sidebar-route max-w-full group-has-[[data-sidebar=menu-action]]/menu-item:pr-9 md:group-has-[[data-sidebar=menu-action]]/menu-item:pr-[5.75rem]", nested && primaryChildRouteButtonClass)}
       >
-        <Link href={route.href} onNavigate={closeMobileSidebar} className="group relative">
+        <Link href={practiceHref(route.href)} onNavigate={closeMobileSidebar} className="group relative">
           <SidebarPendingLinkContent icon={CalendarDays}>
             <span>{route.label}</span>
           </SidebarPendingLinkContent>
@@ -523,7 +549,7 @@ function CalendarSidebarRoute({
 
               return (
                 <DropdownMenuItem key={route.id} asChild>
-                  <Link href={route.href} onNavigate={closeMobileSidebar} className="group relative">
+                  <Link href={practiceHref(route.href)} onNavigate={closeMobileSidebar} className="group relative">
                     <SidebarPendingLinkContent icon={Icon} className="mr-2">
                       {route.label}
                     </SidebarPendingLinkContent>

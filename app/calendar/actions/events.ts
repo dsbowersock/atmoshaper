@@ -748,5 +748,5 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   await pushCalendarEventToGoogleBestEffort(appointment.eventId)
 
   revalidateCalendarRoutes(appointment.practice.slug)
-  redirect("/calendar/requests")
+  redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)
 }

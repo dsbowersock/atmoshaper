@@ -2582,6 +2582,7 @@ model Practice {
   updatedAt         DateTime                   @updatedAt
   createdBy         User?                      @relation("PracticeCreator", fields: [createdById], references: [id], onDelete: SetNull)
   memberships       PracticeMembership[]
+  invitations       PracticeInvitation[]
   clients           PracticeClient[]
   bookingPolicy     BookingPolicy?
   providerBookingPolicies ProviderBookingPolicy[]
@@ -2599,6 +2600,27 @@ model Practice {
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
+}
+
+enum PracticeInvitationRole {
+  THERAPIST
+  STAFF
+}
+
+model PracticeInvitation {
+  id         String                 @id @default(cuid())
+  practiceId String
+  email      String
+  role       PracticeInvitationRole
+  tokenHash  String                 @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  acceptedAt DateTime?
+  revision   Int                    @default(1)
+  createdAt  DateTime               @default(now())
+  practice   Practice               @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@unique([practiceId, email])
 }
 
 model PracticeMembership {

@@ -22,8 +22,9 @@ function formatDateTime(value: Date, timeZone = "America/New_York") {
   }).format(value)
 }
 
-export default async function CalendarRequestsPage() {
+export default async function CalendarRequestsPage({ searchParams }: { searchParams?: Promise<{ practice?: string }> }) {
   const session = await getCurrentSession()
+  const requestedPractice = (await searchParams)?.practice
 
   if (!session?.user?.id) {
     return <RequestsShell><Notice title="Sign in to review requests" description="Request review belongs to practice scheduling." /></RequestsShell>
@@ -34,7 +35,7 @@ export default async function CalendarRequestsPage() {
   }
 
   const membership = await prisma.practiceMembership.findFirst({
-    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] } },
+    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
     include: { practice: true },
     orderBy: { createdAt: "asc" },
   })
@@ -90,7 +91,7 @@ export default async function CalendarRequestsPage() {
   ]))
 
   return (
-    <RequestsShell>
+    <RequestsShell practiceId={membership.practiceId}>
       <Card className={appSurfaceClassName}>
         <CardHeader>
           <CardTitle>Requests</CardTitle>
@@ -201,11 +202,11 @@ export default async function CalendarRequestsPage() {
   )
 }
 
-function RequestsShell({ children }: { children: React.ReactNode }) {
+function RequestsShell({ children, practiceId }: { children: React.ReactNode; practiceId?: string }) {
   return (
     <CalendarOperatorShell width="standard">
       <div className="flex justify-end">
-        <Button asChild variant="outline"><Link href="/calendar">Back to calendar</Link></Button>
+        <Button asChild variant="outline"><Link href={practiceId ? `/calendar?practice=${encodeURIComponent(practiceId)}` : "/calendar"}>Back to calendar</Link></Button>
       </div>
       {children}
     </CalendarOperatorShell>

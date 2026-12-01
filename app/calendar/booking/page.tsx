@@ -34,8 +34,9 @@ const weekdays = [
   ["6", "Saturday"],
 ] as const
 
-export default async function CalendarBookingSettingsPage() {
+export default async function CalendarBookingSettingsPage({ searchParams }: { searchParams?: Promise<{ practice?: string }> }) {
   const session = await getCurrentSession()
+  const requestedPractice = (await searchParams)?.practice
 
   if (!session?.user?.id) {
     return <BookingSettingsShell><Notice title="Sign in to manage booking" description="Online booking settings belong to a practice calendar." /></BookingSettingsShell>
@@ -46,7 +47,7 @@ export default async function CalendarBookingSettingsPage() {
   }
 
   const membership = await prisma.practiceMembership.findFirst({
-    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] } },
+    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
     include: { practice: true },
     orderBy: { createdAt: "asc" },
   })
@@ -103,8 +104,8 @@ export default async function CalendarBookingSettingsPage() {
             <CardDescription>Approval mode, public links, provider rules, capacity, and service-role guidance.</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline"><Link href="/calendar/services">Services</Link></Button>
-            <Button asChild variant="outline"><Link href="/calendar">Calendar</Link></Button>
+            <Button asChild variant="outline"><Link href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link></Button>
+            <Button asChild variant="outline"><Link href={`/calendar?practice=${encodeURIComponent(practice.id)}`}>Calendar</Link></Button>
           </div>
         </CardHeader>
       </Card>
@@ -386,7 +387,7 @@ export default async function CalendarBookingSettingsPage() {
             </CardHeader>
             <CardContent className="grid gap-2 md:grid-cols-2">
               {practice.serviceTypes.map((service) => (
-                <Link key={service.id} href={`/calendar/services/${service.id}`} className="rounded-md border border-border/70 bg-background/60 p-3 hover:border-brand-orange/60">
+                <Link key={service.id} href={`/calendar/services/${service.id}?practice=${encodeURIComponent(practice.id)}`} className="rounded-md border border-border/70 bg-background/60 p-3 hover:border-brand-orange/60">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="font-medium">{service.name}</p>

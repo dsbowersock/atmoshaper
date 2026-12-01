@@ -98,7 +98,7 @@ export async function saveBookingPolicy(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function savePublicBookingUrl(formData: FormData) {
@@ -135,7 +135,7 @@ export async function savePublicBookingUrl(formData: FormData) {
       },
     })
     revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-    redirect("/calendar/booking")
+    redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
   }
 
   if (!publicBookingStateSlug) {
@@ -166,7 +166,7 @@ export async function savePublicBookingUrl(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, `/book/${publicBookingStateSlug}/${publicBookingSlug}`)
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function saveProviderBookingPolicy(formData: FormData) {
@@ -207,7 +207,7 @@ export async function saveProviderBookingPolicy(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function saveProviderCapacityRules(formData: FormData) {
@@ -252,5 +252,5 @@ export async function saveProviderCapacityRules(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect("/calendar/booking")
+  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }

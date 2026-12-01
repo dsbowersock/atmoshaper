@@ -47,7 +47,7 @@ function isMailAttemptClass(value: unknown): value is MailAttemptClass {
  */
 async function sendMail(
   mailClass: MailAttemptClass,
-  to: string,
+  to: string | { name: string; address: string },
   subject: string,
   text: string,
 ): Promise<MailResult> {
@@ -147,6 +147,21 @@ export async function sendExistingAccountRegistrationNotice(email: string): Prom
     EXISTING_ACCOUNT_NOTICE_SUBJECT,
     EXISTING_ACCOUNT_NOTICE_MESSAGE,
   )
+}
+
+/** Sends the fixed practice invitation mail without allowing caller-controlled headers or message text. */
+export function sendPracticeInvitationEmail(email: string, url: string) {
+  return sendMail(
+    "SECURITY",
+    { name: "", address: email },
+    `Practice invitation from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `You were invited to join a practice on ${PUBLIC_PRODUCT_IDENTITY.name}. Sign in with this verified email address and accept before the link expires.\n\n${url}\n\nIf you were not expecting this invitation, you can ignore this email.`,
+  )
+}
+
+/** Reports SMTP configuration without contacting the provider. */
+export function isPracticeInvitationMailConfigured() {
+  return hasSmtpConfig()
 }
 
 function isSafeAccountChangeMailField(value: string, maxLength: number, allowLineBreaks = false): boolean {

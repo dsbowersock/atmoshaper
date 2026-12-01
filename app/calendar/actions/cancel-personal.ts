@@ -81,5 +81,5 @@ export async function cancelPersonalEvent(formData: FormData) {
   const syncResult = await pushCalendarEventToGoogleBestEffort(eventId)
   revalidateCalendarRoutes(snapshot.practice.slug)
   const googleFailed = Boolean(syncResult && "error" in syncResult)
-  redirect(`/calendar/availability?block=cancelled${googleFailed ? "&google=error" : ""}`)
+  redirect(`/calendar/availability?block=cancelled${googleFailed ? "&google=error" : ""}&practice=${encodeURIComponent(snapshot.practiceId)}`)
 }

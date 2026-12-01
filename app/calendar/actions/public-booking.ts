@@ -1109,5 +1109,5 @@ export async function convertWaitlistEntry(formData: FormData) {
     waitlistEntryId,
   })
 
-  redirect("/calendar/requests")
+  redirect(`/calendar/requests?practice=${encodeURIComponent(entry.practiceId)}`)
 }

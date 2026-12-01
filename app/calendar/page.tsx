@@ -141,6 +141,14 @@ export default async function CalendarPage({
         <Button asChild size="sm" variant="outline">
           <Link href="/calendar?setup=independent">Independent practice setup</Link>
         </Button>
+        <nav aria-label="Selected practice management" className="flex flex-wrap items-center gap-3 text-sm">
+          <span>{practice.name} · {membership.role === "OWNER" ? "Owner" : membership.role === "THERAPIST" ? "Therapist" : "Staff"}</span>
+          <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
+          {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
+          <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
+          <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
+          <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+        </nav>
         {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
           <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>
         )}

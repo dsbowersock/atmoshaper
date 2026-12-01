@@ -91,7 +91,14 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
       findMany: async ({ where }) => where.userId ? matches(state.memberships, where).map((row) => ({
         ...row, practice: state.practices.find(({ id }) => id === row.practiceId),
       })) : [],
+      findFirst: async ({ where: { role, ...where } }) => {
+        const row = matches(state.memberships, where).find((candidate) => role.in.includes(candidate.role))
+        return row && { ...row, practice: state.practices.find(({ id }) => id === row.practiceId) }
+      },
     },
+    appointment: emptyRows,
+    bookingWaitlistEntry: emptyRows,
+    serviceVariant: emptyRows,
     userProfile: { findUnique: async ({ where }) => state.profiles[where.userId] ?? null },
     userPreference: { findUnique: async () => null },
     calendarEvent: emptyRows,
@@ -232,14 +239,42 @@ function fixturePage(app) {
   }).default
 }
 
+/** Renders the production management route with the same session and membership store as Calendar. */
+async function requestsFixturePage(app) {
+  const path = "app/calendar/requests/page.tsx"
+  const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
+  const container = (props) => jsx("div", props)
+  return load(source, path, {
+    "next/link": (props) => jsx("a", props),
+    "@/app/calendar/actions": app.actions,
+    "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
+    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/components/ui/app-surface": {
+      AppSurface: ({ title, description }) => jsx("div", { children: [title, description] }),
+      AppInset: container,
+    },
+    "@/components/ui/button": { Button: ({ children }) => children },
+    "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
+    "@/components/ui/input": {},
+    "@/components/ui/label": {},
+    "../calendar-operator-shell": { CalendarOperatorShell: container },
+  }).default
+}
+
 test("signed-in browser flow creates and reopens an independent cash-ready workspace", { timeout: 30_000 }, async () => {
   const app = fixture()
   const pageRoute = fixturePage(app)
+  const requestsRoute = await requestsFixturePage(app)
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost")
       if (request.method === "GET" && url.pathname === "/calendar") {
         const page = await pageRoute({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) })
+        response.setHeader("Content-Type", "text/html; charset=utf-8")
+        response.end(renderToStaticMarkup(page))
+      } else if (request.method === "GET" && url.pathname === "/calendar/requests") {
+        const page = await requestsRoute({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) })
         response.setHeader("Content-Type", "text/html; charset=utf-8")
         response.end(renderToStaticMarkup(page))
       } else if (request.method === "POST" && url.pathname === "/calendar/setup") {
@@ -284,6 +319,19 @@ test("signed-in browser flow creates and reopens an independent cash-ready works
     await page.getByRole("button", { name: "Finish setup" }).click()
     await expect(page.getByRole("heading", { name: "Example Solo" })).toBeVisible()
     assert.equal(app.state.practices.length, 2)
+    await expect(page.getByLabel("Selected practice management")).toContainText("Example Solo · Owner")
+    await page.getByRole("link", { name: "Requests", exact: true }).click()
+    await expect(page).toHaveURL(`${origin}/calendar/requests?practice=example-practice-1`)
+    await expect(page.getByText("No open appointment requests.")).toBeVisible()
+    await page.getByRole("link", { name: "Back to calendar" }).click()
+    await expect(page).toHaveURL(`${origin}/calendar?practice=example-practice-1`)
+    await page.goto(`${origin}/calendar?practice=${teamId}`)
+    await expect(page.getByLabel("Selected practice management")).toContainText("Example Team · Therapist")
+    await page.getByRole("link", { name: "Requests", exact: true }).click()
+    await expect(page).toHaveURL(`${origin}/calendar/requests?practice=${teamId}`)
+    await page.goto(`${origin}/calendar/requests?practice=unrelated-practice`)
+    await expect(page.getByText("No request review access")).toBeVisible()
+    await expect(page.getByText("No open appointment requests.")).toHaveCount(0)
   } finally {
     try { await browser?.close() } finally { await new Promise((resolve) => server.close(resolve)) }
   }
