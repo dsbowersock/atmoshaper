@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-01 - Restricted pilot Requests to the designated Owner
+
+Moved the pilot Owner access check ahead of the Calendar Requests appointment and waitlist reads and hold expiry sweep. Local tests verified the owner boundary and the existing non-pilot therapist schedule filter. Added a Production compatibility preflight for persisted paid booking policies outside the pilot. The recorded hosted Sandbox evidence remains tied to its original app revisions. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)
+
 ## 2026-12-01 - Prepared the private appointment payment decision
 
 Completed the Stripe and Square evidence review through the signed-settlement, outage and refund receipts at `d792fe1c`. The matrix ties hosted Sandbox outcomes, deterministic simulations, and provider limits to their app revisions. The original merchant remained attributable after late settlement and refunds. The appointment receipt still shows the original gross charge and the processor dashboard supplies the refund outcome. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)

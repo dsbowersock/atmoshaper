@@ -10,6 +10,8 @@ Both isolated processor sandboxes demonstrated confirmed checkout, automatic and
 
 The synthetic pilot's dedicated webhooks, expiry Worker, isolated application and isolated database were removed and verified. The Square Sandbox redirect returned to its prior blank setting, and the pilot-issued Square access token was rejected after revocation. The shared seller grant and Stripe test history were preserved. [Sandbox teardown](superpowers/plans/2026-12-01-appointment-production-decision-168.md#temporary-sandbox-teardown)
 
+The local review correction restricts Calendar Requests and its hold sweep to the designated current Owner for the pilot workspace. Local credential-free tests covered the owner boundary and the existing non-pilot therapist scheduling filter. Hosted verification of the correction is pending. [Local review correction](superpowers/plans/2026-12-01-appointment-production-decision-168.md#local-review-correction-after-sandbox-teardown)
+
 The public Production alias serves `773c387c8baa7dc64f490d6551f20a2cb0c355ae` from [PR #157](https://github.com/dsbowersock/atmoshaper/pull/157). The Production setting names showed no appointment or booking configuration. Keep live collection off pending the owner's decision on evidence gaps, the exact private contractor workspace and two accounts, the intended merchants, webhook and expiry settings, and pause and rollback verification. Any release or activation requires separate authority, with Stripe first and Square after the Stripe readiness review. [Read-only preflight and decision](superpowers/plans/2026-12-01-appointment-production-decision-168.md#read-only-production-preflight)
 
 ## December 1 web practice integration snapshot
