@@ -15,6 +15,8 @@ The worker commits the stop authorization with the current funding claim, role a
 
 The approved seven-day recovery period is measured from the prior paid-through date. A confirmed scheduled takeover can bridge between the preceding paid coverage and verification of the replacement invoice, with the same seven-day limit. The original first-payment hold remains in effect for new invitations that lack a scheduled takeover. Existing role restrictions, appointment ownership, merchant routing and free or permanent background rights use their existing checks. New shared bookings and invitations use the existing qualifying Owner and feature gates.
 
+Signed personal membership updates record a currently active Supporter period for shared access notices. The scheduler can queue a generic practice notice once that observed period ends and the subscription state confirms a lapse. Overlapping coverage, a recovered renewal, or a change in the account that qualifies the practice suppresses obsolete notices. Payment details stay in the individual's own billing experience. Historical periods with no active coverage observed by this version do not enter the queue.
+
 A current practice billing administrator can request renewal end without removing the role. A practitioner can leave immediately, and a practice Owner can remove the member through the existing departure transaction. Both paths record the provider stop for processing. Paid coverage remains through its original boundary. A successor offered by the existing practice requires an explicit Owner offer and a separate authorized payer. Self-payment becomes available through the ordinary personal membership Checkout after the prior sponsored funding can no longer collect.
 
 ## Release verification

@@ -167,6 +167,7 @@ function semanticSubscriptionState(subscription) {
   delete semanticState.lastStripeEventId
   delete semanticState.lastStripeEventCreatedAt
   delete semanticState.lastStripeAuthoritativeAt
+  delete semanticState.selfPaidCoverageEnd
   delete semanticState.updatedAt
   return semanticState
 }
@@ -350,6 +351,23 @@ function deferred() {
 }
 
 describe("membership webhook service", () => {
+  it("observes only currently active self-paid Supporter coverage and preserves its boundary after failure", async () => {
+    const fixture = createPrismaFixture()
+    const active = subscriptionEvent({ eventId: "evt_observed_coverage", created: 1787918400 })
+    const boundary = new Date(active.data.object.current_period_end * 1000)
+    await processMembershipEvent(fixture, active)
+    assert.deepEqual(fixture.subscriptions[0].selfPaidCoverageEnd, boundary)
+
+    const failed = subscriptionEvent({ eventId: "evt_renewal_unpaid", created: active.data.object.current_period_end, status: "past_due" })
+    failed.data.object.current_period_end += 30 * 86_400
+    await processMembershipEvent(fixture, failed, { now: () => boundary })
+    assert.deepEqual(fixture.subscriptions[0].selfPaidCoverageEnd, boundary)
+
+    const historical = createPrismaFixture()
+    await processMembershipEvent(historical, active, { now: () => boundary })
+    assert.equal(historical.subscriptions[0].selfPaidCoverageEnd, undefined)
+  })
+
   it("returns completed receipts as duplicates without rewriting the snapshot", async () => {
     const fixture = createPrismaFixture({
       subscriptions: [persistedSubscription({ lastStripeEventId: "evt_123", lastStripeEventCreatedAt: new Date(BASE_TIME) })],
@@ -562,6 +580,7 @@ describe("membership webhook service", () => {
     assert.deepEqual(result, { outcome: "applied", changed: false, userId: "user_123" })
     assert.deepEqual(fixture.subscriptions[0].updatedAt, previous.updatedAt)
     assert.deepEqual(semanticSubscriptionState(fixture.subscriptions[0]), semanticSubscriptionState(previous))
+    assert.deepEqual(fixture.subscriptions[0].selfPaidCoverageEnd, previous.currentPeriodEnd)
     assert.equal(fixture.subscriptions[0].lastStripeEventId, "evt_same_state")
     assert.equal(fixture.receipts[0].status, "APPLIED")
   })
@@ -581,6 +600,7 @@ describe("membership webhook service", () => {
     assert.deepEqual(result, { outcome: "applied", changed: false, userId: "user_123" })
     assert.deepEqual(fixture.subscriptions[0].updatedAt, previous.updatedAt)
     assert.deepEqual(semanticSubscriptionState(fixture.subscriptions[0]), semanticSubscriptionState(previous))
+    assert.deepEqual(fixture.subscriptions[0].selfPaidCoverageEnd, previous.currentPeriodEnd)
     assert.equal(fixture.subscriptions[0].lastStripeEventId, "evt_legacy_revision")
     assert.deepEqual(fixture.subscriptions[0].lastStripeAuthoritativeAt, BASE_TIME)
   })

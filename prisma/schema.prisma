@@ -3519,13 +3519,16 @@ model MembershipSubscription {
   lastStripeEventId         String?
   lastStripeEventCreatedAt  DateTime?
   lastStripeAuthoritativeAt DateTime?
+  selfPaidCoverageEnd      DateTime?
   createdAt                DateTime        @default(now())
   updatedAt                DateTime        @updatedAt
   user                     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceLapseNotices     SupporterSponsorshipNotice[]
 
   @@index([userId, status])
   @@index([membershipLevel, status])
   @@index([stripeCustomerId])
+  @@index([selfPaidCoverageEnd])
 }
 
 model MembershipWebhookReceipt {
@@ -3833,17 +3836,21 @@ enum SupporterSponsorshipNoticeKind {
 // Delivery uses current verified contact details, never a stored address or Stripe data.
 model SupporterSponsorshipNotice {
   id              String                        @id @default(cuid())
-  sponsorshipId   String
+  sponsorshipId   String?
+  membershipSubscriptionId String?
+  coverageUserId  String?
   recipientUserId String
   kind            SupporterSponsorshipNoticeKind
   coverageBoundary DateTime
   practiceId      String                        @default("")
   attemptedAt     DateTime?
   deliveredAt     DateTime?
-  sponsorship     PracticeSupporterSponsorship   @relation(fields: [sponsorshipId], references: [id], onDelete: Restrict)
+  sponsorship     PracticeSupporterSponsorship?  @relation(fields: [sponsorshipId], references: [id], onDelete: Restrict)
+  membershipSubscription MembershipSubscription? @relation(fields: [membershipSubscriptionId], references: [id], onDelete: Cascade)
 
   @@unique([sponsorshipId, recipientUserId, kind, coverageBoundary, practiceId], map: "SupporterSponsorshipNotice_delivery_key")
   @@index([attemptedAt])
+  @@index([membershipSubscriptionId])
 }
 
 // Each beneficiary has at most one active payer claim or one open self-paid checkout window.
