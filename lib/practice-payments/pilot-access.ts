@@ -4,6 +4,10 @@ import type { Prisma } from "@prisma/client"
 type BookingAccess = "public" | "private" | "denied"
 type Actor = "owner" | "buyer"
 
+function pilotMemberships(ownerId: string, buyerId?: string) {
+  return { some: { userId: ownerId, role: "OWNER" as const }, ...(buyerId ? { none: { userId: buyerId } } : {}) }
+}
+
 /** Server-only rollout configuration. A partial configuration cannot authorize electronic activity. */
 function appointmentPilot() {
   const practiceId = process.env.ATMO_APPOINTMENT_PILOT_WORKSPACE_ID?.trim()
@@ -48,14 +52,16 @@ export function canAccessAppointmentPilotRecord(actor: Actor, userId: string | n
 /** For writes on resolved appointments, check the current pilot Owner under the caller's transaction. */
 export async function isCurrentAppointmentPilotActor(
   db: Pick<Prisma.TransactionClient, "practice">, actor: Actor, userId: string, practiceId: string,
-  merchantPracticeId: string | null = practiceId,
+  merchantPracticeId: string | null = practiceId, appointmentBuyer?: { userId: string | null },
 ) {
   const pilot = appointmentPilot()
   if (!pilot.restricted) return true
   if (!pilot.ownerId || !canStartAppointmentPilotPayment(actor, userId, practiceId, merchantPracticeId)) return false
+  // Owner-initiated collection must bind the linked client as well as the acting Owner.
+  if (appointmentBuyer && (!appointmentBuyer.userId || appointmentBuyer.userId !== pilot.buyerId)) return false
+  const buyerId = actor === "buyer" ? userId : appointmentBuyer?.userId ?? undefined
   const practice = await db.practice.findFirst({
-    where: { id: practiceId, memberships: { some: { userId: pilot.ownerId, role: "OWNER" },
-      ...(actor === "buyer" ? { none: { userId } } : {}) } },
+    where: { id: practiceId, memberships: pilotMemberships(pilot.ownerId, buyerId) },
     select: { id: true },
   })
   return Boolean(practice)
@@ -63,11 +69,15 @@ export async function isCurrentAppointmentPilotActor(
 
 /** Browser returns are identity-bound even when an earlier checkout is settled after the pause. */
 export function appointmentPilotReceiptScope(actor: Actor, userId: string): Prisma.AppointmentWhereInput {
-  const pilot = appointmentPilot()
-  if (!pilot.practiceId) return {}
-  const publicPractice = { practiceId: { not: pilot.practiceId } }
-  if (!pilot.ownerId || !canStartAppointmentPilotPayment(actor, userId, pilot.practiceId)) return publicPractice
-  return { AND: [{ OR: [publicPractice, { practiceId: pilot.practiceId, practice: { memberships: {
-    some: { userId: pilot.ownerId, role: "OWNER" }, ...(actor === "buyer" ? { none: { userId } } : {}),
-  } } }] }] }
+  const { practiceId, ownerId } = appointmentPilotReceiptPractice(actor, userId)
+  if (!practiceId) return {}
+  const publicPractice = { practiceId: { not: practiceId } }
+  if (!ownerId) return publicPractice
+  return { AND: [{ OR: [publicPractice, { practiceId, practice: { memberships: pilotMemberships(ownerId, actor === "buyer" ? userId : undefined) } }] }] }
+}
+
+/** Raw receipt queries use the same private workspace and approved Owner as Prisma queries. */
+export function appointmentPilotReceiptPractice(actor: Actor, userId: string) {
+  const { practiceId, ownerId } = appointmentPilot()
+  return { practiceId, ownerId: practiceId && canStartAppointmentPilotPayment(actor, userId, practiceId) ? ownerId : undefined }
 }

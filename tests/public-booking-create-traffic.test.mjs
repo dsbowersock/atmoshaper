@@ -776,7 +776,7 @@ describe("public booking create traffic", () => {
   })
 
   it("rejects stale merchant authorization after switching the practice default from Stripe to Square", async () => {
-    const stripeMerchant = { id: "stripe-connection" }
+    const stripeMerchant = { id: "stripe-connection", accountId: "acct_synthetic" }
     const stripe = loadBookingCreateAction({ stripeMerchant })
     const stripeTerm = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
       originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: stripeMerchant.id })
@@ -874,7 +874,7 @@ describe("public booking create traffic", () => {
   it("requires current displayed charging businesses for both appointments in a public booking", async () => {
     const preferred = loadBookingCreateAction({
       solverOptions: [TEAM_BOOKING_OPTION],
-      practitionerMerchant: { id: "solo_connection", practiceId: "solo", practice: { name: "Solo Massage" } },
+      practitionerMerchant: { id: "solo_connection", accountId: "acct_solo", practiceId: "solo", practice: { name: "Solo Massage" } },
     })
     const practiceTerms = { originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: null }
     const practitionerTerms = { originalMerchantPracticeId: "solo", originalMerchantLabel: "Solo Massage", originalStripeMerchantId: "solo_connection" }

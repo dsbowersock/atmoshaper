@@ -17,7 +17,7 @@ let fixtureRoot: string | null = null
 let fixtureBundle: string | null = null
 
 const host = { id: "booking-practice", name: "Practice Studio" }
-const stripe = { id: "practice-stripe" }
+const stripe = { id: "practice-stripe", accountId: "acct_fixture" }
 const square = { id: "practice-square", practiceId: host.id, sellerName: "Square Studio", useForNewAppointments: true }
 const merchantFixtures = {
   neither: appointmentMerchantTerms(host, null),

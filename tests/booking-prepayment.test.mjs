@@ -4,10 +4,10 @@ import test from "node:test"
 import { appointmentCheckoutState, buildAppointmentCheckout } from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
 function prepaymentServiceFixture({ dispatched = false, busy = false, paymentProvider = "STRIPE", stripe = { livemode: false }, square = null, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
@@ -268,4 +268,18 @@ test("prepayment fixes the hosted card deadline in the idempotent request and in
     ...matching, status: "open", payment_intent: { id: "pi_declined", status: "requires_payment_method" },
   }), { state: "PENDING" })
   assert.throws(() => appointmentCheckoutState(scope, { ...matching, expires_at: matching.expires_at + 1 }), /does not match/)
+})
+
+test("independent merchant receipt lookup checks the private appointment workspace in its query", async () => {
+  const { actions, tx } = prepaymentServiceFixture()
+  tx.$queryRaw = async (strings, ...values) => {
+    const privateScope = values.find((value) => value?.values?.includes("private-workspace"))
+    assert.match(privateScope?.sql || "", /anchor\."practiceId"/)
+    assert.deepEqual(privateScope.values, ["private-workspace", null])
+    return []
+  }
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "private-owner", buyerId: "private-buyer" }, async () => {
+    assert.deepEqual(await actions.listIndependentMerchantReviewReceipts("another-owner", "independent", false, 1, tx),
+      { receipts: [], hasOlder: false })
+  })
 })

@@ -90,13 +90,13 @@ test("streamed oversized events stop reading before signature verification", asy
 
 test("optional processors and practitioner choices resolve the exact destination for a new appointment", () => {
   const unconnected = { id: "host", name: "Host Practice" }
-  const ownStripe = { id: "host-stripe" }
+  const ownStripe = { id: "host-stripe", accountId: "acct_host", collectionEnabled: false }
   const stripeOnly = { ...unconnected, stripeMerchant: ownStripe }
   const squareOnly = { ...unconnected,
     squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: true } }
   const practice = { ...stripeOnly,
     squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: false } }
-  const stripe = { id: "practitioner-stripe", practiceId: "independent", practice: { name: "Independent Practice" } }
+  const stripe = { id: "practitioner-stripe", practiceId: "independent", accountId: "acct_independent", practice: { name: "Independent Practice" } }
   const square = { id: "practitioner-square", practiceId: "independent", sellerName: "Independent Business", useForNewAppointments: false, collectionEnabled: false }
   assert.deepEqual(appointmentMerchantTerms(unconnected, null), { originalMerchantPracticeId: "host",
     originalMerchantLabel: "Host Practice", originalStripeMerchantId: null, originalSquareMerchantId: null })
@@ -111,6 +111,10 @@ test("optional processors and practitioner choices resolve the exact destination
   assert.equal(host.originalMerchantLabel, "Host Business")
   assert.notEqual(appointmentMerchantReviewKey(host), appointmentMerchantReviewKey(before))
   assert.equal(appointmentMerchantTerms(switched, stripe).originalStripeMerchantId, "practitioner-stripe")
+  const reserved = appointmentMerchantTerms(switched, { ...stripe, accountId: null })
+  assert.equal(reserved.originalStripeMerchantId, null)
+  assert.equal(reserved.originalSquareMerchantId, null)
+  assert.equal(reserved.originalMerchantPracticeId, "independent")
   const practitioner = appointmentMerchantTerms(switched, null, square)
   assert.equal(practitioner.originalSquareMerchantId, "practitioner-square")
   assert.equal(practitioner.originalMerchantPracticeId, "independent")
@@ -218,15 +222,15 @@ const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
 class SquareInvalidCursorError extends Error {}
 
-function squareServiceFixture({ sale = {}, paymentHold } = {}) {
+function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
   const merchant = {
-    id: consent.merchantRef, practiceId: "seller", merchantId: "fixture-merchant", locationId: operation.locationId,
+    id: consent.merchantRef, practiceId: sellerPracticeId, merchantId: "fixture-merchant", locationId: operation.locationId,
     mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
     collectionEnabled: true, revokedAt: null, authorizedAt: new Date("2026-12-01T13:00:00.500Z"), confirmedById: "owner",
   }
   const appointment = {
-    id: "appointment", practiceId: "practice", originalMerchantPracticeId: "seller", originalMerchantLabel: merchant.sellerName,
-    originalSquareMerchant: merchant, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
+    id: "appointment", practiceId: "practice", originalMerchantPracticeId: sellerPracticeId, originalMerchantLabel: merchant.sellerName,
+    originalSquareMerchant: merchant, practiceClient: { userId: buyerUserId }, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
   }
   const hold = paymentHold && { bookingGroupId: "booking-group", anchorAppointmentId: appointment.id, paymentProvider: "SQUARE",
     policyVersion: prepayment.FULL_PREPAYMENT_POLICY, expiresAt: new Date(Date.now() + 120_000), state: "AWAITING_PAYMENT",
@@ -271,6 +275,7 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
       if (select.originalSquareMerchant) locksHeld()
       return { ...appointment, squarePayment: state.row }
     } },
+    practice: { findFirst: async () => ({ id: appointment.practiceId }) },
     bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
       findMany: async () => state.row && hold ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
@@ -418,6 +423,18 @@ test("Square checkout cannot cross the private pilot's recorded merchant workspa
     assert.equal(state.row, null)
     assert.deepEqual(state.paths, [])
     assert.deepEqual(await api.listSquareAppointments({ userId: "staff", practiceId: "practice" }, config), { rows: [], hasOlder: false })
+  })
+})
+
+test("Square reception can only start checkout for the pilot Buyer", async () => {
+  const reception = { userId: "owner", practiceId: "practice" }
+  const wrong = squareServiceFixture({ sellerPracticeId: "practice", buyerUserId: "another-buyer" })
+  const approved = squareServiceFixture({ sellerPracticeId: "practice" })
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
+    assert.equal(await wrong.api.openSquareAppointmentCheckout(config, reception, "appointment", consent), null)
+    assert.equal(wrong.state.row, null)
+    assert.deepEqual(wrong.state.paths, [])
+    assert.equal(await approved.api.openSquareAppointmentCheckout(config, reception, "appointment", consent), hostedUrl)
   })
 })
 

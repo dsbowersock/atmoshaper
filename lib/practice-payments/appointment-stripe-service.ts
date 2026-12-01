@@ -18,8 +18,8 @@ import {
 const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
-  id: true, startsAt: true, createdAt: true, practiceId: true, status: true, serviceName: true,
-  practiceClient: { select: { displayName: true } },
+  id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
+  practiceClient: { select: { displayName: true, userId: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
   bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
@@ -50,13 +50,13 @@ async function recordedAppointmentMerchant(db: Prisma.TransactionClient, appoint
     if (!merchant) return null
     if (originalStripeMerchantId) return merchant.id === originalStripeMerchantId ? merchant : null
     // Early practice Stripe bookings had a business snapshot and no connection
-    // ID. Keep their existing receipt or hold, or the same preexisting connection.
+    // ID. Only a saved payment or hold proves which account was linked then.
     const payment = appointment.stripePayment
     if (payment) return payment.merchantAccountId === merchant.accountId && payment.livemode === merchant.livemode ? merchant : null
     const hold = appointment.bookingGroup?.prepayment
     if (hold) return hold.paymentProvider === "STRIPE" && hold.merchantRef === merchant.id
       && hold.merchantAccountId === merchant.accountId && hold.livemode === merchant.livemode ? merchant : null
-    return merchant.createdAt <= appointment.createdAt ? merchant : null
+    return null
   }
   if (!originalStripeMerchantId) return null
   const merchant = await db.practiceStripeMerchant.findUnique({ where: { practiceId: originalMerchantPracticeId } })
@@ -117,6 +117,7 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
   const rows = await prisma.appointment.findMany({
     where: { practiceId, originalSquareMerchantId: null, ...(receiptMode !== undefined ? { stripePayment: { livemode: receiptMode } } : {}), AND: [
       { OR: merchantScopes },
+      appointmentPilotReceiptScope("owner", userId),
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
           OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
@@ -306,12 +307,15 @@ export async function startAppointmentCheckout(
 ) {
   const prepared = await prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId, reception)
-    if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-      appointment.practiceId, appointment.originalMerchantPracticeId)) throw new Error("Online payment is unavailable.")
-    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     const current = appointment?.stripePayment?.attempts[0]
     const previousActive = current && activeCheckout(current) ? current : null
-    if (previousActive && matchesSeller(previousActive, consent)) return previousActive
+    const resumesCheckout = previousActive && matchesSeller(previousActive, consent) ? previousActive : null
+    const canResume = resumesCheckout?.sessionId
+    if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
+      appointment.practiceId, appointment.originalMerchantPracticeId,
+      reception && !canResume ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
+    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
+    if (resumesCheckout) return resumesCheckout
     const hold = paymentRequiredHold(appointment)
     if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
       throw new Error("The booking payment window is unavailable.")
@@ -336,10 +340,11 @@ export async function startAppointmentCheckout(
   const firstDispatchToken = randomUUID()
   const claimed = await prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId, reception)
-    if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-      appointment.practiceId, appointment.originalMerchantPracticeId)) return false
     const attempt = appointment?.stripePayment?.attempts[0]
-    if (!attempt || attempt.id !== prepared.id || !activeCheckout(attempt)) return false
+    if (!appointment || !attempt || attempt.id !== prepared.id || !activeCheckout(attempt)) return false
+    if (!await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
+      appointment.practiceId, appointment.originalMerchantPracticeId,
+      reception && !attempt.sessionId ? appointment.practiceClient : undefined)) return false
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH || !matchesSeller(attempt, consent)) {
       throw new Error("The original payment return is unavailable.")
@@ -383,7 +388,8 @@ export async function startAppointmentCheckout(
 
     try {
       if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-        appointment.practiceId, appointment.originalMerchantPracticeId)) throw new Error("Online payment is unavailable.")
+        appointment.practiceId, appointment.originalMerchantPracticeId,
+        reception && !attempt.sessionId ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
       const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
       await verifyCheckoutSeller(quote, consent, config)
     } catch (error) {

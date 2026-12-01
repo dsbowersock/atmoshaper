@@ -19,7 +19,7 @@ const appointmentSelect = {
   servicePriceCents: true, serviceCurrency: true, bookingGroupId: true,
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   practice: { select: { timezone: true } },
-  practiceClient: { select: { displayName: true } },
+  practiceClient: { select: { displayName: true, userId: true } },
   bookingGroup: { select: { practiceId: true, prepayment: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
     select: { state: true, proposedMerchantPracticeId: true, proposedMerchantLabel: true } },
@@ -72,7 +72,8 @@ export async function listSquareMerchantReviewReceipts(userId: string, practiceI
       merchant: { practiceId, applicationId: config.applicationId, practice: {
         independentOwnerId: userId, memberships: { some: { userId, role: "OWNER" } },
       } },
-      appointment: { practiceId: { not: practiceId }, originalMerchantPracticeId: practiceId,
+      appointment: { AND: [appointmentPilotReceiptScope("owner", userId), { practiceId: { not: practiceId } }],
+        originalMerchantPracticeId: practiceId,
         bookingPrepaymentAnchor: { paymentProvider: "SQUARE", state: "PAID_REVIEW" } },
     },
     select: { id: true, paymentId: true, amountCents: true, paidAt: true },
@@ -192,7 +193,8 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
   const claim = await prisma.$transaction(async (tx) => {
     const current = await lockSquareAppointment(tx, scope, appointmentId, config)
     if (!current || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", scope.userId,
-      current.appointment.practiceId, current.merchant.practiceId)) return null
+      current.appointment.practiceId, current.merchant.practiceId,
+      reception && !current.appointment.squarePayment?.dispatchStartedAt ? current.appointment.practiceClient : undefined)) return null
     const quote = quoteForConsent(current, consent, reception)
     if (!quote) return null
     const { merchant, amountCents } = quote
@@ -243,7 +245,8 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
       && !existing.orderId && !existing.paidAt && !existing.linkId
     if (!ownsFence) return null
     if (!current || !quote || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", scope.userId,
-      current.appointment.practiceId, current.merchant.practiceId) || !operationMatches(existing, quote, config)
+      current.appointment.practiceId, current.merchant.practiceId,
+      reception ? current.appointment.practiceClient : undefined) || !operationMatches(existing, quote, config)
       || quote.merchant.authorizedAt?.getTime() !== authorizedAt?.getTime()
       || quote.merchant.confirmedById !== confirmedById
       || !confirmedById || !await currentSquareOwner(tx, quote.merchant.practiceId, confirmedById)) {

@@ -2,6 +2,7 @@ import "server-only"
 
 import { createHash } from "node:crypto"
 import { Prisma, type BookingPrepayment } from "@prisma/client"
+import { appointmentPilotReceiptPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
@@ -18,6 +19,11 @@ type MerchantReviewReceipt = { paymentIntentId: string; paidAt: Date; amountCent
 
 /** Independent owners can reconcile their own late receipts without access to the source booking. */
 export async function listIndependentMerchantReviewReceipts(userId: string, practiceId: string, livemode: boolean, page = 1, db: Db = prisma) {
+  const { practiceId: privatePractice, ownerId: privateOwner } = appointmentPilotReceiptPractice("owner", userId)
+  const pilotScope = privatePractice ? Prisma.sql`AND (anchor."practiceId" <> ${privatePractice} OR EXISTS (
+    SELECT 1 FROM "PracticeMembership" pilot_owner WHERE pilot_owner."practiceId" = anchor."practiceId"
+      AND pilot_owner."userId" = ${privateOwner ?? null} AND pilot_owner.role = 'OWNER'
+  ))` : Prisma.empty
   // Match live ownership and the complete frozen merchant scope in one query.
   const rows = await db.$queryRaw<MerchantReviewReceipt[]>`
     SELECT payment."paymentIntentId", payment."paidAt", payment."amountCents"
@@ -35,6 +41,7 @@ export async function listIndependentMerchantReviewReceipts(userId: string, prac
       AND payment."merchantAccountId" = hold."merchantAccountId" AND payment.livemode = hold.livemode
       AND payment."amountCents" = hold."amountCents" AND payment.currency = 'usd'
     WHERE merchant_practice.id = ${practiceId} AND merchant_practice."independentOwnerId" = ${userId}
+      ${pilotScope}
       AND merchant.livemode = ${livemode} AND hold.state = 'PAID_REVIEW'
       AND payment."paidAt" IS NOT NULL AND payment."paymentIntentId" IS NOT NULL
     ORDER BY payment."paidAt" DESC, payment."paymentIntentId" DESC

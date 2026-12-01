@@ -48,10 +48,11 @@ export async function decideAppointmentFee(
     const appointment = await lockFeeAppointment(tx, initial)
     const scope = appointment && await feeMerchantAccess(appointment, userId, tx)
     if (!appointment || !scope) throw new Error("Fee review is unavailable.")
-    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, appointment.practiceId, scope.merchantPracticeId)) {
+    const existing = appointment.noShowFee
+    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, appointment.practiceId, scope.merchantPracticeId,
+      decision === "charge" && !existing?.paymentIntentId ? appointment.practiceClient : undefined)) {
       throw new Error("Fee review is unavailable.")
     }
-    const existing = appointment.noShowFee
     const review = reviewedAppointmentFee(appointment)
     const reviewedAmountMatches = decision === "waive" && existing
       ? displayedCents === existing.amountCents

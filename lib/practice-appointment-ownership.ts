@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 
 export const practitionerMerchantSelection = {
-  select: { id: true, practiceId: true, practice: { select: { name: true } } },
+  select: { id: true, practiceId: true, accountId: true, practice: { select: { name: true } } },
 } satisfies Prisma.PracticeStripeMerchantDefaultArgs
 
 export const squareMerchantSelection = {
@@ -10,22 +10,24 @@ export const squareMerchantSelection = {
 } satisfies Prisma.PracticeSquareMerchantDefaultArgs
 
 export const practiceStripeMerchantSelection = {
-  select: { id: true },
+  select: { id: true, accountId: true },
 } satisfies Prisma.PracticeStripeMerchantDefaultArgs
 
 type SquareRoute = { id: string; practiceId: string; sellerName: string | null; useForNewAppointments: boolean }
 
 /** Use the accepted business even when its connection cannot currently collect. */
 export function appointmentMerchantTerms(
-  practice: { id: string; name: string; squareMerchant?: SquareRoute | null; stripeMerchant?: { id: string } | null },
-  route: { id: string; practiceId: string; practice: { name: string } } | null | undefined,
+  practice: { id: string; name: string; squareMerchant?: SquareRoute | null; stripeMerchant?: { id: string; accountId: string | null } | null },
+  route: { id: string; practiceId: string; accountId: string | null; practice: { name: string } } | null | undefined,
   square?: SquareRoute | null,
 ) {
   const squareRoute = square ?? (!route && practice.squareMerchant?.useForNewAppointments ? practice.squareMerchant : null)
+  // Stripe reserves a row before an account exists. Only an attached account is a destination.
+  const stripeRoute = route ?? practice.stripeMerchant
   return {
     originalMerchantPracticeId: squareRoute?.practiceId ?? route?.practiceId ?? practice.id,
     originalMerchantLabel: squareRoute?.sellerName ?? route?.practice.name ?? practice.name,
-    originalStripeMerchantId: squareRoute ? null : route?.id ?? practice.stripeMerchant?.id ?? null,
+    originalStripeMerchantId: !squareRoute && stripeRoute?.accountId ? stripeRoute.id : null,
     originalSquareMerchantId: squareRoute?.id ?? null,
   }
 }

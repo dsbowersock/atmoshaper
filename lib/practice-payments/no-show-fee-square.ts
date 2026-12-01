@@ -60,7 +60,8 @@ export async function decideSquareAppointmentFee(userId: string, practiceId: str
     const current = await lockFeeAppointment(tx, initial)
     const scope = current && await squareFeeMerchantAccess(current, userId, tx)
     if (!current || !scope || (current.status !== "NO_SHOW" && current.status !== "CANCELLED")) throw new Error("Fee review unavailable.")
-    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId)) {
+    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId,
+      decision === "charge" ? current.practiceClient : undefined)) {
       throw new Error("Fee review unavailable.")
     }
     const operation = current.noShowFee
@@ -104,7 +105,7 @@ export async function decideSquareAppointmentFee(userId: string, practiceId: str
       || operation.dispatchStartedAt?.getTime() !== claim.dispatchStartedAt.getTime()) return
     const scope = await squareFeeMerchantAccess(current, userId, tx)
     const review = reviewedAppointmentFee(current)
-    if (!scope || !await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId)
+    if (!scope || !await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId, current.practiceClient)
       || scope.merchant.locationId !== scope.locationId || !squareBookingRouteReady(scope.merchant, config, true)
       || scope.merchant.sellerName !== claim.sellerName || scope.merchant.locationName !== claim.locationName
       || scope.merchant.authorizedAt?.getTime() !== claim.grantAt || current.status !== operation.outcome
