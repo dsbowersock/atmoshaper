@@ -2620,6 +2620,7 @@ model Practice {
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  stripeMerchant PracticeStripeMerchant?
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
@@ -2912,6 +2913,7 @@ model Appointment {
   bookingGroup     BookingGroup?      @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
+  stripePayment    AppointmentStripePayment?
   departures       PracticeAppointmentDeparture[]
 
   @@index([practiceId, startsAt])
@@ -3428,4 +3430,62 @@ model StudentAccess {
   user                           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([studentStatus, studentAccessExpiresAt])
+}
+
+enum PracticeStripeOnboardingKind {
+  HOSTED_V2
+  EXISTING_STANDARD
+}
+
+enum AppointmentStripeCheckoutState {
+  RESERVED
+  PENDING
+  PAID
+  EXPIRED
+  FAILED
+}
+
+// The initial connection remains bound to its original practice and Stripe mode.
+model PracticeStripeMerchant {
+  practiceId String @id
+  id String @unique @default(uuid())
+  kind PracticeStripeOnboardingKind
+  accountId String?
+  livemode Boolean
+  oauthState String? @unique
+  oauthOwnerId String?
+  oauthExpiresAt DateTime?
+  oauthClaimedAt DateTime?
+  createdAt DateTime @default(now())
+  practice Practice @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+
+  @@unique([accountId, livemode])
+}
+
+// Provider-confirmed purchase receipt. This snapshot outlives connection changes.
+model AppointmentStripePayment {
+  appointmentId String @id
+  merchantAccountId String
+  livemode Boolean
+  amountCents Int
+  currency String
+  paymentIntentId String?
+  paidAt DateTime?
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  attempts AppointmentStripeCheckoutAttempt[]
+
+  @@unique([merchantAccountId, livemode, paymentIntentId])
+}
+
+model AppointmentStripeCheckoutAttempt {
+  id String @id @default(uuid())
+  appointmentId String
+  state AppointmentStripeCheckoutState @default(RESERVED)
+  sessionId String? @unique
+  sequence Int @default(1)
+  returnUrl String
+  createdAt DateTime @default(now())
+  payment AppointmentStripePayment @relation(fields: [appointmentId], references: [appointmentId], onDelete: Restrict)
+
+  @@unique([appointmentId, sequence])
 }

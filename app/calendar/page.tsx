@@ -42,6 +42,7 @@ export default async function CalendarPage({
     )
   }
 
+  const hasAppointmentStripeReceipts = process.env.ATMO_APPOINTMENT_STRIPE_MODE === "test" || process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live"
   const params = await searchParams
   const initialScope = params?.view === "personal" || params?.view === "together" ? params.view : "practice"
   const selectedPracticeId = params?.practice
@@ -52,6 +53,7 @@ export default async function CalendarPage({
     return <>
       <nav aria-label="Appointment updates" className="px-4 py-2 text-sm">
         <Link className="underline" href="/calendar/handoffs">Appointment handoffs</Link>
+        {hasAppointmentStripeReceipts && <> · <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link></>}
       </nav>
       <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
     </>
@@ -174,6 +176,10 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
+          {membership.role === "OWNER" && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
+            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>Stripe payments</Link>
+          )}
+          {hasAppointmentStripeReceipts && <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link>}
         </nav>
         {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
           <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>

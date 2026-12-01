@@ -23,7 +23,7 @@ export async function snapshotAppointmentOwnership(tx: Prisma.TransactionClient,
   return {
     bookingOwnership: agreed ? "PRACTITIONER" as const : "PRACTICE" as const,
     bookingLocation: member.practice.publicLocationLabel,
-    // This milestone only supports paying at the practice. There is no processor transfer.
+    // This records the charging business. Any online payment separately verifies and freezes its Stripe account.
     originalMerchantPracticeId: practiceId,
     originalMerchantLabel: member.practice.name,
   }

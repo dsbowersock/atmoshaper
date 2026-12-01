@@ -258,6 +258,11 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
 
   return (
     <BookingShell practiceName={pageName}>
+      {!preview && viewerUserId && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
+        <BookingShellSection>
+          <Link className="text-sm text-primary underline" href="/calendar/appointment-payments">Review my appointment payments</Link>
+        </BookingShellSection>
+      )}
       {preview ? (
         <BookingShellSection>
           <AppSurface title="Private booking preview" description="Browse the practice page and try choosing a time. This preview cannot submit appointments.">
