@@ -29,3 +29,13 @@
 ## Local evidence
 
 The Stripe buyer fee regression reproduced a missing **Check payment status** link for a previously started fee Checkout during a pause. Restoring the link preserves the creation gate. The test also verifies that there is no link before a session is recorded. Stripe signed ingress returned a retryable status after a simulated failure and accepted the same event on a second delivery. A separate Square pause test denied fresh Checkout before any provider call and recovered the original payment after a simulated outage with one Checkout and the original merchant. The selected appointment, membership, sponsorship, and background suites passed 113 tests. Hosted pause, outage, Dashboard refund, and billing-isolation observations are pending.
+
+## Hosted read-only baseline
+
+| Check | Observed before pause and refunds |
+| --- | --- |
+| Isolated resources | The Marketplace provider showed one matching Vercel-managed Free Neon project. Its default branch's active read-write compute matched the imported pooled and direct hosts. The canonical application sign-in page returned HTTP 200. Each of the four ready generated deployment hosts redirected unauthenticated sign-in requests to Vercel SSO. |
+| Stripe partial-refund candidate | The original connected merchant had one captured Sandbox charge for $1.50 and zero refunds on the exact Checkout. AtmoShaper recorded one matching paid receipt. |
+| Square partial-refund candidate | The original Sandbox seller and location had one completed tender for $1.51 and zero refunds on the exact order. AtmoShaper recorded one matching paid receipt. The isolated Square event count was 17 at baseline. |
+| Receipt views and privacy | The original Owner saw each paid confirmation and gross amount in the corresponding merchant receipt view. The unrelated Owner and wrong buyer hit the not-found boundary for both exact receipts. Anonymous access required sign-in. No refund label appeared before the refund scenarios. |
+| Software billing | The aggregate baseline contained two membership subscription fixtures and zero records in the checked membership ingress, customer, sponsorship, background customer, and commerce order, receipt, payment and refund tables. A digest supports comparison after the exercise without exposing billing records. |
