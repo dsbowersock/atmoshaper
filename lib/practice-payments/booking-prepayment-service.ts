@@ -7,6 +7,8 @@ import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit
 import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
+import { squareConfig } from "./square-appointment-provider"
+import { appointmentStripeCreationConfig } from "./stripe-appointment-provider"
 
 type Db = Prisma.TransactionClient
 const deadlineEnv = () => process.env.ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES
@@ -238,6 +240,16 @@ export async function sweepExpiredBookingPrepayments(db: Db = prisma, scope: Pri
   }
 }
 
+/** Approval uses the locked hold's original provider and mode, regardless of today's practice default. */
+function canOpenApprovedPayment(hold: BookingPrepayment) {
+  if (hold.paymentProvider === "SQUARE") {
+    const config = squareConfig()
+    return config?.enabled && (config.mode === "production") === hold.livemode
+      && (hold.policyVersion !== CARD_RESERVE_POLICY || config.cardReserveEnabled)
+  }
+  return appointmentStripeCreationConfig()?.livemode === hold.livemode
+}
+
 export async function reviewBookingPrepayment(
   tx: Db, groupId: string, practiceId: string, userId: string, role: string, approve: boolean,
 ) {
@@ -254,6 +266,7 @@ export async function reviewBookingPrepayment(
     await finishHold(tx, hold, rows, "RELEASED")
     return
   }
+  if (!canOpenApprovedPayment(hold)) throw new Error("Online payment setup is unavailable.")
   if (await hasExternalCalendarConflict(tx, rows)) {
     throw new Error("That provider is busy on their connected Google Calendar.")
   }

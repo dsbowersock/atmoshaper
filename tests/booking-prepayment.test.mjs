@@ -10,9 +10,9 @@ const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrep
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
-function prepaymentServiceFixture({ dispatched = false, busy = false, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
+function prepaymentServiceFixture({ dispatched = false, busy = false, paymentProvider = "STRIPE", stripe = { livemode: false }, square = null, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
   const hold = { bookingGroupId: "group", anchorAppointmentId: "anchor", state: "AWAITING_PAYMENT", itemCount: 1,
-    expiresAt: new Date(Date.now() + 15 * 60_000), policyVersion }
+    expiresAt: new Date(Date.now() + 15 * 60_000), policyVersion, paymentProvider, livemode: false }
   const appointment = {
     id: "anchor", eventId: "event", status: "REQUESTED", practiceId: "team", therapistId: "provider",
     startsAt: new Date(Date.now() + 60 * 60_000), endsAt: new Date(Date.now() + 120 * 60_000),
@@ -55,6 +55,8 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, policyVers
     "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
     "./booking-prepayment": prepaymentPolicy,
     "./booking-card-reserve": cardPolicy,
+    "./square-appointment-provider": { squareConfig: () => square },
+    "./stripe-appointment-provider": { appointmentStripeCreationConfig: () => stripe },
   })
   return { actions, appointment, hold, operations, tx }
 }
@@ -106,6 +108,40 @@ test("a locally synced busy block prevents opening or confirming a prepayment ho
   assert.deepEqual(await paid.actions.settleBookingPrepayment(paid.tx, paid.hold, "PAID"), [])
   assert.equal(paid.hold.state, "PAID_REVIEW")
   assert.equal(paid.appointment.status, "CANCELLED")
+})
+
+test("manual approval checks the frozen provider and payment policy, and declining still releases the hold", async () => {
+  const key = "ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES"
+  const previous = process.env[key]
+  process.env[key] = "45"
+  try {
+    for (const policyVersion of [prepaymentPolicy.FULL_PREPAYMENT_POLICY, cardPolicy.CARD_RESERVE_POLICY]) {
+      const fixture = prepaymentServiceFixture({ paymentProvider: "SQUARE", stripe: null, policyVersion,
+        square: { enabled: true, mode: "sandbox", cardReserveEnabled: true } })
+      fixture.hold.state = "AWAITING_APPROVAL"
+      await fixture.actions.reviewBookingPrepayment(fixture.tx, "group", "team", "owner", "OWNER", true)
+      assert.equal(fixture.hold.state, "AWAITING_PAYMENT")
+      assert.equal(fixture.appointment.status, "REQUESTED")
+    }
+    for (const options of [
+      { paymentProvider: "SQUARE", square: null },
+      { paymentProvider: "SQUARE", square: { enabled: true, mode: "production" } },
+      { paymentProvider: "SQUARE", policyVersion: cardPolicy.CARD_RESERVE_POLICY,
+        square: { enabled: true, mode: "sandbox", cardReserveEnabled: false } },
+      { paymentProvider: "STRIPE", stripe: null, square: { enabled: true, mode: "sandbox" } },
+    ]) {
+      const fixture = prepaymentServiceFixture(options)
+      fixture.hold.state = "AWAITING_APPROVAL"
+      await assert.rejects(fixture.actions.reviewBookingPrepayment(fixture.tx, "group", "team", "owner", "OWNER", true),
+        /Online payment setup is unavailable/)
+      assert.equal(fixture.hold.state, "AWAITING_APPROVAL")
+      await fixture.actions.reviewBookingPrepayment(fixture.tx, "group", "team", "owner", "OWNER", false)
+      assert.equal(fixture.hold.state, "RELEASED")
+    }
+  } finally {
+    if (previous === undefined) delete process.env[key]
+    else process.env[key] = previous
+  }
 })
 
 test("settlement sends a receipt to review when time elapses during the local busy lookup", async (t) => {

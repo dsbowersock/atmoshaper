@@ -12,7 +12,6 @@ import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { lockedBookingPaymentMode, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
-import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import {
   buildCalendarCreationPlan,
   canCreateCalendarFlow,
@@ -740,9 +739,6 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
 
   const prepayment = appointment.bookingGroup?.prepayment
   if (prepayment) {
-    if (nextStatus === "CONFIRMED" && !appointmentStripeCreationConfig()) {
-      throw new Error("Online payment setup is unavailable.")
-    }
     await prisma.$transaction(async (tx) => {
       const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, STAFF_ROLES)
       await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role, nextStatus === "CONFIRMED")
