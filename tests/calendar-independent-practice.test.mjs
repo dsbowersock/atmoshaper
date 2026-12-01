@@ -224,6 +224,7 @@ function fixturePage(app) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/calendar-flows": flows,
     "@/lib/independent-practice-setup": selection,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
     "@/components/ui/button": { Button: button },

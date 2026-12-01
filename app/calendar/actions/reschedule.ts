@@ -157,7 +157,6 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
 
     await assertNoCalendarEventConflict({
       db: tx,
-      practiceId: currentEvent.practiceId,
       ownerUserId: currentOwnerUserId,
       startsAt,
       endsAt,

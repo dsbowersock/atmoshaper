@@ -19,6 +19,7 @@ import { buildCalendarCreationPlan } from "@/lib/calendar-flows"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
@@ -730,6 +731,8 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
     }
 
+    await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
+
     const status = forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
@@ -788,6 +791,8 @@ async function createBookingSequenceMutation({
         resourceIds,
         startsAt: itemStartsAt,
         endsAt: itemEndsAt,
+        practitionerLocked: true,
+        requirePracticeTherapist: true,
       })
       await assertProviderBookingPolicyLimits({
         tx,
@@ -801,7 +806,7 @@ async function createBookingSequenceMutation({
         timeZone: context.practice.timezone,
       })
       await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt, timezone: context.practice.timezone })
-      await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt })
+      await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt })
       await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt })
 
       const plan = buildCalendarCreationPlan({

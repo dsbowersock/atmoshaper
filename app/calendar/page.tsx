@@ -5,7 +5,8 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
-import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -112,7 +113,7 @@ export default async function CalendarPage({
     )
   }
 
-  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks } = workspaceData
+  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks } = workspaceData
   const preferences = normalizeCalendarPreferences(preferenceRow?.calendarPreferences ?? {})
   const providers = therapists.map((therapist) => ({
     id: therapist.userId,
@@ -121,6 +122,7 @@ export default async function CalendarPage({
   const workspaceEvents = [
     ...events.map((event) => buildCalendarWorkspaceEvent(event, preferences)),
     ...externalBusyBlocks.map((busyBlock) => buildExternalCalendarBusyWorkspaceEvent(busyBlock)),
+    ...crossPracticeBusyBlocks.map(buildCrossPracticeBusyWorkspaceEvent),
   ]
   const providerAvailability = [
     ...availabilityRules.map((rule) => ({
@@ -307,8 +309,8 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
     }),
   ])
   const providerIds = therapists.map((therapist) => therapist.userId)
-  const externalBusyBlocks = providerIds.length > 0
-    ? await prisma.externalCalendarBusyBlock.findMany({
+  const [externalBusyBlocks, crossPracticeBusyBlocks] = providerIds.length > 0
+    ? await Promise.all([prisma.externalCalendarBusyBlock.findMany({
       where: {
         ownerUserId: { in: providerIds },
         status: "BUSY",
@@ -325,14 +327,27 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       },
       take: 501,
       orderBy: { startsAt: "asc" },
-    })
-    : []
+    }), prisma.calendarEvent.findMany({
+      where: {
+        practiceId: { not: practiceId },
+        ownerUserId: { in: providerIds },
+        blocksAvailability: true,
+        status: { in: [...CALENDAR_BLOCKING_STATUSES] },
+        kind: { not: "REMINDER" },
+        startsAt: { lt: windowEnd },
+        endsAt: { gt: windowStart },
+      },
+      select: { ownerUserId: true, startsAt: true, endsAt: true },
+      take: 501,
+      orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
+    })])
+    : [[], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.
-  if (events.length > 500 || externalBusyBlocks.length > 500) {
+  if (events.length > 500 || externalBusyBlocks.length > 500 || crossPracticeBusyBlocks.length > 500) {
     throw new Error("Calendar snapshot exceeds its complete-read limit.")
   }
-  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks,
+  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks,
     loadedPracticeWindow: { start: windowStart.toISOString(), end: windowEnd.toISOString() } }
 }
 

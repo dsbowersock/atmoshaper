@@ -9,7 +9,7 @@ import {
   resolveAvailabilityForDate,
 } from "@/lib/calendar-availability"
 import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-conflicts"
-import { hasCalendarEventConflict } from "@/lib/calendar-flows"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { hasResourceConflict } from "@/lib/service-catalog"
 
@@ -26,14 +26,12 @@ export class OutsideProviderAvailabilityError extends Error {
 
 export async function assertNoCalendarEventConflict({
   db = prisma,
-  practiceId,
   ownerUserId,
   startsAt,
   endsAt,
   excludeEventId,
 }: {
   db?: CalendarDb
-  practiceId: string
   ownerUserId: string
   startsAt: Date
   endsAt: Date
@@ -41,10 +39,10 @@ export async function assertNoCalendarEventConflict({
 }) {
   const events = await db.calendarEvent.findMany({
     where: {
-      practiceId,
       ownerUserId,
       blocksAvailability: true,
       status: { in: [...ACTIVE_EVENT_STATUSES] },
+      kind: { not: "REMINDER" },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
       ...(excludeEventId ? { id: { not: excludeEventId } } : {}),
@@ -52,13 +50,10 @@ export async function assertNoCalendarEventConflict({
     select: {
       startsAt: true,
       endsAt: true,
-      kind: true,
-      status: true,
-      blocksAvailability: true,
     },
   })
 
-  if (hasCalendarEventConflict({ startsAt, endsAt, events })) {
+  if (endsAt <= startsAt || events.length > 0) {
     throw new Error("That calendar time is no longer available.")
   }
 
@@ -193,6 +188,8 @@ export async function lockAppointmentSchedulingRows(
     startsAt,
     endsAt,
     eventIds = [],
+    practitionerLocked = false,
+    requirePracticeTherapist = false,
   }: {
     practiceId: string
     therapistId: string
@@ -200,18 +197,25 @@ export async function lockAppointmentSchedulingRows(
     startsAt: Date
     endsAt: Date
     eventIds?: string[]
+    practitionerLocked?: boolean
+    requirePracticeTherapist?: boolean
   },
 ) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   const uniqueEventIds = [...new Set(eventIds.filter(Boolean))]
 
-  await tx.$queryRaw`
-    SELECT id
+  if (!practitionerLocked) await lockPractitionerCalendar(tx, [therapistId])
+
+  const memberships = await tx.$queryRaw<Array<{ role: string }>>`
+    SELECT role::text AS role
     FROM "PracticeMembership"
     WHERE "practiceId" = ${practiceId}
       AND "userId" = ${therapistId}
     FOR UPDATE
   `
+  if (requirePracticeTherapist && !memberships.some(({ role }) => role === "OWNER" || role === "THERAPIST")) {
+    throw new Error("Choose a therapist who belongs to this practice.")
+  }
   await tx.$queryRaw`
     SELECT id
     FROM "ProviderBookingPolicy"
@@ -281,10 +285,10 @@ export async function lockAppointmentSchedulingRows(
       FROM "CalendarEvent"
       WHERE id IN (${Prisma.join(uniqueEventIds)})
         OR (
-          "practiceId" = ${practiceId}
-          AND "ownerUserId" = ${therapistId}
+          "ownerUserId" = ${therapistId}
           AND "blocksAvailability" = true
           AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
+          AND "kind" <> 'REMINDER'
           AND "startsAt" < ${endsAt}
           AND "endsAt" > ${startsAt}
         )
@@ -295,10 +299,10 @@ export async function lockAppointmentSchedulingRows(
     await tx.$queryRaw`
       SELECT id
       FROM "CalendarEvent"
-      WHERE "practiceId" = ${practiceId}
-        AND "ownerUserId" = ${therapistId}
+      WHERE "ownerUserId" = ${therapistId}
         AND "blocksAvailability" = true
         AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
+        AND "kind" <> 'REMINDER'
         AND "startsAt" < ${endsAt}
         AND "endsAt" > ${startsAt}
       ORDER BY id

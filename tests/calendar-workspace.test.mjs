@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   buildCalendarWorkspaceEvent,
+  buildCrossPracticeBusyWorkspaceEvent,
   buildExternalCalendarBusyWorkspaceEvent,
   canRescheduleCalendarEvent,
   calendarEventEditable,
@@ -69,5 +70,24 @@ describe("operator calendar workspace helpers", () => {
     assert.equal(event.extendedProps.kind, "EXTERNAL_BUSY")
     assert.equal(event.extendedProps.clientLabel, null)
     assert.equal(event.extendedProps.providerLabel, null)
+  })
+
+  it("renders another practice's time as read-only Busy without exposing its booking", () => {
+    const busy = buildCrossPracticeBusyWorkspaceEvent({
+      id: "origin-event-id",
+      practiceId: "origin-practice-id",
+      title: "Private service",
+      clientLabel: "Private client",
+      startsAt: "2026-12-01T13:00:00.000Z",
+      endsAt: "2026-12-01T14:00:00.000Z",
+      ownerUserId: "shared-therapist",
+    }, 0)
+
+    assert.equal(busy.title, "Busy")
+    assert.equal(busy.start, "2026-12-01T13:00:00.000Z")
+    assert.equal(busy.end, "2026-12-01T14:00:00.000Z")
+    assert.equal(busy.extendedProps.ownerUserId, "shared-therapist")
+    assert.equal(busy.editable, false)
+    assert.doesNotMatch(JSON.stringify(busy), /origin-|Private|APPOINTMENT|REQUESTED|CONFIRMED/)
   })
 })

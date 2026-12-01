@@ -72,7 +72,7 @@ test("buildPublicBookingSequenceCacheKey includes ordered descriptor and input s
 })
 
 /** Synthetic storage for the public planner, using the production slot and pressure rules. */
-function bookingFixture({ enabled, approvalMode, blocks = [] }) {
+function bookingFixture({ enabled, approvalMode, blocks = [], staffVisibility }) {
   const members = [
     { userId: "hidden", user: { name: "Hidden Provider" } },
     { userId: "listed", user: { name: "Listed Therapist" } },
@@ -90,7 +90,7 @@ function bookingFixture({ enabled, approvalMode, blocks = [] }) {
         slug: "synthetic-practice",
         timezone: "UTC",
         memberships: members,
-        bookingPolicy: { enabled, approvalMode, publicRosterConfigured: true, maxAdvanceDays: 1 },
+        bookingPolicy: { enabled, approvalMode, publicRosterConfigured: true, maxAdvanceDays: 1, staffVisibility },
         providerBookingPolicies: [
           { providerUserId: "listed", publiclyBookable: true, practitionerSlug: "listed-therapist" },
         ],
@@ -149,4 +149,48 @@ test("practice and therapist selections respect the public roster and acceptance
     const hidden = await publicBookingSequenceOptions({ ...published, preferredProviderId: "hidden" })
     assert.deepEqual(hidden.options, [])
   }
+})
+
+test("a shared therapist keeps separate hours and another practice only removes busy times", async () => {
+  function practiceFixture(practiceId, startHour, blocks = []) {
+    const fixture = bookingFixture({ enabled: true, approvalMode: "AUTO_CONFIRM" })
+    fixture.practiceId = practiceId
+    fixture.db.therapistAvailabilityRule.findMany = async ({ where }) => {
+      assert.equal(where.practiceId, practiceId)
+      return [{
+        therapistId: "listed", dayOfWeek: 2,
+        startMinute: startHour * 60, endMinute: (startHour + 2) * 60, active: true,
+      }]
+    }
+    fixture.db.calendarEvent.findMany = async ({ where, select }) => {
+      assert.deepEqual(select, { ownerUserId: true, startsAt: true, endsAt: true })
+      return blocks.filter((event) =>
+        (!where.practiceId || where.practiceId === event.practiceId) &&
+        (!where.ownerUserId?.in || where.ownerUserId.in.includes(event.ownerUserId)),
+      ).map(({ ownerUserId, startsAt, endsAt }) => ({ ownerUserId, startsAt, endsAt }))
+    }
+    return fixture
+  }
+
+  const busy = {
+    practiceId: "morning-practice", ownerUserId: "listed",
+    startsAt: new Date("2026-12-01T10:00:00Z"), endsAt: new Date("2026-12-01T11:00:00Z"),
+  }
+  const morning = await publicBookingSequenceOptions(practiceFixture("morning-practice", 9, [busy]))
+  const afternoon = await publicBookingSequenceOptions(practiceFixture("afternoon-practice", 10, [busy]))
+  assert.equal(morning.options[0]?.startsAt, "2026-12-01T09:00:00.000Z")
+  assert.equal(afternoon.options[0]?.startsAt, "2026-12-01T11:00:00.000Z")
+  assert.equal(afternoon.options[0]?.items[0].providerLabel, "Listed Therapist")
+  assert.deepEqual((await publicBookingSequenceOptions({
+    ...practiceFixture("afternoon-practice", 10, [busy]), preferredProviderId: "listed",
+  })).options, afternoon.options)
+})
+
+test("by-time selection respects a practice's existing staff visibility policy", async () => {
+  const shown = bookingFixture({ enabled: true, approvalMode: "AUTO_CONFIRM" })
+  const hidden = bookingFixture({ enabled: true, approvalMode: "AUTO_CONFIRM", staffVisibility: "HIDE_STAFF" })
+  assert.equal((await publicBookingSequenceOptions(shown)).options[0]?.items[0].providerLabel, "Listed Therapist")
+  const option = (await publicBookingSequenceOptions(hidden)).options[0]
+  assert.equal(option?.items[0].providerLabel, "Available provider")
+  assert.doesNotMatch(JSON.stringify(option), /Listed Therapist|Hidden Provider/)
 })

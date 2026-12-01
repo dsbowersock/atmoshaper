@@ -548,6 +548,9 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practitioner-calendar-lock": {
+        async lockPractitionerCalendar() { events.push("practitioner-lock") },
+      },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,

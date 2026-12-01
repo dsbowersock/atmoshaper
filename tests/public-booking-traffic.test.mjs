@@ -158,6 +158,19 @@ it("keeps cached availability private when a published practice loses client sch
   assert.equal(response.status, 404)
 })
 
+it("does not serve an outage-cached time after a therapist books in another practice", async () => {
+  const limiterDecision = { allowed: true }
+  const calendarRevisions = [{ userId: "provider-1", revision: 1n }]
+  const route = loadAvailabilityRoute({ limiterDecision, calendarRevisions })
+  assert.equal((await postAvailability(route)).status, 200)
+
+  Object.assign(limiterDecision, { allowed: false, reason: "UNAVAILABLE" })
+  assert.equal((await postAvailability(route)).status, 200)
+
+  calendarRevisions[0].revision++
+  assert.equal((await postAvailability(route)).status, 503)
+})
+
 function loadAvailabilityRoute({
   session = null,
   practiceExists = true,
@@ -167,6 +180,7 @@ function loadAvailabilityRoute({
   limiterDecision = { allowed: true },
   cachedOptions = null,
   solverOptions = COMPLETE_OPTIONS,
+  calendarRevisions = [],
 } = {}) {
   const events = []
   const practiceReads = []
@@ -174,7 +188,13 @@ function loadAvailabilityRoute({
   const solverCalls = []
   const cacheReads = []
   const cacheWrites = []
+  const storedOptions = new Map()
   const prisma = {
+    practiceMembership: {
+      findMany: async () => calendarRevisions.map(({ userId, revision }) => ({
+        userId, user: { practitionerCalendarRevision: { revision } },
+      })),
+    },
     practice: {
       async findUnique(query) {
         practiceReads.push(query)
@@ -219,11 +239,12 @@ function loadAvailabilityRoute({
       readPublicAvailabilityCache(key, input) {
         events.push("cache-read")
         cacheReads.push({ key, input })
-        return cachedOptions
+        return storedOptions.get(key) ?? cachedOptions
       },
       writePublicAvailabilityCache(key, options, input) {
         events.push("cache-write")
         cacheWrites.push({ key, options, input })
+        storedOptions.set(key, options)
       },
     },
     "@/lib/public-booking-sequences": {

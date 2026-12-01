@@ -184,7 +184,7 @@ async function createAppointmentMutation(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     await assertProviderAvailability({
       db: tx,
       practiceId,
@@ -194,7 +194,7 @@ async function createAppointmentMutation(formData: FormData) {
       timezone: practice.timezone,
       allowOutsideAvailability,
     })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const practiceClient = await ensureAppointmentPracticeClient(tx, {
@@ -342,8 +342,8 @@ export async function createPersonalEvent(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds: [], startsAt, endsAt })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds: [], startsAt, endsAt, requirePracticeTherapist: true })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
     createdEventId = event.id
@@ -419,9 +419,9 @@ export async function createClass(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: instructorId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
@@ -581,9 +581,9 @@ export async function requestAppointment(formData: FormData) {
     if (!bookingPolicy?.enabled || !isPublicBookingProvider(bookingPolicy.publicRosterConfigured, providerPolicy ?? undefined)) {
       throw new Error("Client scheduling is unavailable for this practice.")
     }
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })
+    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
     await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
-    await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })
+    await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const practiceClient = await tx.practiceClient.upsert({
@@ -713,17 +713,32 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const resourceIds = appointment.event.resourceBookings.map((booking) => booking.resourceId)
 
   await prisma.$transaction(async (tx) => {
-    if (nextStatus === "CONFIRMED") {
-      await lockAppointmentSchedulingRows(tx, {
+    await lockAppointmentSchedulingRows(tx, {
+      practiceId: appointment.practiceId,
+      therapistId: appointment.therapistId,
+      resourceIds,
+      startsAt: appointment.startsAt,
+      endsAt: appointment.endsAt,
+      eventIds: [appointment.eventId],
+    })
+    // The request may have moved or been resolved while this actor waited for its schedule.
+    const current = await tx.appointment.findFirst({
+      where: {
+        id: appointment.id,
         practiceId: appointment.practiceId,
         therapistId: appointment.therapistId,
-        resourceIds,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,
-      })
+        status: "REQUESTED",
+        event: { status: "REQUESTED" },
+      },
+      select: { id: true },
+    })
+    if (!current) throw new Error("This appointment request changed. Refresh the calendar and try again.")
+
+    if (nextStatus === "CONFIRMED") {
       await assertNoCalendarEventConflict({
         db: tx,
-        practiceId: appointment.practiceId,
         ownerUserId: appointment.therapistId,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,

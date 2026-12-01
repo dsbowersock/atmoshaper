@@ -446,6 +446,7 @@ function loadWaitlistAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
