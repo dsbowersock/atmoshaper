@@ -1,6 +1,14 @@
 # AtmoShaper Project State
 
-## December 1 web practice integration
+## December 1 private appointment payment pilot
+
+[#158](https://github.com/dsbowersock/atmoshaper/issues/158) is underway in [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169). Both first-wave issues are complete. The hosted synthetic buyer confirmed a private pay-at-appointment booking, with zero Stripe or Square receipts. Anonymous access, another buyer, an unrelated owner, and reception were denied. The separate comparison practice still showed its public booking page. [Private access #159](https://github.com/dsbowersock/atmoshaper/issues/159)
+
+Merchant routing fixes preserve recorded appointment destinations and reject unverifiable legacy collection. A later Stripe enrollment cannot claim an appointment without matching prior payment or hold evidence. The review fixes at `7dd347d4` passed 169 focused tests, TypeScript, and lint. The initial routing verification passed 174 focused tests and 22 desktop and mobile Chromium cases using intercepted requests. [Merchant routing #160](https://github.com/dsbowersock/atmoshaper/issues/160)
+
+The owner approved the temporary synthetic-only hosted setup. The isolated Neon database replayed 68 migrations and passed status verification. The dedicated Stripe Connect and Square Sandbox webhooks and Square OAuth return URL are configured. Stripe confirmed-checkout (#161) and Square confirmed-checkout (#162) are in verification on the hosted payment-phase build at `7dd347d4`. The remaining policy, expiry, pause and refund cases lead to the separate production decision in #168. [Sandbox plan](superpowers/plans/2026-12-01-private-appointment-pilot-158.md)
+
+## December 1 web practice integration snapshot
 
 All 18 child tickets of #138 are implemented on the local `codex/web-practice-138` branch. The verified application revision is `083b31c2`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
 
