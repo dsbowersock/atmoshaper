@@ -31,6 +31,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-constants"
+import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { cn } from "@/lib/utils"
 
 type BookingVariant = {
@@ -344,12 +345,10 @@ export function BookingPicker({
       .find((variant) => variant.id === item.serviceVariantId),
     business: model.merchants?.[item.providerUserId]?.reviewKey,
   })) ?? []
-  const prepaidTotal = requiresPrepayment && terms.length > 0 && terms.every(({ variant, business }) =>
-    business && business === terms[0].business && variant?.currency?.toLowerCase() === "usd"
-    && variant.priceCents !== null && variant.priceCents >= 0)
-    ? terms.reduce((sum, { variant }) => sum + (variant?.priceCents ?? 0), 0)
-    : null
-  const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && (prepaidTotal === null || prepaidTotal < 50 || prepaidTotal > 99_999_999)
+  const prepaidTotal = requiresPrepayment ? fullPrepaymentAmount(terms.map(({ variant, business }) => ({
+    merchantRef: business, amountCents: variant?.priceCents, currency: variant?.currency,
+  }))) : null
+  const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(

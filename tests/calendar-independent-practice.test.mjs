@@ -254,6 +254,7 @@ async function requestsFixturePage(app) {
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
     "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: async () => {} },
     "@/components/ui/app-surface": {
       AppSurface: ({ title, description }) => jsx("div", { children: [title, description] }),
       AppInset: container,

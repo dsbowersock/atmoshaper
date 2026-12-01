@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
+import { listIndependentMerchantReviewReceipts } from "@/lib/practice-payments/booking-prepayment-service"
 import {
   appointmentStripeAmount, appointmentStripeQuote, confirmedAppointmentStripeSeller, listReceptionAppointments, loadPaymentAppointment,
 } from "@/lib/practice-payments/appointment-stripe-service"
@@ -93,8 +94,9 @@ export default async function ReceptionPayments({ searchParams }: {
     </AppSurface>
   }
 
-  const [collection, merchant] = await Promise.all([
+  const [collection, merchantReviews, merchant] = await Promise.all([
     listReceptionAppointments(userId, practiceId, page, receiptMode),
+    member.role === "OWNER" && listIndependentMerchantReviewReceipts(userId, practiceId, receiptConfig.livemode, page),
     !config || member.role === "STAFF" ? null : prisma.practiceStripeMerchant.findFirst({
       where: {
         accountId: { not: null }, livemode: config.livemode,
@@ -129,6 +131,14 @@ export default async function ReceptionPayments({ searchParams }: {
       <Link className="underline" href={calendarPracticeHref("/calendar", practiceId)}>Back to practice Calendar</Link>
       {status === "settings-saved" && <p role="status">Payment settings saved.</p>}
       {status === "settings-unavailable" && <p role="status">Payment settings could not be changed. Review the current practice and connection.</p>}
+      {merchantReviews && (merchantReviews.receipts.length > 0 || page > 1) && <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Prepayment receipts needing review</h2>
+        <p>Stripe verified these payments after the booking could no longer be confirmed.</p>
+        <ul className="space-y-3">{merchantReviews.receipts.map((receipt) => <li key={receipt.paymentIntentId}>
+          <p>{money.format(receipt.amountCents / 100)} · {dateLabel(receipt.paidAt)}</p>
+          <p>Stripe payment reference <code className="break-all">{receipt.paymentIntentId}</code></p>
+        </li>)}</ul>
+      </section>}
       {collection && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Appointments</h2>
         {collection.appointments.length === 0 ? <p>No appointments are available within your collection permissions.</p>
@@ -138,9 +148,9 @@ export default async function ReceptionPayments({ searchParams }: {
             </Link>
             <p>{appointment.originalMerchantLabel || "Collecting business unavailable"}{appointment.stripePayment?.paidAt ? " · Paid" : ""}</p>
           </li>)}</ul>}
-        {(page > 1 || collection.hasOlder) && <nav aria-label="Reception appointment pages" className="flex gap-4">
+        {(page > 1 || collection.hasOlder || (merchantReviews && merchantReviews.hasOlder)) && <nav aria-label="Reception payment pages" className="flex gap-4">
           {page > 1 && <Link className="underline" href={pageHref(page - 1)}>Newer appointments</Link>}
-          {collection.hasOlder && page < 9999 && <Link className="underline" href={pageHref(page + 1)}>Older appointments</Link>}
+          {(collection.hasOlder || (merchantReviews && merchantReviews.hasOlder)) && page < 9999 && <Link className="underline" href={pageHref(page + 1)}>Older payments</Link>}
         </nav>}
       </section>}
       {config && member.role === "THERAPIST" && member.practitionerMerchantOffer && <section className="space-y-3">

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
+import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
@@ -11,7 +12,11 @@ function load(relative, dependencies = {}) {
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
-    "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: async () => {} },
+    "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
+    "@/lib/practice-payments/booking-prepayment-service": {
+      sweepExpiredBookingPrepayments: async () => {},
+      listIndependentMerchantReviewReceipts: async () => ({ receipts: [], hasOlder: false }),
+    },
     ...dependencies,
   })
 }
@@ -250,6 +255,12 @@ test("receipt-only reception can render a saved receipt and offers no creation o
     "@/app/calendar/actions/reception-payments": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "owner" } }) },
+    "@/lib/practice-payments/booking-prepayment-service": {
+      listIndependentMerchantReviewReceipts: async (...scope) => {
+        assert.deepEqual(scope, ["owner", "shared", false, 1])
+        return { receipts: [{ paymentIntentId: "pi_late", amountCents: 10000, paidAt: new Date("2026-11-30T12:00:00Z") }], hasOlder: false }
+      },
+    },
     "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
       role: "OWNER", practice: { name: "Shared Practice", timezone: "America/New_York" },
     }) } } },
@@ -271,6 +282,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
   const list = await receptionPage({ searchParams: Promise.resolve({ practice: "shared" }) })
   const detail = await receptionPage({ searchParams: Promise.resolve({ practice: "shared", appointment: "first" }) })
   assert.ok(findElement(list, (node) => node.props.href === "/calendar/reception-payments?appointment=first&practice=shared"))
+  assert.ok(findElement(list, (node) => node.type === "code" && node.props.children === "pi_late"))
   assert.ok(findElement(detail, (node) => node.props.role === "status" && node.props.children[0] === "Stripe confirmed payment"))
   assert.equal(findElement(list, (node) => node.type === "form"), null)
   assert.equal(findElement(detail, (node) => node.type === "form"), null)

@@ -4,10 +4,41 @@ import { createHash } from "node:crypto"
 import { Prisma, type BookingPrepayment } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
-import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
 
 type Db = Prisma.TransactionClient
 const deadlineEnv = () => process.env.ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES
+const MERCHANT_REVIEW_PAGE_SIZE = 30
+
+type MerchantReviewReceipt = { paymentIntentId: string; paidAt: Date; amountCents: number }
+
+/** Independent owners can reconcile their own late receipts without access to the source booking. */
+export async function listIndependentMerchantReviewReceipts(userId: string, practiceId: string, livemode: boolean, page = 1, db: Db = prisma) {
+  // Match live ownership and the complete frozen merchant scope in one query.
+  const rows = await db.$queryRaw<MerchantReviewReceipt[]>`
+    SELECT payment."paymentIntentId", payment."paidAt", payment."amountCents"
+    FROM "Practice" merchant_practice
+    JOIN "PracticeMembership" owner ON owner."practiceId" = merchant_practice.id
+      AND owner."userId" = ${userId} AND owner.role = 'OWNER'
+    JOIN "PracticeStripeMerchant" merchant ON merchant."practiceId" = merchant_practice.id
+    JOIN "BookingPrepayment" hold ON hold."merchantRef" = merchant.id
+      AND hold."merchantAccountId" = merchant."accountId" AND hold.livemode = merchant.livemode
+    JOIN "Appointment" anchor ON anchor.id = hold."anchorAppointmentId"
+      AND anchor."practiceId" <> merchant_practice.id
+      AND anchor."originalMerchantPracticeId" = merchant_practice.id
+      AND anchor."originalStripeMerchantId" = merchant.id
+    JOIN "AppointmentStripePayment" payment ON payment."appointmentId" = anchor.id
+      AND payment."merchantAccountId" = hold."merchantAccountId" AND payment.livemode = hold.livemode
+      AND payment."amountCents" = hold."amountCents" AND payment.currency = 'usd'
+    WHERE merchant_practice.id = ${practiceId} AND merchant_practice."independentOwnerId" = ${userId}
+      AND merchant.livemode = ${livemode} AND hold.state = 'PAID_REVIEW'
+      AND payment."paidAt" IS NOT NULL AND payment."paymentIntentId" IS NOT NULL
+    ORDER BY payment."paidAt" DESC, payment."paymentIntentId" DESC
+    OFFSET ${(page - 1) * MERCHANT_REVIEW_PAGE_SIZE} LIMIT ${MERCHANT_REVIEW_PAGE_SIZE + 1}
+  `
+  return { receipts: rows.slice(0, MERCHANT_REVIEW_PAGE_SIZE), hasOlder: rows.length > MERCHANT_REVIEW_PAGE_SIZE }
+}
 
 export function prepaymentDeadline(startsAt: Date, now = new Date()): Date | null {
   return bookingPrepaymentDeadline(deadlineEnv(), startsAt, now)
@@ -39,7 +70,7 @@ async function prepaymentRows(tx: Db, groupId: string) {
     where: { bookingGroupId: groupId },
     orderBy: { eventId: "asc" },
     select: {
-      id: true, eventId: true, status: true, practiceId: true, therapistId: true, startsAt: true, serviceName: true,
+      id: true, eventId: true, status: true, practiceId: true, therapistId: true, startsAt: true, endsAt: true, serviceName: true,
       practiceClient: { select: { userId: true } },
       event: { select: { status: true, blocksAvailability: true } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true } },
@@ -47,7 +78,16 @@ async function prepaymentRows(tx: Db, groupId: string) {
   })
 }
 
-async function lockPrepaymentRows(tx: Db, groupId: string) {
+async function lockPrepaymentRows(tx: Db, groupId: string, checkBusySources = false) {
+  if (checkBusySources) {
+    // Calendar sync takes this same lock before modifying locally selected busy blocks.
+    await tx.$queryRaw`
+      SELECT c.id FROM "CalendarConnection" c
+      WHERE c."userId" IN (SELECT a."therapistId" FROM "Appointment" a WHERE a."bookingGroupId" = ${groupId})
+        AND c.provider = 'GOOGLE' AND c.status = 'ACTIVE'
+      ORDER BY c.id FOR UPDATE OF c
+    `
+  }
   await tx.$queryRaw`
     SELECT e.id FROM "CalendarEvent" e
     JOIN "Appointment" a ON a."eventId" = e.id
@@ -64,6 +104,15 @@ function intactGroup(hold: BookingPrepayment, rows: GroupRows) {
   return rows.length === hold.itemCount && rows.every((row) => row.status === "REQUESTED"
     && row.event.status === "REQUESTED" && row.event.blocksAvailability && row.departures.length === 0
     && row.practiceId === rows[0].practiceId && row.practiceClient.userId === rows[0].practiceClient.userId)
+}
+
+/** Use only locally synced busy blocks when a held appointment becomes bookable. */
+async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
+  return Boolean(await tx.externalCalendarBusyBlock.findFirst({
+    where: { OR: rows.map(({ therapistId, startsAt, endsAt }) =>
+      externalBusyBlocksWhere({ ownerUserId: therapistId, startsAt, endsAt })) },
+    select: { id: true },
+  }))
 }
 
 /** Timeouts preserve booking and processor history while removing every outstanding reservation. */
@@ -87,16 +136,26 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
       const action = confirm ? "APPOINTMENT_CONFIRMED"
         : state === "PAID_REVIEW" ? "APPOINTMENT_PREPAYMENT_REVIEW" : "APPOINTMENT_PREPAYMENT_RELEASED"
       const ownerRecipients = state === "PAID_REVIEW" ? await tx.practiceMembership.findMany({
-        where: { role: "OWNER", OR: [{ practiceId: row.practiceId }, { practice: { stripeMerchant: { id: hold.merchantRef } } }] },
+        where: { role: "OWNER", practiceId: row.practiceId },
         select: { userId: true },
       }) : []
+      const independentMerchant = state === "PAID_REVIEW" && await tx.practiceStripeMerchant.findFirst({
+        where: { id: hold.merchantRef, accountId: hold.merchantAccountId, livemode: hold.livemode,
+          practiceId: { not: row.practiceId } },
+        select: { practice: { select: { independentOwnerId: true, memberships: {
+          where: { role: "OWNER" }, select: { userId: true },
+        } } } },
+      })
+      const independentOwner = independentMerchant && independentMerchant.practice.memberships
+        .find(({ userId }) => userId === independentMerchant.practice.independentOwnerId)?.userId
       await writeCalendarAuditAndNotifications(tx, {
         practiceId: row.practiceId, eventId: row.eventId, actorUserId: null,
         action: confirm ? "calendar.booking_prepayment.confirm"
           : state === "PAID_REVIEW" ? "calendar.booking_prepayment.review" : "calendar.booking_prepayment.release",
-        recipientUserIds: [...new Set([row.practiceClient.userId, row.therapistId, ...ownerRecipients.map(({ userId }) => userId)]
+        recipientUserIds: [...new Set([row.practiceClient.userId, row.therapistId, independentOwner, ...ownerRecipients.map(({ userId }) => userId)]
           .filter((id): id is string => Boolean(id)))],
-        payload: { action, appointmentId: row.id, title: row.serviceName || "Appointment" },
+        payload: state === "PAID_REVIEW" ? { action, title: "Prepayment receipt needs review" }
+          : { action, appointmentId: row.id, title: row.serviceName || "Appointment" },
       })
     }
   }
@@ -107,10 +166,11 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
 export async function settleBookingPrepayment(tx: Db, hold: BookingPrepayment, receipt: "PAID" | "FAILED" | "EXPIRED" | "PENDING") {
   const outcome = bookingPrepaymentOutcome(hold.state, hold.expiresAt, receipt)
   if (outcome === hold.state) return []
-  const rows = await lockPrepaymentRows(tx, hold.bookingGroupId)
+  const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, outcome === "CONFIRMED")
   if (outcome === "CONFIRMED") {
-    const final = intactGroup(hold, rows) && hold.expiresAt && hold.expiresAt > new Date()
-      && rows.every((row) => row.startsAt > new Date()) ? "CONFIRMED" : "PAID_REVIEW"
+    const now = new Date()
+    const final = intactGroup(hold, rows) && hold.expiresAt && hold.expiresAt > now
+      && rows.every((row) => row.startsAt > now) && !(await hasExternalCalendarConflict(tx, rows)) ? "CONFIRMED" : "PAID_REVIEW"
     return finishHold(tx, hold, rows, final)
   }
   if (outcome === "RELEASED" || outcome === "PAID_REVIEW") return finishHold(tx, hold, rows, outcome)
@@ -135,14 +195,18 @@ export async function releasePractitionerPrepaymentHolds(tx: Db, practiceId: str
 /** Materialize natural expiry before an overlapping write can encounter the calendar constraint. */
 export async function sweepExpiredBookingPrepayments(db: Db = prisma, scope: Prisma.BookingPrepaymentWhereInput = {}) {
   const now = new Date()
+  const elapsed = elapsedBookingPrepaymentWhere(now)
   const expired = await db.bookingPrepayment.findMany({
-    where: { AND: [scope, { state: "AWAITING_PAYMENT", expiresAt: { lte: now } }] },
+    where: { AND: [scope, elapsed] },
     orderBy: { bookingGroupId: "asc" }, select: { bookingGroupId: true },
   })
   const release = async (tx: Db, groupId: string) => {
     const hold = await lockBookingPrepayment(tx, groupId)
-    if (hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && hold.expiresAt <= now) {
-      await settleBookingPrepayment(tx, hold, "PENDING")
+    // A Checkout may have crossed the dispatch boundary while this sweep waited.
+    if (hold?.state === "AWAITING_PAYMENT" && await tx.bookingPrepayment.findFirst({
+      where: { bookingGroupId: groupId, ...elapsed }, select: { bookingGroupId: true },
+    })) {
+      await finishHold(tx, hold, await lockPrepaymentRows(tx, groupId), "RELEASED")
     }
   }
   for (const { bookingGroupId } of expired) {
@@ -158,7 +222,7 @@ export async function reviewBookingPrepayment(
   if (!hold || (hold.state !== "AWAITING_APPROVAL" && !(hold.state === "AWAITING_PAYMENT" && !approve))) {
     throw new Error("This booking request is no longer available for review.")
   }
-  const rows = await lockPrepaymentRows(tx, groupId)
+  const rows = await lockPrepaymentRows(tx, groupId, approve)
   if (!intactGroup(hold, rows) || rows[0]?.practiceId !== practiceId
     || (role === "THERAPIST" && rows.some((row) => row.therapistId !== userId))) {
     throw new Error("This booking request is no longer available for review.")
@@ -166,6 +230,9 @@ export async function reviewBookingPrepayment(
   if (!approve) {
     await finishHold(tx, hold, rows, "RELEASED")
     return
+  }
+  if (await hasExternalCalendarConflict(tx, rows)) {
+    throw new Error("That provider is busy on their connected Google Calendar.")
   }
   const expiresAt = prepaymentDeadline(new Date(Math.min(...rows.map((row) => row.startsAt.getTime()))))
   if (!expiresAt) throw new Error("This booking cannot open a complete payment window.")

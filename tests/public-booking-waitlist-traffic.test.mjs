@@ -498,6 +498,8 @@ function loadWaitlistAction({
         },
       },
       "./availability": {
+        async lockAppointmentSchedulingBusySources() {},
+        async sweepAppointmentSchedulingPrepayments() {},
         assertNoCalendarEventConflict: async () => {},
         assertNoResourceConflict: async () => {},
         assertProviderAvailability: async () => {},

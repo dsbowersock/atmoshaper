@@ -163,6 +163,7 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
     "@/lib/practice-payments/booking-prepayment-service": {},
+    "@/lib/practitioner-calendar-lock": {},
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
     "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {}, "./availability": {}, "./service-catalog": {},

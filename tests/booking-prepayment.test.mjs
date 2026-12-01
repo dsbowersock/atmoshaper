@@ -1,17 +1,109 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 import { appointmentCheckoutState, buildAppointmentCheckout } from "../lib/practice-payments/stripe-appointment-checkout.js"
-import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, fullPrepaymentAmount } from "../lib/practice-payments/booking-prepayment.js"
+import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+
+const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
+const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
+
+function prepaymentServiceFixture({ dispatched = false, busy = false } = {}) {
+  const hold = { bookingGroupId: "group", anchorAppointmentId: "anchor", state: "AWAITING_PAYMENT", itemCount: 1,
+    expiresAt: new Date(Date.now() + 15 * 60_000) }
+  const appointment = {
+    id: "anchor", eventId: "event", status: "REQUESTED", practiceId: "team", therapistId: "provider",
+    startsAt: new Date(Date.now() + 60 * 60_000), endsAt: new Date(Date.now() + 120 * 60_000),
+    event: { status: "REQUESTED", blocksAvailability: true }, departures: [], practiceClient: { userId: "buyer" },
+  }
+  const operations = []
+  const tx = {
+    async $queryRaw(strings) {
+      operations.push(strings.join("").includes('FROM "BookingPrepayment"') ? "lock-hold" : "lock-rows")
+      return []
+    },
+    bookingPrepayment: {
+      findMany: async ({ orderBy }) => {
+        assert.deepEqual(orderBy, { bookingGroupId: "asc" })
+        return [{ bookingGroupId: hold.bookingGroupId }]
+      },
+      findUnique: async () => hold,
+      async findFirst({ where }) {
+        operations.push("check-dispatch")
+        const early = where.OR[1]
+        const proof = early.anchorAppointment.OR[1].stripePayment.attempts.none.OR
+        assert.deepEqual(proof, [{ dispatchStartedAt: { not: null } }, { sessionId: { not: null } }])
+        return hold.expiresAt <= where.OR[0].expiresAt.lte
+          || (hold.expiresAt <= early.expiresAt.lte && !dispatched) ? hold : null
+      },
+      update: async ({ data }) => Object.assign(hold, data),
+    },
+    appointment: { findMany: async () => [appointment], updateMany: async ({ data }) => Object.assign(appointment, data) },
+    calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
+    calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
+    bookingGroup: { update: async () => {} },
+    practiceMembership: { findMany: async () => [] },
+    practiceStripeMerchant: { findFirst: async () => null },
+    externalCalendarBusyBlock: { findFirst: async () => busy ? { id: "busy" } : null },
+  }
+  const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
+    "server-only": {},
+    "@/lib/prisma": { prisma: {} },
+    "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
+    "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
+    "./booking-prepayment": prepaymentPolicy,
+  })
+  return { actions, appointment, hold, operations, tx }
+}
+
+test("the write sweep releases only a hold still undispatched after taking its lock", async () => {
+  const unopened = prepaymentServiceFixture()
+  await unopened.actions.sweepExpiredBookingPrepayments(unopened.tx)
+  assert.deepEqual(unopened.operations.slice(0, 2), ["lock-hold", "check-dispatch"])
+  assert.equal(unopened.hold.state, "RELEASED")
+  assert.equal(unopened.appointment.status, "CANCELLED")
+  assert.ok(unopened.operations.includes("release-resources"))
+
+  const uncertain = prepaymentServiceFixture({ dispatched: true })
+  await uncertain.actions.sweepExpiredBookingPrepayments(uncertain.tx)
+  assert.deepEqual(uncertain.operations, ["lock-hold", "check-dispatch"])
+  assert.equal(uncertain.hold.state, "AWAITING_PAYMENT")
+  assert.equal(uncertain.appointment.status, "REQUESTED")
+  uncertain.hold.expiresAt = new Date(0)
+  await uncertain.actions.sweepExpiredBookingPrepayments(uncertain.tx)
+  assert.equal(uncertain.hold.state, "RELEASED")
+})
+
+test("a locally synced busy block prevents opening or confirming a prepayment hold", async () => {
+  const manual = prepaymentServiceFixture({ busy: true })
+  manual.hold.state = "AWAITING_APPROVAL"
+  await assert.rejects(manual.actions.reviewBookingPrepayment(manual.tx, "group", "team", "owner", "OWNER", true), /busy/)
+  assert.equal(manual.hold.state, "AWAITING_APPROVAL")
+
+  const paid = prepaymentServiceFixture({ busy: true })
+  assert.deepEqual(await paid.actions.settleBookingPrepayment(paid.tx, paid.hold, "PAID"), [])
+  assert.equal(paid.hold.state, "PAID_REVIEW")
+  assert.equal(paid.appointment.status, "CANCELLED")
+})
 
 test("a prepayment hold needs explicit duration and enough Stripe checkout time before the visit", () => {
   const now = new Date("2026-11-30T12:00:00.000Z")
   const visit = new Date("2026-11-30T13:00:00.000Z")
   assert.equal(bookingPrepaymentDeadline(undefined, visit, now), null)
-  assert.equal(bookingPrepaymentDeadline("30", visit, now), null)
+  assert.equal(bookingPrepaymentDeadline("35", visit, now), null)
   assert.equal(bookingPrepaymentDeadline("1441", visit, now), null)
   assert.equal(bookingPrepaymentDeadline("45", visit, now)?.toISOString(), "2026-11-30T12:45:00.000Z")
   assert.equal(bookingPrepaymentDeadline("90", visit, now)?.toISOString(), "2026-11-30T13:00:00.000Z")
   assert.equal(bookingPrepaymentDeadline("45", new Date("2026-11-30T12:31:00.000Z"), now), null)
+})
+
+test("a new Checkout has a cutoff before the final booking hold deadline", () => {
+  const expiresAt = new Date("2026-11-30T13:00:00.000Z")
+  const startBy = bookingPrepaymentCheckoutStartBy(expiresAt)
+  assert.equal(startBy.toISOString(), "2026-11-30T12:29:00.000Z")
+  assert.equal(canDispatchPrepayment(expiresAt, new Date("2026-11-30T12:28:59.999Z")), true)
+  assert.equal(canDispatchPrepayment(expiresAt, startBy), false)
 })
 
 test("a same-merchant sequence pays the full recorded total and mixed business terms cannot charge", () => {
@@ -57,5 +149,8 @@ test("prepayment fixes the hosted card deadline in the idempotent request and in
     client_reference_id: scope.id, metadata: { purpose: "appointment_v1", attempt_ref: scope.id },
   }
   assert.deepEqual(appointmentCheckoutState(scope, matching), { state: "EXPIRED" })
+  assert.deepEqual(appointmentCheckoutState(scope, {
+    ...matching, status: "open", payment_intent: { id: "pi_declined", status: "requires_payment_method" },
+  }), { state: "PENDING" })
   assert.throws(() => appointmentCheckoutState(scope, { ...matching, expires_at: matching.expires_at + 1 }), /does not match/)
 })

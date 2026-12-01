@@ -13,10 +13,11 @@ import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
+import { bookingPrepaymentCheckoutStartBy } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentCheckoutAttemptId, stripeCheckoutId } from "@/lib/practice-payments/stripe-appointment-checkout"
 
-function dateLabel(value: Date, timeZone: string) {
-  return value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone })
+function dateLabel(value: Date, timeZone: string, timeStyle: "short" | "medium" = "short") {
+  return value.toLocaleString("en-US", { dateStyle: "medium", timeStyle, timeZone })
 }
 
 function money(amountCents: number) {
@@ -109,7 +110,10 @@ export default async function AppointmentPayments({ searchParams }: {
           {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
         </p>}
         {hold?.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before payment opens.</p>}
-        {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">Your time is held until {dateLabel(hold.expiresAt, appointment.practice.timezone)}. Stripe must verify full payment before confirmation.</p>}
+        {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">
+          {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), appointment.practice.timezone, "medium")}. </>}
+          Stripe must verify full payment by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+        </p>}
         {hold?.state === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
         {hold?.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
         {hold?.state === "PAID_REVIEW" && <p role="status">A verified payment needs review by the collecting business. The appointment was not confirmed.</p>}

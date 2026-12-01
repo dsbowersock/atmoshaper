@@ -187,6 +187,7 @@ function loadBookingCreateAction({
   dropSecondSolverOptionAfterCommit = false,
   solverOptions = [BOOKING_OPTION],
   practitionerMerchant = null,
+  requiresPrepayment = false,
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -443,8 +444,11 @@ function loadBookingCreateAction({
     {
       "server-only": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
-      "@/lib/practice-payments/booking-prepayment-service": { practiceRequiresFullPrepayment: async () => false },
-      "@/lib/practice-payments/stripe-appointment-provider": {},
+      "@/lib/practice-payments/booking-prepayment-service": {
+        practiceRequiresFullPrepayment: async () => requiresPrepayment,
+        prepaymentDeadline: () => new Date(BOOKING_START),
+      },
+      "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => ({ livemode: false }) },
       "next/headers": {
         async headers() {
           events.push("headers")
@@ -612,10 +616,14 @@ function loadBookingCreateAction({
         },
       },
       "./availability": {
+        async lockAppointmentSchedulingBusySources() {},
         async assertNoCalendarEventConflict() { events.push("calendar-conflict-read") },
         async assertNoResourceConflict() { events.push("resource-conflict-read") },
         async assertProviderAvailability() { events.push("provider-availability-read") },
         async lockAppointmentSchedulingRows() { events.push("schedule-lock") },
+        async sweepAppointmentSchedulingPrepayments(_tx, slots) {
+          events.push("prepayment-sweep:" + slots.map(({ therapistId }) => therapistId).join("/"))
+        },
       },
       "./audit": {
         async writeCalendarAuditAndNotifications(tx) {
@@ -665,6 +673,20 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
+  it("commits no default-practice prepaid booking until the buyer supplies all reviewed merchant keys", async () => {
+    const available = loadBookingCreateAction({ sessionUserId: "buyer", requiresPrepayment: true })
+    const result = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({
+      prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY,
+      prepaymentTotal: "10000",
+    }))
+    assert.equal(result.status, "SELECTION_UNAVAILABLE")
+    assert.ok(available.events.includes("solver"))
+    assert.doesNotMatch(available.events.join(","), /group-create/)
+    assert.equal(available.bookingRows.length, 0)
+    assert.equal(available.durable.appointments, 0)
+    assert.equal(available.durable.quotaCharges, 0)
+  })
+
   it("requires the displayed approval mode for a new booking and preserves replay after approval", async () => {
     const accepted = loadBookingCreateAction({ solverOptions: [{ ...BOOKING_OPTION, status: "CONFIRMED" }] })
     assert.equal((await accepted.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SELECTION_UNAVAILABLE")
@@ -680,6 +702,8 @@ describe("public booking create traffic", () => {
     const form = bookingForm({ sequenceOptionKey: TEAM_BOOKING_SEQUENCE_KEY })
     const available = loadBookingCreateAction({ solverOptions: [BOOKING_OPTION, TEAM_BOOKING_OPTION] })
     assert.equal((await available.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
+    const scheduling = available.events.filter((event) => /prepayment-sweep|schedule-lock/.test(event))
+    assert.deepEqual(scheduling, ["prepayment-sweep:provider-1/provider-2", "schedule-lock", "schedule-lock"])
     assert.deepEqual(available.bookingRows[0].appointments.map((item) => item.therapistId), ["provider-1", "provider-2"])
     assert.equal((await available.requestBookingSequence({ status: "IDLE" }, form)).status, "SUCCESS")
     assert.equal((await available.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "CONFLICT")

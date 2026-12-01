@@ -21,7 +21,7 @@ import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { practitionerPrepaymentKey, prepaymentDeadline, practiceRequiresFullPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
 import { APPOINTMENT_PAYMENT_PATH, appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
@@ -51,6 +51,8 @@ import {
   assertNoResourceConflict,
   assertProviderAvailability,
   lockAppointmentSchedulingRows,
+  lockAppointmentSchedulingBusySources,
+  sweepAppointmentSchedulingPrepayments,
 } from "./availability"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -606,7 +608,7 @@ async function assertProviderBookingPolicyLimits({
       practiceId,
       therapistId: provider.userId,
       status: { in: ["REQUESTED", "CONFIRMED"] },
-      NOT: { bookingGroup: { prepayment: { state: "AWAITING_PAYMENT", expiresAt: { lte: new Date() } } } },
+      NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } },
     },
     select: {
       therapistId: true,
@@ -763,7 +765,8 @@ async function createBookingSequenceMutation({
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
 
     const requiresPrepayment = await practiceRequiresFullPrepayment(tx, practiceId)
-    if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== FULL_PREPAYMENT_POLICY)
+    if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== FULL_PREPAYMENT_POLICY
+      || publicRequest.merchantTerms.length !== option.items.length)
       : Boolean(publicRequest?.prepaymentPolicyVersion)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
@@ -776,6 +779,22 @@ async function createBookingSequenceMutation({
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
     const providerById = new Map(context.providers.map((provider) => [provider.userId, provider]))
+    const scheduledItems = option.items.map((item) => {
+      const variant = variantById.get(item.serviceVariantId)
+      const provider = providerById.get(item.providerUserId)
+      if (!variant) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose available booking services.")
+      }
+      if (!provider) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
+      }
+      return {
+        item, variant, provider, therapistId: item.providerUserId, resourceIds: serviceResourceIds(variant),
+        startsAt: dateValue(item.startsAt), endsAt: dateValue(item.endsAt),
+      }
+    })
+    await sweepAppointmentSchedulingPrepayments(tx, scheduledItems)
+    await lockAppointmentSchedulingBusySources(tx, scheduledItems.map(({ therapistId }) => therapistId))
     const staffRecipients = await tx.practiceMembership.findMany({
       where: {
         practiceId,
@@ -812,19 +831,7 @@ async function createBookingSequenceMutation({
       }
     }
 
-    for (const [index, item] of option.items.entries()) {
-      const variant = variantById.get(item.serviceVariantId)
-      const provider = providerById.get(item.providerUserId)
-      if (!variant) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose available booking services.")
-      }
-      if (!provider) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
-      }
-
-      const itemStartsAt = dateValue(item.startsAt)
-      const itemEndsAt = dateValue(item.endsAt)
-      const resourceIds = serviceResourceIds(variant)
+    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds }] of scheduledItems.entries()) {
       const snapshot = serviceSnapshotForCreate(variant)
       await lockAppointmentSchedulingRows(tx, {
         practiceId,
@@ -833,12 +840,13 @@ async function createBookingSequenceMutation({
         startsAt: itemStartsAt,
         endsAt: itemEndsAt,
         practitionerLocked: true,
+        sequenceLocksHeld: true,
         requirePracticeTherapist: true,
       })
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
-      // Legacy forms may still book the practice's default. A practitioner
-      // destination or any newly displayed terms must match this locked snapshot.
-      if (publicRequest && (ownership.originalStripeMerchantId || publicRequest.merchantTerms.length)
+      // Legacy pay-at-appointment forms may still use the practice's default.
+      // Prepayment and practitioner collection require every reviewed business.
+      if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || publicRequest.merchantTerms.length)
         && (publicRequest.merchantTerms.length !== option.items.length
           || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")

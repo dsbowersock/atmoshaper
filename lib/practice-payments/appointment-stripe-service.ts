@@ -319,6 +319,15 @@ export async function startAppointmentCheckout(
     }
     await verifyCheckoutSeller(quote, consent, config)
     if (!attempt.dispatchStartedAt) {
+      const hold = appointment?.bookingGroup?.prepayment
+      if (hold) {
+        if (hold.expiresAt && !canDispatchPrepayment(hold.expiresAt)) return false
+        // Publish dispatch evidence through the row used as the scheduler's fence.
+        // A Serializable scheduler with a stale attempt snapshot must retry.
+        await tx.bookingPrepayment.update({
+          where: { bookingGroupId: hold.bookingGroupId }, data: { state: hold.state },
+        })
+      }
       await tx.appointmentStripeCheckoutAttempt.update({
         where: { id: attempt.id }, data: { dispatchStartedAt: new Date(), firstDispatchToken },
       })
@@ -363,6 +372,13 @@ export async function startAppointmentCheckout(
     if (!sessionId) {
       if (Date.now() - attempt.dispatchStartedAt.getTime() >= SAME_KEY_RETRY_MS
         || (attempt.bookingExpiresAt && !canDispatchPrepayment(attempt.bookingExpiresAt))) {
+        if (ownsFirstDispatch && attempt.bookingExpiresAt) {
+          // The exclusive first dispatcher missed the cutoff before any POST.
+          await tx.appointmentStripeCheckoutAttempt.update({
+            where: { id: attempt.id }, data: { state: "VOIDED", dispatchStartedAt: null, firstDispatchToken: null },
+          })
+          return { error: new Error("The booking payment window is unavailable.") }
+        }
         throw new Error("The original Checkout requires reconciliation.")
       }
       const { params, options } = buildAppointmentCheckout(attemptScope(attempt), attempt.returnUrl, attempt.scopedCancelReturn)

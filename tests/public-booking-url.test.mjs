@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as bookingPolicy from "../lib/booking-policy.js"
+import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as publicBookingUrl from "../lib/public-booking-url.js"
 import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
 
@@ -70,6 +71,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "lucide-react": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => null },
     "@/lib/booking-policy": bookingPolicy,
+    "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where }) => practices.get(where.slug) } } },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },

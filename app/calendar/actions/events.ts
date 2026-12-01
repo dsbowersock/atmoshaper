@@ -11,6 +11,7 @@ import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { practiceRequiresFullPrepayment, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import {
   buildCalendarCreationPlan,
@@ -589,10 +590,14 @@ export async function requestAppointment(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true })
+    await lockPractitionerCalendar(tx, [therapistId])
+    // Checkout takes the practice fence before the booking hold.
     if (await practiceRequiresFullPrepayment(tx, practiceId)) {
       throw new Error("Use this practice’s public booking page to review and accept full prepayment.")
     }
+    await lockAppointmentSchedulingRows(tx, {
+      practiceId, therapistId, resourceIds, startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
+    })
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
       throw new Error("Client scheduling is unavailable for this practice.")

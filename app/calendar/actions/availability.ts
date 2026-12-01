@@ -183,9 +183,32 @@ export async function assertProviderAvailability({
   }
 }
 
-/**
- * Locks schedule inputs before conflict checks so concurrent booking mutations see a stable calendar window.
- */
+type SchedulingOverlap = { therapistId: string; resourceIds: string[]; startsAt: Date; endsAt: Date }
+
+/** Expire all overlapping groups in one sorted sweep before taking any item locks. */
+export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.TransactionClient, slots: SchedulingOverlap[]) {
+  await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
+    OR: slots.map(({ therapistId, resourceIds, startsAt, endsAt }) => ({
+      startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
+        { therapistId },
+        { event: { resourceBookings: { some: { resourceId: { in: resourceIds } } } } },
+      ],
+    })),
+  } } } })
+}
+
+/** Match prepayment review and Google sync by locking selected busy sources before event rows. */
+export async function lockAppointmentSchedulingBusySources(tx: Prisma.TransactionClient, therapistIds: string[]) {
+  const owners = [...new Set(therapistIds)]
+  if (owners.length === 0) return
+  await tx.$queryRaw(Prisma.sql`
+    SELECT id FROM "CalendarConnection"
+    WHERE "userId" IN (${Prisma.join(owners)}) AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'
+    ORDER BY id FOR UPDATE
+  `)
+}
+
+/** Locks schedule inputs before conflict checks so concurrent writes see a stable calendar window. */
 export async function lockAppointmentSchedulingRows(
   tx: Prisma.TransactionClient,
   {
@@ -196,6 +219,7 @@ export async function lockAppointmentSchedulingRows(
     endsAt,
     eventIds = [],
     practitionerLocked = false,
+    sequenceLocksHeld = false,
     requirePracticeTherapist = false,
     operator,
   }: {
@@ -206,6 +230,7 @@ export async function lockAppointmentSchedulingRows(
     endsAt: Date
     eventIds?: string[]
     practitionerLocked?: boolean
+    sequenceLocksHeld?: boolean
     requirePracticeTherapist?: boolean
     operator?: { userId: string; roles: readonly string[] }
   },
@@ -220,12 +245,9 @@ export async function lockAppointmentSchedulingRows(
     assertCanManageTherapistSchedule(membership.role, operator.userId, therapistId)
   }
 
-  await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
-    startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
-      { therapistId },
-      { event: { resourceBookings: { some: { resourceId: { in: uniqueResourceIds } } } } },
-    ],
-  } } } })
+  if (!sequenceLocksHeld) {
+    await sweepAppointmentSchedulingPrepayments(tx, [{ therapistId, resourceIds: uniqueResourceIds, startsAt, endsAt }])
+  }
   const memberships = await tx.$queryRaw<Array<{ role: string }>>`
     SELECT role::text AS role
     FROM "PracticeMembership"
@@ -290,15 +312,7 @@ export async function lockAppointmentSchedulingRows(
       AND o."therapistId" = ${therapistId}
     FOR UPDATE OF oi
   `
-  await tx.$queryRaw`
-    SELECT id
-    FROM "CalendarConnection"
-    WHERE "userId" = ${therapistId}
-      AND "provider" = 'GOOGLE'
-      AND "status" = 'ACTIVE'
-    ORDER BY id
-    FOR UPDATE
-  `
+  if (!sequenceLocksHeld) await lockAppointmentSchedulingBusySources(tx, [therapistId])
   if (uniqueEventIds.length > 0) {
     await tx.$queryRaw(Prisma.sql`
       SELECT id

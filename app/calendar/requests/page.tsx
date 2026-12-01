@@ -102,8 +102,12 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
           <CardDescription>Confirm or decline client appointment requests. Reviews create audit rows and internal notification intents.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {requests.length > 0 ? requests.map((request) => (
-            <AppInset key={request.id} className="p-4">
+          {requests.length > 0 ? requests.map((request) => {
+            const group = request.bookingGroup
+            const hold = group?.prepayment
+            const canReview = !hold || membership.role !== "THERAPIST"
+              || group?.appointments.every((item) => item.therapistId === session.user.id)
+            return <AppInset key={request.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">{formatDateTime(request.startsAt, membership.practice.timezone)}</p>
@@ -115,29 +119,28 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {request.bookingGroup?.prepayment?.state === "AWAITING_PAYMENT" && <p role="status">Awaiting full prepayment</p>}
-                  {(!request.bookingGroup?.prepayment || (request.bookingGroup.prepayment.state === "AWAITING_APPROVAL"
-                    && (membership.role !== "THERAPIST" || request.bookingGroup.appointments.every((item) => item.therapistId === session.user.id)))) && (
+                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">Awaiting full prepayment</p>}
+                  {canReview && (!hold || hold.state === "AWAITING_APPROVAL") && (
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CONFIRMED" />
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">
                       <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                      {request.bookingGroup?.prepayment ? "Approve for payment" : "Confirm"}
+                      {hold ? "Approve for payment" : "Confirm"}
                     </Button>
                   </form>)}
-                  <form action={updateAppointmentRequestStatusAction}>
+                  {canReview && <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CANCELLED" />
                     <Button type="submit" size="sm" variant="outline">
                       <X className="mr-2 h-4 w-4" aria-hidden="true" />
                       Decline
                     </Button>
-                  </form>
+                  </form>}
                 </div>
               </div>
             </AppInset>
-          )) : (
+          }) : (
             <p className="text-sm text-muted-foreground">No open appointment requests.</p>
           )}
         </CardContent>
