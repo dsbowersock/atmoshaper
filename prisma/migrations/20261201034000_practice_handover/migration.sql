@@ -1,6 +1,8 @@
 CREATE TYPE "PracticeHandoverScope" AS ENUM ('ADMINISTRATION', 'BILLING', 'BOTH');
 
-ALTER TABLE "Practice" ADD COLUMN "billingDelegatedAt" TIMESTAMP(3);
+ALTER TABLE "Practice"
+    ADD COLUMN "billingDelegatedAt" TIMESTAMP(3),
+    ADD COLUMN "schedulingSponsorMembershipId" TEXT;
 
 CREATE TABLE "PracticeHandover" (
     "id" TEXT NOT NULL,

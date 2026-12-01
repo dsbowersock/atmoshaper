@@ -2611,6 +2611,7 @@ model Practice {
   cardReserveGraceMinutes Int?
   independentOwnerId String?
   billingDelegatedAt DateTime?
+  schedulingSponsorMembershipId String?
   handovers PracticeHandover[]
   createdById       String?
   createdAt         DateTime                   @default(now())

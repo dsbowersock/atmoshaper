@@ -1,4 +1,6 @@
 import type { PracticeHandoverScope, Prisma } from "@prisma/client"
+import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
+import { practiceSchedulingOwner } from "./practice-scheduling-access.ts"
 import { recordRenewalEnd } from "./supporter-sponsorship/renewal.ts"
 
 type Decision = { operation: "accept" | "revoke"; offerId: string }
@@ -57,7 +59,20 @@ export async function managePracticeHandover(tx: Prisma.TransactionClient, input
     for (const owner of owners) {
       await tx.practiceSupporterBillingGrant.upsert({ where: { membershipId: owner.id }, create: { membershipId: owner.id }, update: {} })
     }
-    await tx.practice.update({ where: { id: practiceId }, data: { billingDelegatedAt: now } })
+  }
+  // Keep working bookings on their current entitlement for an admin-only
+  // handover. The existing feature resolution still expires at paid-through.
+  const previousQualifier = scope === "ADMINISTRATION" ? await practiceSchedulingOwner(tx, practiceId) : null
+  const qualifyingMembership = previousQualifier
+    && (await getUserEntitlementState(tx, previousQualifier, now)).hasFeature(FEATURE_KEYS.calendarClientScheduling)
+    ? await tx.practiceMembership.findUnique({
+      where: { practiceId_userId: { practiceId, userId: previousQualifier } }, select: { id: true },
+    }) : null
+  const schedulingSponsorMembershipId = qualifyingMembership?.id
+  if (!practice.billingDelegatedAt || schedulingSponsorMembershipId) {
+    await tx.practice.update({ where: { id: practiceId }, data: {
+      ...(!practice.billingDelegatedAt && { billingDelegatedAt: now }), schedulingSponsorMembershipId,
+    } })
   }
 
   if (scope !== "ADMINISTRATION") {

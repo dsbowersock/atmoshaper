@@ -5,6 +5,7 @@ import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import * as departurePolicy from "../lib/practice-departure-policy.ts"
 import { appointmentHandoffState } from "../lib/practice-departure-policy.ts"
 import { managePracticeHandover } from "../lib/practice-handover.ts"
+import { hasPracticeClientScheduling, practiceSchedulingOwner } from "../lib/practice-scheduling-access.ts"
 import { offerSupporterSponsorship } from "../lib/supporter-sponsorship/offers.ts"
 
 function handoverFixture() {
@@ -20,9 +21,18 @@ function handoverFixture() {
   let offer
   const db = {
     $queryRaw: async () => [{ id: "practice" }],
-    practice: { findUnique: async () => practice, update: async ({ data }) => Object.assign(practice, data) },
+    practice: {
+      findUnique: async () => ({ ...practice, memberships: [...members.values()].filter(({ role }) => role === "OWNER") }),
+      update: async ({ data }) => Object.assign(practice, data),
+    },
+    membershipSubscription: { findMany: async ({ where }) => where.userId === "former"
+      ? [{ status: "active", membershipLevel: "SUPPORTER", currentPeriodEnd: paidThrough, cancelAtPeriodEnd: true }] : [] },
+    studentAccess: { findUnique: async () => null },
+    temporaryFeatureGrant: { findMany: async () => [] },
+    userRole: { findFirst: async () => null },
     practiceMembership: {
       findUnique: async ({ where }) => members.get(where.practiceId_userId.userId),
+      findFirst: async ({ where }) => [...members.values()].find(({ id }) => id === where.id),
       findMany: async ({ where }) => [...members.values()].filter(({ role }) => role === where.role),
       update: async ({ where, data }) => Object.assign([...members.values()].find(({ id }) => id === where.id), data),
     },
@@ -31,6 +41,7 @@ function handoverFixture() {
       deleteMany: async ({ where }) => grants.delete(where.membershipId),
     },
     practiceSupporterSponsorship: {
+      findFirst: async () => null,
       findMany: async ({ where }) => where.OR.some(({ payerUserId }) => payerUserId === paid.payerUserId) ? [paid] : [],
       updateMany: async ({ data }) => { Object.assign(paid, data); return { count: 1 } },
     },
@@ -60,6 +71,13 @@ test("only the nominated successor can accept a handover and administration leav
   assert.equal(practice.createdById, "former")
   assert.equal(practice.independentOwnerId, "former")
   assert.equal(paid.renewalStopRequestedAt, null)
+  assert.equal(await practiceSchedulingOwner(db, "practice"), "former")
+  assert.equal(await hasPracticeClientScheduling(db, "practice", new Date("2031-01-15T12:00Z")), true)
+  assert.equal(await hasPracticeClientScheduling(db, "practice", new Date("2031-02-01T12:00Z")), false)
+  members.delete("former")
+  assert.equal(await practiceSchedulingOwner(db, "practice"), "successor")
+  members.set("former", { id: "m-new", userId: "former", role: "THERAPIST" })
+  assert.equal(await practiceSchedulingOwner(db, "practice"), "successor")
 })
 
 

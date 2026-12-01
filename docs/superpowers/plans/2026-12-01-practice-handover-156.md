@@ -3,7 +3,7 @@
 ## Workspace and sponsorship consent
 
 - Exercise the Calendar Team handover writes with synthetic owners, billing administrators and successors. Only verified current members can accept grants addressed to them. Serialize with member and booking policy changes and reject stale or competing offers.
-- Apply administration by promoting the successor and retaining the outgoing owner as a Therapist, preserving their appointments and schedules. The nomination binds both current membership records. A retired or rejoined membership cannot act on it. Retain the existing workspace, member rows, public addresses and merchant/payment history.
+- Apply administration by promoting the successor and retaining the outgoing owner as a Therapist, preserving their appointments and schedules. The nomination binds both current membership records. A retired or rejoined membership cannot act on it. Administration-only transfer keeps a still-eligible prior member as the scheduling qualifier. New bookings pause when their coverage expires and lapse notices use the same qualifier. Retain the existing workspace, member rows, public addresses and merchant/payment history.
 - Separate sponsorship billing authority from administration. A billing grant lets the successor manage new sponsorship offers, while the existing checkout retains separate recurring consent and the beneficiary funding fence. The original payer's receipts remain assigned to that payer.
 - Request renewal end for the outgoing payer on a billing handover. Wait for the existing worker and provider checks to establish safe turnover. The successor uses the existing sponsorship consent and checkout steps. A beneficiary who becomes Owner remains eligible for an existing non-invitation sponsorship.
 
