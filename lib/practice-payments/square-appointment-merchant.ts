@@ -9,7 +9,7 @@ import {
 } from "./square-appointment-provider"
 
 const OWNER = "OWNER"
-const emptyOAuth = { oauthState: null, oauthOwnerId: null, oauthExpiresAt: null, oauthClaimedAt: null }
+const emptyOAuth = { oauthState: null, oauthOwnerId: null, oauthExpiresAt: null, oauthClaimedAt: null, oauthCardReserve: false }
 
 /** Match the lock order used by appointment creation, reception grants and departure. */
 export async function lockSquarePractices(tx: Prisma.TransactionClient, practiceId: string, merchantPracticeId = practiceId) {
@@ -42,18 +42,19 @@ export async function authorizedSquareSeller(tx: Prisma.TransactionClient, merch
   return encrypted
 }
 
-export async function startSquareOAuth(config: SquareConfig, practiceId: string, userId: string) {
+export async function startSquareOAuth(config: SquareConfig, practiceId: string, userId: string, cardReserve = false) {
+  if (cardReserve && !config.cardReserveEnabled) throw new Error("Square card reserve is unavailable.")
   const state = randomBytes(32).toString("base64url")
   await prisma.$transaction(async (tx) => {
     await lockSquarePractices(tx, practiceId)
     if (!await currentSquareOwner(tx, practiceId, userId)) throw new Error("Square setup is unavailable.")
     const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
     if (current && !matchingApp(current, config)) throw new Error("The original Square application is unavailable.")
-    const pending = { oauthState: state, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 15 * 60_000), oauthClaimedAt: null }
+    const pending = { oauthState: state, oauthOwnerId: userId, oauthExpiresAt: new Date(Date.now() + 15 * 60_000), oauthClaimedAt: null, oauthCardReserve: cardReserve }
     await tx.practiceSquareMerchant.upsert({ where: { practiceId }, update: pending,
       create: { practiceId, mode: config.mode, applicationId: config.applicationId, ...pending } })
   })
-  return squareAuthorizationUrl(config, state, SQUARE_CALLBACK_PATH)
+  return squareAuthorizationUrl(config, state, SQUARE_CALLBACK_PATH, cardReserve)
 }
 
 export function squareOAuthInput(url: string) {
@@ -89,6 +90,7 @@ export async function finishSquareOAuth(config: SquareConfig, userId: string, in
     if (!current || !await currentSquareOwner(tx, practiceId, userId)) return "unavailable"
     const tokens = await exchangeSquareToken(config, { code })
     if (current.merchantId && current.merchantId !== tokens.merchantId) return "different-seller"
+    if ((current.oauthCardReserve || current.cardReserveAuthorized) && !tokens.cardReserveAuthorized) return "unavailable"
     await tx.practiceSquareMerchant.update({ where: { practiceId },
       data: { ...emptyOAuth, ...tokens, authorizedAt: new Date(), revokedAt: null } })
     return "connected"

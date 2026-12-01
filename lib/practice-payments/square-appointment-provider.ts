@@ -28,6 +28,7 @@ export function squareConfig() {
       && !(mode === "sandbox" && url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) return null
     return { mode, applicationId, applicationSecret, encryptionKey, signingKey, origin: url.origin,
       enabled: process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1",
+      cardReserveEnabled: process.env.ATMO_APPOINTMENT_SQUARE_CARD_RESERVE_ENABLED === "1",
       api: mode === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com" }
   } catch {
     return null
@@ -36,6 +37,13 @@ export function squareConfig() {
 
 /** A saved pagination checkpoint can expire before the next status check. */
 export class SquareInvalidCursorError extends Error {}
+
+/** Only explicit, documented card rejections may clear an already committed setup claim. */
+export class SquareCardRejectedError extends Error {}
+export class SquareFeeDeclinedError extends Error {}
+
+const cardRejectionCodes = new Set(["SOURCE_EXPIRED", "CARD_TOKEN_EXPIRED", "CARD_DECLINED_VERIFICATION_REQUIRED", "INVALID_CARD", "INVALID_CARD_DATA",
+  "CARD_EXPIRED", "CARD_DECLINED", "CVV_FAILURE", "ADDRESS_VERIFICATION_FAILURE", "CARD_NOT_SUPPORTED"])
 
 export async function squareRequest<T extends object>(config: SquareConfig, path: string, token?: string, body?: object, post = false) {
   const headers = { "Square-Version": SQUARE_VERSION, "Content-Type": "application/json",
@@ -46,6 +54,16 @@ export async function squareRequest<T extends object>(config: SquareConfig, path
   if (response.status === 400 && Array.isArray(result?.errors) && result.errors.some((error) =>
     error && typeof error === "object" && "code" in error && error.code === "INVALID_CURSOR")) {
     throw new SquareInvalidCursorError("The Square results cursor expired.")
+  }
+  if (path === "/v2/cards" && body && (response.status === 400 || response.status === 402)
+    && Array.isArray(result?.errors) && result.errors.length > 0 && result.errors.every((error) =>
+      error && typeof error === "object" && "code" in error && typeof error.code === "string" && cardRejectionCodes.has(error.code))) {
+    throw new SquareCardRejectedError("Square declined to save the card.")
+  }
+  if (path === "/v2/payments" && body && (response.status === 400 || response.status === 402)
+    && Array.isArray(result?.errors) && result.errors.length > 0 && result.errors.every((error) =>
+      error && typeof error === "object" && "code" in error && typeof error.code === "string" && cardRejectionCodes.has(error.code))) {
+    throw new SquareFeeDeclinedError("Square declined the saved-card charge.")
   }
   if (!response.ok || !result || result.errors?.length) throw new Error("Square did not verify this request.")
   return result
@@ -59,6 +77,7 @@ export async function verifySquareToken(config: SquareConfig, token: string, mer
   if (status.client_id !== config.applicationId || status.merchant_id !== merchantId
     || !Array.isArray(status.scopes) || !SQUARE_APPOINTMENT_SCOPES.every((scope) => status.scopes?.includes(scope))
     || !(Date.parse(status.expires_at ?? "") > Date.now())) throw new Error("Square seller authorization is unavailable.")
+  return status.scopes
 }
 
 export async function exchangeSquareToken(config: SquareConfig, input: { code: string } | { refreshToken: string }) {
@@ -72,8 +91,8 @@ export async function exchangeSquareToken(config: SquareConfig, input: { code: s
   if (!reply.merchant_id || !squareProviderId(reply.merchant_id) || reply.token_type?.toLowerCase() !== "bearer"
     || typeof reply.access_token !== "string" || !reply.access_token || typeof reply.refresh_token !== "string" || !reply.refresh_token
     || !(tokenExpiresAt.getTime() > Date.now())) throw new Error("Square did not verify the seller authorization.")
-  await verifySquareToken(config, reply.access_token, reply.merchant_id)
-  return { merchantId: reply.merchant_id, tokenExpiresAt, encryptedAccessToken: encryptSecret(reply.access_token, config.encryptionKey, KEY_NAME),
+  const scopes = await verifySquareToken(config, reply.access_token, reply.merchant_id)
+  return { cardReserveAuthorized: scopes.includes("CUSTOMERS_WRITE"), merchantId: reply.merchant_id, tokenExpiresAt, encryptedAccessToken: encryptSecret(reply.access_token, config.encryptionKey, KEY_NAME),
     encryptedRefreshToken: encryptSecret(reply.refresh_token, config.encryptionKey, KEY_NAME) }
 }
 

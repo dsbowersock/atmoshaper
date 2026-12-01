@@ -20,7 +20,7 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
     where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
     select: { name: true, bookingPaymentMode: true, squareMerchant: { select: { applicationId: true, mode: true, merchantId: true,
       locationId: true, locationName: true, sellerName: true, collectionEnabled: true, useForNewAppointments: true,
-      revokedAt: true, confirmedById: true } } },
+      revokedAt: true, confirmedById: true, cardReserveAuthorized: true } } },
   })
   if (!owned) notFound()
   const merchant = owned.squareMerchant
@@ -32,7 +32,8 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
   })
   const ready = Boolean(confirmed && locations.some((location) => location.id === merchant?.locationId
     && location.sellerName === merchant?.sellerName && location.locationName === merchant?.locationName))
-  const ordinary = !owned.bookingPaymentMode || owned.bookingPaymentMode === "PAY_AT_APPOINTMENT"
+  const cardRequired = owned.bookingPaymentMode === "CARD_TO_RESERVE"
+  const readyForPolicy = ready && (!cardRequired || (config.cardReserveEnabled && merchant?.cardReserveAuthorized))
 
   return <AppSurface title="Square appointment payments" description={owned.name}>
     <div className="space-y-4">
@@ -48,6 +49,12 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
         <p>Authorize your business in Square. If you need a seller account, finish account setup in Square before connecting.</p>
         <input type="hidden" name="practiceId" value={practiceId} />
         <Button type="submit">{merchant?.merchantId ? "Reconnect Square" : "Connect Square"}</Button>
+      </form>}
+      {compatible && merchant?.merchantId && config.cardReserveEnabled && !merchant.cardReserveAuthorized && <form action={connectAppointmentSquare} className="space-y-3">
+        <p>Authorize permission to create booking-specific Square customer records for card reservations.</p>
+        <input type="hidden" name="practiceId" value={practiceId} />
+        <input type="hidden" name="cardReserve" value="yes" />
+        <Button type="submit">Authorize Square card reservations</Button>
       </form>}
       {merchant?.merchantId && compatible && !locations.length && <p role="status">Square could not verify an active USD location with card processing.</p>}
       {merchant?.locationId && <p>{merchant.sellerName} · {merchant.locationName}</p>}
@@ -68,10 +75,10 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
         {(merchant.collectionEnabled || ready) && <Button type="submit" variant="outline" name="operation"
           value={merchant.collectionEnabled ? "disable" : "enable"}>{merchant.collectionEnabled ? "Pause Square collection" : "Enable Square collection"}</Button>}
       </form>}
-      {compatible && merchant?.locationId && (ready && ordinary && merchant.collectionEnabled || merchant.useForNewAppointments) &&
+      {compatible && merchant?.locationId && (readyForPolicy && merchant.collectionEnabled || merchant.useForNewAppointments) &&
         <form action={manageSquareReception} className="space-y-2">
           <input type="hidden" name="practiceId" value={practiceId} />
-          {merchant.useForNewAppointments && <p>Square is the practice’s collecting destination for new pay-at-appointment bookings.</p>}
+          {merchant.useForNewAppointments && <p>Square is the practice’s collecting destination for new bookings.</p>}
           <Button type="submit" variant="outline" name="operation" value={merchant.useForNewAppointments ? "clear-default" : "default"}>
             {merchant.useForNewAppointments ? "Stop using Square for new appointments" : "Use Square for new appointments"}
           </Button>

@@ -4,6 +4,9 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
+import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
+import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as contract from "../lib/practice-payments/square-appointment-contract.js"
 import { createHmac } from "node:crypto"
 import { readSquareEvent, squareAuthorizationUrl, squareCheckoutRequest, squareLocationReady, squarePaymentOutcome } from "../lib/practice-payments/square-appointment-contract.js"
@@ -123,13 +126,17 @@ test("signed revocation uses the nested timestamp even when the envelope was cre
 const servicePath = "lib/practice-payments/square-appointment-service.ts"
 const serviceSource = await readFile(new URL("../" + servicePath, import.meta.url), "utf8")
 const load = createCompiledModuleLoader(import.meta.url)
+const policyPath = "lib/practice-payments/square-booking-policy.ts"
+const bookingPolicy = load(await readFile(new URL("../" + policyPath, import.meta.url), "utf8"), policyPath, {
+  "server-only": {}, "./booking-prepayment": prepayment, "./booking-card-reserve": cardReserve, "./domain": paymentDomain,
+})
 const config = { enabled: true, mode: "sandbox", applicationId: "fixture-app", origin: "https://app.example" }
 const consent = { merchantRef: "fixture-ref", sellerName: "Recorded business", locationName: "Recorded location", amountCents: 8750 }
 const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
 class SquareInvalidCursorError extends Error {}
 
-function squareServiceFixture({ sale = {} } = {}) {
+function squareServiceFixture({ sale = {}, paymentHold } = {}) {
   const merchant = {
     id: consent.merchantRef, practiceId: "seller", merchantId: "fixture-merchant", locationId: operation.locationId,
     mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
@@ -139,7 +146,12 @@ function squareServiceFixture({ sale = {} } = {}) {
     id: "appointment", practiceId: "practice", originalMerchantPracticeId: "seller", originalMerchantLabel: merchant.sellerName,
     originalSquareMerchant: merchant, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
   }
-  const state = { row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
+  const hold = paymentHold && { bookingGroupId: "booking-group", anchorAppointmentId: appointment.id, paymentProvider: "SQUARE",
+    policyVersion: prepayment.FULL_PREPAYMENT_POLICY, expiresAt: new Date(Date.now() + 120_000), state: "AWAITING_PAYMENT",
+    merchantRef: merchant.id, merchantAccountId: merchant.merchantId, sellerIdentityKey: bookingPolicy.squareBookingSellerKey(merchant),
+    livemode: false, amountCents: 8750, ...paymentHold }
+  if (hold) Object.assign(appointment, { bookingGroupId: hold.bookingGroupId, status: "REQUESTED", bookingGroup: { prepayment: hold } })
+  const state = { hold, row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
   let transaction = Promise.resolve()
   let appointmentLocked = false
   let practicesLocked = false
@@ -174,6 +186,7 @@ function squareServiceFixture({ sale = {} } = {}) {
       if (select.originalSquareMerchant) locksHeld()
       return { ...appointment, squarePayment: state.row }
     } },
+    bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
       create: async ({ data }) => {
         locksHeld()
@@ -182,7 +195,12 @@ function squareServiceFixture({ sale = {} } = {}) {
           checkoutSearchCursor: null, checkoutSearchOffset: 0, orderCanceledAt: null, ...data }
         return state.row
       },
-      findUnique: async () => { locksHeld(); return state.row },
+      findUnique: async ({ where }) => {
+        if (where.mode_orderId) return state.row?.orderId === where.mode_orderId.orderId
+          ? { ...state.row, appointment: { practiceId: appointment.practiceId } } : null
+        locksHeld()
+        return state.row
+      },
       findFirst: async ({ where }) => {
         assert.ok(practicesLocked)
         return state.row?.dispatchStartedAt && where.merchantRef === merchant.id
@@ -218,7 +236,23 @@ function squareServiceFixture({ sale = {} } = {}) {
     "server-only": {},
     "@/lib/prisma": { prisma: db },
     "./appointment-stripe-service": { appointmentStripeAmount: () => 8750 },
-    "./booking-prepayment-service": { lockBookingPrepayment: async () => assert.fail("unexpected hold") },
+    "./booking-prepayment-service": {
+      lockBookingPrepayment: async (_tx, groupId) => {
+        assert.ok(practicesLocked && hold)
+        assert.equal(groupId, hold.bookingGroupId)
+        return hold
+      },
+      settleBookingPrepayment: async (_tx, bookingHold, outcome) => {
+        assert.ok(practicesLocked && bookingHold === hold)
+        hold.state = prepayment.bookingPrepaymentOutcome(hold.state, hold.expiresAt, outcome)
+        if (hold.state === "CONFIRMED") appointment.status = "CONFIRMED"
+        return []
+      },
+    },
+    "./booking-prepayment": prepayment,
+    "./booking-card-reserve": cardReserve,
+    "./square-booking-policy": bookingPolicy,
+    "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => undefined },
     "./square-appointment-merchant": {
       lockSquarePractices: async (_db, source, seller) => {
         assert.ok(source === appointment.practiceId ? seller === merchant.practiceId : source === merchant.practiceId)
@@ -264,7 +298,10 @@ function squareServiceFixture({ sale = {} } = {}) {
     },
   })
   return { api, state, merchant, open: () => api.openSquareAppointmentCheckout(config, scope, appointment.id, consent),
-    refresh: () => api.refreshSquareAppointmentStatus(config, scope, appointment.id) }
+    refresh: () => api.refreshSquareAppointmentStatus(config, scope, appointment.id),
+    webhook: (signal) => api.reconcileSquareAppointmentEvent(config, {
+      type: "payment.updated", merchantId: merchant.merchantId, orderId: order.id, locationId: merchant.locationId, ...signal,
+    }) }
 }
 
 test("a temporary preflight failure leaves an unspent claim and concurrent retries send one checkout", async () => {
@@ -349,36 +386,23 @@ test("terminal unpaid tenders consume their own event and a later exact tender r
 })
 
 
-const receptionPath = "lib/practice-payments/square-reception-settings.ts"
-const receptionSource = await readFile(new URL("../" + receptionPath, import.meta.url), "utf8")
 const bookingPath = "app/calendar/actions/booking-prepayment.ts"
 const bookingSource = await readFile(new URL("../" + bookingPath, import.meta.url), "utf8")
 
-test("booking payment policy reads both Square routes under the practice lock before changing any setting", async () => {
+test("booking policy uses the locked Square default and keeps existing Stripe and ordinary flows available", async () => {
   let locked = false
-  const routes = { default: false, independent: false }
+  let squareDefault = null
+  let squareConfig = { ...config, cardReserveEnabled: true }
   const changes = []
   const db = {
     $transaction: async (callback) => {
       try { return await callback(db) } finally { locked = false }
     },
+    practiceSquareMerchant: { findUnique: async () => { assert.ok(locked); return squareDefault } },
     practice: {
-      findFirst: async ({ where }) => {
-        assert.ok(locked)
-        assert.deepEqual(where, { id: "practice", OR: [
-          { squareMerchant: { useForNewAppointments: true } },
-          { memberships: { some: { role: { in: ["OWNER", "THERAPIST"] }, practitionerSquareMerchantId: { not: null } } } },
-        ] })
-        return routes.default || routes.independent ? { id: "practice" } : null
-      },
       update: async ({ data }) => { assert.ok(locked); changes.push(data); return { slug: "practice" } },
     },
   }
-  const { hasSquareBookingRoutes } = load(receptionSource, receptionPath, {
-    "server-only": {},
-    "@/lib/prisma": { prisma: db },
-    "./square-appointment-merchant": {},
-  })
   const { savePracticeBookingPaymentMode } = load(bookingSource, bookingPath, {
     "next/navigation": { redirect: (location) => { throw new Error(location) } },
     "@/lib/prisma": { prisma: db },
@@ -387,7 +411,8 @@ test("booking payment policy reads both Square routes under the practice lock be
     "@/lib/practice-payments/booking-card-reserve": { cardReservePolicy: () => ({}) },
     "@/lib/practice-payments/card-reserve-settings": {},
     "@/lib/practice-payments/domain": { parseMoneyCents: () => 1000 },
-    "@/lib/practice-payments/square-reception-settings": { hasSquareBookingRoutes },
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => squareConfig },
+    "@/lib/practice-payments/square-booking-policy": bookingPolicy,
     "./access": {
       currentUserId: async () => "owner", fieldString: (data, key) => data.get(key) ?? "",
       lockCalendarOperatorAccess: async (_tx, practiceId, userId, roles) => {
@@ -401,20 +426,55 @@ test("booking payment policy reads both Square routes under the practice lock be
   form.set("practiceId", "practice")
   form.set("cardReserveCancelHours", "24")
   form.set("cardReserveGraceMinutes", "10")
-  for (const mode of ["FULL_PREPAYMENT", "CARD_TO_RESERVE"]) {
-    form.set("bookingPaymentMode", mode)
-    for (const route of ["default", "independent"]) {
-      routes[route] = true
-      await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
-      routes[route] = false
-    }
-  }
-  assert.deepEqual(changes, [])
-  form.set("bookingPaymentMode", "CARD_TO_RESERVE")
+  squareDefault = { useForNewAppointments: true, id: "merchant", merchantId: "seller", applicationId: config.applicationId,
+    mode: config.mode, locationId: "location", locationName: "Location", sellerName: "Seller",
+    collectionEnabled: true, confirmedById: "owner", cardReserveAuthorized: false }
+  form.set("bookingPaymentMode", "FULL_PREPAYMENT")
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
-  assert.equal(changes[0].bookingPaymentMode, "CARD_TO_RESERVE")
+  form.set("bookingPaymentMode", "CARD_TO_RESERVE")
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  squareDefault.cardReserveAuthorized = true
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  squareDefault = null
+  squareConfig = null
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  form.set("bookingPaymentMode", "PAY_AT_APPOINTMENT")
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.deepEqual(changes.map(({ bookingPaymentMode }) => bookingPaymentMode),
+    ["FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
 })
 
+
+test("Square full prepayment confirms once from the original exact payment and ignores older unpaid tenders", async () => {
+  const { state, open, webhook } = squareServiceFixture({ paymentHold: {} })
+  assert.equal(await open(), hostedUrl)
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  state.paymentStatus = "FAILED"
+  await webhook({ paymentId: payment.id, eventId: "failed" })
+  assert.equal(state.row.paidAt, null)
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  state.paymentStatus = "COMPLETED"
+  await webhook({ paymentId: payment.id, eventId: "completed" })
+  assert.equal(state.hold.state, "CONFIRMED")
+  assert.equal(state.row.paymentId, payment.id)
+  const receipt = state.row.paidAt
+  state.paymentStatus = "FAILED"
+  await webhook({ paymentId: payment.id, eventId: "reordered" })
+  await webhook({ paymentId: payment.id, eventId: "completed" })
+  assert.equal(state.row.paidAt, receipt)
+})
+
+test("Square full prepayment cannot start before approval and retains a late receipt for review", async () => {
+  const { state, open, webhook } = squareServiceFixture({ paymentHold: { state: "AWAITING_APPROVAL" } })
+  assert.equal(await open(), null)
+  state.hold.state = "AWAITING_PAYMENT"
+  assert.equal(await open(), hostedUrl)
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  assert.equal(await open(), null)
+  await webhook({ paymentId: payment.id, eventId: "late" })
+  assert.equal(state.hold.state, "PAID_REVIEW")
+  assert.equal(state.row.paymentId, payment.id)
+})
 
 test("lost-link checks resume beyond their first two pages and accept entries beyond Square's advisory limit", async () => {
   const { state, open, refresh } = squareServiceFixture({ sale: { lostReply: true } })

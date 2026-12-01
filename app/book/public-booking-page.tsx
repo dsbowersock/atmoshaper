@@ -262,6 +262,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     providers: providerPreferences,
     merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
       label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
+      processor: merchant.originalSquareMerchantId ? "Square" as const : "Stripe" as const,
     }])),
     proximity: {
       enabled: policy.proximityNoticeEnabled && typeof practice.publicLatitude === "number" && typeof practice.publicLongitude === "number",

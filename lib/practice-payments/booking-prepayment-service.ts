@@ -142,13 +142,21 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
         where: { role: "OWNER", practiceId: row.practiceId },
         select: { userId: true },
       }) : []
-      const independentMerchant = state === "PAID_REVIEW" && await tx.practiceStripeMerchant.findFirst({
+      const independentStripeMerchant = state === "PAID_REVIEW" && hold.paymentProvider === "STRIPE" && await tx.practiceStripeMerchant.findFirst({
         where: { id: hold.merchantRef, accountId: hold.merchantAccountId, livemode: hold.livemode,
           practiceId: { not: row.practiceId } },
         select: { practice: { select: { independentOwnerId: true, memberships: {
           where: { role: "OWNER" }, select: { userId: true },
         } } } },
       })
+      const independentSquareMerchant = state === "PAID_REVIEW" && hold.paymentProvider === "SQUARE" && await tx.practiceSquareMerchant.findFirst({
+        where: { id: hold.merchantRef, merchantId: hold.merchantAccountId, mode: hold.livemode ? "production" : "sandbox",
+          practiceId: { not: row.practiceId } },
+        select: { practice: { select: { independentOwnerId: true, memberships: {
+          where: { role: "OWNER" }, select: { userId: true },
+        } } } },
+      })
+      const independentMerchant = independentSquareMerchant || independentStripeMerchant
       const independentOwner = independentMerchant && independentMerchant.practice.memberships
         .find(({ userId }) => userId === independentMerchant.practice.independentOwnerId)?.userId
       await writeCalendarAuditAndNotifications(tx, {
