@@ -464,6 +464,7 @@ enum MembershipLevel {
   SUPPORTER
   THERAPIST
   PRACTICE
+  BACKGROUNDS
 }
 
 enum MembershipWebhookReceiptStatus {
@@ -613,6 +614,7 @@ model User {
   createdNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationActor")
   receivedNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationRecipient")
   stripeCustomer        StripeCustomer?
+  backgroundSubscriptionCustomer BackgroundSubscriptionCustomer?
   membershipSubscriptions MembershipSubscription[]
   membershipWebhookReceipts MembershipWebhookReceipt[]
   studentAccess         StudentAccess?
@@ -3473,6 +3475,14 @@ model StripeCustomer {
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([stripeCustomerId])
+}
+
+// Dedicated customer isolates the background-only Portal from Supporter and sponsorship billing.
+model BackgroundSubscriptionCustomer {
+  userId           String   @id
+  stripeCustomerId String   @unique
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model MembershipSubscription {

@@ -22,7 +22,7 @@ import {
   selectAccountTab,
 } from "../lib/account-page.js"
 import { BILLING_PORTAL_DESTINATIONS } from "../lib/billing-portal-destinations.js"
-import { resolveMembershipPricingMode } from "../lib/membership.js"
+import { BACKGROUND_SUBSCRIPTION_LEVEL, resolveMembershipPricingMode } from "../lib/membership.js"
 import { renderMembershipPricingCards } from "./helpers/membership-pricing-cards.mjs"
 
 const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
@@ -527,6 +527,18 @@ describe("Account page tab model", () => {
     )
   })
 
+  it("links standalone subscribers from Membership to background billing without blocking Supporter Checkout", async () => {
+    const tree = await renderMembershipTab({
+      features: ["premium_backgrounds"],
+      subscriptions: [{ ...subscription("active"), membershipLevel: BACKGROUND_SUBSCRIPTION_LEVEL }],
+      stripeCustomer: null,
+    })
+    const backgroundLink = findElement(tree, (element) => element.type === "a" && element.props.href === "/account?tab=orders-invoices")
+    assert.match(elementText(backgroundLink), /Background subscriptions and purchases/)
+    assert.equal(membershipPricingProps(tree).mode, "checkout")
+    assert.equal(billingPortalForms(tree).length, 0)
+  })
+
   it("passes a closed Supporter Checkout control to the real pricing-card actions", async () => {
     const membershipTab = await renderMembershipTab({
       supporterCheckoutOpen: false,
@@ -665,6 +677,7 @@ async function renderMembershipTab({
 
   const imports = `
     import {
+      BACKGROUND_SUBSCRIPTION_LEVEL,
       Button,
       BILLING_PORTAL_DESTINATIONS,
       Card,
@@ -674,11 +687,13 @@ async function renderMembershipTab({
       CardTitle,
       CreditCard,
       FEATURE_KEYS,
+      Link,
       MembershipPricingCards,
       StatusTile,
       SupporterInterestsPanel,
       TabPanelIntro,
       TabsContent,
+      backgroundSubscriptionConfig,
       cn,
       formatAccountDate,
       formatMembershipLevel,
@@ -698,6 +713,7 @@ async function renderMembershipTab({
       jsxs: createElement,
     },
     "test-dependencies": {
+      BACKGROUND_SUBSCRIPTION_LEVEL,
       Button: passThroughElement("button"),
       BILLING_PORTAL_DESTINATIONS,
       Card: Div,
@@ -709,11 +725,13 @@ async function renderMembershipTab({
       FEATURE_KEYS: {
         premiumBackgrounds: "premium_backgrounds",
       },
+      Link: passThroughElement("a"),
       MembershipPricingCards: passThroughElement("membership-pricing-cards"),
       StatusTile: passThroughElement("status-tile"),
       SupporterInterestsPanel: passThroughElement("supporter-interests"),
       TabPanelIntro: passThroughElement("tab-panel-intro"),
       TabsContent: passThroughElement("tabs-content"),
+      backgroundSubscriptionConfig: () => ({ checkout: null, portal: null }),
       cn: (...classes) => classes.filter(Boolean).join(" "),
       formatAccountDate,
       formatMembershipLevel: (level) => level,

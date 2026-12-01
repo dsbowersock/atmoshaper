@@ -431,3 +431,23 @@ describe("canonical background access", () => {
     assert.equal(decision.purchaseEligibility.disabledReason, "Verify your email to purchase this background.")
   })
 })
+
+it("unlocks current premium catalog entries and preserves independent purchases through a standalone subscription lapse", async () => {
+  const { database, state } = createAccessDatabase({
+    subscriptions: [{ membershipLevel: "BACKGROUNDS", status: "active", currentPeriodEnd: new Date(Date.now() + 3600_000) }],
+    collectionKeys: [PREMIUM_BACKGROUND],
+  })
+  const resolve = (backgroundId) => resolveBackgroundAccessForUser({ prismaClient: database, userId: "user-1", backgroundId })
+  assert.equal((await resolve(PREMIUM_BACKGROUND)).accessSource, "ownership")
+  const newRelease = await resolve(LATER_PREMIUM_BACKGROUND)
+  assert.equal(newRelease.canUse, true)
+  assert.equal(newRelease.canCustomizeColors, true)
+  assert.equal(newRelease.accessSource, "subscription")
+  assert.equal(newRelease.isPermanentlyOwned, false)
+
+  state.subscriptions[0].status = "past_due"
+  assert.equal((await resolve(LATER_PREMIUM_BACKGROUND)).canUse, false)
+  assert.equal((await resolve(PREMIUM_BACKGROUND)).accessSource, "ownership")
+  state.subscriptions[0].status = "active"
+  assert.equal((await resolve(LATER_PREMIUM_BACKGROUND)).accessSource, "subscription")
+})

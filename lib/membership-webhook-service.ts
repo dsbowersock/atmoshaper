@@ -65,6 +65,13 @@ type SubscriptionSnapshot = {
 
 type NormalizedSubscription = NonNullable<ReturnType<typeof normalizeStripeSubscription>>
 
+/** A recurring product with its own customer binding and Price rules. */
+type SubscriptionAuthority = {
+  findCustomer: (tx: Prisma.TransactionClient, stripeCustomerId: string) => Promise<{ userId: string } | null>
+  normalize: (object: Record<string, unknown>, env: NodeJS.ProcessEnv) => NormalizedSubscription | null
+  membershipLevel: MembershipLevel
+}
+
 type ReconciliationPlan = {
   kind: "reconcile"
   envelope: EventEnvelope
@@ -103,12 +110,14 @@ export async function processStripeMembershipEvent({
   event,
   env = process.env,
   retrieveSubscription,
+  authority,
   now = () => new Date(),
 }: {
   prismaClient: Pick<PrismaClient, "$transaction">
   event: unknown
   env?: NodeJS.ProcessEnv
   retrieveSubscription: (subscriptionId: string) => Promise<unknown>
+  authority?: SubscriptionAuthority
   now?: () => Date
 }): Promise<MembershipWebhookResult> {
   const envelope = parseEventEnvelope(event)
@@ -141,7 +150,7 @@ export async function processStripeMembershipEvent({
       return recordInitialFailure(tx, receipt.id, "malformed_event")
     }
 
-    const ownership = await resolveOwnership(tx, envelope)
+    const ownership = await resolveOwnership(tx, envelope, authority)
     if (!ownership || (receipt.userId && receipt.userId !== ownership.userId)) {
       return recordInitialFailure(tx, receipt.id, "ownership_mismatch")
     }
@@ -187,7 +196,7 @@ export async function processStripeMembershipEvent({
       } satisfies InitialResult
     }
 
-    const normalized = normalizeAndValidate(envelope.object, env)
+    const normalized = normalizeAndValidate(envelope.object, env, authority)
     if (!normalized) {
       return recordInitialFailure(tx, receipt.id, "price_unmapped")
     }
@@ -225,7 +234,7 @@ export async function processStripeMembershipEvent({
   if (!providerRecord) {
     return failAfterProviderRead(prismaClient, initial.envelope.eventId, "provider_unavailable")
   }
-  const normalized = normalizeAndValidate(providerRecord, env)
+  const normalized = normalizeAndValidate(providerRecord, env, authority)
   if (!normalized) {
     return failAfterProviderRead(prismaClient, initial.envelope.eventId, "price_unmapped")
   }
@@ -249,7 +258,7 @@ export async function processStripeMembershipEvent({
       stripeCustomerId: normalized.stripeCustomerId,
       claimedUserId: initial.userId,
     }
-    const ownership = await resolveOwnership(tx, refreshedEnvelope)
+    const ownership = await resolveOwnership(tx, refreshedEnvelope, authority)
     if (!ownership || ownership.userId !== initial.userId) {
       const failure = await commitProviderFailureOrWinner(tx, currentReceipt.id, "ownership_mismatch")
       return failure.kind === "result"
@@ -426,10 +435,14 @@ function createMembershipReceiptLoader(): (
   }
 }
 
-async function resolveOwnership(tx: Prisma.TransactionClient, envelope: EventEnvelope): Promise<{ userId: string; subscription: SubscriptionSnapshot | null } | null> {
-  const customer = await tx.stripeCustomer.findUnique({
-    where: { stripeCustomerId: envelope.stripeCustomerId },
-  })
+async function resolveOwnership(
+  tx: Prisma.TransactionClient,
+  envelope: EventEnvelope,
+  authority?: SubscriptionAuthority,
+): Promise<{ userId: string; subscription: SubscriptionSnapshot | null } | null> {
+  const customer = authority
+    ? await authority.findCustomer(tx, envelope.stripeCustomerId)
+    : await tx.stripeCustomer.findUnique({ where: { stripeCustomerId: envelope.stripeCustomerId } })
   if (!customer?.userId) return null
 
   const subscription = await tx.membershipSubscription.findUnique({
@@ -439,6 +452,7 @@ async function resolveOwnership(tx: Prisma.TransactionClient, envelope: EventEnv
   if (subscription && (
     subscription.userId !== customer.userId
     || subscription.stripeCustomerId !== envelope.stripeCustomerId
+    || (authority && subscription.membershipLevel !== authority.membershipLevel)
   )) return null
   return { userId: customer.userId, subscription }
 }
@@ -446,10 +460,14 @@ async function resolveOwnership(tx: Prisma.TransactionClient, envelope: EventEnv
 function normalizeAndValidate(
   object: Record<string, unknown>,
   env: NodeJS.ProcessEnv,
+  authority?: SubscriptionAuthority,
 ): NormalizedSubscription | null {
-  const normalized = normalizeStripeSubscription(object, { env }) as NormalizedSubscription | null
+  const normalized = authority
+    ? authority.normalize(object, env)
+    : normalizeStripeSubscription(object, { env }) as NormalizedSubscription | null
   if (!normalized) return null
   if (!normalized.stripeSubscriptionId || !normalized.stripeCustomerId) return null
+  if (authority && normalized.membershipLevel !== authority.membershipLevel) return null
   return normalized
 }
 
