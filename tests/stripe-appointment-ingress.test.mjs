@@ -216,6 +216,7 @@ test("receipt reconciliation keeps one payment through pending, success, replay 
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
   let attempt = { id: attemptId, appointmentId: payment.appointmentId, sessionId: openSession.id, state: "PENDING", payment,
+    dispatchStartedAt: new Date(),
     sellerName: "Seller at consent", statementDescriptor: "SELLER AT CONSENT" }
   let receiptWrites = 0
   let providerReads = 0
@@ -306,13 +307,86 @@ test("unready or changed seller evidence cannot leave a dispatch reservation", a
   assert.deepEqual(writes, [])
 })
 
+test("a handoff proposal can interrupt an undispatched attempt but a committed claim preserves exact-key recovery", async () => {
+  const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
+  const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic", livemode: false,
+    sellerConfirmedById: "owner_fixture", sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller) }
+  const config = { livemode: false, origin: "https://atmoshaper.example" }
+  const consent = { merchantRef: merchant.id, ...seller, sellerIdentityKey: merchant.sellerIdentityKey, amountCents: 10700 }
+  for (const interruptedAfter of [1, 2]) {
+    let phases = 0
+    let departureState = null
+    let paidScope
+    let attempt
+    const createKeys = []
+    const db = {
+      $queryRaw: async () => [],
+      $transaction: async (run) => {
+        phases += 1
+        if (interruptedAfter === 2 && phases === 3) throw new Error("fixture process loss before Stripe POST")
+        const result = await run(db)
+        if (phases === interruptedAfter) departureState = "AWAITING_CLIENT"
+        return result
+      },
+      practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
+      appointment: { findFirst: async () => ({
+        id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
+        originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+        practice: { stripeMerchant: merchant },
+        departures: departureState ? [{ state: departureState, proposedMerchantPracticeId: "other_practice" }] : [],
+        serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
+        stripePayment: paidScope ? { ...paidScope, attempts: [attempt] } : null,
+      }) },
+      appointmentStripePayment: { create: async ({ data }) => { paidScope = data } },
+      appointmentStripeCheckoutAttempt: {
+        create: async ({ data }) => {
+          assert.equal(attempt, undefined)
+          attempt = { id: attemptId, state: "RESERVED", sessionId: null, dispatchStartedAt: null, createdAt: new Date(), ...data }
+          return attempt
+        },
+        findUniqueOrThrow: async () => ({ ...attempt, payment: paidScope }),
+        update: async ({ data }) => (attempt = { ...attempt, ...data }),
+      },
+    }
+    const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
+      "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
+      "./stripe-appointment-provider": {
+        APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey,
+        verifyStripeMerchant: async () => ({ state: "READY", seller }), stripeHostedUrl: (url) => url,
+      },
+    })
+    const url = "https://checkout.stripe.com/c/pay/cs_test_synthetic"
+    const stripe = { checkout: { sessions: {
+      create: async (_params, options) => { createKeys.push(options.idempotencyKey); return openSession },
+      retrieve: async () => ({ ...openSession, url }),
+    } } }
+    const buy = () => startAppointmentCheckout("buyer_fixture", "appointment_fixture", consent, { ...config, stripe })
+    await assert.rejects(buy(), interruptedAfter === 1 ? /unavailable/ : /fixture process loss/)
+    assert.deepEqual(createKeys, [])
+    if (interruptedAfter === 1) {
+      assert.equal(attempt.dispatchStartedAt, null)
+      await assert.rejects(buy(), /unavailable/)
+      departureState = "TRANSFERRED"
+      attempt.state = "VOIDED"
+      await assert.rejects(buy(), /unavailable/)
+      assert.deepEqual(createKeys, [])
+    } else {
+      assert.ok(attempt.dispatchStartedAt instanceof Date)
+      assert.equal(await buy(), url)
+      assert.deepEqual(createKeys, ["appointment_checkout_" + attemptId])
+      departureState = "TRANSFERRED"
+      await assert.rejects(buy(), /unavailable/)
+    }
+  }
+})
+
 test("a cached create reply must recheck the scoped Checkout before returning an obsolete URL", async () => {
   const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
   let attempt = {
     id: attemptId, appointmentId: payment.appointmentId, sessionId: null, sequence: 1, state: "RESERVED", payment,
-    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", createdAt: new Date(), ...seller,
+    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", dispatchStartedAt: new Date(), createdAt: new Date(), ...seller,
   }
   const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic", livemode: false,
     sellerConfirmedById: "owner_fixture", sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller) }

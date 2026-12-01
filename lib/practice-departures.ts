@@ -392,22 +392,38 @@ async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, 
   return null
 }
 
-/** Under the source Practice lock shared with Checkout, preserve an unresolved Stripe payment. */
+/** Under the source Practice lock, fence dispatched Checkout and void any unclaimed preparation. */
 async function assertCheckoutAllowsHandoff(tx: Db, appointmentId: string) {
   await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${appointmentId} FOR UPDATE`
   // Check installation inside the transaction without invoking a missing relation.
   // Issued attempts still matter when the payment creation flag is off.
-  const [catalog] = await tx.$queryRaw<{ installed: boolean }[]>`
-    SELECT to_regclass('"AppointmentStripeCheckoutAttempt"') IS NOT NULL AS installed
+  const [catalog] = await tx.$queryRaw<{ installed: boolean; claimsInstalled: boolean }[]>`
+    SELECT to_regclass('"AppointmentStripeCheckoutAttempt"') IS NOT NULL AS installed,
+      EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = to_regclass('"AppointmentStripeCheckoutAttempt"')
+          AND attname = 'dispatchStartedAt' AND NOT attisdropped
+      ) AS "claimsInstalled"
   `
   if (!catalog?.installed) return
   const [checkout] = await tx.$queryRaw<{ active: boolean }[]>`
     SELECT EXISTS (
-      SELECT 1 FROM "AppointmentStripeCheckoutAttempt"
-      WHERE "appointmentId" = ${appointmentId} AND state IN ('RESERVED', 'PENDING')
+      SELECT 1 FROM "AppointmentStripeCheckoutAttempt" AS attempt
+      WHERE "appointmentId" = ${appointmentId} AND (
+        state = 'PENDING'
+        OR (state = 'RESERVED' AND (
+          NOT ${catalog.claimsInstalled} OR to_jsonb(attempt)->>'dispatchStartedAt' IS NOT NULL
+        ))
+      )
     ) AS active
   `
   if (checkout?.active) throw new RejectedDepartureWrite("handoff-payment-pending")
+  if (catalog.claimsInstalled) {
+    await tx.appointmentStripeCheckoutAttempt.updateMany({
+      where: { appointmentId, state: "RESERVED", dispatchStartedAt: null },
+      data: { state: "VOIDED" },
+    })
+  }
 }
 
 /** Applies only the displayed revision, after rechecking both authority and destination. */

@@ -241,6 +241,8 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
   for (const operation of ["cancel", "confirm"]) {
     let attemptState = "RESERVED"
     let ledgerInstalled = true
+    let claimsInstalled = true
+    let dispatchStartedAt = new Date()
     const writes = []
     const handoff = {
       id: "handoff", revision: 1, state: operation === "confirm" ? "AWAITING_CLIENT" : "OWNER_RESOLUTION",
@@ -258,10 +260,10 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
       revisionWrites: [],
       $queryRaw: async (sql) => {
         const query = sql.join("?")
-        if (query.includes("to_regclass")) return [{ installed: ledgerInstalled }]
+        if (query.includes("to_regclass")) return [{ installed: ledgerInstalled, claimsInstalled }]
         if (query.includes('FROM "AppointmentStripeCheckoutAttempt"')) {
           assert.ok(locks.includes("Practice") && locks.includes("Appointment"))
-          return [{ active: ["RESERVED", "PENDING"].includes(attemptState) }]
+          return [{ active: attemptState === "PENDING" || (attemptState === "RESERVED" && (!claimsInstalled || Boolean(dispatchStartedAt))) }]
         }
         if (query.includes("UPDATE")) locks.push(query.match(/FROM "(\w+)"/)[1])
         return []
@@ -270,6 +272,12 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
       practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
       practiceAppointmentDeparture: { findUnique: async () => handoff, update },
       calendarEvent: { update }, appointment: { update }, bookingPolicy: { updateMany: async () => ({ count: 1 }) },
+      appointmentStripeCheckoutAttempt: { updateMany: async ({ where, data }) => {
+        assert.deepEqual(where, { appointmentId: "appointment", state: "RESERVED", dispatchStartedAt: null })
+        if (attemptState !== "RESERVED" || dispatchStartedAt) return { count: 0 }
+        attemptState = data.state
+        return { count: 1 }
+      } },
     }
     const input = { id: handoff.id, revision: 1, operation, actor }
     for (const state of ["RESERVED", "PENDING"]) {
@@ -277,8 +285,15 @@ test("handoff cancellation and charging-business transfer wait for unresolved St
       await assert.rejects(updatePracticeAppointmentHandoff(db, input, now), /handoff-payment-pending/)
     }
     assert.deepEqual(writes, [])
-    attemptState = "PAID"
+    attemptState = "RESERVED"
+    dispatchStartedAt = null
+    claimsInstalled = false
+    await assert.rejects(updatePracticeAppointmentHandoff(db, input, now), /handoff-payment-pending/)
+    claimsInstalled = true
     const expected = operation === "cancel" ? "CANCELLED" : "TRANSFERRED"
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
+    assert.equal(attemptState, "VOIDED")
+    attemptState = "PAID"
     assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, expected)
     ledgerInstalled = false
     attemptState = "PENDING"

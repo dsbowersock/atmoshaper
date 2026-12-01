@@ -3443,6 +3443,7 @@ enum AppointmentStripeCheckoutState {
   PAID
   EXPIRED
   FAILED
+  VOIDED
 }
 
 // The initial connection remains bound to its original practice and Stripe mode.
@@ -3490,6 +3491,7 @@ model AppointmentStripeCheckoutAttempt {
   returnUrl String
   sellerName String?
   statementDescriptor String?
+  dispatchStartedAt DateTime?
   createdAt DateTime @default(now())
   payment AppointmentStripePayment @relation(fields: [appointmentId], references: [appointmentId], onDelete: Restrict)
 

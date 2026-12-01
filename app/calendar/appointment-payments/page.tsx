@@ -66,7 +66,7 @@ export default async function AppointmentPayments({ searchParams }: {
   const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
   const summary = dateLabel(appointment.startsAt, appointment.practice.timezone)
   const waiting = attempt?.state === "PENDING"
-  const unresolved = waiting || attempt?.state === "RESERVED"
+  const unresolved = waiting || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt))
   const statusLink = attempt?.sessionId
     ? APPOINTMENT_PAYMENT_PATH + "?attempt=" + encodeURIComponent(attempt.id) + "&session_id=" + encodeURIComponent(attempt.sessionId)
     : null
@@ -82,6 +82,7 @@ export default async function AppointmentPayments({ searchParams }: {
         {!payment?.paidAt && unresolved && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
         {attempt?.state === "FAILED" && <p role="status">Stripe reported that payment failed. You can try again if online payment is available.</p>}
         {attempt?.state === "EXPIRED" && <p role="status">The previous Stripe Checkout expired.</p>}
+        {attempt?.state === "VOIDED" && <p role="status">The previous Checkout was closed before it reached Stripe.</p>}
         {!payment?.paidAt && statusLink && (waiting || params.status === "unavailable") && (
           <Link className="underline" href={statusLink}>Check with Stripe again</Link>
         )}
