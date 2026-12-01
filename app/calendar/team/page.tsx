@@ -2,6 +2,7 @@ import Link from "next/link"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { getPracticeInvitationDelivery } from "@/lib/practice-invitation-mail"
+import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
 import { calendarPracticeHref, calendarPracticeRoleLabel } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -16,6 +17,7 @@ const statuses = {
   revoked: "Invitation revoked.",
   unavailable: "That invitation is unavailable. Refresh the invitation list and try again.",
   denied: "Only a practice owner can manage invitations.",
+  featureUnavailable: "Your membership does not currently include practice invitations.",
   invalid: "Enter one valid email address and choose Therapist or Staff.",
   alreadyIssued: "An invitation is already pending for this address. Use Resend to replace its link.",
   deliveryFailed: "The email could not be confirmed as delivered. Use Resend to replace the previous link.",
@@ -50,7 +52,9 @@ export default async function PracticeTeamPage({ searchParams }: {
 
   const { practiceId, practice, role } = membership
   const isOwner = role === "OWNER"
-  const canDeliver = isOwner && Boolean(session?.user?.emailVerified && getPracticeInvitationDelivery(session.user.id))
+  const entitlements = isOwner && session?.user?.id ? await getUserEntitlementState(prisma, session.user.id) : null
+  const canInvite = entitlements?.hasFeature(FEATURE_KEYS.practiceInvitations) ?? false
+  const canDeliver = canInvite && Boolean(session?.user?.emailVerified && getPracticeInvitationDelivery(session.user.id))
   const invitations = isOwner ? await prisma.practiceInvitation.findMany({
     where: { practiceId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -66,7 +70,12 @@ export default async function PracticeTeamPage({ searchParams }: {
       </Button>
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>
         {status && <p role="status">{status}</p>}
-        {isOwner && (
+        {isOwner && !canInvite && (
+          <p className="text-sm text-muted-foreground">{statuses.featureUnavailable}{" "}
+            <Link className="underline" href="/pricing">See membership options</Link>
+          </p>
+        )}
+        {canInvite && (
           <form action={managePracticeInvitationAction} className="grid max-w-md gap-3">
             <input type="hidden" name="practiceId" value={practiceId} />
             <input type="hidden" name="operation" value="send" />

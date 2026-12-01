@@ -63,6 +63,8 @@ describe("Membership pricing catalog", () => {
     assert.deepEqual(MEMBERSHIP_PLAN_DETAILS.SUPPORTER.currentFeatures, [
       "Access to all premium backgrounds while membership is active",
       "Saved custom Chimer display and background colors",
+      "Online client scheduling when you set up your practice",
+      "Practice invitations for owners",
       "Supporter status on your account",
     ])
   })

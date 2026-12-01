@@ -15,6 +15,16 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { jsx, jsxs } from "react/jsx-runtime"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import { acceptPracticeInvitation, managePracticeInvitation, validPracticeInviteToken } from "../lib/practice-invitations.ts"
+import * as membership from "../lib/membership.js"
+
+function invitationEntitlementReads(subscriptions = () => [{ status: "active", membershipLevel: "SUPPORTER" }]) {
+  return {
+    membershipSubscription: { findMany: async ({ where }) => subscriptions(where.userId) },
+    studentAccess: { findUnique: async () => null },
+    temporaryFeatureGrant: { findMany: async () => [] },
+    userRole: { findFirst: async () => null },
+  }
+}
 
 test("an owner can send a Therapist invitation to one address on AtmoShaper", async () => {
   const messages = []
@@ -25,6 +35,7 @@ test("an owner can send a Therapist invitation to one address on AtmoShaper", as
   }, {
     async transaction(run) {
       return run({
+        ...invitationEntitlementReads(),
         practiceMembership: { findUnique: async () => ({ role: "OWNER" }), findFirst: async () => null },
         practiceInvitation: {
           findUnique: async () => null,
@@ -58,6 +69,9 @@ function fixture() {
     ],
   }
   const messages = []
+  const subscribers = new Set(["owner", "teammate"])
+  const entitlementReads = invitationEntitlementReads((id) =>
+    subscribers.has(id) ? [{ status: "active", membershipLevel: "SUPPORTER" }] : [])
   let queue = Promise.resolve()
   const dependencies = {
     now: () => now,
@@ -65,6 +79,7 @@ function fixture() {
       const work = queue.then(async () => {
         const copy = structuredClone(state)
         const result = await run({
+          ...entitlementReads,
           practiceMembership: {
             findUnique: async ({ where: { practiceId_userId: { practiceId, userId } } }) =>
               copy.memberships.find((row) => row.practiceId === practiceId && row.userId === userId),
@@ -101,6 +116,8 @@ function fixture() {
   }
   return {
     dependencies,
+    subscribers,
+    entitlementReads,
     messages,
     state: () => state,
     setTime: (value) => { now = new Date(value) },
@@ -114,9 +131,20 @@ function fixture() {
   }
 }
 
+test("a lapsed owner can revoke a pending invitation but cannot send or resend", async () => {
+  const f = fixture()
+  assert.equal(await f.send(), "sent")
+  f.subscribers.delete("owner")
+  assert.equal(await f.send({ email: "second@example.test" }), "featureUnavailable")
+  assert.equal(await f.manage("resend"), "featureUnavailable")
+  assert.equal(await f.manage("revoke"), "revoked")
+  assert.equal(f.messages.length, 1)
+})
+
 test("a verified attendee accepts once without changing their role at a second practice", async () => {
   const f = fixture()
   assert.equal(await f.send(), "sent")
+  f.subscribers.delete("teammate")
   const results = await Promise.all([f.accept(), f.accept()])
   assert.deepEqual(results, [{ status: "accepted", practiceId: "studio" }, { status: "duplicate" }])
   assert.deepEqual(f.state().memberships.filter((row) => row.userId === "teammate"), [
@@ -226,6 +254,7 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-practice-navigation": calendarPracticeNavigation,
     "@/lib/practice-invitation-mail": { getPracticeInvitationDelivery: () => f.dependencies.deliver },
+    "@/lib/membership": membership,
     "@/lib/practice-invitations": { acceptPracticeInvitation, managePracticeInvitation, validPracticeInviteToken },
   }
   const actions = await compile("app/calendar/team/actions.ts", {
@@ -253,6 +282,7 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/lib/seo": { PRIVATE_ROUTE_METADATA: {} },
     "@/lib/rsc-session": { getCurrentRscSession: getCurrentSession },
     "@/lib/prisma": { prisma: {
+      ...f.entitlementReads,
       practiceMembership: { findFirst: async ({ where }) => {
         const row = f.state().memberships.find(({ userId, practiceId }) =>
           userId === where.userId && (!where.practiceId || where.practiceId === practiceId))
@@ -314,6 +344,11 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     await owner.getByRole("button", { name: "Send invitation" }).click()
     await expect(owner.getByRole("status")).toHaveText("Invitation email sent.")
     const firstLink = `${origin}/calendar/invitation?token=${f.messages[0].token}`
+    f.subscribers.delete("owner")
+    await owner.reload()
+    await expect(owner.getByText("Your membership does not currently include practice invitations.")).toBeVisible()
+    await expect(owner.getByRole("button", { name: "Send invitation" })).toHaveCount(0)
+    await expect(owner.getByRole("button", { name: "Resend" })).toHaveCount(0)
     await owner.getByRole("button", { name: "Revoke" }).click()
     await expect(owner.getByRole("status")).toHaveText("Invitation revoked.")
 
@@ -321,6 +356,9 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     await invitee.goto(firstLink)
     await invitee.getByRole("button", { name: "Accept invitation" }).click()
     await expect(invitee.getByText(/invitation is unavailable/)).toBeVisible()
+    f.subscribers.add("owner")
+    f.subscribers.delete("teammate")
+    await owner.reload()
     await owner.getByRole("button", { name: "Resend" }).click()
     await expect(owner.getByRole("status")).toHaveText("Invitation email sent.")
     const currentLink = `${origin}/calendar/invitation?token=${f.messages[1].token}`

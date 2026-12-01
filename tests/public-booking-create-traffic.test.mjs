@@ -147,6 +147,7 @@ function loadBookingCreateAction({
   limiterDecision = { allowed: true },
   existingRows = [],
   allowGuestBooking = true,
+  clientScheduling = true,
   failFirstTransaction = false,
   failLimiterPersistence = false,
   limiterFailureCode = null,
@@ -518,6 +519,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/prisma": { prisma },
+      "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
       "@/lib/public-booking-sequences": {
@@ -639,6 +641,20 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
+  it("pauses new online bookings after the practice loses access and preserves exact replays", async () => {
+    const lapsed = loadBookingCreateAction({ clientScheduling: false })
+    assert.deepEqual(await lapsed.requestBookingSequence({ status: "IDLE" }, bookingForm()),
+      publicBookingStateModule.publicBookingUnavailable())
+    assert.equal(lapsed.bookingRows.length, 0)
+    assert.equal(lapsed.durable.quotaCharges, 0)
+    assert.doesNotMatch(lapsed.events.join(","), /solver|contact-|group-create/)
+
+    const replay = loadBookingCreateAction({ clientScheduling: false, existingRows: [storedBookingRow()] })
+    assert.equal((await replay.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+    assert.equal(replay.bookingRows.length, 1)
+    assert.deepEqual(replay.limiterCalls, [])
+  })
+
   it("validates canonical bounded booking input before replay or quota", async () => {
     for (const formData of [
       bookingForm({ requestId: "not-a-canonical-uuid" }),

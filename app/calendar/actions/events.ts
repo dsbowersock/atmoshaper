@@ -1,5 +1,7 @@
 import "server-only"
 
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
@@ -568,6 +570,9 @@ export async function requestAppointment(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
+    if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+      throw new Error("Client scheduling is unavailable for this practice.")
+    }
     await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })
     await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
     await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: therapistId, startsAt, endsAt })

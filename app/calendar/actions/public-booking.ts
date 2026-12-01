@@ -19,6 +19,7 @@ import { buildCalendarCreationPlan } from "@/lib/calendar-flows"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
   acquirePublicRequestLock,
@@ -674,6 +675,9 @@ async function createBookingSequenceMutation({
         return { outcome: "LIMITED" as const, limiterDecision }
       }
     }
+    if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+    }
 
     const context = await publicBookingSequenceOptions({
       practiceId,
@@ -998,6 +1002,9 @@ export async function joinBookingWaitlist(
       })
       if (!limiterDecision.allowed) {
         return { outcome: "LIMITED" as const, limiterDecision }
+      }
+      if (!(await hasPracticeClientScheduling(tx, prepared.practiceId))) {
+        throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
       }
 
       const context = await publicBookingSequenceOptions({
