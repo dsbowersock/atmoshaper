@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getCurrentRscSession } from "@/lib/rsc-session"
+import { getCurrentSession } from "@/auth"
 import { finishSquareOAuth, squareOAuthInput } from "@/lib/practice-payments/square-appointment-merchant"
 import { SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 
@@ -9,7 +9,7 @@ export const runtime = "nodejs"
 export async function GET(request: NextRequest) {
   const config = squareConfig()
   if (!config?.enabled) return new NextResponse(null, { status: 404 })
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const input = squareOAuthInput(request.url)
   if (!userId || !input) return new NextResponse(null, { status: 400 })
   const result = await finishSquareOAuth(config, userId, input)

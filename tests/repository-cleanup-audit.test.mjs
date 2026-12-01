@@ -5902,14 +5902,20 @@ test("real environment evidence reads STRIPE_SECRET_KEY through a proven default
     row.kind === "whole-object-value" &&
     row.path === "scripts/stripe-supporter-membership-migration.mjs"
   )))
+  const webhookLines = readFileSync(resolve(repositoryRoot, "app/api/billing/webhook/route.ts"), "utf8").split(/\r?\n/)
   assert.deepEqual(
     evidence.uncertainties
       .filter((row) => (
         row.code === "COMPUTED_ENVIRONMENT_READ" &&
         row.path === "app/api/billing/webhook/route.ts"
       ))
-      .map((row) => [row.kind, row.line]),
-    [["element-access", 53], ["whole-object-value", 117], ["whole-object-value", 126]],
+      .map((row) => [row.kind, webhookLines[row.line - 1]?.trim()]),
+    [
+      ["element-access", 'return environment[MEMBERSHIP_WEBHOOK_WRITES_PAUSED_ENV] === "1"'],
+      ...Array.from({ length: 4 }, () => [
+        "whole-object-value", "if (membershipWebhookWritesPaused(processEnv)) return membershipRetryResponse()",
+      ]),
+    ],
   )
   const report = buildEnvironmentCandidateReport(index, realPolicy)
   assert.equal(report.unreadDeclarationCandidates.some((row) => row.name === "STRIPE_SECRET_KEY"), false)

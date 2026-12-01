@@ -392,6 +392,12 @@ function portalPost(calls) {
         stripeCustomer: {
           findUnique: async () => ({ stripeCustomerId: "cus_workload" }),
         },
+        supporterFundingClaim: {
+          findUnique: async ({ where }) => {
+            assert.deepEqual(where, { userId: "workload-user" })
+            return null
+          },
+        },
         membershipSubscription: {
           findMany: async () => [{
             stripeSubscriptionId: "sub_workload",

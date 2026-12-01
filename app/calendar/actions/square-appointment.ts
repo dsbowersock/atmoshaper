@@ -1,7 +1,7 @@
 "use server"
 
 import { redirect } from "next/navigation"
-import { getCurrentRscSession } from "@/lib/rsc-session"
+import { getCurrentSession } from "@/auth"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { squareProviderId } from "@/lib/practice-payments/square-appointment-contract"
 import { setSquareLocation, startSquareOAuth } from "@/lib/practice-payments/square-appointment-merchant"
@@ -23,7 +23,7 @@ function setupHref(practiceId: string, status: string) {
 /** Authorize the signed-in owner for the requested practice before sending them to Square. */
 export async function connectAppointmentSquare(form: FormData) {
   const practiceId = field(form, "practiceId")
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const url = config?.enabled && practiceId && userId && await startSquareOAuth(config, practiceId, userId, field(form, "cardReserve") === "yes").catch(() => null)
   redirect(url || setupHref(practiceId, "unavailable"))
@@ -31,7 +31,7 @@ export async function connectAppointmentSquare(form: FormData) {
 
 export async function confirmAppointmentSquareLocation(form: FormData) {
   const practiceId = field(form, "practiceId")
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const id = field(form, "locationId", 191)
   const sellerName = field(form, "sellerName", 255)
@@ -47,7 +47,7 @@ export async function manageSquareReception(form: FormData) {
   const membershipId = field(form, "membershipId")
   const operation = field(form, "operation")
   const offer = field(form, "offer")
-  const actorId = (await getCurrentRscSession())?.user?.id
+  const actorId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const clearRoute = operation === "clear-default" || operation === "reset"
   const saved = (config?.enabled || clearRoute) && practiceId && actorId && await changeSquareReception(config, {
@@ -69,7 +69,7 @@ export async function beginSquareAppointmentPayment(form: FormData) {
   const sellerName = field(form, "sellerName", 255)
   const locationName = field(form, "locationName", 255)
   const amountCents = Number(field(form, "amountCents"))
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const url = config?.enabled && userId && appointmentId && merchantRef && sellerName && locationName
     && Number.isSafeInteger(amountCents) && amountCents > 0 && await openSquareAppointmentCheckout(config, { userId, practiceId },
@@ -87,7 +87,7 @@ export async function saveSquareBookingCardAction(formData: FormData) {
   const termsKey = field(formData, "termsKey", 2048)
   const sellerKey = field(formData, "sellerKey")
   const nonce = field(formData, "nonce", 16_384)
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const saved = config?.enabled && config.cardReserveEnabled && userId && appointmentId && termsKey && sellerKey
     && field(formData, "consent") === "yes" && /^cnon:[a-zA-Z0-9_-]+$/.test(nonce)
@@ -100,7 +100,7 @@ export async function saveSquareBookingCardAction(formData: FormData) {
 /** Check a lost card setup response without dispatching a new card or charge. */
 export async function checkSquareBookingCardAction(formData: FormData) {
   const appointmentId = field(formData, "appointmentId")
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   const params = new URLSearchParams({ appointment: appointmentId })
   if (!config || !userId || !appointmentId) redirect(SQUARE_PAYMENT_PATH)
@@ -112,7 +112,7 @@ export async function checkSquareBookingCardAction(formData: FormData) {
 export async function checkSquareAppointmentStatus(form: FormData) {
   const appointmentId = field(form, "appointmentId")
   const practiceId = field(form, "practiceId") || undefined
-  const userId = (await getCurrentRscSession())?.user?.id
+  const userId = (await getCurrentSession())?.user?.id
   const config = squareConfig()
   if (!config || !userId || !appointmentId) redirect(SQUARE_PAYMENT_PATH)
   const params = new URLSearchParams({ appointment: appointmentId })
