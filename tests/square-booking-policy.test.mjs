@@ -5,8 +5,8 @@ import { squareAuthorizationUrl, squareFeePaymentOutcome, squareSavedCardMatches
 test("an existing checkout grant does not request customer access until the seller opts in", () => {
   const config = { applicationId: "app", mode: "sandbox", api: "https://connect.squareupsandbox.com", origin: "https://app.example" }
   const scopes = (card) => new URL(squareAuthorizationUrl(config, "state", "/callback", card)).searchParams.get("scope").split(" ")
-  assert.equal(scopes(false).includes("CUSTOMERS_WRITE"), false)
-  assert.deepEqual(scopes(true), [...scopes(false), "CUSTOMERS_WRITE"])
+  assert.equal(scopes(false).some((scope) => scope.startsWith("CUSTOMERS_")), false)
+  assert.deepEqual(scopes(true), [...scopes(false), "CUSTOMERS_READ", "CUSTOMERS_WRITE"])
 })
 
 test("Square's saved-card syntax and references stay bound to one merchant and booking customer", () => {
@@ -60,7 +60,8 @@ const merchantKey = policy.squareBookingSellerKey(merchant)
 const feeOperationId = "7832b65c-8f71-4fae-bd25-9da229f65eb6"
 class Declined extends Error {}
 
-function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {}) {
+function cardApplication({ replyLost = false, declines = false, permissions = ["CUSTOMERS_READ", "CUSTOMERS_WRITE"],
+  state = "AWAITING_PAYMENT" } = {}) {
   const currentMerchant = { ...merchant }
   const hold = { bookingGroupId: "group", paymentProvider: "SQUARE", policyVersion: cardReserve.CARD_RESERVE_POLICY,
     state, merchantRef: merchant.id, merchantAccountId: merchant.merchantId, sellerIdentityKey: merchantKey,
@@ -89,7 +90,7 @@ function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {})
     },
     "./square-appointment-merchant": { lockSquarePractices: async () => undefined,
       verifySquareCollection: async () => "seller-token", authorizedSquareSeller: async () => "seller-token" },
-    "./square-appointment-provider": { SquareCardRejectedError: Declined, verifySquareToken: async () => ["CUSTOMERS_WRITE"],
+    "./square-appointment-provider": { SquareCardRejectedError: Declined, verifySquareToken: async () => permissions,
       squareRequest: async (_config, path, token, body) => {
         assert.equal(token, "seller-token")
         calls.push(path)
@@ -100,6 +101,10 @@ function cardApplication({ replyLost = false, state = "AWAITING_PAYMENT" } = {})
         if (path === "/v2/cards") {
           assert.equal(body.source_id, "cnon:synthetic")
           assert.equal(hold.cardConsent.dispatchStartedAt instanceof Date, true)
+          if (declines) {
+            declines = false
+            throw new Declined()
+          }
           processorCard = { ...body.card, enabled: true, merchant_id: merchant.merchantId, id: "ccof:opaque" }
           if (replyLost) throw new Error("lost response")
           return { card: processorCard }
@@ -129,6 +134,7 @@ test("Square card setup requires the original signed-in buyer, approval and curr
   assert.deepEqual(calls, ["/v2/customers", "/v2/cards"])
   assert.equal(hold.state, "CONFIRMED")
   assert.equal(hold.cardConsent.squareCardId, "ccof:opaque")
+  assert.doesNotMatch(JSON.stringify(hold.cardConsent), /cnon:synthetic/)
 })
 
 test("a lost Square card response confirms only after finding the original saved card and never dispatches again", async () => {
@@ -155,6 +161,60 @@ test("Square identity survives display renames while new setup still requires th
   assert.deepEqual(calls, [])
 })
 
+test("Square cannot save a card with only a legacy write grant or after the booking hold expires", async () => {
+  const { calls, hold, save, check } = cardApplication({ permissions: ["CUSTOMERS_WRITE"] })
+  await assert.rejects(save(), /permission is unavailable/)
+  assert.equal(hold.state, "AWAITING_PAYMENT")
+  assert.equal(hold.cardConsent.dispatchStartedAt, undefined)
+  hold.expiresAt = new Date(Date.now() - 1)
+  await assert.rejects(save(), /current booking/)
+  await check()
+  assert.deepEqual(calls, [])
+  assert.equal(hold.cardConsent.verifiedAt, undefined)
+})
+
+test("leaving Square card setup unsubmitted produces no card or payment when the hold expires", async () => {
+  const { calls, hold, check } = cardApplication()
+  await check()
+  assert.equal(hold.state, "AWAITING_PAYMENT")
+  hold.expiresAt = new Date(Date.now() - 1)
+  await check()
+  assert.equal(hold.cardConsent.authorizedAt, undefined)
+  assert.equal(hold.cardConsent.verifiedAt, undefined)
+  assert.equal(hold.cardConsent.squareCardId, undefined)
+  assert.deepEqual(calls, [])
+})
+
+test("a confirmed Square setup decline leaves the hold open for one newly authorized card save", async () => {
+  const { calls, hold, save, check } = cardApplication({ declines: true })
+  await assert.rejects(save(), /Square declined/)
+  assert.equal(hold.state, "AWAITING_PAYMENT")
+  assert.equal(hold.cardConsent.dispatchStartedAt, null)
+  assert.equal(hold.cardConsent.authorizedAt, null)
+  await check()
+  await save()
+  assert.deepEqual(calls, ["/v2/customers", "/v2/cards", "/v2/cards"])
+  assert.equal(hold.state, "CONFIRMED")
+  await assert.rejects(save(), /current booking/)
+  assert.equal(calls.length, 3)
+})
+
+test("Square verification-required errors can clear a setup claim while ambiguous errors preserve it", async (t) => {
+  const path = "lib/practice-payments/square-appointment-provider.ts"
+  const provider = load(await source(path), path, {
+    "server-only": {}, "@/lib/auth-security": {}, "./square-appointment-contract": contract,
+  })
+  const sandbox = { api: "https://connect.squareupsandbox.com" }
+  const fetch = t.mock.method(globalThis, "fetch")
+  const rejectWith = (code, status = 400) => fetch.mock.mockImplementation(async () =>
+    Response.json({ errors: [{ code }] }, { status }))
+  rejectWith("CARD_DECLINED_VERIFICATION_REQUIRED")
+  await assert.rejects(provider.squareRequest(sandbox, "/v2/cards", "test-token", {}), provider.SquareCardRejectedError)
+  rejectWith("INTERNAL_SERVER_ERROR", 500)
+  await assert.rejects(provider.squareRequest(sandbox, "/v2/cards", "test-token", {}), (error) =>
+    error instanceof Error && !(error instanceof provider.SquareCardRejectedError))
+})
+
 function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = false } = {}) {
   const currentMerchant = { ...merchant }
   const startsAt = new Date(Date.now() - 7_200_000)
@@ -172,8 +232,14 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
     bookingGroup: { prepayment: hold }, practiceClient: { userId: "buyer" } }
   const calls = []
   let providerStatus = "COMPLETED"
+  let pending = Promise.resolve()
   const db = {
-    $transaction: async (callback) => callback(db), $queryRaw: async () => [],
+    $transaction: (callback) => {
+      const current = pending.then(() => callback(db))
+      pending = current.catch(() => {})
+      return current
+    },
+    $queryRaw: async () => [],
     appointment: { findFirst: async () => appointment },
     practiceMembership: { findUnique: async ({ where }) => ({ id: where.practiceId_userId.userId, role: "STAFF" }) },
     practiceSquareMerchant: { findFirst: async () => currentMerchant, findUnique: async () => currentMerchant },
@@ -250,6 +316,8 @@ test("a Square fee decline leaves the original amount unpaid and a separate auth
 test("an ambiguous Square fee settles only for the original seller and a duplicate or older event keeps the receipt", async () => {
   const { appointment, currentMerchant, calls, decide, event, status } = feeApplication({ lostCreate: true })
   await assert.rejects(decide("charge"), /lost response/)
+  await decide("charge")
+  assert.deepEqual(calls, ["/v2/payments"])
   await assert.rejects(decide("waive"), /yet to verify/)
   await event({ merchantId: "unrelated-seller" })
   assert.equal(appointment.noShowFee.state, "RESERVED")
@@ -257,12 +325,33 @@ test("an ambiguous Square fee settles only for the original seller and a duplica
   await event({ locationId: currentMerchant.locationId })
   assert.equal(appointment.noShowFee.state, "RESERVED")
   await event()
+  await decide("charge")
   const paidAt = appointment.noShowFee.paidAt
   status("FAILED")
   await event()
   assert.equal(appointment.noShowFee.state, "PAID")
   assert.equal(appointment.noShowFee.paidAt, paidAt)
   assert.deepEqual(calls, ["/v2/payments", "/v2/payments/fee-payment"])
+})
+
+test("a simultaneous Square charge and waiver have one terminal decision and at most one provider charge", async () => {
+  for (const [first, second] of [["charge", "waive"], ["waive", "charge"]]) {
+    const { appointment, calls, decide } = feeApplication()
+    const results = await Promise.allSettled([decide(first), decide(second)])
+    assert.equal(results[0].status, "fulfilled")
+    assert.equal(appointment.noShowFee.state, first === "charge" ? "PAID" : "WAIVED")
+    await decide("charge")
+    assert.equal(calls.filter((path) => path === "/v2/payments").length, first === "charge" ? 1 : 0)
+  }
+})
+
+test("Square fee review without verified consent cannot dispatch or waive", async () => {
+  const { appointment, calls, decide } = feeApplication()
+  appointment.bookingGroup.prepayment.cardConsent.verifiedAt = null
+  await assert.rejects(decide("charge"), /unavailable/)
+  await assert.rejects(decide("waive"), /unavailable/)
+  assert.equal(appointment.noShowFee, null)
+  assert.deepEqual(calls, [])
 })
 
 test("a new Square fee uses the original location while waiver survives a change in current location", async () => {

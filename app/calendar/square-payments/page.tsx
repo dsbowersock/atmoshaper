@@ -52,11 +52,11 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
         <input type="hidden" name="practiceId" value={practiceId} />
         <Button type="submit">{merchant?.merchantId ? "Reconnect Square" : "Connect Square"}</Button>
       </form>}
-      {compatible && merchant?.merchantId && config.cardReserveEnabled && !merchant.cardReserveAuthorized && <form action={connectAppointmentSquare} className="space-y-3">
-        <p>Authorize permission to create booking-specific Square customer records for card reservations.</p>
+      {compatible && merchant?.merchantId && config.cardReserveEnabled && <form action={connectAppointmentSquare} className="space-y-3">
+        <p>Allow access to booking-specific Square customer records for card reservations.</p>
         <input type="hidden" name="practiceId" value={practiceId} />
         <input type="hidden" name="cardReserve" value="yes" />
-        <Button type="submit">Authorize Square card reservations</Button>
+        <Button type="submit">{merchant.cardReserveAuthorized ? "Refresh Square card-reserve permissions" : "Authorize Square card reservations"}</Button>
       </form>}
       {merchant?.merchantId && compatible && !locations.length && <p role="status">Square could not verify an active USD location with card processing.</p>}
       {merchant?.locationId && <p>{merchant.sellerName} · {merchant.locationName}</p>}
