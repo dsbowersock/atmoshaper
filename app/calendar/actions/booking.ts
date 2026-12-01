@@ -178,29 +178,21 @@ export async function saveProviderBookingPolicy(formData: FormData) {
   assertCanManageTherapistSchedule(membership.role, userId, providerUserId)
   await assertPracticeTherapist(practiceId, providerUserId)
 
-  await prisma.providerBookingPolicy.upsert({
-    where: {
-      practiceId_providerUserId: {
-        practiceId,
-        providerUserId,
-      },
-    },
-    create: {
-      practiceId,
-      providerUserId,
+  await prisma.$transaction(async (tx) => {
+    const settings = {
       displayLabel: fieldString(formData, "displayLabel") || null,
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
       dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
       weeklyAppointmentLimit: parseOptionalPositive(formData, "weeklyAppointmentLimit"),
       requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
-    },
-    update: {
-      displayLabel: fieldString(formData, "displayLabel") || null,
-      minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
-      dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
-      weeklyAppointmentLimit: parseOptionalPositive(formData, "weeklyAppointmentLimit"),
-      requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
-    },
+    }
+    await tx.providerBookingPolicy.upsert({
+      where: { practiceId_providerUserId: { practiceId, providerUserId } },
+      create: { practiceId, providerUserId, ...settings },
+      update: settings,
+    })
+    // A previously cached guest projection can include this provider.
+    await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { updatedAt: new Date() } })
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))

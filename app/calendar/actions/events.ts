@@ -5,6 +5,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
+import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -571,6 +572,13 @@ export async function requestAppointment(formData: FormData) {
 
   await prisma.$transaction(async (tx) => {
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+      throw new Error("Client scheduling is unavailable for this practice.")
+    }
+    const [bookingPolicy, providerPolicy] = await Promise.all([
+      tx.bookingPolicy.findUnique({ where: { practiceId } }),
+      tx.providerBookingPolicy.findUnique({ where: { practiceId_providerUserId: { practiceId, providerUserId: therapistId } } }),
+    ])
+    if (!bookingPolicy?.enabled || !isPublicBookingProvider(bookingPolicy.publicRosterConfigured, providerPolicy ?? undefined)) {
       throw new Error("Client scheduling is unavailable for this practice.")
     }
     await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds, startsAt, endsAt })

@@ -162,7 +162,11 @@ async function buildPublicBookingFixtureBundle() {
       actionCalls: [],
       pushes: [],
     };
-    const signedIn = new URLSearchParams(window.location.search).get("signedIn") === "1";
+    const params = new URLSearchParams(window.location.search);
+    const signedIn = params.get("signedIn") === "1";
+    const previewOptionsAction = params.get("preview") === "1"
+      ? async () => ${JSON.stringify([option("2026-09-02T10:00:00.000Z")])}
+      : undefined;
     const variant = (id, name, durationMinutes) => ({
       id,
       serviceId: "service-1",
@@ -189,7 +193,7 @@ async function buildPublicBookingFixtureBundle() {
       providers: [{ id: "provider-1", label: "QA Provider" }],
       proximity: { enabled: false, label: null, latitude: null, longitude: null, radiusMiles: 50 },
     };
-    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model }));
+    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model, previewOptionsAction }));
   `)
 
   const webpack = require("next/dist/compiled/webpack/webpack").webpack
@@ -267,10 +271,12 @@ async function fulfillJson(route: Route, status: number, payload: unknown, heade
 async function openFixture({
   page,
   signedIn = false,
+  preview = false,
   availability,
 }: {
   page: Page
   signedIn?: boolean
+  preview?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -298,7 +304,7 @@ async function openFixture({
     })
   })
 
-  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
+  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}&preview=${preview ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
   return {
     availabilityCalls: () => availabilityCalls,
@@ -337,6 +343,23 @@ async function actionSnapshot(page: Page) {
 
 test.afterAll(() => {
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
+})
+
+test("owner preview can select a time without exposing public availability or submission controls", async ({ page }) => {
+  await pauseClock(page)
+  const fixture = await openFixture({
+    page,
+    signedIn: true,
+    preview: true,
+    availability: async (route) => route.abort(),
+  })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await expect(page.getByText("Appointment submission is disabled in preview.")).toBeVisible()
+  await expect(page.locator("form")).toHaveCount(0)
+  expect(fixture.availabilityCalls()).toBe(0)
+  expect((await actionSnapshot(page)).calls).toEqual([])
 })
 
 test("availability waits 350ms and ignores an aborted stale response", async ({ page }) => {

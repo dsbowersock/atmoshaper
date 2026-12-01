@@ -148,11 +148,22 @@ it("keeps unpublished availability private even when an old public response is c
   assert.equal(response.status, 404)
 })
 
+it("keeps cached availability private when a published practice loses client scheduling access", async () => {
+  const { POST } = loadAvailabilityRoute({
+    hasSchedulingAccess: false,
+    limiterDecision: { allowed: false, reason: "UNAVAILABLE" },
+    cachedOptions: COMPLETE_OPTIONS,
+  })
+  const response = await POST(routeRequest(), { params: Promise.resolve({ practiceSlug: "practice-slug" }) })
+  assert.equal(response.status, 404)
+})
+
 function loadAvailabilityRoute({
   session = null,
   practiceExists = true,
   bookingPolicy = { enabled: true },
   providerBookingPolicies = [],
+  hasSchedulingAccess = true,
   limiterDecision = { allowed: true },
   cachedOptions = null,
   solverOptions = COMPLETE_OPTIONS,
@@ -235,7 +246,7 @@ function loadAvailabilityRoute({
       },
     },
     "@/lib/prisma": { prisma },
-    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
+    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => hasSchedulingAccess },
   })
 
   return {

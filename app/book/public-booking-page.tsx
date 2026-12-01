@@ -5,6 +5,7 @@ import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -43,6 +44,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       : { slug: normalizePublicBookingSlug(lookup.practiceSlug) }
 
   let practice
+  let availableToPublic = false
 
   try {
     practice = await prisma.practice.findFirst({
@@ -91,6 +93,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
             name: true,
             description: true,
             bookingRole: true,
+            eligibleProviderIds: true,
             variants: {
               where: { active: true, clientVisible: true },
               select: {
@@ -114,6 +117,11 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         },
       },
     })
+    availableToPublic = Boolean(
+      !preview
+      && practice?.bookingPolicy?.enabled
+      && await hasPracticeClientScheduling(prisma, practice.id),
+    )
   } catch (error) {
     console.error("Unable to load public booking page", error)
     return (
@@ -136,7 +144,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       ? therapistPublicBookingPath(practice.slug, lookup.practitionerSlug)
       : `/book/${practice.slug}`
 
-  if (!preview && practice.bookingPolicy?.enabled !== true) {
+  if (!preview && !availableToPublic) {
     return (
       <BookingShell practiceName="Booking">
         <BookingShellSection>
@@ -152,7 +160,6 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       variants: service.variants.filter((variant) => variant.active && variant.clientVisible),
     }))
     .filter((service) => service.variants.length > 0)
-  const primaryServices = bookableServices.filter((service) => service.bookingRole === "PRIMARY")
   const addOnServices = bookableServices.filter((service) => service.bookingRole === "ADD_ON")
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((policyRow) => [policyRow.providerUserId, policyRow]))
   const showStaffLabels = policy.staffVisibility === "PUBLIC_LABELS"
@@ -175,6 +182,10 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   if (lookup.kind === "therapist" && !therapist) notFound()
 
   const pageName = therapist?.label ?? practice.name
+  const primaryServices = bookableServices.filter((service) => (
+    service.bookingRole === "PRIMARY"
+    && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
+  ))
   if (!viewerUserId && (policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>

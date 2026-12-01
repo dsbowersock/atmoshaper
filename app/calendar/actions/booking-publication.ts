@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import {
   normalizePublicBookingSequenceDescriptor,
   publicBookingSequenceOptions,
@@ -15,7 +16,14 @@ import { revalidateCalendarRoutes } from "./revalidation"
 
 /** All publication mutations use one owner-scoped transaction and stable practice address. */
 async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: string, userId: string) {
-  await tx.$queryRaw`SELECT "id" FROM "Practice" WHERE "id" = ${practiceId} FOR UPDATE`
+  const owned = await tx.$queryRaw<{ id: string }[]>`
+    SELECT p."id" FROM "Practice" p
+    JOIN "PracticeMembership" m ON m."practiceId" = p."id"
+    WHERE p."id" = ${practiceId} AND m."userId" = ${userId} AND m."role" = 'OWNER'
+    FOR NO KEY UPDATE OF p
+    FOR UPDATE OF m
+  `
+  if (owned.length === 0) notFound()
   const practice = await tx.practice.findUnique({
     where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
     select: { id: true, slug: true, publicBookingSlug: true, publicBookingStateSlug: true },
@@ -101,6 +109,9 @@ export async function setPublicBookingPublication(formData: FormData) {
   const result = await prisma.$transaction(async (tx) => {
     const practice = await lockOwnedPractice(tx, practiceId, userId)
     if (publish) {
+      if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+        return { practice, status: "scheduling-unavailable" }
+      }
       const variants = await tx.serviceVariant.findMany({
         where: {
           active: true,

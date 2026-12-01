@@ -15,6 +15,7 @@ import {
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
 } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 
 const MAX_PUBLIC_AVAILABILITY_JSON_BYTES = 4096
 const MAX_PUBLIC_BOOKING_IDENTIFIER_LENGTH = 191
@@ -44,6 +45,14 @@ export async function POST(
 
   if (!publicPractice || publicPractice.bookingPolicy?.enabled !== true) {
     return NextResponse.json({ error: "Practice not found" }, { status: 404 })
+  }
+
+  try {
+    if (!(await hasPracticeClientScheduling(prisma, publicPractice.id))) {
+      return NextResponse.json({ error: "Practice not found" }, { status: 404 })
+    }
+  } catch {
+    return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503 })
   }
 
   const networkIdentifier = authRequestNetworkIdentifier(request)
