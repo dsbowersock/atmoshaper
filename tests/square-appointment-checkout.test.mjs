@@ -669,6 +669,30 @@ test("an ambiguous checkout is never posted again and recovery rejects a mismatc
   assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
 })
 
+test("a Square pause rejects fresh checkout and recovers a started payment after an outage", async () => {
+  const paused = { ...config, enabled: false }
+  const fresh = squareServiceFixture()
+  assert.equal(await fresh.api.openSquareAppointmentCheckout(paused, scope, "appointment", consent), null)
+  assert.deepEqual(fresh.state.paths, [])
+
+  const { api, state, merchant, open } = squareServiceFixture()
+  assert.equal(await open(), hostedUrl)
+  const operationId = state.row.id
+  state.orderOverride = { tenders: [{ payment_id: payment.id }] }
+  state.orderUnavailable = true
+  const refresh = () => api.refreshSquareAppointmentStatus(paused, scope, "appointment")
+  await assert.rejects(refresh(), /order unavailable/)
+  assert.equal(state.row.paidAt, null)
+
+  state.orderUnavailable = false
+  await refresh()
+  assert.equal(state.row.id, operationId)
+  assert.equal(state.row.merchantId, merchant.merchantId)
+  assert.equal(state.row.paymentId, payment.id)
+  assert.ok(state.row.paidAt instanceof Date)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
 test("a delayed revocation cannot revoke a newer grant within the same second", async () => {
   const { api, state, merchant } = squareServiceFixture()
   Object.assign(merchant, {
