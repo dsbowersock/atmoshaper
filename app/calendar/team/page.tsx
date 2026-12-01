@@ -5,6 +5,8 @@ import { getPracticeInvitationDelivery } from "@/lib/practice-invitation-mail"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
 import { calendarPracticeHref, calendarPracticeRoleLabel } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
+import { sponsorshipEnabled } from "@/lib/supporter-sponsorship/terms"
+import { SponsorshipTermsOptions } from "../sponsorship/terms-options"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,6 +23,8 @@ const statuses = {
   invalid: "Enter one valid email address and choose Therapist or Staff.",
   alreadyIssued: "An invitation is already pending for this address. Use Resend to replace its link.",
   deliveryFailed: "The email could not be confirmed as delivered. Use Resend to replace the previous link.",
+  sponsorshipUnavailable: "That sponsorship option is unavailable.",
+  sponsorshipPaymentPending: "Sponsorship payment needs to be resolved before changing this invitation.",
   deliveryDisabled: "Practice invitation email is unavailable in this environment.",
   "member-denied": "Only a practice owner can manage another member.",
   "member-unavailable": "That team member or ownership offer is unavailable.",
@@ -42,7 +46,7 @@ export default async function PracticeTeamPage({ searchParams }: {
         userId: session.user.id,
         ...(requestedPractice ? { practiceId: requestedPractice } : {}),
       },
-      select: { practiceId: true, role: true, practice: { select: { name: true, timezone: true } } },
+      select: { practiceId: true, role: true, supporterBillingGrant: { select: { membershipId: true } }, practice: { select: { name: true, timezone: true } } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }) : null
 
@@ -85,6 +89,11 @@ export default async function PracticeTeamPage({ searchParams }: {
       <Button asChild variant="outline" className="self-end">
         <Link href={calendarPracticeHref("/calendar/handoffs", practiceId)}>Appointment handoffs</Link>
       </Button>
+      {(isOwner || membership.supporterBillingGrant) && sponsorshipEnabled() && (
+        <Button asChild variant="outline" className="self-end">
+          <Link href={calendarPracticeHref("/calendar/sponsorship", practiceId)}>Supporter sponsorship</Link>
+        </Button>
+      )}
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>
         {status && <p role="status">{status}</p>}
         {isOwner && !canInvite && (
@@ -107,6 +116,7 @@ export default async function PracticeTeamPage({ searchParams }: {
                 <option value="STAFF">Staff</option>
               </select>
             </div>
+            {canDeliver && sponsorshipEnabled() && <SponsorshipTermsOptions optional />}
             <Button type="submit" disabled={!canDeliver}>Send invitation</Button>
             {!canDeliver && <p className="text-sm text-muted-foreground">{statuses.deliveryDisabled}</p>}
           </form>

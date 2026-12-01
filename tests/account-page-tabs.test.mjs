@@ -700,6 +700,7 @@ async function renderMembershipTab({
       getAccountSurfaceData,
       getPublicLaunchControls,
       resolveMembershipPricingMode,
+      sponsorshipEnabled,
       settingsInsetClassName,
       settingsSurfaceClassName,
     } from "test-dependencies"
@@ -750,6 +751,7 @@ async function renderMembershipTab({
       }),
       getPublicLaunchControls: () => ({ supporterCheckoutOpen }),
       resolveMembershipPricingMode,
+      sponsorshipEnabled: () => false,
       settingsInsetClassName: "settings-inset",
       settingsSurfaceClassName: "settings-surface",
     },
