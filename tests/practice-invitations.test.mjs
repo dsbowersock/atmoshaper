@@ -59,6 +59,7 @@ function fixture() {
   let now = new Date("2030-01-01T00:00:00Z")
   let state = {
     invitations: [],
+    sponsorships: [],
     memberships: [
       { practiceId: "studio", userId: "owner", role: "OWNER" },
       { practiceId: "other", userId: "teammate", role: "OWNER" },
@@ -100,6 +101,10 @@ function fixture() {
               Object.assign(row, changes, { revision: row.revision + revision.increment })
             },
           },
+          practiceSupporterSponsorship: {
+            findFirst: async ({ where }) => copy.sponsorships.find((row) => row.invitationId === where.invitationId
+              && row.state !== where.state.not && row.providerEndedAt === where.providerEndedAt),
+          },
           user: { findUnique: async ({ where: { id } }) => copy.users.find((row) => row.id === id) },
         })
         state = copy
@@ -130,6 +135,20 @@ function fixture() {
     accept: (actorId = "teammate", token = messages.at(-1).token) => acceptPracticeInvitation({ actorId, token }, dependencies),
   }
 }
+
+test("a former sponsor can reinvite a departed therapist without reusing historical paid funding", async () => {
+  const f = fixture()
+  assert.equal(await f.send({ role: "THERAPIST" }), "sent")
+  assert.equal((await f.accept()).status, "accepted")
+  const state = f.state()
+  state.memberships = state.memberships.filter(({ practiceId, userId }) => practiceId !== "studio" || userId !== "teammate")
+  state.sponsorships.push({ id: "previous", invitationId: state.invitations[0].id, state: "ACTIVE", providerEndedAt: null })
+  assert.equal(await f.send({ role: "THERAPIST" }), "sponsorshipPaymentPending")
+  f.state().sponsorships[0].providerEndedAt = new Date("2030-01-02")
+  assert.equal(await f.send({ role: "THERAPIST" }), "sent")
+  assert.equal((await f.accept()).status, "accepted")
+  assert.equal(f.state().sponsorships[0].state, "ACTIVE")
+})
 
 test("a lapsed owner can revoke a pending invitation but cannot send or resend", async () => {
   const f = fixture()
@@ -265,8 +284,8 @@ test("browsers can send, revoke, resend, and accept across a token-free sign-in 
     "@/lib/prisma": { prisma: {} },
     "@/lib/practice-departures": {},
     "@/lib/practice-departure-mail": {},
-    "@/lib/supporter-sponsorship/transaction": { withSupporterSponsorshipTransaction: f.dependencies.transaction },
     "@/lib/practice-invitation-transaction": { withPracticeInvitationTransaction: f.dependencies.transaction },
+    "@/lib/supporter-sponsorship/transaction": await import("../lib/supporter-sponsorship/transaction.ts"),
     "@/lib/sidebar-calendar-context": { clearSidebarCalendarContextCache() {} },
     "../actions/access": { fieldString: (form, key) => form.get(key)?.trim() ?? "" },
     "../actions/revalidation": { revalidateCalendarRoutes() {} },

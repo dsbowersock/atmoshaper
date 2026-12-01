@@ -10,6 +10,7 @@ ALTER TABLE "PracticeSupporterSponsorship"
   ADD COLUMN "replacesSelfCustomerId" TEXT,
   ADD COLUMN "replacesSelfPriceId" TEXT,
   ADD COLUMN "scheduledCardReadyAt" TIMESTAMP(3),
+  ADD COLUMN "scheduledSelfStopAuthorizedAt" TIMESTAMP(3),
   ADD COLUMN "scheduledDispatchAt" TIMESTAMP(3),
   ADD COLUMN "renewalCheckedAt" TIMESTAMP(3);
 

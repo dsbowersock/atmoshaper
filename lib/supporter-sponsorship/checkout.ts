@@ -6,7 +6,7 @@ import { hasSubscriptionBlockingNewCheckout } from "../membership.js"
 import { getPublicLaunchControls } from "../public-launch-controls.js"
 import { classifyStripeCheckoutSessionPurpose } from "../stripe-billing.js"
 import { canManageSupporterSponsorship, cancelUnstartedSponsorship, isPracticeSponsorshipPractitioner } from "./offers.ts"
-import { SPONSORSHIP_PURPOSE } from "./payment.ts"
+import { processorId, SPONSORSHIP_PURPOSE } from "./payment.ts"
 import { confirmSponsorshipPrice, sponsorshipRenewalEnabled, sponsorshipTerms } from "./terms.ts"
 import { withSupporterSponsorshipTransaction } from "./transaction.ts"
 
@@ -19,8 +19,32 @@ const CHECKOUT_EXPIRY_MINUTES = 60
 const pending = (state: PracticeSupporterSponsorship["state"]) =>
   state === "CHECKOUT_PENDING" || state === "FIRST_PAYMENT_FAILED"
 
-function objectId(object: string | { id: string } | null | undefined) {
-  return typeof object === "string" ? object : object?.id
+/** Recover only the original session from its dedicated customer. A truncated or conflicting list proves nothing. */
+export async function readSponsorshipCheckout(stripe: Stripe, offer: PracticeSupporterSponsorship, expand?: string[]) {
+  const customer = offer.stripeCustomerId
+  if (!customer) return null
+  let id = offer.stripeCheckoutSessionId
+  if (!id) {
+    const sessions = await stripe.checkout.sessions.list({ customer, limit: 2 })
+    if (sessions.has_more || sessions.data.length !== 1) return null
+    id = sessions.data[0].id
+  }
+  const session = await stripe.checkout.sessions.retrieve(id, expand ? { expand } : undefined)
+  return session.id === id && processorId(session.customer) === customer
+    && session.mode === (offer.scheduledStartAt ? "setup" : "subscription")
+    && session.metadata?.purpose === SPONSORSHIP_PURPOSE && session.metadata.sponsorshipId === offer.id
+    ? session : null
+}
+
+/** Keep expiry from releasing a claim when an authorized provider operation may still resolve. */
+export async function closeUnfundedSponsorshipCheckout(db: Pick<PrismaClient, "$transaction">, id: string) {
+  return withSupporterSponsorshipTransaction(db, async (tx) => {
+    const offer = await tx.practiceSupporterSponsorship.findUnique({ where: { id } })
+    if (offer?.state !== "CHECKOUT_PENDING" || offer.firstInvoiceId || offer.stripeSubscriptionId
+      || offer.scheduledSelfStopAuthorizedAt || offer.scheduledDispatchAt) return null
+    await cancelUnstartedSponsorship(tx, id)
+    return offer.beneficiaryUserId
+  })
 }
 
 /** Claims authorization before creating anything at Stripe. Recovery stays with the authorizing payer. */
@@ -141,14 +165,17 @@ export async function openSponsorshipCheckout(
     if (offer.checkoutExpiresAt <= now) return { status: "needs-reconciliation" } as const
     return { status: "payment-pending" } as const
   }
-  if (objectId(session.customer) !== customerId || session.mode !== (takeover ? "setup" : "subscription")
+  if (processorId(session.customer) !== customerId || session.mode !== (takeover ? "setup" : "subscription")
     || session.metadata?.purpose !== SPONSORSHIP_PURPOSE || session.metadata.sponsorshipId !== offer.id) {
     return { status: "needs-reconciliation" } as const
   }
   await db.practiceSupporterSponsorship.updateMany({
     where: { id: offer.id, stripeCheckoutSessionId: null }, data: { stripeCheckoutSessionId: session.id },
   })
-  if (session.status === "expired" && !session.subscription) return closeExpiredCheckout(db, offer.id)
+  if (session.status === "expired" && !session.subscription) {
+    await closeUnfundedSponsorshipCheckout(db, offer.id)
+    return { status: "checkout-expired" } as const
+  }
   if (takeover && session.status === "complete") return { status: "takeover-pending" } as const
   const url = session.status === "open" ? stripeHostedUrl(session.url, "checkout.stripe.com") : null
   return url ? { status: "open", url } as const : { status: "payment-pending" } as const
@@ -185,15 +212,6 @@ export async function hasProviderPersonalFunding(stripe: Stripe, customer: strin
     ))
 }
 
-async function closeExpiredCheckout(db: Pick<PrismaClient, "$transaction">, id: string) {
-  await withSupporterSponsorshipTransaction(db, async (tx) => {
-    const offer = await tx.practiceSupporterSponsorship.findUnique({ where: { id } })
-    if (offer?.state !== "CHECKOUT_PENDING" || offer.firstInvoiceId || offer.stripeSubscriptionId) return
-    await cancelUnstartedSponsorship(tx, id)
-  })
-  return { status: "checkout-expired" } as const
-}
-
 export function stripeHostedUrl(value: string | null | undefined, hostname: string) {
   if (!value) return null
   const parsed = URL.parse(value)
@@ -214,6 +232,6 @@ export async function sponsorshipInvoiceUrl(
   const invoiceId = activeRecovery ? offer.renewalInvoiceId ?? offer.firstInvoiceId : offer.firstPaidAt ? offer.firstInvoiceId : null
   if (!invoiceId) return null
   const invoice = await stripe.invoices.retrieve(invoiceId)
-  if (!offer.stripeCustomerId || invoice.id !== invoiceId || objectId(invoice.customer) !== offer.stripeCustomerId) return null
+  if (!offer.stripeCustomerId || invoice.id !== invoiceId || processorId(invoice.customer) !== offer.stripeCustomerId) return null
   return stripeHostedUrl(invoice.hosted_invoice_url, "invoice.stripe.com")
 }
