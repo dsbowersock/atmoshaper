@@ -228,7 +228,7 @@ const handoffSelect = {
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
-    event: { select: { status: true, resourceBookings: { select: { resourceId: true } } } },
+    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true } } } },
   } },
   notices: {
     select: { id: true, revision: true, createdAt: true, emailAttemptedAt: true, emailDeliveredAt: true },
@@ -476,7 +476,12 @@ async function assertCheckoutAllowsHandoff(tx: Db, appointmentId: string) {
 }
 
 /** Applies only the displayed revision, after rechecking both authority and destination. */
-export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpdate, now = new Date()) {
+export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpdate, now = new Date()): Promise<{
+  status: string
+  noticeIds: string[]
+  calendarEventId?: string
+  previousCalendarOwnerId?: string
+}> {
   const getHandoff = () => tx.practiceAppointmentDeparture.findUnique({ where: { id: input.id }, select: handoffSelect })
   const snapshot = await getHandoff()
   const initialAuthority = snapshot && await handoffAuthority(tx, snapshot, input, now)
@@ -502,6 +507,7 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   let data: Prisma.PracticeAppointmentDepartureUpdateInput = {}
   let status: string | undefined
   let calendarEventId: string | undefined
+  let previousCalendarOwnerId: string | null | undefined
   if (authority.kind === "practitioner") {
     const destination = await findIndependentPractice(tx, handoff.practitionerId, handoff.appointment.practiceId)
     const proposed = proposal(originalTerms(handoff), destination)
@@ -589,6 +595,8 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     await input.checkReassignment(tx, handoff, therapistId)
     await tx.calendarEvent.update({ where: { id: handoff.appointment.eventId }, data: { ownerUserId: therapistId } })
     await tx.appointment.update({ where: { id: handoff.appointment.id }, data: { therapistId } })
+    calendarEventId = handoff.appointment.eventId
+    previousCalendarOwnerId = handoff.appointment.event.ownerUserId
     state = "RESOLVED"
   } else if (authority.kind === "revoke-proposal") {
     const { practiceId, therapistId, bookingOwnership } = handoff.appointment
@@ -624,7 +632,12 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     // The departed provider no longer contributes to the source practice's cache signature.
     await tx.bookingPolicy.updateMany({ where: { practiceId: handoff.appointment.practiceId }, data: { updatedAt: now } })
   }
-  return { status: status ?? state, noticeIds: notices.map(({ id }) => id), calendarEventId }
+  return {
+    status: status ?? state,
+    noticeIds: notices.map(({ id }) => id),
+    calendarEventId,
+    ...(previousCalendarOwnerId ? { previousCalendarOwnerId } : {}),
+  }
 }
 
 /** Evaluate previously verified coverage from either funding source against the current feature state. */

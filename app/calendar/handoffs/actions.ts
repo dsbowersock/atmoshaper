@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
-import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { pushCalendarEventToGoogleBestEffort, reconcileReassignedGoogleCalendarEvent } from "@/lib/calendar-sync-service"
 import { proposePracticeAppointmentChange, RejectedDepartureWrite, updatePracticeAppointmentHandoff } from "@/lib/practice-departures"
 import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { prisma } from "@/lib/prisma"
@@ -69,10 +69,14 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
       }
     },
   })).catch((error) => {
-    if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [], calendarEventId: undefined }
+    if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [], calendarEventId: undefined, previousCalendarOwnerId: undefined }
     throw error
   })
-  if (result.calendarEventId) await pushCalendarEventToGoogleBestEffort(result.calendarEventId)
+  if (result.calendarEventId && result.previousCalendarOwnerId) {
+    await reconcileReassignedGoogleCalendarEvent(result.calendarEventId, result.previousCalendarOwnerId)
+  } else if (result.calendarEventId) {
+    await pushCalendarEventToGoogleBestEffort(result.calendarEventId)
+  }
   revalidateCalendarRoutes()
   revalidatePath("/calendar/handoffs")
   const delivered = !guestToken && userId && await notifyPracticeDepartureClients(result.noticeIds, userId)

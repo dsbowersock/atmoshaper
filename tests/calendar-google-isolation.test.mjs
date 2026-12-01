@@ -860,6 +860,41 @@ describe("Google callback and service coexistence seam", () => {
     assert.equal(state.eventLinks.length, 0)
     assert.deepEqual(state.existingEventLinks, [mapping])
   })
+
+  it("retires a reassigned appointment's previous export and creates a separate export for the new owner", async () => {
+    const google = googleFixture({ calendars: [managed()] })
+    const oldConnection = storedConnection({ id: "connection-old", userId: "previous-owner", dedicatedCalendarId: "old-calendar" })
+    const { service, db, state } = serviceFixture(google, storedConnection())
+    const mapping = {
+      id: "old-link", connectionId: oldConnection.id, provider: "GOOGLE",
+      providerCalendarId: oldConnection.dedicatedCalendarId, providerEventId: "old-event", connection: oldConnection,
+    }
+    const findConnection = db.calendarConnection.findUnique
+    db.calendarConnection.findUnique = async (input) => input.where.id === oldConnection.id ? oldConnection : findConnection(input)
+    const removed = []
+    const providerDeletes = []
+    db.externalCalendarEventLink.findMany = async ({ where }) => {
+      assert.equal(where.connection.userId, "previous-owner")
+      assert.equal(where.calendarEvent.ownerUserId.not, "previous-owner")
+      return [mapping]
+    }
+    db.externalCalendarEventLink.findFirst = async ({ where }) => where.connection.dedicatedCalendarId === "old-calendar" ? mapping : null
+    db.externalCalendarEventLink.deleteMany = async ({ where }) => removed.push(where.id)
+    const adapter = {
+      ...google.adapter,
+      validateDedicatedCalendar: async (accessToken, input) => {
+        if (input.calendarId !== "old-calendar") await google.adapter.validateDedicatedCalendar(accessToken, input)
+      },
+      deleteEvent: async ({ calendarId, eventId }) => providerDeletes.push({ calendarId, eventId }),
+    }
+
+    await service.reconcileReassignedGoogleCalendarEvent("event-a", "previous-owner", adapter)
+
+    assert.deepEqual(providerDeletes, [{ calendarId: "old-calendar", eventId: "old-event" }])
+    assert.deepEqual(removed, ["old-link"])
+    assert.equal(state.eventLinks[0].create.connectionId, "connection-a")
+    assert.equal(state.eventLinks[0].create.providerEventId, "outbound-event")
+  })
 })
 
 function json(body, status = 200) {
