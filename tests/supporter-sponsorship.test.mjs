@@ -10,6 +10,8 @@ import { claimSelfFundedCheckout } from "../lib/supporter-sponsorship/funding.ts
 import { acceptSupporterSponsorship } from "../lib/supporter-sponsorship/offers.ts"
 import { reconcileSupporterSponsorship } from "../lib/supporter-sponsorship/settlement.ts"
 import { sponsorshipInvoiceOutcome } from "../lib/supporter-sponsorship/payment.ts"
+import { reconcileSponsorshipRenewalEnd, requestSponsorshipRenewalEnd } from "../lib/supporter-sponsorship/renewal.ts"
+import { advanceScheduledSponsorship } from "../lib/supporter-sponsorship/takeover.ts"
 
 const offer = { id: "sponsorship", priceId: "price_business", amountCents: 1200, stripeCustomerId: "cus_practice" }
 const metadata = { purpose: "supporter_sponsorship", sponsorshipId: offer.id }
@@ -46,6 +48,173 @@ test("verified Stripe first payment requires the payer, consented price and orig
     { kind: "failed", invoiceId: "in_first", subscriptionId: "sub_practice" })
 })
 
+test("an exact renewal preserves Supporter during a fixed seven-day recovery window", async () => {
+  const boundary = new Date("2024-04-08T18:40:00Z")
+  const start = boundary.getTime() / 1000
+  const end = start + 30 * 86_400
+  const row = {
+    ...offer, state: "ACTIVE", practiceId: "practice", beneficiaryUserId: "beneficiary", payerUserId: "payer",
+    sponsorshipAcceptedAt: new Date(1710000000000), payerAuthorizedAt: new Date(1710000000000), billingAcceptanceId: "billing-v1",
+    stripeSubscriptionId: subscription.id, firstInvoiceId: invoice.id, paidThrough: boundary,
+  }
+  let recoveryNotice
+  const tx = {
+    practiceSupporterSponsorship: { findUnique: async () => row, update: async ({ data }) => Object.assign(row, data) },
+    supporterFundingClaim: { findUnique: async () => ({ sponsorshipId: row.id }) },
+    supporterSponsorshipNotice: { createMany: async ({ data }) => { recoveryNotice = data[0] } },
+  }
+  const db = { $transaction: async (work) => work(tx) }
+  let currentInvoice = {
+    ...invoice, id: "in_renewal", billing_reason: "subscription_cycle", status: "open", amount_paid: 0,
+    lines: { data: [{ period: { start, end }, amount: 1200, quantity: 1, pricing: { price_details: { price: offer.priceId } },
+      parent: { subscription_item_details: { subscription: subscription.id, proration: false } } }] },
+  }
+  const provider = { invoice: async () => currentInvoice, subscription: async () => ({ ...subscription, status: "past_due" }) }
+  assert.equal(await reconcileSupporterSponsorship(db, provider, "invoice.payment_failed", currentInvoice.id, new Date("2024-04-09")), "beneficiary")
+  assert.equal(row.recoveryUntil.toISOString(), "2024-04-15T18:40:00.000Z")
+  assert.equal(recoveryNotice.recipientUserId, "payer")
+  assert.equal(await reconcileSupporterSponsorship(db, provider, "invoice.payment_failed", currentInvoice.id, new Date("2024-04-13")), null)
+  assert.equal(row.recoveryUntil.toISOString(), "2024-04-15T18:40:00.000Z")
+  currentInvoice = { ...currentInvoice, status: "paid", amount_paid: 1300, status_transitions: { paid_at: start + 300 } }
+  provider.subscription = async () => subscription
+  assert.equal(await reconcileSupporterSponsorship(db, provider, "invoice.payment_succeeded", currentInvoice.id, new Date("2024-04-13")), "beneficiary")
+  assert.equal(row.recoveryUntil, null)
+  assert.equal(row.paidThrough.toISOString(), "2024-05-08T18:40:00.000Z")
+})
+
+test("billing-only cancellation queues the stop, preserves paid time and reserves funding until Stripe is terminal", async () => {
+  const now = new Date("2024-03-10")
+  const row = { ...offer, state: "ACTIVE", practiceId: "practice", beneficiaryUserId: "beneficiary", paidThrough: new Date("2024-04-08") }
+  const membership = { role: "THERAPIST" }
+  const notices = []
+  const tx = {
+    practiceMembership: { findUnique: async ({ where }) => where.practiceId_userId.userId === "payer" ? { role: "OWNER" } : membership },
+    practiceSupporterSponsorship: { findUnique: async () => row, updateMany: async ({ data }) => { Object.assign(row, data); return { count: 1 } } },
+    supporterSponsorshipNotice: { createMany: async ({ data }) => notices.push(...data) },
+    supporterFundingClaim: { findUnique: async () => ({ sponsorshipId: row.id }) },
+  }
+  assert.equal(await requestSponsorshipRenewalEnd(tx, { practiceId: row.practiceId, actorId: "stranger", sponsorshipId: row.id }, now), "denied")
+  assert.equal(await requestSponsorshipRenewalEnd(tx, { practiceId: row.practiceId, actorId: "payer", sponsorshipId: row.id }, now), "renewal-ending")
+  assert.equal(await requestSponsorshipRenewalEnd(tx, { practiceId: row.practiceId, actorId: "payer", sponsorshipId: row.id }, now), "renewal-ending")
+  assert.deepEqual(membership, { role: "THERAPIST" })
+  assert.equal(row.paidThrough.toISOString(), "2024-04-08T00:00:00.000Z")
+  assert.equal(await claimSelfFundedCheckout({ $transaction: async (work) => work(tx) }, "beneficiary", now), false)
+  assert.deepEqual(notices.map(({ kind, recipientUserId }) => ({ kind, recipientUserId })), [{ kind: "RENEWAL_ENDING", recipientUserId: "beneficiary" }])
+})
+
+test("an unresolved sponsored lapse releases self-payment only after the previous invoice can no longer collect", async () => {
+  const now = new Date("2024-04-16")
+  const row = { ...offer, state: "ACTIVE", practiceId: "practice", beneficiaryUserId: "beneficiary",
+    stripeSubscriptionId: subscription.id, firstInvoiceId: invoice.id, paidThrough: new Date("2024-04-08"),
+    renewalInvoiceId: "in_recovery", recoveryUntil: new Date("2024-04-15") }
+  let claim = { sponsorshipId: row.id }
+  const db = {
+    practiceSupporterSponsorship: { updateMany: async ({ data }) => { Object.assign(row, data); return { count: 1 } } },
+    supporterFundingClaim: {
+      findUnique: async () => claim,
+      deleteMany: async () => { claim = null },
+      upsert: async ({ create }) => { claim = create },
+    },
+  }
+  db.$transaction = async (work) => work(db)
+  const open = { ...invoice, id: row.renewalInvoiceId, status: "open", amount_paid: 0 }
+  let canVoid = false
+  const stripe = {
+    subscriptions: { retrieve: async () => ({ ...subscription, status: "canceled" }) },
+    invoices: { list: async () => ({ has_more: false, data: [open] }),
+      voidInvoice: async () => ({ ...open, status: canVoid ? "void" : "open" }) },
+  }
+  assert.equal(await reconcileSponsorshipRenewalEnd(db, stripe, row, now), null)
+  assert.equal(await claimSelfFundedCheckout(db, row.beneficiaryUserId, now), false)
+  canVoid = true
+  assert.equal(await reconcileSponsorshipRenewalEnd(db, stripe, row, now), "beneficiary")
+  assert.equal(await claimSelfFundedCheckout(db, row.beneficiaryUserId, now), true)
+  assert.equal(row.paidThrough.toISOString(), "2024-04-08T00:00:00.000Z")
+})
+
+test("a self-paying practitioner and practice must agree to the exact next renewal before the takeover is reserved", async () => {
+  const now = new Date("2024-03-10")
+  const nextRenewal = new Date("2024-04-08")
+  const row = { ...offer, state: "OFFERED", practiceId: "practice", beneficiaryUserId: "beneficiary",
+    beneficiary: { emailVerified: true, email: "beneficiary@example.invalid" }, invitation: null }
+  let claim = null
+  const tx = {
+    practiceSupporterSponsorship: { findUnique: async () => row, update: async ({ data }) => Object.assign(row, data) },
+    practiceMembership: { findUnique: async () => ({ role: "THERAPIST" }) },
+    membershipSubscription: { findMany: async () => [{ status: "active", membershipLevel: "SUPPORTER", currentPeriodEnd: nextRenewal,
+      stripeSubscriptionId: "sub_personal", stripeCustomerId: "cus_personal", stripePriceId: "price_personal" }] },
+    supporterFundingClaim: { findUnique: async () => claim, upsert: async ({ create }) => { claim = create } },
+  }
+  const input = { actorId: "beneficiary", sponsorshipId: row.id }
+  assert.equal(await acceptSupporterSponsorship(tx, input, now), "funding-in-use")
+  assert.equal(await acceptSupporterSponsorship(tx, { ...input, expectedRenewal: "2024-04-09T00:00:00.000Z" }, now), "funding-in-use")
+  assert.equal(await acceptSupporterSponsorship(tx, { ...input, expectedRenewal: nextRenewal.toISOString() }, now), "takeover-accepted")
+  assert.equal(row.scheduledStartAt.toISOString(), "2024-04-08T00:00:00.000Z")
+  assert.equal(await claimSelfFundedCheckout({ $transaction: async (work) => work(tx) }, "beneficiary", now), false)
+})
+
+test("a scheduled takeover leaves an unexpectedly renewing personal payer in place and charges the practice only once after verified end", async () => {
+  const boundary = new Date("2024-04-08T00:00:00Z")
+  const consent = new Date("2024-03-30T00:00:00Z")
+  const row = { ...offer, amountChoiceId: "support-2", amountCents: 200, interval: "month",
+    state: "CHECKOUT_PENDING", practiceId: "practice", payerUserId: "payer", beneficiaryUserId: "beneficiary",
+    payerAuthorizedAt: consent, sponsorshipAcceptedAt: consent, billingAcceptanceId: "billing-v1", stripeCheckoutSessionId: "cs_setup",
+    scheduledStartAt: boundary, replacesSelfSubscriptionId: "sub_personal", replacesSelfCustomerId: "cus_personal",
+    replacesSelfPriceId: "price_personal" }
+  const old = { id: "sub_personal", customer: "cus_personal", metadata: {}, status: "active",
+    items: { data: [{ price: { id: "price_personal" }, current_period_end: boundary.getTime() / 1000 }] } }
+  const db = {
+    practiceSupporterSponsorship: {
+      updateMany: async ({ data }) => { Object.assign(row, data); return { count: 1 } },
+      findUnique: async () => row, update: async ({ data }) => Object.assign(row, data),
+    },
+    practiceMembership: { findUnique: async ({ where }) => ({ role: where.practiceId_userId.userId === "payer" ? "OWNER" : "THERAPIST" }) },
+    supporterFundingClaim: { findUnique: async () => ({ sponsorshipId: row.id }) },
+  }
+  db.$transaction = async (work) => work(db)
+  const receipts = []
+  const stripe = {
+    checkout: { sessions: { list: async () => ({ data: [] }), retrieve: async () => ({
+      id: row.stripeCheckoutSessionId, customer: row.stripeCustomerId, mode: "setup", status: "complete", metadata,
+      setup_intent: { customer: row.stripeCustomerId, status: "succeeded", usage: "off_session", metadata,
+        payment_method: { id: "pm_sponsor", type: "card", customer: row.stripeCustomerId } },
+    }) } },
+    customers: { retrieve: async () => ({ address: { country: "US", postal_code: "00000" } }) },
+    subscriptions: { retrieve: async () => old, list: async ({ customer }) => ({ data: customer === old.customer ? [old] : receipts }),
+      update: async (_id, changes) => Object.assign(old, changes), create: async ({ customer, default_payment_method, items, metadata: fields }) => {
+        assert.equal(customer, row.stripeCustomerId)
+        assert.equal(default_payment_method, "pm_sponsor")
+        assert.deepEqual(items, [{ price: offer.priceId, quantity: 1 }])
+        const receipt = { id: "sub_replacement", customer, metadata: fields }
+        receipts.push(receipt)
+        return receipt
+      },
+    },
+    invoices: { list: async () => ({ data: [] }) },
+    prices: { retrieve: async () => ({ id: offer.priceId, active: true, unit_amount: 200, currency: "usd", currency_options: {},
+      billing_scheme: "per_unit", recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
+      tax_behavior: "exclusive", metadata: buildCurrentSupporterPriceMetadata({}, "support-2-business-month"),
+      product: { active: true, tax_code: "txcd_10103001", metadata: buildCurrentSupporterProductMetadata({}, "support-2-business") },
+    }) },
+  }
+  const env = {
+    ATMOSHAPER_SUPPORTER_SPONSORSHIP_ENABLED: "1", ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_ENABLED: "1",
+    ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_SECRET: "synthetic-secret-for-sponsorship-test",
+    STRIPE_SUPPORTER_AUTOMATIC_TAX_ENABLED: "true", STRIPE_SUPPORTER_PERSONAL_TAX_PRODUCT_CODE: "txcd_10103000",
+    STRIPE_SUPPORTER_BUSINESS_TAX_PRODUCT_CODE: "txcd_10103001", STRIPE_SUPPORTER_TAX_PROVIDER_READY: "true",
+    STRIPE_SUPPORTER_TAX_REGISTRATIONS_READY: "true", STRIPE_SUPPORTER_TAX_CLASSIFICATION_CONFIRMED: "true",
+    [supporterPriceEnvironmentKey("support-2", "month", "business")]: offer.priceId,
+  }
+  assert.equal(await advanceScheduledSponsorship(db, stripe, row, consent, env), true)
+  assert.equal(old.cancel_at_period_end, true)
+  assert.equal(await advanceScheduledSponsorship(db, stripe, row, boundary, env), false)
+  assert.equal(receipts.length, 0)
+  old.status = "canceled"
+  assert.equal(await advanceScheduledSponsorship(db, stripe, row, boundary, env), true)
+  assert.equal(await advanceScheduledSponsorship(db, stripe, row, boundary, env), false)
+  assert.equal(receipts.length, 1)
+})
+
 test("only the verified practitioner consents and Stripe first payment activates one role and the Supporter bundle", async () => {
   const now = new Date(1710000200000)
   const token = "a".repeat(43)
@@ -59,6 +228,7 @@ test("only the verified practitioner consents and Stripe first payment activates
   let claim = null
   let membershipWrites = 0
   let settlements = 0
+  const notices = []
   let currentInvoice = invoice
   let currentSubscription = subscription
   const tx = {
@@ -76,7 +246,7 @@ test("only the verified practitioner consents and Stripe first payment activates
       },
     },
     practiceSupporterSponsorship: {
-      findFirst: async ({ where }) => (where.state === "ACTIVE"
+      findFirst: async ({ where }) => (where.OR
         ? sponsorship.state === "ACTIVE" && where.beneficiaryUserId === sponsorship.beneficiaryUserId
         : where.invitationId === invite.id && sponsorship.state !== "CANCELED") ? sponsorship : null,
       findUnique: async ({ where }) => where.id === sponsorship.id &&
@@ -90,6 +260,7 @@ test("only the verified practitioner consents and Stripe first payment activates
       findUnique: async () => claim,
       upsert: async ({ create }) => { claim = create; return claim },
     },
+    supporterSponsorshipNotice: { createMany: async ({ data }) => notices.push(...data) },
     membershipSubscription: { findMany: async ({ where }) => where.userId === "practitioner"
       ? [{ status: "active", membershipLevel: "BACKGROUNDS", currentPeriodEnd: new Date(now.getTime() + 86_400_000) }] : [] },
     studentAccess: { findUnique: async () => null },
@@ -118,6 +289,9 @@ test("only the verified practitioner consents and Stripe first payment activates
   currentSubscription = { ...subscription, status: "incomplete" }
   await reconcileSupporterSponsorship(db, provider, "invoice.payment_failed", "in_first", now)
   assert.equal(sponsorship.state, "FIRST_PAYMENT_FAILED")
+  assert.deepEqual(notices.map(({ kind, recipientUserId }) => ({ kind, recipientUserId })), [{
+    kind: "FIRST_PAYMENT_RECOVERY", recipientUserId: "payer",
+  }])
   assert.equal(invite.acceptedAt, null)
   const pending = await getUserEntitlementState(tx, "practitioner", now)
   assert.equal(pending.hasFeature(FEATURE_KEYS.premiumBackgrounds), true)
@@ -208,6 +382,8 @@ test("only a separate authorized practice payer can dispatch and recover a spons
     now,
     env: {
       ATMOSHAPER_SUPPORTER_SPONSORSHIP_ENABLED: "1",
+      ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_ENABLED: "1",
+      ATMOSHAPER_SUPPORTER_SPONSORSHIP_RENEWAL_SECRET: "synthetic-secret-for-sponsorship-test",
       STRIPE_SUPPORTER_AUTOMATIC_TAX_ENABLED: "true",
       STRIPE_SUPPORTER_PERSONAL_TAX_PRODUCT_CODE: "txcd_10103000",
       STRIPE_SUPPORTER_BUSINESS_TAX_PRODUCT_CODE: "txcd_10103001",

@@ -11,6 +11,7 @@ import {
   ownsDepartureNotice,
 } from "../lib/practice-departure-policy.ts"
 import { departureAccessToken, departureNoticeTokenId, validDepartureAccessToken } from "../lib/practice-departure-capability.ts"
+import { endSponsorshipOnDeparture } from "../lib/supporter-sponsorship/renewal.ts"
 
 const original = {
   startsAt: new Date("2031-01-01T15:00Z"),
@@ -64,6 +65,7 @@ const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeA
   "./practice-payments/booking-prepayment-service": { releasePractitionerPrepaymentHolds: async () => {} },
   "./practice-departure-capability": capability,
   "./practitioner-calendar-lock": { lockPractitionerCalendar: async (tx, ids) => tx.revisionWrites.push(...ids) },
+  "./supporter-sponsorship/renewal": { endSponsorshipOnDeparture },
 })
 
 test("an outsider or unknown member cannot cause a calendar revision write", async () => {
@@ -357,6 +359,7 @@ test("a known original venue keeps the handoff pending until the destination pro
 test("removing a member ends access and records a pending handoff when an identical-term transfer is fenced", async () => {
   const now = new Date("2031-01-01T12:00Z")
   const member = { id: "member", role: "THERAPIST" }
+  const sponsorship = { id: "sponsored", state: "ACTIVE", beneficiaryUserId: "provider", paidThrough: new Date("2031-02-01") }
   const destination = { id: "independent", name: "Recorded seller", publicLocationLabel: "Room 1" }
   const upcoming = {
     id: "appointment", startsAt: original.startsAt, endsAt: original.endsAt, bookingOwnership: "PRACTITIONER",
@@ -373,6 +376,11 @@ test("removing a member ends access and records a pending handoff when an identi
       findUnique: async () => member,
       delete: async ({ where }) => { assert.equal(where.id, member.id); writes.push("member-removed") },
     },
+    practiceSupporterSponsorship: {
+      findMany: async () => [sponsorship],
+      updateMany: async ({ data }) => { Object.assign(sponsorship, data); return { count: 1 } },
+    },
+    supporterSponsorshipNotice: { createMany: async ({ data }) => { assert.equal(data[0].recipientUserId, "provider") } },
     providerBookingPolicy: { updateMany: async ({ data }) => { assert.equal(data.publiclyBookable, false); writes.push("public-booking-ended") } },
     bookingPolicy: { updateMany: async () => {} },
     appointment: { findMany: async () => [upcoming] },
@@ -397,5 +405,7 @@ test("removing a member ends access and records a pending handoff when an identi
   assert.deepEqual(await managePracticeDepartureMember(db, {
     practiceId: "source", memberId: "provider", actorId: "owner", operation: "remove",
   }, now), { status: "member-removed", noticeIds: ["pending-notice"] })
+  assert.equal(sponsorship.renewalStopRequestedAt, now)
+  assert.equal(sponsorship.paidThrough.toISOString(), "2031-02-01T00:00:00.000Z")
   assert.deepEqual(writes, ["practice-lock", "member-removed", "public-booking-ended", "appointment-lock", "pending-notice", "audit"])
 })

@@ -47,6 +47,7 @@ function portalPost({
     status: "active",
   },
   subscriptions,
+  takeover = null,
 } = {}) {
   const calls = {
     customerQueries: [],
@@ -73,6 +74,7 @@ function portalPost({
       },
       "@/lib/prisma": {
         prisma: {
+          supporterFundingClaim: { findUnique: async () => takeover },
           membershipSubscription: {
             findMany: async (query) => {
               calls.subscriptionQueries.push(query)
@@ -122,6 +124,14 @@ function portalPost({
 }
 
 describe("Customer Portal POST route", () => {
+  it("keeps a committed takeover from issuing new Portal sessions that could restart the previous payer", async () => {
+    const { calls, POST } = portalPost({ takeover: { sponsorship: {
+      state: "CHECKOUT_PENDING", scheduledStartAt: new Date("2031-01-01"), renewalStopRequestedAt: null,
+    } } })
+    const response = await POST(portalRequest("manage"))
+    assert.equal(response.url, "https://massagelab.app/account?portal=sponsorship-scheduled")
+    assert.deepEqual(calls.portalInputs, [])
+  })
   it("keeps the cached display catalog outside Portal customer and subscription authority", () => {
     assert.doesNotMatch(portalRouteSource, MEMBERSHIP_PRICING_IMPORT_PATTERN)
   })

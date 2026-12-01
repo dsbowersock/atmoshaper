@@ -3,6 +3,7 @@ import { departureNoticeTokenId, departureNoticeUnexpired, validDepartureAccessT
 import { appointmentHandoffState, ownsDepartureNotice, type AppointmentHandoffTerms } from "./practice-departure-policy"
 import { lockPractitionerCalendar } from "./practitioner-calendar-lock"
 import { releasePractitionerPrepaymentHolds } from "./practice-payments/booking-prepayment-service"
+import { endSponsorshipOnDeparture } from "./supporter-sponsorship/renewal"
 
 type Db = Prisma.TransactionClient
 export type DepartureActor = { id: string; email: string | null; emailVerified: boolean }
@@ -64,7 +65,7 @@ function withLatestNotice(revision: number) {
   } satisfies Prisma.PracticeAppointmentDepartureSelect
 }
 
-export type DepartureMemberOperation = "offer" | "accept" | "reset" | "remove"
+export type DepartureMemberOperation = "offer" | "accept" | "reset" | "remove" | "leave"
 
 /** Rejected rechecks abort the transaction so it cannot retain a write fence bump. */
 export class RejectedDepartureWrite extends Error {
@@ -88,12 +89,14 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   const getOwnedPractice = () => tx.practice.findFirst({ where: ownerWhere, select: { name: true, publicLocationLabel: true } })
   function canManageMember(member: Awaited<ReturnType<typeof getMember>>) {
     if (!member || member.role === "OWNER") return false
-    if (operation === "remove") return true
+    if (operation === "remove" || operation === "leave") return true
     if (member.role !== "THERAPIST") return false
     return operation !== "accept" || (actorId === memberId && !member.practitionerOwnershipAcceptedAt
       && input.offerVersion === member.practitionerOwnershipOfferedAt?.toISOString() && Boolean(member.practitionerOwnershipOfferedAt))
   }
-  if (operation !== "accept" && !await getOwnedPractice()) return { status: "member-denied", noticeIds: [] }
+  if (operation === "leave" ? actorId !== memberId : operation !== "accept" && !await getOwnedPractice()) {
+    return { status: "member-denied", noticeIds: [] }
+  }
   if (!canManageMember(await getMember())) return { status: "member-unavailable", noticeIds: [] }
 
   // Public roster changes also lock the practice before its membership/policy rows.
@@ -110,7 +113,8 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     return { status: "ownership-accepted", noticeIds: [] }
   }
 
-  const practice = await getOwnedPractice()
+  const practice = operation === "leave" ? await tx.practice.findUnique({ where: { id: practiceId },
+    select: { name: true, publicLocationLabel: true } }) : await getOwnedPractice()
   if (!practice) throw new RejectedDepartureWrite("member-denied")
 
   if (operation === "offer" || operation === "reset") {
@@ -128,6 +132,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   }
 
   await releasePractitionerPrepaymentHolds(tx, practiceId, memberId)
+  await endSponsorshipOnDeparture(tx, practiceId, memberId, now)
   await tx.practiceMembership.delete({ where: { id: member.id } })
   await tx.providerBookingPolicy.updateMany({
     where: { practiceId, providerUserId: memberId },
@@ -195,7 +200,7 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length,
       ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }) } },
   })
-  return { status: "member-removed", noticeIds }
+  return { status: operation === "leave" ? "member-left" : "member-removed", noticeIds }
 }
 
 const handoffSelect = {

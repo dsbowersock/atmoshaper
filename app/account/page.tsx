@@ -108,6 +108,7 @@ function normalizeAccountReturnState(params: {
   if (
     params?.portal === "customer-not-found"
     || params?.portal === "subscription-not-found"
+    || params?.portal === "sponsorship-scheduled"
     || params?.portal === "error"
   ) {
     return { kind: null, notice: { portal: params.portal } }
@@ -1177,6 +1178,14 @@ function accountNotice({
     return {
       title: "Billing portal unavailable",
       description: "This account does not have a paid subscription to manage yet.",
+      tone: "default" as const,
+    }
+  }
+
+  if (portal === "sponsorship-scheduled") {
+    return {
+      title: "Supporter payer change in progress",
+      description: "Open Supporter sponsorship to see the scheduled renewal and current coverage.",
       tone: "default" as const,
     }
   }

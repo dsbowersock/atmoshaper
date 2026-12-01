@@ -9,8 +9,9 @@ import { getStripeClient } from "@/lib/stripe-billing"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import { openSponsorshipCheckout, sponsorshipInvoiceUrl } from "@/lib/supporter-sponsorship/checkout"
 import { acceptSupporterSponsorship, offerSupporterSponsorship, withdrawSupporterSponsorship } from "@/lib/supporter-sponsorship/offers"
-import { sponsorshipEnabled, sponsorshipTerms } from "@/lib/supporter-sponsorship/terms"
+import { sponsorshipEnabled, sponsorshipRenewalEnabled, sponsorshipTerms } from "@/lib/supporter-sponsorship/terms"
 import { withSupporterSponsorshipTransaction } from "@/lib/supporter-sponsorship/transaction"
+import { requestSponsorshipRenewalEnd } from "@/lib/supporter-sponsorship/renewal"
 import { fieldString } from "../actions/access"
 
 function sponsorshipHref(practiceId?: string, status?: string) {
@@ -33,7 +34,10 @@ export async function decideSponsorshipAction(form: FormData) {
   const sponsorshipId = fieldString(form, "sponsorshipId")
   const decision = fieldString(form, "decision")
   const status = await withSupporterSponsorshipTransaction(prisma, async (tx) => {
-    if (decision === "accept" && sponsorshipEnabled()) return acceptSupporterSponsorship(tx, { actorId, sponsorshipId })
+    if (decision === "accept" && sponsorshipEnabled()) {
+      const expectedRenewal = sponsorshipRenewalEnabled() ? fieldString(form, "expectedRenewal") : undefined
+      return acceptSupporterSponsorship(tx, { actorId, sponsorshipId, expectedRenewal })
+    }
     if (decision === "decline") return withdrawSupporterSponsorship(tx, { actorId, sponsorshipId })
     return "unavailable"
   })
@@ -68,6 +72,10 @@ export async function practiceSponsorshipBillingAction(form: FormData) {
     const status = await withSupporterSponsorshipTransaction(prisma, (tx) => withdrawSupporterSponsorship(tx, input))
     redirect(sponsorshipHref(practiceId, status))
   }
+  if (operation === "end-renewal" && sponsorshipRenewalEnabled()) {
+    const status = await withSupporterSponsorshipTransaction(prisma, (tx) => requestSponsorshipRenewalEnd(tx, input))
+    redirect(sponsorshipHref(practiceId, status))
+  }
 
   let destination: string | null = null
   let status = "unavailable"
@@ -75,6 +83,7 @@ export async function practiceSponsorshipBillingAction(form: FormData) {
     if (operation === "checkout" && sponsorshipEnabled()) {
       const result = await openSponsorshipCheckout(prisma, getStripeClient(), {
         ...input, authorizationAccepted: fieldString(form, "recurringAuthorized") === "yes",
+        expectedRenewal: fieldString(form, "expectedRenewal"),
         legalAcceptedIds: form.getAll("acceptedLegalDocuments"),
         returnUrl: `${getSiteUrl()}${sponsorshipHref(practiceId, "payment-pending")}`,
       })
