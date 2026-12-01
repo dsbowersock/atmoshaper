@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## November 30 reception appointment payment checkpoint
+
+Batch 6 of #138 integrates #145 locally on `codex/web-practice-138`. One front desk can open Stripe Checkout for the displayed appointment balance under the recorded practice or practitioner merchant. A practitioner authorizes their own business for future bookings. Reception collection requires a current role and permission for that merchant. An unavailable or disabled connection keeps its recorded destination and blocks new collection. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Reception payments #145](https://github.com/dsbowersock/atmoshaper/issues/145) · [Batch plan and verification](superpowers/plans/2026-11-30-web-practice-batch-6.md)
+
+Reception and the client use the same Checkout operation. A confirmed receipt stays with its original merchant. Checkout creation can be paused while reception reads receipts within its current permissions. Stripe events from sessions that already opened can still settle the recorded payment.
+
+#146, #147 and #148 can build on the local integration. GitHub still lists #145 as their open blocker. Stripe sandbox acceptance, draft publication, merge, deployment and the live pilot require separate authorization. [Full prepayment #146](https://github.com/dsbowersock/atmoshaper/issues/146) · [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148)
+
 ## November 30 Stripe appointment checkout checkpoint
 
 Batch 5 of #138 integrates #144 locally on `codex/web-practice-138`. A practice Owner can connect a compatible US Stripe account or use Stripe-hosted setup. The Owner confirms the public seller and statement descriptor. Signed-in clients can pay a confirmed USD appointment in full through Checkout for the appointment's recorded merchant. The signed Connect endpoint retrieves the payment in that exact account and records one durable receipt. Appointment payments remain disabled by default. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Stripe checkout #144](https://github.com/dsbowersock/atmoshaper/issues/144) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)

@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## November 30 reception appointment payments batch 6
+
+Continued #138 from `cd60eec4` after checking live `origin/main` at `366e90ec` and integrated #145. Practice and practitioner merchants settled separate appointment balances at one front desk in disposable PostgreSQL and intercepted Stripe SDK fixtures. Reviewed corrections preserve reception context on Checkout returns, retain scoped receipts during a pause, and distinguish a revoked and undispatched attempt from genuine provider uncertainty. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and verification](superpowers/plans/2026-11-30-web-practice-batch-6.md)
+
 ## November 30 Stripe appointment checkout batch 5
 
 Continued #138 from `cba033b6` after verifying live `origin/main` at `366e90ec`. Integrated #144 with connected-account Checkout, authoritatively verified merchant readiness, and separate Connect receipt handling. The grouped review corrections protect ambiguous OAuth, bind the Owner-confirmed public seller and statement descriptor to buyer consent and receipts, and distinguish a voidable preparation from a committed dispatch claim. The disposable PostgreSQL fixture used Stripe's SDK with an intercepted transport and preserved existing appointment and membership billing records. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Batch plan and evidence](superpowers/plans/2026-11-30-web-practice-batch-5.md)
