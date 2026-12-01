@@ -671,13 +671,22 @@ test("an ambiguous checkout is never posted again and recovery rejects a mismatc
 
 test("a delayed revocation cannot revoke a newer grant within the same second", async () => {
   const { api, state, merchant } = squareServiceFixture()
+  Object.assign(merchant, {
+    encryptedAccessToken: "fixture-encrypted-access",
+    encryptedRefreshToken: "fixture-encrypted-refresh",
+    tokenExpiresAt: new Date("2026-12-31T13:00:00.500Z"),
+  })
   const ids = { merchantId: merchant.merchantId, type: "oauth.authorization.revoked" }
   await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "older", revokedAt: "2026-12-01T13:00:00.246373287Z" })
   assert.equal(merchant.revokedAt, null)
   assert.equal(merchant.collectionEnabled, true)
+  assert.equal(merchant.encryptedRefreshToken, "fixture-encrypted-refresh")
   await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "newer", revokedAt: "2026-12-01T13:00:00.501Z" })
   assert.equal(merchant.revokedAt.toISOString(), "2026-12-01T13:00:00.501Z")
   assert.equal(merchant.collectionEnabled, false)
+  assert.equal(merchant.encryptedAccessToken, null)
+  assert.equal(merchant.encryptedRefreshToken, null)
+  assert.equal(merchant.tokenExpiresAt, null)
   assert.equal(state.events.length, 2)
 })
 
@@ -716,11 +725,11 @@ test("duplicate checkout submissions and reordered notifications preserve one co
   assert.ok(paidAt instanceof Date)
 
   // A late notification for the settled payment cannot replace its verified receipt.
-  await webhook({ eventId: "older-unpaid", paymentId: payment.id })
+  await webhook({ type: "payment.created", eventId: "older-created", paymentId: payment.id })
   await webhook({ eventId: "completion", paymentId: payment.id })
   assert.equal(state.row.paymentId, payment.id)
   assert.equal(state.row.paidAt, paidAt)
-  assert.deepEqual(state.events.map((event) => event.eventId), ["completion", "older-unpaid"])
+  assert.deepEqual(state.events.map((event) => event.eventId), ["completion", "older-created"])
 })
 
 
