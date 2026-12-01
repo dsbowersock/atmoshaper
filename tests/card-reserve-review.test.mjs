@@ -9,6 +9,7 @@ import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.
 import * as domain from "../lib/practice-payments/domain.js"
 import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
 import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
+import { createElement, findElement } from "./helpers/compiled-module.mjs"
 
 const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 function load(relative, dependencies) {
@@ -101,6 +102,36 @@ function fixture() {
   })
   return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, insideTransaction: () => insideTransaction }
 }
+
+test("a paused Stripe fee page can check its started checkout without opening a new checkout", async () => {
+  const { row, review, recovery } = fixture()
+  row.status = "NO_SHOW"
+  row.noShowFee = { ...feeOperation(), state: "RECOVERY_READY", recoveryStartedAt: startsAt, recoverySessionId: "cs_test_fixture" }
+  const { default: FeePayment } = load("../app/calendar/no-show-fees/payment/page.tsx", {
+    "react/jsx-runtime": { jsx: createElement, jsxs: createElement },
+    "next/link": "a",
+    "@/components/ui/app-surface": { AppSurface: "main" },
+    "@/components/ui/button": { Button: "button" },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer1" } }) },
+    "@/lib/practice-payments/domain": domain,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      appointmentStripeConfig: () => ({ stripe: {}, livemode: false }),
+      appointmentStripeCreationConfig: () => null,
+    },
+    "@/lib/practice-payments/no-show-fee-review": review,
+    "@/lib/practice-payments/no-show-fee-recovery": recovery,
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null },
+    "@/app/calendar/actions/no-show-fees": {},
+  })
+  const render = () => FeePayment({ searchParams: Promise.resolve({ appointment: row.id }) })
+  const page = await render()
+  assert.equal(findElement(page, (node) => node.type === "form"), null)
+  assert.equal(findElement(page, (node) => node.type === "a" && node.props.children === "Check payment status")?.props.href,
+    "/calendar/no-show-fees/payment?appointment=appointment1&session_id=cs_test_fixture")
+  row.noShowFee.recoverySessionId = null
+  assert.equal(findElement(await render(), (node) => node.type === "a" && node.props.children === "Check payment status"), null)
+})
 
 test("recording an outcome preserves an unresolved ordinary Checkout and honors the accepted grace", async () => {
   const { row, events, review } = fixture()
