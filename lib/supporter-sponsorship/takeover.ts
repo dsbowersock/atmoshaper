@@ -27,7 +27,7 @@ export async function advanceScheduledSponsorship(db: PrismaClient, stripe: Stri
     || session.metadata.sponsorshipId !== offer.id) return false
   const setup = session.setup_intent
   if (!setup || typeof setup === "string" || setup.status !== "succeeded" || setup.usage !== "off_session"
-    || processorId(setup.customer) !== stripeCustomerId || setup.metadata.purpose !== SPONSORSHIP_PURPOSE
+    || processorId(setup.customer) !== stripeCustomerId || setup.metadata?.purpose !== SPONSORSHIP_PURPOSE
     || setup.metadata.sponsorshipId !== offer.id) return false
   const method = setup.payment_method
   if (!method || typeof method === "string" || method.type !== "card" || processorId(method.customer) !== stripeCustomerId) return false

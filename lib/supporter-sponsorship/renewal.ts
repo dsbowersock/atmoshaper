@@ -64,7 +64,8 @@ export async function reconcileSponsorshipRenewalEnd(
   let subscriptionId = offer.stripeSubscriptionId
   const stopping = Boolean(offer.renewalStopRequestedAt || expiredRecovery || missedTakeover)
   if (!subscriptionId && stopping && (offer.stripeCheckoutSessionId || offer.stripeCustomerId)) {
-    let session = offer.stripeCheckoutSessionId ? await stripe.checkout.sessions.retrieve(offer.stripeCheckoutSessionId) : null
+    let session: Stripe.Checkout.Session | null = offer.stripeCheckoutSessionId
+      ? await stripe.checkout.sessions.retrieve(offer.stripeCheckoutSessionId) : null
     if (!session && offer.stripeCustomerId) {
       const result = await stripe.checkout.sessions.list({ customer: offer.stripeCustomerId, limit: 2 })
       if (result.has_more || result.data.length !== 1) return null
