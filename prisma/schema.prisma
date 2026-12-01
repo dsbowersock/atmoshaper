@@ -846,6 +846,11 @@ model CommerceOrderItem {
   fulfillmentAdapterVersion String
   fulfillmentStatus CommerceFulfillmentStatus @default(PENDING)
   fulfilledAt        DateTime?
+  /// Immutable checkout manifest for a collection line.
+  collectionOfferRevision String?
+  collectionBackgroundKeys String[]            @default([])
+  /// Access is granted only when verified payment fulfills the collection.
+  collectionAccessStatus BackgroundOwnershipStatus?
   createdAt          DateTime                  @default(now())
   updatedAt          DateTime                  @updatedAt
   order              CommerceOrder             @relation(fields: [orderId, userId], references: [id, userId], onDelete: Restrict, map: "CommerceOrderItem_order_user_consistency_fkey")
@@ -858,6 +863,7 @@ model CommerceOrderItem {
   @@unique([id, userId])
   @@unique([id, userId, productType, productKey])
   @@index([productType, productKey])
+  @@index([userId, collectionAccessStatus], map: "CommerceOrderItem_collection_access_idx")
 }
 
 model CommercePayment {

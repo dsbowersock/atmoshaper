@@ -1,5 +1,6 @@
 /** Internal handler factories/default wiring; route.ts exposes only Next-supported entry exports. */
 import type { PrismaClient } from "@prisma/client"
+import { getBackgroundCollectionOffer } from "../../../../lib/commerce/background-collection.ts"
 import {
   commerceApiErrorResponse,
   getBackgroundCheckoutReturn,
@@ -25,7 +26,11 @@ function defaultDependencies(): StateDependencies {
   return {
     getSessionUserId: async () => (await (await import("../../../../auth.ts")).getCurrentSession())?.user?.id ?? null,
     loadUser: async (userId) => (await appPrisma()).user.findUnique({ where: { id: userId }, select: { id: true, emailVerified: true } }),
-    getSnapshot: async (userId) => getBackgroundCommerceSnapshot({ prismaClient: await appPrisma(), userId }),
+    getSnapshot: async (userId) => {
+      const snapshot = await getBackgroundCommerceSnapshot({ prismaClient: await appPrisma(), userId })
+      const collectionOffer = getBackgroundCollectionOffer()
+      return collectionOffer ? { ...snapshot, collectionOffer } : snapshot
+    },
     getReturn: async (userId, orderId) => getBackgroundCheckoutReturn(await appPrisma(), userId, orderId),
   }
 }

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatCommerceAmount } from "@/lib/background-commerce-client.js"
+import type { BackgroundCollectionOffer } from "@/lib/commerce/background-collection"
 import {
   legalDocumentAcceptanceId,
   requiredLegalDocumentsForEvent,
@@ -41,13 +42,15 @@ function currentBackgroundReturnPath(
 export function BackgroundCheckoutReview({
   open,
   onOpenChange,
+  collectionOffer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  collectionOffer?: BackgroundCollectionOffer
 }) {
   const pathname = usePathname() ?? "/chimer"
   const searchParams = useSearchParams()
-  const { state, startCheckout, backgroundPurchasesAvailable } = useBackgroundCommerce()
+  const { state, startCheckout, refresh, backgroundPurchasesAvailable } = useBackgroundCommerce()
   const [consentAccepted, setConsentAccepted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
@@ -57,6 +60,9 @@ export function BackgroundCheckoutReview({
   )
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const cart = state.snapshot?.cart
+  const canSubmit = collectionOffer
+    ? collectionOffer.revision === state.snapshot?.collectionOffer?.revision
+    : Boolean(cart?.items.length)
   const returnPath = currentBackgroundReturnPath(
     pathname,
     searchParams.get("source"),
@@ -72,13 +78,15 @@ export function BackgroundCheckoutReview({
 
   const submit = async () => {
     if (!purchasesAvailable || submitting) return
-    if (!consentAccepted || !cart || cart.items.length === 0) return
+    if (!consentAccepted || !canSubmit) return
     setSubmitting(true)
     setErrorMessage("")
     try {
       const returnIntent = {
         returnPath,
-        backgroundIds: cart.items.map((item) => item.productKey),
+        backgroundIds: collectionOffer
+          ? collectionOffer.backgrounds.map(({ id }) => id)
+          : cart?.items.map((item) => item.productKey) ?? [],
       }
       sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify(returnIntent))
       await startCheckout({
@@ -86,6 +94,7 @@ export function BackgroundCheckoutReview({
         combinedConsentAccepted: consentAccepted,
         purchaseCountry: "US",
         returnPath,
+        ...(collectionOffer ? { collectionOfferRevision: collectionOffer.revision } : {}),
       }, (orderId) => {
         try {
           sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify({ ...returnIntent, orderId }))
@@ -96,6 +105,7 @@ export function BackgroundCheckoutReview({
     } catch (error) {
       setSubmitting(false)
       setErrorMessage(error instanceof Error ? error.message : "Checkout could not be opened. Your account cart is unchanged.")
+      if (collectionOffer) void refresh()
     }
   }
 
@@ -108,14 +118,18 @@ export function BackgroundCheckoutReview({
         className="z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"
       >
         <DialogHeader>
-          <DialogTitle>Review checkout</DialogTitle>
+          <DialogTitle>{collectionOffer ? "Review permanent background collection" : "Review checkout"}</DialogTitle>
           <DialogDescription>
-            Permanent digital backgrounds. Purchases are U.S. only in this release.
+            {collectionOffer
+              ? "This one-time U.S. purchase covers the backgrounds listed below."
+              : "Permanent digital backgrounds. Purchases are U.S. only in this release."}
           </DialogDescription>
         </DialogHeader>
 
         <ul className="grid gap-2" aria-label="Backgrounds in checkout">
-          {cart?.items.map((item) => (
+          {collectionOffer ? collectionOffer.backgrounds.map(({ id, label }) => (
+            <li key={id} className="rounded-md border p-3 text-sm">{label}</li>
+          )) : cart?.items.map((item) => (
             <li key={item.productKey} className="flex justify-between gap-3 rounded-md border p-3 text-sm">
               <span>{item.displayName}</span>
               <span>{formatCommerceAmount(item.unitAmount, item.currency)}</span>
@@ -125,7 +139,7 @@ export function BackgroundCheckoutReview({
         <div className="grid gap-1 text-sm">
           <div className="flex justify-between gap-3 font-semibold">
             <span>Subtotal</span>
-            <span>{formatCommerceAmount(cart?.subtotalAmount ?? 0, cart?.currency)}</span>
+            <span>{formatCommerceAmount(collectionOffer?.unitAmount ?? cart?.subtotalAmount ?? 0, cart?.currency)}</span>
           </div>
           <p className="text-xs text-muted-foreground">
             Applicable tax is calculated from your billing address at Stripe Checkout.
@@ -168,6 +182,9 @@ export function BackgroundCheckoutReview({
           policy and support process.
         </p>
         {!purchasesAvailable ? <p role="status" className="text-sm text-muted-foreground">Background purchases are temporarily unavailable.</p> : null}
+        {collectionOffer && !canSubmit ? (
+          <p role="status" className="text-sm text-muted-foreground">The collection offer changed. Reopen the review to see the current offer.</p>
+        ) : null}
         {errorMessage ? <p role="alert" className="text-sm text-destructive">{errorMessage}</p> : null}
 
         <DialogFooter>
@@ -176,7 +193,7 @@ export function BackgroundCheckoutReview({
           </Button>
           <Button
             type="button"
-            disabled={!purchasesAvailable || !consentAccepted || submitting || !cart?.items.length}
+            disabled={!purchasesAvailable || !consentAccepted || submitting || !canSubmit}
             className={!purchasesAvailable ? "disabled:pointer-events-auto disabled:cursor-not-allowed" : undefined}
             onClick={() => void submit()}
           >

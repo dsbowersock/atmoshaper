@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { centerCarouselItem } from "./carousel-test-helpers"
+import type { BackgroundCollectionOffer } from "../../lib/commerce/background-collection"
 import { installSignedInUserFixture, projectDatabaseFreeAccountBootstrap, removeSignedInUserFixture } from "./signed-in-user-fixture"
 
 const USER_ID = "background-commerce-browser-user"
@@ -36,6 +37,7 @@ type Ownership = {
 type CommerceSnapshot = {
   creditBalance: number
   ownedBackgroundIds: string[]
+  collectionOffer?: BackgroundCollectionOffer
   ownerships: Ownership[]
   cart: {
     items: CartItem[]
@@ -1238,6 +1240,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
     .getByRole("button", { name: "Buy permanently for $1" }).click()
   const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
   await expect(cart).toContainText(AURORA_NAME)
+  await expect(cart.getByRole("button", { name: "Review collection" })).toHaveCount(0)
   await cart.getByRole("button", { name: "Review checkout" }).click()
   const review = page.getByRole("dialog", { name: "Review checkout" })
   const continueToCheckout = review.getByRole("button", { name: "Continue to Checkout" })
@@ -1297,4 +1300,50 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   await expect(ownedInMusic).toHaveAttribute("data-background-access-state", "owned-purchase")
   await ownedInMusic.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
   await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+})
+
+test("Clock reviews the exact permanent background collection before requesting payment", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
+  const baseURL = String(testInfo.project.use.baseURL)
+  const revision = "a".repeat(64)
+  const fixture = await installCommerceFixture({
+    context,
+    page,
+    baseURL,
+    projectName: testInfo.project.name,
+    initialSnapshot: emptySnapshot({
+      collectionOffer: {
+        revision,
+        unitAmount: 1250,
+        currency: "usd",
+        backgrounds: [{ id: AURORA_ID, label: AURORA_NAME }, { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME }],
+      },
+    }),
+  })
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock" && !url.search, async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    const document = await response.text()
+    const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
+      ? document : projectDatabaseFreeAccountBootstrap(document, { user: fixture.sessionIdentity })
+    await route.fulfill({
+      response,
+      body: signedInDocument.replace(String.raw`\"backgroundPurchasesAvailable\":false`, String.raw`\"backgroundPurchasesAvailable\":true`),
+    })
+  })
+
+  await openClockBackground(page)
+  const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
+  await cart.getByRole("button", { name: "Review collection" }).click()
+  const review = page.getByRole("dialog", { name: "Review permanent background collection" })
+  await expect(review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem"))
+    .toHaveText([AURORA_NAME, DOTTED_GLOW_NAME])
+  await expect(review.getByText("$12.50", { exact: true })).toBeVisible()
+  await expect(review.getByRole("button", { name: "Continue to Checkout" })).toBeDisabled()
+  expect(fixture.checkoutBodies).toHaveLength(0)
+  await review.getByRole("checkbox", { name: /accept the current Digital Purchases/i }).check()
+  await review.getByRole("button", { name: "Continue to Checkout" }).click()
+  await expect.poll(() => fixture.checkoutBodies.length).toBe(1)
+  expect(fixture.checkoutBodies[0]).toMatchObject({ collectionOfferRevision: revision, combinedConsentAccepted: true })
+  expect(fixture.checkoutBodies[0]).not.toHaveProperty("unitAmount")
 })

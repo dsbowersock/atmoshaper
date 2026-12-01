@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as commerceCatalog from "../lib/commerce/catalog.ts"
+import { getBackgroundCollectionOffer } from "../lib/commerce/background-collection.ts"
 import {
   assertBackgroundCommercePurchasingReady,
   createBackgroundPurchaseCheckoutSession,
@@ -97,6 +98,62 @@ function request(body) {
     body: JSON.stringify(body),
   })
 }
+
+it("does not prepare checkout for an unavailable or changed collection offer", async () => {
+  for (const env of [
+    readyEnv(),
+    readyEnv({
+      BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+      BACKGROUND_COLLECTION_PRICE_CENTS: "1500",
+      BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-aurora",
+    }),
+  ]) {
+    const { deps, calls } = checkoutHarness({ env })
+    const handler = createBackgroundCheckoutPostHandler(deps)
+    const response = await handler(request(consentInput({ collectionOfferRevision: "stale-offer" })))
+    assert.ok(response.status >= 400)
+    assert.equal(calls.length, 0)
+  }
+})
+
+it("uses the reviewed collection's server-owned price and revision in Stripe Checkout", async () => {
+  const env = readyEnv({
+    BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+    BACKGROUND_COLLECTION_PRICE_CENTS: "1500",
+    BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-aurora,massage-lab-dotted-glow",
+  })
+  const offer = getBackgroundCollectionOffer(env)
+  assert.deepEqual(offer.backgrounds.map(({ label }) => label), ["Interstellar", "Shimmer"])
+  const checkoutCalls = []
+  const { deps } = checkoutHarness({
+    env,
+    prepareOrder: async ({ collectionOffer }) => {
+      assert.deepEqual(collectionOffer, offer)
+      return order({ items: [{
+        productType: "background_collection",
+        productKey: "permanent-background-collection",
+        displayName: "Permanent background collection",
+        unitAmount: collectionOffer.unitAmount,
+        collectionOfferRevision: collectionOffer.revision,
+        quantity: 1,
+        currency: "usd",
+      }] })
+    },
+    createCheckoutSession: async (input) => createBackgroundPurchaseCheckoutSession({
+      ...input,
+      stripeClient: { checkout: { sessions: { create: async (payload) => {
+        checkoutCalls.push(payload)
+        return { id: "cs_collection", url: "https://checkout.stripe.com/c/pay", expires_at: NOW.getTime() / 1000 + 1800 }
+      } } } },
+    }),
+  })
+  const handler = createBackgroundCheckoutPostHandler(deps)
+  const response = await handler(request(consentInput({ collectionOfferRevision: offer.revision, unitAmount: 1 })))
+  assert.equal(response.status, 200)
+  assert.equal(checkoutCalls[0].line_items.length, 1)
+  assert.equal(checkoutCalls[0].line_items[0].price_data.unit_amount, 1500)
+  assert.equal(checkoutCalls[0].line_items[0].price_data.product_data.metadata.collectionOfferRevision, offer.revision)
+})
 
 function checkoutHarness(overrides = {}) {
   const calls = []

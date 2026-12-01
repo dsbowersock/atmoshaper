@@ -2,12 +2,15 @@ import type { PrismaClient } from "@prisma/client"
 import type { CommerceAdminUser } from "./admin-access.ts"
 import {
   derivePaymentDisputeProjection,
+  hasActivePurchasedAccess,
   initiateBackgroundRefund,
   repairCommerceReversalIssue,
 } from "./reversal-service.ts"
 
 type RefundOrderItem = {
   id: string
+  productType?: string
+  collectionAccessStatus?: string | null
   orderId: string
   lineTotalCents: number
   currency: string
@@ -166,7 +169,7 @@ export async function prepareCommerceAdminRefund(input: {
   if (selected.some((item) => !item)) throw new Error("Select items from this order.")
   for (const item of selected as RefundOrderItem[]) {
     const duplicate = item.refundItems.some((entry) => ["PENDING", "SUCCEEDED"].includes(entry.refund?.status ?? ""))
-    if (item.orderId !== order.id || item.currency !== order.currency || item.lineTotalCents <= 0 || duplicate || item.ownership?.source !== "PURCHASE" || item.ownership.status !== "ACTIVE") {
+    if (item.orderId !== order.id || item.currency !== order.currency || item.lineTotalCents <= 0 || duplicate || !hasActivePurchasedAccess(item)) {
       throw new Error("Select currently refundable purchase items.")
     }
   }
@@ -350,10 +353,9 @@ export async function getCommerceAdminOrderDetail(input: {
       totalAmount: item.lineTotalCents,
       currency: "usd" as const,
       fulfillmentStatus: item.fulfillmentStatus,
-      ownershipStatus: item.ownership?.status ?? null,
+      ownershipStatus: item.collectionAccessStatus ?? item.ownership?.status ?? null,
       refundable: ["PAID", "PARTIALLY_REFUNDED"].includes(order.status)
-        && item.ownership?.source === "PURCHASE"
-        && item.ownership.status === "ACTIVE"
+        && hasActivePurchasedAccess(item)
         && !item.refundItems.some((entry) => ["PENDING", "SUCCEEDED"].includes(entry.refund?.status ?? "")),
     })),
     payments: order.payments.map((payment) => ({

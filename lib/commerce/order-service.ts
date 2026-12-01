@@ -1,8 +1,12 @@
 import type { Prisma, PrismaClient } from "@prisma/client"
+import type { BackgroundCollectionOffer } from "./background-collection.ts"
 import {
+  BACKGROUND_COLLECTION_ADAPTER_VERSION,
+  BACKGROUND_COLLECTION_PRODUCT_KEY,
   CHECKOUT_RESERVATION_MINUTES,
   COMMERCE_CURRENCY,
   COMMERCE_PRODUCT_BACKGROUND,
+  COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
   COMMERCE_PURCHASE_COUNTRIES,
 } from "./constants.js"
 import { normalizeCommerceReturnPath } from "./catalog.ts"
@@ -32,6 +36,7 @@ export type PrepareBackgroundOrderInput = {
   legalAcceptance: unknown
   returnPath?: unknown
   now?: Date
+  collectionOffer?: BackgroundCollectionOffer
 }
 
 export type PreparedBackgroundOrder = {
@@ -42,12 +47,13 @@ export type PreparedBackgroundOrder = {
   subtotalAmount: number
   currency: typeof COMMERCE_CURRENCY
   items: Array<{
-    productType: typeof COMMERCE_PRODUCT_BACKGROUND
+    productType: typeof COMMERCE_PRODUCT_BACKGROUND | typeof COMMERCE_PRODUCT_BACKGROUND_COLLECTION
     productKey: string
     displayName: string
-    unitAmount: 100
+    unitAmount: number
     quantity: 1
     currency: typeof COMMERCE_CURRENCY
+    collectionOfferRevision?: string
   }>
 }
 
@@ -71,6 +77,7 @@ type StoredOrder = {
     unitPriceCents: number
     quantity: number
     currency: string
+    collectionOfferRevision?: string | null
   }>
 }
 
@@ -154,21 +161,25 @@ function preparedOrderResult(order: StoredOrder): PreparedBackgroundOrder {
     subtotalAmount: order.subtotalCents,
     currency: COMMERCE_CURRENCY,
     items: order.items.map((item) => {
+      const isCollection = item.productType === COMMERCE_PRODUCT_BACKGROUND_COLLECTION
+      const validProduct = isCollection
+        ? item.productKey === BACKGROUND_COLLECTION_PRODUCT_KEY && Boolean(item.collectionOfferRevision)
+        : item.productType === COMMERCE_PRODUCT_BACKGROUND && item.unitPriceCents === 100
       if (
-        item.productType !== COMMERCE_PRODUCT_BACKGROUND
-        || item.unitPriceCents !== 100
+        !validProduct
         || item.quantity !== 1
         || item.currency !== COMMERCE_CURRENCY
       ) {
         throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
       }
       return {
-        productType: COMMERCE_PRODUCT_BACKGROUND,
+        productType: isCollection ? COMMERCE_PRODUCT_BACKGROUND_COLLECTION : COMMERCE_PRODUCT_BACKGROUND,
         productKey: item.productKey,
         displayName: item.displayName,
-        unitAmount: 100,
+        unitAmount: item.unitPriceCents,
         quantity: 1,
         currency: COMMERCE_CURRENCY,
+        ...(item.collectionOfferRevision ? { collectionOfferRevision: item.collectionOfferRevision } : {}),
       }
     }),
   }
@@ -239,8 +250,15 @@ async function prepareBackgroundOrderInTransaction(
     now: input.now,
   })
   const existing = await activePreparedResult(tx, reconciled)
-  if (existing) return existing
-  if (reconciled.snapshot.items.length === 0) {
+  const offer = input.collectionOffer
+  if (existing) {
+    // A retry can resume only the exact purchase that the buyer reviewed.
+    if (existing.items[0]?.collectionOfferRevision !== offer?.revision) {
+      throw new CommerceError({ code: COMMERCE_ERROR_CODES.RESERVED_CART })
+    }
+    return existing
+  }
+  if (!offer && reconciled.snapshot.items.length === 0) {
     throw new CommerceError({ code: COMMERCE_ERROR_CODES.EMPTY_CART })
   }
 
@@ -249,7 +267,19 @@ async function prepareBackgroundOrderInTransaction(
   const reservationExpiresAt = new Date(
     input.now.getTime() + CHECKOUT_RESERVATION_MINUTES * 60 * 1000,
   )
-  const subtotalCents = reconciled.snapshot.subtotalAmount
+  const collectionBackgroundKeys = offer?.backgrounds.map(({ id }) => id)
+  if (collectionBackgroundKeys && await tx.commerceOrderItem.findFirst({
+    where: {
+      userId: input.userId,
+      productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
+      collectionBackgroundKeys: { equals: collectionBackgroundKeys },
+      collectionAccessStatus: { in: ["ACTIVE", "REFUND_PENDING", "DISPUTE_SUSPENDED"] },
+    },
+    select: { id: true },
+  })) {
+    throw new CommerceError({ code: COMMERCE_ERROR_CODES.ALREADY_OWNED })
+  }
+  const subtotalCents = offer?.unitAmount ?? reconciled.snapshot.subtotalAmount
   const order = await tx.commerceOrder.create({
     data: {
       userId: input.userId,
@@ -264,7 +294,19 @@ async function prepareBackgroundOrderInTransaction(
       purchaseCountry,
       returnPath: normalizeCommerceReturnPath(input.returnPath),
       items: {
-        create: reconciled.snapshot.items.map((product) => ({
+        create: offer ? [{
+          productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION,
+          productKey: BACKGROUND_COLLECTION_PRODUCT_KEY,
+          displayName: "Permanent background collection",
+          unitPriceCents: offer.unitAmount,
+          quantity: 1,
+          allocatedTaxCents: 0,
+          lineTotalCents: offer.unitAmount,
+          currency: offer.currency,
+          fulfillmentAdapterVersion: BACKGROUND_COLLECTION_ADAPTER_VERSION,
+          collectionOfferRevision: offer.revision,
+          collectionBackgroundKeys,
+        }] : reconciled.snapshot.items.map((product) => ({
           productType: product.productType,
           productKey: product.productKey,
           displayName: product.displayName,
@@ -334,6 +376,7 @@ export async function prepareBackgroundOrder(
     purchaseCountry: input.purchaseCountry,
     legalAcceptance: input.legalAcceptance,
     returnPath: input.returnPath,
+    collectionOffer: input.collectionOffer,
     now,
   })
 

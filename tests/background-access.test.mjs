@@ -14,6 +14,7 @@ function createAccessDatabase({
   subscriptions = [],
   temporaryGrants = [],
   ownership = null,
+  collectionKeys = [],
   balance = 2,
   reservation = null,
 } = {}) {
@@ -91,6 +92,14 @@ function createAccessDatabase({
         return state.reservation
       },
     },
+    commerceOrderItem: {
+      async findFirst({ where }) {
+        record("commerceOrderItem")
+        return where.userId === "user-1" && where.productType === "background_collection"
+          && where.collectionAccessStatus === "ACTIVE" && collectionKeys.includes(where.collectionBackgroundKeys.has)
+          ? { id: "collection-line" } : null
+      },
+    },
   }
 
   const database = {
@@ -132,6 +141,15 @@ async function resolve(database, backgroundId = PREMIUM_BACKGROUND) {
 }
 
 describe("canonical background access", () => {
+  it("keeps active collection ownership when an overlapping individual purchase is reversed", async () => {
+    const { database } = createAccessDatabase({
+      ownership: { status: "REFUND_REVOKED", source: "PURCHASE" },
+      collectionKeys: [PREMIUM_BACKGROUND],
+    })
+    assert.equal((await resolve(database)).accessSource, "ownership")
+    assert.equal((await resolve(database)).canCustomizeColors, true)
+    assert.equal((await resolve(database, LATER_PREMIUM_BACKGROUND)).canUse, false)
+  })
   it("aligns color customization with canonical selected-background access", async () => {
     const colorAccessMatrix = [
       { name: "free background", fixture: "free", expected: true },
