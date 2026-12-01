@@ -412,11 +412,12 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
 }
 
 test("Square checkout cannot cross the private pilot's recorded merchant workspace", async () => {
-  const { open, state } = squareServiceFixture()
+  const { api, open, state } = squareServiceFixture()
   await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
     assert.equal(await open(), null)
     assert.equal(state.row, null)
     assert.deepEqual(state.paths, [])
+    assert.deepEqual(await api.listSquareAppointments({ userId: "staff", practiceId: "practice" }, config), { rows: [], hasOlder: false })
   })
 })
 

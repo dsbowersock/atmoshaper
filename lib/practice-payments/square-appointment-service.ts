@@ -83,7 +83,7 @@ export async function listSquareMerchantReviewReceipts(userId: string, practiceI
 
 /** The list includes only the recorded seller's balances and verified receipts. */
 export async function listSquareAppointments(scope: Scope, config: SquareConfig, page = 1) {
-  if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return []
+  if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return { rows: [], hasOlder: false }
   const pageSize = 30
   const rows = await prisma.appointment.findMany({
     where: { AND: [squareAppointmentScope(scope, config), { OR: [

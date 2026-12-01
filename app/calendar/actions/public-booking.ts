@@ -43,7 +43,7 @@ import {
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
-import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
 import {
   STAFF_ROLES,
@@ -714,7 +714,9 @@ async function createBookingSequenceMutation({
   networkIdentifier?: string
 }) {
   const mutate = async (tx: Prisma.TransactionClient) => {
-    const access = publicRequest ? await appointmentPilotBookingAccess(tx, practiceId, userId) : "public"
+    const privateConversion = !publicRequest && isAppointmentPilotPractice(practiceId)
+    const access = publicRequest ? await appointmentPilotBookingAccess(tx, practiceId, userId)
+      : privateConversion ? "private" : "public"
     if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     if (publicRequest) {
       await acquirePublicRequestLock(tx, publicRequest.owner)
@@ -782,6 +784,9 @@ async function createBookingSequenceMutation({
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    if (privateConversion && (!userId || !await isCurrentAppointmentPilotActor(tx, "owner", userId, practiceId))) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+    }
     const requiresCardReserve = paymentMode === "CARD_TO_RESERVE"
     const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : FULL_PREPAYMENT_POLICY
     const requiresPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
@@ -1330,7 +1335,7 @@ export async function convertWaitlistEntry(formData: FormData) {
     throw new Error("Choose a valid confirmed start time.")
   }
 
-  const membership = await assertPracticeAccess(entry.practiceId, userId, STAFF_ROLES)
+  const membership = await assertPracticeAccess(entry.practiceId, userId, isAppointmentPilotPractice(entry.practiceId) ? ["OWNER"] : STAFF_ROLES)
   if (membership.role === "THERAPIST" && preferredProviderId !== userId) {
     throw new Error("Therapists can only convert waitlist requests to their own schedule.")
   }

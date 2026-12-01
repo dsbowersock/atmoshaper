@@ -1,7 +1,7 @@
 import "server-only"
 
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 
 import { redirect } from "next/navigation"
@@ -739,7 +739,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     throw new Error("Choose an active appointment request.")
   }
 
-  const membership = await assertPracticeAccess(appointment.practiceId, userId, STAFF_ROLES)
+  const roles = isAppointmentPilotPractice(appointment.practiceId) ? ["OWNER"] : STAFF_ROLES
+  const membership = await assertPracticeAccess(appointment.practiceId, userId, roles)
   if (membership.role === "THERAPIST" && appointment.therapistId !== userId) {
     throw new Error("You can only review requests for your own schedule.")
   }
@@ -747,7 +748,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const prepayment = appointment.bookingGroup?.prepayment
   if (prepayment) {
     await prisma.$transaction(async (tx) => {
-      const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, STAFF_ROLES)
+      const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
       await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role, nextStatus === "CONFIRMED")
     })
     revalidateCalendarRoutes(appointment.practice.slug)
@@ -766,7 +767,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
       eventIds: [appointment.eventId],
-      operator: { userId, roles: STAFF_ROLES },
+      operator: { userId, roles },
     })
     // The operator check above and this request read share the scheduling transaction.
     const current = await tx.appointment.findFirst({
