@@ -18,8 +18,9 @@ export function proxy(request: NextRequest) {
     `frame-src ${cdn}`,
     `connect-src 'self' ${cdn} ${pci} https://o160250.ingest.sentry.io${dev ? " ws:" : ""}`,
     `style-src 'self' 'unsafe-inline' ${cdn}`,
-    "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net",
-    "img-src 'self' data: blob:",
+    // The embedded card SDK also loads Square font styles and its own image assets.
+    "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net https://cash-f.squarecdn.com",
+    `img-src 'self' data: blob: ${cdn}`,
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",

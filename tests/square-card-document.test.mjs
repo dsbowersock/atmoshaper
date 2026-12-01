@@ -43,6 +43,8 @@ test("the Square buyer payment document receives a fresh, mode-specific CSP for 
     assert.ok(!scripts.includes("'unsafe-inline'"))
     assert.deepEqual(directives.get("frame-src").split(" "), [cdn])
     assert.ok(directives.get("connect-src").split(" ").includes(api))
+    assert.ok(directives.get("img-src").split(" ").includes(cdn))
+    assert.ok(directives.get("font-src").split(" ").includes("https://cash-f.squarecdn.com"))
     assert.equal(directives.get("frame-ancestors"), "'none'")
     assert.equal(response.options.request.headers.get("Content-Security-Policy"), csp)
   }
