@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 1 card reservation and no-show fee batch 8
+
+Continued #138 from `a6d1f31a` and verified live `origin/main` at `366e90ec`. Integrated #147 through reviewed application commit `0b1ca614`. Review added second-precision cancellation time, no-show grace enforcement, protection for unresolved ordinary payments, retry of terminal Stripe events during processor lag, and permanent fee-consent revocation when an appointment time changes. It also added safe waiver after decline and kept payable add-ons available to the buyer. Verification used seeded PostgreSQL and intercepted Stripe responses. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)
+
 ## December 1 full appointment prepayment batch 7
 
 Continued #138 from `cfbadc4d` and verified live `origin/main` at `366e90ec`. Integrated #146 with frozen seller and amount terms, automatic and manual payment holds, and signed Connect settlement. Review corrected booking lock order, first Checkout cutoff and expired holds, merchant-only late receipt access, and the final availability check before confirmation. Disposable PostgreSQL and intercepted Stripe responses verified that a late payment keeps its receipt after the original time has been booked again. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Plan and verification](superpowers/plans/2026-11-30-booking-prepayment-146.md)

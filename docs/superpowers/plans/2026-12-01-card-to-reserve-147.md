@@ -11,3 +11,14 @@ Issue [#147](https://github.com/dsbowersock/atmoshaper/issues/147) adds Stripe c
 - The additive migration preserves full prepayment, ordinary reception balances, and membership billing. Validate setup, late and abandoned holds, wrong-account delivery, duplicate fees, seller permissions, waived and prepaid cases, declines and authentication recovery using disposable PostgreSQL and intercepted Stripe transport. The fixture establishes local behavior. Stripe sandbox activation, provider settings, live payment activity and deployment require separate authorization.
 
 [Stripe Checkout in setup mode](https://docs.stripe.com/payments/checkout/save-and-reuse) · [Stripe card declines](https://docs.stripe.com/declines/card) · [Stripe idempotent requests](https://docs.stripe.com/api/idempotent_requests)
+
+## December 1 local verification
+
+The integration started at `a6d1f31a`. Both the local tracking ref and the live `origin/main` ref resolved to `366e90eceaac1c67476f8dbccccc26485c7af576`. Independent specification and standards review led to the grouped fixes in `533db8bd`. The second-precision cancellation follow-up cleared re-review at application commit `0b1ca614`.
+
+- All 1,050 selected Node tests passed across 70 files. Prisma generation and validation, changed-file ESLint, TypeScript, and the provider-disabled production-mode build passed.
+- The 60th migration applied on disposable PostgreSQL upgraded from the 59-migration baseline. It preserved the original appointment merchant destination, ordinary and full-prepayment receipts, and existing Supporter billing.
+- Signed-in Chromium used real localhost PostgreSQL, synthetic accounts, and Stripe SDK requests intercepted before network dispatch. It verified explicit consent, $0 setup, wrong-account and stale-event handling, manual approval under a practitioner merchant, expiry and calendar release, separate fee authority, immutable fee terms after a policy change, prior-payment credit, explicit charge and waiver, buyer-only hosted recovery after a decline, merchant waiver after a decline, and duplicate event replay.
+- Desktop and mobile public-booking and membership-return regressions passed 14 cases. Six private membership cases were skipped because their separate fixture database was absent.
+
+The 45-minute test hold and synthetic policy amounts were local fixture values. GitHub still records #146, #147 and #148 as open prerequisites for #149. On this branch, only #148 remains to satisfy #149. Stripe sandbox acceptance, production hold configuration and any provider or release actions have their own approval gates.

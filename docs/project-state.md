@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 1 card reservation and no-show fee checkpoint
+
+Batch 8 of #138 integrates #147 locally on `codex/web-practice-138`. Practice Owners can require a card through Stripe Checkout. Buyers explicitly accept the collecting business, fees and timing. Automatic reservations hold the slot immediately, while manual requests open the hold after approval. Verified setup confirms the booking and collects $0. An expired setup releases the reserved time and resources. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Card to reserve #147](https://github.com/dsbowersock/atmoshaper/issues/147) · [Plan and verification](superpowers/plans/2026-12-01-card-to-reserve-147.md)
+
+The original collecting business or its separately authorized staff can charge or waive a reviewed fee. A recorded appointment outcome has no payment side effect. The review uses the accepted terms, actual cancellation time or completed no-show grace, and verified prior payments. A decline can move to buyer-initiated Checkout once Stripe verifies cancellation of the original intent.
+
+#149 has both Stripe booking-policy prerequisites on the integration branch and still needs #148. The 45-minute hold was used for local tests. Production hold duration, Stripe sandbox acceptance, draft publication, merge, deployment and provider changes require separate approval. [Square checkout #148](https://github.com/dsbowersock/atmoshaper/issues/148) · [Square booking policies #149](https://github.com/dsbowersock/atmoshaper/issues/149)
+
 ## December 1 full appointment prepayment checkpoint
 
 Batch 7 of #138 integrates #146 locally on `codex/web-practice-138`. A practice Owner can require full prepayment for public bookings. A practitioner who uses their own merchant accepts the policy for that account. Signed-in buyers can prepay one same-merchant group using one frozen USD total. Automatic bookings start on a payment hold. Manual bookings remain in review until approval opens the hold. Only a verified payment from the recorded merchant account can confirm the group. [Spec #138](https://github.com/dsbowersock/atmoshaper/issues/138) · [Full prepayment #146](https://github.com/dsbowersock/atmoshaper/issues/146) · [Plan and verification](superpowers/plans/2026-11-30-booking-prepayment-146.md)
