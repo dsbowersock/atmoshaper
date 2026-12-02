@@ -93,8 +93,10 @@ describe("Neon transfer hardening", () => {
     assert.match(source, /serviceTypes: \{[\s\S]*select: \{[\s\S]*variants: \{[\s\S]*select: \{[\s\S]*durationMinutes: true,[\s\S]*priceCents: true/)
     assert.match(source, /memberships: \{\s*where: \{ role: \{ in: \["OWNER", "THERAPIST"\] \} \},\s*select: \{ userId: true, practitionerMerchant: practitionerMerchantSelection, practitionerSquareMerchant: squareMerchantSelection, user: \{ select: \{ name: true, profile: \{ select: \{ therapistName: true \} \} \} \} \}/)
     const merchantSelections = await readFile(new URL("../lib/practice-appointment-ownership.ts", import.meta.url), "utf8")
-    assert.match(merchantSelections, /const practitionerMerchantSelection = \{\s*select: \{ id: true, practiceId: true, practice: \{ select: \{ name: true \} \} \},\s*\}/)
+    assert.match(merchantSelections, /const practitionerMerchantSelection = \{\s*select: \{ id: true, practiceId: true, accountId: true, practice: \{ select: \{ name: true \} \} \},\s*\}/)
     assert.match(merchantSelections, /const squareMerchantSelection = \{\s*select: \{ id: true, practiceId: true, sellerName: true, useForNewAppointments: true \},\s*\}/)
+    // Routing reads stay server-side. The picker receives only these merchant fields.
+    assert.match(source, /merchants: Object\.fromEntries\(guestEligibleProviders\.map\(\(\{ userId, merchant \}\) => \[userId, \{\s*label: merchant\.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey\(merchant\),\s*processor: merchant\.originalSquareMerchantId \? "Square" as const : merchant\.originalStripeMerchantId \? "Stripe" as const : undefined,\s*\}\]\)\),/)
     assert.doesNotMatch(source, /include:\s*\{[\s\S]*bookingPolicy: true/)
     assert.doesNotMatch(source, /include:\s*\{\s*user: \{ select: \{ name: true, email: true \} \}/)
     assert.doesNotMatch(source, /email: true/)
