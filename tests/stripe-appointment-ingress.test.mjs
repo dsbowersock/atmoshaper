@@ -27,17 +27,7 @@ function moduleWith(relative, dependencies) {
 const attemptId = "b1996376-c9f6-4976-aa02-65fd172f9718"
 const stripe = new Stripe("sk_test_synthetic_only")
 
-test("setup-only lets the nominated Owner create and confirm a hosted Stripe seller while collection stays off", async (t) => {
-  const settings = {
-    ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "1",
-    ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
-    ATMO_APPOINTMENT_STRIPE_MODE: "live",
-    ATMO_APPOINTMENT_STRIPE_SETUP_KEY: undefined,
-    ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "sk_live_synthetic_only",
-    ATMO_APPOINTMENT_STRIPE_ORIGIN: "https://atmoshaper.example",
-    ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID: "ca_synthetic",
-    ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET: undefined,
-  }
+function useStripeSettings(t, settings) {
   for (const [name, value] of Object.entries(settings)) {
     const previous = process.env[name]
     if (value === undefined) delete process.env[name]
@@ -47,6 +37,19 @@ test("setup-only lets the nominated Owner create and confirm a hosted Stripe sel
       else process.env[name] = previous
     })
   }
+}
+
+test("Stripe setup and restricted collection use separate credentials and enrollment permissions", async (t) => {
+  useStripeSettings(t, {
+    ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "1",
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
+    ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_SETUP_KEY: undefined,
+    ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "sk_live_synthetic_only",
+    ATMO_APPOINTMENT_STRIPE_ORIGIN: "https://atmoshaper.example",
+    ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID: "ca_synthetic",
+    ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET: undefined,
+  })
   const provider = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
     "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
   })
@@ -152,6 +155,37 @@ test("setup-only lets the nominated Owner create and confirm a hosted Stripe sel
   process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = "sk_live_synthetic_only"
   assert.equal(provider.appointmentStripeCreationConfig().oauthClientId, "ca_synthetic")
   assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, false)
+  assert.equal(provider.appointmentStripeEnrollmentConfig().hostedEnrollmentEnabled, true)
+
+  process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = "rk_live_collection_fixture"
+  assert.equal(provider.appointmentStripeCreationConfig()?.livemode, true)
+  assert.equal(provider.appointmentStripeCreationConfig().oauthClientId, "")
+  assert.equal(provider.appointmentStripeEnrollmentConfig().hostedEnrollmentEnabled, false)
+  userId = "owner"
+  const beforeRestrictedEnrollment = transactions
+  await withAppointmentPilot({ practiceId: "workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    for (const choice of ["hosted", "existing"]) {
+      form.set("choice", choice)
+      await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments\?practice=workspace$/)
+    }
+  })
+  assert.equal(transactions, beforeRestrictedEnrollment)
+
+  process.env.ATMO_APPOINTMENT_STRIPE_ENABLED = "0"
+  assert.equal(provider.appointmentStripeCreationConfig(), null)
+  assert.equal(provider.appointmentStripeConfig()?.webhookSecret, "whsec_synthetic_only")
+  process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY
+  assert.equal(provider.appointmentStripeConfig(), null)
+  for (const invalid of ["rk_test_collection_fixture", "rk_live_", "pk_live_fixture", ""]) {
+    process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = invalid
+    assert.equal(provider.appointmentStripeConfig(), null)
+  }
+  process.env.ATMO_APPOINTMENT_STRIPE_MODE = "test"
+  process.env.ATMO_APPOINTMENT_STRIPE_ENABLED = "1"
+  process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = "rk_test_collection_fixture"
+  assert.equal(provider.appointmentStripeCreationConfig()?.livemode, false)
+  delete process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET
+  assert.equal(provider.appointmentStripeConfig(), null)
 })
 
 test("Accounts v2 accepts Stripe's Connect setup address with strict origin and path checks", async () => {
@@ -209,11 +243,22 @@ test("both Stripe account paths require the exact account's public seller and st
   }
 })
 
-test("Connect ingress bounds and authenticates the raw body, scopes the account and asks for delivery retry", async () => {
+test("paused Connect ingress accepts a restricted key and signed retries for the original account", async (t) => {
+  useStripeSettings(t, {
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
+    ATMO_APPOINTMENT_STRIPE_MODE: "test",
+    ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "rk_test_collection_fixture",
+    ATMO_APPOINTMENT_STRIPE_SETUP_KEY: undefined,
+    ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET: webhookSecret,
+  })
+  const provider = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+    "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
+  })
+  assert.equal(provider.appointmentStripeCreationConfig(), null)
   const signals = []
   const { POST } = moduleWith("../app/api/appointments/stripe/webhook/route.ts", {
     "@/lib/practice-payments/bounded-webhook-body": { boundedWebhookBody },
-    "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeConfig: () => config },
+    "@/lib/practice-payments/stripe-appointment-provider": provider,
     "@/lib/practice-payments/stripe-appointment-checkout": checkout,
     "@/lib/practice-payments/appointment-stripe-service": {
       reconcileAppointmentCheckout: async (_stripe, _livemode, signal) => {

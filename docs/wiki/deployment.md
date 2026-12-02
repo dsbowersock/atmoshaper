@@ -53,6 +53,13 @@ substitute for the collection or settlement key. Omit the setup-only setting
 outside the enrollment release. Before release, check whether any active
 booking policies outside the pilot would be affected by its scope.
 
+`ATMO_APPOINTMENT_STRIPE_SECRET_KEY` accepts a matching-mode restricted key for
+appointment payments and signed settlement. Store it separately from the setup
+key with the dedicated appointment signing secret. With restricted collection,
+use setup-only mode for new hosted seller enrollment. Existing seller verification
+and payment recovery continue through the collection credential. Verify the exact
+restricted grants in Stripe Sandbox before provisioning a live key.
+
 Verify the key's permissions in Stripe Sandbox before provisioning the live
 key. Start with platform Write on **Accounts v2** and **Account Links**, and
 platform Read on **Accounts** for the v1 seller display details. Stripe's editor
