@@ -30,11 +30,11 @@ function publicSeller(account: Stripe.Account, accountId: string): MerchantVerif
   return { state: "READY", seller: { sellerName, statementDescriptor } }
 }
 
-function appointmentStripeApiConfig() {
-  const key = process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY || ""
+function appointmentStripeApiConfig(key: string, kind: "sk" | "rk") {
   const mode = process.env.ATMO_APPOINTMENT_STRIPE_MODE
-  const prefix = mode === "test" ? "sk_test_" : mode === "live" ? "sk_live_" : ""
-  if (!prefix || !key.startsWith(prefix)) return null
+  if (mode !== "test" && mode !== "live") return null
+  const prefix = `${kind}_${mode}_`
+  if (!key.startsWith(prefix) || key.length === prefix.length) return null
   const stripe = new Stripe(key, { timeout: 8_000, maxNetworkRetries: 0 })
   return { stripe, livemode: mode === "live" }
 }
@@ -43,7 +43,7 @@ function appointmentStripeApiConfig() {
 export function appointmentStripeConfig() {
   const webhookSecret = process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET || ""
   if (!webhookSecret.startsWith("whsec_")) return null
-  const config = appointmentStripeApiConfig()
+  const config = appointmentStripeApiConfig(process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY || "", "sk")
   return config && { ...config, webhookSecret }
 }
 
@@ -64,13 +64,13 @@ export function appointmentStripeCreationConfig() {
   return { ...config, origin, oauthClientId: /^ca_[a-zA-Z0-9]+$/.test(oauthClientId) ? oauthClientId : "" }
 }
 
-/** The scoped Owner can complete hosted setup before enabling collection or signing ingress. */
+/** Hosted setup uses a separate restricted key and can run before collection or signing ingress. */
 export function appointmentStripeEnrollmentConfig() {
   if (!stripeAppointmentSetupOnly()) {
     const config = appointmentStripeCreationConfig()
     return config && { ...config, setupOnly: false }
   }
-  const config = appointmentStripeApiConfig()
+  const config = appointmentStripeApiConfig(process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY || "", "rk")
   const origin = appointmentStripeOrigin()
   return config && origin ? { ...config, origin, oauthClientId: "", setupOnly: true } : null
 }

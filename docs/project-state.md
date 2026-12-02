@@ -2,7 +2,7 @@
 
 ## December 1 private appointment payment pilot
 
-Draft PR #169 adds a Stripe-hosted setup mode for the nominated current Owner. It keeps buyer booking and new Stripe collection closed while the Owner creates or confirms the merchant account. The release and live onboarding remain subject to separate approval. [Stripe setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
+Draft PR #169 adds a Stripe-hosted setup mode for the nominated current Owner. It uses its own restricted key and keeps buyer booking and new Stripe collection closed while the Owner creates or confirms the merchant account. Creating or storing a live key, release, and live onboarding remain subject to separate approval. [Stripe setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
 
 [#158](https://github.com/dsbowersock/atmoshaper/issues/158) reached the [#168 owner decision](superpowers/plans/2026-12-01-appointment-production-decision-168.md) in [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169). The hosted synthetic buyer confirmed a private pay-at-appointment booking with zero Stripe or Square receipts. Anonymous access, another buyer, an unrelated owner, and reception were denied. The separate comparison practice still showed its public booking page. [Private access #159](https://github.com/dsbowersock/atmoshaper/issues/159)
 

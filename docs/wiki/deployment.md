@@ -41,15 +41,24 @@ isolated test-mode exercise with synthetic reception and multiple sellers, omit
 all three pilot settings to use the ordinary merchant-grant rules.
 
 For a separately approved Stripe enrollment release, set
-`ATMO_APPOINTMENT_STRIPE_SETUP_ONLY=1` with the full pilot scope, live appointment
-API key and approved HTTPS origin. Keep the Stripe and Square collection switches
+`ATMO_APPOINTMENT_STRIPE_SETUP_ONLY=1` with the full pilot scope, a dedicated
+live restricted key in `ATMO_APPOINTMENT_STRIPE_SETUP_KEY`, and the approved
+HTTPS origin. Keep the Stripe and Square collection switches
 off. The current nominated Owner can start or resume Stripe-hosted setup and
 confirm the seller. Setup-only takes precedence over the Stripe collection switch
 and keeps buyer booking, Stripe Checkout, card saving and new Stripe fee charges
 closed. Existing-account OAuth stays closed in this mode. The signed settlement
-route continues to use its separate signing configuration. Omit the setup-only
-setting outside the enrollment release. Before release, check whether any active
+route continues to use its existing settlement credentials. The setup key cannot
+substitute for the collection or settlement key. Omit the setup-only setting
+outside the enrollment release. Before release, check whether any active
 booking policies outside the pilot would be affected by its scope.
+
+Verify the key's permissions in Stripe Sandbox before provisioning the live
+key. Start with platform Write on **Accounts v2** and **Account Links**, and
+platform Read on **Accounts** for the v1 seller display details. Stripe's editor
+describes **Account Links** using the v1 route. Exercise the actual v2 link
+request with the restricted key to confirm the grant covers it. Leave payment,
+payout, refund, and unrelated permissions unset. [Stripe restricted keys](https://docs.stripe.com/keys/restricted-api-keys)
 
 ## Current Project Name And Repository Connection
 

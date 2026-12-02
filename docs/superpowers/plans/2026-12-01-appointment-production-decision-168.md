@@ -77,10 +77,11 @@ The coordinator performed the teardown after the restored-state checks in [#167]
 
 The draft adds a hosted Stripe setup mode for the approved current Owner of the
 one unpublished pilot practice. Setup can proceed before the appointment
-webhook is provisioned. Enrollment mode takes precedence over Stripe collection
+webhook is provisioned and requires a separate restricted key for setup.
+Enrollment mode takes precedence over Stripe collection
 and keeps the buyer booking page, checkout, card saving and fee creation closed.
 Before requesting release of this mode, verify the exact release and rollback,
-the live Connect platform and separate appointment key, both disabled collection
+the live Connect platform and restricted setup key, both disabled collection
 flags, and the aggregate check for paid booking policies outside the pilot. Ask
 separately before releasing the change, creating the connected account, or later
 enabling payments. [Deployment settings](../../wiki/deployment.md#private-appointment-payments-pilot)

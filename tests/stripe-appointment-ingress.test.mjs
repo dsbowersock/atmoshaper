@@ -32,6 +32,7 @@ test("setup-only lets the nominated Owner create and confirm a hosted Stripe sel
     ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "1",
     ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
     ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_SETUP_KEY: undefined,
     ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "sk_live_synthetic_only",
     ATMO_APPOINTMENT_STRIPE_ORIGIN: "https://atmoshaper.example",
     ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID: "ca_synthetic",
@@ -91,9 +92,17 @@ test("setup-only lets the nominated Owner create and confirm a hosted Stripe sel
     assert.equal(transactions, 0)
   })
   await withAppointmentPilot({ practiceId: "workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    // Enrollment must never borrow the full-access collection key.
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "sk_live_synthetic_only"
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "rk_test_synthetic_only"
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "rk_live_synthetic_only"
     assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, true)
     assert.equal(provider.appointmentStripeEnrollmentConfig().oauthClientId, "")
     assert.equal(provider.appointmentStripeCreationConfig(), null)
+    assert.equal(provider.appointmentStripeConfig(), null)
     const pilot = loadAppointmentPilotAccess()
     assert.equal(await pilot.appointmentPilotBookingAccess({}, "workspace", "buyer"), "denied")
     process.env.ATMO_APPOINTMENT_STRIPE_ENABLED = "1"
@@ -137,6 +146,10 @@ test("setup-only lets the nominated Owner create and confirm a hosted Stripe sel
     await assert.rejects(beginBookingCardSetup(form), /Review and authorize card setup/)
   })
   delete process.env.ATMO_APPOINTMENT_STRIPE_SETUP_ONLY
+  delete process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY
+  assert.equal(provider.appointmentStripeCreationConfig(), null)
+  assert.equal(provider.appointmentStripeConfig(), null)
+  process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = "sk_live_synthetic_only"
   assert.equal(provider.appointmentStripeCreationConfig().oauthClientId, "ca_synthetic")
   assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, false)
 })
