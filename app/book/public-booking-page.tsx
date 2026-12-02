@@ -9,7 +9,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
-import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -281,7 +281,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   return (
     <BookingShell practiceName={pageName}>
       {!preview && viewerUserId && canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)
-        && (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
+        && (stripeAppointmentCollectionEnabled() || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
         <BookingShellSection>
           <Link className="text-sm text-primary underline" href="/calendar/appointment-payments">Review my appointment payments</Link>
         </BookingShellSection>

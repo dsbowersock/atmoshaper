@@ -73,6 +73,18 @@ The coordinator performed the teardown after the restored-state checks in [#167]
 | Vercel application | The exact isolated project was removed. Its generated pilot hostname returned HTTP 404 with `DEPLOYMENT_NOT_FOUND`. |
 | Neon project | The isolated Free Neon Marketplace resource was removed through Vercel. Independent Vercel and Neon active-resource listings both confirmed it was absent. |
 
+## Stripe account setup with collection off
+
+The draft adds a hosted Stripe setup mode for the approved current Owner of the
+one unpublished pilot practice. Setup can proceed before the appointment
+webhook is provisioned. Enrollment mode takes precedence over Stripe collection
+and keeps the buyer booking page, checkout, card saving and fee creation closed.
+Before requesting release of this mode, verify the exact release and rollback,
+the live Connect platform and separate appointment key, both disabled collection
+flags, and the aggregate check for paid booking policies outside the pilot. Ask
+separately before releasing the change, creating the connected account, or later
+enabling payments. [Deployment settings](../../wiki/deployment.md#private-appointment-payments-pilot)
+
 ## Owner choices
 
 1. **Hold** while the owner reviews the explicitly identified evidence gaps, approves the exact unpublished contractor workspace and two account roles, identifies the two intended production merchants, and decides who reconciles refunds. Ask for focused Sandbox follow-up where the owner requires provider receipts beyond existing simulation. A declined Square order left in manual review requires an agreed handling path.

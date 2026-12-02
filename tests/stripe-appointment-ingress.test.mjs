@@ -27,6 +27,120 @@ function moduleWith(relative, dependencies) {
 const attemptId = "b1996376-c9f6-4976-aa02-65fd172f9718"
 const stripe = new Stripe("sk_test_synthetic_only")
 
+test("setup-only lets the nominated Owner create and confirm a hosted Stripe seller while collection stays off", async (t) => {
+  const settings = {
+    ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "1",
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
+    ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "sk_live_synthetic_only",
+    ATMO_APPOINTMENT_STRIPE_ORIGIN: "https://atmoshaper.example",
+    ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID: "ca_synthetic",
+    ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET: undefined,
+  }
+  for (const [name, value] of Object.entries(settings)) {
+    const previous = process.env[name]
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+    t.after(() => {
+      if (previous === undefined) delete process.env[name]
+      else process.env[name] = previous
+    })
+  }
+  const provider = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+    "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
+  })
+  const seller = { sellerName: "Synthetic Business", statementDescriptor: "SYNTHETIC BUSINESS" }
+  const merchant = { id: "connection", accountId: null, livemode: true, kind: "HOSTED_V2", createdAt: new Date() }
+  let userId = "owner"
+  let currentOwner = true
+  let transactions = 0
+  let created = 0
+  let confirmed = 0
+  let checkoutStarts = 0
+  const tx = { practiceStripeMerchant: {
+    upsert: async () => merchant,
+    findUniqueOrThrow: async () => merchant,
+    update: async ({ data }) => {
+      if (data.accountId) merchant.accountId = data.accountId
+      if (data.sellerConfirmedById) confirmed += 1
+    },
+  } }
+  const actions = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: userId } }) },
+    "@/lib/prisma": { prisma: { $transaction: (run) => { transactions += 1; return run(tx) } } },
+    "@/app/calendar/actions/access": {
+      fieldString: (form, key) => form.get(key) ?? "",
+      lockCalendarOperatorAccess: async () => { if (!currentOwner) throw new Error("removed Owner") },
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      ...provider,
+      createHostedMerchant: async () => { created += 1; return "acct_synthetic" },
+      createHostedMerchantLink: async () => "https://connect.stripe.com/setup/s/synthetic",
+      verifyStripeMerchant: async () => ({ state: "READY", seller }),
+    },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      startAppointmentCheckout: async () => { checkoutStarts += 1 },
+    },
+  })
+  const form = new FormData()
+  form.set("practiceId", "workspace")
+  form.set("choice", "hosted")
+  await withAppointmentPilot({}, async () => {
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    assert.equal(transactions, 0)
+  })
+  await withAppointmentPilot({ practiceId: "workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, true)
+    assert.equal(provider.appointmentStripeEnrollmentConfig().oauthClientId, "")
+    assert.equal(provider.appointmentStripeCreationConfig(), null)
+    const pilot = loadAppointmentPilotAccess()
+    assert.equal(await pilot.appointmentPilotBookingAccess({}, "workspace", "buyer"), "denied")
+    process.env.ATMO_APPOINTMENT_STRIPE_ENABLED = "1"
+    process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET = "whsec_synthetic_only"
+    assert.equal(provider.appointmentStripeCreationConfig(), null)
+    assert.equal(provider.appointmentStripeConfig().livemode, true)
+
+    userId = "buyer"
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    userId = "owner"
+    form.set("practiceId", "other-workspace")
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    form.set("practiceId", "workspace")
+    form.set("choice", "existing")
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    assert.equal(transactions, 0)
+
+    form.set("choice", "hosted")
+    currentOwner = false
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /status=unavailable/)
+    assert.equal(created, 0)
+    currentOwner = true
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /connect\.stripe\.com\/setup/)
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /connect\.stripe\.com\/setup/)
+    assert.equal(created, 1)
+    form.set("sellerIdentityKey", provider.stripeSellerIdentityKey(merchant.accountId, seller))
+    await assert.rejects(actions.confirmPracticeStripeSeller(form), /status=seller-confirmed/)
+    assert.equal(confirmed, 1)
+
+    userId = "buyer"
+    form.set("appointmentId", "synthetic-appointment")
+    form.set("cardSetupAuthorized", "yes")
+    await assert.rejects(actions.beginAppointmentStripePayment(form), /\/calendar\/appointment-payments/)
+    assert.equal(checkoutStarts, 0)
+    const { beginBookingCardSetup } = moduleWith("../app/calendar/actions/booking-card-reserve.ts", {
+      "next/navigation": { redirect: (url) => { throw new Error(url) } },
+      "./access": { currentUserId: async () => userId, fieldString: (input, key) => input.get(key) ?? "" },
+      "@/lib/practice-payments/stripe-appointment-provider": provider,
+      "@/lib/practice-payments/booking-card-stripe": { startBookingCardSetup: () => assert.fail("card setup dispatched") },
+    })
+    await assert.rejects(beginBookingCardSetup(form), /Review and authorize card setup/)
+  })
+  delete process.env.ATMO_APPOINTMENT_STRIPE_SETUP_ONLY
+  assert.equal(provider.appointmentStripeCreationConfig().oauthClientId, "ca_synthetic")
+  assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, false)
+})
+
 test("Accounts v2 accepts Stripe's Connect setup address with strict origin and path checks", async () => {
   const { createHostedMerchantLink } = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
     "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
@@ -149,10 +263,11 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   } }
   const provider = {
     PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
-    appointmentStripeCreationConfig: () => ({
+    appointmentStripeEnrollmentConfig: () => ({
       oauthClientId: "ca_synthetic", livemode: false, origin: "https://atmoshaper.example",
       stripe: { oauth: { token: async () => { exchanges += 1; throw new Error("lost fixture reply") } } },
     }),
+    appointmentStripeCreationConfig: () => provider.appointmentStripeEnrollmentConfig(),
   }
   const flow = moduleWith("../lib/practice-payments/appointment-stripe-merchant.ts", {
     "server-only": {},
@@ -231,7 +346,7 @@ test("only a current Owner can confirm the exact public seller shown for a pract
     },
     "@/lib/practice-payments/stripe-appointment-provider": {
       PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
-      appointmentStripeCreationConfig: () => config,
+      appointmentStripeEnrollmentConfig: () => config,
       stripeSellerIdentityKey,
       verifyStripeMerchant: async () => ({ state: "READY", seller: current }),
     },
@@ -271,7 +386,7 @@ test("live enablement without complete pilot settings cannot open merchant enrol
     "@/lib/prisma": { prisma: { $transaction: async () => { transactions += 1 } } },
     "@/app/calendar/actions/access": { fieldString: (form, key) => form.get(key) },
     "@/lib/practice-payments/stripe-appointment-provider": {
-      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments", appointmentStripeCreationConfig: () => ({ livemode: true }),
+      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments", appointmentStripeEnrollmentConfig: () => ({ livemode: true }),
     },
     "@/lib/practice-payments/appointment-stripe-service": {},
   })

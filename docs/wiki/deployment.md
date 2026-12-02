@@ -40,6 +40,17 @@ Square creation require a complete pilot configuration. For the separate,
 isolated test-mode exercise with synthetic reception and multiple sellers, omit
 all three pilot settings to use the ordinary merchant-grant rules.
 
+For a separately approved Stripe enrollment release, set
+`ATMO_APPOINTMENT_STRIPE_SETUP_ONLY=1` with the full pilot scope, live appointment
+API key and approved HTTPS origin. Keep the Stripe and Square collection switches
+off. The current nominated Owner can start or resume Stripe-hosted setup and
+confirm the seller. Setup-only takes precedence over the Stripe collection switch
+and keeps buyer booking, Stripe Checkout, card saving and new Stripe fee charges
+closed. Existing-account OAuth stays closed in this mode. The signed settlement
+route continues to use its separate signing configuration. Omit the setup-only
+setting outside the enrollment release. Before release, check whether any active
+booking policies outside the pilot would be affected by its scope.
+
 ## Current Project Name And Repository Connection
 
 The existing project is named `atmoshaper`, its custom-domain auto-assignment is

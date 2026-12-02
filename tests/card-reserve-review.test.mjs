@@ -214,6 +214,14 @@ function noShowChargeFixture() {
   return state
 }
 
+test("a valid no-show fee cannot be reserved while Stripe collection is off", async () => {
+  const { row, stripeFee, events } = noShowChargeFixture()
+  await assert.rejects(stripeFee.decideAppointmentFee("owner1", "practice1", row.id, "charge", 2500, null),
+    /unavailable for online collection/)
+  assert.equal(row.noShowFee, null)
+  assert.deepEqual(events, [])
+})
+
 test("an authorized Stripe no-show charge reuses the original consent and key after an ambiguous response", async () => {
   const { row, stripeFee, events } = noShowChargeFixture()
   const charges = new Map()

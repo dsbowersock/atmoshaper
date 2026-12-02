@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button"
 import { confirmPracticeStripeSeller, enrollPracticeStripeMerchant } from "@/app/calendar/actions/stripe-appointment"
 import { manageReceptionPaymentSettings } from "@/app/calendar/actions/reception-payments"
 import { isCurrentStripeSellerConfirmation } from "@/lib/practice-payments/appointment-stripe-service"
-import { appointmentStripeCreationConfig, stripeSellerIdentityKey, verifyStripeMerchant } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentStripeEnrollmentConfig, stripeSellerIdentityKey, verifyStripeMerchant } from "@/lib/practice-payments/stripe-appointment-provider"
 
 export default async function PracticeStripePayments({ searchParams }: {
   searchParams: Promise<{ practice?: string; status?: string }>
 }) {
-  const config = appointmentStripeCreationConfig()
+  const config = appointmentStripeEnrollmentConfig()
   if (!config) notFound()
   const { practice, status } = await searchParams
   if (!practice || typeof practice !== "string" || practice.length > 120) notFound()
@@ -40,15 +40,16 @@ export default async function PracticeStripePayments({ searchParams }: {
     && (!connection || connection.kind === "EXISTING_STANDARD")
 
   return (
-    <AppSurface title="Stripe appointment payments" description={owned.name}>
+    <AppSurface title={config.setupOnly ? "Stripe setup" : "Stripe appointment payments"} description={owned.name}>
       <div className="space-y-4">
         <Link className="underline" href={"/calendar?practice=" + encodeURIComponent(practice)}>Back to practice Calendar</Link>
         {status === "unavailable" && <p role="status">Stripe setup could not be completed. Review your connection and try again.</p>}
         {status === "settings-unavailable" && <p role="status">Stripe collection could not be changed.</p>}
         {status === "declined" && <p role="status">Stripe authorization was declined. You can choose a setup method.</p>}
         {exchangeClaimed && <p role="status">The Stripe connection requires reconciliation before setup can continue.</p>}
-        {sellerConfirmed && connection?.collectionEnabled && <p role="status">This practice can accept online appointment payments.</p>}
-        {connection?.accountId && <form action={manageReceptionPaymentSettings} className="space-y-3">
+        {config.setupOnly && <p role="status">{sellerConfirmed ? "Stripe account setup is complete. " : ""}Online appointment payments are off.</p>}
+        {!config.setupOnly && sellerConfirmed && connection?.collectionEnabled && <p role="status">This practice can accept online appointment payments.</p>}
+        {!config.setupOnly && connection?.accountId && <form action={manageReceptionPaymentSettings} className="space-y-3">
           {!connection.collectionEnabled && <p role="status">Stripe collection is disabled for this business.</p>}
           {connection.collectionEnabled && <p>Disabling collection stops new Checkout requests. Stripe can still confirm payments from sessions already opened.</p>}
           <input type="hidden" name="practiceId" value={practice} />
@@ -57,9 +58,9 @@ export default async function PracticeStripePayments({ searchParams }: {
           </Button>
         </form>}
         {seller && sellerKey && <div className="space-y-3">
-          <p>Customers will pay {seller.sellerName}. Stripe’s statement descriptor is {seller.statementDescriptor}.</p>
-          {!sellerConfirmed && <form action={confirmPracticeStripeSeller} className="space-y-3">
-            <p>Confirm this Stripe business collects appointment payments for {owned.name}.</p>
+          <p>{config.setupOnly ? "Stripe business: " : "Customers will pay "}{seller.sellerName}. Stripe’s statement descriptor is {seller.statementDescriptor}.</p>
+          {!sellerConfirmed && (!config.setupOnly || connection?.kind === "HOSTED_V2") && <form action={confirmPracticeStripeSeller} className="space-y-3">
+            <p>{config.setupOnly ? `Confirm these Stripe business details for ${owned.name}.` : `Confirm this Stripe business collects appointment payments for ${owned.name}.`}</p>
             <input type="hidden" name="practiceId" value={practice} />
             <input type="hidden" name="sellerIdentityKey" value={sellerKey} />
             <Button type="submit">Confirm Stripe seller</Button>

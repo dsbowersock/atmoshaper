@@ -1,4 +1,4 @@
-import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -182,10 +182,10 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
-          {canEnrollPayments && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
-            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>Stripe payments</Link>
+          {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
+            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>{stripeAppointmentSetupOnly() ? "Stripe setup" : "Stripe payments"}</Link>
           )}
-          {(process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (
+          {(stripeAppointmentCollectionEnabled() || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (
             <Link className="underline" href={`/calendar/reception-payments?practice=${encodeURIComponent(practice.id)}`}>Reception payments</Link>
           )}
           {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={`/calendar/no-show-fees?practice=${encodeURIComponent(practice.id)}`}>No-show fees</Link>}

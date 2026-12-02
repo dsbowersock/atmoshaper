@@ -4,6 +4,15 @@ import type { Prisma } from "@prisma/client"
 type BookingAccess = "public" | "private" | "denied"
 type Actor = "owner" | "buyer"
 
+/** Enrollment takes precedence over collection if both Stripe switches are set. */
+export function stripeAppointmentSetupOnly() {
+  return process.env.ATMO_APPOINTMENT_STRIPE_SETUP_ONLY === "1"
+}
+
+export function stripeAppointmentCollectionEnabled() {
+  return !stripeAppointmentSetupOnly() && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1"
+}
+
 function pilotMemberships(ownerId: string, buyerId?: string) {
   return { some: { userId: ownerId, role: "OWNER" as const }, ...(buyerId ? { none: { userId: buyerId } } : {}) }
 }
@@ -14,10 +23,10 @@ function appointmentPilot() {
   const ownerId = process.env.ATMO_APPOINTMENT_PILOT_OWNER_USER_ID?.trim()
   const buyerId = process.env.ATMO_APPOINTMENT_PILOT_BUYER_USER_ID?.trim()
   const configured = [practiceId, ownerId, buyerId].some((value) => value !== undefined)
-  const liveCollection = (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live")
+  const liveCollection = (stripeAppointmentCollectionEnabled() && process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live")
     || (process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && process.env.ATMO_APPOINTMENT_SQUARE_MODE === "production")
   const valid = Boolean(practiceId && ownerId && buyerId && ownerId !== buyerId)
-  return { practiceId, ownerId, buyerId, restricted: configured || liveCollection, valid }
+  return { practiceId, ownerId, buyerId, restricted: configured || stripeAppointmentSetupOnly() || liveCollection, valid }
 }
 
 export function isAppointmentPilotPractice(practiceId: string) {
@@ -30,7 +39,7 @@ export async function appointmentPilotBookingAccess(
 ): Promise<BookingAccess> {
   const pilot = appointmentPilot()
   if (pilot.practiceId !== practiceId) return "public"
-  if (!pilot.valid || !pilot.ownerId || !userId || pilot.buyerId !== userId) return "denied"
+  if (stripeAppointmentSetupOnly() || !pilot.valid || !pilot.ownerId || !userId || pilot.buyerId !== userId) return "denied"
 
   return await isCurrentAppointmentPilotActor(db, "buyer", userId, practiceId) ? "private" : "denied"
 }

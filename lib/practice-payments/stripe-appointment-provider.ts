@@ -2,6 +2,7 @@ import "server-only"
 import { createHash } from "node:crypto"
 import Stripe from "stripe"
 import type { PracticeStripeOnboardingKind } from "@prisma/client"
+import { stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import { stripeMerchantConfiguration } from "./provider-contracts"
 import { stripeMerchantId } from "./stripe-appointment-checkout"
 
@@ -29,26 +30,49 @@ function publicSeller(account: Stripe.Account, accountId: string): MerchantVerif
   return { state: "READY", seller: { sellerName, statementDescriptor } }
 }
 
-/** Separate keys, mode, and ingress for direct charges. The platform billing lane is independent. */
-export function appointmentStripeConfig() {
+function appointmentStripeApiConfig() {
   const key = process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY || ""
   const mode = process.env.ATMO_APPOINTMENT_STRIPE_MODE
-  const webhookSecret = process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET || ""
   const prefix = mode === "test" ? "sk_test_" : mode === "live" ? "sk_live_" : ""
-  if (!prefix || !key.startsWith(prefix) || !webhookSecret.startsWith("whsec_")) return null
+  if (!prefix || !key.startsWith(prefix)) return null
   const stripe = new Stripe(key, { timeout: 8_000, maxNetworkRetries: 0 })
-  return { stripe, livemode: mode === "live", webhookSecret }
+  return { stripe, livemode: mode === "live" }
 }
 
-/** New charges and enrollment require explicit activation and an approved HTTPS app origin. */
-export function appointmentStripeCreationConfig() {
-  if (process.env.ATMO_APPOINTMENT_STRIPE_ENABLED !== "1") return null
-  const config = appointmentStripeConfig()
+/** Separate signed ingress for direct charges. The platform billing lane is independent. */
+export function appointmentStripeConfig() {
+  const webhookSecret = process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET || ""
+  if (!webhookSecret.startsWith("whsec_")) return null
+  const config = appointmentStripeApiConfig()
+  return config && { ...config, webhookSecret }
+}
+
+function appointmentStripeOrigin() {
   const value = process.env.ATMO_APPOINTMENT_STRIPE_ORIGIN || ""
   const origin = URL.canParse(value) ? new URL(value) : null
-  if (!config || !origin || origin.protocol !== "https:" || (value !== origin.origin && value !== origin.origin + "/")) return null
+  if (!origin || origin.protocol !== "https:" || (value !== origin.origin && value !== origin.origin + "/")) return null
+  return origin.origin
+}
+
+/** New payments need collection enabled, signing configuration, and an approved HTTPS origin. */
+export function appointmentStripeCreationConfig() {
+  if (!stripeAppointmentCollectionEnabled()) return null
+  const config = appointmentStripeConfig()
+  const origin = appointmentStripeOrigin()
+  if (!config || !origin) return null
   const oauthClientId = process.env.ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID || ""
-  return { ...config, origin: origin.origin, oauthClientId: /^ca_[a-zA-Z0-9]+$/.test(oauthClientId) ? oauthClientId : "" }
+  return { ...config, origin, oauthClientId: /^ca_[a-zA-Z0-9]+$/.test(oauthClientId) ? oauthClientId : "" }
+}
+
+/** The scoped Owner can complete hosted setup before enabling collection or signing ingress. */
+export function appointmentStripeEnrollmentConfig() {
+  if (!stripeAppointmentSetupOnly()) {
+    const config = appointmentStripeCreationConfig()
+    return config && { ...config, setupOnly: false }
+  }
+  const config = appointmentStripeApiConfig()
+  const origin = appointmentStripeOrigin()
+  return config && origin ? { ...config, origin, oauthClientId: "", setupOnly: true } : null
 }
 
 /** Restricts redirects to Stripe's canonical hosted surfaces. */

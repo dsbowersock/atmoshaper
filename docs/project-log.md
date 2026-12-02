@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-02 - Prepared Stripe account setup with collection off
+
+Added a setup-only switch that takes precedence over Stripe collection, keeps buyer booking closed, and allows the nominated current Owner to finish Stripe-hosted enrollment and confirm the seller. Existing account OAuth stays closed during setup, and signed settlement retains its existing configuration. [#168 setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
+
 ## 2026-12-01 - Restricted pilot Requests to the designated Owner
 
 Moved the pilot Owner access check ahead of the Calendar Requests appointment and waitlist reads and hold expiry sweep. Local tests verified the owner boundary and the existing non-pilot therapist schedule filter. Added a Production compatibility preflight for persisted paid booking policies outside the pilot. The recorded hosted Sandbox evidence remains tied to its original app revisions. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)
