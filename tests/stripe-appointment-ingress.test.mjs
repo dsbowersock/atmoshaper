@@ -444,7 +444,9 @@ test("live enablement without complete pilot settings cannot open merchant enrol
     "@/lib/prisma": { prisma: { $transaction: async () => { transactions += 1 } } },
     "@/app/calendar/actions/access": { fieldString: (form, key) => form.get(key) },
     "@/lib/practice-payments/stripe-appointment-provider": {
-      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments", appointmentStripeEnrollmentConfig: () => ({ livemode: true }),
+      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
+      // Hosted enrollment is enabled so the missing pilot scope is what blocks it.
+      appointmentStripeEnrollmentConfig: () => ({ livemode: true, hostedEnrollmentEnabled: true }),
     },
     "@/lib/practice-payments/appointment-stripe-service": {},
   })
@@ -452,7 +454,7 @@ test("live enablement without complete pilot settings cannot open merchant enrol
   form.set("practiceId", "workspace")
   form.set("choice", "hosted")
   await withAppointmentPilot({}, async () => {
-    await assert.rejects(enrollPracticeStripeMerchant(form), /stripe-payments/)
+    await assert.rejects(enrollPracticeStripeMerchant(form), /stripe-payments\?practice=workspace$/)
     assert.equal(transactions, 0)
   })
 })
