@@ -36,14 +36,15 @@ function appointmentStripeApiConfig(key: string, kind: "sk" | "rk") {
   const prefix = `${kind}_${mode}_`
   if (!key.startsWith(prefix) || key.length === prefix.length) return null
   const stripe = new Stripe(key, { timeout: 8_000, maxNetworkRetries: 0 })
-  return { stripe, livemode: mode === "live" }
+  return { stripe, livemode: mode === "live", restricted: kind === "rk" }
 }
 
-/** Separate signed ingress for direct charges. The platform billing lane is independent. */
+/** Direct charges and signed settlement share one credential, separate from hosted setup and platform billing. */
 export function appointmentStripeConfig() {
   const webhookSecret = process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET || ""
-  if (!webhookSecret.startsWith("whsec_")) return null
-  const config = appointmentStripeApiConfig(process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY || "", "sk")
+  const key = process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY || ""
+  if (!webhookSecret.startsWith("whsec_") || key === process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY) return null
+  const config = appointmentStripeApiConfig(key, key.startsWith("rk_") ? "rk" : "sk")
   return config && { ...config, webhookSecret }
 }
 
@@ -61,18 +62,18 @@ export function appointmentStripeCreationConfig() {
   const origin = appointmentStripeOrigin()
   if (!config || !origin) return null
   const oauthClientId = process.env.ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID || ""
-  return { ...config, origin, oauthClientId: /^ca_[a-zA-Z0-9]+$/.test(oauthClientId) ? oauthClientId : "" }
+  return { ...config, origin, oauthClientId: !config.restricted && /^ca_[a-zA-Z0-9]+$/.test(oauthClientId) ? oauthClientId : "" }
 }
 
-/** Hosted setup uses a separate restricted key and can run before collection or signing ingress. */
+/** A restricted collection client may verify existing sellers; enrollment uses the separate setup mode. */
 export function appointmentStripeEnrollmentConfig() {
   if (!stripeAppointmentSetupOnly()) {
     const config = appointmentStripeCreationConfig()
-    return config && { ...config, setupOnly: false }
+    return config && { ...config, setupOnly: false, hostedEnrollmentEnabled: !config.restricted }
   }
   const config = appointmentStripeApiConfig(process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY || "", "rk")
   const origin = appointmentStripeOrigin()
-  return config && origin ? { ...config, origin, oauthClientId: "", setupOnly: true } : null
+  return config && origin ? { ...config, origin, oauthClientId: "", setupOnly: true, hostedEnrollmentEnabled: true } : null
 }
 
 /** Restricts redirects to Stripe's canonical hosted surfaces. */

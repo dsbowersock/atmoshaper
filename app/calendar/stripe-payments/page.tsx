@@ -35,7 +35,7 @@ export default async function PracticeStripePayments({ searchParams }: {
   const sellerConfirmed = Boolean(connection && sellerKey && await isCurrentStripeSellerConfirmation(prisma, connection, sellerKey))
   const exchangeClaimed = Boolean(connection?.oauthClaimedAt && !connection.accountId)
   const canContinue = (!connection || connection.livemode === config.livemode) && state === "SETUP_REQUIRED"
-  const hosted = canContinue && (!connection || connection.kind === "HOSTED_V2")
+  const hosted = canContinue && config.hostedEnrollmentEnabled && (!connection || connection.kind === "HOSTED_V2")
   const existing = canContinue && !exchangeClaimed && !connection?.accountId && config.oauthClientId
     && (!connection || connection.kind === "EXISTING_STANDARD")
 
@@ -69,7 +69,9 @@ export default async function PracticeStripePayments({ searchParams }: {
         {state === "INCOMPATIBLE" && <p role="status">This Stripe connection cannot accept appointment payments.</p>}
         {state === "UNAVAILABLE" && <p role="status">Stripe could not verify the connection. Reload to check again.</p>}
         {state === "SETUP_REQUIRED" && connection?.accountId && <p role="status">Finish setup in Stripe and return here to check payment readiness.</p>}
-        {state === "SETUP_REQUIRED" && !exchangeClaimed && !connection?.accountId && <p>Choose how to connect your practice&apos;s Stripe account.</p>}
+        {!exchangeClaimed && !connection?.accountId && (hosted || existing) && <p>Choose how to connect your practice&apos;s Stripe account.</p>}
+        {!connection?.accountId && canContinue && !config.hostedEnrollmentEnabled && !config.oauthClientId
+          && <p role="status">Enable Stripe setup for this practice before connecting an account.</p>}
         {hosted && <form action={enrollPracticeStripeMerchant}>
           <input type="hidden" name="practiceId" value={practice} />
           <input type="hidden" name="choice" value="hosted" />

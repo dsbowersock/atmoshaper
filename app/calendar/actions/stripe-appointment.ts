@@ -24,7 +24,8 @@ export async function enrollPracticeStripeMerchant(formData: FormData) {
   const choice = fieldString(formData, "choice")
   const page = PRACTICE_STRIPE_PATH + "?practice=" + encodeURIComponent(practiceId)
   if (!config || !practiceId || practiceId.length > 120 || !canStartAppointmentPilotPayment("owner", userId, practiceId)
-    || (!["existing", "hosted"].includes(choice) || (choice === "existing" && !config.oauthClientId))) redirect(page)
+    || !["existing", "hosted"].includes(choice) || (choice === "existing" && !config.oauthClientId)
+    || (choice === "hosted" && !config.hostedEnrollmentEnabled)) redirect(page)
   const kind = choice === "existing" ? "EXISTING_STANDARD" : "HOSTED_V2"
   let destination = page + "&status=unavailable"
 
