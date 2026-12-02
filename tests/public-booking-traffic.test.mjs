@@ -9,8 +9,10 @@ import {
 } from "../lib/public-booking-sequences.js"
 import { normalizeBookingPolicy } from "../lib/booking-policy.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const [
   routeSource,
   cacheSource,
@@ -148,6 +150,21 @@ it("keeps unpublished availability private even when an old public response is c
   assert.equal(response.status, 404)
 })
 
+it("serves private pilot availability only to the approved buyer without using the public cache", async () => {
+  await withAppointmentPilot({ practiceId: "practice-1", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+    for (const id of [undefined, "someone-else", "pilot-owner"]) {
+      const route = loadAvailabilityRoute({ session: id ? { user: { id } } : null })
+      assert.equal((await postAvailability(route)).status, 404)
+      assert.equal(route.cacheReads.length + route.cacheWrites.length, 0)
+    }
+    const approved = loadAvailabilityRoute({ session: { user: { id: "pilot-buyer" } }, bookingPolicy: { enabled: false } })
+    const response = await postAvailability(approved)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { options: COMPLETE_OPTIONS })
+    assert.equal(approved.cacheReads.length + approved.cacheWrites.length, 0)
+  })
+})
+
 it("keeps cached availability private when a published practice loses client scheduling access", async () => {
   const { POST } = loadAvailabilityRoute({
     hasSchedulingAccess: false,
@@ -196,6 +213,10 @@ function loadAvailabilityRoute({
       })),
     },
     practice: {
+      async findFirst({ where }) {
+        return where.id === "practice-1" && where.memberships.some.userId === "pilot-owner"
+          && where.memberships.none.userId === "pilot-buyer" ? { id: where.id } : null
+      },
       async findUnique(query) {
         practiceReads.push(query)
         if (Object.hasOwn(query.where, "slug")) {
@@ -232,6 +253,7 @@ function loadAvailabilityRoute({
         return limiterDecision
       },
     },
+    "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/public-booking-availability-cache": {
       publicAvailabilityCacheKey(input) {
         return JSON.stringify(input)
@@ -250,6 +272,10 @@ function loadAvailabilityRoute({
     "@/lib/public-booking-sequences": {
       MAX_PUBLIC_ADD_ONS,
       PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+      async publicBookingSequenceOptions(input) {
+        assert.equal(input.draftPreview, true)
+        return { options: solverOptions }
+      },
       normalizePublicBookingSequenceDescriptor(input) {
         events.push("descriptor")
         return normalizePublicBookingSequenceDescriptor(input)

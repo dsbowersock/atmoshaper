@@ -3,7 +3,7 @@ import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-bod
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
@@ -88,19 +88,33 @@ test("streamed oversized events stop reading before signature verification", asy
   assert.equal(cancelled, true)
 })
 
-test("Square is selected explicitly, preserves disabled destinations, and does not replace accepted practitioner Stripe routing", () => {
-  const practice = { id: "host", name: "Host Practice",
+test("optional processors and practitioner choices resolve the exact destination for a new appointment", () => {
+  const unconnected = { id: "host", name: "Host Practice" }
+  const ownStripe = { id: "host-stripe", accountId: "acct_host", collectionEnabled: false }
+  const stripeOnly = { ...unconnected, stripeMerchant: ownStripe }
+  const squareOnly = { ...unconnected,
+    squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: true } }
+  const practice = { ...stripeOnly,
     squareMerchant: { id: "host-square", practiceId: "host", sellerName: "Host Business", useForNewAppointments: false } }
-  const stripe = { id: "practitioner-stripe", practiceId: "independent", practice: { name: "Independent Practice" } }
+  const stripe = { id: "practitioner-stripe", practiceId: "independent", accountId: "acct_independent", practice: { name: "Independent Practice" } }
   const square = { id: "practitioner-square", practiceId: "independent", sellerName: "Independent Business", useForNewAppointments: false, collectionEnabled: false }
+  assert.deepEqual(appointmentMerchantTerms(unconnected, null), { originalMerchantPracticeId: "host",
+    originalMerchantLabel: "Host Practice", originalStripeMerchantId: null, originalSquareMerchantId: null })
+  assert.equal(appointmentMerchantTerms(stripeOnly, null).originalStripeMerchantId, "host-stripe")
+  assert.equal(appointmentMerchantTerms(squareOnly, null).originalSquareMerchantId, "host-square")
   const before = appointmentMerchantTerms(practice, null)
   assert.equal(before.originalSquareMerchantId, null)
+  assert.equal(before.originalStripeMerchantId, "host-stripe")
   const switched = { ...practice, squareMerchant: { ...practice.squareMerchant, useForNewAppointments: true, collectionEnabled: false } }
   const host = appointmentMerchantTerms(switched, null)
   assert.equal(host.originalSquareMerchantId, "host-square")
   assert.equal(host.originalMerchantLabel, "Host Business")
   assert.notEqual(appointmentMerchantReviewKey(host), appointmentMerchantReviewKey(before))
   assert.equal(appointmentMerchantTerms(switched, stripe).originalStripeMerchantId, "practitioner-stripe")
+  const reserved = appointmentMerchantTerms(switched, { ...stripe, accountId: null })
+  assert.equal(reserved.originalStripeMerchantId, null)
+  assert.equal(reserved.originalSquareMerchantId, null)
+  assert.equal(reserved.originalMerchantPracticeId, "independent")
   const practitioner = appointmentMerchantTerms(switched, null, square)
   assert.equal(practitioner.originalSquareMerchantId, "practitioner-square")
   assert.equal(practitioner.originalMerchantPracticeId, "independent")
@@ -125,7 +139,52 @@ test("signed revocation uses the nested timestamp even when the envelope was cre
 
 const servicePath = "lib/practice-payments/square-appointment-service.ts"
 const serviceSource = await readFile(new URL("../" + servicePath, import.meta.url), "utf8")
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
+
+test("Square OAuth cannot claim prior authorization state belonging to another workspace", async () => {
+  let claims = 0
+  const db = {
+    practiceSquareMerchant: { findFirst: async () => ({ practiceId: "old-workspace" }) },
+    $transaction: async () => { claims += 1 },
+  }
+  const path = "lib/practice-payments/square-appointment-merchant.ts"
+  const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "./square-appointment-provider": {},
+  })
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    const state = "x".repeat(43)
+    assert.equal(await finishSquareOAuth({ mode: "sandbox", applicationId: "synthetic" }, "owner", { state, code: "synthetic" }), null)
+    assert.equal(claims, 0)
+  })
+})
+
+test("an expired Square OAuth attempt cannot exchange its authorization code", async () => {
+  const expiredAt = new Date(Date.now() - 60_000)
+  let exchanges = 0
+  const tx = {
+    $queryRaw: async () => [],
+    practiceMembership: { findFirst: async () => ({ id: "fixture-owner-membership" }) },
+    practiceSquareMerchant: {
+      updateMany: async ({ where }) => ({ count: where.oauthExpiresAt?.gt > expiredAt ? 0 : 1 }),
+      findFirst: async () => ({ practiceId: "private-workspace" }),
+    },
+  }
+  const db = {
+    practiceSquareMerchant: { findFirst: async () => ({ practiceId: "private-workspace" }) },
+    $transaction: (callback) => callback(tx),
+  }
+  const path = "lib/practice-payments/square-appointment-merchant.ts"
+  const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "./square-appointment-provider": { exchangeSquareToken: async () => { exchanges += 1 } },
+  })
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    assert.equal(await finishSquareOAuth({ mode: "sandbox", applicationId: "synthetic" }, "owner",
+      { state: "x".repeat(43), code: "synthetic" }), null)
+    assert.equal(exchanges, 0)
+  })
+})
 
 test("Square fee recovery finds an exact payment on a later page without holding database locks", async () => {
   const fee = { operationId: operation.id, state: "RESERVED", amountCents: operation.amountCents, dispatchStartedAt: new Date("2026-12-01T12:00Z") }
@@ -190,15 +249,15 @@ const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
 class SquareInvalidCursorError extends Error {}
 
-function squareServiceFixture({ sale = {}, paymentHold } = {}) {
+function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
   const merchant = {
-    id: consent.merchantRef, practiceId: "seller", merchantId: "fixture-merchant", locationId: operation.locationId,
+    id: consent.merchantRef, practiceId: sellerPracticeId, merchantId: "fixture-merchant", locationId: operation.locationId,
     mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
     collectionEnabled: true, revokedAt: null, authorizedAt: new Date("2026-12-01T13:00:00.500Z"), confirmedById: "owner",
   }
   const appointment = {
-    id: "appointment", practiceId: "practice", originalMerchantPracticeId: "seller", originalMerchantLabel: merchant.sellerName,
-    originalSquareMerchant: merchant, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
+    id: "appointment", practiceId: "practice", originalMerchantPracticeId: sellerPracticeId, originalMerchantLabel: merchant.sellerName,
+    originalSquareMerchant: merchant, practiceClient: { userId: buyerUserId }, bookingGroupId: null, status: "CONFIRMED", departures: [], serviceItems: [],
   }
   const hold = paymentHold && { bookingGroupId: "booking-group", anchorAppointmentId: appointment.id, paymentProvider: "SQUARE",
     policyVersion: prepayment.FULL_PREPAYMENT_POLICY, expiresAt: new Date(Date.now() + 120_000), state: "AWAITING_PAYMENT",
@@ -243,6 +302,7 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
       if (select.originalSquareMerchant) locksHeld()
       return { ...appointment, squarePayment: state.row }
     } },
+    practice: { findFirst: async () => ({ id: appointment.practiceId }) },
     bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
       findMany: async () => state.row && hold ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
@@ -382,6 +442,28 @@ function squareServiceFixture({ sale = {}, paymentHold } = {}) {
       type: "payment.updated", merchantId: merchant.merchantId, orderId: order.id, locationId: merchant.locationId, ...signal,
     }) }
 }
+
+test("Square checkout cannot cross the private pilot's recorded merchant workspace", async () => {
+  const { api, open, state } = squareServiceFixture()
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
+    assert.equal(await open(), null)
+    assert.equal(state.row, null)
+    assert.deepEqual(state.paths, [])
+    assert.deepEqual(await api.listSquareAppointments({ userId: "staff", practiceId: "practice" }, config), { rows: [], hasOlder: false })
+  })
+})
+
+test("Square reception can only start checkout for the pilot Buyer", async () => {
+  const reception = { userId: "owner", practiceId: "practice" }
+  const wrong = squareServiceFixture({ sellerPracticeId: "practice", buyerUserId: "another-buyer" })
+  const approved = squareServiceFixture({ sellerPracticeId: "practice" })
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
+    assert.equal(await wrong.api.openSquareAppointmentCheckout(config, reception, "appointment", consent), null)
+    assert.equal(wrong.state.row, null)
+    assert.deepEqual(wrong.state.paths, [])
+    assert.equal(await approved.api.openSquareAppointmentCheckout(config, reception, "appointment", consent), hostedUrl)
+  })
+})
 
 test("the expiry worker closes the exact abandoned prepayment link only after its hold deadline", async () => {
   const { state, open, expire } = squareServiceFixture({ paymentHold: {} })
@@ -587,15 +669,48 @@ test("an ambiguous checkout is never posted again and recovery rejects a mismatc
   assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
 })
 
+test("a Square pause rejects fresh checkout and recovers a started payment after an outage", async () => {
+  const paused = { ...config, enabled: false }
+  const fresh = squareServiceFixture()
+  assert.equal(await fresh.api.openSquareAppointmentCheckout(paused, scope, "appointment", consent), null)
+  assert.deepEqual(fresh.state.paths, [])
+
+  const { api, state, merchant, open } = squareServiceFixture()
+  assert.equal(await open(), hostedUrl)
+  const operationId = state.row.id
+  state.orderOverride = { tenders: [{ payment_id: payment.id }] }
+  state.orderUnavailable = true
+  const refresh = () => api.refreshSquareAppointmentStatus(paused, scope, "appointment")
+  await assert.rejects(refresh(), /order unavailable/)
+  assert.equal(state.row.paidAt, null)
+
+  state.orderUnavailable = false
+  await refresh()
+  assert.equal(state.row.id, operationId)
+  assert.equal(state.row.merchantId, merchant.merchantId)
+  assert.equal(state.row.paymentId, payment.id)
+  assert.ok(state.row.paidAt instanceof Date)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
 test("a delayed revocation cannot revoke a newer grant within the same second", async () => {
   const { api, state, merchant } = squareServiceFixture()
+  Object.assign(merchant, {
+    encryptedAccessToken: "fixture-encrypted-access",
+    encryptedRefreshToken: "fixture-encrypted-refresh",
+    tokenExpiresAt: new Date("2026-12-31T13:00:00.500Z"),
+  })
   const ids = { merchantId: merchant.merchantId, type: "oauth.authorization.revoked" }
   await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "older", revokedAt: "2026-12-01T13:00:00.246373287Z" })
   assert.equal(merchant.revokedAt, null)
   assert.equal(merchant.collectionEnabled, true)
+  assert.equal(merchant.encryptedRefreshToken, "fixture-encrypted-refresh")
   await api.reconcileSquareAppointmentEvent(config, { ...ids, eventId: "newer", revokedAt: "2026-12-01T13:00:00.501Z" })
   assert.equal(merchant.revokedAt.toISOString(), "2026-12-01T13:00:00.501Z")
   assert.equal(merchant.collectionEnabled, false)
+  assert.equal(merchant.encryptedAccessToken, null)
+  assert.equal(merchant.encryptedRefreshToken, null)
+  assert.equal(merchant.tokenExpiresAt, null)
   assert.equal(state.events.length, 2)
 })
 
@@ -619,6 +734,26 @@ test("terminal unpaid tenders consume their own event and a later exact tender r
   assert.equal(state.row.paymentId, payment.id)
   assert.ok(state.row.paidAt instanceof Date)
   assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("duplicate checkout submissions and reordered notifications preserve one confirmed appointment receipt", async () => {
+  const { state, open, webhook } = squareServiceFixture()
+  const responses = await Promise.all([open(), open()])
+  assert.ok(responses.includes(hostedUrl) && responses.every((url) => url === null || url === hostedUrl))
+  assert.equal(await open(), hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+
+  await webhook({ eventId: "completion", paymentId: payment.id })
+  assert.equal(state.row.paymentId, payment.id)
+  const paidAt = state.row.paidAt
+  assert.ok(paidAt instanceof Date)
+
+  // A late notification for the settled payment cannot replace its verified receipt.
+  await webhook({ type: "payment.created", eventId: "older-created", paymentId: payment.id })
+  await webhook({ eventId: "completion", paymentId: payment.id })
+  assert.equal(state.row.paymentId, payment.id)
+  assert.equal(state.row.paidAt, paidAt)
+  assert.deepEqual(state.events.map((event) => event.eventId), ["completion", "older-created"])
 })
 
 
@@ -724,6 +859,11 @@ test("Square full prepayment cannot start before approval and retains a late rec
   assert.equal(await open(), hostedUrl)
   state.hold.expiresAt = new Date(Date.now() - 1000)
   assert.equal(await open(), null)
+  await webhook({ paymentId: payment.id, eventId: "unrelated-seller", merchantId: "other-seller" })
+  await webhook({ paymentId: payment.id, eventId: "unrelated-location", locationId: "other-location" })
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  assert.equal(state.row.paidAt, null)
+  assert.equal(state.events.length, 0)
   await webhook({ paymentId: payment.id, eventId: "late" })
   assert.equal(state.hold.state, "PAID_REVIEW")
   assert.equal(state.row.paymentId, payment.id)

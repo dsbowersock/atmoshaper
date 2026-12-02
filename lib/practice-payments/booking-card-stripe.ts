@@ -2,6 +2,7 @@ import "server-only"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
+import { appointmentPilotReceiptScope, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { isCurrentStripeSellerConfirmation } from "./appointment-stripe-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
@@ -24,6 +25,7 @@ const cardHold = {
 export async function loadClientCardHold(userId: string, appointmentId: string, db: Prisma.TransactionClient = prisma) {
   return db.bookingPrepayment.findFirst({
     where: { anchorAppointmentId: appointmentId, policyVersion: CARD_RESERVE_POLICY,
+      anchorAppointment: appointmentPilotReceiptScope("buyer", userId),
       bookingGroup: { createdById: userId, practiceClient: { userId } } },
     include: cardHold,
   })
@@ -73,6 +75,9 @@ export async function startBookingCardSetup(
     const consent = hold?.cardConsent
     if (!hold || !consent || !hold.expiresAt || hold.bookingGroupId !== initial.bookingGroupId
       || hold.anchorAppointment.originalMerchantPracticeId !== sellerPractice) throw new Error("Card setup is unavailable.")
+    if (!await isCurrentAppointmentPilotActor(tx, "buyer", userId, hold.anchorAppointment.practiceId, sellerPractice)) {
+      throw new Error("Card setup is unavailable.")
+    }
     const seller = await currentSeller(hold, config, tx)
     if (!seller || !sameSeller(seller, submitted)) throw new Error("Review the collecting business before saving a card.")
     const now = new Date()

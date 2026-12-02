@@ -6,6 +6,7 @@ import { beginReceptionAppointmentPayment, manageReceptionPaymentSettings } from
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { listIndependentMerchantReviewReceipts } from "@/lib/practice-payments/booking-prepayment-service"
@@ -46,7 +47,10 @@ export default async function ReceptionPayments({ searchParams }: {
       practice: { select: { name: true, timezone: true } },
     },
   })
-  if (!member || !["OWNER", "THERAPIST", "STAFF"].includes(member.role)) notFound()
+  if (!member || !["OWNER", "THERAPIST", "STAFF"].includes(member.role)
+    || !canAccessAppointmentPilotRecord("owner", userId, practiceId)
+    || (isAppointmentPilotPractice(practiceId) && member.role !== "OWNER")) notFound()
+  const canManageSettings = canStartAppointmentPilotPayment("owner", userId, practiceId)
   const dateLabel = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: member.practice.timezone })
   const page = typeof pageValue === "string" && /^[1-9][0-9]{0,3}$/.test(pageValue) ? Number(pageValue) : 1
   const pageHref = (next: number) => calendarPracticeHref(PRACTICE_RECEPTION_PAYMENT_PATH, practiceId, { page: String(next) })
@@ -124,7 +128,8 @@ export default async function ReceptionPayments({ searchParams }: {
     where: { practiceId, therapistId: userId, originalStripeMerchantId: merchant.id },
     select: { id: true },
   })
-  const team = config && (member.role === "OWNER" || practitionerRoute || historicalRoute)
+  const canManageMerchant = Boolean(merchant && canStartAppointmentPilotPayment("owner", userId, practiceId, merchant.practiceId))
+  const team = config && canManageSettings && (member.role === "OWNER" || practitionerRoute || historicalRoute)
     ? await prisma.practiceMembership.findMany({
       where: { practiceId, role: { in: member.role === "OWNER" ? ["THERAPIST", "STAFF"] : ["OWNER", "STAFF"] } },
       select: {
@@ -166,7 +171,7 @@ export default async function ReceptionPayments({ searchParams }: {
           {(collection.hasOlder || (merchantReviews && merchantReviews.hasOlder)) && page < 9999 && <Link className="underline" href={pageHref(page + 1)}>Older payments</Link>}
         </nav>}
       </section>}
-      {config && member.role === "THERAPIST" && member.practitionerMerchantOffer && <section className="space-y-3">
+      {config && canManageSettings && member.role === "THERAPIST" && member.practitionerMerchantOffer && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Collect through your own business</h2>
         {merchant?.collectionEnabled ? <form action={manageReceptionPaymentSettings} className="space-y-3">
           <p>Authorize {merchant.practice.name} to collect future bookings assigned to you at {member.practice.name} under its pay-at-appointment policy.</p>
@@ -177,7 +182,7 @@ export default async function ReceptionPayments({ searchParams }: {
           <Button type="submit" name="operation" value="accept">Authorize my business</Button>
         </form> : <p>Connect and confirm Stripe in your independent practice to accept.</p>}
       </section>}
-      {config && member.role === "OWNER" && <section className="space-y-3">
+      {config && canManageSettings && member.role === "OWNER" && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Collecting business for future bookings</h2>
         {team.filter((teammate) => teammate.role === "THERAPIST").map((teammate) => (
           <form key={teammate.id} action={manageReceptionPaymentSettings} className="space-y-2">
@@ -192,7 +197,7 @@ export default async function ReceptionPayments({ searchParams }: {
         ))}
         <Link className="underline" href={calendarPracticeHref(PRACTICE_STRIPE_PATH, practiceId)}>Manage practice Stripe connection</Link>
       </section>}
-      {merchant && (member.role === "OWNER" || practitionerRoute || historicalRoute) && <section className="space-y-3">
+      {merchant && canManageMerchant && (member.role === "OWNER" || practitionerRoute || historicalRoute) && <section className="space-y-3">
         <h2 className="text-lg font-semibold">Reception permissions for {merchant.practice.name}</h2>
         <p>Grant ordinary appointment collection through this business to a member of {member.practice.name}.</p>
         {team.filter((teammate) => teammate.role === "STAFF" || teammate.role === "OWNER").map((teammate) => {
@@ -208,7 +213,7 @@ export default async function ReceptionPayments({ searchParams }: {
           </form>
         })}
       </section>}
-      {merchant && (member.role === "OWNER" || practitionerRoute || historicalRoute) && <section className="space-y-3">
+      {merchant && canManageMerchant && (member.role === "OWNER" || practitionerRoute || historicalRoute) && <section className="space-y-3">
         <h2 className="text-lg font-semibold">No-show fee permissions for {merchant.practice.name}</h2>
         <p>These permissions allow a practice member to review, charge or waive an eligible fee for this business.</p>
         {team.filter((teammate) => teammate.role === "STAFF" || teammate.role === "OWNER").map((teammate) => {

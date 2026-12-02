@@ -1,6 +1,6 @@
 import "server-only"
 import { decryptSecret, encryptSecret } from "@/lib/auth-security"
-import { SQUARE_APPOINTMENT_SCOPES, squareLocationReady, squareProviderId } from "./square-appointment-contract"
+import { SQUARE_APPOINTMENT_SCOPES, squareCardCustomerAuthorized, squareLocationReady, squareProviderId } from "./square-appointment-contract"
 
 export const SQUARE_SETUP_PATH = "/calendar/square-payments"
 export const SQUARE_CALLBACK_PATH = SQUARE_SETUP_PATH + "/callback"
@@ -98,7 +98,7 @@ export async function exchangeSquareToken(config: SquareConfig, input: { code: s
     || typeof reply.access_token !== "string" || !reply.access_token || typeof reply.refresh_token !== "string" || !reply.refresh_token
     || !(tokenExpiresAt.getTime() > Date.now())) throw new Error("Square did not verify the seller authorization.")
   const scopes = await verifySquareToken(config, reply.access_token, reply.merchant_id)
-  return { cardReserveAuthorized: scopes.includes("CUSTOMERS_WRITE"), merchantId: reply.merchant_id, tokenExpiresAt, encryptedAccessToken: encryptSecret(reply.access_token, config.encryptionKey, KEY_NAME),
+  return { cardReserveAuthorized: squareCardCustomerAuthorized(scopes), merchantId: reply.merchant_id, tokenExpiresAt, encryptedAccessToken: encryptSecret(reply.access_token, config.encryptionKey, KEY_NAME),
     encryptedRefreshToken: encryptSecret(reply.refresh_token, config.encryptionKey, KEY_NAME) }
 }
 

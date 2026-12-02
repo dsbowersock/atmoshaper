@@ -30,8 +30,10 @@ export default async function FeePayment({ searchParams }: {
   if (!row || !scope || !fee || (square ? !squareMode || (squareMode === "production") !== scope.hold.livemode
     : scope.hold.livemode !== config?.livemode)) notFound()
   const processorName = square ? "Square" : "Stripe"
-  const canRecover = !square && appointmentStripeCreationConfig() && hasOriginalFeeContext(row)
+  // The buyer can check an existing Stripe session while new Checkout is paused.
+  const recoveryAvailable = !square && hasOriginalFeeContext(row)
     && (fee.state === "RECOVERY_REQUIRED" || fee.state === "RECOVERY_READY")
+  const canOpenCheckout = recoveryAvailable && appointmentStripeCreationConfig()
   return <AppSurface title="Appointment fee">
     <div className="space-y-3">
       <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
@@ -45,13 +47,13 @@ export default async function FeePayment({ searchParams }: {
       {fee.state === "RESERVED" && <p role="status">{processorName} has yet to verify this fee.</p>}
       {square && fee.state === "RECOVERY_READY" && <p role="status">Square did not collect this fee. Contact the collecting business about the remaining {money(fee.amountCents)}.</p>}
       {!square && status === "unavailable" && <p role="status">Stripe checkout could not be opened. Check the fee status before trying again.</p>}
-      {canRecover && <form action={beginNoShowFeeRecovery} className="space-y-3">
+      {canOpenCheckout && <form action={beginNoShowFeeRecovery} className="space-y-3">
         <p>Complete the fee of {money(fee.amountCents)} through Stripe. Stripe’s statement descriptor is {scope.consent.statementDescriptor}.</p>
         <input type="hidden" name="appointmentId" value={appointmentId} />
         <input type="hidden" name="amountCents" value={fee.amountCents} />
         <Button type="submit">{fee.recoverySessionId ? "Return to Stripe Checkout" : `Pay ${money(fee.amountCents)} with Stripe`}</Button>
       </form>}
-      {canRecover && fee.recoverySessionId && <Link className="underline"
+      {recoveryAvailable && fee.recoverySessionId && <Link className="underline"
         href={feeRecoveryPath(appointmentId) + "&session_id=" + encodeURIComponent(fee.recoverySessionId)}>Check payment status</Link>}
     </div>
   </AppSurface>

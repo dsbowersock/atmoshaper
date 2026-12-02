@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import type { Prisma, PracticeSquareMerchant } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { squareAuthorizationUrl } from "./square-appointment-contract"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import {
   decryptSquareToken, exchangeSquareToken, SQUARE_CALLBACK_PATH, squareReadyLocations, verifySquareToken,
   type SquareConfig,
@@ -43,6 +44,7 @@ export async function authorizedSquareSeller(tx: Prisma.TransactionClient, merch
 }
 
 export async function startSquareOAuth(config: SquareConfig, practiceId: string, userId: string, cardReserve = false) {
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) throw new Error("Square setup is unavailable.")
   if (cardReserve && !config.cardReserveEnabled) throw new Error("Square card reserve is unavailable.")
   const state = randomBytes(32).toString("base64url")
   const includeCardReserve = await prisma.$transaction(async (tx) => {
@@ -75,7 +77,7 @@ export function squareOAuthInput(url: string) {
 export async function finishSquareOAuth(config: SquareConfig, userId: string, input: NonNullable<ReturnType<typeof squareOAuthInput>>) {
   const where = { oauthState: input.state, oauthOwnerId: userId, mode: config.mode, applicationId: config.applicationId }
   const pending = await prisma.practiceSquareMerchant.findFirst({ where, select: { practiceId: true } })
-  if (!pending) return null
+  if (!pending || !canStartAppointmentPilotPayment("owner", userId, pending.practiceId)) return null
   const { practiceId } = pending
   const claimed = await prisma.$transaction(async (tx) => {
     await lockSquarePractices(tx, practiceId)
@@ -102,6 +104,7 @@ export async function finishSquareOAuth(config: SquareConfig, userId: string, in
 }
 
 export async function squareLocationChoices(config: SquareConfig, practiceId: string, userId: string) {
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) return []
   return prisma.$transaction(async (tx) => {
     await lockSquarePractices(tx, practiceId)
     if (!await currentSquareOwner(tx, practiceId, userId)) return []
@@ -114,6 +117,7 @@ export async function squareLocationChoices(config: SquareConfig, practiceId: st
 
 export async function setSquareLocation(config: SquareConfig, practiceId: string, userId: string,
   input: { id: string; sellerName: string; locationName: string }) {
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) return false
   return prisma.$transaction(async (tx) => {
     await lockSquarePractices(tx, practiceId)
     if (!await currentSquareOwner(tx, practiceId, userId)) return false

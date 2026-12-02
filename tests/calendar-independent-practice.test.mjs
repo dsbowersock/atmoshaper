@@ -6,6 +6,7 @@ import test from "node:test"
 import { chromium, expect } from "@playwright/test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { jsx, jsxs } from "react/jsx-runtime"
+import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
@@ -15,6 +16,7 @@ import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 
 const load = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const [source, accessSource, actionsSource, pageSource, selectionSource] = await Promise.all([
   ...["actions/setup.ts", "actions/access.ts", "actions.ts", "page.tsx"].map((file) =>
     readFile(new URL(`../app/calendar/${file}`, import.meta.url), "utf8")),
@@ -29,12 +31,12 @@ class Redirect extends Error {}
 const navigation = { redirect(path) { throw new Redirect(path) } }
 
 /** Synthetic persistence and session boundaries for the real authenticated setup action. */
-function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [] } = {}) {
+function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [], teamRole = existingOwner ? "OWNER" : "THERAPIST" } = {}) {
   const getCurrentSession = async () => signedIn ? { user: { id: actorId } } : null
   let state = {
     practices: [{ id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
       bookingPaymentMode: null, createdById: existingFounder }],
-    memberships: [{ userId: actorId, practiceId: teamId, role: existingOwner ? "OWNER" : "THERAPIST" },
+    memberships: [{ userId: actorId, practiceId: teamId, role: teamRole },
       { userId: otherId, practiceId: teamId, role: "OWNER" }],
     profiles: { [actorId]: { therapistName: "Previous profile", licenseNumber: "EXAMPLE-LICENSE" } },
   }
@@ -226,6 +228,7 @@ function fixturePage(app) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-flows": flows,
     "@/lib/independent-practice-setup": selection,
@@ -244,7 +247,7 @@ function fixturePage(app) {
 }
 
 /** Renders the production management route with the same session and membership store as Calendar. */
-async function requestsFixturePage(app) {
+async function requestsFixturePage(app, sweep = async () => {}) {
   const path = "app/calendar/requests/page.tsx"
   const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
   const container = (props) => jsx("div", props)
@@ -254,7 +257,8 @@ async function requestsFixturePage(app) {
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
     "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
-    "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: async () => {} },
+    "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: sweep },
+    "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/components/ui/app-surface": {
       AppSurface: ({ title, description }) => jsx("div", { children: [title, description] }),
       AppInset: container,
@@ -266,6 +270,46 @@ async function requestsFixturePage(app) {
     "../calendar-operator-shell": { CalendarOperatorShell: container },
   }).default
 }
+
+test("Requests opens the private pilot only for its designated current Owner", async () => {
+  const searchParams = Promise.resolve({ practice: teamId })
+  const buyerId = "example-pilot-buyer"
+
+  for (const [teamRole, ownerId, allowed] of [
+    ["OWNER", actorId, true],
+    ["OWNER", otherId, false],
+    ["STAFF", otherId, false],
+    ["THERAPIST", actorId, false],
+  ]) {
+    const app = fixture({ teamRole })
+    const calls = []
+    app.prisma.appointment = { findMany: async () => { calls.push("appointments"); return [] } }
+    app.prisma.bookingWaitlistEntry = { findMany: async () => { calls.push("waitlist"); return [] } }
+    const page = await requestsFixturePage(app, async () => { calls.push("expiry") })
+
+    await withAppointmentPilot({ practiceId: teamId, ownerId, buyerId }, async () => {
+      const html = renderToStaticMarkup(await page({ searchParams }))
+      if (allowed) assert.match(html, /No open appointment requests/)
+      else assert.match(html, /No request review access/)
+      assert.deepEqual(calls, allowed ? ["expiry", "appointments", "waitlist"] : [], `${teamRole}, designated Owner ${ownerId}`)
+    })
+  }
+})
+
+test("Requests retains a non-pilot therapist's schedule filter", async () => {
+  const app = fixture()
+  const request = app.prisma.appointment
+  let where
+  app.prisma.appointment = { findMany: async (args) => { where = args.where; return request.findMany(args) } }
+  const page = await requestsFixturePage(app)
+
+  await withAppointmentPilot({ practiceId: "example-private-practice", ownerId: otherId, buyerId: "example-pilot-buyer" }, async () => {
+    const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ practice: teamId }) }))
+    assert.match(html, /No open appointment requests/)
+    assert.equal(where.practiceId, teamId)
+    assert.equal(where.therapistId, actorId)
+  })
+})
 
 test("signed-in browser flow creates and reopens an independent cash-ready workspace", { timeout: 30_000 }, async () => {
   const app = fixture()

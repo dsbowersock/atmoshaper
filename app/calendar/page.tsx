@@ -1,3 +1,4 @@
+import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -115,6 +116,7 @@ export default async function CalendarPage({
     return <CalendarShell><CalendarUnavailableNotice /></CalendarShell>
   }
   const practice = membership.practice
+  const canEnrollPayments = membership.role === "OWNER" && canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
   const workspaceData = await loadCalendarWorkspaceData(practice.id, session.user.id, requestedDate).catch(() => null)
   if (!workspaceData) {
     if (initialScope !== "practice") return personalFallback(true)
@@ -180,14 +182,14 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
-          {membership.role === "OWNER" && process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" && (
-            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>Stripe payments</Link>
+          {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
+            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>{stripeAppointmentSetupOnly() ? "Stripe setup" : "Stripe payments"}</Link>
           )}
-          {(process.env.ATMO_APPOINTMENT_STRIPE_ENABLED === "1" || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (
+          {(stripeAppointmentCollectionEnabled() || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (
             <Link className="underline" href={`/calendar/reception-payments?practice=${encodeURIComponent(practice.id)}`}>Reception payments</Link>
           )}
           {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={`/calendar/no-show-fees?practice=${encodeURIComponent(practice.id)}`}>No-show fees</Link>}
-          {hasSquare && process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && membership.role === "OWNER" && <Link className="underline" href={"/calendar/square-payments?practice=" + encodeURIComponent(practice.id)}>Square payments</Link>}
+          {hasSquare && process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && canEnrollPayments && <Link className="underline" href={"/calendar/square-payments?practice=" + encodeURIComponent(practice.id)}>Square payments</Link>}
           {hasSquare && <Link className="underline" href={"/calendar/square-reception-payments?practice=" + encodeURIComponent(practice.id)}>Square reception payments</Link>}
           {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={hasAppointmentStripeReceipts ? "/calendar/appointment-payments" : squarePaymentPath}>Appointment payments</Link>}
         </nav>

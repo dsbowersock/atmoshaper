@@ -1,13 +1,14 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { appointmentCheckoutState, buildAppointmentCheckout } from "../lib/practice-payments/stripe-appointment-checkout.js"
+import * as stripeCheckout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const { appointmentCheckoutState, buildAppointmentCheckout } = stripeCheckout
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
 function prepaymentServiceFixture({ dispatched = false, busy = false, paymentProvider = "STRIPE", stripe = { livemode: false }, square = null, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
@@ -192,6 +193,43 @@ test("a same-merchant sequence pays the full recorded total and mixed business t
   assert.equal(fullPrepaymentAmount([first, { ...second, amountCents: null }]), null)
 })
 
+test("one verified Stripe payment confirms both held services for the original merchant", async (t) => {
+  const now = new Date("2026-11-30T12:00:00.000Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+  Object.assign(hold, { itemCount: 2, amountCents: 10000, merchantAccountId: "acct_original",
+    expiresAt: new Date("2026-11-30T12:45:00.000Z") })
+  const companion = { ...appointment, id: "companion", eventId: "second-event", event: { ...appointment.event },
+    startsAt: appointment.endsAt, endsAt: new Date("2026-11-30T14:15:00.000Z") }
+  const rows = [appointment, companion]
+  tx.appointment.findMany = async () => rows
+  tx.appointment.updateMany = async ({ where, data }) => {
+    for (const row of rows.filter(({ id }) => where.id.in.includes(id))) Object.assign(row, data)
+  }
+  tx.calendarEvent.updateMany = async ({ where, data }) => {
+    for (const row of rows.filter(({ eventId }) => where.id.in.includes(eventId))) Object.assign(row.event, data)
+  }
+  const scope = {
+    id: "b1996376-c9f6-4976-aa02-65fd172f9718", merchantAccountId: hold.merchantAccountId,
+    amountCents: hold.amountCents, currency: "usd", livemode: false, bookingExpiresAt: hold.expiresAt,
+  }
+  const checkout = buildAppointmentCheckout(scope, "https://synthetic.example/calendar/appointment-payments", true)
+  assert.equal(checkout.options.stripeAccount, "acct_original")
+  assert.equal(checkout.params.line_items.length, 1)
+  assert.equal(checkout.params.line_items[0].price_data.unit_amount, 10000)
+  const receipt = appointmentCheckoutState(scope, {
+    id: "cs_test_sequence", expires_at: 1796042700, mode: "payment", livemode: false,
+    status: "complete", payment_status: "paid", amount_total: 10000, currency: "usd", client_reference_id: scope.id,
+    metadata: { purpose: "appointment_v1", attempt_ref: scope.id },
+    payment_intent: { id: "pi_sequence", status: "succeeded", amount_received: 10000, currency: "usd", livemode: false },
+  })
+  assert.deepEqual(receipt, { state: "PAID", paymentIntentId: "pi_sequence" })
+  assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, receipt.state), ["event", "second-event"])
+  assert.equal(hold.state, "CONFIRMED")
+  assert.ok(rows.every((row) => row.status === "CONFIRMED" && row.event.status === "CONFIRMED"))
+  assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, receipt.state), [])
+})
+
 test("only verified payment before a still-active deadline confirms, and late funds go to review", () => {
   const deadline = new Date("2026-11-30T13:00:00.000Z")
   const before = new Date("2026-11-30T12:59:59.000Z")
@@ -204,6 +242,85 @@ test("only verified payment before a still-active deadline confirms, and late fu
   assert.equal(bookingPrepaymentOutcome("RELEASED", deadline, "PAID", before), "PAID_REVIEW")
   assert.equal(bookingPrepaymentOutcome("AWAITING_APPROVAL", null, "PENDING", before), "AWAITING_APPROVAL")
   assert.equal(bookingPrepaymentOutcome("CONFIRMED", deadline, "EXPIRED", before), "CONFIRMED")
+})
+
+test("a delayed Stripe payment stays with the original merchant after another buyer reuses the released slot", async (t) => {
+  const deadline = new Date("2026-11-30T13:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T12:59:59Z") })
+  const { actions, appointment, hold, tx } = prepaymentServiceFixture({ dispatched: true })
+  Object.assign(hold, { expiresAt: deadline, merchantRef: "merchant_original", merchantAccountId: "acct_original", amountCents: 150 })
+  appointment.startsAt = new Date("2026-11-30T14:00:00Z")
+  appointment.endsAt = new Date("2026-11-30T14:30:00Z")
+
+  const receipts = [{ appointmentId: appointment.id, merchantAccountId: "acct_original", livemode: false,
+    currency: "usd", amountCents: 150, paidAt: null, paymentIntentId: null }]
+  const attempt = { id: "b1996376-c9f6-4976-aa02-65fd172f9718", appointmentId: appointment.id, bookingExpiresAt: deadline,
+    sessionId: "cs_test_original", state: "PENDING", dispatchStartedAt: new Date(), payment: receipts[0],
+    sellerName: "Original seller", statementDescriptor: "ORIGINAL SELLER" }
+  const paidWrites = []
+  tx.$transaction = (run) => run(tx)
+  tx.appointmentStripeCheckoutAttempt = {
+    findUnique: async () => attempt, findUniqueOrThrow: async () => attempt,
+    update: async ({ data }) => Object.assign(attempt, data),
+  }
+  tx.appointmentStripePayment = { update: async ({ where, data }) => {
+    const receipt = receipts.find(({ appointmentId }) => appointmentId === where.appointmentId)
+    paidWrites.push(Object.assign(receipt, data))
+  } }
+  const stripeService = "../lib/practice-payments/appointment-stripe-service.ts"
+  const { reconcileAppointmentCheckout } = loadCompiled(readFileSync(new URL(stripeService, import.meta.url), "utf8"), stripeService, {
+    "server-only": {}, "@/lib/prisma": { prisma: tx },
+    "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => assert.fail("released booking cannot sync a confirmation") },
+    "./booking-prepayment": prepaymentPolicy, "./booking-prepayment-service": actions, "./booking-card-reserve": cardPolicy,
+    "./stripe-appointment-checkout": stripeCheckout, "./stripe-appointment-provider": {},
+  })
+  let session = { id: attempt.sessionId, expires_at: 1796043600, mode: "payment", livemode: false,
+    client_reference_id: attempt.id, metadata: { purpose: "appointment_v1", attempt_ref: attempt.id },
+    currency: "usd", amount_total: 150, status: "complete", payment_status: "unpaid",
+    payment_intent: { id: "pi_original", status: "processing", amount_received: 0, currency: "usd", livemode: false } }
+  const stripe = { checkout: { sessions: { retrieve: async (id, _params, options) => {
+    assert.equal(id, "cs_test_original")
+    assert.equal(options.stripeAccount, "acct_original")
+    return session
+  } } } }
+  const signal = { attemptId: attempt.id, sessionId: attempt.sessionId, merchantAccountId: "acct_original", type: "checkout.session.completed" }
+  await reconcileAppointmentCheckout(stripe, false, signal)
+  assert.equal(appointment.status, "REQUESTED")
+  assert.equal(paidWrites.length, 0)
+
+  t.mock.timers.setTime(deadline.getTime())
+  await actions.sweepExpiredBookingPrepayments(tx)
+  assert.equal(hold.state, "RELEASED")
+  assert.equal(appointment.status, "CANCELLED")
+  assert.equal(appointment.event.status, "CANCELLED")
+
+  const replacement = { ...appointment, id: "replacement", eventId: "replacement-event", status: "CONFIRMED",
+    event: { status: "CONFIRMED", blocksAvailability: true }, practiceClient: { userId: "other-buyer" } }
+  const appointmentsByGroup = { group: [appointment], "replacement-group": [replacement] }
+  tx.appointment.findMany = async ({ where }) => appointmentsByGroup[where.bookingGroupId]
+  tx.appointment.updateMany = async ({ where, data }) => {
+    for (const row of [appointment, replacement].filter(({ id }) => where.id.in.includes(id))) Object.assign(row, data)
+  }
+  tx.calendarEvent.updateMany = async ({ where, data }) => {
+    for (const row of [appointment, replacement].filter(({ eventId }) => where.id.in.includes(eventId))) Object.assign(row.event, data)
+  }
+  session = { ...session, payment_status: "paid", payment_intent: {
+    ...session.payment_intent, status: "succeeded", amount_received: 150,
+  } }
+  await reconcileAppointmentCheckout(stripe, false, { ...signal, type: "checkout.session.async_payment_succeeded" })
+  await reconcileAppointmentCheckout(stripe, false, signal)
+  assert.equal(paidWrites.length, 1)
+  assert.equal(paidWrites[0].appointmentId, appointment.id)
+  assert.equal(paidWrites[0].merchantAccountId, "acct_original")
+  assert.equal(paidWrites[0].paymentIntentId, "pi_original")
+  assert.equal(paidWrites[0].sellerName, "Original seller")
+  assert.equal(paidWrites[0].statementDescriptor, "ORIGINAL SELLER")
+  assert.equal(hold.state, "PAID_REVIEW")
+  assert.equal(appointment.status, "CANCELLED")
+  assert.equal(appointment.event.status, "CANCELLED")
+  assert.equal(replacement.status, "CONFIRMED")
+  assert.equal(replacement.event.status, "CONFIRMED")
+  assert.equal(+replacement.startsAt, +appointment.startsAt)
 })
 
 test("prepayment fixes the hosted card deadline in the idempotent request and in receipt verification", () => {
@@ -231,4 +348,18 @@ test("prepayment fixes the hosted card deadline in the idempotent request and in
     ...matching, status: "open", payment_intent: { id: "pi_declined", status: "requires_payment_method" },
   }), { state: "PENDING" })
   assert.throws(() => appointmentCheckoutState(scope, { ...matching, expires_at: matching.expires_at + 1 }), /does not match/)
+})
+
+test("independent merchant receipt lookup checks the private appointment workspace in its query", async () => {
+  const { actions, tx } = prepaymentServiceFixture()
+  tx.$queryRaw = async (strings, ...values) => {
+    const privateScope = values.find((value) => value?.values?.includes("private-workspace"))
+    assert.match(privateScope?.sql || "", /anchor\."practiceId"/)
+    assert.deepEqual(privateScope.values, ["private-workspace", null])
+    return []
+  }
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "private-owner", buyerId: "private-buyer" }, async () => {
+    assert.deepEqual(await actions.listIndependentMerchantReviewReceipts("another-owner", "independent", false, 1, tx),
+      { receipts: [], hasOlder: false })
+  })
 })

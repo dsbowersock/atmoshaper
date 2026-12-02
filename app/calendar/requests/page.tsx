@@ -5,6 +5,7 @@ import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
+import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { AppInset, AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -43,6 +44,12 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   if (!membership) {
     return <RequestsShell><Notice title="No request review access" description="Owners, staff, and assigned therapists can review appointment requests." /></RequestsShell>
+  }
+
+  // Authorize the private practice before reading its requests or expiring any of its holds.
+  if (!canAccessAppointmentPilotRecord("owner", session.user.id, membership.practiceId)
+    || (isAppointmentPilotPractice(membership.practiceId) && membership.role !== "OWNER")) {
+    return <RequestsShell><Notice title="No request review access" description="Request review is unavailable for this practice." /></RequestsShell>
   }
 
   await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })

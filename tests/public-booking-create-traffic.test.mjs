@@ -10,8 +10,10 @@ import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS } from "../lib/public-booking-sequen
 import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const squarePolicyPath = "lib/practice-payments/square-booking-policy.ts"
 const squarePolicy = loadCompiledModule(await readFile(new URL("../" + squarePolicyPath, import.meta.url), "utf8"), squarePolicyPath, {
   "server-only": {}, "./booking-prepayment": prepaymentPolicy, "./booking-card-reserve": cardPolicy, "./domain": paymentDomain,
@@ -197,6 +199,8 @@ function loadBookingCreateAction({
   dropSecondSolverOptionAfterCommit = false,
   solverOptions = [BOOKING_OPTION],
   practitionerMerchant = null,
+  stripeMerchant = null,
+  practitionerStripePolicyKey = null,
   requiresPrepayment = false,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
@@ -242,6 +246,11 @@ function loadBookingCreateAction({
       },
     },
     practice: {
+      async findFirst({ where }) {
+        const { some, none } = where.memberships
+        return where.id === "practice-1" && some.userId === "pilot-owner" && some.role === "OWNER"
+          && none.userId === "pilot-buyer" ? { id: where.id } : null
+      },
       async findUnique(query) {
         events.push("practice-path")
         assert.deepEqual(query, {
@@ -261,13 +270,15 @@ function loadBookingCreateAction({
     },
     practiceMembership: {
       async findUnique({ where }) {
-        return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null, squareMerchant },
+        return { role: "THERAPIST", practice: { name: "Synthetic Practice", publicLocationLabel: null, squareMerchant, stripeMerchant },
           practitionerSquareMerchant: squareMerchant?.useForNewAppointments === false ? squareMerchant : null,
-          prepaymentPolicyKey: practitionerSquarePolicyKey,
+          prepaymentPolicyKey: practitionerSquarePolicyKey ?? practitionerStripePolicyKey,
           practitionerMerchant: where.practiceId_userId.userId === "provider-2" ? practitionerMerchant : null }
       },
       async findFirst({ where }) {
-        return where.role === "OWNER" && where.userId === squareMerchant?.confirmedById ? { id: "seller-owner" } : null
+        return where.role === "OWNER" && (where.userId === squareMerchant?.confirmedById
+          || where.userId === (where.practiceId === "practice-1" ? stripeMerchant : practitionerMerchant)?.sellerConfirmedById)
+          ? { id: "seller-owner" } : null
       },
       async findMany() {
         events.push("staff-read")
@@ -301,6 +312,7 @@ function loadBookingCreateAction({
         practice: prisma.practice,
         practiceMembership: prisma.practiceMembership,
         practiceSquareMerchant: { findUnique: async () => squareMerchant },
+        practiceStripeMerchant: { findUnique: async ({ where }) => where.practiceId === "practice-1" ? stripeMerchant : practitionerMerchant },
         bookingPrepayment: { create: async ({ data }) => {
           const group = staged.bookingRows.find((row) => row.id === data.bookingGroupId)
           group.prepayment = data
@@ -392,6 +404,8 @@ function loadBookingCreateAction({
               startsAt: data.startsAt,
               endsAt: data.endsAt,
               originalMerchantLabel: data.originalMerchantLabel,
+              originalStripeMerchantId: data.originalStripeMerchantId,
+              originalSquareMerchantId: data.originalSquareMerchantId,
             })
             return { id: `appointment-${nextId++}`, ...data }
           },
@@ -473,9 +487,10 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/booking-prepayment-service": {
         lockedBookingPaymentMode: async () => requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
         prepaymentDeadline: () => new Date(BOOKING_START),
+        practitionerPrepaymentKey: ({ id }) => `accepted-${id}`,
       },
       "@/lib/practice-payments/stripe-appointment-provider": { APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
-        appointmentStripeCreationConfig: () => squareMerchant ? null : { livemode: false } },
+        appointmentStripeCreationConfig: () => squareMerchant && !stripeMerchant ? null : { livemode: false } },
       "next/headers": {
         async headers() {
           events.push("headers")
@@ -591,6 +606,7 @@ function loadBookingCreateAction({
       },
       "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
+      "@/lib/practice-payments/pilot-access": pilotAccess,
       "@/lib/practitioner-calendar-lock": {
         async lockPractitionerCalendar() { events.push("practitioner-lock") },
       },
@@ -759,6 +775,75 @@ describe("public booking create traffic", () => {
     assert.equal(available.bookingRows[0].prepayment, undefined)
   })
 
+  it("rejects stale merchant authorization after switching the practice default from Stripe to Square", async () => {
+    const stripeMerchant = { id: "stripe-connection", accountId: "acct_synthetic" }
+    const stripe = loadBookingCreateAction({ stripeMerchant })
+    const stripeTerm = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
+      originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: stripeMerchant.id })
+    const squareTerm = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
+      originalMerchantLabel: readySquareSeller.sellerName, originalStripeMerchantId: null, originalSquareMerchantId: readySquareSeller.id })
+    const submit = (fixture, reviewed) => fixture.requestBookingSequence({ status: "IDLE" },
+      bookingForm({ merchantTerms: [reviewed, reviewed] }))
+    assert.equal((await submit(stripe, stripeTerm)).status, "SUCCESS")
+    const after = loadBookingCreateAction({ stripeMerchant, squareMerchant: readySquareSeller })
+    assert.equal((await submit(after, stripeTerm)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(after.durable.appointments, 0)
+    assert.equal((await submit(after, squareTerm)).status, "SUCCESS")
+    assert.deepEqual(stripe.bookingRows[0].appointments.map((row) => row.originalStripeMerchantId), [stripeMerchant.id, stripeMerchant.id])
+    assert.deepEqual(after.bookingRows[0].appointments.map((row) => row.originalSquareMerchantId), [readySquareSeller.id, readySquareSeller.id])
+  })
+
+  it("freezes one total for a Stripe practice sequence and rejects combined prepayment to separate merchants", async () => {
+    const stripeMerchant = { id: "practice-stripe", accountId: "acct_practice", practiceId: "practice-1", livemode: false,
+      collectionEnabled: true, sellerIdentityKey: "practice-seller", sellerConfirmedById: "practice-owner" }
+    const practitionerMerchant = { ...stripeMerchant, id: "practitioner-stripe", accountId: "acct_independent",
+      practiceId: "independent", practice: { name: "Independent Practice" }, sellerConfirmedById: "independent-owner" }
+    const common = { sessionUserId: "buyer", requiresPrepayment: true, stripeMerchant, practitionerMerchant,
+      practitionerStripePolicyKey: "accepted-practitioner-stripe" }
+    const practiceTerms = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
+      originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: stripeMerchant.id })
+    const practitionerTerms = appointmentMerchantReviewKey({ originalMerchantPracticeId: "independent",
+      originalMerchantLabel: "Independent Practice", originalStripeMerchantId: practitionerMerchant.id })
+    const submit = (fixture, sequenceOptionKey, merchantTerms) => fixture.requestBookingSequence({ status: "IDLE" }, bookingForm({
+      sequenceOptionKey, merchantTerms, prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000",
+    }))
+    const solo = loadBookingCreateAction(common)
+    assert.equal((await submit(solo, BOOKING_SEQUENCE_KEY, [practiceTerms, practiceTerms])).status, "SUCCESS")
+    assert.equal(solo.bookingRows[0].prepayment.paymentProvider, "STRIPE")
+    assert.equal(solo.bookingRows[0].prepayment.amountCents, 10000)
+    assert.equal(solo.bookingRows[0].prepayment.merchantAccountId, "acct_practice")
+    const shared = loadBookingCreateAction({ ...common, solverOptions: [TEAM_BOOKING_OPTION] })
+    const result = await submit(shared, TEAM_BOOKING_SEQUENCE_KEY, [practiceTerms, practitionerTerms])
+    assert.equal(result.status, "SELECTION_UNAVAILABLE")
+    assert.equal(shared.events.filter((event) => event === "appointment-create").length, 1)
+    assert.equal(shared.bookingRows.length, 0)
+    assert.equal(shared.durable.appointments, 0)
+  })
+
+  it("keeps private pilot booking available only to the separate approved buyer, without a processor", async () => {
+    await withAppointmentPilot({ practiceId: "practice-1", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+      for (const sessionUserId of [null, "other-buyer", "pilot-owner"]) {
+        const denied = loadBookingCreateAction({ sessionUserId })
+        assert.equal((await denied.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "UNAVAILABLE")
+        assert.equal(denied.bookingRows.length, 0)
+      }
+
+      const approved = loadBookingCreateAction({ sessionUserId: "pilot-buyer" })
+      assert.equal((await approved.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+      assert.equal(approved.bookingRows[0].prepayment, undefined)
+    })
+  })
+
+  it("keeps public cash booking outside the pilot and rejects a direct paid booking in that practice", async () => {
+    await withAppointmentPilot({ practiceId: "another-workspace", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+      const publicBooking = loadBookingCreateAction()
+      assert.equal((await publicBooking.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+      const paidBooking = loadBookingCreateAction({ sessionUserId: "pilot-buyer", requiresPrepayment: true })
+      assert.equal((await paidBooking.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "UNAVAILABLE")
+      assert.equal(paidBooking.bookingRows.length, 0)
+    })
+  })
+
   it("requires the displayed approval mode for a new booking and preserves replay after approval", async () => {
     const accepted = loadBookingCreateAction({ solverOptions: [{ ...BOOKING_OPTION, status: "CONFIRMED" }] })
     assert.equal((await accepted.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SELECTION_UNAVAILABLE")
@@ -789,7 +874,7 @@ describe("public booking create traffic", () => {
   it("requires current displayed charging businesses for both appointments in a public booking", async () => {
     const preferred = loadBookingCreateAction({
       solverOptions: [TEAM_BOOKING_OPTION],
-      practitionerMerchant: { id: "solo_connection", practiceId: "solo", practice: { name: "Solo Massage" } },
+      practitionerMerchant: { id: "solo_connection", accountId: "acct_solo", practiceId: "solo", practice: { name: "Solo Massage" } },
     })
     const practiceTerms = { originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Synthetic Practice", originalStripeMerchantId: null }
     const practitionerTerms = { originalMerchantPracticeId: "solo", originalMerchantLabel: "Solo Massage", originalStripeMerchantId: "solo_connection" }

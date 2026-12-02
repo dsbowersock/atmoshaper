@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
+import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
@@ -18,7 +19,7 @@ const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
   id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
-  practiceClient: { select: { displayName: true } },
+  practiceClient: { select: { displayName: true, userId: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
   bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
@@ -40,12 +41,22 @@ function checkoutAppointmentWhere(userId: string, appointmentId: string, recepti
   return { id: appointmentId, ...(reception ? { practiceId: reception.practiceId } : { practiceClient: { userId } }) }
 }
 
-/** Resolve only the frozen connection for a different business, even if unavailable. */
+/** Resolve the frozen connection, using recorded Stripe evidence for older appointments. */
 async function recordedAppointmentMerchant(db: Prisma.TransactionClient, appointment: AppointmentRow) {
   const { originalMerchantPracticeId, originalStripeMerchantId, practice, practiceId } = appointment
   if (!originalMerchantPracticeId || appointment.originalSquareMerchantId) return null
   if (originalMerchantPracticeId === practiceId) {
-    return !originalStripeMerchantId || practice.stripeMerchant?.id === originalStripeMerchantId ? practice.stripeMerchant : null
+    const merchant = practice.stripeMerchant
+    if (!merchant) return null
+    if (originalStripeMerchantId) return merchant.id === originalStripeMerchantId ? merchant : null
+    // Early practice Stripe bookings had a business snapshot and no connection
+    // ID. Only a saved payment or hold proves which account was linked then.
+    const payment = appointment.stripePayment
+    if (payment) return payment.merchantAccountId === merchant.accountId && payment.livemode === merchant.livemode ? merchant : null
+    const hold = appointment.bookingGroup?.prepayment
+    if (hold) return hold.paymentProvider === "STRIPE" && hold.merchantRef === merchant.id
+      && hold.merchantAccountId === merchant.accountId && hold.livemode === merchant.livemode ? merchant : null
+    return null
   }
   if (!originalStripeMerchantId) return null
   const merchant = await db.practiceStripeMerchant.findUnique({ where: { practiceId: originalMerchantPracticeId } })
@@ -54,6 +65,7 @@ async function recordedAppointmentMerchant(db: Prisma.TransactionClient, appoint
 
 /** Match the frozen seller against a current Owner role or current merchant-specific grant. */
 async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: string, practiceId: string) {
+  if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) return null
   const member = await db.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId } },
     select: { role: true, receptionGrants: { select: { merchantId: true, merchant: { select: { practiceId: true } } } } },
@@ -81,7 +93,10 @@ async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: 
 export async function loadPaymentAppointment(
   userId: string, appointmentId: string, db: Prisma.TransactionClient = prisma, reception?: ReceptionScope,
 ) {
-  const where: Prisma.AppointmentWhereInput = checkoutAppointmentWhere(userId, appointmentId, reception)
+  const where: Prisma.AppointmentWhereInput = {
+    ...appointmentPilotReceiptScope(reception ? "owner" : "buyer", userId),
+    ...checkoutAppointmentWhere(userId, appointmentId, reception),
+  }
   if (reception) {
     const scopes = await receptionAppointmentScopes(db, userId, reception.practiceId)
     if (!scopes?.length) return null
@@ -102,6 +117,7 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
   const rows = await prisma.appointment.findMany({
     where: { practiceId, originalSquareMerchantId: null, ...(receiptMode !== undefined ? { stripePayment: { livemode: receiptMode } } : {}), AND: [
       { OR: merchantScopes },
+      appointmentPilotReceiptScope("owner", userId),
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
           OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
@@ -291,10 +307,15 @@ export async function startAppointmentCheckout(
 ) {
   const prepared = await prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId, reception)
-    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     const current = appointment?.stripePayment?.attempts[0]
     const previousActive = current && activeCheckout(current) ? current : null
-    if (previousActive && matchesSeller(previousActive, consent)) return previousActive
+    const resumesCheckout = previousActive && matchesSeller(previousActive, consent) ? previousActive : null
+    const canResume = resumesCheckout?.sessionId
+    if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
+      appointment.practiceId, appointment.originalMerchantPracticeId,
+      reception && !canResume ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
+    const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
+    if (resumesCheckout) return resumesCheckout
     const hold = paymentRequiredHold(appointment)
     if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
       throw new Error("The booking payment window is unavailable.")
@@ -320,7 +341,10 @@ export async function startAppointmentCheckout(
   const claimed = await prisma.$transaction(async (tx) => {
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId, reception)
     const attempt = appointment?.stripePayment?.attempts[0]
-    if (!attempt || attempt.id !== prepared.id || !activeCheckout(attempt)) return false
+    if (!appointment || !attempt || attempt.id !== prepared.id || !activeCheckout(attempt)) return false
+    if (!await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
+      appointment.practiceId, appointment.originalMerchantPracticeId,
+      reception && !attempt.sessionId ? appointment.practiceClient : undefined)) return false
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH || !matchesSeller(attempt, consent)) {
       throw new Error("The original payment return is unavailable.")
@@ -363,6 +387,9 @@ export async function startAppointmentCheckout(
     if (attempt.firstDispatchToken && !ownsFirstDispatch) return null
 
     try {
+      if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
+        appointment.practiceId, appointment.originalMerchantPracticeId,
+        reception && !attempt.sessionId ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
       const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
       await verifyCheckoutSeller(quote, consent, config)
     } catch (error) {
@@ -457,7 +484,8 @@ export async function reconcileAppointmentCheckoutReturn(
 ) {
   if (!appointmentCheckoutAttemptId(attemptId) || !stripeCheckoutId(sessionId)) return null
   const attempt = await prisma.appointmentStripeCheckoutAttempt.findFirst({
-    where: { id: attemptId, sessionId, dispatchStartedAt: { not: null }, payment: { livemode, appointment: { practiceClient: { userId } } } },
+    where: { id: attemptId, sessionId, dispatchStartedAt: { not: null }, payment: { livemode,
+      appointment: { ...appointmentPilotReceiptScope("buyer", userId), practiceClient: { userId } } } },
     include: { payment: true },
   })
   if (!attempt) return null
@@ -484,7 +512,7 @@ async function findReceptionCheckoutReturn(userId: string, livemode: boolean, at
   const attempt = await prisma.appointmentStripeCheckoutAttempt.findFirst({
     where: {
       id: attemptId, sessionId: sessionId ?? { not: null }, dispatchStartedAt: { not: null },
-      payment: { livemode, appointment: { practiceId, OR: scopes } },
+      payment: { livemode, appointment: { ...appointmentPilotReceiptScope("owner", userId), practiceId, OR: scopes } },
     },
     include: { payment: true },
   })
@@ -495,7 +523,8 @@ async function findReceptionCheckoutReturn(userId: string, livemode: boolean, at
 export async function locateClientCheckoutReturn(userId: string, livemode: boolean, attemptId: string) {
   if (!appointmentCheckoutAttemptId(attemptId)) return null
   const attempt = await prisma.appointmentStripeCheckoutAttempt.findFirst({
-    where: { id: attemptId, bookingExpiresAt: { not: null }, sessionId: { not: null }, payment: { livemode, appointment: { practiceClient: { userId } } } },
+    where: { id: attemptId, bookingExpiresAt: { not: null }, sessionId: { not: null }, payment: { livemode,
+      appointment: { ...appointmentPilotReceiptScope("buyer", userId), practiceClient: { userId } } } },
     select: { appointmentId: true },
   })
   return attempt?.appointmentId ?? null

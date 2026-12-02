@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { connectAppointmentSquare, confirmAppointmentSquareLocation, manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { squareLocationChoices } from "@/lib/practice-payments/square-appointment-merchant"
 import { SQUARE_RECEPTION_PATH, SQUARE_SETUP_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
@@ -16,6 +17,7 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
   if (typeof practiceId !== "string" || !practiceId || practiceId.length > 120) notFound()
   const userId = (await getCurrentRscSession())?.user?.id
   if (!userId) redirect("/login?callbackUrl=" + encodeURIComponent(calendarPracticeHref(SQUARE_SETUP_PATH, practiceId)))
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) notFound()
   const owned = await prisma.practice.findFirst({
     where: { id: practiceId, memberships: { some: { userId, role: "OWNER" } } },
     select: { name: true, bookingPaymentMode: true, squareMerchant: { select: { applicationId: true, mode: true, merchantId: true,
@@ -50,11 +52,11 @@ export default async function SquarePayments({ searchParams }: { searchParams: P
         <input type="hidden" name="practiceId" value={practiceId} />
         <Button type="submit">{merchant?.merchantId ? "Reconnect Square" : "Connect Square"}</Button>
       </form>}
-      {compatible && merchant?.merchantId && config.cardReserveEnabled && !merchant.cardReserveAuthorized && <form action={connectAppointmentSquare} className="space-y-3">
-        <p>Authorize permission to create booking-specific Square customer records for card reservations.</p>
+      {compatible && merchant?.merchantId && config.cardReserveEnabled && <form action={connectAppointmentSquare} className="space-y-3">
+        <p>Allow access to booking-specific Square customer records for card reservations.</p>
         <input type="hidden" name="practiceId" value={practiceId} />
         <input type="hidden" name="cardReserve" value="yes" />
-        <Button type="submit">Authorize Square card reservations</Button>
+        <Button type="submit">{merchant.cardReserveAuthorized ? "Refresh Square card-reserve permissions" : "Authorize Square card reservations"}</Button>
       </form>}
       {merchant?.merchantId && compatible && !locations.length && <p role="status">Square could not verify an active USD location with card processing.</p>}
       {merchant?.locationId && <p>{merchant.sellerName} · {merchant.locationName}</p>}

@@ -4,9 +4,10 @@ import { randomUUID } from "node:crypto"
 import { redirect } from "next/navigation"
 import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { fieldString, lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import {
-  APPOINTMENT_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeCreationConfig,
+  APPOINTMENT_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeCreationConfig, appointmentStripeEnrollmentConfig,
   createHostedMerchant, createHostedMerchantLink, stripeSellerIdentityKey, verifyStripeMerchant,
 } from "@/lib/practice-payments/stripe-appointment-provider"
 import { startAppointmentCheckout } from "@/lib/practice-payments/appointment-stripe-service"
@@ -18,11 +19,12 @@ const SAME_ACCOUNT_KEY_RETRY_MS = 23 * 60 * 60 * 1000
 export async function enrollPracticeStripeMerchant(formData: FormData) {
   const userId = (await getCurrentSession())?.user?.id
   if (!userId) redirect("/login")
-  const config = appointmentStripeCreationConfig()
+  const config = appointmentStripeEnrollmentConfig()
   const practiceId = fieldString(formData, "practiceId")
   const choice = fieldString(formData, "choice")
   const page = PRACTICE_STRIPE_PATH + "?practice=" + encodeURIComponent(practiceId)
-  if (!config || !practiceId || practiceId.length > 120 || (!["existing", "hosted"].includes(choice) || (choice === "existing" && !config.oauthClientId))) redirect(page)
+  if (!config || !practiceId || practiceId.length > 120 || !canStartAppointmentPilotPayment("owner", userId, practiceId)
+    || (!["existing", "hosted"].includes(choice) || (choice === "existing" && !config.oauthClientId))) redirect(page)
   const kind = choice === "existing" ? "EXISTING_STANDARD" : "HOSTED_V2"
   let destination = page + "&status=unavailable"
 
@@ -80,10 +82,10 @@ export async function enrollPracticeStripeMerchant(formData: FormData) {
 export async function confirmPracticeStripeSeller(formData: FormData) {
   const userId = (await getCurrentSession())?.user?.id
   if (!userId) redirect("/login")
-  const config = appointmentStripeCreationConfig()
+  const config = appointmentStripeEnrollmentConfig()
   const practiceId = fieldString(formData, "practiceId")
   const sellerIdentityKey = fieldString(formData, "sellerIdentityKey")
-  if (!config || !practiceId || practiceId.length > 120) redirect(PRACTICE_STRIPE_PATH)
+  if (!config || !practiceId || practiceId.length > 120 || !canStartAppointmentPilotPayment("owner", userId, practiceId)) redirect(PRACTICE_STRIPE_PATH)
   const page = PRACTICE_STRIPE_PATH + "?practice=" + encodeURIComponent(practiceId)
   if (!/^[a-f0-9]{64}$/.test(sellerIdentityKey)) redirect(page + "&status=unavailable")
   let status = "unavailable"
@@ -91,6 +93,7 @@ export async function confirmPracticeStripeSeller(formData: FormData) {
     await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, practiceId, userId, OWNER_ROLES)
       const merchant = await tx.practiceStripeMerchant.findUniqueOrThrow({ where: { practiceId } })
+      if (config.setupOnly && merchant.kind !== "HOSTED_V2") throw new Error("Setup requires a hosted Stripe account.")
       const current = await verifyStripeMerchant(config.stripe, merchant, config.livemode)
       if (!merchant.accountId || current.state !== "READY"
         || stripeSellerIdentityKey(merchant.accountId, current.seller) !== sellerIdentityKey) {

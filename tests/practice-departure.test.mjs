@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
 import * as capability from "../lib/practice-departure-capability.ts"
@@ -59,7 +59,7 @@ test("a guest capability is private to one notice revision and expires", () => {
 })
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
-const load = createCompiledModuleLoader(import.meta.url)
+const load = createAppointmentPilotModuleLoader(import.meta.url)
 const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
   "./membership.js": {},
@@ -156,6 +156,8 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   }
   const db = {
     practice: practiceDelegate,
+    appointment: { findUnique: async () => ({ practiceId: practice.id, status: "REQUESTED", practice,
+      bookingGroup: { prepayment: { bookingGroupId: "booking" } } }) },
     practiceMembership: { findUnique: async () => ({ role }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
     $transaction: (work) => work(tx),
   }
@@ -167,7 +169,7 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   const booking = load(operatorActionSources[1], "booking.ts", { ...deps, "@/lib/public-booking-url": publicBookingUrl })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
-    "@/lib/practice-payments/booking-prepayment-service": {},
+    "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practitioner-calendar-lock": {},
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
@@ -210,6 +212,20 @@ test("a reminder is rejected when either the operator or target was removed afte
   await assert.rejects(() => removedTarget.createReminder(form), /Choose a therapist/)
   assert.deepEqual(removedOperator.writes, [])
   assert.deepEqual(removedTarget.writes, [])
+})
+
+test("a private paid booking can be approved only by the designated Owner while their role is current", async () => {
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "actor", buyerId: "buyer" }, async () => {
+    const demoted = revokedOperatorFixture({ role: "OWNER", currentRole: "STAFF" })
+    const current = revokedOperatorFixture({ role: "OWNER", currentRole: "OWNER" })
+    const form = new FormData()
+    form.set("appointmentId", "booking-appointment")
+    form.set("status", "CONFIRMED")
+    await assert.rejects(() => demoted.updateAppointmentRequestStatus(form), /do not have access/)
+    assert.deepEqual(demoted.writes, [])
+    await assert.rejects(() => current.updateAppointmentRequestStatus(form), /redirected/)
+    assert.deepEqual(current.writes, ["prepayment review"])
+  })
 })
 
 test("only the current destination practitioner can approve a transferred request", async () => {

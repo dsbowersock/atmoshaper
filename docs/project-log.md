@@ -1,5 +1,31 @@
 # AtmoShaper Project Log
 
+## 2026-12-02 - Separated Stripe setup credentials
+
+Hosted setup in draft PR #169 accepts a matching-mode restricted Stripe key through its own server setting. The setup key cannot authorize collection or replace the settlement credential. The regression covers wrong-mode and full-access keys, owner-only hosted setup, and blocked payment dispatch. [#168 setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
+
+## 2026-12-02 - Prepared Stripe account setup with collection off
+
+Added a setup-only switch that takes precedence over Stripe collection, keeps buyer booking closed, and allows the nominated current Owner to finish Stripe-hosted enrollment and confirm the seller. Existing account OAuth stays closed during setup, and signed settlement retains its existing configuration. [#168 setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
+
+## 2026-12-01 - Restricted pilot Requests to the designated Owner
+
+Moved the pilot Owner access check ahead of the Calendar Requests appointment and waitlist reads and hold expiry sweep. Local tests verified the owner boundary and the existing non-pilot therapist schedule filter. Added a Production compatibility preflight for persisted paid booking policies outside the pilot. The recorded hosted Sandbox evidence remains tied to its original app revisions. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)
+
+## 2026-12-01 - Prepared the private appointment payment decision
+
+Completed the Stripe and Square evidence review through the signed-settlement, outage and refund receipts at `d792fe1c`. The matrix ties hosted Sandbox outcomes, deterministic simulations, and provider limits to their app revisions. The original merchant remained attributable after late settlement and refunds. The appointment receipt still shows the original gross charge and the processor dashboard supplies the refund outcome. [#168 decision record](superpowers/plans/2026-12-01-appointment-production-decision-168.md)
+
+Verified that the live public alias points to merged web-practice revision `773c387c8baa7dc64f490d6551f20a2cb0c355ae` and that the Production appointment and booking setting names are absent. Kept the production decision pending exact workspace and account scope, merchant verification, signed routing, expiry and rollback. Stripe precedes a separate Square readiness review. [Release PR #157](https://github.com/dsbowersock/atmoshaper/pull/157) · [Pilot draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169)
+
+At pilot closeout, the coordinator verified removal of the dedicated test webhooks, expiry Worker, isolated Vercel project and Free Neon Marketplace resource. The pilot hostname returned deployment-not-found, and both Vercel and Neon listings showed the isolated resource absent. The original Square Sandbox redirect was restored, the exact pilot-issued token was rejected after revocation, and the older seller grant and Stripe test history were preserved. [Sandbox teardown](superpowers/plans/2026-12-01-appointment-production-decision-168.md#temporary-sandbox-teardown)
+
+## 2026-12-01 - Verified private appointment booking and merchant routing
+
+Started [#158](https://github.com/dsbowersock/atmoshaper/issues/158) from the merged #138 release at `773c387c`. The hosted sandbox verified a private booking by the designated synthetic buyer and denial for four other roles, with zero Stripe or Square receipts. Local and browser simulations verified optional processor setup and the original collecting merchant. Review tightened owner-side checkout and fee admission and rejected legacy Stripe collection without matching evidence. Closed #159 and #160 with their receipts and published [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169).
+
+The approved isolated database replayed all 68 migrations. Stripe Connect and Square Sandbox webhook settings were verified for the dedicated test origin. The next milestone is both providers’ confirmed checkout, automatic signed settlement and separate recovery. [Implementation and verification plan](superpowers/plans/2026-12-01-private-appointment-pilot-158.md)
+
 ## 2026-12-01 - Finished the remaining web practice tickets locally
 
 Rechecked the live #138 dependency graph and confirmed `origin/main` at `366e90ec`. Integrated Square booking policies and expiry (#149), background-only subscription (#152), sponsorship first payment and renewal (#154 and #155), and practice handover (#156) on `codex/web-practice-138`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)

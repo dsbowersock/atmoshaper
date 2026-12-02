@@ -7,7 +7,7 @@ import { describe, it } from "node:test"
 
 import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
 const actionSource = await readFile(
   new URL("../app/calendar/actions/public-booking.ts", import.meta.url),
@@ -24,7 +24,7 @@ const [
   readFile(new URL("../lib/public-request-owner.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/public-booking-idempotency.ts", import.meta.url), "utf8"),
 ])
-const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
+const loadCompiledModule = createAppointmentPilotModuleLoader(import.meta.url)
 const publicRequestIdModule = loadCompiledModule(
   publicRequestIdSource,
   "lib/public-request-id.waitlist-traffic-test.ts",

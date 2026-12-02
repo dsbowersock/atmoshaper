@@ -3,6 +3,7 @@ import { loadSquareAppointment } from "@/lib/practice-payments/square-appointmen
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
+import { appointmentPilotReceiptScope } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -76,12 +77,11 @@ export default async function AppointmentPayments({ searchParams }: {
   if (!appointmentId) {
     const appointments = await prisma.appointment.findMany({
       where: {
+        ...appointmentPilotReceiptScope("buyer", userId),
         practiceClient: { userId },
         originalSquareMerchantId: null,
         OR: [
-          ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, OR: [
-            { practice: { stripeMerchant: { accountId: { not: null } } } }, { originalStripeMerchantId: { not: null } },
-          ], AND: [{ OR: [
+          ...(creation ? [{ status: "CONFIRMED" as const, originalMerchantPracticeId: { not: null }, originalStripeMerchantId: { not: null }, AND: [{ OR: [
             { bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
             { bookingGroup: { prepayment: { policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED" as const,
               cardConsent: { verifiedAt: { not: null } } } } },

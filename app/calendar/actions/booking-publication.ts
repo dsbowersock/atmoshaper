@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import {
   normalizePublicBookingSequenceDescriptor,
   publicBookingSequenceOptions,
@@ -16,6 +17,7 @@ import { revalidateCalendarRoutes } from "./revalidation"
 
 /** All publication mutations use one owner-scoped transaction and stable practice address. */
 async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: string, userId: string) {
+  if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) notFound()
   const owned = await tx.$queryRaw<{ id: string }[]>`
     SELECT p."id" FROM "Practice" p
     JOIN "PracticeMembership" m ON m."practiceId" = p."id"
@@ -111,6 +113,7 @@ export async function setPublicBookingPublication(formData: FormData) {
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
   const publish = fieldString(formData, "publish") === "yes"
+  if (publish && isAppointmentPilotPractice(practiceId)) notFound()
 
   const result = await prisma.$transaction(async (tx) => {
     const practice = await lockOwnedPractice(tx, practiceId, userId)
@@ -166,6 +169,7 @@ export async function setPublicBookingPublication(formData: FormData) {
 /** Draft availability is only returned to a current owner of the exact practice. */
 export async function previewBookingSequenceOptions(practiceId: string, selection: unknown) {
   const userId = await currentUserId()
+  if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) notFound()
   await assertCalendarDatabaseReady()
   const descriptor = normalizePublicBookingSequenceDescriptor(selection)
   return prisma.$transaction(async (tx) => {

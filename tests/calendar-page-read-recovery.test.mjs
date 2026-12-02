@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
+import { loadAppointmentPilotAccess } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader, createElement, elementText, findElement, renderFunctionComponents } from "./helpers/compiled-module.mjs"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
 import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
@@ -10,6 +11,7 @@ import * as calendarWorkspace from "../lib/calendar-workspace.js"
 const { calendarWorkspaceOwnerKey } = calendarWorkspace
 
 const load = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const source = await readFile(new URL("../app/calendar/page.tsx", import.meta.url), "utf8")
 const unavailableTitle = "Calendar is temporarily unavailable"
 const privateFailure = "invented backend failure detail must never appear in the page"
@@ -59,6 +61,7 @@ function fixture(options = {}) {
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },

@@ -1,6 +1,22 @@
 # AtmoShaper Project State
 
-## December 1 web practice integration
+## December 1 private appointment payment pilot
+
+Draft PR #169 adds a Stripe-hosted setup mode for the nominated current Owner. It uses its own restricted key and keeps buyer booking and new Stripe collection closed while the Owner creates or confirms the merchant account. Creating or storing a live key, release, and live onboarding remain subject to separate approval. [Stripe setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
+
+[#158](https://github.com/dsbowersock/atmoshaper/issues/158) reached the [#168 owner decision](superpowers/plans/2026-12-01-appointment-production-decision-168.md) in [draft PR #169](https://github.com/dsbowersock/atmoshaper/pull/169). The hosted synthetic buyer confirmed a private pay-at-appointment booking with zero Stripe or Square receipts. Anonymous access, another buyer, an unrelated owner, and reception were denied. The separate comparison practice still showed its public booking page. [Private access #159](https://github.com/dsbowersock/atmoshaper/issues/159)
+
+Merchant routing fixes preserve recorded appointment destinations and reject unverifiable legacy collection. A later Stripe enrollment cannot claim an appointment without matching prior payment or hold evidence. The review fixes at `7dd347d4` passed 169 focused tests, TypeScript, and lint. The initial routing verification passed 174 focused tests and 22 desktop and mobile Chromium cases using intercepted requests. [Merchant routing #160](https://github.com/dsbowersock/atmoshaper/issues/160)
+
+Both isolated processor sandboxes demonstrated confirmed checkout, automatic and manual prepayment, $0 card reservation, separate no-show charge and waiver, signed settlement during pause, and independent outage recovery. Both dashboards confirmed partial refunds, and Stripe also confirmed a delayed refund. AtmoShaper continued to display the original gross receipt. The matrix records simulation coverage, the Square declined order routed to manual review, and other provider limits. The isolated database replayed all 68 migrations. [Acceptance matrix and limits](superpowers/plans/2026-12-01-appointment-production-decision-168.md#evidence-matrix)
+
+The synthetic pilot's dedicated webhooks, expiry Worker, isolated application and isolated database were removed and verified. The Square Sandbox redirect returned to its prior blank setting, and the pilot-issued Square access token was rejected after revocation. The shared seller grant and Stripe test history were preserved. [Sandbox teardown](superpowers/plans/2026-12-01-appointment-production-decision-168.md#temporary-sandbox-teardown)
+
+The local review correction restricts Calendar Requests and its hold sweep to the designated current Owner for the pilot workspace. Local credential-free tests covered the owner boundary and the existing non-pilot therapist scheduling filter. Hosted verification of the correction is pending. [Local review correction](superpowers/plans/2026-12-01-appointment-production-decision-168.md#local-review-correction-after-sandbox-teardown)
+
+The public Production alias serves `773c387c8baa7dc64f490d6551f20a2cb0c355ae` from [PR #157](https://github.com/dsbowersock/atmoshaper/pull/157). The Production setting names showed no appointment or booking configuration. Keep live collection off pending the owner's decision on evidence gaps, the exact private contractor workspace and two accounts, the intended merchants, webhook and expiry settings, and pause and rollback verification. Any release or activation requires separate authority, with Stripe first and Square after the Stripe readiness review. [Read-only preflight and decision](superpowers/plans/2026-12-01-appointment-production-decision-168.md#read-only-production-preflight)
+
+## December 1 web practice integration snapshot
 
 All 18 child tickets of #138 are implemented on the local `codex/web-practice-138` branch. The verified application revision is `083b31c2`. [Web practice spec #138](https://github.com/dsbowersock/atmoshaper/issues/138)
 

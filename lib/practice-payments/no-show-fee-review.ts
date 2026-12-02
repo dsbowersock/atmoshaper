@@ -2,6 +2,7 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { CARD_RESERVE_POLICY, cardReservePolicy, noShowGraceEndsAt, verifiedCancellationTime } from "./booking-card-reserve"
@@ -34,12 +35,15 @@ export function findFeeAppointment(where: Prisma.AppointmentWhereInput, db: Db =
 
 /** Only the original signed-in booking owner can view or recover this fee. */
 export function findBuyerFeeAppointment(userId: string, appointmentId: string) {
-  return findFeeAppointment({ id: appointmentId, practiceClient: { userId }, bookingGroup: { createdById: userId } })
+  return findFeeAppointment({ ...appointmentPilotReceiptScope("buyer", userId), id: appointmentId,
+    practiceClient: { userId }, bookingGroup: { createdById: userId } })
 }
 
 export async function feeCalendarRole(userId: string, practiceId: string, db: Db = prisma) {
+  if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) return null
   const member = await db.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId } },
     select: { id: true, role: true } })
+  if (isAppointmentPilotPractice(practiceId) && member?.role !== "OWNER") return null
   return member && (member.role === "OWNER" || member.role === "STAFF" || member.role === "THERAPIST") ? member : null
 }
 

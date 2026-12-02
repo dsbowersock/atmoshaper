@@ -1,0 +1,27 @@
+# Stripe full-prepayment pilot acceptance
+
+[Issue #163](https://github.com/dsbowersock/atmoshaper/issues/163) uses the isolated appointment pilot, the Stripe-only synthetic practice, and the original Stripe Connect sandbox seller from [#161](../../audits/2026-12-01-appointment-stripe-pilot-161.md). Hosted revision `954b7e57` served the initial bookings and payments. The temporary alias advanced to `0216a591` before the expiry deadline for a separate fee recovery correction. The [pilot plan](2026-12-01-private-appointment-pilot-158.md) records the authorization and environment scope.
+
+## Verification sequence
+
+1. Verify the isolated database and hosted sessions for the synthetic Owner and buyers. Verify the connected seller, dedicated Connect endpoint, quoted amount, and statement descriptor. Save the baseline booking settings before the Owner enables full prepayment.
+2. Submit separate automatic, manual, decline and abandonment bookings through the hosted booking picker. Before opening Checkout, verify that the appointment and Calendar event are requested and have no paid receipt. For manual acceptance, verify that the hold has no deadline or Checkout action until the Owner approves the exact request in Calendar.
+3. Use the original application-created Stripe sessions. Submit one official test card per success or decline. Use a signed-out success return and read the exact Stripe charge, connected-account completion event, application state and receipt before visiting the signed-in app payment view.
+4. Leave the abandonment session unpaid. Read the original session and application at the configured deadline, then use a distinct synthetic buyer to book exactly the released start time.
+5. Control the clock and processor response for the delayed settlement race. Release the hold, represent another buyer occupying the same slot, then deliver verified payment and a duplicate. Check the original merchant's review state and both appointments.
+
+## Evidence
+
+| Case | Execution mode | Result |
+| --- | --- | --- |
+| Automatic full prepayment | Hosted app and Stripe sandbox | The picker created an unconfirmed booking for $1.50 USD. The buyer saw the original seller and descriptor before opening one unpaid session. A single test Checkout submitted from the signed-out browser produced one captured connected-account charge and one matching app receipt. The Connect completion event had zero pending deliveries. The appointment, group and Calendar event confirmed, and the signed-in buyer saw the booking and payment confirmations. |
+| Manual acceptance and full prepayment | Hosted app and Stripe sandbox | The separate buyer saw the Owner approval requirement and no Checkout action. The request had no payment deadline. The Owner approved through hosted Calendar. One $1.50 USD Checkout opened for the original seller while the appointment remained unconfirmed. One captured test charge and a signed completion delivery produced a matching app receipt and confirmed the appointment, booking group and Calendar event. The buyer saw the confirmation and payment receipt. |
+| Declined card | Hosted app and Stripe sandbox | The official test card returned `card_declined` with `generic_decline`. A provider read found zero paid or captured charges. The app held the slot awaiting payment, with zero paid receipts and the appointment still unconfirmed. Signed natural expiry at 23:11:42 UTC released that hold too, and the appointment and Calendar event were canceled. |
+| Abandonment | Hosted app and Stripe sandbox | The untouched test session remained open and unpaid with no PaymentIntent or paid receipt. The exact cancel return left the booking unconfirmed and offered to resume the original Checkout. |
+| Natural expiry | Hosted app and Stripe sandbox | The untouched Checkout expired at the original 36-minute hold deadline at 23:10:55 UTC on December 1. Stripe's connected-account expiry event had zero pending deliveries. Application readback showed the expired attempt, released hold, canceled appointment, booking group and Calendar event, and zero paid receipts. This readback preceded any authenticated payment page visit or status check. |
+| Same-slot reuse | Hosted app | After the expiry readback, a different synthetic buyer used the hosted picker to confirm a distinct pay-at-appointment booking at the exact released start time. The new booking had zero provider payments. |
+| Deadline, slot reuse and late settlement race | Deterministic simulation | The original Stripe session began with payment processing. After the clock reached the deadline, the sweep released the appointment and Calendar event. A distinct confirmed booking then occupied the same start time in the fixture. Reconciliation retrieved the late result through the original connected account, recorded one receipt with the original seller and descriptor, and moved the original hold to paid review. A repeated outcome kept one receipt, the original booking canceled and the replacement confirmed. |
+
+The first manual booking submission did not produce a matching appointment on readback. A separate synthetic buyer successfully submitted a new manual request and completed the approval path. The shared practice returned to its original pay-at-appointment default, automatic acceptance, and Owner consent settings before the card reservation lane began.
+
+The focused full-prepayment, Stripe Checkout, signed ingress, and reception suites passed 34 tests.

@@ -7,10 +7,12 @@ import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.
 import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const loadCompiled = createCompiledModuleLoader(import.meta.url)
 function moduleWith(relative, dependencies) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
+    "@/lib/practice-payments/pilot-access": loadAppointmentPilotAccess(),
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
@@ -24,6 +26,133 @@ function moduleWith(relative, dependencies) {
 
 const attemptId = "b1996376-c9f6-4976-aa02-65fd172f9718"
 const stripe = new Stripe("sk_test_synthetic_only")
+
+test("setup-only lets the nominated Owner create and confirm a hosted Stripe seller while collection stays off", async (t) => {
+  const settings = {
+    ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "1",
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "0",
+    ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_SETUP_KEY: undefined,
+    ATMO_APPOINTMENT_STRIPE_SECRET_KEY: "sk_live_synthetic_only",
+    ATMO_APPOINTMENT_STRIPE_ORIGIN: "https://atmoshaper.example",
+    ATMO_APPOINTMENT_STRIPE_CONNECT_CLIENT_ID: "ca_synthetic",
+    ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET: undefined,
+  }
+  for (const [name, value] of Object.entries(settings)) {
+    const previous = process.env[name]
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+    t.after(() => {
+      if (previous === undefined) delete process.env[name]
+      else process.env[name] = previous
+    })
+  }
+  const provider = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+    "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
+  })
+  const seller = { sellerName: "Synthetic Business", statementDescriptor: "SYNTHETIC BUSINESS" }
+  const merchant = { id: "connection", accountId: null, livemode: true, kind: "HOSTED_V2", createdAt: new Date() }
+  let userId = "owner"
+  let currentOwner = true
+  let transactions = 0
+  let created = 0
+  let confirmed = 0
+  let checkoutStarts = 0
+  const tx = { practiceStripeMerchant: {
+    upsert: async () => merchant,
+    findUniqueOrThrow: async () => merchant,
+    update: async ({ data }) => {
+      if (data.accountId) merchant.accountId = data.accountId
+      if (data.sellerConfirmedById) confirmed += 1
+    },
+  } }
+  const actions = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: userId } }) },
+    "@/lib/prisma": { prisma: { $transaction: (run) => { transactions += 1; return run(tx) } } },
+    "@/app/calendar/actions/access": {
+      fieldString: (form, key) => form.get(key) ?? "",
+      lockCalendarOperatorAccess: async () => { if (!currentOwner) throw new Error("removed Owner") },
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      ...provider,
+      createHostedMerchant: async () => { created += 1; return "acct_synthetic" },
+      createHostedMerchantLink: async () => "https://connect.stripe.com/setup/s/synthetic",
+      verifyStripeMerchant: async () => ({ state: "READY", seller }),
+    },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      startAppointmentCheckout: async () => { checkoutStarts += 1 },
+    },
+  })
+  const form = new FormData()
+  form.set("practiceId", "workspace")
+  form.set("choice", "hosted")
+  await withAppointmentPilot({}, async () => {
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    assert.equal(transactions, 0)
+  })
+  await withAppointmentPilot({ practiceId: "workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
+    // Enrollment must never borrow the full-access collection key.
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "sk_live_synthetic_only"
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "rk_test_synthetic_only"
+    assert.equal(provider.appointmentStripeEnrollmentConfig(), null)
+    process.env.ATMO_APPOINTMENT_STRIPE_SETUP_KEY = "rk_live_synthetic_only"
+    assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, true)
+    assert.equal(provider.appointmentStripeEnrollmentConfig().oauthClientId, "")
+    assert.equal(provider.appointmentStripeCreationConfig(), null)
+    assert.equal(provider.appointmentStripeConfig(), null)
+    const pilot = loadAppointmentPilotAccess()
+    assert.equal(await pilot.appointmentPilotBookingAccess({}, "workspace", "buyer"), "denied")
+    process.env.ATMO_APPOINTMENT_STRIPE_ENABLED = "1"
+    process.env.ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET = "whsec_synthetic_only"
+    assert.equal(provider.appointmentStripeCreationConfig(), null)
+    assert.equal(provider.appointmentStripeConfig().livemode, true)
+
+    userId = "buyer"
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    userId = "owner"
+    form.set("practiceId", "other-workspace")
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    form.set("practiceId", "workspace")
+    form.set("choice", "existing")
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /stripe-payments/)
+    assert.equal(transactions, 0)
+
+    form.set("choice", "hosted")
+    currentOwner = false
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /status=unavailable/)
+    assert.equal(created, 0)
+    currentOwner = true
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /connect\.stripe\.com\/setup/)
+    await assert.rejects(actions.enrollPracticeStripeMerchant(form), /connect\.stripe\.com\/setup/)
+    assert.equal(created, 1)
+    form.set("sellerIdentityKey", provider.stripeSellerIdentityKey(merchant.accountId, seller))
+    await assert.rejects(actions.confirmPracticeStripeSeller(form), /status=seller-confirmed/)
+    assert.equal(confirmed, 1)
+
+    userId = "buyer"
+    form.set("appointmentId", "synthetic-appointment")
+    form.set("cardSetupAuthorized", "yes")
+    await assert.rejects(actions.beginAppointmentStripePayment(form), /\/calendar\/appointment-payments/)
+    assert.equal(checkoutStarts, 0)
+    const { beginBookingCardSetup } = moduleWith("../app/calendar/actions/booking-card-reserve.ts", {
+      "next/navigation": { redirect: (url) => { throw new Error(url) } },
+      "./access": { currentUserId: async () => userId, fieldString: (input, key) => input.get(key) ?? "" },
+      "@/lib/practice-payments/stripe-appointment-provider": provider,
+      "@/lib/practice-payments/booking-card-stripe": { startBookingCardSetup: () => assert.fail("card setup dispatched") },
+    })
+    await assert.rejects(beginBookingCardSetup(form), /Review and authorize card setup/)
+  })
+  delete process.env.ATMO_APPOINTMENT_STRIPE_SETUP_ONLY
+  delete process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY
+  assert.equal(provider.appointmentStripeCreationConfig(), null)
+  assert.equal(provider.appointmentStripeConfig(), null)
+  process.env.ATMO_APPOINTMENT_STRIPE_SECRET_KEY = "sk_live_synthetic_only"
+  assert.equal(provider.appointmentStripeCreationConfig().oauthClientId, "ca_synthetic")
+  assert.equal(provider.appointmentStripeEnrollmentConfig().setupOnly, false)
+})
 
 test("Accounts v2 accepts Stripe's Connect setup address with strict origin and path checks", async () => {
   const { createHostedMerchantLink } = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
@@ -102,8 +231,11 @@ test("Connect ingress bounds and authenticates the raw body, scopes the account 
   assert.equal((await POST(signedRequest("a".repeat(128 * 1024 + 1)))).status, 400)
   assert.equal((await POST(signedRequest(JSON.stringify({ ...event, account: undefined })))).status, 204)
   assert.equal(signals.length, 0)
-  assert.equal((await POST(signedRequest(JSON.stringify(event)))).status, 503)
-  assert.equal((await POST(signedRequest(JSON.stringify(event)))).status, 204)
+  await withAppointmentPilot({ practiceId: "private-practice" }, async () => {
+    assert.equal((await POST(signedRequest(JSON.stringify(event), "whsec_unrelated_fixture"))).status, 400)
+    assert.equal((await POST(signedRequest(JSON.stringify(event)))).status, 503)
+    assert.equal((await POST(signedRequest(JSON.stringify(event)))).status, 204)
+  })
   assert.deepEqual(signals, Array.from({ length: 2 }, () => ({
     attemptId, sessionId: openSession.id, merchantAccountId: "acct_synthetic", type: event.type,
   })))
@@ -144,10 +276,11 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   } }
   const provider = {
     PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
-    appointmentStripeCreationConfig: () => ({
+    appointmentStripeEnrollmentConfig: () => ({
       oauthClientId: "ca_synthetic", livemode: false, origin: "https://atmoshaper.example",
       stripe: { oauth: { token: async () => { exchanges += 1; throw new Error("lost fixture reply") } } },
     }),
+    appointmentStripeCreationConfig: () => provider.appointmentStripeEnrollmentConfig(),
   }
   const flow = moduleWith("../lib/practice-payments/appointment-stripe-merchant.ts", {
     "server-only": {},
@@ -162,6 +295,11 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   })
   const url = "https://atmoshaper.example/calendar/stripe-payments/callback?code=ac_synthetic&state=" + attemptId
   const denial = "https://atmoshaper.example/calendar/stripe-payments/callback?error=access_denied&state=" + attemptId
+  await withAppointmentPilot({ practiceId: "different-practice", ownerId: merchant.oauthOwnerId, buyerId: "approved-buyer" }, async () => {
+    assert.doesNotMatch((await GET(new Request(url))).headers.get("location"), /practice=|status=/)
+    assert.equal(claimed, false)
+    assert.equal(exchanges, 0)
+  })
   assert.doesNotMatch((await GET(new Request(denial + "&code=ac_synthetic"))).headers.get("location"), /declined/)
   assert.doesNotMatch((await GET(new Request(denial + "&error=access_denied"))).headers.get("location"), /declined/)
   const result = await GET(new Request(url))
@@ -221,7 +359,7 @@ test("only a current Owner can confirm the exact public seller shown for a pract
     },
     "@/lib/practice-payments/stripe-appointment-provider": {
       PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",
-      appointmentStripeCreationConfig: () => config,
+      appointmentStripeEnrollmentConfig: () => config,
       stripeSellerIdentityKey,
       verifyStripeMerchant: async () => ({ state: "READY", seller: current }),
     },
@@ -239,6 +377,39 @@ test("only a current Owner can confirm the exact public seller shown for a pract
   await assert.rejects(confirmPracticeStripeSeller(confirmation), /status=seller-confirmed/)
   assert.deepEqual(writes, [{ where: { practiceId: merchant.practiceId },
     data: { sellerIdentityKey, sellerConfirmedById: "owner_fixture" } }])
+})
+
+test("live enablement without complete pilot settings cannot open merchant enrollment", async (t) => {
+  const settings = {
+    ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "1",
+  }
+  for (const [name, value] of Object.entries(settings)) {
+    const previous = process.env[name]
+    process.env[name] = value
+    t.after(() => {
+      if (previous === undefined) delete process.env[name]
+      else process.env[name] = previous
+    })
+  }
+  let transactions = 0
+  const { enrollPracticeStripeMerchant } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "owner" } }) },
+    "@/lib/prisma": { prisma: { $transaction: async () => { transactions += 1 } } },
+    "@/app/calendar/actions/access": { fieldString: (form, key) => form.get(key) },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      PRACTICE_STRIPE_PATH: "/calendar/stripe-payments", appointmentStripeEnrollmentConfig: () => ({ livemode: true }),
+    },
+    "@/lib/practice-payments/appointment-stripe-service": {},
+  })
+  const form = new FormData()
+  form.set("practiceId", "workspace")
+  form.set("choice", "hosted")
+  await withAppointmentPilot({}, async () => {
+    await assert.rejects(enrollPracticeStripeMerchant(form), /stripe-payments/)
+    assert.equal(transactions, 0)
+  })
 })
 
 test("receipt reconciliation keeps one payment through pending, success, replay and a late failure", async () => {
@@ -304,6 +475,7 @@ test("unready or changed seller evidence cannot leave a dispatch reservation", a
     appointment: { findFirst: async () => ({
       id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
       originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+      originalStripeMerchantId: merchant.id,
       practice: { stripeMerchant: merchant }, departures: [], serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
       stripePayment: null,
     }) },
@@ -323,6 +495,17 @@ test("unready or changed seller evidence cannot leave a dispatch reservation", a
   const consent = { merchantRef: merchant.id, ...seller,
     sellerIdentityKey: stripeSellerIdentityKey(merchant.accountId, seller), amountCents: 10700 }
   const config = { stripe: {}, livemode: false, origin: "https://atmoshaper.example" }
+  verification = { state: "READY", seller }
+  for (const pilot of [
+    { practiceId: merchant.practiceId, ownerId: "owner_fixture", buyerId: "other_buyer" },
+    { practiceId: "different_workspace", ownerId: "owner_fixture", buyerId: "buyer_fixture" },
+    { practiceId: merchant.practiceId, ownerId: "buyer_fixture", buyerId: "buyer_fixture" },
+  ]) {
+    await withAppointmentPilot(pilot, async () => {
+      await assert.rejects(startAppointmentCheckout("buyer_fixture", "appointment_fixture", consent, config), /unavailable/)
+      assert.deepEqual(writes, [])
+    })
+  }
   for (const evidence of [
     { state: "SETUP_REQUIRED" },
     { state: "READY", seller: { ...seller, statementDescriptor: "CHANGED SELLER" } },
@@ -361,6 +544,7 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
       appointment: { findFirst: async () => ({
         id: "appointment_fixture", practiceId: merchant.practiceId, status: "CONFIRMED",
         originalMerchantPracticeId: merchant.practiceId, originalMerchantLabel: "Booked Practice",
+        originalStripeMerchantId: merchant.id,
         practice: { stripeMerchant: merchant },
         departures: departureState ? [{ state: departureState, proposedMerchantPracticeId: "other_practice" }] : [],
         serviceItems: [{ servicePriceCents: 10700, serviceCurrency: "USD" }],
@@ -413,13 +597,13 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
   }
 })
 
-test("a cached create reply must recheck the scoped Checkout before returning an obsolete URL", async () => {
+test("a timeout after Stripe creates Checkout replays the original request and rechecks the session", async () => {
   const seller = { sellerName: "Public Seller", statementDescriptor: "PUBLIC SELLER" }
   const payment = { appointmentId: "appointment_fixture", merchantAccountId: "acct_synthetic",
     livemode: false, amountCents: 10700, currency: "usd", paymentIntentId: null, paidAt: null }
   let attempt = {
     id: attemptId, appointmentId: payment.appointmentId, sessionId: null, sequence: 1, state: "RESERVED", payment,
-    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", dispatchStartedAt: new Date(), createdAt: new Date(), ...seller,
+    returnUrl: "https://atmoshaper.example/calendar/appointment-payments", dispatchStartedAt: null, createdAt: new Date(), ...seller,
   }
   const merchant = { id: "merchant_fixture", practiceId: "practice_fixture", accountId: "acct_synthetic", livemode: false,
     sellerConfirmedById: "owner_fixture", sellerIdentityKey: stripeSellerIdentityKey("acct_synthetic", seller) }
@@ -449,20 +633,39 @@ test("a cached create reply must recheck the scoped Checkout before returning an
     },
   })
   const calls = []
+  const dispatches = new Map()
   const cached = { ...openSession, url: "https://checkout.stripe.com/c/pay/cs_test_synthetic" }
   const mockStripe = { checkout: { sessions: {
-    create: async (_params, options) => { calls.push(["create", options]); return cached },
+    create: async (params, options) => {
+      calls.push(["create", options])
+      const prior = dispatches.get(options.idempotencyKey)
+      if (prior) {
+        assert.deepEqual(params, prior)
+        return cached
+      }
+      // The processor made a session before the caller lost the response.
+      dispatches.set(options.idempotencyKey, structuredClone(params))
+      throw new Error("Stripe response timed out")
+    },
     retrieve: async (id, _params, options) => {
       calls.push(["retrieve", id, options])
       return { ...cached, status: "expired", url: null }
     },
   } } }
-  const result = await startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
+  const buy = () => startAppointmentCheckout("buyer_fixture", payment.appointmentId, {
     merchantRef: merchant.id, ...seller, sellerIdentityKey: merchant.sellerIdentityKey, amountCents: 10700,
   }, { stripe: mockStripe, livemode: false, origin: "https://atmoshaper.example" })
-  assert.equal(result, null)
+  await assert.rejects(buy(), /Stripe response timed out/)
+  assert.equal(attempt.state, "RESERVED")
+  assert.equal(attempt.sessionId, null)
+  assert.ok(attempt.dispatchStartedAt instanceof Date)
+  assert.equal(attempt.firstDispatchToken, null)
+  assert.equal(attempt.sequence, 1)
+  assert.equal(await buy(), null)
+  assert.equal(dispatches.size, 1)
   assert.equal(attempt.state, "EXPIRED")
   assert.deepEqual(calls, [
+    ["create", { stripeAccount: "acct_synthetic", idempotencyKey: "appointment_checkout_" + attemptId }],
     ["create", { stripeAccount: "acct_synthetic", idempotencyKey: "appointment_checkout_" + attemptId }],
     ["retrieve", openSession.id, { stripeAccount: "acct_synthetic" }],
   ])

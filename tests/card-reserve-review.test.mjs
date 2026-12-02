@@ -7,9 +7,11 @@ import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as domain from "../lib/practice-payments/domain.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
+import { createElement, findElement } from "./helpers/compiled-module.mjs"
 
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 function load(relative, dependencies) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
     "server-only": {},
@@ -62,11 +64,19 @@ function fixture() {
     practiceStripeNoShowGrant: { findUnique: async () => null },
     appointmentNoShowFee: {
       findUnique: async () => row.noShowFee && { ...row.noShowFee },
+      create: async ({ data }) => {
+        assert.equal(row.noShowFee, null, "One fee operation per appointment")
+        row.noShowFee = { ...data, operationId }
+        return { ...row.noShowFee }
+      },
       update: async ({ data }) => {
         if (data.recoverySequence) data.recoverySequence = row.noShowFee.recoverySequence + data.recoverySequence.increment
         row.noShowFee = { ...row.noShowFee, ...data }
       },
-      upsert: async ({ update }) => { events.push(update.state); row.noShowFee = { ...row.noShowFee, ...update } },
+      upsert: async ({ create, update }) => {
+        events.push(update.state)
+        row.noShowFee = row.noShowFee ? { ...row.noShowFee, ...update } : { ...create, operationId }
+      },
     },
     $queryRaw: async () => [],
     $transaction: async (run) => {
@@ -85,13 +95,43 @@ function fixture() {
   }
   const review = load("../lib/practice-payments/no-show-fee-review.ts", dependencies)
   const stripeFee = load("../lib/practice-payments/no-show-fee-stripe.ts", {
-    ...dependencies, "./no-show-fee-review": review, "./provider-contracts": {},
+    ...dependencies, stripe: Stripe, "./no-show-fee-review": review, "./provider-contracts": providerContracts,
   })
   const recovery = load("../lib/practice-payments/no-show-fee-recovery.ts", {
     ...dependencies, "./no-show-fee-review": review, "./no-show-fee-stripe": stripeFee,
   })
   return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, insideTransaction: () => insideTransaction }
 }
+
+test("a paused Stripe fee page can check its started checkout without opening a new checkout", async () => {
+  const { row, review, recovery } = fixture()
+  row.status = "NO_SHOW"
+  row.noShowFee = { ...feeOperation(), state: "RECOVERY_READY", recoveryStartedAt: startsAt, recoverySessionId: "cs_test_fixture" }
+  const { default: FeePayment } = load("../app/calendar/no-show-fees/payment/page.tsx", {
+    "react/jsx-runtime": { jsx: createElement, jsxs: createElement },
+    "next/link": "a",
+    "@/components/ui/app-surface": { AppSurface: "main" },
+    "@/components/ui/button": { Button: "button" },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer1" } }) },
+    "@/lib/practice-payments/domain": domain,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      appointmentStripeConfig: () => ({ stripe: {}, livemode: false }),
+      appointmentStripeCreationConfig: () => null,
+    },
+    "@/lib/practice-payments/no-show-fee-review": review,
+    "@/lib/practice-payments/no-show-fee-recovery": recovery,
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null },
+    "@/app/calendar/actions/no-show-fees": {},
+  })
+  const render = () => FeePayment({ searchParams: Promise.resolve({ appointment: row.id }) })
+  const page = await render()
+  assert.equal(findElement(page, (node) => node.type === "form"), null)
+  assert.equal(findElement(page, (node) => node.type === "a" && node.props.children === "Check payment status")?.props.href,
+    "/calendar/no-show-fees/payment?appointment=appointment1&session_id=cs_test_fixture")
+  row.noShowFee.recoverySessionId = null
+  assert.equal(findElement(await render(), (node) => node.type === "a" && node.props.children === "Check payment status"), null)
+})
 
 test("recording an outcome preserves an unresolved ordinary Checkout and honors the accepted grace", async () => {
   const { row, events, review } = fixture()
@@ -156,6 +196,120 @@ function providerFeeIntent(status) {
     customer: "cus_fixture", amount_received: status === "succeeded" ? 2500 : 0,
     metadata: { operation_ref: operationId }, status }
 }
+
+function noShowChargeFixture() {
+  const state = fixture()
+  const { row, consent, db } = state
+  row.status = "NO_SHOW"
+  row.startsAt = row.cardReserveOriginalStart = new Date(Date.now() - 15 * 60_000)
+  consent.authorizedAt = consent.verifiedAt = new Date(row.startsAt.getTime() - 60_000)
+  // Serialize the simulated database transactions to model the real appointment lock.
+  let last = Promise.resolve()
+  const transaction = db.$transaction
+  db.$transaction = (run) => {
+    const result = last.then(() => transaction(run))
+    last = result.catch(() => {})
+    return result
+  }
+  return state
+}
+
+test("a valid no-show fee cannot be reserved while Stripe collection is off", async () => {
+  const { row, stripeFee, events } = noShowChargeFixture()
+  await assert.rejects(stripeFee.decideAppointmentFee("owner1", "practice1", row.id, "charge", 2500, null),
+    /unavailable for online collection/)
+  assert.equal(row.noShowFee, null)
+  assert.deepEqual(events, [])
+})
+
+test("an authorized Stripe no-show charge reuses the original consent and key after an ambiguous response", async () => {
+  const { row, stripeFee, events } = noShowChargeFixture()
+  const charges = new Map()
+  const sends = []
+  const config = { livemode: mode, stripe: { paymentIntents: {
+    create: async (request, options) => {
+      sends.push({ request, options })
+      const previous = charges.get(options.idempotencyKey)
+      if (previous) return previous
+      charges.set(options.idempotencyKey, providerFeeIntent("succeeded"))
+      throw new Error("The processor response was lost")
+    },
+    retrieve: async (id, _params, { stripeAccount }) => {
+      assert.equal(stripeAccount, merchantAccountId)
+      assert.equal(id, "pi_original")
+      return charges.get(operationId)
+    },
+  } } }
+  const decide = (decision) => stripeFee.decideAppointmentFee("owner1", "practice1", row.id, decision, 2500, config)
+  await assert.rejects(decide("charge"), /response was lost/)
+  assert.equal(row.noShowFee.state, "RESERVED")
+  await assert.rejects(decide("waive"), /existing operation/)
+  await decide("charge")
+  await decide("charge")
+  assert.equal(charges.size, 1)
+  assert.deepEqual(sends, Array(2).fill({
+    request: { amount: 2500, currency: "usd", customer: "cus_fixture", payment_method: "pm_fixture",
+      confirm: true, off_session: true, metadata: { operation_ref: operationId } },
+    options: { stripeAccount: merchantAccountId, idempotencyKey: operationId },
+  }))
+  assert.equal(row.noShowFee.state, "PAID")
+  assert.equal(row.noShowFee.paymentIntentId, "pi_original")
+  assert.deepEqual(events, ["calendar.no_show_fee.charge_authorized", "calendar.no_show_fee.paid"])
+})
+
+test("the first committed Stripe fee decision wins simultaneous charge and waiver", async () => {
+  for (const first of ["charge", "waive"]) {
+    const { row, stripeFee } = noShowChargeFixture()
+    let sends = 0
+    const intent = providerFeeIntent("succeeded")
+    const config = { livemode: mode, stripe: { paymentIntents: {
+      create: async () => { sends++; return intent },
+      retrieve: async () => intent,
+    } } }
+    const decide = (decision) => stripeFee.decideAppointmentFee("owner1", "practice1", row.id, decision, 2500, config)
+    const [winner, other] = await Promise.allSettled([decide(first), decide(first === "charge" ? "waive" : "charge")])
+    assert.equal(winner.status, "fulfilled")
+    if (first === "charge") assert.match(other.reason?.message, /existing operation/)
+    else assert.equal(other.status, "fulfilled")
+    assert.equal(row.noShowFee.state, first === "charge" ? "PAID" : "WAIVED")
+    assert.equal(sends, first === "charge" ? 1 : 0)
+  }
+})
+
+test("missing or revoked Stripe fee consent and ungranted staff cannot reserve a fee", async () => {
+  for (const restriction of ["missing consent", "revoked consent", "ungranted staff"]) {
+    const { consent, db, row, stripeFee } = noShowChargeFixture()
+    if (restriction === "missing consent") consent.authorizedAt = null
+    if (restriction === "revoked consent") row.cardReserveFeeRevokedAt = startsAt
+    if (restriction === "ungranted staff") {
+      db.practiceMembership.findUnique = async () => ({ id: "staff", role: "STAFF" })
+      db.practiceStripeMerchant.findFirst = async () => ({ ...merchant, practice: { memberships: [] } })
+    }
+    const config = { livemode: mode, stripe: { paymentIntents: {
+      create: async () => assert.fail("An unauthorized fee cannot reach Stripe"),
+    } } }
+    for (const decision of ["charge", "waive"]) {
+      await assert.rejects(stripeFee.decideAppointmentFee("actor", "practice1", row.id, decision, 2500, config), /Fee review is unavailable/)
+    }
+    assert.equal(row.noShowFee, null)
+  }
+})
+
+test("a Stripe decline keeps the original fee unpaid and recoverable", async () => {
+  const { row, stripeFee, events } = noShowChargeFixture()
+  const intent = providerFeeIntent("requires_payment_method")
+  const config = { livemode: mode, stripe: { paymentIntents: {
+    create: async () => {
+      throw new Stripe.errors.StripeCardError({ type: "card_error", code: "card_declined", payment_intent: intent })
+    },
+    retrieve: async () => intent,
+  } } }
+  await stripeFee.decideAppointmentFee("owner1", "practice1", row.id, "charge", 2500, config)
+  assert.equal(row.noShowFee.state, "RECOVERY_REQUIRED")
+  assert.equal(row.noShowFee.paymentIntentId, "pi_original")
+  assert.equal(row.noShowFee.paidAt, undefined)
+  assert.deepEqual(events, ["calendar.no_show_fee.charge_authorized", "calendar.no_show_fee.payment_needed"])
+})
 
 test("merchant waiver cancels a verified original decline or authentication request under the recovery lock", async () => {
   for (const initialStatus of ["requires_payment_method", "requires_action"]) {
@@ -258,6 +412,53 @@ test("first card dispatch fences the shared hold before Stripe and retries the o
   assert.equal(fenceWrites, 1)
 })
 
+test("Stripe card setup rejects stale seller consent and reopening reuses the only setup session", async () => {
+  const { db, consent, hold, setup } = setupInProgress()
+  Object.assign(consent, { authorizedAt: null, dispatchStartedAt: null, customerId: null })
+  hold.expiresAt = new Date(Date.now() + 60 * 60_000)
+  db.bookingPrepayment.update = async () => {}
+  db.bookingCardConsent.updateMany = async ({ data }) => {
+    Object.assign(consent, data)
+    return { count: 1 }
+  }
+  let createdCustomer = 0
+  let createdSession = 0
+  let session
+  const url = "https://checkout.stripe.com/c/pay/cs_test_reserve"
+  const config = { livemode: mode, origin: "https://example.test", stripe: {
+    customers: { create: async (_input, { stripeAccount }) => {
+      assert.equal(stripeAccount, merchantAccountId)
+      createdCustomer++
+      return { id: "cus_fixture", livemode: mode }
+    } },
+    checkout: { sessions: {
+      create: async (input, options) => {
+        assert.deepEqual(options, { stripeAccount: merchantAccountId, idempotencyKey: "card_reserve_setup_group1" })
+        assert.equal(input.mode, "setup")
+        assert.equal(input.line_items, undefined)
+        createdSession++
+        session = { ...input, livemode: mode, id: "cs_test_reserve", status: "open", url }
+        return session
+      },
+      retrieve: async (id, _params, { stripeAccount }) => {
+        assert.equal(id, "cs_test_reserve")
+        assert.equal(stripeAccount, merchantAccountId)
+        return session
+      },
+    } },
+  } }
+  const start = (submitted) => setup.startBookingCardSetup("buyer1", "appointment1", submitted, config)
+  await assert.rejects(start({ ...seller, statementDescriptor: "OLD SELLER" }), /Review the collecting business/)
+  assert.equal(createdCustomer, 0)
+  assert.equal(consent.authorizedAt, null)
+  assert.equal(await start(seller), url)
+  assert.equal(await start(seller), url)
+  assert.equal(createdCustomer, 1)
+  assert.equal(createdSession, 1)
+  assert.equal(hold.state, "AWAITING_PAYMENT")
+  assert.equal(consent.verifiedAt, null)
+})
+
 function stripeIngress({ setup, stripeFee, recovery }, read) {
   const stripeSdk = new Stripe("sk_test_fixture")
   const webhookSecret = "whsec_card_reserve_fixture"
@@ -302,6 +503,26 @@ test("a terminal setup webhook retries an open or wrong terminal snapshot and ac
   assert.ok(state.consent.verifiedAt)
   assert.equal(await ingress.deliver("checkout.session.completed", session), 204)
   assert.equal(ingress.reads(), 4)
+})
+
+test("a Stripe setup decline, verification prompt, or abandonment cannot confirm a reservation", async () => {
+  const state = setupInProgress()
+  const { consent, hold, setup } = state
+  const metadata = { card_reserve_ref: "group1" }
+  const session = { id: "cs_test_setup1", mode: "setup", status: "open", livemode: mode, metadata,
+    customer: "cus_fixture", client_reference_id: "appointment1", expires_at: +hold.expiresAt / 1000 }
+  consent.sessionId = session.id
+  const read = { checkout: { sessions: { retrieve: async () => session } } }
+  for (const status of ["requires_payment_method", "requires_action", null]) {
+    session.setup_intent = status && { id: "seti_fixture", status, livemode: mode, customer: "cus_fixture", metadata }
+    await setup.reconcileClientCardSetup(read, mode, "buyer1", "appointment1", session.id)
+    assert.equal(hold.state, "AWAITING_PAYMENT")
+    assert.equal(consent.verifiedAt, null)
+  }
+  session.status = "expired"
+  assert.equal(await stripeIngress(state, () => session).deliver("checkout.session.expired", session), 204)
+  assert.equal(hold.state, "RELEASED")
+  assert.equal(consent.verifiedAt, null)
 })
 
 test("a terminal recovery webhook retries until paid or safely expired and leaves finalized replays alone", async () => {

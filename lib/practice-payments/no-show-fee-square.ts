@@ -2,6 +2,7 @@ import "server-only"
 
 import type { AppointmentNoShowFee, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { canStartAppointmentPilotPayment, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { buildSavedCardCharge } from "./provider-contracts"
 import { feeAudit } from "./no-show-fee-stripe"
 import {
@@ -52,12 +53,17 @@ export function mayWaiveSquareFee(operation: AppointmentNoShowFee | null | false
 /** An explicit reviewed fee can cross the dispatch fence only once. */
 export async function decideSquareAppointmentFee(userId: string, practiceId: string, appointmentId: string,
   decision: "charge" | "waive", amountCents: number, config: SquareConfig | null) {
+  if (!canStartAppointmentPilotPayment("owner", userId, practiceId)) throw new Error("Fee review unavailable.")
   const initial = await findFeeAppointment({ id: appointmentId, practiceId })
   if (!initial || !await squareFeeMerchantAccess(initial, userId)) throw new Error("Fee review unavailable.")
   const claim = await prisma.$transaction(async (tx) => {
     const current = await lockFeeAppointment(tx, initial)
     const scope = current && await squareFeeMerchantAccess(current, userId, tx)
     if (!current || !scope || (current.status !== "NO_SHOW" && current.status !== "CANCELLED")) throw new Error("Fee review unavailable.")
+    if (!await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId,
+      decision === "charge" ? current.practiceClient : undefined)) {
+      throw new Error("Fee review unavailable.")
+    }
     const operation = current.noShowFee
     if (operation?.state === "WAIVED" || operation?.state === "PAID") return null
     const review = reviewedAppointmentFee(current)
@@ -99,7 +105,8 @@ export async function decideSquareAppointmentFee(userId: string, practiceId: str
       || operation.dispatchStartedAt?.getTime() !== claim.dispatchStartedAt.getTime()) return
     const scope = await squareFeeMerchantAccess(current, userId, tx)
     const review = reviewedAppointmentFee(current)
-    if (!scope || scope.merchant.locationId !== scope.locationId || !squareBookingRouteReady(scope.merchant, config, true)
+    if (!scope || !await isCurrentAppointmentPilotActor(tx, "owner", userId, current.practiceId, scope.merchantPracticeId, current.practiceClient)
+      || scope.merchant.locationId !== scope.locationId || !squareBookingRouteReady(scope.merchant, config, true)
       || scope.merchant.sellerName !== claim.sellerName || scope.merchant.locationName !== claim.locationName
       || scope.merchant.authorizedAt?.getTime() !== claim.grantAt || current.status !== operation.outcome
       || !review?.eligible || review.additionalChargeCents !== operation.amountCents) {

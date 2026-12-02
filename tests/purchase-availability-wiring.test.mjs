@@ -51,6 +51,7 @@ it("executes RootLayout → LayoutWrapper → provider for both guest and accoun
       "@/lib/seo": { createPublicPageMetadata: () => ({}), createSeoJsonLd: () => ({}) },
       "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
       "next/font/google": { Inter: () => ({ className: "font" }) },
+      "next/headers": { headers: async () => new Headers() },
     })
     const rootTree = await root.default({ children: "content" })
     const projectedWrapper = findElement(rootTree, (node) => node.type === wrapper.LayoutWrapper)

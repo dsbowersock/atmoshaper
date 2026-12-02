@@ -4,9 +4,10 @@ import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
-import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import { findElement } from "./helpers/compiled-module.mjs"
 
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 
 function load(relative, dependencies = {}) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
@@ -30,10 +31,10 @@ function load(relative, dependencies = {}) {
 
 test("bookings in one practice freeze two charging businesses independently of appointment ownership", async () => {
   const { snapshotAppointmentOwnership } = load("../lib/practice-appointment-ownership.ts")
-  const practice = { name: "Shared Practice", publicLocationLabel: "Studio" }
+  const practice = { name: "Shared Practice", publicLocationLabel: "Studio", stripeMerchant: { id: "reservation", accountId: null } }
   const members = {
     first: { role: "THERAPIST", practice },
-    second: { role: "THERAPIST", practice, practitionerMerchant: { id: "solo_connection", practiceId: "solo", practice: { name: "Solo Massage" } } },
+    second: { role: "THERAPIST", practice, practitionerMerchant: { id: "solo_connection", practiceId: "solo", accountId: "acct_solo", practice: { name: "Solo Massage" } } },
   }
   const tx = { practiceMembership: {
     findUnique: async ({ where }) => members[where.practiceId_userId.userId],
@@ -42,10 +43,44 @@ test("bookings in one practice freeze two charging businesses independently of a
   const second = await snapshotAppointmentOwnership(tx, "shared", "second")
   assert.equal(first.originalMerchantPracticeId, "shared")
   assert.equal(first.originalMerchantLabel, "Shared Practice")
+  assert.equal(first.originalStripeMerchantId, null)
   assert.equal(second.originalMerchantPracticeId, "solo")
   assert.equal(second.originalMerchantLabel, "Solo Massage")
   assert.equal(second.originalStripeMerchantId, "solo_connection")
   assert.equal(second.bookingOwnership, "PRACTICE")
+})
+
+test("a newer Stripe connection cannot claim an unpaid appointment with no recorded processor", async () => {
+  const merchant = { id: "host-stripe", practiceId: "host", accountId: "acct_host",
+    livemode: false, collectionEnabled: true, createdAt: new Date("2026-11-04T12:00Z") }
+  const fixture = {
+    id: "booking", practiceId: "host", originalMerchantPracticeId: "host", originalMerchantLabel: "Original business",
+    originalStripeMerchantId: null, originalSquareMerchantId: null, status: "CONFIRMED",
+    createdAt: new Date("2026-11-02T12:00Z"),
+    practice: { stripeMerchant: merchant }, departures: [],
+    serviceItems: [{ servicePriceCents: 3400, serviceCurrency: "USD" }], stripePayment: null,
+  }
+  const db = { appointment: { findFirst: async () => fixture } }
+  const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
+  const quote = async () => appointmentStripeQuote(await loadPaymentAppointment("buyer", "booking"))
+  assert.equal(await quote(), null)
+  fixture.stripePayment = { merchantAccountId: "acct_host", livemode: false, amountCents: 3400, currency: "usd", attempts: [] }
+  assert.equal((await quote()).merchant.id, "host-stripe")
+  fixture.stripePayment.merchantAccountId = "acct_other"
+  assert.equal(await quote(), null)
+  fixture.stripePayment = null
+  fixture.createdAt = new Date("2026-11-06T12:00Z")
+  assert.equal(await quote(), null, "a reservation timestamp cannot establish when Stripe connected")
+  fixture.originalStripeMerchantId = "host-stripe"
+  assert.equal((await quote()).merchantLabel, "Original business")
+  merchant.collectionEnabled = false
+  assert.equal(await quote(), null)
+  merchant.collectionEnabled = true
+  fixture.originalStripeMerchantId = null
+  fixture.originalSquareMerchantId = "host-square"
+  assert.equal(await quote(), null)
 })
 
 test("one front desk can collect ordinary payments for its two granted merchants only", async () => {
@@ -55,7 +90,7 @@ test("one front desk can collect ordinary payments for its two granted merchants
   const merchants = { shared: merchant("shared"), solo: merchant("solo") }
   const appointments = Object.fromEntries([["first", "shared", 7500], ["second", "solo", 12000], ["other", "solo", 12000]].map(
     ([id, merchantPracticeId, amount]) => [id, {
-      id, practiceId: id === "other" ? "alien" : "shared", therapistId: merchantPracticeId + "_owner", status: "CONFIRMED",
+      id, practiceClient: { userId: "signed_in_buyer" }, practiceId: id === "other" ? "alien" : "shared", therapistId: merchantPracticeId + "_owner", status: "CONFIRMED",
       originalMerchantPracticeId: merchantPracticeId, originalMerchantLabel: merchantPracticeId === "solo" ? "Solo Massage" : "Shared Practice",
       originalStripeMerchantId: merchants[merchantPracticeId].id, departures: [], practice: { stripeMerchant: merchants.shared },
       serviceItems: [{ servicePriceCents: amount, serviceCurrency: "USD" }],
@@ -77,7 +112,8 @@ test("one front desk can collect ordinary payments for its two granted merchants
     return scopes.some((scope) => {
       const member = scope.practice.memberships.some
       const grant = member.receptionGrants?.some.merchantId
-      return member.userId === "desk" && grant && grants.includes(grant)
+      return (member.userId === "shared_owner" && member.role === "OWNER" && row.originalMerchantPracticeId === "shared")
+        || member.userId === "desk" && grant && grants.includes(grant)
         && row.originalMerchantPracticeId === scope.originalMerchantPracticeId
         && (scope.OR ? scope.OR.some((term) => term.originalStripeMerchantId === row.originalStripeMerchantId)
           : row.originalStripeMerchantId === scope.originalStripeMerchantId)
@@ -92,11 +128,12 @@ test("one front desk can collect ordinary payments for its two granted merchants
       if (interruptAtDispatch && phase === 2) interruptAtDispatch()
       return result
     },
+    practice: { findFirst: async () => ({ id: "shared" }) },
     practiceStripeMerchant: { findUnique: async ({ where }) => merchants[where.practiceId] },
     practiceMembership: {
       findFirst: async ({ where }) => where.role === "OWNER" ? { id: "seller_owner" } : null,
-      findUnique: async ({ where }) => where.practiceId_userId.practiceId === "shared" && where.practiceId_userId.userId === "desk"
-        ? { id: "desk_membership", role: "STAFF", receptionGrants: grants.map((merchantId) => ({
+      findUnique: async ({ where }) => where.practiceId_userId.practiceId === "shared" && (where.practiceId_userId.userId === "desk" || where.practiceId_userId.userId === "shared_owner")
+        ? { id: "desk_membership", role: where.practiceId_userId.userId === "shared_owner" ? "OWNER" : "STAFF", receptionGrants: grants.map((merchantId) => ({
           merchantId, merchant: { practiceId: merchantId.replace("_connection", "") },
         })) } : null,
     },
@@ -182,6 +219,15 @@ test("one front desk can collect ordinary payments for its two granted merchants
     userId, id, { ...seller, merchantRef: merchantId + "_connection", sellerIdentityKey: "key", amountCents },
     { stripe, livemode: false, origin: "https://atmoshaper.example" }, { practiceId },
   )
+  await withAppointmentPilot({ practiceId: "shared", ownerId: "shared_owner", buyerId: "signed_in_buyer" }, async () => {
+    await assert.rejects(collect("first", "shared", 7500), /unavailable/)
+    await assert.rejects(collect("second", "solo", 12000), /unavailable/)
+    appointments.first.practiceClient.userId = "another_buyer"
+    await assert.rejects(collect("first", "shared", 7500, "shared", "shared_owner"), /unavailable/)
+    appointments.first.practiceClient.userId = "signed_in_buyer"
+    assert.deepEqual(dispatched, [])
+    assert.equal(payments.size, 0)
+  })
   await assert.rejects(collect("first", "shared", 1), /unavailable/)
   await assert.rejects(collect("other", "solo", 12000), /unavailable/)
   await assert.rejects(collect("first", "shared", 7500, "shared", "therapist"), /unavailable/)
@@ -353,6 +399,7 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
     "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
       assert.equal(where.practiceClient.userId, "buyer")
+      if (where.practiceId?.not === "private-workspace") return []
       const eligible = where.OR.find((option) => option.status === "CONFIRMED")?.AND[0].OR
       return eligible?.some((option) => option.bookingGroup?.prepayment?.policyVersion === policyVersion
         && option.bookingGroup.prepayment.state === "CONFIRMED"
@@ -373,6 +420,10 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
   const open = (params) => appointmentPaymentsPage({ searchParams: Promise.resolve(params) })
   const list = await open({})
   assert.ok(findElement(list, (node) => node.props.href === "/calendar/appointment-payments?appointment=addon"))
+  await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
+    const privateList = await open({})
+    assert.equal(findElement(privateList, (node) => node.props.href === "/calendar/appointment-payments?appointment=addon"), null)
+  })
   for (const [status, message] of [
     ["CONFIRMED", "Stripe verified your card setup. Your appointment is confirmed."],
     ["NO_SHOW", "The practice marked this appointment as a no-show."],

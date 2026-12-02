@@ -28,6 +28,8 @@ function loadSidebarInset() {
 export async function renderLandmarkDocument(kind, { backgroundPurchasesAvailable = false } = {}) {
   const dependencies = {
     "next/font/google": { Inter: () => ({ className: "local-font-fixture" }) },
+    "next/headers": { headers: async () => new Headers() },
+    "@/app/calendar/square-appointment-payment/card-document-boundary": { SquareCardDocumentBoundary: () => null },
     "@/components/sidebar/sidebar": { getAppSidebarData: async () => ({
       user: {}, navigation: {}, accountBootstrap: { ownerKey: null, hasPracticeMembership: false },
     }) },
