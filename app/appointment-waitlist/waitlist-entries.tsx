@@ -1,0 +1,97 @@
+import Link from "next/link"
+import { cookies } from "next/headers"
+import { getCurrentRscSession } from "@/lib/rsc-session"
+import { prisma } from "@/lib/prisma"
+import { managedWaitlistScope, managedWaitlistStatus } from "@/lib/booking-waitlist-management"
+import { formatWaitlistWindows, validWaitlistEntryId, waitlistGuestCookieName, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
+import { publicBookingPathForPractice } from "@/lib/public-booking-url"
+import { AppSurface } from "@/components/ui/app-surface"
+import { Button } from "@/components/ui/button"
+import { leaveWaitlistAction } from "./actions"
+
+const statusLabels = { OPEN: "Active", EXPIRED: "Expired", CANCELLED: "Left waitlist", BOOKED: "Booked" }
+
+export async function WaitlistEntries({ entryId }: { entryId?: string }) {
+  const [session, cookieStore] = await Promise.all([getCurrentRscSession(), cookies()])
+  const userId = session?.user?.id ?? null
+  const guestToken = validWaitlistEntryId(entryId) ? cookieStore.get(waitlistGuestCookieName(entryId))?.value : undefined
+  const scope = managedWaitlistScope({ userId, entryId, guestToken })
+  const entries = scope ? await prisma.bookingWaitlistEntry.findMany({
+    where: scope,
+    select: {
+      id: true, status: true, expiresAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
+      addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
+      preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
+      practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
+        publicBookingStateSlug: true, publicBookingSlug: true,
+        bookingPolicy: { select: { staffVisibility: true } },
+        providerBookingPolicies: { where: { publiclyBookable: true }, select: { providerUserId: true, displayLabel: true } },
+        memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: {
+          userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } },
+        } },
+      } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  }) : []
+  const variantIds = [...new Set(entries.flatMap((row) => [
+    ...(row.primaryServiceVariantId ? [row.primaryServiceVariantId] : []),
+    ...row.addOnServiceVariantIds,
+  ]))]
+  const variants = variantIds.length ? await prisma.serviceVariant.findMany({
+    where: { id: { in: variantIds }, serviceType: { practiceId: { in: entries.map((row) => row.practice.id) } } },
+    select: { id: true, name: true, serviceType: { select: { name: true } } },
+  }) : []
+  const variantLabels = new Map(variants.map((variant) => [variant.id, `${variant.serviceType.name} · ${variant.name}`]))
+  const now = new Date()
+
+  return (
+    <section className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-semibold">Appointment waitlist</h1>
+      {!userId && entries.length ? <p className="text-sm text-muted-foreground">Bookmark this page to manage this entry in this browser.</p> : null}
+      {entryId && userId ? <Link className="w-fit text-sm text-primary underline" href={WAITLIST_MANAGEMENT_PATH}>My waitlist entries</Link> : null}
+      {!entries.length ? <p className="text-sm text-muted-foreground">{entryId
+        ? "This waitlist entry is unavailable."
+        : userId ? "You have no waitlist entries." : "Open the waitlist link in the browser used to join, or sign in to view entries joined from your account."}</p> : null}
+      {entries.map((row) => {
+        const status = managedWaitlistStatus(row, now)
+        const practice = row.practice
+        const bookingPath = publicBookingPathForPractice(practice)
+        const windows = formatWaitlistWindows(row.requestWindows, row.requestTimeZone ?? practice.timezone)
+        const providerPolicy = practice.providerBookingPolicies.find(({ providerUserId }) => providerUserId === row.preferredProviderId)
+        const member = practice.memberships.find(({ userId }) => userId === row.preferredProviderId)
+        const providerName = practice.bookingPolicy?.staffVisibility === "PUBLIC_LABELS" && providerPolicy
+          ? providerPolicy.displayLabel || member?.user.profile?.therapistName || member?.user.name
+          : null
+        return (
+          <AppSurface key={row.id} title={practice.name} description={statusLabels[status]} contentClassName="grid gap-3">
+            {row.primaryServiceVariantId ? <p>{variantLabels.get(row.primaryServiceVariantId) ?? "Requested service"}</p> : null}
+            {row.addOnServiceVariantIds.length ? (
+              <p className="text-sm">Add-ons {row.addOnServiceVariantIds.map((id) => variantLabels.get(id) ?? "Requested add-on").join(", ")}</p>
+            ) : null}
+            {windows.length ? (
+              <div className="grid gap-1 text-sm">
+                <p className="font-medium">Requested windows ({row.requestTimeZone ?? practice.timezone})</p>
+                <ul className="list-disc space-y-1 pl-5">{windows.map((window) => <li key={window}>{window}</li>)}</ul>
+              </div>
+            ) : row.preferredStartsAt ? <p className="text-sm">Preferred start {new Intl.DateTimeFormat(undefined, {
+              dateStyle: "medium", timeStyle: "short", timeZone: practice.timezone,
+            }).format(row.preferredStartsAt)}</p> : null}
+            {row.preferredProviderId ? <p className="text-sm">{row.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {providerName || "Selected provider"}</p> : null}
+            {row.preferredLocationId ? <p className="text-sm">{row.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {practice.publicLocationLabel || "Selected practice location"}</p> : null}
+            <p className="text-sm">Pressure preference {row.requestedPressureLevel}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {status === "OPEN" ? (
+                <form action={leaveWaitlistAction}>
+                  <input type="hidden" name="entryId" value={row.id} />
+                  <Button type="submit" variant="outline">Leave waitlist</Button>
+                </form>
+              ) : null}
+              {bookingPath ? <Link className="text-sm text-primary underline" href={bookingPath}>Back to booking</Link> : null}
+            </div>
+          </AppSurface>
+        )
+      })}
+    </section>
+  )
+}

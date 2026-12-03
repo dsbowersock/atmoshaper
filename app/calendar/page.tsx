@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PRACTICE_SCHEDULING_ROLES } from "./actions/access"
 import { CalendarGuidanceNotice } from "./calendar-guidance-notice"
 import { CalendarOperatorShell } from "./calendar-operator-shell"
 import { CalendarWorkspace } from "./calendar-workspace"
@@ -180,6 +181,9 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
           {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
+          {(PRACTICE_SCHEDULING_ROLES as readonly string[]).includes(membership.role) && (
+            <Link className="underline" href={`/calendar/import?practice=${encodeURIComponent(practice.id)}`}>Import records</Link>
+          )}
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
           <Link className="underline" href="/calendar/my-bookings">My bookings</Link>

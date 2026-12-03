@@ -47,6 +47,7 @@ export type PublicBookingSequenceContext = {
     id: string
     slug: string
     timezone: string
+    publicLocationLabel?: string | null
     bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | "CARD_TO_RESERVE" | null
   }
   policy: {
@@ -89,6 +90,7 @@ export function publicBookingSequenceOptions(input: {
   maxOptions?: number
   draftPreview?: boolean
   publicationCheck?: boolean
+  catalogOnly?: boolean
   db?: any
 }): Promise<PublicBookingSequenceContext>
 

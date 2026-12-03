@@ -818,7 +818,7 @@ describe("public booking action state", () => {
       assert.doesNotMatch(block, /randomUUID/)
     }
     assert.match(bookingBlock, /publicBookingSuccess\([^)]*\?booking=requested/)
-    assert.match(waitlistBlock, /publicBookingSuccess\([^)]*\?waitlist=joined/)
+    assert.match(waitlistBlock, /publicWaitlistSuccess\(prepared,/)
     assert.doesNotMatch(actionWrappersSource, /randomUUID|Retry-After|status:\s*429|status:\s*503/)
   })
 })

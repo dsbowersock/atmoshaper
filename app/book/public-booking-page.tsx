@@ -276,6 +276,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       })),
     })),
     providers: providerPreferences,
+    locationLabel: practice.publicLocationLabel,
     merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
       label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
       processor: merchant.originalSquareMerchantId ? "Square" as const : merchant.originalStripeMerchantId ? "Stripe" as const : undefined,
@@ -293,7 +294,10 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     <BookingShell practiceName={pageName}>
       {!preview && viewerUserId && (
         <BookingShellSection>
-          <Link className="text-sm text-primary underline" href="/calendar/my-bookings">My bookings</Link>
+          <nav aria-label="Manage appointments" className="flex flex-wrap gap-x-4 gap-y-2">
+            <Link className="text-sm text-primary underline" href="/calendar/my-bookings">My bookings</Link>
+            <Link className="text-sm text-primary underline" href="/appointment-waitlist">My waitlist entries</Link>
+          </nav>
         </BookingShellSection>
       )}
       {!preview && viewerUserId && canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)
