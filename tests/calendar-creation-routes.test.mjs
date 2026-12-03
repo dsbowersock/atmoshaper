@@ -94,7 +94,7 @@ describe("calendar creation route wiring", () => {
     assert.match(serviceActions, /export async function createService\(formData: FormData\)/)
     assert.match(serviceActions, /export async function updateService\(formData: FormData\)/)
     assert.match(serviceActions, /function parseServiceVariants\(formData: FormData\)/)
-    assert.match(serviceActions, /async function ensureCalendarResources/)
+    assert.match(serviceActions, /await resolveServiceResources\(tx, practiceId, formData\)/)
     assert.match(serviceActions, /async function assertServiceCatalogLimits/)
     assert.match(serviceActions, /resultingActive: boolean/)
     assert.match(serviceActions, /id: \{ not: updatingServiceId \}/)

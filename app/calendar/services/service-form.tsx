@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { ServiceResourcePicker } from "./service-resource-picker"
 import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
 type ServiceFormService = Prisma.ServiceTypeGetPayload<{
@@ -28,19 +29,6 @@ type ServiceFormProvider = {
     name: string | null
     email: string | null
   }
-}
-
-function resourceNames(service?: ServiceFormService | null) {
-  if (!service) return ""
-
-  const names = new Set<string>()
-  for (const variant of service.variants) {
-    for (const requirement of variant.resourceRequirements) {
-      names.add(requirement.resource.name)
-    }
-  }
-
-  return [...names].join(", ")
 }
 
 function refLabels(value: Prisma.JsonValue | null | undefined) {
@@ -64,10 +52,12 @@ function promptText(value: Prisma.JsonValue | null | undefined) {
 export function ServiceForm({
   practiceId,
   providers = [],
+  resources = [],
   service = null,
 }: {
   practiceId: string
   providers?: ServiceFormProvider[]
+  resources?: { id: string; name: string; active: boolean }[]
   service?: ServiceFormService | null
 }) {
   const variants = service?.variants.map(({
@@ -78,6 +68,9 @@ export function ServiceForm({
     priceCents, currency, active, clientVisible, sortOrder,
   })) ?? []
   const action = service ? updateServiceAction : createServiceAction
+  const selectedResourceIds = [...new Set((service?.variants ?? []).flatMap((variant) =>
+    variant.resourceRequirements.map(({ resourceId }) => resourceId),
+  ))].filter((id) => resources.some((resource) => resource.id === id))
 
   return (
     <ServiceEditorForm action={action}>
@@ -108,10 +101,7 @@ export function ServiceForm({
               defaultValue={service?.color ?? "#f97316"}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="resourceNames">Required resources</Label>
-            <Input id="resourceNames" name="resourceNames" defaultValue={resourceNames(service)} placeholder="Room 1, Table warmer" />
-          </div>
+          <ServiceResourcePicker resources={resources} selectedIds={selectedResourceIds} />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />

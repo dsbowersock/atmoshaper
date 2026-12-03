@@ -38,7 +38,7 @@ export default async function EditServicePage({
     return <ServiceShell practiceId={requestedPractice}><Notice title="No calendar workspace" description="Create or join a calendar workspace before editing services." /></ServiceShell>
   }
 
-  const [service, providers] = await Promise.all([
+  const [service, providers, resources] = await Promise.all([
     prisma.serviceType.findFirst({
       where: { id: serviceId, practiceId: membership.practiceId },
       include: {
@@ -60,6 +60,11 @@ export default async function EditServicePage({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.calendarResource.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, name: true, active: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
   ])
 
   if (!service) {
@@ -68,7 +73,7 @@ export default async function EditServicePage({
 
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} service={service} />
+      <ServiceForm practiceId={membership.practiceId} providers={providers} resources={resources} service={service} />
     </ServiceShell>
   )
 }
