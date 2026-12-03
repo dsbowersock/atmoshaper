@@ -182,7 +182,7 @@ export default async function CalendarPage({
           {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           {(PRACTICE_SCHEDULING_ROLES as readonly string[]).includes(membership.role) && (
-            <Link className="underline" href={`/calendar/import?practice=${encodeURIComponent(practice.id)}`}>Import records</Link>
+            <Link className="whitespace-nowrap underline" href={`/calendar/import?practice=${encodeURIComponent(practice.id)}`}>Import records</Link>
           )}
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
