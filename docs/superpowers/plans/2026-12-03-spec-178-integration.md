@@ -1,0 +1,84 @@
+# Scheduling, booking, and Calendar integration for #178
+
+[Specification #178](https://github.com/dsbowersock/atmoshaper/issues/178) owns the acceptance criteria. The integration branch is `codex/spec-178` from GitHub `main` at `dc1b0b3079f5227444f11a68807a250cf7b25e67`.
+
+## Implementation order
+
+- Start with waitlist entry (#179), preview and import (#226), and booking self-service (#211) in separate worktrees. Move #180, #227, and #212 forward as those changes are integrated. These paths converge for the synthetic solo-practice switch (#228).
+- Keep provider and room occupancy authoritative across waitlist holds, appointment variants and itineraries, and classes. Test the full reserved interval and keep the client-visible appointment time and accepted terms stable. Use the existing transaction and Calendar concurrency boundaries for each new write path.
+- Advance independent scheduling, team, class, and operations tickets as worktrees become available. Before two tickets edit a common booking action or Prisma model, agree on the shared change and migration ownership. Pull and integrate changes before starting dependent tickets.
+- Verify payment, messaging, provider, and channel behavior with inert or approved test adapters. For a ticket that requires credentials or partner verification, record which acceptance criterion is blocked and leave the ticket open. Keep clinical records in the existing local-first workflows. Live and hosted operations require their own approval.
+
+## Acceptance and reviews
+
+- Run the existing desktop and mobile booking and staff Calendar journeys. For contention and replay, add focused tests at the existing reservation or provider boundary. Exercise migrations only against the disposable local synthetic database.
+- Record each integrated batch, its head, the validation results, and the newly unblocked tickets. Treat integrated and tested work as satisfying dependencies while issues await a PR merge.
+- Keep one draft pull request. Use closing references for tickets whose acceptance criteria pass. Use the parent as a tracking reference until the whole specification is delivered. Verify CI and the Codex and CodeRabbit review range, head, and changed paths. After grouped corrections, verify the correction range and current-head CI before marking the PR ready.
+- Keep Vercel Git deployments disabled for the exact integration branch through `vercel.json` while GitHub CI runs. Deployment approval is separate from the push and draft PR.
+
+## Native dependency graph
+
+GitHub recorded 58 open sub-issues and 44 blocking links at the initial read on December 3, 2026. The right column lists each ticket’s direct blockers. The live GitHub links govern scheduling if the graph changes.
+
+| Ticket | Workflow | Blocked by |
+| --- | --- | --- |
+| [#179](https://github.com/dsbowersock/atmoshaper/issues/179) | Join and manage the appointment waitlist | — |
+| [#180](https://github.com/dsbowersock/atmoshaper/issues/180) | Fill a cancellation by first-come email | #179 |
+| [#181](https://github.com/dsbowersock/atmoshaper/issues/181) | Close entries after a matching booking | #179 |
+| [#182](https://github.com/dsbowersock/atmoshaper/issues/182) | Offer openings from schedule changes | #180 |
+| [#183](https://github.com/dsbowersock/atmoshaper/issues/183) | Reserve and claim a timed offer | #180 |
+| [#184](https://github.com/dsbowersock/atmoshaper/issues/184) | Advance timed offers in priority order | #183 |
+| [#185](https://github.com/dsbowersock/atmoshaper/issues/185) | Send or withdraw a staff-led offer | #183 |
+| [#186](https://github.com/dsbowersock/atmoshaper/issues/186) | Let verified guests claim timed offers | #183 |
+| [#187](https://github.com/dsbowersock/atmoshaper/issues/187) | Send opt-in SMS waitlist notices | #180 |
+| [#188](https://github.com/dsbowersock/atmoshaper/issues/188) | Match category-only waitlist requests | #180 |
+| [#189](https://github.com/dsbowersock/atmoshaper/issues/189) | Publish provider-specific service offers | — |
+| [#190](https://github.com/dsbowersock/atmoshaper/issues/190) | Apply practice booking windows and workload limits | — |
+| [#191](https://github.com/dsbowersock/atmoshaper/issues/191) | Book services using named resources and pools | — |
+| [#192](https://github.com/dsbowersock/atmoshaper/issues/192) | Release a vacated room between service phases | #191 |
+| [#193](https://github.com/dsbowersock/atmoshaper/issues/193) | Book across fixed practice locations | — |
+| [#194](https://github.com/dsbowersock/atmoshaper/issues/194) | Book mobile visits with travel buffers | #193 |
+| [#195](https://github.com/dsbowersock/atmoshaper/issues/195) | Preview and book an appointment series | — |
+| [#196](https://github.com/dsbowersock/atmoshaper/issues/196) | Edit or cancel an appointment series | #195 |
+| [#197](https://github.com/dsbowersock/atmoshaper/issues/197) | Book for a guest or dependent | — |
+| [#198](https://github.com/dsbowersock/atmoshaper/issues/198) | Book a couples visit | #197 |
+| [#199](https://github.com/dsbowersock/atmoshaper/issues/199) | Change one part of a couples booking | #198 |
+| [#200](https://github.com/dsbowersock/atmoshaper/issues/200) | Book a multi-service visit | — |
+| [#201](https://github.com/dsbowersock/atmoshaper/issues/201) | Change one service on an itinerary | #200 |
+| [#202](https://github.com/dsbowersock/atmoshaper/issues/202) | Book concurrent service packages | #200 |
+| [#203](https://github.com/dsbowersock/atmoshaper/issues/203) | Book a one-off class with a roster | — |
+| [#204](https://github.com/dsbowersock/atmoshaper/issues/204) | Schedule recurring classes | #203 |
+| [#205](https://github.com/dsbowersock/atmoshaper/issues/205) | Enroll in a course or drop in | #203 |
+| [#206](https://github.com/dsbowersock/atmoshaper/issues/206) | Fill a class seat from its waitlist | #203 |
+| [#207](https://github.com/dsbowersock/atmoshaper/issues/207) | Book a class group with one payer | #197, #203 |
+| [#208](https://github.com/dsbowersock/atmoshaper/issues/208) | Let class group attendees pay separately | #207 |
+| [#209](https://github.com/dsbowersock/atmoshaper/issues/209) | Manage the walk-in queue | — |
+| [#210](https://github.com/dsbowersock/atmoshaper/issues/210) | Check in and track appointment progress | — |
+| [#211](https://github.com/dsbowersock/atmoshaper/issues/211) | Confirm, cancel, and rebook from self-service | — |
+| [#212](https://github.com/dsbowersock/atmoshaper/issues/212) | Reschedule from client self-service | #211 |
+| [#213](https://github.com/dsbowersock/atmoshaper/issues/213) | Move an appointment from a waitlist offer | #186, #212 |
+| [#214](https://github.com/dsbowersock/atmoshaper/issues/214) | Send configurable appointment reminders | #187, #212 |
+| [#215](https://github.com/dsbowersock/atmoshaper/issues/215) | Act on bookings and check in by SMS | #210, #214 |
+| [#216](https://github.com/dsbowersock/atmoshaper/issues/216) | Collect a deposit with Stripe | — |
+| [#217](https://github.com/dsbowersock/atmoshaper/issues/217) | Collect a deposit with Square | #216 |
+| [#218](https://github.com/dsbowersock/atmoshaper/issues/218) | Redeem passes and packages when booking | — |
+| [#219](https://github.com/dsbowersock/atmoshaper/issues/219) | Redeem gift credit when booking | — |
+| [#220](https://github.com/dsbowersock/atmoshaper/issues/220) | Restore booking credits by cancellation policy | #211, #218, #219 |
+| [#221](https://github.com/dsbowersock/atmoshaper/issues/221) | Apply cancellation fees and waitlist waivers | #180, #211 |
+| [#222](https://github.com/dsbowersock/atmoshaper/issues/222) | Grant Calendar permissions by role and location | #193 |
+| [#223](https://github.com/dsbowersock/atmoshaper/issues/223) | Authorize refunds and capacity overrides | #203, #222 |
+| [#224](https://github.com/dsbowersock/atmoshaper/issues/224) | Save staff, location, and resource Calendar views | #193 |
+| [#225](https://github.com/dsbowersock/atmoshaper/issues/225) | Report on bookings and schedule outcomes | #211 |
+| [#226](https://github.com/dsbowersock/atmoshaper/issues/226) | Preview and import clients and services | — |
+| [#227](https://github.com/dsbowersock/atmoshaper/issues/227) | Import staff schedules and upcoming bookings | #226 |
+| [#228](https://github.com/dsbowersock/atmoshaper/issues/228) | Verify a solo practice switch end to end | #180, #212, #227 |
+| [#229](https://github.com/dsbowersock/atmoshaper/issues/229) | Publish booking embeds and QR links | — |
+| [#230](https://github.com/dsbowersock/atmoshaper/issues/230) | Add an appointment to a client calendar | — |
+| [#231](https://github.com/dsbowersock/atmoshaper/issues/231) | Connect a provider’s Outlook calendar | — |
+| [#232](https://github.com/dsbowersock/atmoshaper/issues/232) | Connect a provider’s Apple calendar | — |
+| [#233](https://github.com/dsbowersock/atmoshaper/issues/233) | Offer appointments through Reserve with Google | — |
+| [#234](https://github.com/dsbowersock/atmoshaper/issues/234) | Take bookings from social channels | — |
+| [#235](https://github.com/dsbowersock/atmoshaper/issues/235) | Make bookable practices discoverable | — |
+| [#236](https://github.com/dsbowersock/atmoshaper/issues/236) | Support book, request, call, and assisted booking | — |
+
+## Integration checkpoints
