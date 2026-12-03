@@ -454,7 +454,7 @@ function bookingManagementReceipt(appointmentId: string | undefined, booking: {
 }, endsAt: Date) {
   if (!appointmentId || !isClientBookingId(appointmentId)) return {}
   const managementHref = booking.createdById ? accountClientBookingHref(appointmentId)
-    : guestClientBookingHref({ id: appointmentId, ...booking }, endsAt, getAuthSecret() ?? "")
+    : guestClientBookingHref({ id: appointmentId, practiceId: booking.practiceId, practiceClientId: booking.practiceClientId }, endsAt, getAuthSecret())
   return managementHref ? { managementHref } : {}
 }
 

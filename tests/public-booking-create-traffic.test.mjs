@@ -198,6 +198,7 @@ function createPrefixMutex() {
 }
 
 function loadBookingCreateAction({
+  bookingLinkSecret = "",
   sessionUserId = null,
   limiterDecision = { allowed: true },
   existingRows = [],
@@ -414,7 +415,9 @@ function loadBookingCreateAction({
             events.push("appointment-create")
             staged.appointments += 1
             const group = staged.bookingRows.find((row) => row.id === data.bookingGroupId)
+            const id = `appointment-${nextId++}`
             group?.appointments.push({
+              id,
               bookingGroupOrder: data.bookingGroupOrder,
               serviceVariantId: data.serviceVariantId,
               therapistId: data.therapistId,
@@ -425,7 +428,7 @@ function loadBookingCreateAction({
               originalStripeMerchantId: data.originalStripeMerchantId,
               originalSquareMerchantId: data.originalSquareMerchantId,
             })
-            return { id: `appointment-${nextId++}`, ...data }
+            return { id, ...data }
           },
         },
         providerBookingCapacityRule: {
@@ -660,7 +663,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/public-booking-picker": { sequenceOptionKey },
-      "@/lib/auth-env": { getAuthSecret: () => "" },
+      "@/lib/auth-env": { getAuthSecret: () => bookingLinkSecret },
       "@/lib/client-booking-access": clientBookingAccess,
       "@/lib/public-booking-url": {
         publicBookingPathForPractice(practice) {
@@ -987,6 +990,16 @@ describe("public booking create traffic", () => {
       "practice-path",
     ])
     assert.doesNotMatch(action.events.join(","), /readiness|solver|staff-read|contact-|tx-lock|group-create|event-create|notification-write|google-push|revalidate/)
+  })
+
+  it("issues and replays a secure guest receipt scoped to its first appointment", async () => {
+    const secret = "synthetic-link-signing-secret"
+    const action = loadBookingCreateAction({ bookingLinkSecret: secret })
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+    assert.equal(result.status, "SUCCESS")
+    assert.match(result.receipt.managementHref, /^\/book\/manage\/guest#appointment-/)
+    const replay = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+    assert.deepEqual(replay.receipt, result.receipt)
   })
 
   it("uses each saved appointment approval when building a replay receipt", async () => {
