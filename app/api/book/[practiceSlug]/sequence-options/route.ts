@@ -4,6 +4,7 @@ import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { normalizeBookingPolicy } from "@/lib/booking-policy"
 import { consumeOperationalRateLimit } from "@/lib/operational-rate-limit"
 import {
+  projectPublicBookingOptions,
   publicAvailabilityCacheKey,
   readPublicAvailabilityCache,
   writePublicAvailabilityCache,
@@ -97,7 +98,7 @@ export async function POST(
         practiceId: publicPractice.id, ...descriptor, viewerUserId,
         maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, draftPreview: true,
       })
-      return NextResponse.json({ options }, { headers })
+      return NextResponse.json({ options: projectPublicBookingOptions(options) }, { headers })
     } catch {
       return NextResponse.json({ error: "Unable to load booking options." }, { status: 400, headers })
     }

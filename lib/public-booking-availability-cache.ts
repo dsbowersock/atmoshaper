@@ -156,6 +156,23 @@ export function readPublicAvailabilityCache(
   return entry.options
 }
 
+/** Copies client-visible options and strips internal scheduling fields. */
+export function projectPublicBookingOptions(
+  options: readonly PublicBookingSequenceOption[],
+): readonly PublicBookingSequenceOption[] {
+  if (!Array.isArray(options)) {
+    throw new Error("A complete public availability projection is required.")
+  }
+
+  const clonedOptions = options.map(cloneOption)
+  if (clonedOptions.some((option) => option === null)) {
+    throw new Error("A complete public availability projection is required.")
+  }
+  return Object.freeze(
+    clonedOptions as Readonly<PublicBookingSequenceOption>[],
+  )
+}
+
 /** Stores only a structurally complete, immutable copy of the public result. */
 export function writePublicAvailabilityCache(
   key: string,
@@ -166,18 +183,8 @@ export function writePublicAvailabilityCache(
   if (typeof key !== "string" || !key || !Number.isFinite(now)) {
     throw new Error("A valid public availability cache key and time are required.")
   }
-  if (!Array.isArray(options)) {
-    throw new Error("A complete public availability projection is required.")
-  }
 
-  const clonedOptions = options.map(cloneOption)
-  if (clonedOptions.some((option) => option === null)) {
-    throw new Error("A complete public availability projection is required.")
-  }
-  const frozenOptions = Object.freeze(
-    clonedOptions as Readonly<PublicBookingSequenceOption>[],
-  )
-
+  const frozenOptions = projectPublicBookingOptions(options)
   entries.delete(key)
   entries.set(key, { options: frozenOptions, storedAt: now })
   while (entries.size > MAX_ENTRIES) {

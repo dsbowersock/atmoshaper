@@ -57,6 +57,15 @@ const COMPLETE_OPTIONS = Object.freeze([{
   }]),
 }])
 
+const OPTIONS_WITH_OCCUPANCY = COMPLETE_OPTIONS.map((option) => ({
+  ...option,
+  items: option.items.map((item) => ({
+    ...item,
+    occupiedStartsAt: "2026-09-02T13:45:00.000Z",
+    occupiedEndsAt: "2026-09-02T15:30:00.000Z",
+  })),
+}))
+
 function responseJson(payload, init = {}) {
   return Response.json(payload, {
     status: init.status ?? 200,
@@ -157,9 +166,14 @@ it("serves private pilot availability only to the approved buyer without using t
       assert.equal((await postAvailability(route)).status, 404)
       assert.equal(route.cacheReads.length + route.cacheWrites.length, 0)
     }
-    const approved = loadAvailabilityRoute({ session: { user: { id: "pilot-buyer" } }, bookingPolicy: { enabled: false } })
+    const approved = loadAvailabilityRoute({
+      session: { user: { id: "pilot-buyer" } },
+      bookingPolicy: { enabled: false },
+      solverOptions: OPTIONS_WITH_OCCUPANCY,
+    })
     const response = await postAvailability(approved)
     assert.equal(response.status, 200)
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store")
     assert.deepEqual(await response.json(), { options: COMPLETE_OPTIONS })
     assert.equal(approved.cacheReads.length + approved.cacheWrites.length, 0)
   })
@@ -256,6 +270,7 @@ function loadAvailabilityRoute({
     },
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/public-booking-availability-cache": {
+      projectPublicBookingOptions: cache.projectPublicBookingOptions,
       publicAvailabilityCacheKey(input) {
         return JSON.stringify(input)
       },
@@ -544,15 +559,7 @@ describe("public booking availability traffic", () => {
   })
 
   it("returns client times while keeping the provider and resource interval private", async () => {
-    const solverOptions = COMPLETE_OPTIONS.map((option) => ({
-      ...option,
-      items: option.items.map((item) => ({
-        ...item,
-        occupiedStartsAt: "2026-09-02T13:45:00.000Z",
-        occupiedEndsAt: "2026-09-02T15:30:00.000Z",
-      })),
-    }))
-    const route = loadAvailabilityRoute({ solverOptions })
+    const route = loadAvailabilityRoute({ solverOptions: OPTIONS_WITH_OCCUPANCY })
     const response = await postAvailability(route)
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), { options: COMPLETE_OPTIONS })

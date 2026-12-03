@@ -148,7 +148,7 @@ function VariantFields({ variant, index, position, onRemove }: {
       <legend className="px-1 text-sm font-semibold">Variant {position + 1}</legend>
       {variant?.id ? <input type="hidden" name={`variantId${index}`} value={variant.id} /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
-        <VariantInput id={`variantName${index}`} label="Variant name" defaultValue={variant?.name ?? (index === 0 ? "Default" : "")} placeholder="60 minutes" />
+        <VariantInput id={`variantName${index}`} label="Variant name" defaultValue={variant?.name ?? (index === 0 ? "Default" : "")} placeholder="60 minutes" aria-required="true" />
         <VariantInput id={`variantPrice${index}`} label={`Price (${currency.trim().toUpperCase() || "USD"})`} defaultValue={variant?.priceCents == null ? "" : String(variant.priceCents / 100)} inputMode="decimal" />
         <VariantInput id={`variantCurrency${index}`} label="Currency code" value={currency} onChange={(event) => setCurrency(event.target.value)} maxLength={3} />
       </div>

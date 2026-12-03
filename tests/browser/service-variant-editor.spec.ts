@@ -88,6 +88,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
       variant(index).getByRole("group", { name: group, exact: true }).getByLabel(unit, { exact: true })
     const add = page.getByRole("button", { name: "Add variant", exact: true })
 
+    await expect(field(1, "Variant name")).toHaveAttribute("aria-required", "true")
     await field(1, "Variant name").fill("30 minutes")
     await timing(1, "Service duration", "Hours").fill("0")
     await timing(1, "Service duration", "Minutes").fill("30")
