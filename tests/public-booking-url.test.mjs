@@ -75,6 +75,9 @@ it("uses the full saved practice address for legal and therapist booking links a
     "lucide-react": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-policy": bookingPolicy,
+    "@/lib/booking-waitlist-openings": {},
+    "@/lib/client-booking-access": {},
+    "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/practice-payments/booking-card-reserve": cardPolicy,
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
@@ -90,6 +93,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},
     "./[practiceSlug]/booking-picker": {},
+    "./booking-replacement-picker": {},
   })
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })
   assert.equal(legal.props.practiceName, `Practice ${longSlug}`)

@@ -67,7 +67,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         practiceClient: true,
         serviceType: true,
         bookingGroup: { select: { prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
-          appointments: { select: { therapistId: true } } } },
+          replacement: { select: { bookingGroupId: true } },
+          appointments: { orderBy: { bookingGroupOrder: "asc" }, select: {
+            therapistId: true, startsAt: true, serviceName: true, serviceType: { select: { name: true } },
+          } } } },
         therapist: { select: { name: true, email: true } },
       },
       orderBy: { startsAt: "asc" },
@@ -103,6 +106,8 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     `${variant.serviceType.name} · ${variant.name}`,
   ]))
 
+  const visibleRequests = requests.filter((row) => !row.bookingGroup?.replacement || row.bookingGroupOrder === 0)
+
   return (
     <RequestsShell practiceId={membership.practiceId}>
       <Card className={appSurfaceClassName}>
@@ -111,10 +116,11 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
           <CardDescription>Confirm or decline client appointment requests. Reviews create audit rows and internal notification intents.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {requests.length > 0 ? requests.map((request) => {
+          {visibleRequests.length > 0 ? visibleRequests.map((request) => {
             const group = request.bookingGroup
             const hold = group?.prepayment
-            const canReview = !hold || membership.role !== "THERAPIST"
+            const replacement = group?.replacement
+            const canReview = (!hold && !replacement) || membership.role !== "THERAPIST"
               || group?.appointments.every((item) => item.therapistId === session.user.id)
             return <AppInset key={request.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -126,6 +132,12 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   <p className="mt-1 text-sm text-muted-foreground">
                     Client: {request.practiceClient.displayName ?? request.practiceClient.email ?? "Client account"}
                   </p>
+                  {replacement && <div className="mt-2 text-sm">
+                    <p className="font-medium">Replacement request</p>
+                    <ul>{group.appointments.slice(1).map((item, index) => (
+                      <li key={index}>{item.serviceName ?? item.serviceType.name} · {formatDateTime(item.startsAt, membership.practice.timezone)}</li>
+                    ))}</ul>
+                  </div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : "Awaiting full prepayment"}</p>}

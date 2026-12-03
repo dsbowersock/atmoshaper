@@ -4,16 +4,16 @@ import { createHash } from "node:crypto"
 import { Prisma, type BookingPrepayment } from "@prisma/client"
 import { appointmentPilotReceiptPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
+import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
-import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, prepaymentDeadline } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { squareConfig } from "./square-appointment-provider"
 import { appointmentStripeCreationConfig } from "./stripe-appointment-provider"
 
 type Db = Prisma.TransactionClient
-const deadlineEnv = () => process.env.ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES
 const MERCHANT_REVIEW_PAGE_SIZE = 30
 
 type MerchantReviewReceipt = { paymentIntentId: string; paidAt: Date; amountCents: number }
@@ -51,9 +51,7 @@ export async function listIndependentMerchantReviewReceipts(userId: string, prac
   return { receipts: rows.slice(0, MERCHANT_REVIEW_PAGE_SIZE), hasOlder: rows.length > MERCHANT_REVIEW_PAGE_SIZE }
 }
 
-export function prepaymentDeadline(startsAt: Date, now = new Date()): Date | null {
-  return bookingPrepaymentDeadline(deadlineEnv(), startsAt, now)
-}
+export { prepaymentDeadline }
 
 /** Read the locked current mode before admitting any booking requiring online setup. */
 export async function lockedBookingPaymentMode(tx: Db, practiceId: string) {
@@ -128,9 +126,12 @@ async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
 
 /** Timeouts preserve booking and processor history while removing every outstanding reservation. */
 async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, state: "CONFIRMED" | "RELEASED" | "PAID_REVIEW") {
+  const card = hold.policyVersion === CARD_RESERVE_POLICY
+  const releasedOriginalEvents = state === "CONFIRMED" ? await confirmClientBookingReplacement(tx, hold.bookingGroupId) : []
+  // A paid replacement whose original changed must use the existing receipt-review flow.
+  if (!releasedOriginalEvents) state = card ? "RELEASED" : "PAID_REVIEW"
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
-  const card = hold.policyVersion === CARD_RESERVE_POLICY
   // Keep any historical departure/independent resolution untouched.
   const heldRows = rows.filter((row) => row.event.status === "REQUESTED" && row.status === "REQUESTED")
   if (heldRows.length) {
@@ -181,7 +182,7 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
       })
     }
   }
-  return confirm ? heldRows.map((row) => row.eventId) : []
+  return confirm ? [...heldRows.map((row) => row.eventId), ...releasedOriginalEvents ?? []] : []
 }
 
 /** Saved-card success shares the booking hold fence, with no payment receipt on late setup. */

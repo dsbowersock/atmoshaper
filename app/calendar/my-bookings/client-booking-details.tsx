@@ -19,6 +19,9 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   const [showCancellation, setShowCancellation] = useState(false)
   const [pending, startTransition] = useTransition()
   const date = (value: string) => clientBookingDate(value, model.timeZone)
+  const reschedule = appointmentId ?? (token ? "guest" : "")
+  const rescheduleHref = model.reschedulePath && reschedule
+    ? `${model.reschedulePath}?reschedule=${encodeURIComponent(reschedule)}${token ? `#${token}` : ""}` : null
 
   function submit(action: "confirm" | "cancel") {
     startTransition(async () => {
@@ -56,6 +59,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       <div className="flex flex-wrap gap-2">
         {model.canConfirm && <Button disabled={pending} onClick={() => submit("confirm")}>Confirm attendance</Button>}
         {model.canCancel && !showCancellation && <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(true)}>Cancel booking</Button>}
+        {rescheduleHref && <Button asChild variant="outline"><a href={rescheduleHref}>Reschedule booking</a></Button>}
         {model.rebookHref && <Button asChild><Link href={model.rebookHref}>Book again</Link></Button>}
       </div>
       {showCancellation && (

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { getCurrentSession } from "@/auth"
-import { getClientBooking, updateClientBooking } from "@/lib/client-bookings"
+import { getBookingReplacementSource, getClientBooking, updateClientBooking } from "@/lib/client-bookings"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
 
@@ -44,6 +44,25 @@ export async function submitClientBookingAction(input: {
       revalidatePath("/calendar/my-bookings")
     }
     return result && { model: result.model, changed: result.changed }
+  } catch {
+    return null
+  }
+}
+
+
+/** Resolve the original through the same access policy as My bookings. */
+export async function openClientBookingReplacement(input: { practiceId: string; appointmentId?: string; token?: string }) {
+  if (!input || typeof input.practiceId !== "string" || input.practiceId.length > 191) return null
+  try {
+    const session = input.token === undefined ? await getCurrentSession() : null
+    const userId = session?.user?.id
+    const credential = typeof input.token === "string" && input.token.length <= 138
+      ? { token: input.token }
+      : userId && typeof input.appointmentId === "string" && input.appointmentId.length <= 80
+        ? { userId, appointmentId: input.appointmentId }
+        : null
+    const source = credential && await getBookingReplacementSource(credential)
+    return source && source.practiceId === input.practiceId && source.model.reschedulePath ? source.model : null
   } catch {
     return null
   }

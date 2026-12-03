@@ -12,6 +12,7 @@ import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
+import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -44,6 +45,8 @@ import {
   assertNoResourceConflict,
   assertProviderAvailability,
   lockAppointmentSchedulingRows,
+  lockAppointmentSchedulingBusySources,
+  sweepAppointmentSchedulingPrepayments,
 } from "./availability"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -732,7 +735,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       },
       practice: { select: { slug: true } },
       practiceClient: { select: { userId: true } },
-      bookingGroup: { select: { prepayment: { select: { bookingGroupId: true } } } },
+      bookingGroup: { select: {
+        prepayment: { select: { bookingGroupId: true } }, replacement: { select: { bookingGroupId: true } },
+      } },
       serviceType: { select: { name: true } },
     },
   })
@@ -762,80 +767,104 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
 
   const auditAction = nextStatus === "CONFIRMED" ? "calendar.appointment.confirm" : "calendar.appointment.decline"
   const notificationAction = nextStatus === "CONFIRMED" ? "APPOINTMENT_CONFIRMED" : "APPOINTMENT_DECLINED"
-  const resourceIds = appointment.event.resourceBookings.map((booking) => booking.resourceId)
+  const replacement = appointment.bookingGroup?.replacement
+  const rows = replacement ? await prisma.appointment.findMany({
+    where: { bookingGroupId: replacement.bookingGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
+    include: { event: { include: { resourceBookings: { select: { resourceId: true } } } },
+      practiceClient: { select: { userId: true } }, serviceType: { select: { name: true } } },
+    orderBy: { bookingGroupOrder: "asc" },
+  }) : [appointment]
+  if (!rows.some(({ id }) => id === appointment.id)) throw new Error("Choose an active appointment request.")
+  const reservations = rows.map((row) => ({
+    therapistId: row.therapistId, resourceIds: row.event.resourceBookings.map(({ resourceId }) => resourceId),
+    startsAt: row.event.startsAt, endsAt: row.event.endsAt,
+  }))
 
-  const releaseId = await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, {
-      practiceId: appointment.practiceId,
-      therapistId: appointment.therapistId,
-      resourceIds,
-      startsAt: appointment.event.startsAt,
-      endsAt: appointment.event.endsAt,
-      eventIds: [appointment.eventId],
-      operator: { userId, roles },
-    })
-    // The operator check above and this request read share the scheduling transaction.
-    const current = await tx.appointment.findFirst({
-      where: {
-        id: appointment.id, practiceId: appointment.practiceId, therapistId: appointment.therapistId,
-        startsAt: appointment.startsAt, endsAt: appointment.endsAt, status: "REQUESTED",
-        event: { status: "REQUESTED" },
-        departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
-      },
-      select: { id: true },
-    })
-    if (!current) {
-      throw new Error("This appointment request is no longer available for review.")
+  const requestEventIds = rows.map(({ eventId }) => eventId)
+  const { releasedOriginalEvents, waitlistReleaseId } = await prisma.$transaction(async (tx) => {
+    // A replacement is one request even when it reserves several services and providers.
+    if (replacement) {
+      await lockPractitionerCalendar(tx, reservations.map(({ therapistId }) => therapistId))
+      await sweepAppointmentSchedulingPrepayments(tx, reservations)
+      await lockAppointmentSchedulingBusySources(tx, reservations.map(({ therapistId }) => therapistId))
     }
-    if (nextStatus === "CONFIRMED") {
-      await assertNoCalendarEventConflict({
-        db: tx,
-        ownerUserId: appointment.therapistId,
-        startsAt: appointment.event.startsAt,
-        endsAt: appointment.event.endsAt,
-        excludeEventId: appointment.eventId,
+    for (const [index, row] of rows.entries()) {
+      const reservation = reservations[index]
+      await lockAppointmentSchedulingRows(tx, {
+        ...reservation,
+        practiceId: row.practiceId,
+        eventIds: [row.eventId],
+        operator: { userId, roles },
+        practitionerLocked: Boolean(replacement),
+        sequenceLocksHeld: Boolean(replacement),
+        requirePracticeTherapist: Boolean(replacement) && nextStatus === "CONFIRMED",
       })
-      await assertNoResourceConflict({
-        db: tx,
-        resourceIds,
-        startsAt: appointment.event.startsAt,
-        endsAt: appointment.event.endsAt,
-        excludeEventId: appointment.eventId,
+      const current = await tx.appointment.findFirst({
+        where: {
+          id: row.id, practiceId: row.practiceId, therapistId: row.therapistId,
+          startsAt: row.startsAt, endsAt: row.endsAt, status: "REQUESTED",
+          event: { status: "REQUESTED", ...(replacement && {
+            updatedAt: row.event.updatedAt, blocksAvailability: true,
+            ...(nextStatus === "CONFIRMED" && { startsAt: { gt: new Date() } }),
+          }) },
+          departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
+        },
+        select: { id: true },
       })
+      if (!current) throw new Error("This appointment request is no longer available for review.")
+      if (nextStatus === "CONFIRMED") {
+        if (replacement) {
+          await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId, timezone: row.event.timezone })
+        }
+        await assertNoCalendarEventConflict({
+          db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
+        })
+        await assertNoResourceConflict({ db: tx, ...reservation, excludeEventId: row.eventId })
+      }
     }
 
-    const released = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, [appointment.eventId]) : []
-    await tx.calendarEvent.update({
-      where: { id: appointment.eventId },
-      data: { status: nextStatus },
-    })
-
-    await tx.appointment.update({
-      where: { id: appointment.id },
-      data: { status: nextStatus },
-    })
+    // Snapshot declined requests before changing their status or releasing their resources.
+    const cancelledReservations = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, requestEventIds) : []
+    let releasedOriginalEvents: string[] = []
+    if (replacement) {
+      if (nextStatus === "CONFIRMED") {
+        const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId)
+        if (!originalEvents?.length) throw new Error("The original appointment or reviewed replacement has changed. Decline the request and contact the client.")
+        releasedOriginalEvents = originalEvents
+      } else {
+        await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: requestEventIds } } })
+      }
+      await tx.bookingGroup.update({ where: { id: replacement.bookingGroupId }, data: { status: nextStatus } })
+    }
+    for (const row of rows) {
+      await tx.calendarEvent.update({
+        where: { id: row.eventId },
+        data: { status: nextStatus, ...(replacement && nextStatus === "CANCELLED" && { blocksAvailability: false }) },
+      })
+      await tx.appointment.update({ where: { id: row.id }, data: { status: nextStatus } })
+      await writeCalendarAuditAndNotifications(tx, {
+        practiceId: row.practiceId,
+        eventId: row.eventId,
+        actorUserId: userId,
+        action: auditAction,
+        recipientUserIds: [row.practiceClient.userId, row.therapistId].filter((id): id is string => Boolean(id)),
+        payload: {
+          action: notificationAction,
+          title: row.serviceName ?? row.serviceType.name,
+          appointmentId: row.id,
+          startsAt: row.startsAt.toISOString(),
+          endsAt: row.endsAt.toISOString(),
+          timezone: row.event.timezone,
+        },
+      })
+    }
     if (nextStatus === "CONFIRMED") await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
-
-    await writeCalendarAuditAndNotifications(tx, {
-      practiceId: appointment.practiceId,
-      eventId: appointment.eventId,
-      actorUserId: userId,
-      action: auditAction,
-      recipientUserIds: [appointment.practiceClient.userId, appointment.therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
-      payload: {
-        action: notificationAction,
-        title: appointment.serviceName ?? appointment.serviceType.name,
-        appointmentId: appointment.id,
-        startsAt: appointment.startsAt.toISOString(),
-        endsAt: appointment.endsAt.toISOString(),
-        timezone: appointment.event.timezone,
-      },
-    })
-    return queueWaitlistCancellationRelease(tx, released)
+    const waitlistReleaseId = await queueWaitlistCancellationRelease(tx, cancelledReservations)
+    return { releasedOriginalEvents, waitlistReleaseId }
   })
 
-  if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
-  await pushCalendarEventToGoogleBestEffort(appointment.eventId)
+  if (waitlistReleaseId) after(() => dispatchWaitlistCancellationReleases([waitlistReleaseId]))
+  await Promise.all([...requestEventIds, ...releasedOriginalEvents].map((id) => pushCalendarEventToGoogleBestEffort(id)))
 
   revalidateCalendarRoutes(appointment.practice.slug)
   redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)
