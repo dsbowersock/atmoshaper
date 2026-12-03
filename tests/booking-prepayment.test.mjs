@@ -4,6 +4,7 @@ import test from "node:test"
 import * as stripeCheckout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
+import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
@@ -42,7 +43,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
       },
       update: async ({ data }) => Object.assign(hold, data),
     },
-    appointment: { findMany: async () => [appointment], updateMany: async ({ data }) => Object.assign(appointment, data) },
+    appointment: { findUnique: async () => null, findMany: async () => [appointment], updateMany: async ({ data }) => Object.assign(appointment, data) },
     calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
     calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
     bookingGroup: { update: async () => {} },
@@ -58,6 +59,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
     "@/lib/prisma": { prisma: {} },
+    "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
     "./booking-prepayment": prepaymentPolicy,

@@ -7,6 +7,7 @@ import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownersh
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
+import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -220,7 +221,7 @@ async function createAppointmentMutation(formData: FormData) {
     })
     createdEventId = event.id
 
-    await tx.appointment.create({
+    const appointment = await tx.appointment.create({
       data: {
         eventId: event.id,
         practiceId,
@@ -278,6 +279,7 @@ async function createAppointmentMutation(formData: FormData) {
       recipientUserIds: [practiceClient.userId, therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
       payload: { title, serviceCount: composition.items.length, therapistId, practiceClientId: practiceClient.id, resourceIds },
     })
+    await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
   })
 
   if (createdEventId) {
@@ -808,6 +810,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       where: { id: appointment.id },
       data: { status: nextStatus },
     })
+    if (nextStatus === "CONFIRMED") await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
 
     await writeCalendarAuditAndNotifications(tx, {
       practiceId: appointment.practiceId,

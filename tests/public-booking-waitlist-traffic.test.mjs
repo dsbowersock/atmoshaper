@@ -8,6 +8,8 @@ import { describe, it } from "node:test"
 
 import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
+import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
+import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
@@ -383,6 +385,8 @@ function loadWaitlistAction({
         },
       },
       "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
+      "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
       "@/lib/booking-policy": {
         capacityAllowsBooking: () => ({ allowed: true }),
         hasRestGapConflict: () => false,

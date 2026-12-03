@@ -1,13 +1,33 @@
 import { randomUUID } from "node:crypto"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("a guest finds a better window, manages it privately, and staff see the entry lifecycle", async ({ page, browser, baseURL }) => {
+async function showBookingDate(page: Page, date: string) {
+  const day = page.locator(`[data-public-booking-day="${date}"]`)
+  const datePicker = page.getByRole("button", { name: "Choose availability date" })
+  await expect(datePicker).toBeVisible()
+  if (!(await day.isVisible())) {
+    await datePicker.click()
+    await page.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+  }
+  await expect(day).toBeVisible()
+}
+
+async function leaveWaitlist(page: Page) {
+  const leave = page.getByRole("button", { name: "Leave waitlist", exact: true })
+  await expect(async () => {
+    if (await leave.isVisible()) await leave.click()
+    await expect(page.getByText("Left waitlist", { exact: true })).toBeVisible({ timeout: 1000 })
+  }).toPass()
+}
+
+test("clients manage private waitlist entries and matching public and staff bookings close them", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an approved disposable Browser QA database.")
   if (!baseURL) throw new Error("Waitlist browser QA requires a base URL.")
+  test.setTimeout(120_000)
 
   const run = randomUUID()
   const owner = { id: `waitlist-owner-${run}`, name: "Synthetic Waitlist Provider", email: `waitlist-owner-${run}@example.invalid`, authSessionVersion: 0 }
@@ -37,20 +57,19 @@ test("a guest finds a better window, manages it privately, and staff see the ent
         userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
         membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
       } }),
-      prisma.therapistAvailabilityRule.createMany({
-        data: Array.from({ length: 7 }, (_, dayOfWeek) => ({
-          practiceId, therapistId: owner.id, dayOfWeek, startMinute: 540, endMinute: 720, timezone: "UTC",
-        })),
+      prisma.therapistAvailabilityRule.create({
+        data: { practiceId, therapistId: owner.id, dayOfWeek: new Date(windowDate).getUTCDay(),
+          startMinute: 540, endMinute: 720, timezone: "UTC" },
       }),
     ])
-    const [service] = await Promise.all([
+    const [service, addOnService] = await Promise.all([
       prisma.serviceType.create({
         data: { practiceId, name: "Synthetic Massage", durationMinutes: 60,
           variants: { create: { name: "Restorative", durationMinutes: 60 } } },
         include: { variants: true },
       }),
       prisma.serviceType.create({ data: { practiceId, name: "Synthetic Stretch", bookingRole: "ADD_ON", durationMinutes: 15,
-        variants: { create: { name: "15 minutes", durationMinutes: 15 } } } }),
+        variants: { create: { name: "15 minutes", durationMinutes: 15 } } }, include: { variants: true } }),
     ])
     const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: account.id } })
     const legacy = await prisma.bookingWaitlistEntry.create({ data: { practiceId, practiceClientId: practiceClient.id, createdById: account.id,
@@ -70,9 +89,7 @@ test("a guest finds a better window, manages it privately, and staff see the ent
     await page.getByLabel("Phone", { exact: true }).fill("555-0100")
     await page.getByRole("button", { name: "Choose time", exact: true }).click()
     const slot = page.getByRole("button", { name: /9:00 AM.*10:15 AM/ }).first()
-    const today = page.getByRole("button", { name: "Today", exact: true })
-    await today.click()
-    if (!(await slot.isVisible())) await page.getByRole("button", { name: "Next available dates" }).click()
+    await showBookingDate(page, windowDate)
     await expect(slot).toBeVisible()
     await page.getByLabel("Window 1 starts").fill(`${windowDate}T14:00`)
     await page.getByLabel("Window 1 ends").fill(`${windowDate}T17:00`)
@@ -104,8 +121,7 @@ test("a guest finds a better window, manages it privately, and staff see the ent
     await clientPage.goto(`/appointment-waitlist/${legacy.id}`)
     await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
     await expect(clientPage.getByText("Preferred provider Synthetic Waitlist Provider")).toBeVisible()
-    await clientPage.getByRole("button", { name: "Leave waitlist" }).click()
-    await expect(clientPage.getByText("Left waitlist", { exact: true })).toBeVisible()
+    await leaveWaitlist(clientPage)
 
     await installSignedInSessionCookie(staff, baseURL, owner)
     const staffPage = await staff.newPage()
@@ -114,15 +130,145 @@ test("a guest finds a better window, manages it privately, and staff see the ent
     await expect(staffPage.getByText("Requested windows (UTC)")).toBeVisible()
     await expect(staffPage.getByText("Required provider Synthetic Waitlist Provider")).toBeVisible()
     await expect(staffPage.getByText("Pressure preference: 4")).toHaveCount(0)
-    await page.getByRole("button", { name: "Leave waitlist" }).click()
-    await expect(page.getByText("Left waitlist", { exact: true })).toBeVisible()
+    await leaveWaitlist(page)
     await staffPage.reload()
     await expect(staffPage.getByRole("main").getByText("No open waitlist entries.", { exact: true })).toBeVisible()
+
+    const entries = await Promise.all([
+      { start: "09:00", end: "10:00", addOns: [] },
+      { start: "09:00", end: "10:15", addOns: [addOnService.variants[0].id] },
+      { start: "10:30", end: "11:45", addOns: [addOnService.variants[0].id] },
+    ].map(({ start, end, addOns }) => prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: practiceClient.id, createdById: account.id,
+      primaryServiceVariantId: service.variants[0].id, addOnServiceVariantIds: addOns, requestedPressureLevel: 2,
+      providerPreference: "REQUIRED", preferredProviderId: owner.id,
+      locationPreference: "REQUIRED", preferredLocationId: practiceId,
+      requestWindows: [{ startsAt: `${windowDate}T${start}:00.000Z`, endsAt: `${windowDate}T${end}:00.000Z` }],
+      requestTimeZone: "UTC", expiresAt: new Date(`${windowDate}T${end}:00Z`),
+    } })))
+
+    await clientPage.goto(`/book/${practiceId}`)
+    await clientPage.getByRole("button", { name: "Continue", exact: true }).click()
+    await clientPage.getByRole("button", { name: "Choose time", exact: true }).click()
+    await showBookingDate(clientPage, windowDate)
+    await clientPage.getByRole("button", { name: /9:00 AM.*10:00 AM/ }).first().click()
+    await clientPage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(clientPage.getByRole("link", { name: "Manage booking" })).toBeVisible()
+    await clientPage.goto(`/appointment-waitlist/${entries[0].id}`)
+    await expect(clientPage.getByText("Booked", { exact: true })).toBeVisible()
+    await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
+    await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
+
+    await staffPage.goto(`/calendar/new/appointment?practice=${practiceId}`)
+    await expect(staffPage.getByText(account.name, { exact: true }).first()).toBeVisible()
+    await staffPage.getByRole("button", { name: /Synthetic Stretch/ }).click()
+    await staffPage.getByLabel("Date and time").fill(`${windowDate}T10:30`)
+    await staffPage.getByRole("button", { name: "Create appointment", exact: true }).click()
+    await expect(staffPage).toHaveURL(new RegExp(`/calendar\\?practice=${practiceId}$`))
+    await clientPage.goto(`/appointment-waitlist/${entries[2].id}`)
+    await expect(clientPage.getByText("Booked", { exact: true })).toBeVisible()
+    await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
+    await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
   } finally {
     await Promise.all([staff.close(), client.close()])
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
+  }
+})
+
+test("guest booking approval requires proof from the joining browser before resolving its waitlist entry", async ({ page, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an approved disposable Browser QA database.")
+  if (!baseURL) throw new Error("Waitlist browser QA requires a base URL.")
+  test.setTimeout(120_000)
+
+  const run = randomUUID()
+  const owner = { id: `manual-waitlist-owner-${run}`, name: "Waitlist Staff", email: `manual-waitlist-owner-${run}@example.invalid`, authSessionVersion: 0 }
+  const guestEmail = `manual-waitlist-guest-${run}@example.invalid`
+  const practiceId = `manual-waitlist-${run}`
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const path = `/book/${practiceId}`
+  const staff = await browser.newContext({ viewport: page.viewportSize() })
+  const elsewhere = await browser.newContext({ viewport: page.viewportSize() })
+
+  async function openBooking(target: Page) {
+    await target.goto(path)
+    await target.getByRole("button", { name: "Continue", exact: true }).click()
+    await target.getByLabel("Name", { exact: true }).fill("Waitlist Guest")
+    await target.getByLabel("Email", { exact: true }).fill(guestEmail)
+    await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+    await target.getByRole("button", { name: "Choose time", exact: true }).click()
+    await showBookingDate(target, date)
+  }
+
+  async function requestTime(target: Page, time: RegExp) {
+    await openBooking(target)
+    await target.getByRole("button", { name: time }).first().click()
+    await target.getByRole("button", { name: "Request selected time" }).click()
+    await expect(target.getByRole("link", { name: "Manage booking" })).toBeVisible()
+  }
+
+  try {
+    await prisma.user.create({ data: { ...owner, emailVerified: new Date(),
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+        documentKey: key, documentVersion: version,
+      })) },
+    } })
+    await prisma.practice.create({ data: {
+      id: practiceId, slug: practiceId, name: "Guest Approval Practice", timezone: "UTC",
+      bookingPolicy: { create: { approvalMode: "MANUAL" } },
+      memberships: { create: { userId: owner.id, role: "OWNER" } },
+      availabilityRules: { create: { therapistId: owner.id, dayOfWeek: new Date(date).getUTCDay(),
+        startMinute: 540, endMinute: 720, timezone: "UTC" } },
+      serviceTypes: { create: { name: "Guest Massage", durationMinutes: 60,
+        variants: { create: { name: "One hour", durationMinutes: 60 } } } },
+    } })
+    await prisma.membershipSubscription.create({ data: {
+      userId: owner.id, stripeSubscriptionId: `guest-approval-subscription-${run}`, stripeCustomerId: `guest-approval-customer-${run}`,
+      membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+    } })
+
+    await openBooking(page)
+    await page.getByLabel("Window 1 starts").fill(`${date}T09:00`)
+    await page.getByLabel("Window 1 ends").fill(`${date}T12:00`)
+    await page.getByRole("button", { name: "Join waitlist" }).click()
+    await expect(page).toHaveURL(/\/appointment-waitlist\//)
+    const guestLink = page.url()
+    const bookingCookies = (await page.context().cookies(new URL(path, baseURL).href)).filter(({ name }) => name.includes("waitlist-"))
+    expect(bookingCookies.map(({ name, httpOnly, path }) => ({ prefix: name.startsWith("atmo-book-waitlist-"), httpOnly, path })))
+      .toEqual([{ prefix: true, httpOnly: true, path: "/book" }])
+
+    await installSignedInSessionCookie(staff, baseURL, owner)
+    const staffPage = await staff.newPage()
+    const requestsPath = `/calendar/requests?practice=${practiceId}`
+    await requestTime(await elsewhere.newPage(), /9:00 AM.*10:00 AM/)
+    await staffPage.goto(requestsPath)
+    await staffPage.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(staffPage.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
+    await page.goto(guestLink)
+    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+
+    await requestTime(page, /10:00 AM.*11:00 AM/)
+    await page.goto(guestLink)
+    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+    await staffPage.reload()
+    await staffPage.getByRole("button", { name: "Decline", exact: true }).click()
+    await expect(staffPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+
+    await requestTime(page, /11:00 AM.*12:00 PM/)
+    await staffPage.reload()
+    await staffPage.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(staffPage.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
+    await page.goto(guestLink)
+    await expect(page.getByText("Booked", { exact: true })).toBeVisible()
+  } finally {
+    await Promise.all([staff.close(), elsewhere.close()])
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })

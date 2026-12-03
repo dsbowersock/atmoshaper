@@ -5,6 +5,7 @@ import { Prisma, type BookingPrepayment } from "@prisma/client"
 import { appointmentPilotReceiptPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
+import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
@@ -142,6 +143,7 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
   await tx.bookingGroup.update({
     where: { id: hold.bookingGroupId }, data: { status: confirm ? "CONFIRMED" : "CANCELLED" },
   })
+  if (confirm) await closeConfirmedBookingWaitlistEntries(tx, hold.anchorAppointmentId)
   if (confirm || state === "PAID_REVIEW" || heldRows.length > 0) {
     for (const row of confirm ? heldRows : rows.filter((item) => item.id === hold.anchorAppointmentId)) {
       const action = confirm ? "APPOINTMENT_CONFIRMED"

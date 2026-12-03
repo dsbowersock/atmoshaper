@@ -3245,6 +3245,7 @@ model BookingGroup {
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
+  verifiedGuestWaitlistEntryIds String[]     @default([])
   createdById            String?
   requestedPressureLevel Int
   status                 BookingGroupStatus @default(REQUESTED)
