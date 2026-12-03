@@ -107,7 +107,8 @@ for (const actor of ["guest", "account"] as const) {
       ])
 
       async function selectReplacement(withAddOn = false) {
-        await client.getByRole("link", { name: "Reschedule booking" }).click()
+        await client.evaluate(() => document.fonts.ready.then(() => undefined))
+        await clickInteractive(client.getByRole("link", { name: "Reschedule booking" }))
         await expect(client).toHaveURL(/\?reschedule=/)
         await expect(client.getByRole("button", { name: /Synthetic session.*\$75\.00/ })).toBeVisible()
         if (withAddOn) await client.getByRole("button", { name: /Synthetic add-on.*Extra time/ }).click()
