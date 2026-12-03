@@ -222,6 +222,7 @@ function loadBookingCreateAction({
   requiresPrepayment = false,
   cardReservePractice = null,
   waitlistSelection = null,
+  replacementSource = null,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
 } = {}) {
@@ -523,6 +524,7 @@ function loadBookingCreateAction({
         waitlistOpeningSelection: () => waitlistSelection,
       },
       "server-only": {},
+      "@/lib/client-bookings": { getBookingReplacementSource: async () => replacementSource },
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
       "@/lib/practice-payments/card-reserve-settings": {},
@@ -778,6 +780,25 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
+  it("rejects a waitlist claim combined with a verified replacement request before writing", async () => {
+    const available = loadBookingCreateAction({
+      sessionUserId: "buyer",
+      replacementSource: { originalAppointmentId: "original", practiceId: "practice-1", practiceClientId: "buyer-client" },
+    })
+    const form = bookingForm({
+      waitlistOpeningId: WAITLIST_OPENING_ID,
+      replacementAppointmentId: "original",
+      replacementRevision: "a".repeat(64),
+      replacementTerms: "[]",
+    })
+
+    const result = await available.requestBookingSequence({ status: "IDLE" }, form)
+
+    assert.equal(result.status, "VALIDATION_ERROR")
+    assert.deepEqual(available.events, ["session", "headers"])
+    assert.equal(available.durable.appointments, 0)
+  })
+
   it("commits no default-practice prepaid booking until the buyer supplies all reviewed merchant keys", async () => {
     const available = loadBookingCreateAction({ sessionUserId: "buyer", requiresPrepayment: true })
     const result = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({
