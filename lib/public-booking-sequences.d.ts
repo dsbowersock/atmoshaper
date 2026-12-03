@@ -1,5 +1,6 @@
 export const MAX_PUBLIC_ADD_ONS: 3
 export const PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 240
+export class PublicBookingCatalogUnavailableError extends Error {}
 
 export type PublicBookingSequenceDescriptor = {
   primaryServiceVariantId: string
@@ -91,6 +92,8 @@ export function publicBookingSequenceOptions(input: {
   draftPreview?: boolean
   publicationCheck?: boolean
   catalogOnly?: boolean
+  exactOpening?: { startsAt: string; optionKey: string }
+  release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
 }): Promise<PublicBookingSequenceContext>
 

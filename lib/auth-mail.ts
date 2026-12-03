@@ -10,7 +10,7 @@ type MailResult = {
   notAttempted?: true
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF" | "PRACTICE_IMPORT"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF" | "PRACTICE_IMPORT" | "WAITLIST_OPENING"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -37,7 +37,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF" || value === "PRACTICE_IMPORT"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF" || value === "PRACTICE_IMPORT" || value === "WAITLIST_OPENING"
 }
 
 /**
@@ -53,8 +53,8 @@ async function sendMail(
   text: string,
   actorId?: string,
 ): Promise<MailResult> {
-  // Handoff callers persist a claim before dispatch and need explicit proof that SMTP never began.
-  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT"
+  // Durable practice mail claims can be retried only with proof that SMTP never began.
+  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT" || mailClass === "WAITLIST_OPENING"
     ? { delivered: false, notAttempted: true }
     : { delivered: false }
   if (!isMailAttemptClass(mailClass)) {
@@ -69,10 +69,12 @@ async function sendMail(
     PRACTICE_HANDOFF: "EMAIL_PRACTICE_HANDOFF",
     PRACTICE_IMPORT: "EMAIL_PRACTICE_IMPORT",
   } as const
-  const operation = mailClass === "SECURITY" || mailClass === "PUBLIC_AUTH" ? null : practiceOperation[mailClass]
+  const operation = mailClass === "SECURITY" || mailClass === "PUBLIC_AUTH" || mailClass === "WAITLIST_OPENING"
+    ? null : practiceOperation[mailClass]
   if (operation && !actorId) return unavailable
-  const decision = await consumeOperationalRateLimit(operation
-    ? { operation, actorId: actorId! }
+  const decision = await consumeOperationalRateLimit(mailClass === "WAITLIST_OPENING"
+    ? { operation: "EMAIL_WAITLIST_OPENING", practiceId: actorId ?? "" }
+    : operation ? { operation, actorId: actorId! }
     : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
     // Expected limiter denials are intentionally silent at this shared mail boundary:
@@ -194,6 +196,20 @@ export function sendCalendarImportEmail(email: string, actorId: string): Promise
     `Appointment notice from ${PUBLIC_PRODUCT_IDENTITY.name}`,
     `A practice moved its appointment schedule to ${PUBLIC_PRODUCT_IDENTITY.name}. For details about your existing booking, contact the practice directly. If you were not expecting this notice, you can ignore it.`,
     actorId,
+  )
+}
+
+/** First-come notices share the practice email budget and carry only the opening link. */
+export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return Promise.resolve({ delivered: false, notAttempted: true })
+  }
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    `An appointment opening from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `A time that fits your waitlist request has opened. View the opening and book if it is still available.\n\n${url}`,
+    practiceId,
   )
 }
 

@@ -387,6 +387,7 @@ function loadWaitlistAction({
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
       "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
+      "@/lib/booking-waitlist-openings": {},
       "@/lib/booking-policy": {
         capacityAllowsBooking: () => ({ allowed: true }),
         hasRestGapConflict: () => false,

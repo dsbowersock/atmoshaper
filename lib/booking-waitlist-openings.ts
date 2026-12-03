@@ -1,0 +1,264 @@
+import "server-only"
+
+import { randomUUID } from "node:crypto"
+import type { Prisma } from "@prisma/client"
+import { normalizeEmail } from "@/lib/auth-security"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { elapsedBookingPrepaymentWhere } from "@/lib/practice-payments/booking-prepayment"
+import { prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { sequenceOptionKey } from "@/lib/public-booking-picker"
+import { PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
+
+type Db = Prisma.TransactionClient
+type Option = Awaited<ReturnType<typeof publicBookingSequenceOptions>>["options"][number]
+type OpeningIdentity = { userId: string | null; guestEmail?: string }
+type Recipient = {
+  email: string | null
+  userId: string | null
+  user: { email: string | null; emailVerified: Date | null } | null
+}
+
+const recipientSelect = { email: true, userId: true, user: { select: { email: true, emailVerified: true } } } as const
+const noticeInclude = {
+  entry: { include: { practiceClient: { select: recipientSelect } } },
+  claimedBookingGroup: { select: {
+    status: true,
+    prepayment: { select: { anchorAppointmentId: true } },
+    appointments: { select: { id: true, startsAt: true, endsAt: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
+  } },
+} satisfies Prisma.BookingWaitlistOpeningNoticeInclude
+type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>
+type WaitlistEntry = Notice["entry"]
+
+export function validWaitlistOpeningId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+}
+
+export function waitlistOpeningPath(id: string) {
+  return `/appointment-waitlist/openings/${id}`
+}
+
+export function waitlistOpeningReceiptCookie(id: string) {
+  return `atmo-waitlist-receipt-${id}`
+}
+
+function noticeEmail(client: Recipient) {
+  return normalizeEmail(client.userId ? (client.user?.emailVerified ? client.user.email ?? "" : "") : client.email ?? "")
+}
+
+/** The signed-in owner must match the entry. The guest link proves inbox access, and the submitted booking uses that email. */
+export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
+  if (!validWaitlistOpeningId(id)) return null
+  const notice = await db.bookingWaitlistOpeningNotice.findFirst({
+    where: {
+      id, startsAt: { gt: now },
+      OR: [{ entry: openWaitlistEntryWhere(now) }, { claimedBookingGroupId: { not: null } }],
+    },
+    include: noticeInclude,
+  })
+  if (!notice || noticeEmail(notice.entry.practiceClient) !== notice.recipientEmail
+    || notice.entry.practiceClient.userId !== caller.userId
+    || (notice.entry.createdById && notice.entry.createdById !== caller.userId)
+    || (caller.guestEmail !== undefined && caller.guestEmail !== notice.recipientEmail)) return null
+  return notice
+}
+
+function fitsEntry(entry: WaitlistEntry, option: Option, practice: { id: string; publicLocationLabel?: string | null }) {
+  return appointmentMatchesWaitlistRequirements(entry, {
+    startsAt: option.startsAt, endsAt: option.endsAt, providerId: option.items[0].providerUserId,
+    locationId: practice.publicLocationLabel ? practice.id : "",
+  })
+}
+
+export function waitlistOpeningSelection(notice: Notice) {
+  const { entry } = notice
+  return {
+    practiceId: entry.practiceId,
+    primaryServiceVariantId: entry.primaryServiceVariantId ?? "",
+    addOnServiceVariantIds: entry.addOnServiceVariantIds,
+    requestedPressureLevel: entry.requestedPressureLevel,
+    preferredProviderId: notice.providerUserId,
+    exactOpening: { startsAt: notice.startsAt.toISOString(), optionKey: notice.optionKey },
+  }
+}
+
+/** Match the persisted sequence against fresh public availability, even when it falls outside the earliest returned options. */
+export async function resolveWaitlistOpening(db: Db, notice: Notice, now = new Date()) {
+  const selection = waitlistOpeningSelection(notice)
+  if (!selection.primaryServiceVariantId || notice.claimedBookingGroupId) return null
+  const access = await appointmentPilotBookingAccess(db, selection.practiceId, notice.entry.practiceClient.userId)
+  if (access === "denied") return null
+  try {
+    const result = await publicBookingSequenceOptions({
+      ...selection, now, maxOptions: 1, db,
+      viewerUserId: notice.entry.practiceClient.userId, draftPreview: access === "private",
+    })
+    const [option] = result.options
+    if (!option || !fitsEntry(notice.entry, option, result.practice)) return null
+    const paid = result.practice.bookingPaymentMode === "FULL_PREPAYMENT" || result.practice.bookingPaymentMode === "CARD_TO_RESERVE"
+    return paid && !prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now) ? null : option
+  } catch (error) {
+    if (error instanceof PublicBookingCatalogUnavailableError) return null
+    throw error
+  }
+}
+
+/** Snapshot the occupied provider and room intervals while the cancellation still holds its scheduling locks. */
+export async function captureWaitlistCancellationRelease(tx: Db, eventIds: string[], now = new Date()) {
+  if (!eventIds.length) return []
+  const events = await tx.calendarEvent.findMany({
+    where: {
+      id: { in: eventIds }, kind: "APPOINTMENT", blocksAvailability: true,
+      status: { in: ["REQUESTED", "CONFIRMED"] }, endsAt: { gt: now },
+      appointment: {
+        departures: { none: { state: "TRANSFERRED" } },
+        NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(now) } },
+      },
+    },
+    select: {
+      id: true, practiceId: true, ownerUserId: true, startsAt: true, endsAt: true,
+      appointment: { select: { practiceClientId: true } },
+      resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } },
+    },
+    orderBy: { id: "asc" },
+  })
+  return events.map((event) => ({
+    id: event.id, practiceId: event.practiceId, ownerUserId: event.ownerUserId,
+    ...serializedInterval(event), practiceClientId: event.appointment?.practiceClientId ?? null,
+    resourceBookings: event.resourceBookings.map((resource) => ({
+      resourceId: resource.resourceId, ...serializedInterval(resource),
+    })),
+  }))
+}
+
+function serializedInterval(interval: { startsAt: Date; endsAt: Date }) {
+  return { startsAt: interval.startsAt.toISOString(), endsAt: interval.endsAt.toISOString() }
+}
+
+type ReleasedEvents = Awaited<ReturnType<typeof captureWaitlistCancellationRelease>>
+
+function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string; endsAt: string }) {
+  return startsAt < interval.endsAt && interval.startsAt < endsAt
+}
+
+function usesReleasedCapacity(option: Option, events: ReleasedEvents, resourcesByVariant: Map<string, string[]>) {
+  return option.items.some((item) => events.some((event) => (
+    event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event)
+  ) || event.resourceBookings.some((resource) => (
+    resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
+      && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
+  ))))
+}
+
+async function findOpening(
+  tx: Db,
+  entry: WaitlistEntry,
+  released: ReleasedEvents,
+  practice: { id: string; publicLocationLabel: string | null; bookingPolicy: { anyProviderEnabled: boolean } | null },
+  providerIds: string[],
+  resourcesByVariant: Map<string, string[]>,
+  now: Date,
+) {
+  const primaryServiceVariantId = entry.primaryServiceVariantId
+  if (!primaryServiceVariantId) return null
+  const viewerUserId = entry.practiceClient.userId
+  const access = await appointmentPilotBookingAccess(tx, practice.id, viewerUserId)
+  if (access === "denied") return null
+  const providerChoices = entry.providerPreference === "REQUIRED"
+    ? [entry.preferredProviderId].filter((id): id is string => Boolean(id))
+    : practice.bookingPolicy?.anyProviderEnabled === false ? providerIds : [""]
+  const startsAt = new Date(Math.min(...released.map((event) => Date.parse(event.startsAt))))
+  const endsAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
+  const match = (option: Option) => fitsEntry(entry, option, practice)
+    && usesReleasedCapacity(option, released, resourcesByVariant)
+  const options: Option[] = []
+  for (const preferredProviderId of providerChoices) {
+    try {
+      const context = await publicBookingSequenceOptions({
+        practiceId: practice.id, primaryServiceVariantId, addOnServiceVariantIds: entry.addOnServiceVariantIds,
+        requestedPressureLevel: entry.requestedPressureLevel, preferredProviderId, viewerUserId,
+        now, maxOptions: Number.MAX_SAFE_INTEGER, db: tx, draftPreview: access === "private",
+        release: { startsAt, endsAt, matches: match },
+      })
+      const paid = context.practice.bookingPaymentMode === "FULL_PREPAYMENT" || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"
+      if (paid && !canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)) continue
+      options.push(...context.options.filter((option) => (
+        !paid || prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now)
+      )))
+    } catch (error) {
+      if (error instanceof PublicBookingCatalogUnavailableError) return null
+      throw error
+    }
+  }
+  return options.find((option) => option.items[0].providerUserId === entry.preferredProviderId
+    && option.startsAt === entry.preferredStartsAt?.toISOString())
+    ?? options.find((option) => option.items[0].providerUserId === entry.preferredProviderId)
+    ?? options.find((option) => option.startsAt === entry.preferredStartsAt?.toISOString())
+    ?? options[0] ?? null
+}
+
+/** Commit the released capacity with the cancellation. Matching happens after provider and resource locks are released. */
+export async function queueWaitlistCancellationRelease(tx: Db, released: ReleasedEvents) {
+  const source = released[0]
+  if (!source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
+  const now = new Date()
+  const entry = await tx.bookingWaitlistEntry.findFirst({
+    where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, primaryServiceVariantId: { not: null } },
+    select: { id: true },
+  })
+  if (!entry) return null
+  const expiresAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
+  await tx.bookingWaitlistCancellationRelease.createMany({
+    data: { id: source.id, practiceId: source.practiceId, reservations: released, expiresAt, createdAt: now },
+    skipDuplicates: true,
+  })
+  return source.id
+}
+
+/** Builds one notice per eligible recipient from the server-generated reservation snapshot. */
+export async function matchWaitlistCancellationRelease(
+  tx: Db,
+  release: { id: string; practiceId: string; reservations: Prisma.JsonValue; createdAt: Date },
+  now = new Date(),
+): Promise<Prisma.BookingWaitlistOpeningNoticeCreateManyInput[]> {
+  const { practiceId } = release
+  const released = release.reservations as ReleasedEvents
+  const entries = await tx.bookingWaitlistEntry.findMany({
+    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, primaryServiceVariantId: { not: null } },
+    include: noticeInclude.entry.include,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  })
+  if (!entries.length || !await hasPracticeClientScheduling(tx, practiceId)) return []
+  const practice = await tx.practice.findUnique({
+    where: { id: practiceId },
+    select: {
+      id: true, publicLocationLabel: true, bookingPolicy: { select: { anyProviderEnabled: true } },
+      memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true }, orderBy: { userId: "asc" } },
+    },
+  })
+  if (!practice) return []
+
+  const variants = await tx.serviceVariant.findMany({
+    where: { id: { in: [...new Set(entries.flatMap((entry) => [entry.primaryServiceVariantId!, ...entry.addOnServiceVariantIds]))] },
+      serviceType: { practiceId } },
+    select: { id: true, resourceRequirements: { where: { resource: { active: true } }, select: { resourceId: true } } },
+  })
+  const resourcesByVariant = new Map(variants.map((variant) => [
+    variant.id, variant.resourceRequirements.map((requirement) => requirement.resourceId),
+  ]))
+  const recipients = new Set<string>()
+  const notices: Prisma.BookingWaitlistOpeningNoticeCreateManyInput[] = []
+  const cancelledClients = new Set(released.map((event) => event.practiceClientId))
+  for (const entry of entries) {
+    const recipientEmail = noticeEmail(entry.practiceClient)
+    if (!recipientEmail || recipients.has(recipientEmail) || cancelledClients.has(entry.practiceClientId)) continue
+    const option = await findOpening(tx, entry, released, practice, practice.memberships.map(({ userId }) => userId), resourcesByVariant, now)
+    if (!option) continue
+    recipients.add(recipientEmail)
+    notices.push({ id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
+      recipientEmail, startsAt: new Date(option.startsAt), optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId })
+  }
+  return notices
+}

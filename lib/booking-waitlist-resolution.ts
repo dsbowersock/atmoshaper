@@ -28,13 +28,16 @@ export async function closeConfirmedBookingWaitlistEntries(
     const group = await tx.bookingGroup.findUnique({
       where: { id: anchor.bookingGroupId },
       select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true,
+        waitlistOpeningClaim: { select: { entryId: true } },
         appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
       },
     })
     if (!group || group.practiceId !== anchor.practiceId || group.practiceClientId !== anchor.practiceClientId) return
     appointments = group.appointments
     creator = group.createdById
-    verifiedGuestEntryIds = group.verifiedGuestWaitlistEntryIds
+    // A successfully linked first-come notice already proved ownership of its exact entry.
+    verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
+    if (group.waitlistOpeningClaim) verifiedGuestEntryIds.push(group.waitlistOpeningClaim.entryId)
   }
 
   const primary = appointments[0]
