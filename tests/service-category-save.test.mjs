@@ -7,7 +7,7 @@ import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 const compile = createCompiledModuleLoader(import.meta.url)
 
 // Load the service save actions with synthetic session and persistence adapters.
-function serviceEditor() {
+function serviceEditor({ fullScheduling = true } = {}) {
   const services = []
   const categories = []
   const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value)
@@ -26,6 +26,7 @@ function serviceEditor() {
       },
     },
     serviceType: {
+      count: async ({ where }) => services.filter((row) => row.practiceId === where.practiceId && row.active && row.id !== where.id?.not).length,
       create: async ({ data }) => {
         const id = `service-${services.length + 1}`
         const variants = data.variants.create.map((variant, index) => ({ ...variant, id: `${id}-variant-${index}` }))
@@ -50,10 +51,11 @@ function serviceEditor() {
     "@/lib/calendar-resource-name": { resourceNameKey: (value) => value.trim().toLowerCase() },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/membership": {
-      FEATURE_KEYS: {},
-      getUserEntitlementState: async () => ({ hasFeature: () => true }),
+      FEATURE_KEYS: { calendarFullScheduling: "calendar_full_scheduling" },
+      getUserEntitlementState: async () => ({ hasFeature: (key) => key === "calendar_full_scheduling" && fullScheduling }),
     },
     "@/lib/service-catalog": {
+      FREE_CALENDAR_LIMITS: { activeServices: 3 },
       sanitizeServiceClinicalTemplatePayload: (value) => value,
       sanitizeServicePolicyPayload: (value) => value,
     },
@@ -148,3 +150,20 @@ test("stale name-based resource forms are rejected even when the old resource fi
   }), /editor has changed/)
   assert.equal(editor.reopen(serviceId).name, "Synthetic massage")
 })
+
+for (const fullScheduling of [false, true]) {
+  test(`scheduling access ${fullScheduling ? "full" : "free"} saves and reopens 30 variants and rejects a 31st`, async () => {
+    const editor = serviceEditor({ fullScheduling })
+    const rows = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [
+      [`variantName${index}`, `Choice ${index + 1}`], [`variantDurationHours${index}`, "1"],
+    ]).flat())
+    const serviceId = await editor.save("practice-a", { kind: "keep" }, undefined, rows)
+    assert.equal(editor.reopen(serviceId).variants.length, 30)
+    assert.equal(editor.reopen(serviceId).variants.at(-1).name, "Choice 30")
+    await assert.rejects(editor.save("practice-a", { kind: "keep" }, undefined, {
+      ...rows, variantName30: "Choice 31", variantDurationHours30: "1",
+    }), /up to 30 variants/)
+    assert.equal(editor.reopen(serviceId).variants.length, 30)
+    assert.equal(editor.reopen("service-2"), undefined)
+  })
+}
