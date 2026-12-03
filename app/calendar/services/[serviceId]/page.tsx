@@ -78,7 +78,8 @@ export default async function EditServicePage({
 
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} resources={resources} categories={categories} service={service} />
+      {/* A successful same-route save must replace drafts with persisted IDs. */}
+      <ServiceForm key={service.updatedAt.toISOString()} practiceId={membership.practiceId} providers={providers} resources={resources} categories={categories} service={service} />
     </ServiceShell>
   )
 }

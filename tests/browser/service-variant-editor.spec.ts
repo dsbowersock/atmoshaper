@@ -126,6 +126,10 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
 
     await category.fill("Sports")
     await page.getByRole("button", { name: "Create “Sports” under Massage" }).press("Enter")
+    await add.click()
+    await field(4, "Variant name").fill("Private follow-up")
+    await timing(4, "Service duration", "Minutes").fill("15")
+    await field(4, "Hide from client booking").check()
     const update = page.getByRole("button", { name: "Update service" })
     const submitUpdate = async () => {
       const saved = page.waitForResponse((response) =>
@@ -133,7 +137,6 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
       )
       await update.click()
       expect((await saved).ok()).toBe(true)
-      await page.reload()
     }
     await submitUpdate()
     await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
@@ -143,7 +146,9 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await suggestions.getByRole("button", { name: "Massage / Sports" }).press("Enter")
     await page.getByLabel("Service name", { exact: true }).fill("Synthetic massage updated")
     await submitUpdate()
+    await page.reload()
     await expect(page.getByLabel("Service name", { exact: true })).toHaveValue("Synthetic massage updated")
+    await expect(field(4, "Variant name")).toHaveValue("Private follow-up")
     await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
     await expect(resources.getByRole("checkbox", { name: "Room 1" })).toBeChecked()
     await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
