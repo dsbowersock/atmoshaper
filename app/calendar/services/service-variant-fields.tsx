@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { createContext, useContext, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { appInsetClassName, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -47,17 +47,26 @@ export function ServiceVariantFields({ variants }: { variants: SavedVariant[] })
     : [{ variant: null, index: 0 }])
   const nextIndex = useRef(rows.length)
   const addButton = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef<number | "add" | null>(null)
+
+  // Move focus as the row changes commit, before users can edit another field.
+  useLayoutEffect(() => {
+    const target = pendingFocus.current
+    pendingFocus.current = null
+    if (target === "add") addButton.current?.focus()
+    else if (target !== null) document.getElementById(`variantName${target}`)?.focus()
+  }, [rows])
 
   function addVariant() {
     if (rows.length >= MAX_SERVICE_VARIANTS) return
     const index = nextIndex.current++
+    pendingFocus.current = index
     setRows((previous) => [...previous, { variant: null, index }])
-    requestAnimationFrame(() => document.getElementById(`variantName${index}`)?.focus())
   }
 
   function removeVariant(index: number) {
+    pendingFocus.current = "add"
     setRows((previous) => previous.filter((row) => row.index !== index))
-    requestAnimationFrame(() => addButton.current?.focus())
   }
 
   return (
