@@ -171,22 +171,26 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       excludeEventId: currentEvent.id,
     })
 
+    const appointment = currentEvent.appointment
+    // Preserve the client offsets on a calendar move. Existing appointments
+    // without a separate client interval have zero offsets.
+    const appointmentTimes = appointment ? {
+      startsAt: new Date(startsAt.getTime() + appointment.startsAt.getTime() - currentEvent.startsAt.getTime()),
+      endsAt: new Date(endsAt.getTime() + appointment.endsAt.getTime() - currentEvent.endsAt.getTime()),
+    } : null
+    if (appointmentTimes && appointmentTimes.endsAt <= appointmentTimes.startsAt) {
+      throw new Error("Allow enough time for the appointment and its private buffers.")
+    }
+
     await tx.calendarEvent.update({
       where: { id: currentEvent.id },
       data: { startsAt, endsAt },
     })
 
-    const appointment = currentEvent.appointment
-    if (appointment) {
-      // Existing appointments without a separate client interval have zero offsets.
-      const arrival = new Date(startsAt.getTime() + appointment.startsAt.getTime() - currentEvent.startsAt.getTime())
-      const finish = new Date(endsAt.getTime() + appointment.endsAt.getTime() - currentEvent.endsAt.getTime())
-      if (finish <= arrival) {
-        throw new Error("Allow enough time for the appointment and its private buffers.")
-      }
+    if (appointment && appointmentTimes) {
       await tx.appointment.update({
         where: { id: appointment.id },
-        data: { startsAt: arrival, endsAt: finish },
+        data: appointmentTimes,
       })
     }
 
@@ -217,6 +221,12 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
         startsAt: startsAt.toISOString(),
         endsAt: endsAt.toISOString(),
       },
+      notificationPayload: appointmentTimes ? {
+        title: currentEvent.title,
+        kind: currentEvent.kind,
+        startsAt: appointmentTimes.startsAt.toISOString(),
+        endsAt: appointmentTimes.endsAt.toISOString(),
+      } : undefined,
     })
 
     return currentEvent
