@@ -129,6 +129,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   const actions = load(actionsSource, "app/calendar/actions.ts", {
     "./actions/setup": setup, "./actions/booking": {}, "./actions/public-booking": {}, "./actions/preferences": {},
     "./actions/events": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
+    "@/lib/service-variant-editor": {},
   })
   return { prisma, actions, getCurrentSession, get state() { return structuredClone(state) } }
 }

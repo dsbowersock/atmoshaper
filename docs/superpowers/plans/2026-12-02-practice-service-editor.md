@@ -36,3 +36,5 @@ For owner review, the source, application checks, and category migration are loc
 [CodeRabbit's completed review](https://github.com/dsbowersock/atmoshaper/pull/176#issuecomment-7381482827) on the original draft raised four fixes. A new booking clears the prior receipt. A declined request replay returns a conflict. An inactive inherited resource blocks the addition of a variant with recoverable feedback. A rejected editor request preserves the draft for retry.
 
 The integration uses the current payment pilot access, selection checks, frozen merchant terms, and prepayment redirects. It keeps client times on appointments and the full reservation on calendar events and resource bookings. Scheduling locks, prepayment sweeps, and overlap checks use the reserved interval.
+
+The follow-up keeps payment authorization windows, expired hold sweeps, and connected calendar checks aligned with the occupied calendar event. Exact payment retries continue to the recorded payment page. Booking results carry their own request ID so a previous success cannot reappear during a later failed submission. The synthetic browser owner has the scheduling entitlement now required by main.

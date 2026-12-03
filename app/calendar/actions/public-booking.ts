@@ -458,19 +458,25 @@ function publicBookingReplayReceipt(
   }
 }
 
+/** Recorded prepayments replay to their payment page, even if publication changed. */
+async function publicBookingReplayOutcome(existing: ExistingPublicBookingRequest, practiceId: string, db: typeof prisma | Prisma.TransactionClient = prisma) {
+  const prepaymentAppointmentId = existing?.prepayment?.anchorAppointmentId
+  if (prepaymentAppointmentId) {
+    return { publicBookingPath: prepaymentPath(prepaymentAppointmentId), prepaymentAppointmentId }
+  }
+  const receipt = publicBookingReplayReceipt(existing)
+  return { publicBookingPath: await trustedPublicBookingPath(practiceId, db), receipt }
+}
+
 /** Recovers an exact replay that committed after the caller's prefix preflight. */
 async function publicBookingReplayIfPresent(
   prepared: PreparedPublicBookingRequest,
-): Promise<{ publicBookingPath: string; prepaymentAppointmentId?: string; receipt?: PublicBookingReceipt } | null> {
+) {
   const existing = await findPublicBookingRequest(prisma, prepared.owner)
   const replayDecision = publicRequestReplayDecision(existing, prepared, publicBookingPersistedSelectionMatches)
   if (replayDecision === "CONFLICT") throw new PublicBookingConflictError()
   return replayDecision === "REPLAY"
-    ? {
-      publicBookingPath: await trustedPublicBookingPath(prepared.practiceId),
-      prepaymentAppointmentId: existing?.prepayment?.anchorAppointmentId,
-      receipt: publicBookingReplayReceipt(existing),
-    }
+    ? publicBookingReplayOutcome(existing, prepared.practiceId)
     : null
 }
 
@@ -749,9 +755,7 @@ async function createBookingSequenceMutation({
       if (replayDecision === "CONFLICT") throw new PublicBookingConflictError()
       if (replayDecision === "REPLAY") {
         return {
-          publicBookingPath: await trustedPublicBookingPath(practiceId, tx),
-          receipt: publicBookingReplayReceipt(existing),
-          prepaymentAppointmentId: existing?.prepayment?.anchorAppointmentId,
+          ...await publicBookingReplayOutcome(existing, practiceId, tx),
           outcome: "REPLAY" as const,
           createdEventIds: [] as string[],
         }
@@ -822,10 +826,6 @@ async function createBookingSequenceMutation({
     }
     const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
     const square = requiresPrepayment ? squareConfig() : null
-    const expiresAt = requiresPrepayment ? prepaymentDeadline(startsAt) : null
-    if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
-      throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
-    }
     const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
@@ -844,6 +844,10 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    const expiresAt = requiresPrepayment ? prepaymentDeadline(scheduledItems[0].startsAt) : null
+    if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
+    }
     await sweepAppointmentSchedulingPrepayments(tx, scheduledItems)
     await lockAppointmentSchedulingBusySources(tx, scheduledItems.map(({ therapistId }) => therapistId))
     const staffRecipients = await tx.practiceMembership.findMany({

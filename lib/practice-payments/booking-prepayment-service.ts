@@ -82,7 +82,7 @@ async function prepaymentRows(tx: Db, groupId: string) {
     select: {
       id: true, eventId: true, status: true, practiceId: true, therapistId: true, startsAt: true, endsAt: true, serviceName: true,
       practiceClient: { select: { userId: true } },
-      event: { select: { status: true, blocksAvailability: true } },
+      event: { select: { status: true, blocksAvailability: true, startsAt: true, endsAt: true } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true } },
     },
   })
@@ -119,8 +119,8 @@ function intactGroup(hold: BookingPrepayment, rows: GroupRows) {
 /** Use only locally synced busy blocks when a held appointment becomes bookable. */
 async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
   return Boolean(await tx.externalCalendarBusyBlock.findFirst({
-    where: { OR: rows.map(({ therapistId, startsAt, endsAt }) =>
-      externalBusyBlocksWhere({ ownerUserId: therapistId, startsAt, endsAt })) },
+    where: { OR: rows.map(({ therapistId, event }) =>
+      externalBusyBlocksWhere({ ownerUserId: therapistId, startsAt: event.startsAt, endsAt: event.endsAt })) },
     select: { id: true },
   }))
 }
@@ -188,7 +188,7 @@ export async function settleBookingCardReserve(tx: Db, hold: BookingPrepayment, 
   const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, receipt === "SAVED")
   const available = receipt === "SAVED" && intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
   const now = new Date()
-  const canConfirm = available && hold.expiresAt && hold.expiresAt > now && rows.every((row) => row.startsAt > now)
+  const canConfirm = available && hold.expiresAt && hold.expiresAt > now && rows.every((row) => row.event.startsAt > now)
   return finishHold(tx, hold, rows, canConfirm ? "CONFIRMED" : "RELEASED")
 }
 
@@ -202,7 +202,7 @@ export async function settleBookingPrepayment(tx: Db, hold: BookingPrepayment, r
     // The busy lookup can span the hold deadline or the appointment start.
     const now = new Date()
     const final = available && hold.expiresAt && hold.expiresAt > now
-      && rows.every((row) => row.startsAt > now) ? "CONFIRMED" : "PAID_REVIEW"
+      && rows.every((row) => row.event.startsAt > now) ? "CONFIRMED" : "PAID_REVIEW"
     return finishHold(tx, hold, rows, final)
   }
   if (outcome === "RELEASED" || outcome === "PAID_REVIEW") return finishHold(tx, hold, rows, outcome)
@@ -277,7 +277,7 @@ export async function reviewBookingPrepayment(
   if (await hasExternalCalendarConflict(tx, rows)) {
     throw new Error("That provider is busy on their connected Google Calendar.")
   }
-  const expiresAt = prepaymentDeadline(new Date(Math.min(...rows.map((row) => row.startsAt.getTime()))))
+  const expiresAt = prepaymentDeadline(new Date(Math.min(...rows.map((row) => row.event.startsAt.getTime()))))
   if (!expiresAt) throw new Error("This booking cannot open a complete payment window.")
   await tx.bookingPrepayment.update({ where: { bookingGroupId: groupId }, data: { state: "AWAITING_PAYMENT", expiresAt } })
   const anchor = rows.find((row) => row.id === hold.anchorAppointmentId)!

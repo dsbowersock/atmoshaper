@@ -47,6 +47,16 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
         },
       }),
       prisma.practiceMembership.create({ data: { practiceId, userId: owner.id, role: "OWNER" } }),
+      prisma.membershipSubscription.create({
+        data: {
+          userId: owner.id,
+          stripeSubscriptionId: `synthetic-subscription-${run}`,
+          stripeCustomerId: `synthetic-customer-${run}`,
+          membershipLevel: "SUPPORTER",
+          status: "active",
+          currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+        },
+      }),
       prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Room 1" } }),
       prisma.therapistAvailabilityRule.create({
         data: {
@@ -245,6 +255,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })

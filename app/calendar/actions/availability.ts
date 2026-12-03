@@ -190,7 +190,8 @@ type SchedulingOverlap = { therapistId: string; resourceIds: string[]; startsAt:
 export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.TransactionClient, slots: SchedulingOverlap[]) {
   await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
     OR: slots.map(({ therapistId, resourceIds, startsAt, endsAt }) => ({
-      startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
+      event: { startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
+      OR: [
         { therapistId },
         { event: { resourceBookings: { some: { resourceId: { in: resourceIds } } } } },
       ],

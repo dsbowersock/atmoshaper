@@ -249,15 +249,17 @@ export function BookingPicker({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const [bookingResultRequestId, setBookingResultRequestId] = useState("")
+  const [receipt, setReceipt] = useState<PublicBookingReceipt>()
+  const presentedBookingRequestId = useRef("")
   const [waitlistResultRequestId, setWaitlistResultRequestId] = useState("")
   const rejectedSequence = useRef<RejectedSequenceSelection | null>(null)
   const suppressedSequence = useRef<(RejectedSequenceSelection & { expiresAt: number }) | null>(null)
   const requestBookingSequenceWithRecovery = useCallback(async (
-    previousState: PublicBookingActionState,
+    previousState: PublicBookingActionState & { resultRequestId: string },
     formData: FormData,
   ) => {
     const requestId = String(formData.get("requestId") ?? "")
+    setReceipt(undefined)
     const result = await runPublicBookingActionWithRecovery(
       requestBookingSequenceAction,
       previousState,
@@ -274,8 +276,8 @@ export function BookingPicker({
         status: String(formData.get("expectedBookingStatus") ?? ""),
       }
     }
-    setBookingResultRequestId(requestId)
-    return result
+    // Commit the ID with its result so a prior success cannot be shown for this attempt.
+    return { ...result, resultRequestId: requestId }
   }, [])
   const joinBookingWaitlistWithRecovery = useCallback(async (
     previousState: PublicBookingActionState,
@@ -292,7 +294,7 @@ export function BookingPicker({
   }, [])
   const [bookingActionState, bookingFormAction, bookingPending] = useActionState(
     requestBookingSequenceWithRecovery,
-    INITIAL_PUBLIC_BOOKING_ACTION_STATE,
+    { ...INITIAL_PUBLIC_BOOKING_ACTION_STATE, resultRequestId: "" },
   )
   const [waitlistActionState, waitlistFormAction, waitlistPending] = useActionState(
     joinBookingWaitlistWithRecovery,
@@ -301,7 +303,6 @@ export function BookingPicker({
   const firstPrimaryVariant = model.primaryServices[0]?.variants[0]
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const [activeStep, setActiveStep] = useState<BookingStep>("services")
-  const [receipt, setReceipt] = useState<PublicBookingReceipt>()
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(3)
@@ -323,6 +324,7 @@ export function BookingPicker({
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
   const [heroStepIndicatorTarget, setHeroStepIndicatorTarget] = useState<HTMLElement | null>(null)
+  const bookingResultRequestId = bookingActionState.resultRequestId
   const visibleBookingActionState = publicBookingActionStateForAttempt(
     bookingActionState,
     bookingResultRequestId,
@@ -389,7 +391,8 @@ export function BookingPicker({
   }, [])
 
   useEffect(() => {
-    if (visibleBookingActionState.status === "SUCCESS") {
+    if (visibleBookingActionState.status === "SUCCESS" && presentedBookingRequestId.current !== bookingResultRequestId) {
+      presentedBookingRequestId.current = bookingResultRequestId
       setReceipt(visibleBookingActionState.receipt)
       setActiveStep("services")
       setSelectedSequenceKey("")
@@ -401,7 +404,7 @@ export function BookingPicker({
       router.push(visibleBookingActionState.receipt && pathname && !redirectTo.startsWith(`${pathname}?`)
         && redirectTo.endsWith("?booking=requested") ? `${pathname}?booking=requested` : redirectTo)
     }
-  }, [pathname, router, visibleBookingActionState])
+  }, [bookingResultRequestId, pathname, router, visibleBookingActionState])
 
   useEffect(() => {
     if (visibleWaitlistActionState.status === "SUCCESS") {
@@ -600,7 +603,7 @@ export function BookingPicker({
 
   return (
     <div className="grid w-full gap-4">
-      {receipt ? (
+      {receipt && !bookingPending ? (
         <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
           <h2 className="font-semibold">{receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
           <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
@@ -864,7 +867,7 @@ export function BookingPicker({
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
                   <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>
                   {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
-                  <form action={bookingFormAction} onSubmit={() => setReceipt(undefined)} aria-busy={bookingPending}>
+                  <form action={bookingFormAction} aria-busy={bookingPending}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
                     <input type="hidden" name="practiceId" value={model.practiceId} />
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
