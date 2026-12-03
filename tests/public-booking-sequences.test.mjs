@@ -4,6 +4,7 @@ import {
   MAX_PUBLIC_ADD_ONS,
   buildPublicBookingSequenceCacheKey,
   normalizePublicBookingSequenceDescriptor,
+  publicBookingSequenceOptions,
 } from "../lib/public-booking-sequences.js"
 
 test("normalizePublicBookingSequenceDescriptor requires pressure 1-5 and caps ordered add-ons", () => {
@@ -71,7 +72,6 @@ test("buildPublicBookingSequenceCacheKey includes ordered descriptor and input s
 })
 
 test("client availability shows a 30-minute appointment and excludes private-time conflicts", async () => {
-  const { publicBookingSequenceOptions } = await import("../lib/public-booking-sequences.js")
   const day = "2026-12-07"
   const at = (time) => new Date(`${day}T${time}:00.000Z`)
   const [room, warmer] = ["room", "warmer"]
@@ -160,4 +160,35 @@ test("client availability shows a 30-minute appointment and excludes private-tim
   primary.bufferAfterMinutes = 5
   addOn.bufferBeforeMinutes = 0
   assert.deepEqual(await options([addOn.id]), [])
+})
+
+test("offers a contiguous add-on across the autumn clock change", async () => {
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "America/New_York",
+      bookingPolicy: { maxAdvanceDays: 1 },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }],
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([
+      { id: "primary", durationMinutes: 30, serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] } },
+      { id: "add-on", durationMinutes: 15, bufferBeforeMinutes: 10, serviceType: { name: "Stretch", bookingRole: "ADD_ON", eligibleProviderIds: [] } },
+    ]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 0, startMinute: 0, endMinute: 240 }]),
+    calendarAvailabilitySchedule: query(),
+    calendarAvailabilityOverride: query(),
+    calendarEvent: query(),
+    calendarResourceBooking: query(),
+    providerBookingCapacityRule: query(),
+    appointment: query(),
+  }
+  const { options } = await publicBookingSequenceOptions({
+    db, practiceId: "practice", primaryServiceVariantId: "primary", addOnServiceVariantIds: ["add-on"],
+    requestedPressureLevel: 3, now: new Date("2026-11-01T05:45:00Z"),
+  })
+  const option = options.find(({ startsAt }) => startsAt === "2026-11-01T05:45:00.000Z")
+  assert.equal(option?.items[0].occupiedEndsAt, "2026-11-01T06:15:00.000Z")
+  assert.equal(option?.items[1].occupiedStartsAt, "2026-11-01T06:15:00.000Z")
+  assert.equal(option?.items[1].startsAt, "2026-11-01T06:25:00.000Z")
 })

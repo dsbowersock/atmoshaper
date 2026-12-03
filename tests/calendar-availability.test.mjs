@@ -145,4 +145,22 @@ describe("advanced calendar availability", () => {
       ...input, startsAt: new Date("2026-11-02T04:30:00Z"), endsAt: new Date("2026-11-02T05:15:00Z"),
     }), /stay within one local availability day/)
   })
+
+  it("accepts both occurrences of a repeated availability interval while keeping its gap closed", () => {
+    const input = {
+      date: "2026-11-01",
+      timeZone: "America/New_York",
+      availability: { intervals: [{ startMinute: 60, endMinute: 105 }] },
+    }
+    function contains(start, end) {
+      return availabilityContainsRange({
+        ...input,
+        startsAt: new Date(`2026-11-01T${start}:00Z`),
+        endsAt: new Date(`2026-11-01T${end}:00Z`),
+      })
+    }
+    assert.equal(contains("05:15", "05:30"), true)
+    assert.equal(contains("06:15", "06:30"), true)
+    assert.equal(contains("05:30", "06:15"), false)
+  })
 })
