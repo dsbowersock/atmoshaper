@@ -60,7 +60,7 @@ test("a guest capability is private to one notice revision and expires", () => {
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
 const load = createAppointmentPilotModuleLoader(import.meta.url)
-const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
+const departures = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
   "./membership.js": {},
   "./practice-scheduling-access": {},
@@ -70,6 +70,8 @@ const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeA
   "./supporter-sponsorship/renewal": { endSponsorshipOnDeparture },
   "./supporter-sponsorship/lapse-evidence": {},
 })
+
+const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = departures
 
 test("an outsider or unknown member cannot cause a calendar revision write", async () => {
   const db = {
@@ -258,6 +260,92 @@ test("only the current destination practitioner can approve a transferred reques
   assert.deepEqual(statuses, ["CONFIRMED", "CONFIRMED"])
   assert.equal(handoff.state, "TRANSFERRED")
   assert.equal(handoff.revision, 3)
+})
+
+const handoffActionSource = await readFile(new URL("../app/calendar/handoffs/actions.ts", import.meta.url), "utf8")
+
+test("handoff reassignment and approval check conflicts across the full calendar reservation", async () => {
+  const occupied = { startsAt: new Date("2031-01-01T14:45Z"), endsAt: new Date("2031-01-01T16:45Z") }
+  for (const operation of ["reassign", "approve"]) {
+    let nextBooking = { startsAt: new Date("2031-01-01T16:15Z"), endsAt: new Date("2031-01-01T17:30Z") }
+    const isReassignment = operation === "reassign"
+    const status = isReassignment ? "CONFIRMED" : "REQUESTED"
+    const practiceId = isReassignment ? "source" : "independent"
+    const actorId = isReassignment ? "owner" : "provider"
+    const checkedProviderId = isReassignment ? "replacement" : "provider"
+    const handoff = { id: "handoff", practitionerId: "provider", independentPracticeId: "independent",
+      state: isReassignment ? "OWNER_RESOLUTION" : "TRANSFERRED", revision: 2,
+      originalStartsAt: original.startsAt, originalEndsAt: original.endsAt,
+      appointment: { id: "appointment", practiceId: "source", eventId: "event", therapistId: "provider", status,
+        bookingOwnership: isReassignment ? "PRACTICE" : "PRACTITIONER",
+        practice: { timezone: "UTC" }, serviceTypeId: "service", serviceItems: [],
+        event: { ...occupied, status, ownerUserId: "provider", resourceBookings: [{ resourceId: "room" }] },
+      },
+    }
+    const writes = []
+    const checks = []
+    const tx = {
+      revisionWrites: [],
+      $queryRaw: async () => [],
+      practice: { findFirst: async () => ({ id: "independent" }) },
+      practiceMembership: { findFirst: async () => ({ id: "active-member" }) },
+      practiceAppointmentDeparture: {
+        findUnique: async ({ select }) => {
+          const eventSelect = select.appointment.select.event.select
+          const selectedEvent = Object.fromEntries(Object.entries(handoff.appointment.event).filter(([key]) => eventSelect[key]))
+          return { ...handoff, appointment: { ...handoff.appointment, event: selectedEvent } }
+        },
+        update: async () => { writes.push("handoff"); return { notices: [] } },
+      },
+      serviceType: { findFirst: async () => null },
+      calendarResource: { count: async () => 1 },
+      calendarEvent: { update: async () => writes.push("event") },
+      appointment: { update: async () => writes.push("appointment") },
+    }
+    const recordInterval = (name, { startsAt, endsAt }) => { checks.push([name, { startsAt, endsAt }]) }
+    const { updateAppointmentHandoffAction } = load(handoffActionSource, "app/calendar/handoffs/actions.ts", {
+      "next/cache": { revalidatePath() {} },
+      "next/navigation": { redirect: (url) => { throw new Error(url) } },
+      "@/auth": { getCurrentSession: async () => ({ user: { id: actorId } }) },
+      "@/lib/auth-env": { getAuthSecret: () => "synthetic-secret" },
+      "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+      "@/lib/calendar-sync-service": { reconcileReassignedGoogleCalendarEvent: async () => {} },
+      "@/lib/practice-departures": departures,
+      "@/lib/practice-departure-mail": { notifyPracticeDepartureClients: async () => false },
+      "@/lib/prisma": { prisma: tx },
+      "@/lib/supporter-sponsorship/transaction": { withSupporterSponsorshipTransaction: (db, run) => run(db) },
+      "../actions/access": { fieldString: (form, key) => form.get(key) ?? "" },
+      "../actions/availability": {
+        lockAppointmentSchedulingRows: async (_, options) => recordInterval("lock", options),
+        assertProviderAvailability: async (options) => recordInterval("availability", options),
+        assertNoResourceConflict: async (options) => recordInterval("resources", options),
+        assertNoCalendarEventConflict: async (options) => {
+          recordInterval("calendar", options)
+          assert.equal(options.ownerUserId, checkedProviderId)
+          assert.equal(options.excludeEventId, "event")
+          if (options.startsAt < nextBooking.endsAt && options.endsAt > nextBooking.startsAt) {
+            throw new Error("Calendar conflict")
+          }
+        },
+      },
+      "../actions/revalidation": { revalidateCalendarRoutes() {} },
+    })
+    const form = new FormData()
+    for (const [key, value] of Object.entries({ operation, practiceId, handoffId: handoff.id, revision: "2", therapistId: "replacement" })) {
+      form.set(key, value)
+    }
+    const expectedStatus = isReassignment ? "reassignment-unavailable" : "appointment-time-unavailable"
+    await assert.rejects(() => updateAppointmentHandoffAction(form), new RegExp(`status=${expectedStatus}$`))
+    assert.deepEqual(checks, (isReassignment ? ["lock", "availability", "calendar"] : ["calendar"]).map((name) => [name, occupied]))
+    assert.deepEqual(writes, [])
+
+    nextBooking = { ...nextBooking, startsAt: occupied.endsAt }
+    checks.length = 0
+    const successStatus = isReassignment ? "RESOLVED" : "appointment-approved"
+    await assert.rejects(() => updateAppointmentHandoffAction(form), new RegExp(`status=${successStatus}$`))
+    assert.deepEqual(checks, (isReassignment ? ["lock", "availability", "calendar", "resources"] : ["calendar"]).map((name) => [name, occupied]))
+    assert.deepEqual(writes, ["event", "appointment", "handoff"])
+  }
 })
 
 test("handoff cancellation and charging-business transfer wait for unresolved checkout", async () => {

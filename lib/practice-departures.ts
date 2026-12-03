@@ -228,7 +228,8 @@ const handoffSelect = {
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
-    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true } } } },
+    // The event preserves provider and resource occupancy, including time outside the client's accepted terms.
+    event: { select: { ownerUserId: true, status: true, startsAt: true, endsAt: true, resourceBookings: { select: { resourceId: true } } } },
   } },
   notices: {
     select: { id: true, revision: true, createdAt: true, emailAttemptedAt: true, emailDeliveredAt: true },

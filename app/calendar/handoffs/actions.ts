@@ -40,17 +40,16 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
     guestToken, guestSecret: getAuthSecret(),
     therapistId: operation === "reassign" ? fieldString(formData, "therapistId") : undefined,
     async checkTransferredApproval(tx, handoff) {
-      const { practitionerId, originalStartsAt: startsAt, originalEndsAt: endsAt } = handoff
+      const { eventId, event: { startsAt, endsAt } } = handoff.appointment
       try {
-        await assertNoCalendarEventConflict({ db: tx, ownerUserId: practitionerId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
+        await assertNoCalendarEventConflict({ db: tx, ownerUserId: handoff.practitionerId, startsAt, endsAt, excludeEventId: eventId })
       } catch {
         throw new RejectedDepartureWrite("appointment-time-unavailable")
       }
     },
     async checkReassignment(tx, handoff, therapistId) {
       const { practiceId, practice, event, eventId } = handoff.appointment
-      const startsAt = handoff.originalStartsAt
-      const endsAt = handoff.originalEndsAt
+      const { startsAt, endsAt } = event
       // Check the rooms already booked for this appointment. Keep its service and room snapshots intact.
       const resourceIds = event.resourceBookings.map(({ resourceId }) => resourceId)
       try {
