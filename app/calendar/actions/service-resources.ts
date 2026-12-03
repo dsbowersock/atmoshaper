@@ -1,0 +1,87 @@
+import "server-only"
+
+import type { Prisma } from "@prisma/client"
+import { resourceNameKey } from "@/lib/calendar-resource-name"
+
+function values(formData: FormData, field: string) {
+  return [...new Set(formData.getAll(field).map((value) => {
+    if (typeof value !== "string" || !value.trim()) {
+      throw new Error("Choose valid required resources.")
+    }
+    return value.trim()
+  }))]
+}
+
+/** Resolve resource identities inside the authorized service save transaction. */
+export async function resolveServiceResources(tx: Prisma.TransactionClient, practiceId: string, formData: FormData) {
+  const selected = new Set(values(formData, "requiredResourceId"))
+  const removed = values(formData, "removeRequiredResourceId")
+  const added = new Set(values(formData, "addRequiredResourceId"))
+  const newNames = values(formData, "newRequiredResourceName")
+  if (newNames.some((name) => name.length > 120)) {
+    throw new Error("Resource names must be 120 characters or fewer.")
+  }
+
+  if (newNames.length) {
+    // Serialize normalized-name creation without rewriting legacy collisions or their reservations.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(8521, hashtext(${practiceId}))::text`
+  }
+
+  const chosen = [...new Set([...selected, ...removed, ...added])]
+  const resources = chosen.length || newNames.length
+    ? await tx.calendarResource.findMany({
+      where: { practiceId, ...(newNames.length ? {} : { id: { in: chosen } }) },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, name: true, active: true },
+    })
+    : []
+  const validIds = new Set(resources.map(({ id }) => id))
+  if (chosen.some((id) => !validIds.has(id)) || [...added].some((id) => !selected.has(id))) {
+    throw new Error("Choose resources from this practice.")
+  }
+
+  const activeIds = new Set(resources.filter(({ active }) => active).map(({ id }) => id))
+  if ([...added].some((id) => !activeIds.has(id))) {
+    throw new Error("Choose active required resources.")
+  }
+
+  for (const name of newNames) {
+    const key = resourceNameKey(name)
+    const matches = resources.filter((resource) => resourceNameKey(resource.name) === key)
+    const match = matches.find(({ active }) => active)
+    if (!match && matches.length) throw new Error("A resource with that name is inactive.")
+    const resource = match ?? await tx.calendarResource.create({
+      data: { practiceId, name },
+      select: { id: true, name: true, active: true },
+    })
+    if (!match) resources.push(resource)
+    activeIds.add(resource.id)
+    selected.add(resource.id)
+    added.add(resource.id)
+  }
+  return { selected: [...selected].filter((id) => activeIds.has(id)), removed, added }
+}
+
+/**
+ * Apply only explicit additions/removals to existing variants so an unrelated
+ * edit preserves differing legacy requirements. New variants get the full selection.
+ */
+export async function saveServiceResources(
+  tx: Prisma.TransactionClient,
+  savedVariants: { id: string }[],
+  existingVariantIds: Set<string>,
+  { selected, removed, added }: Awaited<ReturnType<typeof resolveServiceResources>>,
+) {
+  const retainedIds = savedVariants.map(({ id }) => id).filter((id) => existingVariantIds.has(id))
+  if (removed.length && retainedIds.length) {
+    await tx.serviceVariantResource.deleteMany({
+      where: { serviceVariantId: { in: retainedIds }, resourceId: { in: removed } },
+    })
+  }
+
+  const data = savedVariants.flatMap(({ id }) => [...(existingVariantIds.has(id) ? added : selected)].map((resourceId) => ({
+    serviceVariantId: id,
+    resourceId,
+  })))
+  if (data.length) await tx.serviceVariantResource.createMany({ data, skipDuplicates: true })
+}

@@ -1,3 +1,4 @@
+import { ServiceResourcePicker } from "./service-resource-picker"
 import type { Prisma } from "@prisma/client"
 import { createServiceAction, updateServiceAction } from "@/app/calendar/actions"
 import { ColorPickerFormInput } from "@/components/chimer-controls"
@@ -33,19 +34,6 @@ function priceValue(cents?: number | null) {
   return cents == null ? "" : String(cents / 100)
 }
 
-function resourceNames(service?: ServiceFormService | null) {
-  if (!service) return ""
-
-  const names = new Set<string>()
-  for (const variant of service.variants) {
-    for (const requirement of variant.resourceRequirements) {
-      names.add(requirement.resource.name)
-    }
-  }
-
-  return [...names].join(", ")
-}
-
 function refLabels(value: Prisma.JsonValue | null | undefined) {
   if (!Array.isArray(value)) return ""
   return value
@@ -67,14 +55,19 @@ function promptText(value: Prisma.JsonValue | null | undefined) {
 export function ServiceForm({
   practiceId,
   providers = [],
+  resources = [],
   service = null,
 }: {
   practiceId: string
   providers?: ServiceFormProvider[]
+  resources?: { id: string; name: string; active: boolean }[]
   service?: ServiceFormService | null
 }) {
   const variants = service?.variants ?? []
   const action = service ? updateServiceAction : createServiceAction
+  const selectedResourceIds = [...new Set(variants.flatMap((variant) =>
+    variant.resourceRequirements.map(({ resourceId }) => resourceId),
+  ))].filter((id) => resources.some((resource) => resource.id === id))
 
   return (
     <form action={action} className="grid gap-4">
@@ -104,10 +97,7 @@ export function ServiceForm({
               defaultValue={service?.color ?? "#f97316"}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="resourceNames">Required resources</Label>
-            <Input id="resourceNames" name="resourceNames" defaultValue={resourceNames(service)} placeholder="Room 1, Table warmer" />
-          </div>
+          <ServiceResourcePicker resources={resources} selectedIds={selectedResourceIds} />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />

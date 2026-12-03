@@ -22,6 +22,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
       },
       findMany: async args => { reads.push({ kind: "providers", where: args.where }); return [] },
     },
+    calendarResource: {
+      findMany: async args => {
+        reads.push({ kind: "resources", where: args.where })
+        return [{ id: `room-${args.where.practiceId}`, name: "Room 1" }]
+      },
+    },
     serviceType: {
       findMany: async args => { reads.push({ kind: "services", where: args.where }); return [service] },
       findFirst: async args => { reads.push({ kind: "service", where: args.where }); return service },
@@ -68,7 +74,9 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
     const link = findElement(tree, node => node.type === "a" && node.props.href?.includes("practice=b"))
     assert.ok(link)
     if (file !== "app/calendar/services/page.tsx") {
-      assert.equal(findElement(tree, node => node.type === "service-form").props.practiceId, "b")
+      const form = findElement(tree, node => node.type === "service-form")
+      assert.equal(form.props.practiceId, "b")
+      assert.deepEqual(form.props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })
   test(`${file} rejects an unowned practice without falling back or reading its catalog`, async () => {

@@ -30,18 +30,25 @@ export default async function NewServicePage({ searchParams }: { searchParams?: 
     return <ServiceShell practiceId={requestedPractice}><Notice title="No calendar workspace" description="Create or join a calendar workspace before creating services." /></ServiceShell>
   }
 
-  const providers = await prisma.practiceMembership.findMany({
-    where: {
-      practiceId: membership.practiceId,
-      role: { in: ["OWNER", "THERAPIST"] },
-    },
-    include: { user: { select: { name: true, email: true } } },
-    orderBy: { createdAt: "asc" },
-  })
+  const [providers, resources] = await Promise.all([
+    prisma.practiceMembership.findMany({
+      where: {
+        practiceId: membership.practiceId,
+        role: { in: ["OWNER", "THERAPIST"] },
+      },
+      include: { user: { select: { name: true, email: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.calendarResource.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, name: true, active: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+  ])
 
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} />
+      <ServiceForm practiceId={membership.practiceId} providers={providers} resources={resources} />
     </ServiceShell>
   )
 }
