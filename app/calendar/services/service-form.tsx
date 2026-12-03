@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
 
 type ServiceFormService = Prisma.ServiceTypeGetPayload<{
   include: {
@@ -68,9 +69,11 @@ export function ServiceForm({
   practiceId,
   providers = [],
   service = null,
+  categories = [],
 }: {
   practiceId: string
   providers?: ServiceFormProvider[]
+  categories?: ServiceCategoryChoice[]
   service?: ServiceFormService | null
 }) {
   const variants = service?.variants ?? []
@@ -91,10 +94,7 @@ export function ServiceForm({
             <Label htmlFor="name">Service name</Label>
             <Input id="name" name="name" defaultValue={service?.name ?? ""} placeholder="Therapeutic massage" required />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="category">Category</Label>
-            <Input id="category" name="category" defaultValue={service?.category ?? ""} placeholder="Massage" />
-          </div>
+          <ServiceCategoryPicker choices={categories} currentId={service?.categoryId} currentLabel={service?.category} />
           <div className="space-y-2">
             <Label htmlFor="color">Calendar color</Label>
             <ColorPickerFormInput

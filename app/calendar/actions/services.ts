@@ -1,5 +1,7 @@
 import "server-only"
 
+import { resolveServiceCategory } from "./service-categories"
+
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
@@ -194,7 +196,6 @@ export async function createService(formData: FormData) {
   const practiceId = fieldString(formData, "practiceId")
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
-  const category = fieldString(formData, "category")
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
@@ -228,12 +229,13 @@ export async function createService(formData: FormData) {
   }
 
   const service = await prisma.$transaction(async (tx) => {
+    const category = await resolveServiceCategory(tx, practiceId, formData)
     const createdService = await tx.serviceType.create({
       data: {
         practiceId,
         name,
         description: description || null,
-        category: category || null,
+        ...category,
         color: color || null,
         durationMinutes: variants[0].durationMinutes,
         bufferMinutes: variants[0].bufferAfterMinutes,
@@ -301,7 +303,6 @@ export async function updateService(formData: FormData) {
   const serviceId = fieldString(formData, "serviceId")
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
-  const category = fieldString(formData, "category")
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
@@ -353,12 +354,13 @@ export async function updateService(formData: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const category = await resolveServiceCategory(tx, practiceId, formData)
     await tx.serviceType.update({
       where: { id: serviceId },
       data: {
         name,
         description: description || null,
-        category: category || null,
+        ...category,
         color: color || null,
         durationMinutes: variants[0].durationMinutes,
         bufferMinutes: variants[0].bufferAfterMinutes,

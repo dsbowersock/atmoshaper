@@ -39,9 +39,15 @@ export default async function NewServicePage({ searchParams }: { searchParams?: 
     orderBy: { createdAt: "asc" },
   })
 
+  const categories = await prisma.serviceCategory.findMany({
+    where: { practiceId: membership.practiceId },
+    select: { id: true, parentId: true, name: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  })
+
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} />
+      <ServiceForm practiceId={membership.practiceId} providers={providers} categories={categories} />
     </ServiceShell>
   )
 }

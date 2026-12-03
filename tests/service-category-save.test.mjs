@@ -1,0 +1,133 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+
+const compile = createCompiledModuleLoader(import.meta.url)
+
+// Load the service save actions with synthetic session and persistence adapters.
+function serviceEditor() {
+  const services = []
+  const categories = []
+  const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value)
+  const prisma = {
+    $transaction: async (save) => save(prisma),
+    $queryRaw: async (_query, name) => [{ nameKey: name.toLowerCase() }],
+    serviceCategory: {
+      findFirst: async ({ where }) => categories.find((row) => matches(row, where)) ?? null,
+      createMany: async ({ data }) => {
+        const { practiceId, parentId, nameKey } = data
+        if (!categories.some((row) => matches(row, { practiceId, parentId, nameKey }))) {
+          categories.push({ ...data, id: `category-${categories.length + 1}` })
+        }
+      },
+    },
+    serviceType: {
+      create: async ({ data }) => {
+        const service = { ...data, id: `service-${services.length + 1}`, variants: [] }
+        services.push(service)
+        return service
+      },
+      findFirst: async ({ where }) => services.find((row) => matches(row, where)) ?? null,
+      update: async ({ where, data }) => Object.assign(services.find((row) => matches(row, where)), data),
+    },
+    serviceVariant: {
+      deleteMany: async () => {},
+      create: async () => ({ id: "variant-1" }),
+    },
+    serviceVariantResource: { deleteMany: async () => {} },
+  }
+  const modules = {
+    "server-only": {},
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: (path) => { throw new Error(path) } },
+    "@/lib/prisma": { prisma },
+    "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
+    "@/lib/membership": {
+      FEATURE_KEYS: {},
+      getUserEntitlementState: async () => ({ hasFeature: () => true }),
+    },
+    "@/lib/service-catalog": {
+      sanitizeServiceClinicalTemplatePayload: (value) => value,
+      sanitizeServicePolicyPayload: (value) => value,
+    },
+    "./service-catalog": {
+      serviceBookingRole: () => "PRIMARY",
+      serviceCountsTowardCapacity: () => true,
+    },
+    "./access": {
+      currentUserId: async () => "owner",
+      assertPracticeAccess: async (id) => {
+        if (!["practice-a", "practice-b"].includes(id)) throw new Error("Access denied")
+      },
+      fieldString: (data, key) => String(data.get(key) ?? "").trim(),
+      fieldBoolean: (data, key) => data.get(key) === "on",
+      fieldPriceCents: () => null,
+      positiveMinutes: (data, key, fallback) => Number(data.get(key) ?? fallback),
+    },
+  }
+  const load = (name) => {
+    const path = `../app/calendar/actions/${name}.ts`
+    return compile(readFileSync(new URL(path, import.meta.url), "utf8"), path, modules)
+  }
+  modules["./service-categories"] = load("service-categories")
+  const { createService, updateService } = load("services")
+  return {
+    async save(practiceId, selection, serviceId) {
+      const form = new FormData()
+      for (const [key, value] of Object.entries({
+        practiceId, name: "Synthetic massage", variantName0: "Default", variantDurationMinutes0: "60",
+        variantCount: "1", categorySelection: JSON.stringify(selection), ...(serviceId ? { serviceId } : {}),
+      })) form.set(key, value)
+      const save = serviceId ? updateService : createService
+      let path
+      try {
+        await save(form)
+      } catch (error) {
+        if (!error.message.startsWith("/calendar/services/")) throw error
+        path = error.message
+      }
+      return path?.split("/").at(-1).split("?")[0]
+    },
+    reopen: (id) => services.find((service) => service.id === id),
+  }
+}
+
+test("service editor saves a new category and reopens with the canonical choice regardless of casing", async () => {
+  const editor = serviceEditor()
+  const first = await editor.save("practice-a", { kind: "create", name: " Massage " })
+  const second = await editor.save("practice-a", { kind: "create", name: "mASSAGE" })
+  assert.equal(editor.reopen(first).category, "Massage")
+  assert.ok(editor.reopen(first).categoryId)
+  assert.equal(editor.reopen(second).categoryId, editor.reopen(first).categoryId)
+})
+
+test("a subcategory reopens under its own parent and survives an unrelated save", async () => {
+  const editor = serviceEditor()
+  const rootA = await editor.save("practice-a", { kind: "create", name: "Massage" })
+  const rootB = await editor.save("practice-a", { kind: "create", name: "Wellness" })
+  const parentA = editor.reopen(rootA).categoryId
+  const parentB = editor.reopen(rootB).categoryId
+  const childA = await editor.save("practice-a", { kind: "create", name: "Restorative", parentId: parentA })
+  const childB = await editor.save("practice-a", { kind: "create", name: " restorative ", parentId: parentB })
+  const choice = editor.reopen(childA).categoryId
+  assert.notEqual(choice, editor.reopen(childB).categoryId)
+  assert.equal(editor.reopen(childA).category, "Massage / Restorative")
+  await editor.save("practice-a", { kind: "keep" }, childA)
+  assert.equal(editor.reopen(childA).categoryId, choice)
+  assert.equal(editor.reopen(childA).category, "Massage / Restorative")
+  await editor.save("practice-a", { kind: "clear" }, childA)
+  assert.equal(editor.reopen(childA).categoryId, null)
+  assert.equal(editor.reopen(childA).category, null)
+})
+
+test("a service editor cannot select a category or create a subcategory in another workspace", async () => {
+  const editor = serviceEditor()
+  const first = await editor.save("practice-a", { kind: "create", name: "Massage" })
+  const categoryId = editor.reopen(first).categoryId
+  await assert.rejects(editor.save("practice-b", { kind: "select", id: categoryId }), /valid category/)
+  await assert.rejects(editor.save("practice-b", { kind: "create", name: "Restorative", parentId: categoryId }), /valid category/)
+  await assert.rejects(editor.save("practice-c", { kind: "create", name: "Massage" }), /Access denied/)
+  const second = await editor.save("practice-b", { kind: "create", name: "Massage" })
+  assert.notEqual(editor.reopen(second).categoryId, categoryId)
+})
