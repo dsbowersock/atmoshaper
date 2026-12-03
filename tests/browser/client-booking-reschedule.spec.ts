@@ -25,6 +25,7 @@ for (const actor of ["guest", "account"] as const) {
     const date = start.toISOString().slice(0, 10)
     const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
     const client = await anonymous.newPage()
+    const bookingDetails = client.getByRole("list").filter({ hasText: /Arrival /, visible: true })
     const originalTime = /^9:00\sAM–9:30\sAM$/
     const replacementTime = /^10:00\sAM–10:30\sAM$/
 
@@ -88,7 +89,7 @@ for (const actor of ["guest", "account"] as const) {
       await client.getByRole("button", { name: "Book selected time" }).click()
       await client.getByRole("link", { name: "Manage booking" }).click()
       await expect(client).toHaveURL(actor === "guest" ? /\/book\/manage\/guest#/ : /\/calendar\/my-bookings\?appointment=/)
-      await expect(client.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
+      await expect(bookingDetails.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
       const originalUrl = client.url()
 
       await prisma.$transaction([
@@ -122,8 +123,8 @@ for (const actor of ["guest", "account"] as const) {
         await client.getByRole("button", { name: "Confirm replacement" }).click()
         await expect(client.getByText(/The selected appointment is no longer available/)).toBeVisible()
         await client.goto(originalUrl)
-        await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
-        await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+        await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+        await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
         await prisma.calendarEvent.delete({ where: { id: block.id } })
         await prisma.bookingPolicy.update({ where: { practiceId }, data: { approvalMode: "MANUAL" } })
 
@@ -133,10 +134,10 @@ for (const actor of ["guest", "account"] as const) {
           await client.getByRole("button", { name: "Request replacement" }).click()
           await expect(client.getByRole("heading", { name: "Replacement requested" })).toBeVisible()
           await client.getByRole("link", { name: "Manage booking" }).click()
-          await expect(client.getByText("Awaiting approval or booking setup", { exact: true })).toHaveCount(2)
+          await expect(bookingDetails.getByText("Awaiting approval or booking setup", { exact: true })).toHaveCount(2)
           const replacementUrl = client.url()
           await client.goto(originalUrl)
-          await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+          await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
           await page.goto(requests)
           return replacementUrl
         }
@@ -145,10 +146,10 @@ for (const actor of ["guest", "account"] as const) {
         await page.getByRole("button", { name: "Decline", exact: true }).click()
         await expect(page.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(declinedUrl)
-        await expect(client.getByText("Cancelled", { exact: true })).toHaveCount(2)
+        await expect(bookingDetails.getByText("Cancelled", { exact: true })).toHaveCount(2)
         await client.goto(originalUrl)
-        await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
-        await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+        await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+        await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
         const approvedUrl = await moveRequest()
         await page.getByRole("button", { name: "Confirm", exact: true }).click()
         await expect(page.getByText("No open appointment requests.")).toBeVisible()
@@ -157,13 +158,13 @@ for (const actor of ["guest", "account"] as const) {
         await client.getByRole("button", { name: "Confirm replacement" }).click()
         await client.getByRole("link", { name: "Manage booking" }).click()
       }
-      await expect(client.getByText("Confirmed by the practice", { exact: true })).toHaveCount(actor === "guest" ? 1 : 2)
-      await expect(client.getByText("New cancellation terms.")).toBeVisible()
-      await expect(client.getByText(/Arrival.*10:00/)).toBeVisible()
+      await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toHaveCount(actor === "guest" ? 1 : 2)
+      await expect(bookingDetails.getByText("New cancellation terms.")).toBeVisible()
+      await expect(bookingDetails.getByText(/Arrival.*10:00/)).toBeVisible()
 
       await client.goto(originalUrl)
-      await expect(client.getByText("Cancelled", { exact: true })).toBeVisible()
-      await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+      await expect(bookingDetails.getByText("Cancelled", { exact: true })).toBeVisible()
+      await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
       await page.goto(`/calendar?practice=${practiceId}&date=${date}`)
       await expect(page.getByText("Cancelled", { exact: true }).first()).toBeVisible()
 
