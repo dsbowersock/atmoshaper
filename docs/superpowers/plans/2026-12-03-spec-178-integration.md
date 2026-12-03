@@ -117,6 +117,18 @@ The combined browser run passed 31 of 32 cases. On mobile, one entry displayed s
 
 #180 and #181 can start. Most offer and notification work remains downstream of #180.
 
+### Batch 4 · Staff schedules and appointment import
+
+**Integrated head** `3125703d1c25b079bea2398524324fc18b957bc8` · **Ticket** #227
+
+The Calendar import previews dated staff shifts and upcoming appointments, shows conflicts, and applies the ready rows idempotently. It preserves the client-visible time and full Calendar reservation, including room use and offset-aware timestamps. Notices default off. An explicit opt-in shows a notice in My bookings to linked clients and queues a generic email for unlinked contacts with an address. The live email gate remains off while controlled delivery is verified.
+
+All six desktop and mobile Chromium cases passed. Fresh local PostgreSQL applied 72 migrations. The CI harness passed 162 checks, with 126 focused checks and nine independent-practice integration checks. TypeScript, lint, Prisma validation, and the integrated diff check passed.
+
+#228 still needs #180 and #212. #181 was already eligible and can advance in parallel.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
+
+Codex completed the broader PR review at `3ecaee90f98d6f9456ba4db9e4ce725e07b668e1` with zero findings. CodeRabbit rate-limited that 55-path range and reported a 48-minute wait for another included review. The selected list from the rate-limited attempt does not establish coverage.
