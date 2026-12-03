@@ -11,12 +11,18 @@ import { validWaitlistEntryId, waitlistGuestCookieName, waitlistManagementPath, 
 export async function leaveWaitlistAction(form: FormData) {
   const entryId = form.get("entryId")
   if (!validWaitlistEntryId(entryId)) redirect(WAITLIST_MANAGEMENT_PATH)
+  const entryPath = waitlistManagementPath(entryId)
   const [session, cookieStore] = await Promise.all([getCurrentSession(), cookies()])
   const changed = await leaveManagedWaitlistEntry(prisma, {
     entryId,
     userId: session?.user?.id ?? null,
     guestToken: cookieStore.get(waitlistGuestCookieName(entryId))?.value,
   })
-  if (changed) revalidatePath("/calendar/requests")
-  redirect(waitlistManagementPath(entryId))
+  if (changed) {
+    // The redirect can return to the same page, so invalidate its active status as well.
+    revalidatePath(entryPath)
+    revalidatePath(WAITLIST_MANAGEMENT_PATH)
+    revalidatePath("/calendar/requests")
+  }
+  redirect(entryPath)
 }
