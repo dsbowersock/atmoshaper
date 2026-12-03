@@ -248,7 +248,7 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     await expect.poll(async () => (await Promise.all(unavailable.map((result) => result.isVisible()))).filter(Boolean).length).toBe(1)
     const winner = (await requested[0].isVisible()) ? claimantOne : claimantTwo
     await winner.getByRole("link", { name: "Manage booking" }).click()
-    await expect(winner.getByText("Requested", { exact: true }).first()).toBeVisible()
+    await expect(winner.getByText("Awaiting approval or booking setup", { exact: true }).first()).toBeVisible()
     expect(await readMessages()).toHaveLength(2)
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
