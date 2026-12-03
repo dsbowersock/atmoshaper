@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useActionState, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
@@ -98,6 +98,7 @@ type BookingOptionModel = {
   primaryServices: BookingService[]
   addOnServices: BookingService[]
   providers: ProviderPreference[]
+  locationLabel?: string | null
   merchants?: Record<string, { label: string; reviewKey: string; processor?: "Stripe" | "Square" }>
   proximity: {
     enabled: boolean
@@ -254,6 +255,7 @@ export function BookingPicker({
   const [receipt, setReceipt] = useState<PublicBookingReceipt>()
   const presentedBookingRequestId = useRef("")
   const [waitlistResultRequestId, setWaitlistResultRequestId] = useState("")
+  const guestWaitlistCredential = useRef<{ requestId: string; token: string } | null>(null)
   const rejectedSequence = useRef<RejectedSequenceSelection | null>(null)
   const suppressedSequence = useRef<(RejectedSequenceSelection & { expiresAt: number }) | null>(null)
   const requestBookingSequenceWithRecovery = useCallback(async (
@@ -286,6 +288,16 @@ export function BookingPicker({
     formData: FormData,
   ) => {
     const requestId = String(formData.get("requestId") ?? "")
+    if (!model.viewer.isSignedIn) {
+      if (guestWaitlistCredential.current?.requestId !== requestId) {
+        const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+        guestWaitlistCredential.current = {
+          requestId,
+          token: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(""),
+        }
+      }
+      formData.set("guestManagementToken", guestWaitlistCredential.current.token)
+    }
     const result = await runPublicBookingActionWithRecovery(
       joinBookingWaitlistAction,
       previousState,
@@ -293,7 +305,7 @@ export function BookingPicker({
     )
     setWaitlistResultRequestId(requestId)
     return result
-  }, [])
+  }, [model.viewer.isSignedIn])
   const [bookingActionState, bookingFormAction, bookingPending] = useActionState(
     requestBookingSequenceWithRecovery,
     { ...INITIAL_PUBLIC_BOOKING_ACTION_STATE, resultRequestId: "" },
@@ -326,6 +338,12 @@ export function BookingPicker({
   const [guestPhone, setGuestPhone] = useState("")
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
+  const [waitlistWindows, setWaitlistWindows] = useState([{ startsAt: "", endsAt: "" }])
+  const [waitlistProviderChoice, setWaitlistProviderChoice] = useState<string | null>(null)
+  const [waitlistProviderPreference, setWaitlistProviderPreference] = useState("PREFERRED")
+  const [waitlistLocationPreference, setWaitlistLocationPreference] = useState("")
+  const waitlistProviderId = waitlistProviderChoice ?? preferredProviderId
+  const waitlistFieldId = useId()
   const [heroStepIndicatorTarget, setHeroStepIndicatorTarget] = useState<HTMLElement | null>(null)
   const bookingResultRequestId = bookingActionState.resultRequestId
   const visibleBookingActionState = publicBookingActionStateForAttempt(
@@ -571,6 +589,12 @@ export function BookingPicker({
 
   function startNewWaitlistRequest() {
     setWaitlistRequestId(createBrowserPublicBookingRequestId())
+  }
+
+  function updateWaitlistWindow(index: number, field: "startsAt" | "endsAt", value: string) {
+    setWaitlistWindows((windows) => windows.map((window, position) => (
+      position === index ? { ...window, [field]: value } : window
+    )))
   }
 
   function checkDistance() {
@@ -958,8 +982,20 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
                 {previewOptionsAction ? (
                   <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
-                ) : requiresPrepayment ? null : (
-                <form action={waitlistFormAction} aria-busy={waitlistPending} className="mt-4">
+                ) : null}
+              </div>
+            ) : (
+              <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">
+                <p className="text-sm text-muted-foreground">Loading available times...</p>
+              </div>
+            )}
+            {!previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
+              <div className="mx-4 grid gap-3 rounded-lg border border-border/80 bg-background/50 p-4 sm:mx-6 sm:p-6">
+                <div>
+                  <h3 className="font-medium">Waitlist</h3>
+                  <p className="text-sm text-muted-foreground">Choose when you could attend in {model.timeZone}.</p>
+                </div>
+                <form action={waitlistFormAction} aria-busy={waitlistPending} className="grid gap-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />
                   <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
@@ -967,7 +1003,64 @@ export function BookingPicker({
                     <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
                   ))}
                   <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
-                  <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
+                  <input type="hidden" name="windowTimeZone" value={model.timeZone} />
+                  <fieldset disabled={waitlistPending} className="grid min-w-0 gap-3">
+                    <legend className="sr-only">Requested appointment windows</legend>
+                    {waitlistWindows.map(({ startsAt, endsAt }, index) => (
+                      <div key={index} className="grid gap-3 sm:grid-cols-2">
+                        <Label className="grid min-w-0 gap-2">
+                          <span>Window {index + 1} starts</span>
+                          <Input name="windowStartsAt" type="datetime-local" value={startsAt} onChange={(event) => updateWaitlistWindow(index, "startsAt", event.target.value)} required />
+                        </Label>
+                        <Label className="grid min-w-0 gap-2">
+                          <span>Window {index + 1} ends</span>
+                          <Input name="windowEndsAt" type="datetime-local" value={endsAt} onChange={(event) => updateWaitlistWindow(index, "endsAt", event.target.value)} required />
+                        </Label>
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                      {waitlistWindows.length < 5 ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setWaitlistWindows((windows) => [...windows, { startsAt: "", endsAt: "" }])}>
+                          Add a window
+                        </Button>
+                      ) : null}
+                      {waitlistWindows.length > 1 ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setWaitlistWindows((windows) => windows.slice(0, -1))}>
+                          Remove last window
+                        </Button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid min-w-0 gap-2">
+                        <Label htmlFor={`${waitlistFieldId}-provider`}>Waitlist provider</Label>
+                        <select id={`${waitlistFieldId}-provider`} name="preferredProviderId" value={waitlistProviderId} onChange={(event) => setWaitlistProviderChoice(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3">
+                          {(model.policy.anyProviderEnabled ? model.providers : model.providers.filter(({ id }) => id)).map(({ id, label }) => (
+                            <option key={id} value={id}>{label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      {waitlistProviderId ? (
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor={`${waitlistFieldId}-provider-preference`}>Provider preference</Label>
+                          <select id={`${waitlistFieldId}-provider-preference`} name="providerPreference" value={waitlistProviderPreference} onChange={(event) => setWaitlistProviderPreference(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3">
+                            <option value="PREFERRED">Preferred</option>
+                            <option value="REQUIRED">Required</option>
+                          </select>
+                        </div>
+                      ) : null}
+                      {model.locationLabel ? (
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor={`${waitlistFieldId}-location`}>Location preference</Label>
+                          <select id={`${waitlistFieldId}-location`} name="locationPreference" value={waitlistLocationPreference} onChange={(event) => setWaitlistLocationPreference(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3">
+                            <option value="">Any location</option>
+                            <option value="PREFERRED">Prefer {model.locationLabel}</option>
+                            <option value="REQUIRED">Require {model.locationLabel}</option>
+                          </select>
+                        </div>
+                      ) : null}
+                      {waitlistLocationPreference ? <input type="hidden" name="preferredLocationId" value={model.practiceId} /> : null}
+                    </div>
+                  </fieldset>
                   <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                   <PublicBookingActionStatus state={visibleWaitlistActionState} retrySeconds={waitlistRetrySeconds} />
                   {visibleWaitlistActionState.status === "VALIDATION_ERROR" || visibleWaitlistActionState.status === "CONFLICT" ? (
@@ -990,13 +1083,8 @@ export function BookingPicker({
                     </Button>
                   </div>
                 </form>
-                )}
               </div>
-            ) : (
-              <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">
-                <p className="text-sm text-muted-foreground">Loading available times...</p>
-              </div>
-            )}
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

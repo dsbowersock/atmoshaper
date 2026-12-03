@@ -1,6 +1,6 @@
 import "server-only"
 
-import { headers } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
@@ -8,6 +8,17 @@ import { getAuthSecret } from "@/lib/auth-env"
 import { accountClientBookingHref, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { normalizeEmail } from "@/lib/auth-security"
+import {
+  appointmentMatchesWaitlistRequirements,
+  canonicalWaitlistWindows,
+  openWaitlistEntryWhere,
+  readWaitlistWindows,
+  resolveWaitlistWindows,
+  waitlistGuestCookieName,
+  waitlistGuestTokenHash,
+  waitlistManagementPath,
+  waitlistPreferencesFromForm,
+} from "@/lib/booking-waitlist"
 import {
   capacityAllowsBooking,
   hasRestGapConflict,
@@ -91,6 +102,10 @@ type PublicBookingOwner = ReturnType<typeof publicBookingRequestOwner>
 type ExistingPublicBookingRequest = Awaited<ReturnType<typeof findPublicBookingRequest>>
 type PublicWaitlistOwner = ReturnType<typeof publicWaitlistRequestOwner>
 type ExistingPublicWaitlistRequest = Awaited<ReturnType<typeof findPublicWaitlistRequest>>
+type WaitlistSelection = PublicWaitlistRequestSelection & {
+  preferences: ReturnType<typeof waitlistPreferencesFromForm>
+  guestManagementTokenHash: string | null
+}
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
@@ -129,8 +144,9 @@ type PreparedPublicWaitlistRequest = {
   requestedPressureLevel: number
   preferredProviderId: string
   preferredStartsAt: Date | null
-  selection: PublicWaitlistRequestSelection
+  selection: WaitlistSelection
   owner: PublicWaitlistOwner
+  guestManagementToken: string | null
   limiterOwner:
     | { kind: "ACCOUNT_ID"; value: string }
     | { kind: "GUEST_EMAIL"; value: string }
@@ -164,6 +180,8 @@ class PublicBookingConflictError extends Error {
     this.name = "PublicBookingConflictError"
   }
 }
+
+class PublicWaitlistWindowError extends Error {}
 
 class PublicBookingExpectedUnavailableError extends Error {
   constructor(readonly failureClass: PublicBookingExpectedFailureClass, message: string) {
@@ -330,6 +348,12 @@ function preparePublicWaitlistRequest(
     preferredProviderId,
   }
   const owner = publicWaitlistRequestOwner(selection)
+  const preferences = waitlistPreferencesFromForm(formData, preferredProviderId)
+  const guestManagementToken = !userId && preferences ? fieldString(formData, "guestManagementToken") : null
+  const guestManagementTokenHash = waitlistGuestTokenHash(guestManagementToken)
+  if (preferences && (preferredStartsAt || (!userId && !guestManagementTokenHash))) {
+    throw new Error("Provide valid waitlist preferences and a private guest request.")
+  }
   return {
     userId,
     clientIdentity,
@@ -339,8 +363,9 @@ function preparePublicWaitlistRequest(
     requestedPressureLevel,
     preferredProviderId,
     preferredStartsAt,
-    selection,
+    selection: { ...selection, preferences, guestManagementTokenHash },
     owner,
+    guestManagementToken,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
       : { kind: "GUEST_EMAIL", value: clientIdentity.guestEmail ?? "" },
@@ -499,7 +524,7 @@ async function publicBookingReplayIfPresent(
 
 function publicWaitlistPersistedSelectionMatches(
   existing: NonNullable<ExistingPublicWaitlistRequest>,
-  selection: PublicWaitlistRequestSelection,
+  selection: WaitlistSelection,
 ): boolean {
   if (existing.requestedPressureLevel !== selection.requestedPressureLevel
     || existing.primaryServiceVariantId !== selection.primaryServiceVariantId
@@ -518,10 +543,36 @@ function publicWaitlistPersistedSelectionMatches(
     const actualPreferredStart = existing.preferredStartsAt
       ? dateValue(existing.preferredStartsAt).toISOString()
       : ""
-    return actualPreferredStart === selection.preferredStartsAt
+    if (actualPreferredStart !== selection.preferredStartsAt
+      || (existing.guestManagementTokenHash ?? null) !== selection.guestManagementTokenHash) return false
+    if (!selection.preferences) return !existing.requestTimeZone && !existing.requestWindows
+    const { windows, timeZone, providerPreference, preferredLocationId, locationPreference } = selection.preferences
+    return existing.requestTimeZone === timeZone
+      && existing.providerPreference === providerPreference
+      && existing.preferredLocationId === preferredLocationId
+      && existing.locationPreference === locationPreference
+      && JSON.stringify(readWaitlistWindows(existing.requestWindows))
+        === JSON.stringify(canonicalWaitlistWindows(windows, timeZone))
   } catch {
     return false
   }
+}
+
+/** Both inserts and exact replays can hand the original browser its management link. */
+async function publicWaitlistSuccess(prepared: PreparedPublicWaitlistRequest, publicBookingPath: string) {
+  if (!prepared.selection.preferences) return publicBookingSuccess(`${publicBookingPath}?waitlist=joined`)
+  const managementPath = waitlistManagementPath(prepared.owner.id)
+  if (prepared.guestManagementToken) {
+    const cookieStore = await cookies()
+    cookieStore.set(waitlistGuestCookieName(prepared.owner.id), prepared.guestManagementToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: managementPath,
+      maxAge: 400 * 24 * 60 * 60,
+    })
+  }
+  return publicBookingSuccess(managementPath)
 }
 
 async function publicWaitlistReplayPathIfPresent(
@@ -898,8 +949,22 @@ async function createBookingSequenceMutation({
     })
 
     if (waitlistEntryId) {
+      const activeWaitlist = openWaitlistEntryWhere(new Date())
+      const opening = await tx.bookingWaitlistEntry.findFirst({
+        where: { ...activeWaitlist, id: waitlistEntryId, practiceId },
+        select: { preferredProviderId: true, providerPreference: true,
+          preferredLocationId: true, locationPreference: true, requestWindows: true },
+      })
+      if (!opening || !appointmentMatchesWaitlistRequirements(opening, {
+        startsAt: option.startsAt, endsAt: option.endsAt,
+        providerId: option.items[0].providerUserId,
+        // Today the single published fixed location is keyed by the practice.
+        locationId: context.practice.publicLocationLabel ? practiceId : "",
+      })) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an open entry and a time that fits its requirements.")
+      }
       const waitlistUpdate = await tx.bookingWaitlistEntry.updateMany({
-        where: { id: waitlistEntryId, practiceId, status: "OPEN" },
+        where: { ...openWaitlistEntryWhere(new Date()), id: waitlistEntryId, practiceId },
         data: {
           status: "BOOKED",
           convertedBookingGroupId: bookingGroup.id,
@@ -1250,7 +1315,7 @@ export async function joinBookingWaitlist(
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
     const replayPath = await publicWaitlistReplayPathIfPresent(prepared)
     if (replayPath) {
-      return publicBookingSuccess(`${replayPath}?waitlist=joined`)
+      return await publicWaitlistSuccess(prepared, replayPath)
     }
 
     await assertCalendarDatabaseReady()
@@ -1294,26 +1359,36 @@ export async function joinBookingWaitlist(
         preferredProviderId: prepared.preferredProviderId,
         viewerUserId: prepared.userId,
         maxOptions: 1,
+        catalogOnly: true,
         draftPreview: access === "private",
         db: tx,
       })
 
       // Guest policy is not form validation: return generic UNAVAILABLE and emit only the bounded POLICY diagnostic.
-      if (context.policy.enabled === false || context.practice.bookingPaymentMode === "FULL_PREPAYMENT"
-        || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"
-        || (!prepared.userId && !context.allowGuestBooking)) {
+      if (context.policy.enabled === false || (!prepared.userId && !context.allowGuestBooking)) {
         throw new PublicBookingExpectedUnavailableError(
           "POLICY",
           "This practice is not accepting this request.",
         )
       }
-      if (context.policy.publicRosterConfigured && !context.providers.some((provider) => (
-        provider.publiclyBookable && (!prepared.preferredProviderId || provider.userId === prepared.preferredProviderId)
-      ))) {
+      const publicProviders = context.providers.filter((provider) => provider.publiclyBookable)
+      if (!publicProviders.length
+        || (prepared.preferredProviderId && !publicProviders.some((provider) => provider.userId === prepared.preferredProviderId))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available provider.")
       }
-      if (context.options.length > 0) {
-        throw new PublicBookingConflictError()
+
+      const preferences = prepared.selection.preferences
+      if (preferences?.preferredLocationId
+        && (preferences.preferredLocationId !== context.practice.id || !context.practice.publicLocationLabel)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose the published practice location.")
+      }
+      let requestedWindows: ReturnType<typeof resolveWaitlistWindows> | undefined
+      if (preferences) {
+        try {
+          requestedWindows = resolveWaitlistWindows(preferences, context.practice.timezone, new Date())
+        } catch {
+          throw new PublicWaitlistWindowError()
+        }
       }
 
       const practiceClient = await ensureBookingPracticeClient(
@@ -1332,6 +1407,11 @@ export async function joinBookingWaitlist(
           addOnServiceVariantIds: prepared.addOnServiceVariantIds,
           preferredProviderId: prepared.preferredProviderId || null,
           preferredStartsAt: prepared.preferredStartsAt,
+          ...requestedWindows,
+          providerPreference: preferences?.providerPreference,
+          preferredLocationId: preferences?.preferredLocationId,
+          locationPreference: preferences?.locationPreference,
+          guestManagementTokenHash: prepared.selection.guestManagementTokenHash,
         },
       })
       return {
@@ -1358,9 +1438,12 @@ export async function joinBookingWaitlist(
     if (mutation.outcome === "CREATED") {
       revalidateCalendarRoutes(mutation.practiceSlug, mutation.publicBookingPath)
     }
-    return publicBookingSuccess(`${mutation.publicBookingPath}?waitlist=joined`)
+    return await publicWaitlistSuccess(prepared, mutation.publicBookingPath)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
+    if (error instanceof PublicWaitlistWindowError) {
+      return { status: "VALIDATION_ERROR", message: "Review your waitlist window dates and times in the practice time zone." }
+    }
     reportPublicBookingFailureOnce("WAITLIST_JOIN", error)
     return publicBookingUnavailable()
   }
@@ -1377,7 +1460,7 @@ export async function convertWaitlistEntry(formData: FormData) {
     where: { id: waitlistEntryId },
     include: { practice: true, practiceClient: { select: { userId: true } } },
   })
-  if (!entry || entry.status !== "OPEN" || !entry.primaryServiceVariantId) {
+  if (!entry || entry.status !== "OPEN" || (entry.expiresAt && entry.expiresAt <= new Date()) || !entry.primaryServiceVariantId) {
     throw new Error("Choose an open waitlist entry.")
   }
   if (!canAccessAppointmentPilotRecord("owner", userId, entry.practiceId)

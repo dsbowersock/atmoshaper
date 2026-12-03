@@ -460,6 +460,11 @@ enum BookingWaitlistStatus {
   CANCELLED
 }
 
+enum BookingWaitlistPreference {
+  REQUIRED
+  PREFERRED
+}
+
 enum MembershipLevel {
   SUPPORTER
   THERAPIST
@@ -3267,6 +3272,13 @@ model BookingWaitlistEntry {
   addOnServiceVariantIds String[]              @default([])
   preferredProviderId    String?
   preferredStartsAt      DateTime?
+  providerPreference     BookingWaitlistPreference?
+  preferredLocationId    String?
+  locationPreference     BookingWaitlistPreference?
+  requestWindows         Json?
+  requestTimeZone        String?
+  expiresAt              DateTime?
+  guestManagementTokenHash String?
   convertedBookingGroupId String?              @unique
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
@@ -3277,6 +3289,7 @@ model BookingWaitlistEntry {
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+  @@index([createdById, createdAt])
 }
 
 model PractitionerCalendarRevision {

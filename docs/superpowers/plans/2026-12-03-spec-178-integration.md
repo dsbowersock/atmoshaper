@@ -102,3 +102,21 @@ Staff preview client and service CSVs in Calendar, review duplicates and invalid
 Both desktop and mobile Chromium journeys passed against disposable PostgreSQL. The cases covered practice isolation, stale-preview rejection, a lost-response retry, duplicate prevention, and saved service price and occupancy. The CI harness passed all 162 checks, including 42 browser project and spec pairs. Four focused Node test files, Prisma generation, TypeScript, targeted lint, and the integrated diff check passed.
 
 #227 can start. The solo-practice acceptance journey in #228 still depends on #180, #212, and #227.
+
+### Batch 3 · Appointment waitlist entry
+
+**Integrated head** `dbc4ee842eb642aa81c101d246d0d7085aa00693` · **Ticket** #179
+
+Clients can join the waitlist while other times are bookable, set up to five requested windows, and choose required or preferred providers and the currently published fixed location. They can view and leave their own entries. Guest management uses a private browser credential. Calendar staff see active entries and must honor required choices when converting them. Expiry is evaluated using the saved final window. Legacy entries retain their original meaning.
+
+All 26 desktop and mobile Chromium checks passed, covering public booking traffic, guest ownership, leaving, expiry, and legacy entries. TypeScript, Prisma validation, the full disposable database migration chain, and the integrated diff check passed.
+
+The integration follow-up registered the waitlist browser spec in both CI lanes and recorded the import route in the server session allowlist. All 162 CI harness checks, 10 session checks, and 101 booking and reservation checks passed. An upgrade from the baseline plus #211 also applied the waitlist migration on local PostgreSQL.
+
+The combined browser run passed 31 of 32 cases. On mobile, one entry displayed stale status after leaving. The correction invalidates both client waitlist views before redirecting. The focused desktop and mobile retry passed both cases.
+
+#180 and #181 can start. Most offer and notification work remains downstream of #180.
+
+## Review receipts
+
+Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.

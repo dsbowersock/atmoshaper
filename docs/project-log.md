@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 scheduling spec integration batches 1–3
+
+Started from remote main `dc1b0b30`, verified all 58 sub-issues and 44 native blocking links, and created the isolated integration branch. Integrated #211 at `dd248a8d`, #226 at `23424ffb`, and #179 at `dbc4ee84`. Desktop and mobile Chromium verified booking management, preview and import, and private appointment waitlist management. The confirmed frontier includes cancellation offers, matching booking closure, client rescheduling, booking reports, and schedule and booking import. [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Test receipts and graph](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 practice service editor integration
 
 Integrate #172, #174 and #175, then #173, on the private #171 branch. Review corrections cover same-route saves, draft recovery after expected server errors, legacy resource assignments, category backfill, and agreement between the public picker and final reservation checks. The browser journey saves and reopens variants, creates and reuses catalog choices, and books a 9:00–9:30 appointment whose provider and both resources are reserved through 10:15. The [verification record](superpowers/plans/2026-12-02-practice-service-editor.md) records the checked revisions.

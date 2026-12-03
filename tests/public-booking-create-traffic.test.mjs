@@ -1,5 +1,6 @@
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
+import * as bookingWaitlist from "../lib/booking-waitlist.ts"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -501,6 +502,7 @@ function loadBookingCreateAction({
     publicBookingActionsSource,
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
+      "@/lib/booking-waitlist": bookingWaitlist,
       "server-only": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
