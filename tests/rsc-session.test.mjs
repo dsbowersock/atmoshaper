@@ -17,6 +17,7 @@ const rscSessionConsumers = [
   "app/account/page.tsx",
   "app/admin/page.tsx",
   "app/anatomy/corrections/page.tsx",
+  "app/appointment-waitlist/waitlist-entries.tsx",
   "app/calendar/page.tsx",
   "app/calendar/personal/page.tsx",
   "app/calendar/availability/page.tsx",

@@ -1372,7 +1372,8 @@ export async function joinBookingWaitlist(
         )
       }
       const publicProviders = context.providers.filter((provider) => provider.publiclyBookable)
-      if (prepared.preferredProviderId && !publicProviders.some((provider) => provider.userId === prepared.preferredProviderId)) {
+      if (!publicProviders.length
+        || (prepared.preferredProviderId && !publicProviders.some((provider) => provider.userId === prepared.preferredProviderId))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available provider.")
       }
 

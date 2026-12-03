@@ -59,7 +59,11 @@ test("a guest finds a better window, manages it privately, and staff see the ent
       primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 4, expiresAt: new Date(0) } })
 
     await page.goto(`/book/${practiceId}`)
-    await page.getByRole("button", { name: /Synthetic Stretch/ }).click()
+    const addOn = page.getByRole("button", { name: /Synthetic Stretch/ })
+    await expect(async () => {
+      if (await addOn.getAttribute("aria-pressed") !== "true") await addOn.click()
+      await expect(addOn).toHaveAttribute("aria-pressed", "true", { timeout: 500 })
+    }).toPass()
     await page.getByRole("button", { name: "Continue", exact: true }).click()
     await page.getByLabel("Name", { exact: true }).fill("Synthetic Guest")
     await page.getByLabel("Email", { exact: true }).fill(`waitlist-guest-${run}@example.invalid`)
@@ -113,7 +117,7 @@ test("a guest finds a better window, manages it privately, and staff see the ent
     await page.getByRole("button", { name: "Leave waitlist" }).click()
     await expect(page.getByText("Left waitlist", { exact: true })).toBeVisible()
     await staffPage.reload()
-    await expect(staffPage.getByText("No open waitlist entries.")).toBeVisible()
+    await expect(staffPage.getByRole("main").getByText("No open waitlist entries.", { exact: true })).toBeVisible()
   } finally {
     await Promise.all([staff.close(), client.close()])
     await prisma.practice.deleteMany({ where: { id: practiceId } })
