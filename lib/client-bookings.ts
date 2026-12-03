@@ -234,12 +234,13 @@ export async function getBookingReplacementSource(credential: ClientBookingCrede
 }
 
 /** Bind the move to the accepted schedule and terms while allowing attendance acknowledgement. */
-function replacementRevision(rows: Booking) {
+function replacementRevision(rows: readonly Row[]) {
   return createHash("sha256").update(JSON.stringify(rows.map((row) => [
     row.id, row.eventId, row.practiceClient.userId, row.therapistId,
     row.startsAt, row.endsAt, row.event.startsAt, row.event.endsAt, row.event.timezone,
-    row.serviceVariantId, row.servicePriceCents, row.serviceCurrency, row.serviceCancellationPolicy,
-    row.bookingLocation,
+    row.serviceTypeId, row.serviceVariantId, row.serviceName, row.serviceVariantName, row.servicePriceCents,
+    row.serviceCurrency, row.serviceCancellationPolicy, row.bookingLocation, row.originalMerchantPracticeId,
+    row.originalMerchantLabel, row.originalStripeMerchantId, row.originalSquareMerchantId,
   ]))).digest("hex")
 }
 
@@ -270,6 +271,14 @@ async function lockReplacementSource(tx: Db, source: ReplacementSource) {
     && replacementRevision(rows) === source.originalRevision ? rows : null
 }
 
+function readProposedReplacement(tx: Db, bookingGroupId: string, scope: Pick<ReplacementSource, "practiceId" | "practiceClientId">) {
+  return tx.appointment.findMany({
+    where: { bookingGroupId, practiceId: scope.practiceId, practiceClientId: scope.practiceClientId },
+    include: bookingInclude,
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+  })
+}
+
 /** Store the pending move without releasing the source, including for checkout or staff approval. */
 export async function createClientBookingReplacement(tx: Db, bookingGroupId: string, source: ReplacementSource) {
   const rows = await lockReplacementSource(tx, source)
@@ -280,8 +289,11 @@ export async function createClientBookingReplacement(tx: Db, bookingGroupId: str
     select: { bookingGroupId: true },
   })
   if (pending) return false
+  const proposed = await readProposedReplacement(tx, bookingGroupId, source)
+  if (!proposed.length) return false
   await tx.bookingReplacement.create({
-    data: { bookingGroupId, originalAppointmentId, originalRevision: source.originalRevision },
+    data: { bookingGroupId, originalAppointmentId, originalRevision: source.originalRevision,
+      replacementRevision: replacementRevision(proposed) },
   })
   return true
 }
@@ -296,6 +308,10 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
     include: { bookingGroup: { select: { practiceId: true, practiceClientId: true, createdById: true } } },
   })
   if (!move) return []
+  // The caller holds the proposal's reservation locks. Staff changes to its
+  // accepted schedule or terms require a fresh client request.
+  const proposed = await readProposedReplacement(tx, bookingGroupId, move.bookingGroup)
+  if (replacementRevision(proposed) !== move.replacementRevision) return null
   const rows = await lockReplacementSource(tx, { ...move, ...move.bookingGroup })
   if (!rows) return null
   const [original] = rows

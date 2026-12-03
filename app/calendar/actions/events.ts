@@ -821,7 +821,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     if (replacement) {
       if (nextStatus === "CONFIRMED") {
         const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId)
-        if (!originalEvents?.length) throw new Error("The original appointment has changed. Decline this replacement request and contact the client.")
+        if (!originalEvents?.length) throw new Error("The original appointment or reviewed replacement has changed. Decline the request and contact the client.")
         released = originalEvents
       } else {
         await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: rows.map(({ eventId }) => eventId) } } })

@@ -3,6 +3,7 @@ CREATE TABLE "BookingReplacement" (
     "bookingGroupId" TEXT NOT NULL,
     "originalAppointmentId" TEXT,
     "originalRevision" TEXT NOT NULL,
+    "replacementRevision" TEXT NOT NULL,
 
     CONSTRAINT "BookingReplacement_pkey" PRIMARY KEY ("bookingGroupId")
 );

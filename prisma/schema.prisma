@@ -3268,6 +3268,7 @@ model BookingReplacement {
   bookingGroupId        String       @id
   originalAppointmentId String?
   originalRevision      String
+  replacementRevision   String
   bookingGroup          BookingGroup @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
   originalAppointment   Appointment? @relation(fields: [originalAppointmentId], references: [id], onDelete: SetNull)
 

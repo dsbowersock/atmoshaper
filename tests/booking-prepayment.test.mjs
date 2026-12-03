@@ -84,7 +84,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
 }
 
 test("a replacement only releases the original after verified payment confirms the new booking", async () => {
-  for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED"]) {
+  for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED", "PAID_AFTER_PROPOSAL_CHANGED"]) {
     const { actions, clientBookings, appointment, hold, tx } = prepaymentServiceFixture()
     const practiceClientId = "existing-client"
     const original = {
@@ -108,11 +108,17 @@ test("a replacement only releases the original after verified payment confirms t
     }
     const credential = { userId: "buyer", appointmentId: original.id }
     const source = await clientBookings.getBookingReplacementSource(credential)
+    let move
+    tx.bookingReplacement.findFirst = async () => null
+    tx.bookingReplacement.create = async ({ data }) => { move = data }
+    assert.equal(await clientBookings.createClientBookingReplacement(tx, hold.bookingGroupId, {
+      originalAppointmentId: source.originalAppointmentId, originalRevision: source.model.revision, practiceId: "team", practiceClientId,
+    }), true)
     tx.bookingReplacement.findUnique = async () => ({
-      originalAppointmentId: source.originalAppointmentId, originalRevision: source.model.revision,
-      bookingGroup: { practiceId: "team", practiceClientId, createdById: "buyer" },
+      ...move, bookingGroup: { practiceId: "team", practiceClientId, createdById: "buyer" },
     })
 
+    if (outcome === "PAID_AFTER_PROPOSAL_CHANGED") appointment.startsAt = new Date(+appointment.startsAt + 15 * 60_000)
     if (outcome === "PAID_AFTER_ORIGINAL_CHANGED") original.event.startsAt = new Date(+original.event.startsAt + 15 * 60_000)
     const changedEvents = await actions.settleBookingPrepayment(tx, hold, outcome === "FAILED" ? "FAILED" : "PAID")
     const booking = await clientBookings.getClientBooking(credential)
