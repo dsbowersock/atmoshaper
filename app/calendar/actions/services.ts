@@ -1,13 +1,12 @@
 import "server-only"
 
-import { resolveServiceCategory } from "./service-categories"
-
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
+import { readServiceVariantSubmission } from "@/lib/service-variant-editor"
 import {
   FREE_CALENDAR_LIMITS,
   sanitizeServiceClinicalTemplatePayload,
@@ -18,22 +17,14 @@ import {
   assertPracticeAccess,
   currentUserId,
   fieldBoolean,
-  fieldPriceCents,
   fieldString,
-  positiveMinutes,
 } from "./access"
 import {
   serviceBookingRole,
   serviceCountsTowardCapacity,
 } from "./service-catalog"
-
-function parseResourceNames(formData: FormData) {
-  return fieldString(formData, "resourceNames")
-    .split(",")
-    .map((name) => name.trim())
-    .filter(Boolean)
-    .slice(0, 10)
-}
+import { resolveServiceCategory } from "./service-categories"
+import { resolveServiceResources, saveServiceResources } from "./service-resources"
 
 function parseBodyRegions(formData: FormData) {
   return fieldString(formData, "bodyRegions")
@@ -75,52 +66,13 @@ function parsePromptList(value: string) {
     .slice(0, 20)
 }
 
-/**
- * Parses up to three submitted service variants into the write shape used by
- * service create/update actions. Inactive or incomplete rows are ignored, the
- * first active row must have a positive duration, and at least one usable
- * variant is required before a service can be saved.
- */
+/** Rejects incomplete or oversized submissions before any service or variant writes. */
 function parseServiceVariants(formData: FormData) {
-  const variants = Array.from({ length: 3 }, (_, index) => {
-    const name = fieldString(formData, `variantName${index}`) || (index === 0 ? "Default" : "")
-    const durationMinutes = positiveMinutes(formData, `variantDurationMinutes${index}`, index === 0 ? 60 : 0)
-    const active = index === 0 || fieldBoolean(formData, `variantActive${index}`)
-
-    if (!name || durationMinutes <= 0 || !active) return null
-
-    return {
-      id: fieldString(formData, `variantId${index}`) || null,
-      name,
-      durationMinutes,
-      processingMinutes: positiveMinutes(formData, `variantProcessingMinutes${index}`, 0),
-      bufferBeforeMinutes: positiveMinutes(formData, `variantBufferBeforeMinutes${index}`, 0),
-      bufferAfterMinutes: positiveMinutes(formData, `variantBufferAfterMinutes${index}`, 0),
-      priceCents: fieldPriceCents(formData, `variantPrice${index}`),
-      currency: fieldString(formData, `variantCurrency${index}`).toUpperCase() || "USD",
-      active: true,
-      clientVisible: !fieldBoolean(formData, `variantHidden${index}`),
-      sortOrder: index,
-    }
-  }).filter(Boolean)
-
-  if (variants.length === 0) {
-    throw new Error("Add at least one service variant with a valid duration.")
+  const { variants, errors } = readServiceVariantSubmission(formData)
+  if (!variants.length) {
+    throw new Error(Object.values(errors)[0] ?? "Add at least one service variant.")
   }
-
-  return variants as Array<{
-    id: string | null
-    name: string
-    durationMinutes: number
-    processingMinutes: number
-    bufferBeforeMinutes: number
-    bufferAfterMinutes: number
-    priceCents: number | null
-    currency: string
-    active: boolean
-    clientVisible: boolean
-    sortOrder: number
-  }>
+  return variants
 }
 
 /**
@@ -131,22 +83,16 @@ function parseServiceVariants(formData: FormData) {
 async function assertServiceCatalogLimits({
   practiceId,
   userId,
-  variantCount,
   resultingActive,
   updatingServiceId,
 }: {
   practiceId: string
   userId: string
-  variantCount: number
   resultingActive: boolean
   updatingServiceId?: string
 }) {
   const entitlements = await getUserEntitlementState(prisma, userId)
   if (entitlements.hasFeature(FEATURE_KEYS.calendarFullScheduling)) return
-
-  if (variantCount > FREE_CALENDAR_LIMITS.activeVariantsPerService) {
-    throw new Error("Free calendars can keep up to three active variants per service.")
-  }
 
   if (resultingActive) {
     const activeServiceCount = await prisma.serviceType.count({
@@ -162,34 +108,6 @@ async function assertServiceCatalogLimits({
   }
 }
 
-/**
- * Resolves named practice resources inside the service write transaction.
- * Existing resources are reused by name; missing resources are created and the
- * resulting records are returned for variant-resource join rows.
- */
-async function ensureCalendarResources(tx: Prisma.TransactionClient, practiceId: string, names: string[]) {
-  const resources = []
-
-  for (const name of names) {
-    const existing = await tx.calendarResource.findFirst({
-      where: { practiceId, name },
-    })
-
-    if (existing) {
-      resources.push(existing)
-    } else {
-      resources.push(await tx.calendarResource.create({
-        data: {
-          practiceId,
-          name,
-        },
-      }))
-    }
-  }
-
-  return resources
-}
-
 export async function createService(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -200,7 +118,6 @@ export async function createService(formData: FormData) {
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   const variants = parseServiceVariants(formData)
-  const resourceNames = parseResourceNames(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({
     modality: fieldString(formData, "modality"),
@@ -222,13 +139,14 @@ export async function createService(formData: FormData) {
   })
 
   await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
-  await assertServiceCatalogLimits({ practiceId, userId, variantCount: variants.length, resultingActive })
+  await assertServiceCatalogLimits({ practiceId, userId, resultingActive })
 
   if (!name) {
     throw new Error("Service name is required.")
   }
 
   const service = await prisma.$transaction(async (tx) => {
+    const resources = await resolveServiceResources(tx, practiceId, formData)
     const category = await resolveServiceCategory(tx, practiceId, formData)
     const createdService = await tx.serviceType.create({
       data: {
@@ -277,16 +195,7 @@ export async function createService(formData: FormData) {
       include: { variants: true },
     })
 
-    const resources = await ensureCalendarResources(tx, practiceId, resourceNames)
-    if (resources.length > 0) {
-      await tx.serviceVariantResource.createMany({
-        data: createdService.variants.flatMap((variant) => resources.map((resource) => ({
-          serviceVariantId: variant.id,
-          resourceId: resource.id,
-        }))),
-        skipDuplicates: true,
-      })
-    }
+    await saveServiceResources(tx, createdService.variants, new Set(), resources)
 
     return createdService
   })
@@ -307,7 +216,6 @@ export async function updateService(formData: FormData) {
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   const variants = parseServiceVariants(formData)
-  const resourceNames = parseResourceNames(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({
     modality: fieldString(formData, "modality"),
@@ -339,7 +247,6 @@ export async function updateService(formData: FormData) {
   await assertServiceCatalogLimits({
     practiceId,
     userId,
-    variantCount: variants.length,
     resultingActive,
     updatingServiceId: serviceId,
   })
@@ -354,6 +261,7 @@ export async function updateService(formData: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const resources = await resolveServiceResources(tx, practiceId, formData)
     const category = await resolveServiceCategory(tx, practiceId, formData)
     await tx.serviceType.update({
       where: { id: serviceId },
@@ -387,23 +295,20 @@ export async function updateService(formData: FormData) {
       },
     })
 
-    await tx.serviceVariant.deleteMany({
-      where: {
-        serviceTypeId: serviceId,
-        id: { notIn: variants.map((variant) => variant.id).filter(Boolean) as string[] },
-      },
+    // The service update locks the parent before checking that this editor still has
+    // the complete set of saved variants. Keep their identities and historical references.
+    const existingVariants = await tx.serviceVariant.findMany({
+      where: { serviceTypeId: serviceId },
+      select: { id: true },
     })
+    const submittedIds = new Set(variants.flatMap((variant) => variant.id ? [variant.id] : []))
+    if (existingVariants.length !== submittedIds.size || existingVariants.some(({ id }) => !submittedIds.has(id))) {
+      throw new Error("Saved variants have changed. Reopen this service before saving.")
+    }
 
     const savedVariants = []
     for (const variant of variants) {
       if (variant.id) {
-        const existingVariant = await tx.serviceVariant.findFirst({
-          where: { id: variant.id, serviceTypeId: serviceId },
-          select: { id: true },
-        })
-        if (!existingVariant) {
-          throw new Error("Choose a valid service variant.")
-        }
         savedVariants.push(await tx.serviceVariant.update({
           where: { id: variant.id },
           data: {
@@ -438,20 +343,8 @@ export async function updateService(formData: FormData) {
       }
     }
 
-    await tx.serviceVariantResource.deleteMany({
-      where: { serviceVariant: { serviceTypeId: serviceId } },
-    })
-
-    const resources = await ensureCalendarResources(tx, practiceId, resourceNames)
-    if (resources.length > 0) {
-      await tx.serviceVariantResource.createMany({
-        data: savedVariants.flatMap((variant) => resources.map((resource) => ({
-          serviceVariantId: variant.id,
-          resourceId: resource.id,
-        }))),
-        skipDuplicates: true,
-      })
-    }
+    const existingVariantIds = new Set(variants.flatMap(({ id }) => id ? [id] : []))
+    await saveServiceResources(tx, savedVariants, existingVariantIds, resources)
   })
 
   revalidatePath("/calendar")

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import { readServiceVariantSubmission } from "../lib/service-variant-editor.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const compile = createCompiledModuleLoader(import.meta.url)
@@ -24,7 +25,9 @@ function serviceEditor() {
     },
     serviceType: {
       create: async ({ data }) => {
-        const service = { ...data, id: `service-${services.length + 1}`, variants: [] }
+        const id = `service-${services.length + 1}`
+        const variants = data.variants.create.map((variant, index) => ({ ...variant, id: `${id}-variant-${index}` }))
+        const service = { ...data, id, variants }
         services.push(service)
         return service
       },
@@ -32,16 +35,17 @@ function serviceEditor() {
       update: async ({ where, data }) => Object.assign(services.find((row) => matches(row, where)), data),
     },
     serviceVariant: {
-      deleteMany: async () => {},
-      create: async () => ({ id: "variant-1" }),
+      findMany: async ({ where }) => services.find(({ id }) => id === where.serviceTypeId).variants,
+      update: async ({ where, data }) => Object.assign(services.flatMap(({ variants }) => variants).find(({ id }) => id === where.id), data),
     },
-    serviceVariantResource: { deleteMany: async () => {} },
   }
   const modules = {
     "server-only": {},
     "next/cache": { revalidatePath: () => {} },
     "next/navigation": { redirect: (path) => { throw new Error(path) } },
     "@/lib/prisma": { prisma },
+    "@/lib/service-variant-editor": { readServiceVariantSubmission },
+    "@/lib/calendar-resource-name": { resourceNameKey: (value) => value.trim().toLowerCase() },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/membership": {
       FEATURE_KEYS: {},
@@ -62,8 +66,6 @@ function serviceEditor() {
       },
       fieldString: (data, key) => String(data.get(key) ?? "").trim(),
       fieldBoolean: (data, key) => data.get(key) === "on",
-      fieldPriceCents: () => null,
-      positiveMinutes: (data, key, fallback) => Number(data.get(key) ?? fallback),
     },
   }
   const load = (name) => {
@@ -71,13 +73,15 @@ function serviceEditor() {
     return compile(readFileSync(new URL(path, import.meta.url), "utf8"), path, modules)
   }
   modules["./service-categories"] = load("service-categories")
+  modules["./service-resources"] = load("service-resources")
   const { createService, updateService } = load("services")
   return {
     async save(practiceId, selection, serviceId) {
       const form = new FormData()
       for (const [key, value] of Object.entries({
-        practiceId, name: "Synthetic massage", variantName0: "Default", variantDurationMinutes0: "60",
-        variantCount: "1", categorySelection: JSON.stringify(selection), ...(serviceId ? { serviceId } : {}),
+        practiceId, name: "Synthetic massage", variantName0: "Default", variantDurationHours0: "1",
+        categorySelection: JSON.stringify(selection),
+        ...(serviceId ? { serviceId, variantId0: services.find(({ id }) => id === serviceId).variants[0].id } : {}),
       })) form.set(key, value)
       const save = serviceId ? updateService : createService
       let path

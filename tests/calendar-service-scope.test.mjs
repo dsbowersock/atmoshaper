@@ -28,6 +28,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
         return [{ id: `category-${where.practiceId}`, name: `Category ${where.practiceId}`, parentId: null }]
       },
     },
+    calendarResource: {
+      findMany: async args => {
+        reads.push({ kind: "resources", where: args.where })
+        return [{ id: `room-${args.where.practiceId}`, name: "Room 1" }]
+      },
+    },
     serviceType: {
       findMany: async args => { reads.push({ kind: "services", where: args.where }); return [service] },
       findFirst: async args => { reads.push({ kind: "service", where: args.where }); return service },
@@ -77,6 +83,7 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
       const { props } = findElement(tree, node => node.type === "service-form")
       assert.equal(props.practiceId, "b")
       assert.deepEqual(props.categories.map(choice => choice.id), ["category-b"])
+      assert.deepEqual(props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })
   test(`${file} rejects an unowned practice without falling back or reading its catalog`, async () => {

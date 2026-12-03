@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
+import { ServiceResourcePicker } from "./service-resource-picker"
+import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
 type ServiceFormService = Prisma.ServiceTypeGetPayload<{
   include: {
@@ -28,23 +30,6 @@ type ServiceFormProvider = {
     name: string | null
     email: string | null
   }
-}
-
-function priceValue(cents?: number | null) {
-  return cents == null ? "" : String(cents / 100)
-}
-
-function resourceNames(service?: ServiceFormService | null) {
-  if (!service) return ""
-
-  const names = new Set<string>()
-  for (const variant of service.variants) {
-    for (const requirement of variant.resourceRequirements) {
-      names.add(requirement.resource.name)
-    }
-  }
-
-  return [...names].join(", ")
 }
 
 function refLabels(value: Prisma.JsonValue | null | undefined) {
@@ -68,19 +53,30 @@ function promptText(value: Prisma.JsonValue | null | undefined) {
 export function ServiceForm({
   practiceId,
   providers = [],
+  resources = [],
   service = null,
   categories = [],
 }: {
   practiceId: string
   providers?: ServiceFormProvider[]
   categories?: ServiceCategoryChoice[]
+  resources?: { id: string; name: string; active: boolean }[]
   service?: ServiceFormService | null
 }) {
-  const variants = service?.variants ?? []
+  const variants = service?.variants.map(({
+    id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
+    priceCents, currency, active, clientVisible, sortOrder,
+  }) => ({
+    id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
+    priceCents, currency, active, clientVisible, sortOrder,
+  })) ?? []
   const action = service ? updateServiceAction : createServiceAction
+  const selectedResourceIds = [...new Set((service?.variants ?? []).flatMap((variant) =>
+    variant.resourceRequirements.map(({ resourceId }) => resourceId),
+  ))].filter((id) => resources.some((resource) => resource.id === id))
 
   return (
-    <form action={action} className="grid gap-4">
+    <ServiceEditorForm action={action}>
       <input type="hidden" name="practiceId" value={practiceId} />
       {service ? <input type="hidden" name="serviceId" value={service.id} /> : null}
 
@@ -95,25 +91,23 @@ export function ServiceForm({
             <Input id="name" name="name" defaultValue={service?.name ?? ""} placeholder="Therapeutic massage" required />
           </div>
           <ServiceCategoryPicker choices={categories} currentId={service?.categoryId} currentLabel={service?.category} />
-          <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
             <Label htmlFor="color">Calendar color</Label>
             <ColorPickerFormInput
               id="color"
               name="color"
               label="Calendar color"
+              showValue
               defaultValue={service?.color ?? "#f97316"}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="resourceNames">Required resources</Label>
-            <Input id="resourceNames" name="resourceNames" defaultValue={resourceNames(service)} placeholder="Room 1, Table warmer" />
-          </div>
+          <ServiceResourcePicker resources={resources} selectedIds={selectedResourceIds} />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="bodyRegions">Body-region focus</Label>
+            <Label htmlFor="bodyRegions">Body-region focus (optional)</Label>
             <Input id="bodyRegions" name="bodyRegions" defaultValue={service?.bodyRegions.join(", ") ?? ""} placeholder="Neck, shoulder, low back" />
           </div>
           <div className="space-y-2 md:col-span-2">
@@ -169,60 +163,7 @@ export function ServiceForm({
         </CardContent>
       </Card>
 
-      <Card className={appSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Variants</CardTitle>
-          <CardDescription>Variants set the bookable duration, processing time, buffers, and displayed price.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {Array.from({ length: 3 }, (_, index) => {
-            const variant = variants[index]
-            return (
-              <div key={variant?.id ?? index} className={`${appInsetClassName} grid gap-3 p-3 md:grid-cols-6`}>
-                {variant ? <input type="hidden" name={`variantId${index}`} value={variant.id} /> : null}
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor={`variantName${index}`}>Variant</Label>
-                  <Input id={`variantName${index}`} name={`variantName${index}`} defaultValue={variant?.name ?? (index === 0 ? "Default" : "")} placeholder="60 minute" required={index === 0} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantDurationMinutes${index}`}>Work</Label>
-                  <Input id={`variantDurationMinutes${index}`} name={`variantDurationMinutes${index}`} type="number" min="1" defaultValue={variant?.durationMinutes ?? (index === 0 ? 60 : "")} required={index === 0} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantProcessingMinutes${index}`}>Processing</Label>
-                  <Input id={`variantProcessingMinutes${index}`} name={`variantProcessingMinutes${index}`} type="number" min="0" defaultValue={variant?.processingMinutes ?? 0} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantBufferBeforeMinutes${index}`}>Before</Label>
-                  <Input id={`variantBufferBeforeMinutes${index}`} name={`variantBufferBeforeMinutes${index}`} type="number" min="0" defaultValue={variant?.bufferBeforeMinutes ?? 0} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantBufferAfterMinutes${index}`}>After</Label>
-                  <Input id={`variantBufferAfterMinutes${index}`} name={`variantBufferAfterMinutes${index}`} type="number" min="0" defaultValue={variant?.bufferAfterMinutes ?? 0} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantPrice${index}`}>Price</Label>
-                  <Input id={`variantPrice${index}`} name={`variantPrice${index}`} type="number" min="0" step="0.01" defaultValue={priceValue(variant?.priceCents)} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`variantCurrency${index}`}>Currency</Label>
-                  <Input id={`variantCurrency${index}`} name={`variantCurrency${index}`} defaultValue={variant?.currency ?? "USD"} />
-                </div>
-                {index > 0 ? (
-                  <label className="flex items-center gap-2 text-sm md:col-span-2">
-                    <Checkbox name={`variantActive${index}`} defaultChecked={Boolean(variant?.active)} />
-                    <span>Use this variant</span>
-                  </label>
-                ) : null}
-                <label className="flex items-center gap-2 text-sm md:col-span-2">
-                  <Checkbox name={`variantHidden${index}`} defaultChecked={variant ? !variant.clientVisible : false} />
-                  <span>Hide from client booking</span>
-                </label>
-              </div>
-            )
-          })}
-        </CardContent>
-      </Card>
+      <ServiceVariantFields variants={variants} />
 
       <Card className={appSurfaceClassName}>
         <CardHeader>
@@ -266,6 +207,6 @@ export function ServiceForm({
       <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">
         {service ? "Update service" : "Create service"}
       </Button>
-    </form>
+    </ServiceEditorForm>
   )
 }
