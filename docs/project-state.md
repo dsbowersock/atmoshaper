@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 3 scheduling and booking integration
+
+Spec #178 is in progress on `codex/spec-178`, starting from verified main commit `dc1b0b30`. The tested integration includes client booking management (#211), preview and import of clients and service variants (#226), and appointment waitlist entry and management (#179). The first PR is a draft. Appointment cancellation offers, client rescheduling, and schedule and booking import are the next active tickets. [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) · [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Dependency graph and checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+Desktop and mobile acceptance uses disposable local PostgreSQL and controlled provider fixtures. GitHub CI runs on the integration branch with Vercel previews disabled for that branch. Provider verification, deployment, and hosted migrations require their applicable approvals.
+
 ## December 3 private practice service editor candidate
 
 [Issue #171](https://github.com/dsbowersock/atmoshaper/issues/171) is integrated locally on `codex/spec-171`. Practice owners can save up to 30 variants with per-row prices and timing, reuse workspace categories, and assign multiple required resources. Public booking displays client arrival and finish while the provider calendar and resource bookings retain the full reservation. The category migration preserves existing service assignments and historical appointment snapshots.
