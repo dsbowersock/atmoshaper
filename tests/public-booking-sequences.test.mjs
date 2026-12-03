@@ -146,15 +146,18 @@ test("client availability shows a 30-minute appointment and excludes private-tim
   ])
   assert.equal(combined?.endsAt, at("10:45").toISOString())
 
-  addOn.bufferBeforeMinutes = 5
-  offered = await options([addOn.id])
-  const fiveMinutePrep = offered.find((option) => option.startsAt === at("09:00").toISOString())
-  assert.equal(fiveMinutePrep?.items[1].startsAt, at("10:35").toISOString())
-  assert.equal(fiveMinutePrep?.endsAt, at("10:50").toISOString())
-  addOn.bufferBeforeMinutes = 0
-
   primary.bufferBeforeMinutes = primary.bufferAfterMinutes = primary.processingMinutes = 0
   offered = await options([addOn.id])
   assert.equal(offered[0].startsAt, at("08:00").toISOString())
   assert.equal(offered[0].endsAt, at("08:45").toISOString())
+
+  addOn.bufferBeforeMinutes = 10
+  offered = await options([addOn.id])
+  assert.equal(offered[0].items[1].occupiedStartsAt, at("08:30").toISOString())
+  assert.equal(offered[0].items[1].startsAt, at("08:40").toISOString())
+  assert.equal(offered[0].endsAt, at("08:55").toISOString())
+
+  primary.bufferAfterMinutes = 5
+  addOn.bufferBeforeMinutes = 0
+  assert.deepEqual(await options([addOn.id]), [])
 })

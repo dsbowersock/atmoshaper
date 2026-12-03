@@ -394,6 +394,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "public-provider-ingress.spec.ts",
     "public-routes.spec.ts",
     "pwa.spec.ts",
+    "service-variant-editor.spec.ts",
   ]
 
   const developmentOnlySpecs = new Set(
@@ -418,8 +419,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 18)
-  assert.equal(expectedPairs.size, 36)
+  assert.equal(expectedSpecs.length, 19)
+  assert.equal(expectedPairs.size, 38)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -472,6 +473,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/interaction-feedback.spec.ts",
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
+          "**/service-variant-editor.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },
@@ -500,6 +502,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/interaction-feedback.spec.ts",
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
+          "**/service-variant-editor.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },

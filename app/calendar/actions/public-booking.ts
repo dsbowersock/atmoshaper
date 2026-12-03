@@ -375,17 +375,18 @@ async function trustedPublicBookingPath(
   return path
 }
 
-/** Uses saved client times for an exact replay, including after transport recovery. */
+/** Uses saved client times and appointment approval states for an exact replay. */
 function publicBookingReplayReceipt(
   existing: ExistingPublicBookingRequest,
 ): PublicBookingReceipt | undefined {
-  const first = existing?.appointments[0]
-  const last = existing?.appointments.at(-1)
+  if (!existing) return undefined
+  const first = existing.appointments[0]
+  const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
   return {
     startsAt: first.startsAt.toISOString(),
     endsAt: last.endsAt.toISOString(),
-    confirmed: existing?.status === "CONFIRMED",
+    confirmed: existing.appointments.every(({ status }) => status === "CONFIRMED"),
   }
 }
 

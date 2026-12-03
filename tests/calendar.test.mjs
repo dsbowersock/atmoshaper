@@ -63,6 +63,18 @@ describe("Calendar scheduling helpers", () => {
     assert.deepEqual(slots.map((slot) => slot.label), ["9:00 AM"])
   })
 
+  it("drops missing spring-forward arrival grid points without duplicating valid times", () => {
+    const slots = buildAvailabilitySlots({
+      date: "2026-03-08",
+      timeZone: "America/New_York",
+      serviceDurationMinutes: 15,
+      stepMinutes: 30,
+      rules: [{ dayOfWeek: 0, startMinute: 60, endMinute: 240 }],
+    })
+    assert.deepEqual(slots.map(({ label }) => label), ["1:00 AM", "1:30 AM", "3:00 AM", "3:30 AM"])
+    assert.equal(new Set(slots.map(({ startsAt }) => startsAt.toISOString())).size, slots.length)
+  })
+
   it("parses and formats practice time inputs", () => {
     assert.equal(parseTimeToMinute("09:30"), 570)
     assert.equal(parseTimeToMinute("25:00"), null)

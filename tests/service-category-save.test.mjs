@@ -76,12 +76,13 @@ function serviceEditor() {
   modules["./service-resources"] = load("service-resources")
   const { createService, updateService } = load("services")
   return {
-    async save(practiceId, selection, serviceId) {
+    async save(practiceId, selection, serviceId, extraFields = {}) {
       const form = new FormData()
       for (const [key, value] of Object.entries({
         practiceId, name: "Synthetic massage", variantName0: "Default", variantDurationHours0: "1",
         categorySelection: JSON.stringify(selection),
         ...(serviceId ? { serviceId, variantId0: services.find(({ id }) => id === serviceId).variants[0].id } : {}),
+        ...extraFields,
       })) form.set(key, value)
       const save = serviceId ? updateService : createService
       let path
@@ -134,4 +135,14 @@ test("a service editor cannot select a category or create a subcategory in anoth
   await assert.rejects(editor.save("practice-c", { kind: "create", name: "Massage" }), /Access denied/)
   const second = await editor.save("practice-b", { kind: "create", name: "Massage" })
   assert.notEqual(editor.reopen(second).categoryId, categoryId)
+})
+
+test("stale name-based resource forms are rejected even when the old resource field is empty", async () => {
+  const editor = serviceEditor()
+  const serviceId = await editor.save("practice-a", { kind: "keep" })
+  await assert.rejects(editor.save("practice-a", { kind: "keep" }, undefined, { resourceNames: "Room 1" }), /editor has changed/)
+  await assert.rejects(editor.save("practice-a", { kind: "keep" }, serviceId, {
+    resourceNames: "", name: "Name from a stale edit",
+  }), /editor has changed/)
+  assert.equal(editor.reopen(serviceId).name, "Synthetic massage")
 })

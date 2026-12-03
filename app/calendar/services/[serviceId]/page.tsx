@@ -45,7 +45,7 @@ export default async function EditServicePage({
         variants: {
           include: {
             resourceRequirements: {
-              include: { resource: true },
+              select: { resourceId: true },
             },
           },
           orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }],

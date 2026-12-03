@@ -124,6 +124,16 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await expect(resources.getByRole("checkbox", { name: "Room 1" })).toBeChecked()
     await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
 
+    const room = await prisma.calendarResource.findFirstOrThrow({ where: { practiceId, name: "Room 1" } })
+    const longVariant = await prisma.serviceVariant.findFirstOrThrow({
+      where: { name: "90 minutes", serviceType: { practiceId } },
+    })
+    await prisma.serviceVariantResource.deleteMany({ where: { serviceVariantId: longVariant.id, resourceId: room.id } })
+    await page.reload()
+    const roomAssignment = resources.getByRole("combobox", { name: "Room 1" })
+    await expect(roomAssignment).toHaveValue("some")
+    await expect(roomAssignment.locator("option:checked")).toHaveText("Required for some variants")
+
     await category.fill("Sports")
     await page.getByRole("button", { name: "Create “Sports” under Massage" }).press("Enter")
     const update = page.getByRole("button", { name: "Update service" })
@@ -137,16 +147,24 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     }
     await submitUpdate()
     await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
+    await expect(roomAssignment).toHaveValue("some")
+    expect(await prisma.serviceVariantResource.count({
+      where: { serviceVariantId: longVariant.id, resourceId: room.id },
+    })).toBe(0)
 
     await category.fill(" sports ")
     const suggestions = page.getByRole("list", { name: "Category suggestions" })
     await suggestions.getByRole("button", { name: "Massage / Sports" }).press("Enter")
     await page.getByLabel("Service name", { exact: true }).fill("Synthetic massage updated")
+    await roomAssignment.selectOption({ label: "Apply to all variants" })
     await submitUpdate()
     await expect(page.getByLabel("Service name", { exact: true })).toHaveValue("Synthetic massage updated")
     await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
     await expect(resources.getByRole("checkbox", { name: "Room 1" })).toBeChecked()
     await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
+    expect(await prisma.serviceVariantResource.count({
+      where: { serviceVariantId: longVariant.id, resourceId: room.id },
+    })).toBe(1)
 
     const buyer = await buyerContext.newPage()
     const chooseTime = async (buyerName: string, buyerEmail: string) => {
