@@ -2,12 +2,26 @@ import "server-only"
 
 import { sendWaitlistOpeningEmail } from "@/lib/auth-mail"
 import { getSiteUrl } from "@/lib/auth-env"
-import { readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
+import { matchWaitlistCancellationRelease, readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
 import { prisma } from "@/lib/prisma"
 
 /** Dispatch only committed intents. Keep an SMTP attempt fenced if delivery is ambiguous. */
 export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
   if (!eventIds.length) return
+  const releases = await prisma.bookingWaitlistCancellationRelease.findMany({
+    where: { id: { in: eventIds }, processedAt: null, expiresAt: { gt: new Date() } },
+  })
+  for (const release of releases) {
+    const notices = await matchWaitlistCancellationRelease(prisma, release)
+    await prisma.$transaction(async (tx) => {
+      const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
+        where: { id: release.id, processedAt: null }, data: { processedAt: new Date() },
+      })
+      if (completed.count === 1 && notices.length) {
+        await tx.bookingWaitlistOpeningNotice.createMany({ data: notices, skipDuplicates: true })
+      }
+    })
+  }
   const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
     where: { releaseEventId: { in: eventIds }, startsAt: { gt: new Date() }, deliveryAttemptedAt: null },
     select: { id: true, entry: { select: { practiceClient: { select: { userId: true } } } } },

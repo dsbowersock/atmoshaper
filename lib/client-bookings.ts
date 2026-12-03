@@ -205,7 +205,7 @@ export async function updateClientBooking(credential: ClientBookingCredential, r
         payload: { appointmentId: row.id, status: isCancel ? "CANCELLED" : "CONFIRMED" },
       })
     }
-    const waitlistReleaseEventId = await queueWaitlistCancellationRelease(tx, released, now)
+    const waitlistReleaseEventId = await queueWaitlistCancellationRelease(tx, released)
     const updated = await readBooking(tx, credential, now)
     return { model: updated ? bookingModel(updated, now) : null, changed: true as const,
       cancelledEventIds: isCancel ? eventIds : [], waitlistReleaseEventId, practiceSlug: first.practice.slug }

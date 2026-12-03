@@ -2641,6 +2641,7 @@ model Practice {
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  waitlistCancellationReleases BookingWaitlistCancellationRelease[]
   stripeMerchant PracticeStripeMerchant?
   squareMerchant PracticeSquareMerchant?
   calendarAuditLogs CalendarAuditLog[]
@@ -3292,6 +3293,19 @@ model BookingWaitlistEntry {
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
   @@index([createdById, createdAt])
+}
+
+// Freezing the capacity in the cancellation transaction lets matching run after commit.
+model BookingWaitlistCancellationRelease {
+  id          String   @id
+  practiceId  String
+  reservations Json
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+  processedAt DateTime?
+  practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@index([practiceId])
 }
 
 // A first-come notice is bound to one released reservation and one recipient.

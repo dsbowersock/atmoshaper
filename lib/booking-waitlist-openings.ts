@@ -52,7 +52,10 @@ function noticeEmail(client: Recipient) {
 export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
   if (!validWaitlistOpeningId(id)) return null
   const notice = await db.bookingWaitlistOpeningNotice.findFirst({
-    where: { id, startsAt: { gt: now }, entry: openWaitlistEntryWhere(now) },
+    where: {
+      id, startsAt: { gt: now },
+      OR: [{ entry: openWaitlistEntryWhere(now) }, { claimedBookingGroupId: { not: null } }],
+    },
     include: noticeInclude,
   })
   if (!notice || noticeEmail(notice.entry.practiceClient) !== notice.recipientEmail
@@ -105,7 +108,7 @@ export async function resolveWaitlistOpening(db: Db, notice: Notice, now = new D
 /** Snapshot the occupied provider and room intervals while the cancellation still holds its scheduling locks. */
 export async function captureWaitlistCancellationRelease(tx: Db, eventIds: string[], now = new Date()) {
   if (!eventIds.length) return []
-  return tx.calendarEvent.findMany({
+  const events = await tx.calendarEvent.findMany({
     where: {
       id: { in: eventIds }, kind: "APPOINTMENT", blocksAvailability: true,
       status: { in: ["REQUESTED", "CONFIRMED"] }, endsAt: { gt: now },
@@ -121,12 +124,23 @@ export async function captureWaitlistCancellationRelease(tx: Db, eventIds: strin
     },
     orderBy: { id: "asc" },
   })
+  return events.map((event) => ({
+    id: event.id, practiceId: event.practiceId, ownerUserId: event.ownerUserId,
+    ...serializedInterval(event), practiceClientId: event.appointment?.practiceClientId ?? null,
+    resourceBookings: event.resourceBookings.map((resource) => ({
+      resourceId: resource.resourceId, ...serializedInterval(resource),
+    })),
+  }))
+}
+
+function serializedInterval(interval: { startsAt: Date; endsAt: Date }) {
+  return { startsAt: interval.startsAt.toISOString(), endsAt: interval.endsAt.toISOString() }
 }
 
 type ReleasedEvents = Awaited<ReturnType<typeof captureWaitlistCancellationRelease>>
 
-function overlaps(startsAt: string, endsAt: string, interval: { startsAt: Date; endsAt: Date }) {
-  return startsAt < interval.endsAt.toISOString() && interval.startsAt.toISOString() < endsAt
+function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string; endsAt: string }) {
+  return startsAt < interval.endsAt && interval.startsAt < endsAt
 }
 
 function usesReleasedCapacity(option: Option, events: ReleasedEvents, resourcesByVariant: Map<string, string[]>) {
@@ -155,8 +169,8 @@ async function findOpening(
   const providerChoices = entry.providerPreference === "REQUIRED"
     ? [entry.preferredProviderId].filter((id): id is string => Boolean(id))
     : practice.bookingPolicy?.anyProviderEnabled === false ? providerIds : [""]
-  const startsAt = new Date(Math.min(...released.map((event) => +event.startsAt)))
-  const endsAt = new Date(Math.max(...released.map((event) => +event.endsAt)))
+  const startsAt = new Date(Math.min(...released.map((event) => Date.parse(event.startsAt))))
+  const endsAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
   const match = (option: Option) => fitsEntry(entry, option, practice)
     && usesReleasedCapacity(option, released, resourcesByVariant)
   const options: Option[] = []
@@ -185,17 +199,38 @@ async function findOpening(
     ?? options[0] ?? null
 }
 
-/** Record one durable email intent per recipient under the cancellation transaction, after freeing the capacity. */
-export async function queueWaitlistCancellationRelease(tx: Db, released: ReleasedEvents, now = new Date()) {
+/** Commit the released capacity with the cancellation. Matching happens after provider and resource locks are released. */
+export async function queueWaitlistCancellationRelease(tx: Db, released: ReleasedEvents) {
   const source = released[0]
   if (!source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
-  const practiceId = source.practiceId
+  const now = new Date()
+  const entry = await tx.bookingWaitlistEntry.findFirst({
+    where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, primaryServiceVariantId: { not: null } },
+    select: { id: true },
+  })
+  if (!entry) return null
+  const expiresAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
+  await tx.bookingWaitlistCancellationRelease.createMany({
+    data: { id: source.id, practiceId: source.practiceId, reservations: released, expiresAt, createdAt: now },
+    skipDuplicates: true,
+  })
+  return source.id
+}
+
+/** Builds one notice per eligible recipient from the server-generated reservation snapshot. */
+export async function matchWaitlistCancellationRelease(
+  tx: Db,
+  release: { id: string; practiceId: string; reservations: Prisma.JsonValue; createdAt: Date },
+  now = new Date(),
+): Promise<Prisma.BookingWaitlistOpeningNoticeCreateManyInput[]> {
+  const { practiceId } = release
+  const released = release.reservations as ReleasedEvents
   const entries = await tx.bookingWaitlistEntry.findMany({
-    where: { ...openWaitlistEntryWhere(now), practiceId, primaryServiceVariantId: { not: null } },
+    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, primaryServiceVariantId: { not: null } },
     include: noticeInclude.entry.include,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   })
-  if (!entries.length || !await hasPracticeClientScheduling(tx, practiceId)) return null
+  if (!entries.length || !await hasPracticeClientScheduling(tx, practiceId)) return []
   const practice = await tx.practice.findUnique({
     where: { id: practiceId },
     select: {
@@ -203,7 +238,7 @@ export async function queueWaitlistCancellationRelease(tx: Db, released: Release
       memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true }, orderBy: { userId: "asc" } },
     },
   })
-  if (!practice) return null
+  if (!practice) return []
 
   const variants = await tx.serviceVariant.findMany({
     where: { id: { in: [...new Set(entries.flatMap((entry) => [entry.primaryServiceVariantId!, ...entry.addOnServiceVariantIds]))] },
@@ -215,17 +250,15 @@ export async function queueWaitlistCancellationRelease(tx: Db, released: Release
   ]))
   const recipients = new Set<string>()
   const notices: Prisma.BookingWaitlistOpeningNoticeCreateManyInput[] = []
-  const cancelledClients = new Set(released.map((event) => event.appointment?.practiceClientId))
+  const cancelledClients = new Set(released.map((event) => event.practiceClientId))
   for (const entry of entries) {
     const recipientEmail = noticeEmail(entry.practiceClient)
     if (!recipientEmail || recipients.has(recipientEmail) || cancelledClients.has(entry.practiceClientId)) continue
     const option = await findOpening(tx, entry, released, practice, practice.memberships.map(({ userId }) => userId), resourcesByVariant, now)
     if (!option) continue
     recipients.add(recipientEmail)
-    notices.push({ id: randomUUID(), releaseEventId: source.id, entryId: entry.id,
+    notices.push({ id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
       recipientEmail, startsAt: new Date(option.startsAt), optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId })
   }
-  if (!notices.length) return null
-  await tx.bookingWaitlistOpeningNotice.createMany({ data: notices, skipDuplicates: true })
-  return source.id
+  return notices
 }
