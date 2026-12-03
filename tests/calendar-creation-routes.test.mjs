@@ -98,7 +98,7 @@ describe("calendar creation route wiring", () => {
     assert.match(serviceActions, /async function assertServiceCatalogLimits/)
     assert.match(serviceActions, /resultingActive: boolean/)
     assert.match(serviceActions, /id: \{ not: updatingServiceId \}/)
-    assert.match(serviceActions, /assertServiceCatalogLimits\(\{ practiceId, userId, variantCount: variants\.length, resultingActive \}\)/)
+    assert.match(serviceActions, /assertServiceCatalogLimits\(\{ practiceId, userId, resultingActive \}\)/)
     assert.match(serviceActions, /updatingServiceId: serviceId/)
     assert.match(serviceActions, /prepNotes: String\(policyFields\.prepNotes \?\? ""\) \|\| null/)
     assert.doesNotMatch(serviceActions, /if \(!serviceId \|\| !name\)/)

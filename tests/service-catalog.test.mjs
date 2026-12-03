@@ -193,7 +193,6 @@ describe("service catalog scheduling helpers", () => {
     assert.deepEqual(FREE_CALENDAR_LIMITS, {
       practices: 1,
       activeServices: 3,
-      activeVariantsPerService: 3,
       publicBookingDays: 7,
     })
   })
