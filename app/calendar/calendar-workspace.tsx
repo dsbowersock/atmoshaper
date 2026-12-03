@@ -77,6 +77,7 @@ type WorkspaceEvent = {
     statusBadge?: string | null
     providerLabel?: string | null
     clientLabel?: string | null
+    clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
     personalRecordId?: string
@@ -515,6 +516,9 @@ export function CalendarWorkspace({
                   {arg.event.extendedProps.statusBadge}
                 </Badge>
               ) : null}
+              {arg.event.extendedProps.clientConfirmed && (
+                <div className="truncate opacity-80">Client confirmed attendance</div>
+              )}
               {arg.event.extendedProps.clientLabel ? (
                 <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
               ) : null}

@@ -4,6 +4,8 @@ import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
+import { getAuthSecret } from "@/lib/auth-env"
+import { accountClientBookingHref, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { normalizeEmail } from "@/lib/auth-security"
 import {
@@ -121,6 +123,7 @@ type PreparedPublicBookingRequest = {
   startsAt: Date
   preferredProviderId: string
   expectedBookingStatus: "REQUESTED" | "CONFIRMED" | ""
+  cancellationPolicies: string
   merchantTerms: string[]
   prepaymentPolicyVersion: string
   prepaymentTotal: string
@@ -230,6 +233,7 @@ function publicBookingIdentityIsBounded(identity: BookingClientIdentity): boolea
  * durable booking owner. Contact and account identity remain separate inputs.
  */
 function preparePublicBookingRequest(formData: FormData, userId: string | null): PreparedPublicBookingRequest {
+  const cancellationPolicies = fieldString(formData, "cancellationPolicies")
   const requestId = normalizePublicRequestId(formData.get("requestId"))
   const practiceId = fieldString(formData, "practiceId")
   const primaryServiceVariantId = fieldString(formData, "primaryServiceVariantId")
@@ -256,6 +260,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     || (prepaymentPolicyVersion === CARD_RESERVE_POLICY
       ? !cardReserveAccepted || !/^\[\d+(,\d+)+\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
       : cardReserveTerms !== "" || cardReserveAccepted)
+    || cancellationPolicies.length > 65_536
     || merchantTerms.length > addOnServiceVariantIds.length + 1
     || merchantTerms.some((value) => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
     || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
@@ -287,6 +292,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     startsAt,
     preferredProviderId,
     expectedBookingStatus,
+    cancellationPolicies,
     merchantTerms: merchantTerms as string[],
     prepaymentPolicyVersion,
     prepaymentTotal,
@@ -467,6 +473,16 @@ async function trustedPublicBookingPath(
   return path
 }
 
+/** Only a successful insert or an exact, owner-verified replay may mint the receipt link. */
+function bookingManagementReceipt(appointmentId: string | undefined, booking: {
+  practiceId: string; practiceClientId: string; createdById: string | null
+}, endsAt: Date) {
+  if (!appointmentId || !isClientBookingId(appointmentId)) return {}
+  const managementHref = booking.createdById ? accountClientBookingHref(appointmentId)
+    : guestClientBookingHref({ id: appointmentId, practiceId: booking.practiceId, practiceClientId: booking.practiceClientId }, endsAt, getAuthSecret())
+  return managementHref ? { managementHref } : {}
+}
+
 /** Uses saved client times and appointment approval states for an exact replay. */
 function publicBookingReplayReceipt(
   existing: ExistingPublicBookingRequest,
@@ -477,6 +493,7 @@ function publicBookingReplayReceipt(
   const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
   return {
+    ...bookingManagementReceipt(first.id, existing, last.endsAt),
     startsAt: first.startsAt.toISOString(),
     endsAt: last.endsAt.toISOString(),
     confirmed: existing.appointments.every(({ status }) => status === "CONFIRMED"),
@@ -895,6 +912,10 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
+    if (publicRequest?.cancellationPolicies && publicRequest.cancellationPolicies !== JSON.stringify(cancellationPolicies)) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "The cancellation policy changed. Review the current booking terms.")
+    }
     const expiresAt = requiresPrepayment ? prepaymentDeadline(scheduledItems[0].startsAt) : null
     if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
@@ -909,6 +930,7 @@ async function createBookingSequenceMutation({
       select: { userId: true },
     })
     const createdEventIds: string[] = []
+    let receiptAppointmentId: string | undefined
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
     let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
       sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
@@ -1079,6 +1101,7 @@ async function createBookingSequenceMutation({
           practiceClientId: practiceClient.id,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
+          serviceCancellationPolicy: variant.serviceType.cancellationPolicy ?? null,
           bookingGroupId: bookingGroup.id,
           bookingGroupOrder: item.sortOrder,
           createdById: userId,
@@ -1105,6 +1128,7 @@ async function createBookingSequenceMutation({
         },
       })
 
+      receiptAppointmentId ??= appointment.id
       if (frozenMerchant) prepaidRows.push({
         appointmentId: appointment.id, amountCents: snapshot.servicePriceCents ?? null,
         currency: snapshot.serviceCurrency ?? null, merchantRef: frozenMerchant.merchantRef,
@@ -1167,7 +1191,10 @@ async function createBookingSequenceMutation({
       publicBookingPath: publicBookingPathForPractice(context.practice),
       practiceSlug: context.practice.slug,
       outcome: "CREATED" as const,
-      receipt: { startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED" },
+      receipt: {
+        ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
+        startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",
+      },
       createdEventIds,
     }
   }

@@ -77,6 +77,8 @@ async function loadCalendarDatabaseReadiness() {
           ('PracticeMembership', 'practitionerSquareOffer'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'bookingLocation'),
+          ('Appointment', 'clientConfirmedAt'),
+          ('Appointment', 'serviceCancellationPolicy'),
           ('Appointment', 'originalMerchantPracticeId'),
           ('Appointment', 'originalMerchantLabel'),
           ('Appointment', 'originalStripeMerchantId'),

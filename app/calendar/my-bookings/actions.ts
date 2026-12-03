@@ -1,0 +1,46 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { getCurrentSession } from "@/auth"
+import { getClientBooking, updateClientBooking } from "@/lib/client-bookings"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
+
+/** Guest links are opened with a POST so the capability is absent from the URL sent to the server. */
+export async function openGuestClientBooking(token: string) {
+  if (typeof token !== "string" || token.length > 138) return null
+  try {
+    return await getClientBooking({ token })
+  } catch {
+    return null
+  }
+}
+
+export async function submitClientBookingAction(input: {
+  appointmentId?: string
+  token?: string
+  revision: string
+  action: "confirm" | "cancel"
+}) {
+  if (!input || (input.action !== "confirm" && input.action !== "cancel")
+    || typeof input.revision !== "string" || !/^[0-9a-f]{64}$/.test(input.revision)) return null
+  try {
+    const session = input.token === undefined ? await getCurrentSession() : null
+    const userId = session?.user?.id
+    const credential = typeof input.token === "string" && input.token.length <= 138
+      ? { token: input.token }
+      : userId && typeof input.appointmentId === "string" && input.appointmentId.length <= 80
+        ? { userId, appointmentId: input.appointmentId }
+        : null
+    if (!credential) return null
+    const result = await updateClientBooking(credential, input.revision, input.action)
+    if (result?.changed) {
+      await Promise.all(result.cancelledEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
+      revalidateCalendarRoutes(result.practiceSlug)
+      revalidatePath("/calendar/my-bookings")
+    }
+    return result && { model: result.model, changed: result.changed }
+  } catch {
+    return null
+  }
+}

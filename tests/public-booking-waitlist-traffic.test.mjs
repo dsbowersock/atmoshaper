@@ -1,3 +1,4 @@
+import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -488,6 +489,8 @@ function loadWaitlistAction({
           }
         },
       },
+      "@/lib/auth-env": { getAuthSecret: () => "" },
+      "@/lib/client-booking-access": clientBookingAccess,
       "@/lib/public-booking-url": {
         publicBookingPathForPractice(practice) {
           events.push("public-path")

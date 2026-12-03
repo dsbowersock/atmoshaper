@@ -1,0 +1,73 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { AppSurface } from "@/components/ui/app-surface"
+import type { ClientBookingModel } from "@/lib/client-bookings"
+import { submitClientBookingAction } from "./actions"
+import { clientBookingDate, clientBookingStatus } from "./display"
+
+export function ClientBookingDetails({ booking, appointmentId, token }: {
+  booking: ClientBookingModel
+  appointmentId?: string
+  token?: string
+}) {
+  const [updatedModel, setUpdatedModel] = useState<ClientBookingModel | null>(null)
+  const model = updatedModel ?? booking
+  const [message, setMessage] = useState("")
+  const [showCancellation, setShowCancellation] = useState(false)
+  const [pending, startTransition] = useTransition()
+  const date = (value: string) => clientBookingDate(value, model.timeZone)
+
+  function submit(action: "confirm" | "cancel") {
+    startTransition(async () => {
+      const result = await submitClientBookingAction({ appointmentId, token, action, revision: model.revision })
+      if (result?.model) setUpdatedModel(result.model)
+      setShowCancellation(false)
+      setMessage(result?.changed
+        ? action === "cancel" ? "Your booking was cancelled." : "Your confirmation was saved."
+        : result?.model ? "This booking has changed or the action deadline has passed. Review the current details."
+          : "This booking action is unavailable. Reopen your booking to try again.")
+    })
+  }
+
+  return (
+    <AppSurface title={model.practiceName} description={model.location}>
+      <ul className="space-y-3">
+        {model.appointments.map((item, index) => (
+          <li key={index}>
+            <p className="font-medium">{item.name}{item.variant ? ` · ${item.variant}` : ""}</p>
+            <p className="text-sm">{clientBookingStatus(item.status)}</p>
+            <p className="text-sm">Arrival {date(item.startsAt)}</p>
+            <p className="text-sm">Finish {date(item.endsAt)}</p>
+            {item.cancellationPolicy && <p className="mt-1 whitespace-pre-line text-sm">{item.cancellationPolicy}</p>}
+          </li>
+        ))}
+      </ul>
+      <div className="space-y-1 text-sm">
+        {model.confirmed ? <p>You confirmed you’ll attend.</p> : <p>Confirm attendance before {date(model.confirmBy)}.</p>}
+        <p>Online cancellation deadline {date(model.cancelBy)}.</p>
+        {model.cardNoticeHours !== null && <p>The accepted card policy requires {model.cardNoticeHours} hours of notice to avoid a late cancellation fee.</p>}
+        {model.hasPayment && <p>Contact the practice about refunds for this booking.</p>}
+        {(model.contactPractice || (!model.canCancel && model.appointments.some(({ status }) => status === "REQUESTED" || status === "CONFIRMED")))
+          && <p>Contact the practice if you need to change this booking.</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {model.canConfirm && <Button disabled={pending} onClick={() => submit("confirm")}>Confirm attendance</Button>}
+        {model.canCancel && !showCancellation && <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(true)}>Cancel booking</Button>}
+        {model.rebookHref && <Button asChild><Link href={model.rebookHref}>Book again</Link></Button>}
+      </div>
+      {showCancellation && (
+        <div className="space-y-2 rounded-md border p-3">
+          <p className="text-sm">Cancel this booking and release its scheduled time?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(false)}>Keep booking</Button>
+            <Button variant="destructive" disabled={pending} onClick={() => submit("cancel")}>Yes, cancel booking</Button>
+          </div>
+        </div>
+      )}
+      <p role="status" className="text-sm">{message}</p>
+    </AppSurface>
+  )
+}

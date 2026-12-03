@@ -202,7 +202,7 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
         && (+appointment.startsAt !== +appointmentTimes.startsAt || +appointment.endsAt !== +appointmentTimes.endsAt)
       await tx.appointment.update({
         where: { id: appointment.id },
-        data: { ...appointmentTimes, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
+        data: { ...appointmentTimes, clientConfirmedAt: null, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
       })
     }
 

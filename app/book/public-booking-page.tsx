@@ -22,7 +22,7 @@ type PublicBookingLookup =
   | { kind: "therapist"; practiceSlug: string; practitionerSlug: string }
   | { kind: "preview"; practiceId: string }
 
-export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookingLookup }) {
+export async function renderPublicBookingPage({ lookup, requestedService }: { lookup: PublicBookingLookup; requestedService?: string }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
   const preview = lookup.kind === "preview"
@@ -103,6 +103,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
             id: true,
             name: true,
             description: true,
+            cancellationPolicy: true,
             bookingRole: true,
             eligibleProviderIds: true,
             variants: {
@@ -223,6 +224,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
 
   const bookingModel = {
     practiceId: practice.id,
+    initialService: requestedService,
     practiceSlug: practice.slug,
     practiceName: practice.name,
     timeZone: practice.timezone,
@@ -240,6 +242,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       id: service.id,
       name: service.name,
       description: service.description,
+      cancellationPolicy: service.cancellationPolicy,
       variants: service.variants.map((variant) => ({
         id: variant.id,
         serviceId: service.id,
@@ -254,6 +257,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       id: service.id,
       name: service.name,
       description: service.description,
+      cancellationPolicy: service.cancellationPolicy,
       variants: service.variants.map((variant) => ({
         id: variant.id,
         serviceId: service.id,
@@ -281,11 +285,14 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
 
   return (
     <BookingShell practiceName={pageName}>
-      {!preview && viewerUserId ? (
+      {!preview && viewerUserId && (
         <BookingShellSection>
-          <Link className="text-sm text-primary underline" href="/appointment-waitlist">My waitlist entries</Link>
+          <nav aria-label="Manage appointments" className="flex flex-wrap gap-x-4 gap-y-2">
+            <Link className="text-sm text-primary underline" href="/calendar/my-bookings">My bookings</Link>
+            <Link className="text-sm text-primary underline" href="/appointment-waitlist">My waitlist entries</Link>
+          </nav>
         </BookingShellSection>
-      ) : null}
+      )}
       {!preview && viewerUserId && canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)
         && (stripeAppointmentCollectionEnabled() || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
         <BookingShellSection>

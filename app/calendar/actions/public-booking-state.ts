@@ -1,4 +1,4 @@
-export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean }
+export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean; managementHref?: string }
 
 export type PublicBookingActionState =
   | { status: "IDLE" }
