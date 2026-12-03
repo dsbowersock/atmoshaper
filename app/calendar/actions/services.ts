@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
-import { readServiceVariantSubmission } from "@/lib/service-variant-editor"
+import { readServiceVariantSubmission, ServiceCatalogSaveError } from "@/lib/service-variant-editor"
 import {
   FREE_CALENDAR_LIMITS,
   sanitizeServiceClinicalTemplatePayload,
@@ -70,7 +70,7 @@ function parsePromptList(value: string) {
 function parseServiceVariants(formData: FormData) {
   const { variants, errors } = readServiceVariantSubmission(formData)
   if (!variants.length) {
-    throw new Error(Object.values(errors)[0] ?? "Add at least one service variant.")
+    throw new ServiceCatalogSaveError(Object.values(errors)[0] ?? "Add at least one service variant.")
   }
   return variants
 }
@@ -103,7 +103,7 @@ async function assertServiceCatalogLimits({
       },
     })
     if (activeServiceCount >= FREE_CALENDAR_LIMITS.activeServices) {
-      throw new Error("Free calendars can keep up to three active services.")
+      throw new ServiceCatalogSaveError("Free calendars can keep up to three active services.")
     }
   }
 }
@@ -142,7 +142,7 @@ export async function createService(formData: FormData) {
   await assertServiceCatalogLimits({ practiceId, userId, resultingActive })
 
   if (!name) {
-    throw new Error("Service name is required.")
+    throw new ServiceCatalogSaveError("Service name is required.")
   }
 
   const service = await prisma.$transaction(async (tx) => {
@@ -239,10 +239,10 @@ export async function updateService(formData: FormData) {
   await assertPracticeAccess(practiceId, userId, STAFF_ROLES)
 
   if (!serviceId) {
-    throw new Error("Choose a valid service.")
+    throw new ServiceCatalogSaveError("Choose a valid service.")
   }
   if (!name) {
-    throw new Error("Service name is required.")
+    throw new ServiceCatalogSaveError("Service name is required.")
   }
   await assertServiceCatalogLimits({
     practiceId,
@@ -257,7 +257,7 @@ export async function updateService(formData: FormData) {
   })
 
   if (!existingService) {
-    throw new Error("Choose a valid service.")
+    throw new ServiceCatalogSaveError("Choose a valid service.")
   }
 
   await prisma.$transaction(async (tx) => {
@@ -303,7 +303,7 @@ export async function updateService(formData: FormData) {
     })
     const submittedIds = new Set(variants.flatMap((variant) => variant.id ? [variant.id] : []))
     if (existingVariants.length !== submittedIds.size || existingVariants.some(({ id }) => !submittedIds.has(id))) {
-      throw new Error("Saved variants have changed. Reopen this service before saving.")
+      throw new ServiceCatalogSaveError("Saved variants have changed. Reopen this service before saving.")
     }
 
     const savedVariants = []

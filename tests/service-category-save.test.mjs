@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { readServiceVariantSubmission } from "../lib/service-variant-editor.js"
+import { readServiceVariantSubmission, ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const compile = createCompiledModuleLoader(import.meta.url)
@@ -46,7 +46,7 @@ function serviceEditor() {
     "next/cache": { revalidatePath: () => {} },
     "next/navigation": { redirect: (path) => { throw new Error(path) } },
     "@/lib/prisma": { prisma },
-    "@/lib/service-variant-editor": { readServiceVariantSubmission },
+    "@/lib/service-variant-editor": { readServiceVariantSubmission, ServiceCatalogSaveError },
     "@/lib/calendar-resource-name": { resourceNameKey: (value) => value.trim().toLowerCase() },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/membership": {

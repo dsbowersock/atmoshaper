@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { createContext, useContext, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react"
 import { appInsetClassName, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,26 +15,39 @@ type VariantErrors = Record<string, string | undefined>
 const FormErrors = createContext<VariantErrors>({})
 
 /** Runs save validation without resetting any uncontrolled fields in the service editor. */
-export function ServiceEditorForm({ action, children }: { action: (data: FormData) => Promise<void>; children: ReactNode }) {
+export function ServiceEditorForm({ action, children }: { action: (data: FormData) => Promise<{ error: string } | void>; children: ReactNode }) {
   const [errors, setErrors] = useState<VariantErrors>({})
+  const [saveError, setSaveError] = useState("")
+  const [pending, startTransition] = useTransition()
 
-  function validateVariants(event: FormEvent<HTMLFormElement>) {
+  function submitService(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
     const form = event.currentTarget
-    const submission = readServiceVariantSubmission(new FormData(form))
+    const data = new FormData(form)
+    const submission = readServiceVariantSubmission(data)
+    setSaveError("")
     setErrors(submission.errors)
     const firstField = Object.keys(submission.errors)[0]
-    if (!firstField) return
+    if (firstField) {
+      requestAnimationFrame(() => {
+        const target = form.elements.namedItem(firstField) ?? form.querySelector("[data-variant-errors]")
+        if (target instanceof HTMLElement) target.focus()
+      })
+      return
+    }
 
-    event.preventDefault()
-    requestAnimationFrame(() => {
-      const target = form.elements.namedItem(firstField) ?? form.querySelector("[data-variant-errors]")
-      if (target instanceof HTMLElement) target.focus()
+    // Submit outside React's form reset so a returned error keeps the draft.
+    startTransition(async () => {
+      const result = await action(data)
+      if (result?.error) setSaveError(result.error)
     })
   }
 
   return (
     <FormErrors.Provider value={errors}>
-      <form action={action} onSubmit={validateVariants} className="grid gap-4">
+      <form onSubmit={submitService} aria-busy={pending} className="grid gap-4">
+        {saveError && <p className="text-sm text-destructive" role="alert">{saveError}</p>}
         {children}
       </form>
     </FormErrors.Provider>

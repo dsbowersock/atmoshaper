@@ -173,7 +173,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
       await expect(day).toBeVisible()
     }
     await chooseTime("Synthetic buyer", `buyer-${run}@example.invalid`)
-    await day.getByRole("button", { name: /^9:00\sAM–9:30\sAM$/ }).click()
+    await buyer.getByRole("button", { name: /^9:00\sAM–9:30\sAM$/ }).click()
     await expect(buyer.getByText(/^Arrival .*9:00\sAM$/)).toBeVisible()
     await expect(buyer.getByText(/^Finish .*9:30\sAM$/)).toBeVisible()
     await buyer.getByRole("button", { name: "Book selected time" }).click()
@@ -197,8 +197,8 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     }
 
     await chooseTime("Another synthetic buyer", `second-buyer-${run}@example.invalid`)
-    await expect(day.getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ })).toBeVisible()
-    await expect(day.getByRole("button", { name: /^9:45\sAM–10:15\sAM$/ })).toHaveCount(0)
+    await expect(buyer.getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ })).toBeVisible()
+    await expect(buyer.getByRole("button", { name: /^9:45\sAM–10:15\sAM$/ })).toHaveCount(0)
   } finally {
     await buyerContext.close()
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })

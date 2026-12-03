@@ -11,7 +11,7 @@ const pass = props => createElement("div", props)
 /** Runs actual server pages against two authorized practices. No live reads or writes. */
 async function fixture(file, { practice, anonymous = false, deny = false } = {}) {
   const reads = []
-  const service = { id: "fictional-service", name: "Example service", variants: [], bodyRegions: [] }
+  const service = { id: "fictional-service", name: "Example service", updatedAt: new Date(0), variants: [], bodyRegions: [] }
   const prisma = {
     practiceMembership: {
       findFirst: async args => {
