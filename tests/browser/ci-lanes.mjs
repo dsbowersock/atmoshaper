@@ -22,6 +22,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "public-provider-ingress.spec.ts",
   "public-routes.spec.ts",
   "pwa.spec.ts",
+  "service-variant-editor.spec.ts",
 ]
 
 // Rebalance only from exact-head hosted wall-clock evidence, not static test counts.
@@ -37,6 +38,7 @@ export const BROWSER_QA_LANES = {
       "interaction-feedback.spec.ts",
       "anatomime-traffic.spec.ts",
       "public-booking-traffic.spec.ts",
+      "service-variant-editor.spec.ts",
       "public-provider-ingress.spec.ts",
     ],
     "mobile-chromium": [
@@ -56,6 +58,7 @@ export const BROWSER_QA_LANES = {
       "interaction-feedback.spec.ts",
       "anatomime-traffic.spec.ts",
       "public-booking-traffic.spec.ts",
+      "service-variant-editor.spec.ts",
       "public-provider-ingress.spec.ts",
     ],
   },

@@ -89,6 +89,7 @@ function fixture() {
   })
   const { assertNoResourceConflict } = production("app/calendar/actions/availability.ts", {
     "server-only": {},
+    "@prisma/client": {},
     "@/lib/calendar": {},
     "@/lib/calendar-availability": {},
     "@/lib/calendar-sync-conflicts": {},
@@ -100,13 +101,14 @@ function fixture() {
   return {
     resources,
     getRequirements: () => requirements,
-    async save(fields) {
+    async save(fields, includeNewVariant = false) {
       const form = new FormData()
       for (const [name, values] of Object.entries(fields)) {
         for (const value of values) form.append(name, value)
       }
       const selections = await resolveServiceResources(prisma, practiceId, form)
-      await saveServiceResources(prisma, variants, new Set(variants.map(({ id }) => id)), selections)
+      const saved = includeNewVariant ? [...variants, { id: "new-variant" }] : variants
+      await saveServiceResources(prisma, saved, new Set(variants.map(({ id }) => id)), selections)
     },
     options: () => publicBookingSequenceOptions({
       practiceId, primaryServiceVariantId: variants[0].id, requestedPressureLevel: 3,
@@ -124,7 +126,7 @@ function fixture() {
 
 test("resource selection keeps legacy identities, reuses normalized names and rejects other practice IDs", async () => {
   const catalog = fixture()
-  await catalog.save({ requiredResourceId: ["room-1", "legacy-room"] })
+  await catalog.save({}, true)
   assert.deepEqual(catalog.getRequirements().map(({ resourceId }) => resourceId), ["room-1", "legacy-room"])
 
   await catalog.save({
@@ -141,6 +143,17 @@ test("resource selection keeps legacy identities, reuses normalized names and re
     { serviceVariantId: "second-variant", resourceId: "warmer" },
   ])
   await assert.rejects(catalog.save({ requiredResourceId: ["outside-resource"] }), /this practice/)
+})
+
+test("explicitly applying a partially assigned resource adds only its identity to the other variants", async () => {
+  const catalog = fixture()
+  await catalog.save({ requiredResourceId: ["room-1"], addRequiredResourceId: ["room-1"] }, true)
+  assert.deepEqual(catalog.getRequirements(), [
+    { serviceVariantId: "original-variant", resourceId: "room-1" },
+    { serviceVariantId: "second-variant", resourceId: "legacy-room" },
+    { serviceVariantId: "second-variant", resourceId: "room-1" },
+    { serviceVariantId: "new-variant", resourceId: "room-1" },
+  ])
 })
 
 test("the booking picker and submit-time conflict check both require the room and warmer", async () => {

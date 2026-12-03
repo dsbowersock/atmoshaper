@@ -24,7 +24,7 @@ import {
   serviceCountsTowardCapacity,
 } from "./service-catalog"
 import { resolveServiceCategory } from "./service-categories"
-import { resolveServiceResources, saveServiceResources } from "./service-resources"
+import { assertCurrentServiceResourceForm, resolveServiceResources, saveServiceResources } from "./service-resources"
 
 function parseBodyRegions(formData: FormData) {
   return fieldString(formData, "bodyRegions")
@@ -117,6 +117,7 @@ export async function createService(formData: FormData) {
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
+  assertCurrentServiceResourceForm(formData)
   const variants = parseServiceVariants(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({
@@ -215,6 +216,7 @@ export async function updateService(formData: FormData) {
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
+  assertCurrentServiceResourceForm(formData)
   const variants = parseServiceVariants(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({

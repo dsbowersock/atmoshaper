@@ -3,6 +3,13 @@ import "server-only"
 import type { Prisma } from "@prisma/client"
 import { resourceNameKey } from "@/lib/calendar-resource-name"
 
+/** Older editors submitted a name list, which cannot identify same-name resources. */
+export function assertCurrentServiceResourceForm(formData: FormData) {
+  if (formData.has("resourceNames")) {
+    throw new Error("The required resource editor has changed. Reopen this service before saving.")
+  }
+}
+
 function values(formData: FormData, field: string) {
   return [...new Set(formData.getAll(field).map((value) => {
     if (typeof value !== "string" || !value.trim()) {

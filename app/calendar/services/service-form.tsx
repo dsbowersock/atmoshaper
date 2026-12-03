@@ -17,7 +17,7 @@ type ServiceFormService = Prisma.ServiceTypeGetPayload<{
     variants: {
       include: {
         resourceRequirements: {
-          include: { resource: true }
+          select: { resourceId: true }
         }
       }
     }
@@ -71,9 +71,15 @@ export function ServiceForm({
     priceCents, currency, active, clientVisible, sortOrder,
   })) ?? []
   const action = service ? updateServiceAction : createServiceAction
-  const selectedResourceIds = [...new Set((service?.variants ?? []).flatMap((variant) =>
-    variant.resourceRequirements.map(({ resourceId }) => resourceId),
-  ))].filter((id) => resources.some((resource) => resource.id === id))
+  const requiredCounts = new Map<string, number>()
+  for (const variant of service?.variants ?? []) {
+    for (const { resourceId } of variant.resourceRequirements) {
+      requiredCounts.set(resourceId, (requiredCounts.get(resourceId) ?? 0) + 1)
+    }
+  }
+  const selectedResourceIds = resources.filter(({ id }) => requiredCounts.get(id) === variants.length).map(({ id }) => id)
+  const partiallySelectedResourceIds = resources.filter(({ id }) => requiredCounts.has(id)
+    && requiredCounts.get(id) !== variants.length).map(({ id }) => id)
 
   return (
     <ServiceEditorForm action={action}>
@@ -101,7 +107,11 @@ export function ServiceForm({
               defaultValue={service?.color ?? "#f97316"}
             />
           </div>
-          <ServiceResourcePicker resources={resources} selectedIds={selectedResourceIds} />
+          <ServiceResourcePicker
+            resources={resources}
+            selectedIds={selectedResourceIds}
+            partialIds={partiallySelectedResourceIds}
+          />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />

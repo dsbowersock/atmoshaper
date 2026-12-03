@@ -94,7 +94,6 @@ export async function findPublicBookingRequest(
       practiceClientId: true,
       createdById: true,
       requestedPressureLevel: true,
-      status: true,
       practiceClient: { select: { userId: true, email: true } },
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },
@@ -104,6 +103,7 @@ export async function findPublicBookingRequest(
           therapistId: true,
           startsAt: true,
           endsAt: true,
+          status: true,
         },
       },
     },

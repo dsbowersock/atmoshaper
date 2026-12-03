@@ -335,6 +335,7 @@ function loadBookingCreateAction({
               therapistId: data.therapistId,
               startsAt: data.startsAt,
               endsAt: data.endsAt,
+              status: data.status,
             })
             return { id: `appointment-${nextId++}`, ...data }
           },
@@ -692,6 +693,22 @@ describe("public booking create traffic", () => {
       "practice-path",
     ])
     assert.doesNotMatch(action.events.join(","), /readiness|solver|staff-read|contact-|tx-lock|group-create|event-create|notification-write|google-push|revalidate/)
+  })
+
+  it("uses each saved appointment approval when building a replay receipt", async () => {
+    for (const status of ["CONFIRMED", "REQUESTED"]) {
+      const existing = storedBookingRow()
+      existing.appointments[0].status = "CONFIRMED"
+      existing.appointments[1].status = status
+      existing.appointments[1].endsAt = new Date("2026-09-02T15:15:00.000Z")
+      const action = loadBookingCreateAction({ existingRows: [existing] })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+      assert.deepEqual(result.receipt, {
+        startsAt: BOOKING_START,
+        endsAt: "2026-09-02T15:15:00.000Z",
+        confirmed: status === "CONFIRMED",
+      })
+    }
   })
 
   it("accepts signed-in replay only when createdBy and practice-client user mappings agree", async () => {
