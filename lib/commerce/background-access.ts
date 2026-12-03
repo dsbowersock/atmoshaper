@@ -1,7 +1,9 @@
 import type { BackgroundOwnershipStatus, Prisma, PrismaClient } from "@prisma/client"
 import { backgroundRegistry } from "../../components/backgrounds/backgroundRegistry.ts"
-import { FEATURE_KEYS, buildEntitlements, loadActiveTemporaryGrants } from "../membership.js"
+import { FEATURE_KEYS, buildEntitlements, loadActiveTemporaryGrants, loadSponsoredSupporterCoverage } from "../membership.js"
 import { resolveCommerceProduct } from "./catalog.ts"
+import { activeBackgroundCollections } from "./background-collection.ts"
+import { COMMERCE_PRODUCT_BACKGROUND_COLLECTION } from "./constants.js"
 import type { PrismaClientOrTransaction } from "./credit-service.ts"
 import { COMMERCE_ERROR_CODES, CommerceError, asPublicCommerceError } from "./errors.ts"
 import { runCommerceTransaction } from "./transactions.ts"
@@ -23,6 +25,20 @@ type Eligibility = BackgroundAccessDecision["creditEligibility"]
 const UNAVAILABLE_REASON = "This background is unavailable."
 const RESERVED_REASON = "This background is reserved for checkout."
 const EXISTING_OWNERSHIP_REASON = "This background has an existing ownership record."
+
+function backgroundReservationScope(backgroundKey: string): Prisma.CommerceOrderItemWhereInput {
+  return { OR: [
+    { productType: "background", productKey: backgroundKey },
+    { productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION, collectionBackgroundKeys: { has: backgroundKey } },
+  ] }
+}
+
+function findActiveCollectionForBackground(tx: Prisma.TransactionClient, userId: string, backgroundKey: string) {
+  return tx.commerceOrderItem.findFirst({
+    where: { ...activeBackgroundCollections(userId), collectionBackgroundKeys: { has: backgroundKey } },
+    select: { id: true },
+  })
+}
 
 function unavailableDecision(): BackgroundAccessDecision {
   return {
@@ -102,7 +118,7 @@ async function resolveBackgroundAccessInTransaction(
   }
 
   const now = new Date()
-  const [user, subscriptions, studentAccess, temporaryGrants, ownership, wallet, reservedOrder] = await Promise.all([
+  const [user, subscriptions, studentAccess, temporaryGrants, ownership, wallet, reservedOrder, collection, sponsoredCoverage] = await Promise.all([
     tx.user.findUnique({
       where: { id: userId },
       select: {
@@ -133,25 +149,22 @@ async function resolveBackgroundAccessInTransaction(
         userId,
         status: { in: ["PREPARING", "AWAITING_PAYMENT"] },
         reservationExpiresAt: { gt: now },
-        items: {
-          some: {
-            productType: "background",
-            productKey: background.id,
-          },
-        },
+        items: { some: backgroundReservationScope(background.id) },
       },
       select: { id: true, reservationExpiresAt: true },
     }),
+    findActiveCollectionForBackground(tx, userId, background.id),
+    loadSponsoredSupporterCoverage(tx, userId, now),
   ])
 
   const entitlements = buildEntitlements({
     adminAccess: Boolean(user?.roles?.length),
-    subscriptions,
+    subscriptions: [...subscriptions, ...sponsoredCoverage],
     studentAccess,
     temporaryGrants,
     now,
   })
-  const ownershipStatus = ownership?.status ?? null
+  const ownershipStatus = collection ? "ACTIVE" : ownership?.status ?? null
   const isPermanentlyOwned = ownershipStatus === "ACTIVE"
   // Use additive provenance so a simultaneous membership source wins without
   // collapsing a temporary-only grant into subscription access.
@@ -159,7 +172,7 @@ async function resolveBackgroundAccessInTransaction(
     (feature) => feature.featureKey === FEATURE_KEYS.premiumBackgrounds,
   )
   const hasMembershipAccess = premiumFeatureAccess?.sources.some(
-    (source) => source.source === "membership",
+    (source) => source.source === "membership" || source.source === "background_subscription",
   ) ?? false
   const hasTemporaryAccess = premiumFeatureAccess?.sources.some(
     (source) => source.source === "temporary",
@@ -393,12 +406,7 @@ async function redeemBackgroundCreditInTransaction(
         userId: input.userId,
         status: { in: ["PREPARING", "AWAITING_PAYMENT"] },
         reservationExpiresAt: { gt: now },
-        items: {
-          some: {
-            productType: product.productType,
-            productKey: product.productKey,
-          },
-        },
+        items: { some: backgroundReservationScope(product.productKey) },
       },
       select: { id: true },
     }),
@@ -411,7 +419,7 @@ async function redeemBackgroundCreditInTransaction(
   if (existingEntry) {
     return committedRedemptionResult(existingEntry, ownership, input)
   }
-  if (ownership) {
+  if (ownership || await findActiveCollectionForBackground(tx, input.userId, product.productKey)) {
     throw new CommerceError({ code: COMMERCE_ERROR_CODES.ALREADY_OWNED })
   }
   if (reservedOrder) {

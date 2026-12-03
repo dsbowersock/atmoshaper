@@ -120,7 +120,7 @@ export type MembershipPricingCatalog = {
 export type EffectiveFeatureAccess = {
   featureKey: string
   sources: Array<{
-    source: "admin" | "membership" | "student" | "temporary"
+    source: "admin" | "membership" | "background_subscription" | "student" | "temporary"
     expiresAt: string | null
   }>
 }
@@ -129,11 +129,13 @@ export type AccountMembershipSurfaceData = {
   surface: "membership"
   membershipSummary: {
     stripeCustomer: unknown
+    sponsorshipClaimed: boolean
     subscriptions: Array<{
       id: string
       membershipLevel: string
       status: string
       currentPeriodEnd: Date | null
+      cancelAtPeriodEnd?: boolean
       couponId: string | null
     }>
     entitlements: {
@@ -164,7 +166,7 @@ export type AccountBackgroundCommerceSurfaceData = {
     ownedBackgroundIds: string[]
     ownerships: Array<{
       backgroundId: string
-      source: "credit" | "purchase"
+      source: "credit" | "purchase" | "collection"
       status: string
       acquiredAt: string
     }>

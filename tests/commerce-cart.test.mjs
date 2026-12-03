@@ -91,6 +91,10 @@ function createCartDatabase({ emailVerified = true, subscriptions = [] } = {}) {
         return state.ownerships.filter((row) => row.userId === where.userId && keys.has(row.backgroundKey))
       },
     },
+    commerceOrderItem: {
+      async findMany() { return [] },
+      async findFirst() { return null },
+    },
     commerceOrder: {
       async findMany({ where }) {
         return state.orders

@@ -6,6 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import type { PublicBookingActionState } from "../../app/calendar/actions/public-booking-state"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms } from "../../lib/practice-appointment-ownership"
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const require = createRequire(import.meta.url)
@@ -15,6 +16,21 @@ const availabilityPath = "/api/book/browser-qa/sequence-options"
 const fixedNow = new Date("2026-09-01T12:00:00.000Z")
 let fixtureRoot: string | null = null
 let fixtureBundle: string | null = null
+
+const host = { id: "booking-practice", name: "Practice Studio" }
+const stripe = { id: "practice-stripe", accountId: "acct_fixture" }
+const square = { id: "practice-square", practiceId: host.id, sellerName: "Square Studio", useForNewAppointments: true }
+const merchantFixtures = {
+  neither: appointmentMerchantTerms(host, null),
+  stripe: appointmentMerchantTerms({ ...host, stripeMerchant: stripe }, null),
+  square: appointmentMerchantTerms({ ...host, squareMerchant: square }, null),
+  both: appointmentMerchantTerms({ ...host, stripeMerchant: stripe, squareMerchant: square }, null),
+}
+const merchantModels = Object.fromEntries(Object.entries(merchantFixtures).map(([mode, terms]) => [mode, {
+  label: terms.originalMerchantLabel,
+  reviewKey: appointmentMerchantReviewKey(terms),
+  processor: terms.originalSquareMerchantId ? "Square" : terms.originalStripeMerchantId ? "Stripe" : undefined,
+}]))
 
 type ActionResponse =
   | { delayMs?: number; state: PublicBookingActionState; throws?: false }
@@ -157,7 +173,13 @@ async function buildPublicBookingFixtureBundle() {
       actionCalls: [],
       pushes: [],
     };
-    const signedIn = new URLSearchParams(window.location.search).get("signedIn") === "1";
+    const params = new URLSearchParams(window.location.search);
+    const signedIn = params.get("signedIn") === "1";
+    const anyProvider = params.get("anyProvider") === "1";
+    const merchant = ${JSON.stringify(merchantModels)}[params.get("merchant")];
+    const previewOptionsAction = params.get("preview") === "1"
+      ? async () => ${JSON.stringify([option("2026-09-02T10:00:00.000Z")])}
+      : undefined;
     const variant = (id, name, durationMinutes) => ({
       id,
       serviceId: "service-1",
@@ -172,7 +194,8 @@ async function buildPublicBookingFixtureBundle() {
       practiceSlug: "browser-qa",
       practiceName: "Browser QA Practice",
       timeZone: "UTC",
-      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false },
+      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false,
+        prepaymentPolicyVersion: params.get("prepayment") === "1" ? "full-prepayment-v1" : undefined },
       viewer: { isSignedIn: signedIn },
       primaryServices: [{
         id: "service-1",
@@ -181,10 +204,15 @@ async function buildPublicBookingFixtureBundle() {
         variants: [variant("variant-1", "Restorative", 60), variant("variant-2", "Deep reset", 75)],
       }],
       addOnServices: [],
-      providers: [{ id: "provider-1", label: "QA Provider" }],
+      providers: [
+        ...(anyProvider ? [{ id: "", label: "Any available provider" }] : []),
+        { id: "provider-1", label: "QA Provider" },
+        ...(anyProvider ? [{ id: "provider-2", label: "Other Provider" }] : []),
+      ],
+      merchants: merchant ? { "provider-1": merchant } : undefined,
       proximity: { enabled: false, label: null, latitude: null, longitude: null, radiusMiles: 50 },
     };
-    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model }));
+    createRoot(document.getElementById("root")).render(React.createElement(BookingPicker, { model, previewOptionsAction }));
   `)
 
   const webpack = require("next/dist/compiled/webpack/webpack").webpack
@@ -210,13 +238,15 @@ async function buildPublicBookingFixtureBundle() {
           "@/components/ui/label$": uiPath,
           "@/components/ui/popover$": uiPath,
           "@/components/ui/separator$": uiPath,
+          "@/lib/practice-payments/booking-prepayment$": path.join(projectRoot, "lib/practice-payments/booking-prepayment.js"),
+          "@/lib/practice-payments/booking-card-reserve$": path.join(projectRoot, "lib/practice-payments/booking-card-reserve.js"),
           "@/lib/public-booking-constants$": constantsPath,
           "@/lib/public-booking-picker$": path.join(projectRoot, "lib/public-booking-picker.js"),
           "@/lib/utils$": utilsPath,
           "next/link$": linkPath,
           "next/navigation$": navigationPath,
         },
-        modules: [path.join(projectRoot, "node_modules"), "node_modules"],
+        modules: require.resolve.paths("react") ?? ["node_modules"],
       },
     }, (error: Error | null, stats: { hasErrors(): boolean; toString(options: object): string } | undefined) => {
       if (error) return reject(error)
@@ -262,10 +292,18 @@ async function fulfillJson(route: Route, status: number, payload: unknown, heade
 async function openFixture({
   page,
   signedIn = false,
+  preview = false,
+  anyProvider = false,
+  merchant,
+  prepayment = false,
   availability,
 }: {
   page: Page
   signedIn?: boolean
+  preview?: boolean
+  anyProvider?: boolean
+  merchant?: keyof typeof merchantFixtures
+  prepayment?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -293,7 +331,10 @@ async function openFixture({
     })
   })
 
-  await page.goto(`${fixturePath}?signedIn=${signedIn ? "1" : "0"}`, { waitUntil: "domcontentloaded" })
+  const params = new URLSearchParams({ signedIn: signedIn ? "1" : "0", preview: preview ? "1" : "0",
+    anyProvider: anyProvider ? "1" : "0", prepayment: prepayment ? "1" : "0" })
+  if (merchant) params.set("merchant", merchant)
+  await page.goto(`${fixturePath}?${params}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
   return {
     availabilityCalls: () => availabilityCalls,
@@ -332,6 +373,57 @@ async function actionSnapshot(page: Page) {
 
 test.afterAll(() => {
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
+})
+
+for (const [merchant, seller] of [
+  ["neither", "Practice Studio"], ["stripe", "Practice Studio"], ["square", "Square Studio"], ["both", "Square Studio"],
+] as const) {
+  test(`pay at the appointment with ${merchant} configured submits the shown business and no card consent`, async ({ page }) => {
+    await pauseClock(page)
+    const fixture = await openFixture({ page, signedIn: true, merchant,
+      availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
+    await page.clock.fastForward(350)
+    await goToTimeStep(page, { signedIn: true })
+    await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+    await expect(page.getByText(`Massage · Payment to ${seller}`)).toBeVisible()
+    await expect(page.getByRole("group", { name: "Card to reserve" })).toHaveCount(0)
+    await setActionResponses(page, "booking", [{ state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } }])
+    await page.getByRole("button", { name: "Book selected time" }).click()
+    await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
+    const { calls } = await actionSnapshot(page)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].fields.merchantTerms).toBe(appointmentMerchantReviewKey(merchantFixtures[merchant]))
+    expect(calls[0].fields).not.toHaveProperty("cardReserveAccepted")
+    expect(fixture.unexpectedRequests).toEqual([])
+  })
+}
+
+test("an online prepayment selection without a processor never offers checkout", async ({ page }) => {
+  await pauseClock(page)
+  await openFixture({ page, signedIn: true, merchant: "neither", prepayment: true,
+    availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled()
+  expect((await actionSnapshot(page)).calls).toEqual([])
+})
+
+test("owner preview can select a time without exposing public availability or submission controls", async ({ page }) => {
+  await pauseClock(page)
+  const fixture = await openFixture({
+    page,
+    signedIn: true,
+    preview: true,
+    availability: async (route) => route.abort(),
+  })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await expect(page.getByText("Appointment submission is disabled in preview.")).toBeVisible()
+  await expect(page.locator("form")).toHaveCount(0)
+  expect(fixture.availabilityCalls()).toBe(0)
+  expect((await actionSnapshot(page)).calls).toEqual([])
 })
 
 test("availability waits 350ms and ignores an aborted stale response", async ({ page }) => {
@@ -543,6 +635,69 @@ test("guest booking keeps one request identity through pending and recovery, the
     guestPhone: "555-0100",
   })
   expect(snapshot.pushes).toHaveLength(1)
+  expect(fixture.unexpectedRequests).toEqual([])
+})
+
+test("a stale appointment requires a fresh selection and submits the newly chosen therapist", async ({ page }) => {
+  await pauseClock(page)
+  const original = option("2026-09-02T10:00:00.000Z")
+  const replacement = {
+    ...original,
+    items: original.items.map((item) => ({ ...item, providerUserId: "provider-2", providerLabel: "Other Provider" })),
+  }
+  const cachedOptions = [[original], [original], [original, replacement]]
+  const fixture = await openFixture({
+    page,
+    signedIn: true,
+    anyProvider: true,
+    availability: async (route, call) => fulfillJson(route, 200, {
+      options: cachedOptions[call - 1] ?? [{ ...replacement, status: "REQUESTED" }],
+    }),
+  })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await setActionResponses(page, "booking", [
+    { state: { status: "SELECTION_UNAVAILABLE", message: "Refresh times and choose another appointment." } },
+    { state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } },
+  ])
+
+  const time = page.getByRole("button", { name: "10:00 AM", exact: true })
+  const book = page.getByRole("button", { name: "Book selected time" })
+  await time.click()
+  await expect(page.getByText("QA Provider", { exact: true })).toBeVisible()
+  await book.click()
+  await expect(page.getByRole("alert")).toHaveText("Refresh times and choose another appointment.")
+  await expect(book).toBeDisabled()
+  await page.getByRole("button", { name: "Refresh times", exact: true }).click()
+  await page.clock.fastForward(350)
+  const checkAgain = page.getByRole("button", { name: "Check availability again" })
+  await expect(checkAgain).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Updated times are still pending." })).toBeVisible()
+  await expect(page.getByText(/No available time fits/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Join waitlist" })).toHaveCount(0)
+  await checkAgain.click()
+  await page.clock.fastForward(350)
+  await expect(time).toHaveCount(1)
+  await expect(time).toBeVisible()
+  await expect(time).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
+  await time.click()
+  await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
+  await checkAgain.click()
+  await page.clock.fastForward(350)
+  await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()
+  await expect(checkAgain).toHaveCount(0)
+  await time.click()
+  await page.getByRole("button", { name: "Request selected time" }).click()
+  await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
+
+  const { calls } = await actionSnapshot(page)
+  expect(calls.map(({ fields }) => fields.sequenceOptionKey)).toEqual([
+    '["2026-09-02T10:00:00.000Z",[["provider-1","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
+    '["2026-09-02T10:00:00.000Z",[["provider-2","variant-1","2026-09-02T10:00:00.000Z","2026-09-02T11:00:00.000Z"]]]',
+  ])
+  expect(calls.map(({ fields }) => fields.expectedBookingStatus)).toEqual(["CONFIRMED", "REQUESTED"])
+  expect(calls[1].fields.requestId).not.toBe(calls[0].fields.requestId)
   expect(fixture.unexpectedRequests).toEqual([])
 })
 

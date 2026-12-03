@@ -54,7 +54,7 @@ function formatPracticeDate(value: Date, timeZone = "America/New_York") {
   return `${byType.year}-${byType.month}-${byType.day}`
 }
 
-export default async function CalendarAvailabilityPage({ searchParams }: { searchParams?: Promise<{ block?: string; google?: string }> }) {
+export default async function CalendarAvailabilityPage({ searchParams }: { searchParams?: Promise<{ block?: string; google?: string; practice?: string }> }) {
   const session = await getCurrentSession()
   const params = await searchParams
   const blockCancelled = params?.block === "cancelled"
@@ -86,6 +86,7 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
       where: {
         userId: session.user.id,
         role: { in: ["OWNER", "THERAPIST"] },
+        ...(params?.practice ? { practiceId: params.practice } : {}),
       },
       include: { practice: true },
       orderBy: { createdAt: "asc" },
@@ -158,7 +159,8 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
     }),
   ])
 
-  const defaultTherapistId = therapists[0]?.userId ?? session.user.id
+  const schedulableTherapists = membership.role === "OWNER" ? therapists : therapists.filter(({ userId }) => userId === session.user.id)
+  const defaultTherapistId = schedulableTherapists[0]?.userId ?? session.user.id
   const activeRuleCount = rules.filter((rule) => rule.active).length
   const upcomingBlockCount = blocks.length
   const activeScheduleCount = schedules.filter((schedule) => schedule.active).length
@@ -176,7 +178,7 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
             <CardDescription>Baseline working hours, one-time changes, and blocked time for {membership.practice.name}.</CardDescription>
           </div>
           <Button asChild variant="outline">
-            <Link href="/calendar">Back to calendar</Link>
+            <Link href={`/calendar?practice=${encodeURIComponent(membership.practiceId)}`}>Back to calendar</Link>
           </Button>
         </CardHeader>
       </Card>
@@ -210,7 +212,7 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
             <CardContent>
               <form action={createAvailabilityRuleAction} className="grid gap-4">
                 <input type="hidden" name="practiceId" value={membership.practiceId} />
-                <ProviderAndDayFields idPrefix="weekly-rule" therapists={therapists} defaultTherapistId={defaultTherapistId} />
+                <ProviderAndDayFields idPrefix="weekly-rule" therapists={schedulableTherapists} defaultTherapistId={defaultTherapistId} />
                 <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">Add weekly hours</Button>
               </form>
             </CardContent>
@@ -238,7 +240,7 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
                     <Input id="effectiveTo" name="effectiveTo" type="date" />
                   </div>
                 </div>
-                <ProviderAndDayFields idPrefix="named-schedule" therapists={therapists} defaultTherapistId={defaultTherapistId} />
+                <ProviderAndDayFields idPrefix="named-schedule" therapists={schedulableTherapists} defaultTherapistId={defaultTherapistId} />
                 <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">Add schedule interval</Button>
               </form>
             </CardContent>
@@ -258,7 +260,7 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
                 <div className="grid gap-4 md:grid-cols-4">
                   <div className="space-y-2">
                     <Label>Therapist</Label>
-                    <ProviderSelect therapists={therapists} defaultTherapistId={defaultTherapistId} />
+                    <ProviderSelect therapists={schedulableTherapists} defaultTherapistId={defaultTherapistId} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="date">Date</Label>
@@ -314,10 +316,10 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
             <CardContent>
               <form action={createCalendarBlockAction} className="grid gap-4">
                 <input type="hidden" name="practiceId" value={membership.practiceId} />
-                <input type="hidden" name="returnTo" value="/calendar/availability" />
+                <input type="hidden" name="returnTo" value={`/calendar/availability?practice=${encodeURIComponent(membership.practiceId)}`} />
                 <div className="space-y-2">
                   <Label>Therapist</Label>
-                  <ProviderSelect therapists={therapists} defaultTherapistId={defaultTherapistId} />
+                  <ProviderSelect therapists={schedulableTherapists} defaultTherapistId={defaultTherapistId} />
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">

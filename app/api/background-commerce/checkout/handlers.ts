@@ -12,6 +12,7 @@ import {
   retrieveBackgroundPurchaseCheckoutSession,
 } from "../../../../lib/stripe-billing.js"
 import { prepareBackgroundOrder } from "../../../../lib/commerce/order-service.ts"
+import { getBackgroundCollectionOffer, type BackgroundCollectionOffer } from "../../../../lib/commerce/background-collection.ts"
 import { runCommerceTransaction } from "../../../../lib/commerce/transactions.ts"
 import {
   COMMERCE_ERROR_CODES,
@@ -62,6 +63,8 @@ export type BackgroundCheckoutDependencies = {
     legalAcceptance: unknown
     returnPath?: unknown
     now: Date
+    collectionOffer?: BackgroundCollectionOffer
+    resumeCollectionOrderId?: string
   }) => Promise<PreparedOrder>
   ensureCustomer: (user: CheckoutUser) => Promise<{ stripeCustomerId: string }>
   createCheckoutSession: (input: {
@@ -71,6 +74,7 @@ export type BackgroundCheckoutDependencies = {
     customerId: string
     items: PreparedOrder["items"]
     legalConsent: unknown
+    reservedCollection?: boolean
     purchaseCountry: string
     successUrl: string
     cancelUrl: string
@@ -640,31 +644,61 @@ export function createBackgroundCheckoutPostHandler(
         throw new CommerceError({ code: COMMERCE_ERROR_CODES.EMAIL_VERIFICATION_REQUIRED })
       }
 
-      const purchaseCountry = purchaseCountryFromInput(body.purchaseCountry)
-      let legalConsent
-      try {
-        legalConsent = buildDigitalPurchaseConsent({
-          acceptedDocumentIds: body.acceptedLegalDocuments,
-          combinedConsentAccepted: body.combinedConsentAccepted,
+      let purchaseCountry: string
+      let legalConsent: unknown
+      const resumeOrderId = body.resumeCollectionOrderId
+      if (resumeOrderId !== undefined) {
+        if (typeof resumeOrderId !== "string" || !resumeOrderId || resumeOrderId.length > 128
+          || body.collectionOfferRevision !== undefined) {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+        }
+        preparedOrder = await deps.prepareOrder({
+          userId: user.id,
+          purchaseCountry: "",
+          legalAcceptance: undefined,
           now: deps.now(),
+          resumeCollectionOrderId: resumeOrderId,
         })
-      } catch {
-        throw new CommerceError({ code: COMMERCE_ERROR_CODES.LEGAL_CONSENT_REQUIRED })
-      }
-      assertBackgroundCommercePurchasingReady({
-        env: deps.env,
-        purchaseCountry,
-        legalConsent,
-        catalogReady: deps.catalogReady,
-      })
+        if (!preparedOrder.reservedCollection) {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+        }
+        purchaseCountry = preparedOrder.reservedCollection.purchaseCountry
+        legalConsent = preparedOrder.reservedCollection.legalAcceptance
+        assertBackgroundCommercePurchasingReady({
+          env: deps.env, purchaseCountry, legalConsent, catalogReady: deps.catalogReady, reservedCollection: true,
+        })
+      } else {
+        purchaseCountry = purchaseCountryFromInput(body.purchaseCountry)
+        try {
+          legalConsent = buildDigitalPurchaseConsent({
+            acceptedDocumentIds: body.acceptedLegalDocuments,
+            combinedConsentAccepted: body.combinedConsentAccepted,
+            now: deps.now(),
+          })
+        } catch {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.LEGAL_CONSENT_REQUIRED })
+        }
+        assertBackgroundCommercePurchasingReady({
+          env: deps.env, purchaseCountry, legalConsent, catalogReady: deps.catalogReady,
+        })
 
-      preparedOrder = await deps.prepareOrder({
-        userId: user.id,
-        purchaseCountry,
-        legalAcceptance: legalConsent,
-        returnPath: body.returnPath,
-        now: deps.now(),
-      })
+        let collectionOffer: BackgroundCollectionOffer | undefined
+        if (body.collectionOfferRevision !== undefined) {
+          const publishedOffer = getBackgroundCollectionOffer(deps.env)
+          if (!publishedOffer || body.collectionOfferRevision !== publishedOffer.revision) {
+            throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+          }
+          collectionOffer = publishedOffer
+        }
+        preparedOrder = await deps.prepareOrder({
+          userId: user.id,
+          purchaseCountry,
+          legalAcceptance: legalConsent,
+          returnPath: body.returnPath,
+          now: deps.now(),
+          ...(collectionOffer ? { collectionOffer } : {}),
+        })
+      }
 
       if (preparedOrder.status === "AWAITING_PAYMENT") {
         const activeOrder = await deps.loadOrder(preparedOrder.orderId)
@@ -737,6 +771,7 @@ export function createBackgroundCheckoutPostHandler(
           customerId: customer.stripeCustomerId,
           items: preparedOrder.items,
           legalConsent,
+          ...(preparedOrder.reservedCollection ? { reservedCollection: true } : {}),
           purchaseCountry,
           successUrl: checkoutReturnUrl(siteUrl, "success", preparedOrder.orderId),
           cancelUrl: checkoutReturnUrl(siteUrl, "cancelled", preparedOrder.orderId),

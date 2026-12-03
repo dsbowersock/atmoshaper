@@ -51,6 +51,7 @@ it("executes RootLayout → LayoutWrapper → provider for both guest and accoun
       "@/lib/seo": { createPublicPageMetadata: () => ({}), createSeoJsonLd: () => ({}) },
       "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
       "next/font/google": { Inter: () => ({ className: "font" }) },
+      "next/headers": { headers: async () => new Headers() },
     })
     const rootTree = await root.default({ children: "content" })
     const projectedWrapper = findElement(rootTree, (node) => node.type === wrapper.LayoutWrapper)
@@ -134,6 +135,28 @@ it("disables only acquisition Buy, retaining credits and membership without zero
     const zero = renderFunctionComponents(BackgroundAcquisitionDialog(props))
     if (available !== true) assert.doesNotMatch(elementText(zero), /You have 0 credits\. (?:Buy|Purchase)/)
   }
+})
+
+it("queues a membership-included background in the same cart at the existing individual price", async () => {
+  const addedIds = []
+  const context = {
+    state,
+    signedIn: true,
+    backgroundPurchasesAvailable: true,
+    addToCart: async (backgroundId) => { addedIds.push(backgroundId) },
+  }
+  const { BackgroundAcquisitionDialog } = await surface("components/backgrounds/BackgroundAcquisitionDialog.tsx", context)
+  const tree = renderFunctionComponents(BackgroundAcquisitionDialog({
+    background: { id: "two", label: "Two" },
+    mode: "keep-permanently",
+    open: true,
+    onOpenChange() {},
+    onAcquired() {},
+  }))
+  const buy = findElement(tree, (node) => node.type === "button" && elementText(node) === "Buy permanently for $1")
+  assert.equal(buy.props.disabled, false)
+  buy.props.onClick()
+  assert.deepEqual(addedIds, ["two"])
 })
 
 it("keeps unavailable cart removal and reservation cancellation while guest checkout anchors are inactive", async () => {

@@ -1,11 +1,17 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
+import { loadAppointmentPilotAccess } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader, createElement, elementText, findElement, renderFunctionComponents } from "./helpers/compiled-module.mjs"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
-import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "../lib/calendar-workspace.js"
+import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
+import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
+import { CALENDAR_BLOCKING_STATUSES } from "../lib/calendar-flows.js"
+import * as calendarWorkspace from "../lib/calendar-workspace.js"
+const { calendarWorkspaceOwnerKey } = calendarWorkspace
 
 const load = createCompiledModuleLoader(import.meta.url)
+const pilotAccess = loadAppointmentPilotAccess()
 const source = await readFile(new URL("../app/calendar/page.tsx", import.meta.url), "utf8")
 const unavailableTitle = "Calendar is temporarily unavailable"
 const privateFailure = "invented backend failure detail must never appear in the page"
@@ -31,7 +37,13 @@ function fixture(options = {}) {
         ? read("membership", options.memberships ?? [{ practiceId, role: "OWNER", practice: { id: practiceId } }], args)
         : read("providers", options.providers ?? [provider], args),
     },
-    calendarEvent: { findMany: (args) => read("events", options.events ?? [], args) },
+    calendarEvent: { findMany: (args) => args.where.practiceId?.not
+      ? read("crossPracticeBusy", options.crossPracticeBusy ?? [], args)
+      : read("events", options.events ?? [], args) },
+    practiceAppointmentDeparture: {
+      findMany: (args) => read("transferredAppointments", options.transferredAppointments ?? [], args),
+    },
+    userProfile: { findUnique: (args) => read("profile", options.profile ?? null, args) },
     userPreference: { findUnique: (args) => read("preferences", options.preferences ?? null, args) },
     therapistAvailabilityRule: { findMany: (args) => read("availability", options.availability ?? [], args) },
     calendarAvailabilityScheduleInterval: { findMany: (args) => read("intervals", options.intervals ?? [], args) },
@@ -43,10 +55,14 @@ function fixture(options = {}) {
     "next/link": { default: pass },
     "lucide-react": { Plus: pass },
     "@/lib/rsc-session": { getCurrentRscSession: async () => options.anonymous ? null : { user: { id: userId } } },
-    "@/app/calendar/actions": { createPracticeAction: () => { throw new Error("WRITES_ARE_FORBIDDEN_IN_THIS_FIXTURE") } },
+    "@/app/calendar/actions": { completePracticeSetupAction: () => { throw new Error("WRITES_ARE_FORBIDDEN_IN_THIS_FIXTURE") } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => read("readiness", options.ready !== false) },
     "@/lib/calendar-preferences": { normalizeCalendarPreferences },
-    "@/lib/calendar-workspace": { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey },
+    "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
+    "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
+    "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/practice-payments/pilot-access": pilotAccess,
+    "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
@@ -63,11 +79,14 @@ function fixture(options = {}) {
     calls,
     async run(params = {}) {
       const tree = await page({ searchParams: Promise.resolve(params) })
+      const rendered = renderFunctionComponents(tree)
       return {
-        text: elementText(renderFunctionComponents(tree)),
+        text: elementText(rendered),
+        setupLink: findElement(tree, (node) => node.props.href === "/calendar?setup=independent")?.props.href ?? null,
+        professionalName: findElement(rendered, (node) => node.props.name === "therapistName")?.props.defaultValue ?? null,
         workspace: findElement(tree, (node) => node.type === nodes.CalendarWorkspace)?.props ?? null,
         workspaceKey: findElement(tree, (node) => node.type === nodes.CalendarWorkspace)?.key ?? null,
-        personal: findElement(renderFunctionComponents(tree), (node) => node.type === "personal-calendar")?.props ?? null,
+        personal: findElement(rendered, (node) => node.type === "personal-calendar")?.props ?? null,
       }
     },
   }
@@ -110,12 +129,12 @@ test("membership read failure preserves the existing unavailable surface", async
   assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership"])
 })
 
-for (const stage of ["events", "providers", "preferences", "availability", "intervals", "busy"]) {
+for (const stage of ["events", "providers", "preferences", "availability", "intervals", "transferredAppointments", "busy", "crossPracticeBusy"]) {
   test(`${stage} read failure shows generic unavailability and never a partial workspace`, async () => {
     const input = fixture({ fail: stage })
     assertUnavailable(await input.run())
     assert.ok(input.calls.some((call) => call.name === stage))
-    if (stage !== "busy") assert.equal(input.calls.some((call) => call.name === "busy"), false)
+    if (stage !== "busy" && stage !== "crossPracticeBusy") assert.equal(input.calls.some((call) => call.name === "busy"), false)
   })
 }
 
@@ -124,7 +143,22 @@ test("explicit practice setup still offers creation without workspace queries", 
   const result = await input.run({ setup: "practice" })
   assert.match(result.text, /Create a practice calendar/)
   assert.equal(result.workspace, null)
-  assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership"])
+  assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership", "profile"])
+})
+
+test("members can open independent setup from Calendar and reuse their account profile", async () => {
+  const input = fixture({
+    memberships: [{ practiceId, role: "THERAPIST", practice: { id: practiceId, name: "Example Team" } }],
+    profile: { therapistName: "Example Professional Name" },
+  })
+  const calendar = await input.run({ practice: practiceId, setup: "practice" })
+  assert.ok(calendar.workspace)
+  assert.equal(calendar.setupLink, "/calendar?setup=independent")
+  const setup = await input.run({ setup: "independent" })
+  assert.equal(setup.workspace, null)
+  assert.equal(setup.professionalName, "Example Professional Name")
+  assert.match(setup.text, /Pay at the appointment, including cash/)
+  assert.doesNotMatch(setup.text, /Example Team/)
 })
 
 test("a successful genuinely empty calendar still renders with normalized preferences", async () => {
@@ -142,7 +176,7 @@ test("a requested distant day bounds both practice events and external busy read
   const input = fixture(), day = new Date("2030-02-12T12:00:00")
   const result = await input.run({ date: "2030-02-12" })
   assert.equal(result.workspace.initialDate, "2030-02-12")
-  for (const name of ["events", "busy"]) {
+  for (const name of ["events", "busy", "crossPracticeBusy"]) {
     const query = input.calls.find((call) => call.name === name).args.where
     assert.ok(query.startsAt.lt > day, `${name} must include the displayed day`)
     assert.ok(query.endsAt.gt <= day, `${name} must begin before the displayed day`)
@@ -200,10 +234,54 @@ test("successful reads preserve event mapping, provider availability and generic
   assert.equal(busyQuery.take, 501)
 })
 
-for (const kind of ["events", "busy"]) {
+test("the selected calendar sees only intervals for its providers' other practice bookings", async () => {
+  const input = fixture({
+    crossPracticeBusy: [{
+      id: "private-origin-id", practiceId: "private-origin-practice", title: "Private service",
+      ownerUserId: userId, startsAt: new Date("2026-10-25T15:00:00Z"), endsAt: new Date("2026-10-25T16:00:00Z"),
+    }],
+  })
+  const result = await input.run({ date: "2026-10-25", view: "practice" })
+  const [event] = result.workspace.events
+  assert.equal(event.title, "Busy")
+  assert.equal(event.extendedProps.ownerUserId, userId)
+  assert.equal(event.start, "2026-10-25T15:00:00.000Z")
+  assert.equal(event.end, "2026-10-25T16:00:00.000Z")
+  assert.doesNotMatch(JSON.stringify(event), /private-origin|Private service/)
+  const query = input.calls.find((call) => call.name === "crossPracticeBusy").args
+  assert.deepEqual(query.where.practiceId, { not: practiceId })
+  assert.deepEqual(query.where.ownerUserId, { in: [userId] })
+  assert.deepEqual(query.select, { ownerUserId: true, startsAt: true, endsAt: true })
+})
+
+test("the independent Calendar displays a transferred booking without source identifiers or duplicate busy time", async () => {
+  const input = fixture({ transferredAppointments: [{
+    id: "handoff-projection", practitionerId: userId, serviceName: "Massage appointment", clientName: "Synthetic guest",
+    proposedStartsAt: new Date("2026-10-25T15:00:00Z"), proposedEndsAt: new Date("2026-10-25T16:00:00Z"),
+    appointment: { eventId: "private-origin", status: "CONFIRMED" },
+  }] })
+  const result = await input.run({ date: "2026-10-25", view: "practice" })
+  assert.equal(result.workspace.events.length, 1)
+  const [event] = result.workspace.events
+  assert.equal(event.title, "Massage appointment")
+  assert.equal(event.editable, false)
+  assert.equal(event.extendedProps.clientLabel, "Synthetic guest")
+  assert.doesNotMatch(JSON.stringify(event), /private-origin/)
+  assert.deepEqual(input.calls.find((call) => call.name === "crossPracticeBusy").args.where.id, { notIn: ["private-origin"] })
+  assert.equal(input.calls.find((call) => call.name === "transferredAppointments").args.where.independentPractice.independentOwnerId, userId)
+})
+
+for (const kind of ["events", "busy", "crossPracticeBusy", "transferredAppointments"]) {
   test(`${kind} sentinel refuses a truncated snapshot but permits exactly 500 rows`, async () => {
-    const rows = Array.from({ length: 501 }, (_, i) => ({ id: `fictional-${i}`, kind: "APPOINTMENT", status: "CONFIRMED", ownerUserId: userId,
-      startsAt: new Date("2026-11-20T13:00:00Z"), endsAt: new Date("2026-11-20T14:00:00Z") }))
+    const rows = Array.from({ length: 501 }, (_, i) => {
+      const startsAt = new Date("2026-11-20T13:00:00Z")
+      const endsAt = new Date("2026-11-20T14:00:00Z")
+      return {
+        id: `fictional-${i}`, kind: "APPOINTMENT", status: "CONFIRMED", ownerUserId: userId, startsAt, endsAt,
+        practitionerId: userId, serviceName: "Synthetic service", proposedStartsAt: startsAt, proposedEndsAt: endsAt,
+        appointment: { eventId: `synthetic-source-${i}`, status: "CONFIRMED" },
+      }
+    })
     const complete = fixture({ [kind]: rows.slice(0, 500) })
     const result = await complete.run()
     assert.ok(result.workspace.loadedPracticeWindow)
@@ -237,7 +315,7 @@ test("a stale or unowned practice cannot block the independently owned personal 
 test("personal and together views retain the owner when practice reads fail", async () => {
   for (const view of ["personal", "together"]) {
     assert.equal((await fixture().run({ view })).workspace.initialScope, view)
-    for (const fail of ["membership", "events", "providers", "preferences", "availability", "intervals", "busy"]) {
+    for (const fail of ["membership", "events", "providers", "preferences", "availability", "intervals", "busy", "crossPracticeBusy"]) {
       const result = await fixture({ fail }).run({ view })
       assert.equal(result.workspace, null)
       assert.equal(result.personal.ownerId, userId)

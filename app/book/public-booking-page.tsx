@@ -2,21 +2,32 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { normalizeBookingPolicy } from "@/lib/booking-policy"
+import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { normalizePublicBookingSlug, normalizePublicBookingStateSlug } from "@/lib/public-booking-url"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
+import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
+import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
+import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
 type PublicBookingLookup =
   | { kind: "legal"; practiceSlug: string }
   | { kind: "branded"; stateSlug: string; bookingSlug: string }
+  | { kind: "therapist"; practiceSlug: string; practitionerSlug: string }
+  | { kind: "preview"; practiceId: string }
 
 export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookingLookup }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
+  const preview = lookup.kind === "preview"
+  if (lookup.kind === "preview" && (!lookup.practiceId || !viewerUserId)) notFound()
+  if (lookup.kind === "preview" && !canAccessAppointmentPilotRecord("owner", viewerUserId, lookup.practiceId)) notFound()
 
   if (!(await isCalendarDatabaseReady())) {
     return (
@@ -28,14 +39,19 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     )
   }
 
-  const practiceWhere = lookup.kind === "legal"
-    ? { slug: normalizePublicBookingSlug(lookup.practiceSlug) }
-    : {
+  const practiceWhere = lookup.kind === "preview"
+    ? { id: lookup.practiceId, memberships: { some: { userId: viewerUserId, role: "OWNER" as const } } }
+    : lookup.kind === "branded"
+      ? {
         publicBookingStateSlug: normalizePublicBookingStateSlug(lookup.stateSlug),
         publicBookingSlug: normalizePublicBookingSlug(lookup.bookingSlug),
       }
+      : { slug: canonicalPracticeBookingSlug(lookup.practiceSlug) }
+  if ("slug" in practiceWhere && !practiceWhere.slug) notFound()
 
   let practice
+  let bookingAvailable = false
+  let privateAccessDenied = false
 
   try {
     practice = await prisma.practice.findFirst({
@@ -48,9 +64,14 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
         publicLocationLabel: true,
         publicLatitude: true,
         publicLongitude: true,
+        bookingPaymentMode: true,
+        cardReserveFeeCents: true,
+        cardReserveCancelHours: true,
+        cardReserveGraceMinutes: true,
         bookingPolicy: {
           select: {
             enabled: true,
+            publicRosterConfigured: true,
             approvalMode: true,
             minNoticeMinutes: true,
             maxAdvanceDays: true,
@@ -68,6 +89,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           select: {
             providerUserId: true,
             publiclyBookable: true,
+            practitionerSlug: true,
             displayLabel: true,
             minRestMinutes: true,
             dailyAppointmentLimit: true,
@@ -82,6 +104,7 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
             name: true,
             description: true,
             bookingRole: true,
+            eligibleProviderIds: true,
             variants: {
               where: { active: true, clientVisible: true },
               select: {
@@ -98,13 +121,21 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           },
           orderBy: { name: "asc" },
         },
+        squareMerchant: squareMerchantSelection,
+        stripeMerchant: practiceStripeMerchantSelection,
         memberships: {
           where: { role: { in: ["OWNER", "THERAPIST"] } },
-          select: { userId: true, user: { select: { name: true } } },
+          select: { userId: true, practitionerMerchant: practitionerMerchantSelection, practitionerSquareMerchant: squareMerchantSelection, user: { select: { name: true, profile: { select: { therapistName: true } } } } },
           orderBy: { createdAt: "asc" },
         },
       },
     })
+    if (practice && !preview) {
+      const access = await appointmentPilotBookingAccess(prisma, practice.id, viewerUserId)
+      privateAccessDenied = access === "denied"
+      bookingAvailable = !privateAccessDenied && (access === "private" || practice.bookingPolicy?.enabled === true)
+        && await hasPracticeClientScheduling(prisma, practice.id)
+    }
   } catch (error) {
     console.error("Unable to load public booking page", error)
     return (
@@ -116,30 +147,24 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     )
   }
 
-  if (!practice) {
+  if (!practice || privateAccessDenied) {
     notFound()
   }
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const requiresPrepayment = practice.bookingPaymentMode === "FULL_PREPAYMENT"
+  const requiresCardReserve = practice.bookingPaymentMode === "CARD_TO_RESERVE"
   const currentBookingPath = lookup.kind === "branded"
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
-    : `/book/${practice.slug}`
+    : lookup.kind === "therapist"
+      ? therapistPublicBookingPath(practice.slug, lookup.practitionerSlug)
+      : legalPublicBookingPath(practice)
 
-  if (!policy.enabled) {
+  if (!preview && !bookingAvailable) {
     return (
-      <BookingShell practiceName={practice.name}>
+      <BookingShell practiceName="Booking">
         <BookingShellSection>
           <CalendarUnavailableNotice />
-        </BookingShellSection>
-      </BookingShell>
-    )
-  }
-
-  if (!viewerUserId && policy.requireClientAccount) {
-    return (
-      <BookingShell practiceName={practice.name}>
-        <BookingShellSection>
-          <AccountRequiredCard bookingPath={currentBookingPath} />
         </BookingShellSection>
       </BookingShell>
     )
@@ -151,28 +176,47 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       variants: service.variants.filter((variant) => variant.active && variant.clientVisible),
     }))
     .filter((service) => service.variants.length > 0)
-  const primaryServices = bookableServices.filter((service) => service.bookingRole === "PRIMARY")
   const addOnServices = bookableServices.filter((service) => service.bookingRole === "ADD_ON")
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((policyRow) => [policyRow.providerUserId, policyRow]))
   const showStaffLabels = policy.staffVisibility === "PUBLIC_LABELS"
   const providers = practice.memberships.map((therapist) => {
     const providerPolicy = providerPolicyByUserId.get(therapist.userId)
-    const fallbackLabel = therapist.user.name ?? "Provider"
+    const fallbackLabel = (providerPolicy?.practitionerSlug && therapist.user.profile?.therapistName) || therapist.user.name || "Provider"
     return {
       userId: therapist.userId,
+      merchant: appointmentMerchantTerms(practice, therapist.practitionerMerchant, therapist.practitionerSquareMerchant),
       label: showStaffLabels ? (providerPolicy?.displayLabel || fallbackLabel) : "Available provider",
-      publiclyBookable: providerPolicy?.publiclyBookable ?? true,
-      minRestMinutes: providerPolicy?.minRestMinutes ?? 0,
-      dailyAppointmentLimit: providerPolicy?.dailyAppointmentLimit ?? null,
-      weeklyAppointmentLimit: providerPolicy?.weeklyAppointmentLimit ?? null,
+      practitionerSlug: providerPolicy?.practitionerSlug,
+      publiclyBookable: isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy),
       requireClientAccount: providerPolicy?.requireClientAccount ?? false,
     }
   })
   const publiclyBookableProviders = providers.filter((provider) => provider.publiclyBookable)
+  const listedProviders = showStaffLabels ? publiclyBookableProviders.filter((provider) => provider.practitionerSlug) : []
+  const therapist = lookup.kind === "therapist"
+    ? listedProviders.find((provider) => provider.practitionerSlug === lookup.practitionerSlug)
+    : undefined
+  if (lookup.kind === "therapist" && !therapist) notFound()
+
+  const pageName = therapist?.label ?? practice.name
+  const primaryServices = bookableServices.filter((service) => (
+    service.bookingRole === "PRIMARY"
+    && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
+  ))
+  if (!viewerUserId && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
+    return (
+      <BookingShell practiceName={pageName}>
+        <BookingShellSection>
+          <AccountRequiredCard bookingPath={currentBookingPath} />
+        </BookingShellSection>
+      </BookingShell>
+    )
+  }
+
   const guestEligibleProviders = viewerUserId
     ? publiclyBookableProviders
     : publiclyBookableProviders.filter((provider) => !provider.requireClientAccount)
-  const providerPreferences = [
+  const providerPreferences = therapist ? [{ id: therapist.userId, label: therapist.label }] : [
     ...(policy.anyProviderEnabled && guestEligibleProviders.length > 0 ? [{ id: "", label: "Any available provider" }] : []),
     ...guestEligibleProviders.map((provider) => ({ id: provider.userId, label: provider.label })),
   ]
@@ -188,6 +232,8 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
     policy: {
       approvalMode: (policy.approvalMode === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL") as "AUTO_CONFIRM" | "MANUAL",
       anyProviderEnabled: policy.anyProviderEnabled,
+      prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresPrepayment ? FULL_PREPAYMENT_POLICY : undefined,
+      cardReserveTerms: requiresCardReserve ? practiceCardReserveTerms(practice) : undefined,
       requireClientAccount: policy.requireClientAccount,
     },
     primaryServices: primaryServices.map((service) => ({
@@ -219,6 +265,10 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
       })),
     })),
     providers: providerPreferences,
+    merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
+      label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
+      processor: merchant.originalSquareMerchantId ? "Square" as const : merchant.originalStripeMerchantId ? "Stripe" as const : undefined,
+    }])),
     proximity: {
       enabled: policy.proximityNoticeEnabled && typeof practice.publicLatitude === "number" && typeof practice.publicLongitude === "number",
       label: practice.publicLocationLabel,
@@ -229,7 +279,37 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
   }
 
   return (
-    <BookingShell practiceName={practice.name}>
+    <BookingShell practiceName={pageName}>
+      {!preview && viewerUserId && canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)
+        && (stripeAppointmentCollectionEnabled() || process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1") && (
+        <BookingShellSection>
+          <Link className="text-sm text-primary underline" href="/calendar/appointment-payments">Review my appointment payments</Link>
+        </BookingShellSection>
+      )}
+      {preview ? (
+        <BookingShellSection>
+          <AppSurface title="Private booking preview" description="Browse the practice page and try choosing a time. This preview cannot submit appointments.">
+            <Button asChild variant="outline">
+              <Link href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=public-page`}>Return to booking settings</Link>
+            </Button>
+          </AppSurface>
+        </BookingShellSection>
+      ) : null}
+      {therapist ? (
+        <BookingShellSection>
+          <Link className="text-sm text-primary underline" href={legalPublicBookingPath(practice)}>Book with {practice.name}</Link>
+        </BookingShellSection>
+      ) : listedProviders.length > 0 ? (
+        <BookingShellSection>
+          <nav aria-label="Practitioner booking pages" className="flex flex-wrap gap-x-4 gap-y-2">
+            {listedProviders.map((provider) => (
+              preview || !provider.practitionerSlug
+                ? <span className="text-sm" key={provider.userId}>{provider.label}</span>
+                : <Link className="text-sm text-primary underline" key={provider.userId} href={therapistPublicBookingPath(practice.slug, provider.practitionerSlug)}>{provider.label}</Link>
+            ))}
+          </nav>
+        </BookingShellSection>
+      ) : null}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>
@@ -244,7 +324,11 @@ export async function renderPublicBookingPage({ lookup }: { lookup: PublicBookin
           </BookingShellSection>
         )
       ) : (
-        <BookingPicker model={bookingModel} />
+        <BookingPicker
+          key={therapist?.userId ?? practice.id}
+          model={bookingModel}
+          previewOptionsAction={preview ? previewBookingSequenceOptions.bind(null, practice.id) : undefined}
+        />
       )}
     </BookingShell>
   )

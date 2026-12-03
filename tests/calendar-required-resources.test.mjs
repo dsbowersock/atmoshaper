@@ -96,6 +96,9 @@ function fixture() {
     "@/lib/calendar-availability": {},
     "@/lib/calendar-sync-conflicts": {},
     "@/lib/calendar-flows": {},
+    "@/lib/practitioner-calendar-lock": {},
+    "@/lib/practice-payments/booking-prepayment-service": {},
+    "./access": {},
     "@/lib/prisma": { prisma },
     "@/lib/service-catalog": serviceCatalog,
   })
@@ -167,4 +170,13 @@ test("the booking picker and submit-time conflict check both require the room an
     assert.ok(!(await catalog.options()).options.some((option) => option.startsAt === startsAt.toISOString()))
     await assert.rejects(catalog.recheck(), /resource is no longer available/)
   }
+})
+
+test("an inactive inherited resource blocks adding a variant without changing existing assignments", async () => {
+  const catalog = fixture()
+  catalog.resources.find(({ id }) => id === "room-1").active = false
+  const fields = { requiredResourceId: ["room-1"] }
+  await catalog.save(fields)
+  await assert.rejects(catalog.save(fields, true), /required resource is inactive/)
+  assert.equal(catalog.getRequirements().some(({ serviceVariantId }) => serviceVariantId === "new-variant"), false)
 })

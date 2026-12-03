@@ -9,9 +9,11 @@ import {
   resolveAvailabilityForDate,
 } from "@/lib/calendar-availability"
 import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-conflicts"
-import { hasCalendarEventConflict } from "@/lib/calendar-flows"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
+import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { hasResourceConflict } from "@/lib/service-catalog"
+import { assertCanManageTherapistSchedule, lockCalendarOperatorAccess } from "./access"
 
 const ACTIVE_EVENT_STATUSES = ["REQUESTED", "CONFIRMED", "ACTIVE"] as const
 
@@ -26,14 +28,12 @@ export class OutsideProviderAvailabilityError extends Error {
 
 export async function assertNoCalendarEventConflict({
   db = prisma,
-  practiceId,
   ownerUserId,
   startsAt,
   endsAt,
   excludeEventId,
 }: {
   db?: CalendarDb
-  practiceId: string
   ownerUserId: string
   startsAt: Date
   endsAt: Date
@@ -41,10 +41,10 @@ export async function assertNoCalendarEventConflict({
 }) {
   const events = await db.calendarEvent.findMany({
     where: {
-      practiceId,
       ownerUserId,
       blocksAvailability: true,
       status: { in: [...ACTIVE_EVENT_STATUSES] },
+      kind: { not: "REMINDER" },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
       ...(excludeEventId ? { id: { not: excludeEventId } } : {}),
@@ -52,13 +52,10 @@ export async function assertNoCalendarEventConflict({
     select: {
       startsAt: true,
       endsAt: true,
-      kind: true,
-      status: true,
-      blocksAvailability: true,
     },
   })
 
-  if (hasCalendarEventConflict({ startsAt, endsAt, events })) {
+  if (endsAt <= startsAt || events.length > 0) {
     throw new Error("That calendar time is no longer available.")
   }
 
@@ -92,6 +89,11 @@ export async function assertNoResourceConflict({
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
       ...(excludeEventId ? { eventId: { not: excludeEventId } } : {}),
+      // The source booking remains as history after the departure releases its room.
+      event: { OR: [
+        { appointment: null },
+        { appointment: { departures: { none: { state: "TRANSFERRED" } } } },
+      ] },
     },
     include: {
       event: { select: { status: true, blocksAvailability: true } },
@@ -182,9 +184,32 @@ export async function assertProviderAvailability({
   }
 }
 
-/**
- * Locks schedule inputs before conflict checks so concurrent booking mutations see a stable calendar window.
- */
+type SchedulingOverlap = { therapistId: string; resourceIds: string[]; startsAt: Date; endsAt: Date }
+
+/** Expire all overlapping groups in one sorted sweep before taking any item locks. */
+export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.TransactionClient, slots: SchedulingOverlap[]) {
+  await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
+    OR: slots.map(({ therapistId, resourceIds, startsAt, endsAt }) => ({
+      startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
+        { therapistId },
+        { event: { resourceBookings: { some: { resourceId: { in: resourceIds } } } } },
+      ],
+    })),
+  } } } })
+}
+
+/** Match prepayment review and Google sync by locking selected busy sources before event rows. */
+export async function lockAppointmentSchedulingBusySources(tx: Prisma.TransactionClient, therapistIds: string[]) {
+  const owners = [...new Set(therapistIds)]
+  if (owners.length === 0) return
+  await tx.$queryRaw(Prisma.sql`
+    SELECT id FROM "CalendarConnection"
+    WHERE "userId" IN (${Prisma.join(owners)}) AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'
+    ORDER BY id FOR UPDATE
+  `)
+}
+
+/** Locks schedule inputs before conflict checks so concurrent writes see a stable calendar window. */
 export async function lockAppointmentSchedulingRows(
   tx: Prisma.TransactionClient,
   {
@@ -194,6 +219,10 @@ export async function lockAppointmentSchedulingRows(
     startsAt,
     endsAt,
     eventIds = [],
+    practitionerLocked = false,
+    sequenceLocksHeld = false,
+    requirePracticeTherapist = false,
+    operator,
   }: {
     practiceId: string
     therapistId: string
@@ -201,18 +230,35 @@ export async function lockAppointmentSchedulingRows(
     startsAt: Date
     endsAt: Date
     eventIds?: string[]
+    practitionerLocked?: boolean
+    sequenceLocksHeld?: boolean
+    requirePracticeTherapist?: boolean
+    operator?: { userId: string; roles: readonly string[] }
   },
 ) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   const uniqueEventIds = [...new Set(eventIds.filter(Boolean))]
 
-  await tx.$queryRaw`
-    SELECT id
+  if (!practitionerLocked) await lockPractitionerCalendar(tx, [therapistId])
+
+  if (operator) {
+    const membership = await lockCalendarOperatorAccess(tx, practiceId, operator.userId, operator.roles)
+    assertCanManageTherapistSchedule(membership.role, operator.userId, therapistId)
+  }
+
+  if (!sequenceLocksHeld) {
+    await sweepAppointmentSchedulingPrepayments(tx, [{ therapistId, resourceIds: uniqueResourceIds, startsAt, endsAt }])
+  }
+  const memberships = await tx.$queryRaw<Array<{ role: string }>>`
+    SELECT role::text AS role
     FROM "PracticeMembership"
     WHERE "practiceId" = ${practiceId}
       AND "userId" = ${therapistId}
     FOR UPDATE
   `
+  if (requirePracticeTherapist && !memberships.some(({ role }) => role === "OWNER" || role === "THERAPIST")) {
+    throw new Error("Choose a therapist who belongs to this practice.")
+  }
   await tx.$queryRaw`
     SELECT id
     FROM "ProviderBookingPolicy"
@@ -267,25 +313,17 @@ export async function lockAppointmentSchedulingRows(
       AND o."therapistId" = ${therapistId}
     FOR UPDATE OF oi
   `
-  await tx.$queryRaw`
-    SELECT id
-    FROM "CalendarConnection"
-    WHERE "userId" = ${therapistId}
-      AND "provider" = 'GOOGLE'
-      AND "status" = 'ACTIVE'
-    ORDER BY id
-    FOR UPDATE
-  `
+  if (!sequenceLocksHeld) await lockAppointmentSchedulingBusySources(tx, [therapistId])
   if (uniqueEventIds.length > 0) {
     await tx.$queryRaw(Prisma.sql`
       SELECT id
       FROM "CalendarEvent"
       WHERE id IN (${Prisma.join(uniqueEventIds)})
         OR (
-          "practiceId" = ${practiceId}
-          AND "ownerUserId" = ${therapistId}
+          "ownerUserId" = ${therapistId}
           AND "blocksAvailability" = true
           AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
+          AND "kind" <> 'REMINDER'
           AND "startsAt" < ${endsAt}
           AND "endsAt" > ${startsAt}
         )
@@ -296,10 +334,10 @@ export async function lockAppointmentSchedulingRows(
     await tx.$queryRaw`
       SELECT id
       FROM "CalendarEvent"
-      WHERE "practiceId" = ${practiceId}
-        AND "ownerUserId" = ${therapistId}
+      WHERE "ownerUserId" = ${therapistId}
         AND "blocksAvailability" = true
         AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
+        AND "kind" <> 'REMINDER'
         AND "startsAt" < ${endsAt}
         AND "endsAt" > ${startsAt}
       ORDER BY id

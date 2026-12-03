@@ -61,13 +61,6 @@ export default async function NewCalendarItemPage({
   const params = await searchParams
   const startsAt = params?.startsAt ?? ""
 
-  function withStartsAt(href: string) {
-    const query = new URLSearchParams()
-    if (startsAt) query.set("startsAt", startsAt)
-    if (params?.practice) query.set("practice", params.practice)
-    return query.size ? `${href}?${query}` : href
-  }
-
   if (!session?.user?.id) {
     return (
       <CalendarCreateShell>
@@ -99,6 +92,15 @@ export default async function NewCalendarItemPage({
     )
   }
 
+  const { practiceId, role } = membership
+
+  function withStartsAt(href: string) {
+    if (href === "/calendar/sync") return href
+    const query = new URLSearchParams({ practice: practiceId })
+    if (startsAt) query.set("startsAt", startsAt)
+    return `${href}?${query}`
+  }
+
   return (
     <CalendarCreateShell practiceId={membership.practiceId}>
       <AppSurface
@@ -112,7 +114,10 @@ export default async function NewCalendarItemPage({
       />
 
       <div className="grid gap-4 md:grid-cols-2">
-        {flowCards.map((flow) => {
+        {flowCards.filter(({ href }) => (
+          (href !== "/calendar/new/class" || role !== "THERAPIST")
+          && (href !== "/calendar/new/personal" || role !== "STAFF")
+        )).map((flow) => {
           const Icon = flow.icon
 
           return (

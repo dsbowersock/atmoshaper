@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as commerceCatalog from "../lib/commerce/catalog.ts"
+import { prepareBackgroundOrder } from "../lib/commerce/order-service.ts"
+import { getBackgroundCollectionOffer } from "../lib/commerce/background-collection.ts"
 import {
   assertBackgroundCommercePurchasingReady,
   createBackgroundPurchaseCheckoutSession,
@@ -97,6 +99,125 @@ function request(body) {
     body: JSON.stringify(body),
   })
 }
+
+it("does not prepare checkout for an unavailable or changed collection offer", async () => {
+  for (const env of [
+    readyEnv(),
+    readyEnv({
+      BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+      BACKGROUND_COLLECTION_PRICE_CENTS: "1500",
+      BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-aurora",
+    }),
+  ]) {
+    const { deps, calls } = checkoutHarness({ env })
+    const handler = createBackgroundCheckoutPostHandler(deps)
+    const response = await handler(request(consentInput({ collectionOfferRevision: "stale-offer" })))
+    assert.ok(response.status >= 400)
+    assert.equal(calls.length, 0)
+  }
+})
+
+it("uses the reviewed collection's server-owned price and revision in Stripe Checkout", async () => {
+  const env = readyEnv({
+    BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+    BACKGROUND_COLLECTION_PRICE_CENTS: "1500",
+    BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-aurora,massage-lab-dotted-glow",
+  })
+  const offer = getBackgroundCollectionOffer(env)
+  assert.deepEqual(offer.backgrounds.map(({ label }) => label), ["Interstellar", "Shimmer"])
+  const checkoutCalls = []
+  const { deps } = checkoutHarness({
+    env,
+    prepareOrder: async ({ collectionOffer }) => {
+      assert.deepEqual(collectionOffer, offer)
+      return order({ items: [{
+        productType: "background_collection",
+        productKey: "permanent-background-collection",
+        displayName: "Permanent background collection",
+        unitAmount: collectionOffer.unitAmount,
+        collectionOfferRevision: collectionOffer.revision,
+        quantity: 1,
+        currency: "usd",
+      }] })
+    },
+    createCheckoutSession: async (input) => createBackgroundPurchaseCheckoutSession({
+      ...input,
+      stripeClient: { checkout: { sessions: { create: async (payload) => {
+        checkoutCalls.push(payload)
+        return { id: "cs_collection", url: "https://checkout.stripe.com/c/pay", expires_at: NOW.getTime() / 1000 + 1800 }
+      } } } },
+    }),
+  })
+  const handler = createBackgroundCheckoutPostHandler(deps)
+  const response = await handler(request(consentInput({ collectionOfferRevision: offer.revision, unitAmount: 1 })))
+  assert.equal(response.status, 200)
+  assert.equal(checkoutCalls[0].line_items.length, 1)
+  assert.equal(checkoutCalls[0].line_items[0].price_data.unit_amount, 1500)
+  assert.equal(checkoutCalls[0].line_items[0].price_data.product_data.metadata.collectionOfferRevision, offer.revision)
+})
+
+it("resumes only the owner's live collection reservation using the frozen terms", async () => {
+  const revision = "a".repeat(64)
+  const accepted = {
+    documentIds: ["digital-purchases-refunds:reserved-version"],
+    documentVersions: { "digital-purchases-refunds": "reserved-version" },
+    combinedConsentAccepted: true,
+    acceptedAt: new Date(NOW.getTime() - 60_000).toISOString(),
+  }
+  const reserved = {
+    id: "order_123", publicId: "public_123", userId: "user_123", status: "PREPARING",
+    reservationExpiresAt: new Date(NOW.getTime() + 60_000),
+    currency: "usd", purchaseCountry: "US", subtotalCents: 1500, legalAcceptance: accepted,
+    items: [{
+      productType: "background_collection", productKey: "permanent-background-collection",
+      displayName: "Permanent background collection", unitPriceCents: 1500, quantity: 1, currency: "usd",
+      collectionOfferRevision: revision, collectionBackgroundKeys: ["massage-lab-aurora"],
+    }],
+  }
+
+  for (const [overrides, env, expectedStatus] of [
+    [{}, readyEnv(), 200],
+    [{}, readyEnv({
+      BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+      BACKGROUND_COLLECTION_PRICE_CENTS: "2500",
+      BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-dotted-glow",
+    }), 200],
+    [{ userId: "other_user" }, readyEnv(), 409],
+    [{ status: "CANCELED" }, readyEnv(), 409],
+    [{ status: "EXPIRED" }, readyEnv(), 409],
+    [{ reservationExpiresAt: NOW }, readyEnv(), 409],
+    [{}, readyEnv({ BACKGROUND_COMMERCE_PURCHASING_ENABLED: "false" }), 503],
+  ]) {
+    const checkoutCalls = []
+    const { deps } = checkoutHarness({
+      env,
+      prepareOrder: (input) => prepareBackgroundOrder({
+        ...input,
+        prismaClient: { commerceOrder: { findUnique: async ({ where }) => {
+          assert.equal(where.id, reserved.id)
+          return { ...reserved, ...overrides }
+        } } },
+      }),
+      createCheckoutSession: async (input) => {
+        assert.deepEqual(input.legalConsent, accepted)
+        return createBackgroundPurchaseCheckoutSession({
+          ...input,
+          stripeClient: { checkout: { sessions: { create: async (payload) => {
+            checkoutCalls.push(payload)
+            return { id: "cs_collection", url: "https://checkout.stripe.com/c/pay", expires_at: NOW.getTime() / 1000 + 1800 }
+          } } } },
+        })
+      },
+    })
+    const response = await createBackgroundCheckoutPostHandler(deps)(request({ resumeCollectionOrderId: reserved.id }))
+    assert.equal(response.status, expectedStatus)
+    assert.equal(checkoutCalls.length, expectedStatus === 200 ? 1 : 0)
+    if (expectedStatus === 200) {
+      assert.equal(checkoutCalls[0].line_items[0].price_data.unit_amount, 1500)
+      assert.equal(checkoutCalls[0].line_items[0].price_data.product_data.metadata.collectionOfferRevision, revision)
+    }
+  }
+})
 
 function checkoutHarness(overrides = {}) {
   const calls = []

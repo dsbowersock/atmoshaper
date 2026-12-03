@@ -20,6 +20,7 @@ import {
   formatCommerceAmount,
 } from "@/lib/background-commerce-client.js"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
+import type { BackgroundCollectionOffer } from "@/lib/commerce/background-collection"
 import { cn } from "@/lib/utils"
 
 const NOTICE_COPY: Record<string, string> = {
@@ -37,12 +38,12 @@ function CartContents({
   signedIn,
 }: {
   compact: boolean
-  onReviewCheckout?: () => void
+  onReviewCheckout?: (collectionOffer?: BackgroundCollectionOffer) => void
   pathname: string
   search: string
   signedIn: boolean
 }) {
-  const { state, removeFromCart, cancelReservation, backgroundPurchasesAvailable } = useBackgroundCommerce()
+  const { state, removeFromCart, cancelReservation, startCheckout, backgroundPurchasesAvailable } = useBackgroundCommerce()
   const [localError, setLocalError] = useState("")
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const cart = state.snapshot?.cart
@@ -55,7 +56,8 @@ function CartContents({
   }
 
   const reservedOrder = cart.reservedOrder
-  if (compact && cart.items.length === 0 && !reservedOrder && cart.notices.length === 0) {
+  const collectionOffer = signedIn && purchasesAvailable ? state.snapshot?.collectionOffer : undefined
+  if (compact && cart.items.length === 0 && !reservedOrder && cart.notices.length === 0 && !collectionOffer) {
     return null
   }
   const mutationPending = state.status === "mutating" || state.status === "redirecting"
@@ -74,6 +76,15 @@ function CartContents({
       await cancelReservation(reservedOrder.orderId)
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : "The reservation could not be canceled.")
+    }
+  }
+
+  const resumeCollection = async (orderId: string) => {
+    setLocalError("")
+    try {
+      await startCheckout({ resumeCollectionOrderId: orderId })
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : "Checkout could not be reopened.")
     }
   }
 
@@ -141,13 +152,19 @@ function CartContents({
               {new Date(reservedOrder.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </time>.
           </p>
+          {reservedOrder.collectionOfferRevision ? (
+            <p>Return to the collection you reviewed with its reserved price and backgrounds.</p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={!purchasesAvailable}
+              disabled={!purchasesAvailable || mutationPending}
               className={!purchasesAvailable ? "disabled:pointer-events-auto disabled:cursor-not-allowed" : undefined}
-              onClick={onReviewCheckout}
+              onClick={() => {
+                if (reservedOrder.collectionOfferRevision) void resumeCollection(reservedOrder.orderId)
+                else onReviewCheckout?.()
+              }}
             >
               Return to checkout
             </Button>
@@ -175,10 +192,23 @@ function CartContents({
           type="button"
           disabled={!purchasesAvailable}
           className={!purchasesAvailable ? "disabled:pointer-events-auto disabled:cursor-not-allowed" : undefined}
-          onClick={onReviewCheckout}
+          onClick={() => onReviewCheckout?.()}
         >
           Review checkout
         </Button>
+      ) : null}
+      {collectionOffer && !reservedOrder ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <div className="text-sm">
+            <p className="font-medium">Permanent background collection</p>
+            <p className="text-muted-foreground">
+              {collectionOffer.backgrounds.length} backgrounds · {formatCommerceAmount(collectionOffer.unitAmount)}
+            </p>
+          </div>
+          <Button type="button" variant="outline" disabled={mutationPending} onClick={() => onReviewCheckout?.(collectionOffer)}>
+            Review collection
+          </Button>
+        </div>
       ) : null}
       {!purchasesAvailable ? <p role="status" className="text-sm text-muted-foreground">Background purchases are temporarily unavailable.</p> : null}
       {!reservedOrder && cart.items.length > 0 && !signedIn ? (
@@ -214,14 +244,16 @@ export function BackgroundCommerceCart({
 }) {
   const { cartOpen, closeCart, openCart, signedIn, backgroundPurchasesAvailable } = useBackgroundCommerce()
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewedCollection, setReviewedCollection] = useState<BackgroundCollectionOffer>()
   const pathname = usePathname() ?? "/"
   const searchParams = useSearchParams()
   const search = searchParams.toString()
   const isCalendarRoute = pathname === "/calendar" || pathname.startsWith("/calendar/")
-  const beginReview = () => {
+  const beginReview = (collectionOffer?: BackgroundCollectionOffer) => {
     if (backgroundPurchasesAvailable !== true) return
     onReviewCheckout?.()
     if (variant === "dialog") closeCart()
+    setReviewedCollection(collectionOffer)
     setReviewOpen(true)
   }
 
@@ -256,7 +288,7 @@ export function BackgroundCommerceCart({
           search={search}
           signedIn={signedIn}
         />
-        <BackgroundCheckoutReview open={reviewOpen} onOpenChange={setReviewOpen} />
+        <BackgroundCheckoutReview open={reviewOpen} onOpenChange={setReviewOpen} collectionOffer={reviewedCollection} />
       </>
     )
   }
@@ -283,7 +315,7 @@ export function BackgroundCommerceCart({
           />
         </DialogContent>
       </Dialog>
-      <BackgroundCheckoutReview open={reviewOpen} onOpenChange={setReviewOpen} />
+      <BackgroundCheckoutReview open={reviewOpen} onOpenChange={setReviewOpen} collectionOffer={reviewedCollection} />
     </>
   )
 }

@@ -30,6 +30,18 @@ const rscSessionConsumers = [
   "app/calendar/services/page.tsx",
   "app/calendar/services/new/page.tsx",
   "app/calendar/services/[serviceId]/page.tsx",
+  "app/calendar/appointment-payments/page.tsx",
+  "app/calendar/handoffs/page.tsx",
+  "app/calendar/invitation/page.tsx",
+  "app/calendar/no-show-fees/page.tsx",
+  "app/calendar/no-show-fees/payment/page.tsx",
+  "app/calendar/reception-payments/page.tsx",
+  "app/calendar/sponsorship/page.tsx",
+  "app/calendar/square-appointment-payment/page.tsx",
+  "app/calendar/square-payments/page.tsx",
+  "app/calendar/square-reception-payments/page.tsx",
+  "app/calendar/stripe-payments/page.tsx",
+  "app/calendar/team/page.tsx",
   "app/calendar/sync/page.tsx",
   "app/education/flashcards/page.tsx",
   "app/education/flashcards/decks/page.tsx",
@@ -256,11 +268,11 @@ describe("RSC session snapshot proof boundary", () => {
       if (relativePath === "app/legal/accept/page.tsx") return false
       // The owner-scoped Calendar read is a separately compiled Server Action,
       // so it must authenticate each invocation rather than share render cache.
-      if (relativePath === "app/wellness/calendar-actions.ts") {
-        assert.match(renderSourceContents.get(relativePath), /^"use server"/)
+      if (/^"use server"/.test(renderSourceContents.get(relativePath))) {
         return false
       }
       return !relativePath.startsWith("app/api/")
+        && !relativePath.endsWith("/route.ts")
         && !relativePath.endsWith("/actions.ts")
         && !relativePath.includes("/actions/")
     })
@@ -305,6 +317,9 @@ describe("RSC session snapshot proof boundary", () => {
       "app/api/billing/portal/route.ts",
       "app/api/book/[practiceSlug]/sequence-options/route.ts",
       "app/account/actions.ts",
+      "app/calendar/actions/square-appointment.ts",
+      "app/calendar/square-payments/callback/route.ts",
+      "app/calendar/team/handover-actions.ts",
       "app/wellness/calendar-actions.ts",
     ]) {
       const route = source(relativePath)

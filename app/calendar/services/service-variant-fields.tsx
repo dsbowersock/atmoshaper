@@ -1,5 +1,6 @@
 "use client"
 
+import { unstable_rethrow } from "next/navigation"
 import { createContext, useContext, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react"
 import { appInsetClassName, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -39,8 +40,13 @@ export function ServiceEditorForm({ action, children }: { action: (data: FormDat
 
     // Submit outside React's form reset so a returned error keeps the draft.
     startTransition(async () => {
-      const result = await action(data)
-      if (result?.error) setSaveError(result.error)
+      try {
+        const result = await action(data)
+        if (result?.error) setSaveError(result.error)
+      } catch (error) {
+        unstable_rethrow(error)
+        setSaveError("The service could not be saved. Check your connection and try again.")
+      }
     })
   }
 

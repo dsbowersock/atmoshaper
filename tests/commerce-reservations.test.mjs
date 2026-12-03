@@ -135,6 +135,10 @@ function createReservationDatabase({
         return state.ownerships.filter((row) => row.userId === where.userId && keys.has(row.backgroundKey))
       },
     },
+    commerceOrderItem: {
+      async findMany() { return [] },
+      async findFirst() { return null },
+    },
     commerceOrder: {
       async findFirst({ where }) {
         const order = state.orders.find((candidate) => matchesOrder(candidate, where))
@@ -210,6 +214,30 @@ async function rejectsWithCode(operation, code) {
 }
 
 describe("background order reservations", () => {
+  it("freezes a reviewed collection as one line and does not resume a changed scope", async () => {
+    const { database, state } = createReservationDatabase({ productKeys: [] })
+    const offer = {
+      revision: "a".repeat(64),
+      unitAmount: 1500,
+      currency: "usd",
+      backgrounds: [{ id: PREMIUM_A, label: "Interstellar" }],
+    }
+    const first = await prepareBackgroundOrder(prepareInput(database, { collectionOffer: offer }))
+    const retry = await prepareBackgroundOrder(prepareInput(database, { collectionOffer: offer }))
+    assert.equal(first.orderId, retry.orderId)
+    assert.deepEqual(first.items.map(({ productType, unitAmount }) => [productType, unitAmount]), [["background_collection", 1500]])
+    assert.deepEqual(state.orders[0].items[0].collectionBackgroundKeys, [PREMIUM_A])
+    await rejectsWithCode(
+      () => prepareBackgroundOrder(prepareInput(database, { collectionOffer: {
+        ...offer,
+        revision: "b".repeat(64),
+        backgrounds: [...offer.backgrounds, { id: PREMIUM_B, label: "Photon Beam" }],
+      } })),
+      COMMERCE_ERROR_CODES.RESERVED_CART,
+    )
+    await rejectsWithCode(() => prepareBackgroundOrder(prepareInput(database)), COMMERCE_ERROR_CODES.RESERVED_CART)
+    assert.deepEqual(state.orders[0].items[0].collectionBackgroundKeys, [PREMIUM_A])
+  })
   it("creates one 30-minute reservation with immutable one-dollar item snapshots", async () => {
     const { database, state } = createReservationDatabase()
 

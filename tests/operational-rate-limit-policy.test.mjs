@@ -41,6 +41,7 @@ const EXPECTED_POLICIES = new Map([
   ["problem-report.network.10m.v1", ["NETWORK", 5, 10 * MINUTE]],
   ["problem-report.global.10m.v1", ["GLOBAL", 50, 10 * MINUTE]],
   ["problem-report.global.24h.v1", ["GLOBAL", 250, 24 * HOUR]],
+  ["email.practice-invitation.account.24h.v1", ["ACCOUNT", 10, 24 * HOUR]],
   ["email.public-auth.global.24h.v1", ["GLOBAL", 70, 24 * HOUR]],
   ["email.total.global.24h.v1", ["GLOBAL", 90, 24 * HOUR]],
 ])
@@ -64,7 +65,7 @@ function expectedRules(entries) {
 }
 
 describe("operational rate-limit policy registry", () => {
-  it("owns all 37 exact versioned policies, thresholds, windows, and scopes", () => {
+  it("owns all 38 exact versioned policies, thresholds, windows, and scopes", () => {
     const requests = [
       { operation: "ANATOMIME_ROOM_CREATE", networkIdentifier: "net", account: { kind: "ACCOUNT_ID", value: "acct" } },
       { operation: "ANATOMIME_ROOM_CREATE", networkIdentifier: "net" },
@@ -83,12 +84,13 @@ describe("operational rate-limit policy registry", () => {
       { operation: "PROBLEM_REPORT", networkIdentifier: "net" },
       { operation: "EMAIL_PUBLIC_AUTH" },
       { operation: "EMAIL_SECURITY" },
+      { operation: "EMAIL_PRACTICE_INVITATION", actorId: "acct" },
     ]
 
     const rules = requests.flatMap((request) => resolveOperationalRateLimitRules(request) ?? [])
     const byPolicy = new Map(rules.map((rule) => [rule.policy, rule]))
 
-    assert.equal(EXPECTED_POLICIES.size, 37)
+    assert.equal(EXPECTED_POLICIES.size, 38)
     assert.deepEqual([...byPolicy.keys()].sort(), [...EXPECTED_POLICIES.keys()].sort())
     for (const [policy, [scope, limit, windowMs]] of EXPECTED_POLICIES) {
       const rule = byPolicy.get(policy)
@@ -267,6 +269,15 @@ describe("operational rate-limit policy registry", () => {
         ]),
       },
       {
+        name: "practice invitation email",
+        request: { operation: "EMAIL_PRACTICE_INVITATION", actorId: "member-1" },
+        expected: expectedRules([
+          ["email.practice-invitation.account.24h.v1", accountId],
+          ["email.public-auth.global.24h.v1", deployment],
+          ["email.total.global.24h.v1", deployment],
+        ]),
+      },
+      {
         name: "security email",
         request: { operation: "EMAIL_SECURITY" },
         expected: expectedRules([
@@ -349,6 +360,11 @@ describe("operational rate-limit policy registry", () => {
       "donation.global.24h.v1",
     ])
     assert.deepEqual(policies({ operation: "EMAIL_PUBLIC_AUTH" }), [
+      "email.public-auth.global.24h.v1",
+      "email.total.global.24h.v1",
+    ])
+    assert.deepEqual(policies({ operation: "EMAIL_PRACTICE_INVITATION", actorId: "owner-account" }), [
+      "email.practice-invitation.account.24h.v1",
       "email.public-auth.global.24h.v1",
       "email.total.global.24h.v1",
     ])

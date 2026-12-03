@@ -57,20 +57,24 @@ export async function saveGoogleCalendarSourceSelectionAction(formData: FormData
   await assertGoogleCalendarSyncAccess(userId)
   const connectionId = String(formData.get("connectionId") ?? "")
   const selected = new Set(formData.getAll("sourceId").map(String))
-  const connection = await prisma.calendarConnection.findFirst({
-    where: { id: connectionId, userId, provider: "GOOGLE", status: "ACTIVE" },
-    include: { sources: { select: { id: true } } },
+  await prisma.$transaction(async (tx) => {
+    // Scheduling and payment settlement take this fence before checking selected busy sources.
+    const [connection] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "CalendarConnection"
+      WHERE id = ${connectionId} AND "userId" = ${userId} AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'
+      FOR UPDATE
+    `
+    if (!connection) throw new Error("Choose an active Google calendar connection.")
+    const sources = await tx.externalCalendarSource.findMany({ where: { connectionId }, select: { id: true } })
+    for (const source of sources) {
+      await tx.externalCalendarSource.update({
+        where: { id: source.id },
+        data: { selectedForBusySync: selected.has(source.id), syncToken: null },
+      })
+    }
   })
-  if (!connection) throw new Error("Choose an active Google calendar connection.")
 
-  await prisma.$transaction(connection.sources.map((source) => (
-    prisma.externalCalendarSource.update({
-      where: { id: source.id },
-      data: { selectedForBusySync: selected.has(source.id), syncToken: null },
-    })
-  )))
-
-  await syncGoogleConnectionSources({ connectionId: connection.id })
+  await syncGoogleConnectionSources({ connectionId })
   revalidatePath("/calendar/sync")
   revalidatePath("/calendar")
   redirect("/calendar/sync?google=saved")

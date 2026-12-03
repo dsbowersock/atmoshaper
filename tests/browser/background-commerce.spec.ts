@@ -1,7 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { centerCarouselItem } from "./carousel-test-helpers"
-import { installSignedInUserFixture, removeSignedInUserFixture } from "./signed-in-user-fixture"
+import type { BackgroundCollectionOffer } from "../../lib/commerce/background-collection"
+import { installSignedInUserFixture, projectDatabaseFreeAccountBootstrap, removeSignedInUserFixture } from "./signed-in-user-fixture"
 
 const USER_ID = "background-commerce-browser-user"
 const AURORA_ID = "massage-lab-aurora"
@@ -10,6 +11,7 @@ const AURORA_NAME = "Interstellar"
 const DOTTED_GLOW_ID = "massage-lab-dotted-glow"
 const DOTTED_GLOW_NAME = "Shimmer"
 const RETURN_STORAGE_KEY = "massagelab-background-checkout-return-v1"
+const FIXTURE_CHECKOUT_URL = "https://checkout.stripe.com/c/pay/local-browser-fixture"
 const signedInFixtureProjects = new Set<string>()
 // Connected QA receives SidebarUser from the server; provider-free QA can project only client-owned identity.
 const expectedSignedInCartTriggerName = isBrowserQaDatabaseTargetAuthorized(process.env)
@@ -35,6 +37,7 @@ type Ownership = {
 type CommerceSnapshot = {
   creditBalance: number
   ownedBackgroundIds: string[]
+  collectionOffer?: BackgroundCollectionOffer
   ownerships: Ownership[]
   cart: {
     items: CartItem[]
@@ -43,7 +46,17 @@ type CommerceSnapshot = {
     currency: "usd"
     notices: Array<{ code: string; productKey: string }>
   }
-  recentOrders: Array<{ id: string; status: string; returnPath: string }>
+  recentOrders: Array<{
+    id: string
+    status: string
+    returnPath: string
+    createdAt: string
+    itemCount: number
+    subtotalAmount: number
+    taxAmount: number
+    totalAmount: number
+    currency: "usd"
+  }>
 }
 
 const PRODUCTS: Record<string, CartItem> = {
@@ -99,12 +112,12 @@ async function installCommerceFixture({
   initialSnapshot = emptySnapshot(),
   featureKeys = [],
   appSettings = {},
-  fulfillAfterReads,
   failRedemptionRefresh = false,
   startPreferenceAccessUnavailable = false,
   installServerSessionCookie = true,
   sessionResponseDelayMs = 0,
   preferenceResponseDelayMs = 0,
+  checkoutOrder,
 }: {
   context: BrowserContext
   page: Page
@@ -113,12 +126,12 @@ async function installCommerceFixture({
   initialSnapshot?: CommerceSnapshot
   featureKeys?: string[]
   appSettings?: Record<string, unknown>
-  fulfillAfterReads?: number
   failRedemptionRefresh?: boolean
   startPreferenceAccessUnavailable?: boolean
   installServerSessionCookie?: boolean
   sessionResponseDelayMs?: number
   preferenceResponseDelayMs?: number
+  checkoutOrder?: { id: string; status: string; returnPath: string; accessReady: boolean }
 }) {
   let sessionIdentity = { id: USER_ID, email: "commerce-qa@example.invalid" }
   if (installServerSessionCookie) {
@@ -141,11 +154,17 @@ async function installCommerceFixture({
   let preferenceRequestsBeforeSessionCompletion = 0
   let preferenceAccessUnavailable = startPreferenceAccessUnavailable
   let currentAppSettings = { ...appSettings }
+  let currentFeatureKeys = featureKeys
   const checkoutBodies: Array<Record<string, unknown>> = []
 
   // Signed-in shell links may prefetch Account routes, whose server loaders are
   // intentionally outside this database-free client-surface fixture.
   await page.route((url) => url.pathname === "/account", async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (checkoutOrder && query.get("orderId") === checkoutOrder.id && query.get("backgroundPurchase") === "success") {
+      await route.fallback()
+      return
+    }
     await route.abort()
   })
   await page.route("**/api/auth/session", async (route) => {
@@ -188,7 +207,7 @@ async function installCommerceFixture({
       contentType: "application/json",
       body: JSON.stringify({
         accessAuthoritative: true,
-        features: featureKeys,
+        features: currentFeatureKeys,
         ownedBackgroundIds: snapshot.ownedBackgroundIds,
         chimerSettings,
         // Return the fixture's current shell settings for signed-in hydration.
@@ -212,29 +231,27 @@ async function installCommerceFixture({
   })
   await page.route((url) => url.pathname.startsWith("/api/background-commerce"), async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
+    const url = new URL(request.url())
+    const path = url.pathname
     const method = request.method()
 
     if ((path === "/api/background-commerce" || path === "/api/background-commerce/state") && method === "GET") {
+      if (url.searchParams.has("returnOrderId")) {
+        const matches = checkoutOrder && url.searchParams.get("returnOrderId") === checkoutOrder.id
+        await route.fulfill({
+          status: matches ? 200 : 404,
+          json: matches ? {
+            status: checkoutOrder.status, returnPath: checkoutOrder.returnPath, accessReady: checkoutOrder.accessReady,
+          } : { error: "ORDER_NOT_FOUND" },
+        })
+        return
+      }
       snapshotReads += 1
       if (failRedemptionRefresh && redemptionRefreshPending) {
         redemptionRefreshPending = false
         redemptionRefreshFailures += 1
         await route.fulfill({ status: 503, contentType: "application/json", body: "{}" })
         return
-      }
-      if (fulfillAfterReads && snapshotReads >= fulfillAfterReads) {
-        snapshot.ownedBackgroundIds = [AURORA_ID]
-        snapshot.ownerships = [{
-          backgroundId: AURORA_ID,
-          source: "purchase",
-          status: "active",
-          acquiredAt: "2026-07-22T12:00:00.000Z",
-        }]
-        snapshot.cart.items = []
-        snapshot.cart.reservedOrder = null
-        snapshot.recentOrders = [{ id: "order-safe", status: "PAID", returnPath: "/clock?panel=background" }]
-        recalculateCart(snapshot)
       }
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(snapshot) })
       return
@@ -277,6 +294,11 @@ async function installCommerceFixture({
     }
     if (path === "/api/background-commerce/checkout" && method === "POST") {
       checkoutBodies.push(body ?? {})
+      if (checkoutOrder) {
+        snapshot.cart.reservedOrder = { orderId: checkoutOrder.id, expiresAt: "2099-01-01T00:00:00.000Z" }
+        await route.fulfill({ status: 200, json: { orderId: checkoutOrder.id, url: FIXTURE_CHECKOUT_URL } })
+        return
+      }
       await new Promise((resolve) => setTimeout(resolve, 100))
       await route.fulfill({
         status: 503,
@@ -297,6 +319,7 @@ async function installCommerceFixture({
   })
 
   return {
+    sessionIdentity,
     snapshot,
     checkoutBodies,
     getSnapshotReads: () => snapshotReads,
@@ -306,6 +329,7 @@ async function installCommerceFixture({
     getSessionResponseCompletions: () => sessionResponseCompletions,
     getPreferenceRequestsBeforeSessionCompletion: () => preferenceRequestsBeforeSessionCompletion,
     restorePreferenceAccess: () => { preferenceAccessUnavailable = false },
+    endMembership: () => { currentFeatureKeys = [] },
     setAppSettings: async (patch: Record<string, unknown>) => {
       // Always update the intercepted response state; persist the patch only
       // when the explicit disposable Browser-QA database gate passes.
@@ -831,7 +855,7 @@ test("cancel return reopens the originating Background panel with the account ca
     sessionStorage.setItem(key, JSON.stringify(value))
   }, {
     key: RETURN_STORAGE_KEY,
-    value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID] },
+    value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID], orderId: "order-safe" },
   })
 
   await page.goto("/clock?panel=background&backgroundPurchase=cancelled", {
@@ -1170,43 +1194,156 @@ test("global account cart appears after explicit cart intent and stays hidden on
   await expect(trigger).toHaveCount(0)
 })
 
-test("success return waits for a refreshed server snapshot before confirming ownership", async ({ context, page }, testInfo) => {
+test("Clock waits for verified checkout and keeps the purchase usable after membership ends", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
+  const checkoutOrder = { id: "order-safe", status: "AWAITING_PAYMENT", returnPath: "/clock", accessReady: false }
   const fixture = await installCommerceFixture({
     context,
     page,
     baseURL,
     projectName: testInfo.project.name,
-    fulfillAfterReads: 3,
+    featureKeys: ["premium_backgrounds"],
+    initialSnapshot: emptySnapshot({ creditBalance: 0 }),
+    checkoutOrder,
+  })
+  // Change only this document's serialized UI flag. Browser QA keeps all real
+  // provider credentials and mutations disabled, including on the return page.
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock" && !url.search, async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    const document = await response.text()
+    const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
+      ? document : projectDatabaseFreeAccountBootstrap(document, { user: fixture.sessionIdentity })
+    const readiness = String.raw`\"backgroundPurchasesAvailable\":false`
+    expect(signedInDocument.split(readiness)).toHaveLength(2)
+    await route.fulfill({
+      response, body: signedInDocument.replace(readiness, String.raw`\"backgroundPurchasesAvailable\":true`),
+    })
+  })
+  let reachedCheckout = false
+  await page.route((url) => url.hostname === "checkout.stripe.com", async (route) => {
+    expect(route.request().url()).toBe(FIXTURE_CHECKOUT_URL)
+    reachedCheckout = true
+    await route.fulfill({
+      status: 303,
+      headers: { Location: new URL(`/account?backgroundPurchase=success&orderId=${checkoutOrder.id}`, baseURL).href },
+    })
+  })
+  await openClockBackground(page)
+  const included = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(included.getByText("Included with membership")).toBeVisible()
+  await included.getByRole("button", {
+    name: `Open permanent ownership options for ${AURORA_NAME}`,
+  }).click()
+  await page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
+    .getByRole("button", { name: "Buy permanently for $1" }).click()
+  const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
+  await expect(cart).toContainText(AURORA_NAME)
+  await expect(cart.getByRole("button", { name: "Review collection" })).toHaveCount(0)
+  await cart.getByRole("button", { name: "Review checkout" }).click()
+  const review = page.getByRole("dialog", { name: "Review checkout" })
+  const continueToCheckout = review.getByRole("button", { name: "Continue to Checkout" })
+  await expect(continueToCheckout).toBeDisabled()
+  await review.getByRole("checkbox", { name: /accept the current Digital Purchases/i }).check()
+  await continueToCheckout.click()
+  await expect(page).toHaveURL(/\/account\?backgroundPurchase=success&orderId=order-safe$/)
+  expect(reachedCheckout).toBe(true)
+  expect(fixture.checkoutBodies).toEqual([{
+    acceptedLegalDocuments: [
+      "terms:2026-09-legal-v3",
+      "privacy:2026-09-legal-v3",
+      "digital-purchases-refunds:2026-09-digital-purchases-v3",
+    ],
+    combinedConsentAccepted: true,
+    purchaseCountry: "US",
+    returnPath: "/clock?panel=background",
+  }])
+  expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? "null"), RETURN_STORAGE_KEY)).toMatchObject({
+    orderId: checkoutOrder.id,
+    returnPath: "/clock?panel=background",
+  })
+  const returnDialog = page.getByRole("dialog", { name: "Confirming purchase..." })
+  await expect(returnDialog).toBeVisible()
+  await expect(returnDialog).toContainText("Access appears only after server confirmation.")
+  // Advance the synthetic server response only after observing the pending state.
+  fixture.snapshot.ownedBackgroundIds.push(AURORA_ID)
+  fixture.snapshot.ownerships.push({
+    backgroundId: AURORA_ID,
+    source: "purchase",
+    status: "active",
+    acquiredAt: "2026-07-22T12:00:00.000Z",
+  })
+  fixture.snapshot.cart.items = []
+  fixture.snapshot.cart.reservedOrder = null
+  recalculateCart(fixture.snapshot)
+  checkoutOrder.status = "PAID"
+  checkoutOrder.accessReady = true
+  await expect(page).toHaveURL(/\/clock\?panel=background&backgroundPurchase=success&orderId=order-safe$/, { timeout: 15_000 })
+  expect(page.url()).not.toMatch(/session_id|payment_intent|charge|dispute/i)
+  await openClockBackground(page, "/clock?panel=background")
+  const ownedWhileSubscribed = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(ownedWhileSubscribed).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await expect(ownedWhileSubscribed).toContainText("Purchased")
+
+  fixture.endMembership()
+  await openClockBackground(page, "/clock?panel=background")
+  const nowLocked = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
+  await expect(nowLocked.getByText("Locked · no credit", { exact: true })).toBeVisible()
+  const owned = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(owned.getByRole("img", { name: `${AURORA_NAME} is permanently owned` })).toBeVisible()
+  await owned.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+
+  await openMusicBackground(page)
+  const ownedInMusic = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(ownedInMusic).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await ownedInMusic.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+})
+
+test("Clock reviews the exact permanent background collection before requesting payment", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
+  const baseURL = String(testInfo.project.use.baseURL)
+  const revision = "a".repeat(64)
+  const fixture = await installCommerceFixture({
+    context,
+    page,
+    baseURL,
+    projectName: testInfo.project.name,
     initialSnapshot: emptySnapshot({
-      creditBalance: 0,
-      cart: {
-        items: [PRODUCTS[AURORA_ID]],
-        reservedOrder: {
-          orderId: "order-safe",
-          expiresAt: "2026-07-22T12:30:00.000Z",
-        },
-        subtotalAmount: 100,
+      collectionOffer: {
+        revision,
+        unitAmount: 1250,
         currency: "usd",
-        notices: [],
+        backgrounds: [{ id: AURORA_ID, label: AURORA_NAME }, { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME }],
       },
-      recentOrders: [{ id: "order-safe", status: "AWAITING_PAYMENT", returnPath: "/clock?panel=background" }],
     }),
   })
-  await page.addInitScript(({ key, value }) => {
-    sessionStorage.setItem(key, JSON.stringify(value))
-  }, {
-    key: RETURN_STORAGE_KEY,
-    value: { returnPath: "/clock?panel=background", backgroundIds: [AURORA_ID] },
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock" && !url.search, async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    const document = await response.text()
+    const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
+      ? document : projectDatabaseFreeAccountBootstrap(document, { user: fixture.sessionIdentity })
+    await route.fulfill({
+      response,
+      body: signedInDocument.replace(String.raw`\"backgroundPurchasesAvailable\":false`, String.raw`\"backgroundPurchasesAvailable\":true`),
+    })
   })
-  await page.goto("/clock?backgroundPurchase=success&orderId=order-safe", {
-    waitUntil: "domcontentloaded",
-  })
-  const returnDialog = page.getByRole("dialog")
-  await expect(returnDialog.getByRole("heading", { name: "Confirming purchase..." })).toBeVisible()
-  await expect(returnDialog).toContainText("Access appears only after server confirmation.")
-  await expect(returnDialog.getByRole("heading", { name: "Purchase confirmed" })).toBeVisible({ timeout: 10_000 })
-  expect(fixture.getSnapshotReads()).toBeGreaterThanOrEqual(3)
-  await expect(returnDialog).toContainText("Server-confirmed permanent access is ready.")
-  expect(page.url()).not.toMatch(/session_id|payment_intent|charge|dispute/i)
+
+  await openClockBackground(page)
+  const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
+  await cart.getByRole("button", { name: "Review collection" }).click()
+  const review = page.getByRole("dialog", { name: "Review permanent background collection" })
+  await expect(review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem"))
+    .toHaveText([AURORA_NAME, DOTTED_GLOW_NAME])
+  await expect(review.getByText("$12.50", { exact: true })).toBeVisible()
+  await expect(review.getByRole("button", { name: "Continue to Checkout" })).toBeDisabled()
+  expect(fixture.checkoutBodies).toHaveLength(0)
+  await review.getByRole("checkbox", { name: /accept the current Digital Purchases/i }).check()
+  await review.getByRole("button", { name: "Continue to Checkout" }).click()
+  await expect.poll(() => fixture.checkoutBodies.length).toBe(1)
+  expect(fixture.checkoutBodies[0]).toMatchObject({ collectionOfferRevision: revision, combinedConsentAccepted: true })
+  expect(fixture.checkoutBodies[0]).not.toHaveProperty("unitAmount")
 })

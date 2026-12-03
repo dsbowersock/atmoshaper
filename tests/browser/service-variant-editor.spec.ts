@@ -105,6 +105,19 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await timing(3, "Service duration", "Minutes").fill("30")
     await field(3, "Hide from client booking").check()
 
+    // A failed server-action connection must leave the hydrated editor intact.
+    const servicePath = new URL(page.url()).pathname
+    const abortSave = async (route: import("@playwright/test").Route) => {
+      if (route.request().method() === "POST") await route.abort("failed")
+      else await route.fallback()
+    }
+    const matchesServicePath = (url: URL) => url.pathname === servicePath
+    await page.route(matchesServicePath, abortSave)
+    await save.click()
+    await expect(page.getByRole("alert").filter({ hasText: "The service could not be saved." })).toBeVisible()
+    await expect(field(2, "Price (CAD)")).toHaveValue("85.75")
+    await page.unroute(matchesServicePath, abortSave)
+
     await prisma.calendarResource.update({ where: { id: roomId }, data: { active: false } })
     await save.click()
     await expect(page.getByRole("alert").filter({ hasText: "Choose active required resources." })).toBeVisible()

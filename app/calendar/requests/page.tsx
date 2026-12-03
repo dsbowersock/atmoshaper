@@ -4,6 +4,8 @@ import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
+import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { AppInset, AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,8 +24,9 @@ function formatDateTime(value: Date, timeZone = "America/New_York") {
   }).format(value)
 }
 
-export default async function CalendarRequestsPage() {
+export default async function CalendarRequestsPage({ searchParams }: { searchParams?: Promise<{ practice?: string }> }) {
   const session = await getCurrentSession()
+  const requestedPractice = (await searchParams)?.practice
 
   if (!session?.user?.id) {
     return <RequestsShell><Notice title="Sign in to review requests" description="Request review belongs to practice scheduling." /></RequestsShell>
@@ -34,7 +37,7 @@ export default async function CalendarRequestsPage() {
   }
 
   const membership = await prisma.practiceMembership.findFirst({
-    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] } },
+    where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
     include: { practice: true },
     orderBy: { createdAt: "asc" },
   })
@@ -43,17 +46,27 @@ export default async function CalendarRequestsPage() {
     return <RequestsShell><Notice title="No request review access" description="Owners, staff, and assigned therapists can review appointment requests." /></RequestsShell>
   }
 
+  // Authorize the private practice before reading its requests or expiring any of its holds.
+  if (!canAccessAppointmentPilotRecord("owner", session.user.id, membership.practiceId)
+    || (isAppointmentPilotPractice(membership.practiceId) && membership.role !== "OWNER")) {
+    return <RequestsShell><Notice title="No request review access" description="Request review is unavailable for this practice." /></RequestsShell>
+  }
+
+  await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })
   const [requests, waitlistEntries, providers] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         practiceId: membership.practiceId,
         status: "REQUESTED",
+        departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
         ...(membership.role === "THERAPIST" ? { therapistId: session.user.id } : {}),
       },
       include: {
         event: true,
         practiceClient: true,
         serviceType: true,
+        bookingGroup: { select: { prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
+          appointments: { select: { therapistId: true } } } },
         therapist: { select: { name: true, email: true } },
       },
       orderBy: { startsAt: "asc" },
@@ -90,15 +103,19 @@ export default async function CalendarRequestsPage() {
   ]))
 
   return (
-    <RequestsShell>
+    <RequestsShell practiceId={membership.practiceId}>
       <Card className={appSurfaceClassName}>
         <CardHeader>
           <CardTitle>Requests</CardTitle>
           <CardDescription>Confirm or decline client appointment requests. Reviews create audit rows and internal notification intents.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {requests.length > 0 ? requests.map((request) => (
-            <AppInset key={request.id} className="p-4">
+          {requests.length > 0 ? requests.map((request) => {
+            const group = request.bookingGroup
+            const hold = group?.prepayment
+            const canReview = !hold || membership.role !== "THERAPIST"
+              || group?.appointments.every((item) => item.therapistId === session.user.id)
+            return <AppInset key={request.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">{formatDateTime(request.startsAt, membership.practice.timezone)}</p>
@@ -110,26 +127,28 @@ export default async function CalendarRequestsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : "Awaiting full prepayment"}</p>}
+                  {canReview && (!hold || hold.state === "AWAITING_APPROVAL") && (
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CONFIRMED" />
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">
                       <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Confirm
+                      {hold?.cardConsent ? "Approve for card setup" : hold ? "Approve for payment" : "Confirm"}
                     </Button>
-                  </form>
-                  <form action={updateAppointmentRequestStatusAction}>
+                  </form>)}
+                  {canReview && <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CANCELLED" />
                     <Button type="submit" size="sm" variant="outline">
                       <X className="mr-2 h-4 w-4" aria-hidden="true" />
                       Decline
                     </Button>
-                  </form>
+                  </form>}
                 </div>
               </div>
             </AppInset>
-          )) : (
+          }) : (
             <p className="text-sm text-muted-foreground">No open appointment requests.</p>
           )}
         </CardContent>
@@ -141,7 +160,9 @@ export default async function CalendarRequestsPage() {
             <Clock className="h-5 w-5 text-brand-orange" />
             Waitlist
           </CardTitle>
-          <CardDescription>Convert capacity waitlist entries into confirmed appointments when a sequence opens up.</CardDescription>
+          <CardDescription>{membership.practice.bookingPaymentMode === "FULL_PREPAYMENT" || membership.practice.bookingPaymentMode === "CARD_TO_RESERVE"
+            ? "Waitlist conversion is unavailable while this practice requires online payment or card setup."
+            : "Convert capacity waitlist entries into confirmed appointments when a sequence opens up."}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {waitlistEntries.length > 0 ? waitlistEntries.map((entry) => {
@@ -163,7 +184,7 @@ export default async function CalendarRequestsPage() {
                       Pressure preference: {entry.requestedPressureLevel}
                     </p>
                   </div>
-                  <form action={convertWaitlistEntryAction} className="grid gap-3">
+                  {membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>
@@ -188,7 +209,7 @@ export default async function CalendarRequestsPage() {
                       </select>
                     </div>
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">Convert to appointment</Button>
-                  </form>
+                  </form>}
                 </div>
               </AppInset>
             )
@@ -201,11 +222,11 @@ export default async function CalendarRequestsPage() {
   )
 }
 
-function RequestsShell({ children }: { children: React.ReactNode }) {
+function RequestsShell({ children, practiceId }: { children: React.ReactNode; practiceId?: string }) {
   return (
     <CalendarOperatorShell width="standard">
       <div className="flex justify-end">
-        <Button asChild variant="outline"><Link href="/calendar">Back to calendar</Link></Button>
+        <Button asChild variant="outline"><Link href={practiceId ? `/calendar?practice=${encodeURIComponent(practiceId)}` : "/calendar"}>Back to calendar</Link></Button>
       </div>
       {children}
     </CalendarOperatorShell>

@@ -15,9 +15,38 @@ import {
   supporterPriceEnvironmentKey,
 } from "../lib/membership.js"
 import * as membership from "../lib/membership.js"
+import { hasPracticeClientScheduling } from "../lib/practice-scheduling-access.ts"
 
 const membershipSource = await readFile(new URL("../lib/membership.js", import.meta.url), "utf8")
 const authUsersSource = await readFile(new URL("../lib/auth-users.ts", import.meta.url), "utf8")
+
+it("uses the responsible current owner for online scheduling, including older practice records", async () => {
+  const practices = new Map([
+    ["active-owner", { createdById: "active", owners: ["active", "basic"] }],
+    ["basic-owner", { createdById: "basic", owners: ["active", "basic"] }],
+    ["legacy-sole-owner", { createdById: null, owners: ["active"] }],
+    ["legacy-ambiguous", { createdById: "former", owners: ["active", "basic"] }],
+    ["former-owner", { createdById: "active", owners: ["basic"] }],
+  ])
+  const database = {
+    practice: { findUnique: async ({ where }) => {
+      const row = practices.get(where.id)
+      return row && { createdById: row.createdById, memberships: row.owners.map((userId) => ({ userId })) }
+    } },
+    membershipSubscription: { findMany: async ({ where }) => where.userId === "active"
+      ? [{ status: "active", membershipLevel: "SUPPORTER" }] : [] },
+    studentAccess: { findUnique: async () => null },
+    temporaryFeatureGrant: { findMany: async () => [] },
+    userRole: { findFirst: async () => null },
+  }
+
+  assert.equal(await hasPracticeClientScheduling(database, "active-owner"), true)
+  assert.equal(await hasPracticeClientScheduling(database, "basic-owner"), false)
+  assert.equal(await hasPracticeClientScheduling(database, "legacy-sole-owner"), true)
+  assert.equal(await hasPracticeClientScheduling(database, "legacy-ambiguous"), false)
+  assert.equal(await hasPracticeClientScheduling(database, "former-owner"), false)
+  assert.equal(await hasPracticeClientScheduling(database, "missing"), false)
+})
 
 describe("Membership and entitlement helpers", () => {
   it("documents the complete-candidate provenance and actual entitlement precedence contract", () => {
@@ -57,6 +86,8 @@ describe("Membership and entitlement helpers", () => {
     assert.deepEqual(entitlements.featureDetails, [
       { key: FEATURE_KEYS.calendarBasicScheduling, source: "FREE", expiresAt: null },
       { key: FEATURE_KEYS.premiumBackgrounds, source: "SUPPORTER", expiresAt: currentPeriodEnd },
+      { key: "calendar_client_scheduling", source: "SUPPORTER", expiresAt: currentPeriodEnd },
+      { key: "practice_invitations", source: "SUPPORTER", expiresAt: currentPeriodEnd },
     ])
   })
 
@@ -306,6 +337,8 @@ describe("Membership and entitlement helpers", () => {
       { key: FEATURE_KEYS.therapistDocumentationTools, source: "THERAPIST", expiresAt: therapistEnd },
       { key: FEATURE_KEYS.calendarFullScheduling, source: "THERAPIST", expiresAt: therapistEnd },
       { key: FEATURE_KEYS.externalCalendarSync, source: "THERAPIST", expiresAt: therapistEnd },
+      { key: FEATURE_KEYS.calendarClientScheduling, source: "SUPPORTER", expiresAt: supporterEnd },
+      { key: FEATURE_KEYS.practiceInvitations, source: "SUPPORTER", expiresAt: supporterEnd },
     ])
   })
 
@@ -317,6 +350,8 @@ describe("Membership and entitlement helpers", () => {
     assert.deepEqual(active.features, [
       FEATURE_KEYS.calendarBasicScheduling,
       FEATURE_KEYS.premiumBackgrounds,
+      FEATURE_KEYS.calendarClientScheduling,
+      FEATURE_KEYS.practiceInvitations,
     ])
     assert.equal(active.features.includes("chimer_custom_colors"), false)
   })
@@ -392,6 +427,8 @@ describe("Membership and entitlement helpers", () => {
       FEATURE_KEYS.calendarFullScheduling,
       FEATURE_KEYS.externalCalendarSync,
       FEATURE_KEYS.calendarTeamScheduling,
+      FEATURE_KEYS.calendarClientScheduling,
+      FEATURE_KEYS.practiceInvitations,
     ])
     for (const featureKey of entitlements.features.slice(1)) {
       assert.deepEqual(entitlements.featureAccess.find((entry) => entry.featureKey === featureKey)?.sources, [

@@ -17,6 +17,7 @@ const CALENDAR_MODEL_DELEGATES = [
   "calendarAvailabilityOverride",
   "calendarAvailabilityOverrideInterval",
   "calendarEvent",
+  "practitionerCalendarRevision",
   "calendarBlock",
   "appointment",
   "appointmentServiceItem",
@@ -24,6 +25,9 @@ const CALENDAR_MODEL_DELEGATES = [
   "calendarReminder",
   "calendarAuditLog",
   "calendarNotificationIntent",
+  "practiceHandover",
+  "practiceAppointmentDeparture",
+  "practiceAppointmentDepartureNotice",
 ] as const
 
 type CalendarModelDelegate = (typeof CALENDAR_MODEL_DELEGATES)[number]
@@ -57,6 +61,34 @@ async function loadCalendarDatabaseReadiness() {
       SELECT COALESCE(
         bool_and(to_regclass(format('%I.%I', 'public', table_name)) IS NOT NULL),
         false
+      ) AND NOT EXISTS (
+        SELECT 1
+        FROM (VALUES
+          ('Practice', 'independentOwnerId'),
+          ('Practice', 'billingDelegatedAt'),
+          ('Practice', 'schedulingSponsorMembershipId'),
+          ('PracticeAppointmentDeparture', 'handoverKind'),
+          ('PracticeSupporterSponsorship', 'expectedPayerUserId'),
+          ('PracticeMembership', 'practitionerOwnershipOfferedAt'),
+          ('PracticeMembership', 'practitionerOwnershipAcceptedAt'),
+          ('PracticeMembership', 'practitionerMerchantOffer'),
+          ('PracticeMembership', 'practitionerMerchantId'),
+          ('PracticeMembership', 'practitionerSquareMerchantId'),
+          ('PracticeMembership', 'practitionerSquareOffer'),
+          ('Appointment', 'bookingOwnership'),
+          ('Appointment', 'bookingLocation'),
+          ('Appointment', 'originalMerchantPracticeId'),
+          ('Appointment', 'originalMerchantLabel'),
+          ('Appointment', 'originalStripeMerchantId'),
+          ('Appointment', 'originalSquareMerchantId'),
+          ('PracticeAppointmentDepartureNotice', 'guestConfirmedAt')
+        ) AS ownership_columns(table_name, column_name)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pg_attribute a
+          WHERE a.attrelid = to_regclass(format('%I.%I', 'public', ownership_columns.table_name))
+            AND a.attname = ownership_columns.column_name
+            AND a.attnum > 0 AND NOT a.attisdropped
+        )
       ) AS "ready"
       FROM unnest(ARRAY[
         'Practice',
@@ -74,13 +106,18 @@ async function loadCalendarDatabaseReadiness() {
         'CalendarAvailabilityOverride',
         'CalendarAvailabilityOverrideInterval',
         'CalendarEvent',
+        'PractitionerCalendarRevision',
         'CalendarBlock',
         'Appointment',
         'AppointmentServiceItem',
         'CalendarClass',
         'CalendarReminder',
         'CalendarAuditLog',
-        'CalendarNotificationIntent'
+        'CalendarNotificationIntent',
+        'PracticeHandover',
+        'PracticeAppointmentDeparture',
+        'PracticeSquareMerchant',
+        'PracticeAppointmentDepartureNotice'
       ]) AS required(table_name)
     `
 
@@ -105,13 +142,18 @@ async function loadCalendarDatabaseReadiness() {
           'CalendarAvailabilityOverride',
           'CalendarAvailabilityOverrideInterval',
           'CalendarEvent',
+          'PractitionerCalendarRevision',
           'CalendarBlock',
           'Appointment',
           'AppointmentServiceItem',
           'CalendarClass',
           'CalendarReminder',
           'CalendarAuditLog',
-          'CalendarNotificationIntent'
+          'CalendarNotificationIntent',
+          'PracticeHandover',
+          'PracticeAppointmentDeparture',
+          'PracticeSquareMerchant',
+        'PracticeAppointmentDepartureNotice'
         ]) AS required(table_name)
         WHERE to_regclass(format('%I.%I', 'public', table_name)) IS NULL
       `

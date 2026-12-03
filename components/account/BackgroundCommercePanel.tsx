@@ -11,7 +11,7 @@ import { formatCommerceAmount } from "@/lib/background-commerce-client.js"
 
 type Ownership = {
   backgroundId: string
-  source: "credit" | "purchase"
+  source: "credit" | "purchase" | "collection"
   status: string
   acquiredAt: string
 }
@@ -69,6 +69,7 @@ function dateLabel(value: string) {
 }
 
 function sourceLabel(source: Ownership["source"]) {
+  if (source === "collection") return "Permanent background collection"
   return source === "credit" ? "Credit redemption" : "Purchase"
 }
 
@@ -237,10 +238,10 @@ export function BackgroundCommercePanel({
       {subscriberIncludesPremium ? (
         <Card>
           <CardHeader>
-            <CardTitle>Included with membership</CardTitle>
+            <CardTitle>Premium background access</CardTitle>
             <CardDescription>
-              Premium backgrounds remain selectable while membership is active. Permanent
-              ownership is separate and remains after membership ends.
+              Premium backgrounds remain selectable while your access is active. Permanent
+              ownership remains after that access ends.
             </CardDescription>
           </CardHeader>
         </Card>

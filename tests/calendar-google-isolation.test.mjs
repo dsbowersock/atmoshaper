@@ -20,6 +20,51 @@ const legacy = { id: "legacy-calendar", summary: "MassageLab", accessRole: "owne
 const token = { access_token: "fixture-access", refresh_token: "fixture-refresh", expires_in: 3600, scope: scopes, googleUserId: "subject-a" }
 const fixtureAuthSecret = "fixture-auth-secret"
 
+it("serializes source selection with calendar busy checks and imports after commit", async () => {
+  const calls = []
+  const google = load(actionsSource, "app/calendar/sync/actions.test.ts", {
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: (url) => calls.push(["redirect", url]) },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "user-a" } }) },
+    "@/lib/calendar-sync-access": { assertGoogleCalendarSyncAccess: async () => {} },
+    "@/lib/calendar-sync-constants": constants,
+    "@/lib/calendar-sync-service": { syncGoogleConnectionSources: async ({ connectionId }) => calls.push(["import", connectionId]) },
+    "@/lib/prisma": { prisma: {
+      async $transaction(callback) {
+        await callback({
+          async $queryRaw(parts, ...parameters) {
+            assert.match(parts.join(" "), /"CalendarConnection".*"provider" = 'GOOGLE'.*"status" = 'ACTIVE'.*FOR UPDATE/s)
+            assert.deepEqual(parameters, ["connection", "user-a"])
+            calls.push(["lock"])
+            return [{ id: "connection" }]
+          },
+          externalCalendarSource: {
+            async findMany({ where }) {
+              assert.deepEqual(where, { connectionId: "connection" })
+              calls.push(["sources"])
+              return [{ id: "owned-selected" }, { id: "owned-unselected" }]
+            },
+            async update({ where, data }) {
+              assert.equal(data.syncToken, null)
+              calls.push([where.id, data.selectedForBusySync])
+            },
+          },
+        })
+        calls.push(["commit"])
+      },
+    } },
+  })
+  const form = new FormData()
+  form.set("connectionId", "connection")
+  form.append("sourceId", "owned-selected")
+  form.append("sourceId", "unowned")
+  await google.saveGoogleCalendarSourceSelectionAction(form)
+  assert.deepEqual(calls, [
+    ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
+    ["commit"], ["import", "connection"], ["redirect", "/calendar/sync?google=saved"],
+  ])
+})
+
 it("rejects a Google callback after the app account changes in the same browser", async () => {
   const host = "https://atmoshaper.example.test"
   const callbackUrl = host + "/api/calendar/google/callback"
@@ -814,6 +859,41 @@ describe("Google callback and service coexistence seam", () => {
     assert.equal(google.writes().length, 0)
     assert.equal(state.eventLinks.length, 0)
     assert.deepEqual(state.existingEventLinks, [mapping])
+  })
+
+  it("retires a reassigned appointment's previous export and creates a separate export for the new owner", async () => {
+    const google = googleFixture({ calendars: [managed()] })
+    const oldConnection = storedConnection({ id: "connection-old", userId: "previous-owner", dedicatedCalendarId: "old-calendar" })
+    const { service, db, state } = serviceFixture(google, storedConnection())
+    const mapping = {
+      id: "old-link", connectionId: oldConnection.id, provider: "GOOGLE",
+      providerCalendarId: oldConnection.dedicatedCalendarId, providerEventId: "old-event", connection: oldConnection,
+    }
+    const findConnection = db.calendarConnection.findUnique
+    db.calendarConnection.findUnique = async (input) => input.where.id === oldConnection.id ? oldConnection : findConnection(input)
+    const removed = []
+    const providerDeletes = []
+    db.externalCalendarEventLink.findMany = async ({ where }) => {
+      assert.equal(where.connection.userId, "previous-owner")
+      assert.equal(where.calendarEvent.ownerUserId.not, "previous-owner")
+      return [mapping]
+    }
+    db.externalCalendarEventLink.findFirst = async ({ where }) => where.connection.dedicatedCalendarId === "old-calendar" ? mapping : null
+    db.externalCalendarEventLink.deleteMany = async ({ where }) => removed.push(where.id)
+    const adapter = {
+      ...google.adapter,
+      validateDedicatedCalendar: async (accessToken, input) => {
+        if (input.calendarId !== "old-calendar") await google.adapter.validateDedicatedCalendar(accessToken, input)
+      },
+      deleteEvent: async ({ calendarId, eventId }) => providerDeletes.push({ calendarId, eventId }),
+    }
+
+    await service.reconcileReassignedGoogleCalendarEvent("event-a", "previous-owner", adapter)
+
+    assert.deepEqual(providerDeletes, [{ calendarId: "old-calendar", eventId: "old-event" }])
+    assert.deepEqual(removed, ["old-link"])
+    assert.equal(state.eventLinks[0].create.connectionId, "connection-a")
+    assert.equal(state.eventLinks[0].create.providerEventId, "outbound-event")
   })
 })
 

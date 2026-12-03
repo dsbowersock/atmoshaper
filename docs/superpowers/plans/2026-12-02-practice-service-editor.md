@@ -30,3 +30,9 @@ The local build, TypeScript, ESLint, Prisma validation, and all 304 focused test
 The broad repository run started from `a8c4a103` while the final review corrections were being prepared. It finished with 6,002 passes, ten skips, and zero failures. The final application commit has its own focused checks, build, and browser run recorded above.
 
 For owner review, the source, application checks, and category migration are local. No hosted checks, external CodeRabbit review, hosted migration, or release was requested for this private candidate.
+
+## December 3 pull request reconciliation
+
+[CodeRabbit's completed review](https://github.com/dsbowersock/atmoshaper/pull/176#issuecomment-7381482827) on the original draft raised four fixes. A new booking clears the prior receipt. A declined request replay returns a conflict. An inactive inherited resource blocks the addition of a variant with recoverable feedback. A rejected editor request preserves the draft for retry.
+
+The integration uses the current payment pilot access, selection checks, frozen merchant terms, and prepayment redirects. It keeps client times on appointments and the full reservation on calendar events and resource bookings. Scheduling locks, prepayment sweeps, and overlap checks use the reserved interval.

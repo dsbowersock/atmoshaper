@@ -19,6 +19,16 @@ import { buildCalendarCreationPlan } from "@/lib/calendar-flows"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { lockedBookingPaymentMode, practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { CARD_RESERVE_POLICY, cardReserveQuote, cardReserveTermsKey, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
+import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
+import { squareBookingRouteReady, squareBookingSellerKey, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { APPOINTMENT_PAYMENT_PATH, appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentMerchantReviewKey, snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import {
   acquirePublicRequestLock,
@@ -30,8 +40,10 @@ import {
   publicWaitlistRequestOwner,
   type PublicWaitlistRequestSelection,
 } from "@/lib/public-booking-idempotency"
+import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
 import {
   STAFF_ROLES,
@@ -44,6 +56,8 @@ import {
   assertNoResourceConflict,
   assertProviderAvailability,
   lockAppointmentSchedulingRows,
+  lockAppointmentSchedulingBusySources,
+  sweepAppointmentSchedulingPrepayments,
 } from "./availability"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -55,6 +69,7 @@ import {
 import {
   publicBookingConflict,
   publicBookingRateLimited,
+  publicBookingSelectionUnavailable,
   publicBookingSuccess,
   publicBookingUnavailable,
   publicBookingValidationError,
@@ -74,6 +89,12 @@ type PublicBookingOwner = ReturnType<typeof publicBookingRequestOwner>
 type ExistingPublicBookingRequest = Awaited<ReturnType<typeof findPublicBookingRequest>>
 type PublicWaitlistOwner = ReturnType<typeof publicWaitlistRequestOwner>
 type ExistingPublicWaitlistRequest = Awaited<ReturnType<typeof findPublicWaitlistRequest>>
+type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
+  sequenceOptionKey: string
+  prepaymentPolicyVersion: string
+  prepaymentTotal: string
+  cardReserveTerms: string
+}
 
 type PreparedPublicBookingRequest = {
   userId: string | null
@@ -84,7 +105,12 @@ type PreparedPublicBookingRequest = {
   requestedPressureLevel: number
   startsAt: Date
   preferredProviderId: string
-  selection: PublicBookingRequestSelection
+  expectedBookingStatus: "REQUESTED" | "CONFIRMED" | ""
+  merchantTerms: string[]
+  prepaymentPolicyVersion: string
+  prepaymentTotal: string
+  cardReserveTerms: string
+  selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
   limiterOwner:
     | { kind: "ACCOUNT_ID"; value: string }
@@ -193,11 +219,28 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   const requestedPressureLevel = normalizePressureLevel(fieldString(formData, "requestedPressureLevel"))
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
+  const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
+  const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
+  const merchantTerms = formData.getAll("merchantTerms")
+  const prepaymentPolicyVersion = fieldString(formData, "prepaymentPolicyVersion")
+  const prepaymentTotal = fieldString(formData, "prepaymentTotal")
+  const cardReserveTerms = fieldString(formData, "cardReserveTerms")
+  const cardReserveAccepted = fieldString(formData, "cardReserveAccepted") === "yes"
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
     || !requestedPressureLevel
-    || !startsAtValue) {
+    || !startsAtValue
+    || typeof submittedSequenceKey !== "string"
+    || submittedSequenceKey.length > 4096
+    || !["", FULL_PREPAYMENT_POLICY, CARD_RESERVE_POLICY].includes(prepaymentPolicyVersion)
+    || (prepaymentTotal !== "" && !/^\d{1,8}$/.test(prepaymentTotal))
+    || (prepaymentPolicyVersion === CARD_RESERVE_POLICY
+      ? !cardReserveAccepted || !/^\[\d+(,\d+)+\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
+      : cardReserveTerms !== "" || cardReserveAccepted)
+    || merchantTerms.length > addOnServiceVariantIds.length + 1
+    || merchantTerms.some((value) => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
+    || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
     throw new Error("Provide a valid public booking request.")
   }
 
@@ -225,7 +268,12 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     requestedPressureLevel,
     startsAt,
     preferredProviderId,
-    selection,
+    expectedBookingStatus,
+    merchantTerms: merchantTerms as string[],
+    prepaymentPolicyVersion,
+    prepaymentTotal,
+    cardReserveTerms,
+    selection: { ...selection, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -307,11 +355,18 @@ function publicRequestCallerOwnsRow(
     && normalizeEmail(existing.practiceClient?.email) === prepared.clientIdentity.guestEmail
 }
 
+function prepaymentPath(appointmentId: string) {
+  return APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(appointmentId)
+}
+
 function publicBookingPersistedSelectionMatches(
   existing: NonNullable<ExistingPublicBookingRequest>,
-  selection: PublicBookingRequestSelection,
+  selection: SelectedPublicBookingRequest,
 ): boolean {
-  if (existing.requestedPressureLevel !== selection.requestedPressureLevel
+  if ((existing.prepayment?.policyVersion ?? "") !== selection.prepaymentPolicyVersion
+    || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
+    || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
+    || existing.requestedPressureLevel !== selection.requestedPressureLevel
     || !Array.isArray(existing.appointments)
     || existing.appointments.length !== selection.addOnServiceVariantIds.length + 1) {
     return false
@@ -327,6 +382,18 @@ function publicBookingPersistedSelectionMatches(
 
   try {
     if (dateValue(appointments[0].startsAt).toISOString() !== selection.requestedStartsAt) {
+      return false
+    }
+    // Older forms can still replay their committed request using the original selection.
+    if (selection.sequenceOptionKey && sequenceOptionKey({
+      startsAt: selection.requestedStartsAt,
+      items: appointments.map((appointment) => ({
+        providerUserId: appointment.therapistId,
+        serviceVariantId: appointment.serviceVariantId,
+        startsAt: dateValue(appointment.startsAt).toISOString(),
+        endsAt: dateValue(appointment.endsAt).toISOString(),
+      })),
+    }) !== selection.sequenceOptionKey) {
       return false
     }
   } catch {
@@ -380,6 +447,7 @@ function publicBookingReplayReceipt(
   existing: ExistingPublicBookingRequest,
 ): PublicBookingReceipt | undefined {
   if (!existing) return undefined
+  if (existing.appointments.some(({ status }) => status === "CANCELLED")) throw new PublicBookingConflictError()
   const first = existing.appointments[0]
   const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
@@ -393,12 +461,16 @@ function publicBookingReplayReceipt(
 /** Recovers an exact replay that committed after the caller's prefix preflight. */
 async function publicBookingReplayIfPresent(
   prepared: PreparedPublicBookingRequest,
-): Promise<{ publicBookingPath: string; receipt?: PublicBookingReceipt } | null> {
+): Promise<{ publicBookingPath: string; prepaymentAppointmentId?: string; receipt?: PublicBookingReceipt } | null> {
   const existing = await findPublicBookingRequest(prisma, prepared.owner)
   const replayDecision = publicRequestReplayDecision(existing, prepared, publicBookingPersistedSelectionMatches)
   if (replayDecision === "CONFLICT") throw new PublicBookingConflictError()
   return replayDecision === "REPLAY"
-    ? { publicBookingPath: await trustedPublicBookingPath(prepared.practiceId), receipt: publicBookingReplayReceipt(existing) }
+    ? {
+      publicBookingPath: await trustedPublicBookingPath(prepared.practiceId),
+      prepaymentAppointmentId: existing?.prepayment?.anchorAppointmentId,
+      receipt: publicBookingReplayReceipt(existing),
+    }
     : null
 }
 
@@ -571,6 +643,7 @@ async function assertProviderBookingPolicyLimits({
       practiceId,
       therapistId: provider.userId,
       status: { in: ["REQUESTED", "CONFIRMED"] },
+      NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } },
     },
     select: {
       therapistId: true,
@@ -661,6 +734,10 @@ async function createBookingSequenceMutation({
   networkIdentifier?: string
 }) {
   const mutate = async (tx: Prisma.TransactionClient) => {
+    const privateConversion = !publicRequest && isAppointmentPilotPractice(practiceId)
+    const access = publicRequest ? await appointmentPilotBookingAccess(tx, practiceId, userId)
+      : privateConversion ? "private" : "public"
+    if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     if (publicRequest) {
       await acquirePublicRequestLock(tx, publicRequest.owner)
       const existing = await findPublicBookingRequest(tx, publicRequest.owner)
@@ -674,9 +751,13 @@ async function createBookingSequenceMutation({
         return {
           publicBookingPath: await trustedPublicBookingPath(practiceId, tx),
           receipt: publicBookingReplayReceipt(existing),
+          prepaymentAppointmentId: existing?.prepayment?.anchorAppointmentId,
           outcome: "REPLAY" as const,
           createdEventIds: [] as string[],
         }
+      }
+      if (!publicRequest.selection.sequenceOptionKey || !publicRequest.expectedBookingStatus) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
       }
 
       const limiterDecision = await consumeOperationalRateLimitInTransaction({
@@ -690,6 +771,9 @@ async function createBookingSequenceMutation({
         return { outcome: "LIMITED" as const, limiterDecision }
       }
     }
+    if (!(await hasPracticeClientScheduling(tx, practiceId))) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+    }
 
     const context = await publicBookingSequenceOptions({
       practiceId,
@@ -699,6 +783,7 @@ async function createBookingSequenceMutation({
       preferredProviderId,
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+      draftPreview: access === "private",
       db: tx,
     })
     if (!userId && !context.allowGuestBooking) {
@@ -708,15 +793,59 @@ async function createBookingSequenceMutation({
       )
     }
     const requestedStart = startsAt.toISOString()
-    const option = context.options.find((candidate: { startsAt: string }) => candidate.startsAt === requestedStart)
+    // New bookings preserve both the selected sequence and its displayed approval mode.
+    // A committed replay can succeed after the appointment is approved.
+    const option = context.options.find((candidate) => candidate.startsAt === requestedStart
+      && (!publicRequest || (candidate.status === publicRequest.expectedBookingStatus
+        && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
     }
 
-    const status = forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
+    await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
+
+    const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    if (privateConversion && (!userId || !await isCurrentAppointmentPilotActor(tx, "owner", userId, practiceId))) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+    }
+    const requiresCardReserve = paymentMode === "CARD_TO_RESERVE"
+    const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : FULL_PREPAYMENT_POLICY
+    const requiresPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
+    if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
+      throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
+    }
+    const cardTerms = requiresCardReserve ? practiceCardReserveTerms(await tx.practice.findUniqueOrThrow({ where: { id: practiceId } })) : null
+    if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
+      || publicRequest.merchantTerms.length !== option.items.length)
+      : Boolean(publicRequest?.prepaymentPolicyVersion)) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
+    }
+    const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
+    const square = requiresPrepayment ? squareConfig() : null
+    const expiresAt = requiresPrepayment ? prepaymentDeadline(startsAt) : null
+    if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
+    }
+    const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
     const providerById = new Map(context.providers.map((provider) => [provider.userId, provider]))
+    const scheduledItems = option.items.map((item) => {
+      const variant = variantById.get(item.serviceVariantId)
+      const provider = providerById.get(item.providerUserId)
+      if (!variant) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose available booking services.")
+      }
+      if (!provider) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
+      }
+      return {
+        item, variant, provider, therapistId: item.providerUserId, resourceIds: serviceResourceIds(variant),
+        startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
+      }
+    })
+    await sweepAppointmentSchedulingPrepayments(tx, scheduledItems)
+    await lockAppointmentSchedulingBusySources(tx, scheduledItems.map(({ therapistId }) => therapistId))
     const staffRecipients = await tx.practiceMembership.findMany({
       where: {
         practiceId,
@@ -725,6 +854,10 @@ async function createBookingSequenceMutation({
       select: { userId: true },
     })
     const createdEventIds: string[] = []
+    const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
+    let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
+      sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
+    let squareConsentSeller: string | undefined
 
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId })
     const bookingGroup = await tx.bookingGroup.create({
@@ -751,19 +884,7 @@ async function createBookingSequenceMutation({
       }
     }
 
-    for (const item of option.items) {
-      const variant = variantById.get(item.serviceVariantId)
-      const provider = providerById.get(item.providerUserId)
-      if (!variant) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose available booking services.")
-      }
-      if (!provider) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
-      }
-
-      const itemStartsAt = dateValue(item.occupiedStartsAt)
-      const itemEndsAt = dateValue(item.occupiedEndsAt)
-      const resourceIds = serviceResourceIds(variant)
+    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds }] of scheduledItems.entries()) {
       const snapshot = serviceSnapshotForCreate(variant)
       await lockAppointmentSchedulingRows(tx, {
         practiceId,
@@ -771,7 +892,81 @@ async function createBookingSequenceMutation({
         resourceIds,
         startsAt: itemStartsAt,
         endsAt: itemEndsAt,
+        practitionerLocked: true,
+        sequenceLocksHeld: true,
+        requirePracticeTherapist: true,
       })
+      const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
+      if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId, ownership.originalMerchantPracticeId)) {
+        throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this collecting business.")
+      }
+      // An older form without merchant terms can book only when it requires
+      // no online payment and the selected provider still has no processor.
+      if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || publicRequest.merchantTerms.length)
+        && (publicRequest.merchantTerms.length !== option.items.length
+          || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
+      }
+      if (requiresPrepayment && ownership.originalSquareMerchantId) {
+        const merchant = await tx.practiceSquareMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
+        const sellerIdentityKey = merchant && squareBookingSellerKey(merchant)
+        if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId || !merchant.locationId
+          || !merchant.locationName || !merchant.sellerName || merchant.sellerName !== ownership.originalMerchantLabel
+          || !sellerIdentityKey || !merchant.confirmedById || !squareBookingRouteReady(merchant, square, requiresCardReserve)) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
+        }
+        const sellerOwner = await tx.practiceMembership.findFirst({
+          where: { practiceId: merchant.practiceId, userId: merchant.confirmedById, role: "OWNER" }, select: { id: true },
+        })
+        if (!sellerOwner) throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
+        if (merchant.practiceId !== practiceId) {
+          const member = await tx.practiceMembership.findUnique({
+            where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
+            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },
+          })
+          const accepted = cardTerms ? member?.cardReservePolicyKey : member?.prepaymentPolicyKey
+          if (!accepted || accepted !== squarePractitionerPolicyKey(merchant, cardTerms ?? undefined)) {
+            throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
+          }
+        }
+        if (frozenMerchant && (frozenMerchant.paymentProvider !== "SQUARE" || frozenMerchant.merchantRef !== merchant.id
+          || frozenMerchant.sellerIdentityKey !== sellerIdentityKey)) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
+        }
+        frozenMerchant ??= { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: merchant.merchantId,
+          sellerIdentityKey, livemode: merchant.mode === "production", squareLocationId: merchant.locationId,
+          squareLocationName: merchant.locationName }
+        squareConsentSeller ??= merchant.sellerName
+      } else if (requiresPrepayment) {
+        const merchant = await tx.practiceStripeMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
+        if (!merchant?.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
+          || !merchant.sellerConfirmedById || !paymentConfig || merchant.livemode !== paymentConfig.livemode
+          || merchant.id !== ownership.originalStripeMerchantId) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
+        }
+        if (merchant.practiceId !== practiceId) {
+          const member = await tx.practiceMembership.findUnique({
+            where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
+            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },
+          })
+          const policyAccepted = cardTerms
+            ? member?.cardReservePolicyKey && member.cardReservePolicyKey === practitionerCardReserveKey(merchant, cardTerms)
+            : member?.prepaymentPolicyKey && member.prepaymentPolicyKey === practitionerPrepaymentKey(merchant)
+          if (!policyAccepted) {
+            throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
+          }
+        }
+        const originalOwner = await tx.practiceMembership.findFirst({
+          where: { practiceId: merchant.practiceId, role: "OWNER", userId: merchant.sellerConfirmedById },
+          select: { id: true },
+        })
+        if (!originalOwner) throw new PublicBookingExpectedUnavailableError("SELECTION", "Online payment is unavailable for the selected collecting business.")
+        frozenMerchant ??= { paymentProvider: "STRIPE", merchantRef: merchant.id, merchantAccountId: merchant.accountId,
+          sellerIdentityKey: merchant.sellerIdentityKey, livemode: merchant.livemode }
+        if (frozenMerchant.paymentProvider !== "STRIPE" || frozenMerchant.merchantRef !== merchant.id) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
+        }
+      }
       await assertProviderBookingPolicyLimits({
         tx,
         practiceId,
@@ -784,7 +979,7 @@ async function createBookingSequenceMutation({
         timeZone: context.practice.timezone,
       })
       await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt, timezone: context.practice.timezone })
-      await assertNoCalendarEventConflict({ db: tx, practiceId, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt })
+      await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt })
       await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt })
 
       const plan = buildCalendarCreationPlan({
@@ -804,13 +999,14 @@ async function createBookingSequenceMutation({
           status,
         },
       })
-      createdEventIds.push(event.id)
+      if (!requiresPrepayment) createdEventIds.push(event.id)
 
       const appointment = await tx.appointment.create({
         data: {
           eventId: event.id,
           practiceId,
           therapistId: item.providerUserId,
+          ...ownership,
           practiceClientId: practiceClient.id,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
@@ -822,6 +1018,7 @@ async function createBookingSequenceMutation({
           startsAt: dateValue(item.startsAt),
           endsAt: dateValue(item.endsAt),
           status,
+          ...(requiresCardReserve && { cardReserveOriginalStart: dateValue(item.startsAt) }),
           source: "CLIENT_REQUEST",
           requestedPressureLevel,
           massageCapacityMinutes: item.massageCapacityMinutes,
@@ -837,6 +1034,11 @@ async function createBookingSequenceMutation({
             }],
           },
         },
+      })
+
+      if (frozenMerchant) prepaidRows.push({
+        appointmentId: appointment.id, amountCents: snapshot.servicePriceCents ?? null,
+        currency: snapshot.serviceCurrency ?? null, merchantRef: frozenMerchant.merchantRef,
       })
 
       if (resourceIds.length > 0) {
@@ -855,7 +1057,8 @@ async function createBookingSequenceMutation({
         practiceId,
         eventId: event.id,
         actorUserId: userId,
-        action: status === "CONFIRMED" ? "calendar.booking_sequence.auto_confirm" : plan.auditAction,
+        action: requiresPrepayment && option.status === "CONFIRMED" ? "calendar.booking_prepayment.reserve"
+          : status === "CONFIRMED" ? "calendar.booking_sequence.auto_confirm" : plan.auditAction,
         recipientUserIds: [item.providerUserId, ...staffRecipients.map((recipient) => recipient.userId)],
         payload: {
           title: snapshot.serviceName,
@@ -870,7 +1073,28 @@ async function createBookingSequenceMutation({
         },
       })
     }
+    const prepaymentAppointmentId = prepaidRows[0]?.appointmentId
+    if (requiresPrepayment) {
+      const cardQuote = cardTerms ? cardReserveQuote(prepaidRows, cardTerms) : null
+      const amountCents = cardTerms ? cardQuote?.totalCents ?? null : fullPrepaymentAmount(prepaidRows)
+      const termsKey = cardQuote && cardReserveTermsKey(cardTerms, cardQuote)
+      if (!frozenMerchant || !prepaymentAppointmentId || amountCents === null || String(amountCents) !== publicRequest?.prepaymentTotal
+        || (cardTerms && termsKey !== publicRequest?.cardReserveTerms)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment total changed. Review the current price.")
+      }
+      await tx.bookingPrepayment.create({ data: {
+        bookingGroupId: bookingGroup.id, anchorAppointmentId: prepaymentAppointmentId, itemCount: prepaidRows.length,
+        policyVersion, amountCents, ...frozenMerchant,
+        state: option.status === "CONFIRMED" ? "AWAITING_PAYMENT" : "AWAITING_APPROVAL",
+        expiresAt: option.status === "CONFIRMED" ? expiresAt : null,
+        ...(cardTerms && termsKey && { cardConsent: { create: {
+          termsKey, feeCents: cardTerms.feeCents!, cancelHours: cardTerms.cancelHours!, graceMinutes: cardTerms.graceMinutes!,
+          sellerName: squareConsentSeller,
+        } } }),
+      } })
+    }
     return {
+      prepaymentAppointmentId,
       publicBookingPath: publicBookingPathForPractice(context.practice),
       practiceSlug: context.practice.slug,
       outcome: "CREATED" as const,
@@ -927,10 +1151,13 @@ export async function requestBookingSequence(
   }
 
   try {
+    if (await appointmentPilotBookingAccess(prisma, prepared.practiceId, userId) === "denied") return publicBookingUnavailable()
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
     const replay = await publicBookingReplayIfPresent(prepared)
     if (replay) {
-      return publicBookingSuccess(`${replay.publicBookingPath}?booking=requested`, replay.receipt)
+      return replay.prepaymentAppointmentId
+        ? publicBookingSuccess(prepaymentPath(replay.prepaymentAppointmentId))
+        : publicBookingSuccess(`${replay.publicBookingPath}?booking=requested`, replay.receipt)
     }
 
     await assertCalendarDatabaseReady()
@@ -953,9 +1180,13 @@ export async function requestBookingSequence(
         : publicBookingUnavailable()
     }
 
+    if ("prepaymentAppointmentId" in mutation && mutation.prepaymentAppointmentId) return publicBookingSuccess(prepaymentPath(mutation.prepaymentAppointmentId))
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
+    if (error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION") {
+      return publicBookingSelectionUnavailable()
+    }
     reportPublicBookingFailureOnce("BOOKING_CREATE", error)
     return publicBookingUnavailable()
   }
@@ -984,6 +1215,7 @@ export async function joinBookingWaitlist(
   }
 
   try {
+    if (await appointmentPilotBookingAccess(prisma, prepared.practiceId, userId) === "denied") return publicBookingUnavailable()
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
     const replayPath = await publicWaitlistReplayPathIfPresent(prepared)
     if (replayPath) {
@@ -992,6 +1224,8 @@ export async function joinBookingWaitlist(
 
     await assertCalendarDatabaseReady()
     const mutate = async (tx: Prisma.TransactionClient) => {
+      const access = await appointmentPilotBookingAccess(tx, prepared.practiceId, userId)
+      if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
       await acquirePublicRequestLock(tx, prepared.owner)
       const existing = await findPublicWaitlistRequest(tx, prepared.owner)
       const replayDecision = publicRequestReplayDecision(
@@ -1017,6 +1251,9 @@ export async function joinBookingWaitlist(
       if (!limiterDecision.allowed) {
         return { outcome: "LIMITED" as const, limiterDecision }
       }
+      if (!(await hasPracticeClientScheduling(tx, prepared.practiceId))) {
+        throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+      }
 
       const context = await publicBookingSequenceOptions({
         practiceId: prepared.practiceId,
@@ -1026,15 +1263,23 @@ export async function joinBookingWaitlist(
         preferredProviderId: prepared.preferredProviderId,
         viewerUserId: prepared.userId,
         maxOptions: 1,
+        draftPreview: access === "private",
         db: tx,
       })
 
       // Guest policy is not form validation: return generic UNAVAILABLE and emit only the bounded POLICY diagnostic.
-      if (!prepared.userId && !context.allowGuestBooking) {
+      if (context.policy.enabled === false || context.practice.bookingPaymentMode === "FULL_PREPAYMENT"
+        || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"
+        || (!prepared.userId && !context.allowGuestBooking)) {
         throw new PublicBookingExpectedUnavailableError(
           "POLICY",
-          "Sign in before requesting an appointment with this practice.",
+          "This practice is not accepting this request.",
         )
+      }
+      if (context.policy.publicRosterConfigured && !context.providers.some((provider) => (
+        provider.publiclyBookable && (!prepared.preferredProviderId || provider.userId === prepared.preferredProviderId)
+      ))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available provider.")
       }
       if (context.options.length > 0) {
         throw new PublicBookingConflictError()
@@ -1099,9 +1344,14 @@ export async function convertWaitlistEntry(formData: FormData) {
 
   const entry = await prisma.bookingWaitlistEntry.findUnique({
     where: { id: waitlistEntryId },
-    include: { practice: true },
+    include: { practice: true, practiceClient: { select: { userId: true } } },
   })
   if (!entry || entry.status !== "OPEN" || !entry.primaryServiceVariantId) {
+    throw new Error("Choose an open waitlist entry.")
+  }
+  if (!canAccessAppointmentPilotRecord("owner", userId, entry.practiceId)
+    || (isAppointmentPilotPractice(entry.practiceId)
+      && await appointmentPilotBookingAccess(prisma, entry.practiceId, entry.practiceClient.userId) !== "private")) {
     throw new Error("Choose an open waitlist entry.")
   }
   const startsAt = localDateTimeToUtc(startsAtValue, entry.practice.timezone)
@@ -1109,7 +1359,7 @@ export async function convertWaitlistEntry(formData: FormData) {
     throw new Error("Choose a valid confirmed start time.")
   }
 
-  const membership = await assertPracticeAccess(entry.practiceId, userId, STAFF_ROLES)
+  const membership = await assertPracticeAccess(entry.practiceId, userId, isAppointmentPilotPractice(entry.practiceId) ? ["OWNER"] : STAFF_ROLES)
   if (membership.role === "THERAPIST" && preferredProviderId !== userId) {
     throw new Error("Therapists can only convert waitlist requests to their own schedule.")
   }
@@ -1127,5 +1377,5 @@ export async function convertWaitlistEntry(formData: FormData) {
     waitlistEntryId,
   })
 
-  redirect("/calendar/requests")
+  redirect(`/calendar/requests?practice=${encodeURIComponent(entry.practiceId)}`)
 }

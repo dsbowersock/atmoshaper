@@ -1,11 +1,15 @@
+import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { createPracticeAction } from "@/app/calendar/actions"
+import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
-import { buildCalendarWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
+import { listTransferredPracticeCalendarAppointments } from "@/lib/practice-departure-calendar"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -39,6 +43,10 @@ export default async function CalendarPage({
     )
   }
 
+  const hasAppointmentStripeReceipts = process.env.ATMO_APPOINTMENT_STRIPE_MODE === "test" || process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live"
+  const squareMode = process.env.ATMO_APPOINTMENT_SQUARE_MODE
+  const hasSquare = squareMode === "sandbox" || squareMode === "production"
+  const squarePaymentPath = "/calendar/square-appointment-payment"
   const params = await searchParams
   const initialScope = params?.view === "personal" || params?.view === "together" ? params.view : "practice"
   const selectedPracticeId = params?.practice
@@ -46,7 +54,14 @@ export default async function CalendarPage({
   // Practice failures cannot turn a partial calendar into a bookable one. The
   // independent owner-only layer can still load through its own authenticated read.
   function personalFallback(practiceUnavailable = false) {
-    return <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
+    return <>
+      <nav aria-label="Appointment updates" className="px-4 py-2 text-sm">
+        <Link className="underline" href="/calendar/handoffs">Appointment handoffs</Link>
+        {hasSquare && !hasAppointmentStripeReceipts && <> · <Link className="underline" href={squarePaymentPath}>Appointment payments</Link></>}
+        {hasAppointmentStripeReceipts && <> · <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link></>}
+      </nav>
+      <PersonalCalendarHome key={session!.user.id} isSignedIn ownerId={session!.user.id} initialDay={requestedDate} practiceUnavailable={practiceUnavailable} />
+    </>
   }
 
   if (!(await isCalendarDatabaseReady())) {
@@ -66,7 +81,7 @@ export default async function CalendarPage({
       include: {
         practice: true,
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
   } catch {
     if (initialScope !== "practice") return personalFallback(true)
@@ -77,31 +92,21 @@ export default async function CalendarPage({
     )
   }
 
-  if (memberships.length === 0) {
-    if (params?.setup !== "practice") return personalFallback()
-    return (
-      <CalendarShell>
-        <Card className={appSurfaceClassName}>
-          <CardHeader>
-            <CardTitle>Create a practice calendar</CardTitle>
-            <CardDescription>This creates a small-practice scheduling workspace with you as owner.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form action={createPracticeAction} className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="name">Practice name</Label>
-                <Input id="name" name="name" placeholder="AtmoShaper Studio" required />
-              </div>
-              <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">
-                <Plus className="mr-2 h-4 w-4" />
-                Create
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </CalendarShell>
-    )
+  if (params?.setup === "independent" || (memberships.length === 0 && params?.setup === "practice")) {
+    const reuse = selectIndependentSetupPractice(memberships, session.user.id)
+    let profile
+    try {
+      profile = await prisma.userProfile.findUnique({
+        where: { userId: session.user.id },
+        select: { therapistName: true, therapistLocation: true },
+      })
+    } catch {
+      return <CalendarShell><CalendarUnavailableNotice /></CalendarShell>
+    }
+    return <CalendarShell><IndependentPracticeSetup reuse={reuse} profile={profile} /></CalendarShell>
   }
+
+  if (memberships.length === 0) return personalFallback()
 
   // A supplied workspace must be an actual membership; never silently substitute
   // another practice when a stale or forged workspace ID is requested.
@@ -111,6 +116,7 @@ export default async function CalendarPage({
     return <CalendarShell><CalendarUnavailableNotice /></CalendarShell>
   }
   const practice = membership.practice
+  const canEnrollPayments = membership.role === "OWNER" && canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
   const workspaceData = await loadCalendarWorkspaceData(practice.id, session.user.id, requestedDate).catch(() => null)
   if (!workspaceData) {
     if (initialScope !== "practice") return personalFallback(true)
@@ -121,15 +127,33 @@ export default async function CalendarPage({
     )
   }
 
-  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks } = workspaceData
+  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments } = workspaceData
   const preferences = normalizeCalendarPreferences(preferenceRow?.calendarPreferences ?? {})
   const providers = therapists.map((therapist) => ({
     id: therapist.userId,
     label: therapist.user.name ?? therapist.user.email ?? "Provider",
   }))
   const workspaceEvents = [
-    ...events.map((event) => buildCalendarWorkspaceEvent(event, preferences)),
+    ...events.map((event) => {
+      const workspaceEvent = buildCalendarWorkspaceEvent(event, preferences)
+      return event.appointment?.departures?.length ? { ...workspaceEvent, editable: false } : workspaceEvent
+    }),
+    ...transferredAppointments.map((handoff) => ({
+      ...buildCalendarWorkspaceEvent({
+        id: `handoff-${handoff.id}`,
+        kind: "APPOINTMENT",
+        title: handoff.serviceName,
+        startsAt: handoff.proposedStartsAt,
+        endsAt: handoff.proposedEndsAt,
+        status: handoff.appointment.status,
+        ownerUserId: handoff.practitionerId,
+        appointment: { practiceClient: { displayName: handoff.clientName } },
+      }, preferences),
+      editable: false,
+      url: `/calendar/handoffs?practice=${encodeURIComponent(practice.id)}#${handoff.id}`,
+    })),
     ...externalBusyBlocks.map((busyBlock) => buildExternalCalendarBusyWorkspaceEvent(busyBlock)),
+    ...crossPracticeBusyBlocks.map(buildCrossPracticeBusyWorkspaceEvent),
   ]
   const providerAvailability = [
     ...availabilityRules.map((rule) => ({
@@ -146,6 +170,33 @@ export default async function CalendarPage({
 
   return (
     <CalendarShell>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
+        <Button asChild size="sm" variant="outline">
+          <Link href="/calendar?setup=independent">Independent practice setup</Link>
+        </Button>
+        <nav aria-label="Selected practice management" className="flex flex-wrap items-center gap-3 text-sm">
+          <span>{practice.name} · {membership.role === "OWNER" ? "Owner" : membership.role === "THERAPIST" ? "Therapist" : "Staff"}</span>
+          <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
+          {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
+          <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
+          <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
+          <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+          <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
+          {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
+            <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>{stripeAppointmentSetupOnly() ? "Stripe setup" : "Stripe payments"}</Link>
+          )}
+          {(stripeAppointmentCollectionEnabled() || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (
+            <Link className="underline" href={`/calendar/reception-payments?practice=${encodeURIComponent(practice.id)}`}>Reception payments</Link>
+          )}
+          {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={`/calendar/no-show-fees?practice=${encodeURIComponent(practice.id)}`}>No-show fees</Link>}
+          {hasSquare && process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && canEnrollPayments && <Link className="underline" href={"/calendar/square-payments?practice=" + encodeURIComponent(practice.id)}>Square payments</Link>}
+          {hasSquare && <Link className="underline" href={"/calendar/square-reception-payments?practice=" + encodeURIComponent(practice.id)}>Square reception payments</Link>}
+          {(hasAppointmentStripeReceipts || hasSquare) && <Link className="underline" href={hasAppointmentStripeReceipts ? "/calendar/appointment-payments" : squarePaymentPath}>Appointment payments</Link>}
+        </nav>
+        {params?.setup === "complete" && membership.role === "OWNER" && practice.bookingPaymentMode === "PAY_AT_APPOINTMENT" && (
+          <p role="status" className="text-sm">Practice setup saved. Clients can pay at the appointment, including cash.</p>
+        )}
+      </div>
       <CalendarGuidanceNotice
         noticeKey="operator-privacy"
         title="Scheduling metadata only"
@@ -170,6 +221,67 @@ export default async function CalendarPage({
   )
 }
 
+/** Shows only the signed-in account's professional metadata and an owned workspace. */
+function IndependentPracticeSetup({ reuse, profile }: {
+  reuse: { practice: { id: string; name: string; bookingPaymentMode: string | null }; requiresConfirmation: boolean } | null
+  profile: { therapistName: string | null; therapistLocation: string | null } | null
+}) {
+  const practice = reuse?.practice
+  return (
+    <Card className={appSurfaceClassName}>
+      <CardHeader>
+        <CardTitle><h1>{practice ? "Set up your independent practice" : "Create a practice calendar"}</h1></CardTitle>
+        <CardDescription>
+          {reuse?.requiresConfirmation
+            ? "Confirm that you want to use the existing workspace shown below."
+            : practice ? `You’ll use your existing workspace, ${practice.name}.` : "Your new workspace stays private until you publish a booking page."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action={completePracticeSetupAction} className="grid max-w-lg gap-4">
+          {practice && <input type="hidden" name="reusePracticeId" value={practice.id} />}
+          {practice && reuse.requiresConfirmation && (
+            <div className="flex items-center gap-2">
+              <input type="checkbox" id="confirm-legacy-reuse" name="confirmLegacyReuse" value="yes" required />
+              <Label htmlFor="confirm-legacy-reuse">Use {practice.name} for independent practice setup</Label>
+            </div>
+          )}
+          {!practice && (
+            <div className="space-y-2">
+              <Label htmlFor="practice-name">Practice name</Label>
+              <Input id="practice-name" name="name" maxLength={120} required />
+            </div>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="therapist-name">Professional name</Label>
+            <Input id="therapist-name" name="therapistName" defaultValue={profile?.therapistName ?? ""} maxLength={120} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="therapist-location">Professional location (optional)</Label>
+            <Input id="therapist-location" name="therapistLocation" defaultValue={profile?.therapistLocation ?? ""} maxLength={120} />
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Payment for appointments</legend>
+            <div className="flex items-center gap-2">
+              <input type="radio" id="pay-at-appointment" name="bookingPaymentMode" value="PAY_AT_APPOINTMENT"
+                defaultChecked={practice?.bookingPaymentMode === "PAY_AT_APPOINTMENT"} required aria-describedby="pay-at-appointment-help" />
+              <Label htmlFor="pay-at-appointment">Pay at the appointment, including cash</Label>
+            </div>
+            <p id="pay-at-appointment-help" className="text-sm text-muted-foreground">You can finish setup without connecting a payment account.</p>
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">
+              {!practice && <Plus aria-hidden="true" className="mr-2 h-4 w-4" />}
+              Finish setup
+            </Button>
+            <Button variant="outline" asChild><Link href="/calendar">Back to Calendar</Link></Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
 /**
  * Loads every required workspace read as one usable result. A readiness-cache
  * hit cannot guarantee later queries succeed; callers must not present missing
@@ -179,7 +291,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
   // A validated deep link or practice switch can display a distant day. Read
   // around that day so missing out-of-window data never looks like free time.
   const { start: windowStart, end: windowEnd } = calendarWorkspaceReadWindow(requestedDate)
-  const [events, therapists, preferenceRow, availabilityRules, scheduleIntervals] = await Promise.all([
+  const [events, therapists, preferenceRow, availabilityRules, scheduleIntervals, transferredAppointments] = await Promise.all([
     prisma.calendarEvent.findMany({
       where: {
         practiceId,
@@ -190,6 +302,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         owner: { select: { name: true, email: true } },
         appointment: {
           include: {
+            departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,
@@ -237,10 +350,11 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         schedule: { select: { therapistId: true } },
       },
     }),
+    listTransferredPracticeCalendarAppointments(prisma, { practiceId, practitionerId: userId, windowStart, windowEnd }),
   ])
   const providerIds = therapists.map((therapist) => therapist.userId)
-  const externalBusyBlocks = providerIds.length > 0
-    ? await prisma.externalCalendarBusyBlock.findMany({
+  const [externalBusyBlocks, crossPracticeBusyBlocks] = providerIds.length > 0
+    ? await Promise.all([prisma.externalCalendarBusyBlock.findMany({
       where: {
         ownerUserId: { in: providerIds },
         status: "BUSY",
@@ -257,14 +371,29 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       },
       take: 501,
       orderBy: { startsAt: "asc" },
-    })
-    : []
+    }), prisma.calendarEvent.findMany({
+      where: {
+        // The owner sees an authorized appointment projection for these exact source events.
+        id: { notIn: transferredAppointments.map(({ appointment }) => appointment.eventId) },
+        practiceId: { not: practiceId },
+        ownerUserId: { in: providerIds },
+        blocksAvailability: true,
+        status: { in: [...CALENDAR_BLOCKING_STATUSES] },
+        kind: { not: "REMINDER" },
+        startsAt: { lt: windowEnd },
+        endsAt: { gt: windowStart },
+      },
+      select: { ownerUserId: true, startsAt: true, endsAt: true },
+      take: 501,
+      orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
+    })])
+    : [[], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.
-  if (events.length > 500 || externalBusyBlocks.length > 500) {
+  if (events.length > 500 || externalBusyBlocks.length > 500 || crossPracticeBusyBlocks.length > 500 || transferredAppointments.length > 500) {
     throw new Error("Calendar snapshot exceeds its complete-read limit.")
   }
-  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks,
+  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments,
     loadedPracticeWindow: { start: windowStart.toISOString(), end: windowEnd.toISOString() } }
 }
 

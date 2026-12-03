@@ -1,6 +1,17 @@
 import assert from "node:assert/strict"
+import { createHmac, randomBytes } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
+import { resolveBackgroundAccessForUser } from "../lib/commerce/background-access.ts"
+import { resolveCommerceProduct } from "../lib/commerce/catalog.ts"
 import { fulfillBackgroundPurchase } from "../lib/commerce/fulfillment-service.ts"
+import {
+  BACKGROUND_PURCHASE_PURPOSE,
+  classifyStripeCheckoutSessionPurpose,
+  verifyStripeWebhookSignature,
+} from "../lib/stripe-billing.js"
+import * as webhookContract from "../lib/stripe-webhook-contract.js"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const clone = globalThis.structuredClone
 
@@ -26,6 +37,7 @@ function orderItem(id, productKey, overrides = {}) {
 
 function initialState() {
   return {
+    subscriptions: [],
     order: {
       id: "order_1",
       userId: "user_1",
@@ -67,6 +79,17 @@ function matchesValue(actual, expected) {
 function createPrismaDouble(seed = initialState()) {
   const state = clone(seed)
   const tx = {
+    user: {
+      findUnique: async ({ where }) => where.id === state.order.userId
+        ? { emailVerified: new Date(), roles: [] }
+        : null,
+    },
+    membershipSubscription: {
+      findMany: async ({ where }) => where.userId === state.order.userId ? clone(state.subscriptions) : [],
+    },
+    studentAccess: { findUnique: async () => null },
+    temporaryFeatureGrant: { findMany: async () => [] },
+    backgroundCreditWallet: { findUnique: async () => null },
     commerceWebhookReceipt: {
       findUnique: async ({ where }) => state.receipts.find((receipt) => (
         receipt.provider === where.provider_providerEventId.provider
@@ -92,6 +115,7 @@ function createPrismaDouble(seed = initialState()) {
       },
     },
     commerceOrder: {
+      findFirst: async () => null,
       findUnique: async ({ where }) => {
         if (where.id && where.id !== state.order?.id) return null
         return state.order ? clone(state.order) : null
@@ -132,6 +156,9 @@ function createPrismaDouble(seed = initialState()) {
       },
     },
     backgroundOwnership: {
+      findUnique: async ({ where: { userId_backgroundKey: key } }) => clone(
+        state.ownerships.find((row) => row.userId === key.userId && row.backgroundKey === key.backgroundKey) ?? null,
+      ),
       findMany: async ({ where }) => state.ownerships.filter((ownership) => (
         ownership.userId === where.userId
         && where.backgroundKey.in.includes(ownership.backgroundKey)
@@ -145,6 +172,11 @@ function createPrismaDouble(seed = initialState()) {
       },
     },
     commerceOrderItem: {
+      findFirst: async ({ where }) => clone(state.order?.items.find((item) => (
+        item.userId === where.userId && item.productType === where.productType
+        && item.collectionAccessStatus === where.collectionAccessStatus
+        && item.collectionBackgroundKeys?.includes(where.collectionBackgroundKeys.has)
+      )) ?? null),
       updateMany: async ({ where, data }) => {
         let count = 0
         for (const item of state.order?.items ?? []) {
@@ -298,7 +330,144 @@ async function fulfill(prismaClient, eventId, session = paidSession(), eventType
   })
 }
 
+/** Keeps signature verification and fulfillment real while serving one fictional Stripe session. */
+async function createSignedCheckoutFixture(prismaClient, session) {
+  const secret = randomBytes(32).toString("hex")
+  const routePath = "../app/api/billing/webhook/route.ts"
+  const source = await readFile(new URL(routePath, import.meta.url), "utf8")
+  const load = createCompiledModuleLoader(import.meta.url)
+  const retrievals = []
+  const { POST } = load(source, routePath, {
+    "next/server": { NextResponse: Response },
+    "@/lib/stripe-billing": {
+      BACKGROUND_PURCHASE_PURPOSE,
+      classifyStripeCheckoutSessionPurpose,
+      getStripeWebhookSecret: () => secret,
+      verifyStripeWebhookSignature,
+      retrieveBackgroundPurchaseCheckoutSessionForFulfillment: async (id) => {
+        retrievals.push(id)
+        return session
+      },
+    },
+    "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} },
+    "@/lib/commerce/fulfillment-service": { fulfillBackgroundPurchase },
+    "@/lib/commerce/reversal-service": {},
+    "@/lib/membership-webhook-service": {},
+    "@/lib/background-subscription/webhook": await import("../lib/background-subscription/webhook.ts"),
+    "@/lib/supporter-sponsorship/payment": await import("../lib/supporter-sponsorship/payment.ts"),
+    "@/lib/supporter-sponsorship/settlement": {},
+    "@/lib/sidebar-calendar-context": {},
+    "@/lib/prisma": { prisma: prismaClient },
+    "@/lib/safe-error-code": {},
+    "@/lib/stripe-webhook-contract": webhookContract,
+  })
+  const body = JSON.stringify({
+    id: "evt_individual_background_purchase",
+    type: "checkout.session.completed",
+    created: session.created,
+    data: { object: { id: session.id, mode: "payment", metadata: session.metadata } },
+  })
+  return {
+    retrievals,
+    deliver({ tamper = false } = {}) {
+      const timestamp = Math.floor(Date.now() / 1000)
+      const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")
+      return POST(new Request("https://example.invalid/api/billing/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": `t=${timestamp},v1=${signature}` },
+        body: tamper ? `${body} ` : body,
+      }))
+    },
+  }
+}
+
 describe("background purchase fulfillment", () => {
+  it("grants the frozen collection through a signed paid checkout once, including an already owned item", async () => {
+    const revision = "a".repeat(64)
+    const key = "permanent-background-collection"
+    const label = "Permanent background collection"
+    const seed = initialState()
+    seed.order.items = [orderItem("item_collection", key, {
+      productType: "background_collection",
+      displayName: label,
+      unitPriceCents: 1500,
+      lineTotalCents: 1500,
+      fulfillmentAdapterVersion: "background-collection-v1",
+      collectionOfferRevision: revision,
+      collectionBackgroundKeys: ["massage-lab-aurora", "massage-lab-dotted-glow"],
+      collectionAccessStatus: null,
+    })]
+    seed.order.subtotalCents = seed.order.totalCents = 1500
+    seed.ownerships.push({ userId: "user_1", backgroundKey: "massage-lab-aurora", source: "PURCHASE", status: "ACTIVE" })
+    const line = lineItem(key, label)
+    line.amount_subtotal = line.amount_total = line.price.unit_amount = 1500
+    Object.assign(line.price.product.metadata, { productType: "background_collection", collectionOfferRevision: revision })
+    const session = paidSession({ amount_subtotal: 1500, amount_total: 1500 })
+    session.payment_intent.amount = session.payment_intent.amount_received = 1500
+    session.line_items.data = [line]
+    const { prismaClient, state } = createPrismaDouble(seed)
+    const fixture = await createSignedCheckoutFixture(prismaClient, session)
+    const access = (backgroundId) => resolveBackgroundAccessForUser({ prismaClient, userId: "user_1", backgroundId })
+
+    assert.equal((await fixture.deliver({ tamper: true })).status, 400)
+    assert.equal((await access("massage-lab-dotted-glow")).canUse, false)
+    assert.equal((await fixture.deliver()).status, 200)
+    assert.equal((await fixture.deliver()).status, 200)
+    assert.equal((await access("massage-lab-dotted-glow")).isPermanentlyOwned, true)
+    assert.equal((await access("massage-lab-photon-beam")).canUse, false)
+    assert.equal(state.ownerships.length, 1)
+    assert.equal(state.receipts.length, 1)
+    assert.equal(state.events.filter(({ eventType }) => eventType === "BACKGROUND_PURCHASE_FULFILLED").length, 1)
+  })
+  it("keeps one individually purchased background after Supporter lapses", async () => {
+    const purchased = resolveCommerceProduct("background", "massage-lab-aurora")
+    const includedOnly = resolveCommerceProduct("background", "massage-lab-dotted-glow")
+    const seed = initialState()
+    seed.order.items = [orderItem("item_1", purchased.productKey, { displayName: purchased.displayName })]
+    seed.order.subtotalCents = 100
+    seed.order.totalCents = 100
+    seed.cartItems = [{ ...seed.cartItems[0], productKey: purchased.productKey }]
+    seed.subscriptions = [{ status: "active", membershipLevel: "SUPPORTER", currentPeriodEnd: new Date("2099-01-01") }]
+    const { prismaClient, state } = createPrismaDouble(seed)
+    const access = (backgroundId) => resolveBackgroundAccessForUser({
+      prismaClient, userId: seed.order.userId, backgroundId,
+    })
+    const before = await access(purchased.productKey)
+    assert.equal(before.accessSource, "subscription")
+    assert.equal(before.isPermanentlyOwned, false)
+    assert.equal(before.purchaseEligibility.eligible, true)
+
+    const session = paidSession({ amount_subtotal: 100, amount_total: 100 })
+    session.line_items.data = [lineItem(purchased.productKey, purchased.displayName)]
+    session.payment_intent.amount = 100
+    session.payment_intent.amount_received = 100
+    const webhook = await createSignedCheckoutFixture(prismaClient, session)
+
+    assert.equal((await webhook.deliver({ tamper: true })).status, 400)
+    assert.deepEqual(webhook.retrievals, [])
+    assert.equal((await access(purchased.productKey)).isPermanentlyOwned, false)
+
+    assert.equal((await webhook.deliver()).status, 200)
+    assert.equal((await access(purchased.productKey)).accessSource, "ownership")
+    assert.equal((await webhook.deliver()).status, 200)
+
+    state.subscriptions[0].currentPeriodEnd = new Date("2000-01-01")
+    const after = await access(purchased.productKey)
+    assert.equal(after.isPermanentlyOwned, true)
+    assert.equal(after.accessSource, "ownership")
+    assert.equal(after.canUse, true)
+    assert.equal(after.canCustomizeColors, true)
+    assert.equal(after.purchaseEligibility.eligible, false)
+    assert.equal((await access(includedOnly.productKey)).canUse, false)
+    assert.deepEqual(state.ownerships.map((row) => [row.backgroundKey, row.source]), [
+      [purchased.productKey, "PURCHASE"],
+    ])
+    assert.equal(state.order.status, "PAID")
+    assert.equal(state.order.items[0].unitPriceCents, 100)
+    assert.equal(state.payments.length, 1)
+    assert.equal(state.receipts.length, 1)
+  })
+
   it("atomically binds and fulfills a valid paid session", async () => {
     const { prismaClient, state } = createPrismaDouble()
 

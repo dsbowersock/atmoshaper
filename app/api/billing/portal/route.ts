@@ -39,6 +39,12 @@ export async function POST(request: Request) {
     return NextResponse.redirect(`${getSiteUrl()}/login`, 303)
   }
 
+  const takeover = await prisma.supporterFundingClaim.findUnique({ where: { userId: session.user.id }, select: {
+    sponsorship: { select: { scheduledStartAt: true, state: true, renewalStopRequestedAt: true } },
+  } })
+  if (takeover?.sponsorship?.scheduledStartAt && takeover.sponsorship.state === "CHECKOUT_PENDING"
+    && !takeover.sponsorship.renewalStopRequestedAt) return accountRedirect("sponsorship-scheduled")
+
   const stripeCustomer = await prisma.stripeCustomer.findUnique({
     where: { userId: session.user.id },
   })

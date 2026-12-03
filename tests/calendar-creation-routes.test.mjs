@@ -65,7 +65,7 @@ describe("calendar creation route wiring", () => {
     assert.match(actions, /return createAvailabilityRule\(formData\)/)
     assert.match(setupActions, /export async function createAvailabilitySchedule\(formData: FormData\)/)
     assert.match(setupActions, /export async function createAvailabilityOverride\(formData: FormData\)/)
-    assert.match(setupActions, /export async function createPractice\(formData: FormData\)/)
+    assert.match(setupActions, /export async function createPractice\(formData: FormData[,)]/)
     assert.match(setupActions, /export async function createAvailabilityRule\(formData: FormData\)/)
     assert.match(actions, /^"use server"/)
     assert.match(preferenceActions, /import "server-only"/)

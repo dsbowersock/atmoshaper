@@ -1,13 +1,17 @@
-import type { PrismaClient } from "@prisma/client"
+import type { BackgroundOwnershipStatus, Prisma, PrismaClient } from "@prisma/client"
+import { COMMERCE_PRODUCT_BACKGROUND_COLLECTION } from "./constants.js"
 import type { CommerceAdminUser } from "./admin-access.ts"
 import {
   derivePaymentDisputeProjection,
+  hasActivePurchasedAccess,
   initiateBackgroundRefund,
   repairCommerceReversalIssue,
 } from "./reversal-service.ts"
 
 type RefundOrderItem = {
   id: string
+  productType?: string
+  collectionAccessStatus?: string | null
   orderId: string
   lineTotalCents: number
   currency: string
@@ -31,6 +35,7 @@ export type CommerceAdminReconciliationIssue = {
   refundId?: string
   disputeId?: string
   ownershipId?: string
+  collectionOrderItemId?: string
   repairable: boolean
 }
 
@@ -49,24 +54,44 @@ export function isCommerceAdminIssueRepairable(code: string): boolean {
   return REPAIRABLE_RECONCILIATION_CODES.has(code)
 }
 
+type ReconciliationItem = {
+  id?: string
+  productType?: string
+  collectionAccessStatus?: string | null
+  ownership?: { id: string; source: string; status: string } | null
+}
+
 type ReconciliationOrder = {
   id: string
   status: string
-  items?: Array<{ ownership?: { id: string; source: string; status: string } | null }>
+  items?: ReconciliationItem[]
   payments?: Array<{ id: string; status: string; disputes?: Array<{ id: string; status: string; closedAt?: Date | null }> }>
-  refunds?: Array<{ id: string; paymentId?: string; status: string; processedAt?: Date | null; items?: Array<{ orderItemId: string; orderItem?: { ownership?: { id: string; source: string; status: string } | null } }> }>
+  refunds?: Array<{ id: string; paymentId?: string; stripeRefundId?: string; status: string; processedAt?: Date | null; items?: Array<{ orderItemId: string; orderItem?: ReconciliationItem }> }>
 }
 
 type UnclassifiedReconciliationIssue = Omit<CommerceAdminReconciliationIssue, "repairable">
 
-function ownershipIssue(code: string, orderId: string, paymentId: string | undefined, related: object, ownershipId: string): UnclassifiedReconciliationIssue {
-  return { code, orderId, ...(paymentId ? { paymentId } : {}), ...related, ownershipId }
+/** A line contributes exactly one source-specific status to reversal inspection. */
+function purchaseProjection(item: ReconciliationItem | undefined, linkedItemId?: string) {
+  if (item?.productType === COMMERCE_PRODUCT_BACKGROUND_COLLECTION) {
+    const id = linkedItemId ?? item.id
+    return id && item.collectionAccessStatus
+      ? { reference: { collectionOrderItemId: id }, status: item.collectionAccessStatus } : null
+  }
+  const ownership = item?.ownership
+  return ownership?.source === "PURCHASE"
+    ? { reference: { ownershipId: ownership.id }, status: ownership.status } : null
+}
+
+function ownershipIssue(code: string, orderId: string, paymentId: string | undefined, related: object, reference: object): UnclassifiedReconciliationIssue {
+  return { code, orderId, ...(paymentId ? { paymentId } : {}), ...related, ...reference }
 }
 
 /** Derives repeatable internal-ID-only drift without invoking a processor or mutation. */
-export function collectCommerceAdminReconciliationIssues(
+export function collectCommerceReconciliationIssues(
   orders: ReconciliationOrder[],
-): CommerceAdminReconciliationIssue[] {
+  { reportUnresolvedRefunds = false } = {},
+): UnclassifiedReconciliationIssue[] {
   const issues: UnclassifiedReconciliationIssue[] = []
   for (const order of orders) {
     const payments = order.payments ?? []
@@ -78,22 +103,31 @@ export function collectCommerceAdminReconciliationIssues(
     for (const refund of order.refunds ?? []) {
       const payment = payments.find((candidate) => candidate.id === refund.paymentId) ?? payments[0]
       const paymentDisputeProjection = derivePaymentDisputeProjection(payment?.disputes ?? [])
+      if (reportUnresolvedRefunds && refund.status === "PENDING" && refund.stripeRefundId === `pending:${refund.id}`) {
+        issues.push({
+          code: "PENDING_REFUND_PROCESSOR_UNRESOLVED", orderId: order.id,
+          paymentId: payment?.id, refundId: refund.id,
+        })
+      }
       if (refund.status === "PENDING" && refund.processedAt) {
         issues.push({ code: "PENDING_REFUND_ALREADY_PROCESSED", orderId: order.id, paymentId: payment?.id, refundId: refund.id })
       }
       for (const refundItem of refund.items ?? []) {
-        const ownership = refundItem.orderItem?.ownership
-        if (!ownership || ownership.source !== "PURCHASE") continue
+        const ownership = purchaseProjection(refundItem.orderItem, refundItem.orderItemId)
+        if (!ownership) continue
+        const otherActiveRefund = ownership.reference.collectionOrderItemId && order.refunds?.some((other) =>
+          other.id !== refund.id && (other.status === "PENDING" || other.status === "SUCCEEDED")
+          && other.items?.some((linked) => linked.orderItemId === refundItem.orderItemId))
         if (
           refund.status === "SUCCEEDED"
           && paymentDisputeProjection?.status !== "LOST"
           && ownership.status !== "REFUND_REVOKED"
         ) {
-          issues.push(ownershipIssue("REFUND_OWNERSHIP_NOT_REVOKED", order.id, payment?.id, { refundId: refund.id }, ownership.id))
-        } else if (refund.status === "FAILED" && ownership.status === "REFUND_PENDING") {
-          issues.push(ownershipIssue("FAILED_REFUND_OWNERSHIP_NOT_RESTORED", order.id, payment?.id, { refundId: refund.id }, ownership.id))
+          issues.push(ownershipIssue("REFUND_OWNERSHIP_NOT_REVOKED", order.id, payment?.id, { refundId: refund.id }, ownership.reference))
+        } else if (refund.status === "FAILED" && ownership.status === "REFUND_PENDING" && !otherActiveRefund) {
+          issues.push(ownershipIssue("FAILED_REFUND_OWNERSHIP_NOT_RESTORED", order.id, payment?.id, { refundId: refund.id }, ownership.reference))
         } else if (refund.status === "PENDING" && ownership.status === "ACTIVE") {
-          issues.push(ownershipIssue("PENDING_REFUND_OWNERSHIP_NOT_SUSPENDED", order.id, payment?.id, { refundId: refund.id }, ownership.id))
+          issues.push(ownershipIssue("PENDING_REFUND_OWNERSHIP_NOT_SUSPENDED", order.id, payment?.id, { refundId: refund.id }, ownership.reference))
         }
       }
     }
@@ -108,19 +142,27 @@ export function collectCommerceAdminReconciliationIssues(
       const disputeProjection = derivePaymentDisputeProjection(payment.disputes ?? [])
       if (!disputeProjection?.disputeId) continue
       for (const item of order.items ?? []) {
-        const ownership = item.ownership
-        if (!ownership || ownership.source !== "PURCHASE") continue
+        const ownership = purchaseProjection(item)
+        if (!ownership) continue
+        const linkedActiveRefund = ownership.reference.collectionOrderItemId && order.refunds?.some((refund) =>
+          (refund.status === "PENDING" || refund.status === "SUCCEEDED")
+          && refund.items?.some((linked) => linked.orderItemId === item.id))
         if (disputeProjection.status === "OPEN" && ownership.status === "ACTIVE") {
-          issues.push(ownershipIssue("OPEN_DISPUTE_OWNERSHIP_NOT_SUSPENDED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.id))
-        } else if (disputeProjection.status === "WON" && ownership.status === "DISPUTE_SUSPENDED") {
-          issues.push(ownershipIssue("WON_DISPUTE_OWNERSHIP_NOT_RESTORED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.id))
+          issues.push(ownershipIssue("OPEN_DISPUTE_OWNERSHIP_NOT_SUSPENDED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.reference))
+        } else if (disputeProjection.status === "WON" && ownership.status === "DISPUTE_SUSPENDED" && !linkedActiveRefund) {
+          issues.push(ownershipIssue("WON_DISPUTE_OWNERSHIP_NOT_RESTORED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.reference))
         } else if (disputeProjection.status === "LOST" && ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"].includes(ownership.status)) {
-          issues.push(ownershipIssue("LOST_DISPUTE_OWNERSHIP_NOT_REVOKED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.id))
+          issues.push(ownershipIssue("LOST_DISPUTE_OWNERSHIP_NOT_REVOKED", order.id, payment.id, { disputeId: disputeProjection.disputeId }, ownership.reference))
         }
       }
     }
   }
-  return issues.map((issue) => ({
+  return issues
+}
+
+/** Marks which findings a verified administrator can explicitly repair. */
+export function collectCommerceAdminReconciliationIssues(orders: ReconciliationOrder[]): CommerceAdminReconciliationIssue[] {
+  return collectCommerceReconciliationIssues(orders).map((issue) => ({
     ...issue,
     repairable: isCommerceAdminIssueRepairable(issue.code),
   }))
@@ -166,7 +208,7 @@ export async function prepareCommerceAdminRefund(input: {
   if (selected.some((item) => !item)) throw new Error("Select items from this order.")
   for (const item of selected as RefundOrderItem[]) {
     const duplicate = item.refundItems.some((entry) => ["PENDING", "SUCCEEDED"].includes(entry.refund?.status ?? ""))
-    if (item.orderId !== order.id || item.currency !== order.currency || item.lineTotalCents <= 0 || duplicate || item.ownership?.source !== "PURCHASE" || item.ownership.status !== "ACTIVE") {
+    if (item.orderId !== order.id || item.currency !== order.currency || item.lineTotalCents <= 0 || duplicate || !hasActivePurchasedAccess(item)) {
       throw new Error("Select currently refundable purchase items.")
     }
   }
@@ -219,6 +261,16 @@ const ADMIN_ORDER_INCLUDE = {
   refunds: { include: { items: { include: { orderItem: { include: { ownership: true } } } } } },
 } as const
 
+/** Matches the individual purchase or the exact paid collection line on the candidate order. */
+function reconciliationSourceFilter(
+  status: BackgroundOwnershipStatus | { not: BackgroundOwnershipStatus } | { in: BackgroundOwnershipStatus[] },
+): Prisma.CommerceOrderItemWhereInput {
+  return { OR: [
+    { ownership: { is: { source: "PURCHASE", status } } },
+    { productType: COMMERCE_PRODUCT_BACKGROUND_COLLECTION, collectionAccessStatus: status },
+  ] }
+}
+
 /** Loads one stable operator queue and emits only internal IDs plus a minimal account label. */
 export async function listCommerceAdminOperations(input: { prismaClient: PrismaClient }): Promise<CommerceAdminQueueItem[]> {
   const queryShape = {
@@ -244,16 +296,16 @@ export async function listCommerceAdminOperations(input: { prismaClient: PrismaC
           { status: { not: "PARTIALLY_REFUNDED" }, payments: { some: { status: "PARTIALLY_REFUNDED" } } },
           { status: { not: "REFUNDED" }, payments: { some: { status: "REFUNDED" } } },
           { refunds: { some: { status: "PENDING", processedAt: { not: null } } } },
-          { refunds: { some: { status: "SUCCEEDED", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: { not: "REFUND_REVOKED" } } } } } } } } },
-          { refunds: { some: { status: "FAILED", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: "REFUND_PENDING" } } } } } } } },
-          { refunds: { some: { status: "PENDING", items: { some: { orderItem: { ownership: { is: { source: "PURCHASE", status: "ACTIVE" } } } } } } } },
+          { refunds: { some: { status: "SUCCEEDED", items: { some: { orderItem: reconciliationSourceFilter({ not: "REFUND_REVOKED" }) } } } } },
+          { refunds: { some: { status: "FAILED", items: { some: { orderItem: reconciliationSourceFilter("REFUND_PENDING") } } } } },
+          { refunds: { some: { status: "PENDING", items: { some: { orderItem: reconciliationSourceFilter("ACTIVE") } } } } },
           { payments: { some: { disputes: { some: { OR: [
             { status: "OPEN", closedAt: { not: null } },
             { status: { not: "OPEN" }, closedAt: null },
           ] } } } } },
-          { payments: { some: { disputes: { some: { status: "OPEN" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: "ACTIVE" } } } } },
-          { payments: { some: { disputes: { some: { status: "WON" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: "DISPUTE_SUSPENDED" } } } } },
-          { payments: { some: { disputes: { some: { status: "LOST" } } } }, items: { some: { ownership: { is: { source: "PURCHASE", status: { in: ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"] } } } } } },
+          { payments: { some: { disputes: { some: { status: "OPEN" } } } }, items: { some: reconciliationSourceFilter("ACTIVE") } },
+          { payments: { some: { disputes: { some: { status: "WON" } } } }, items: { some: reconciliationSourceFilter("DISPUTE_SUSPENDED") } },
+          { payments: { some: { disputes: { some: { status: "LOST" } } } }, items: { some: reconciliationSourceFilter({ in: ["ACTIVE", "DISPUTE_SUSPENDED", "REFUND_PENDING"] }) } },
         ],
       },
     }),
@@ -350,10 +402,9 @@ export async function getCommerceAdminOrderDetail(input: {
       totalAmount: item.lineTotalCents,
       currency: "usd" as const,
       fulfillmentStatus: item.fulfillmentStatus,
-      ownershipStatus: item.ownership?.status ?? null,
+      ownershipStatus: item.collectionAccessStatus ?? item.ownership?.status ?? null,
       refundable: ["PAID", "PARTIALLY_REFUNDED"].includes(order.status)
-        && item.ownership?.source === "PURCHASE"
-        && item.ownership.status === "ACTIVE"
+        && hasActivePurchasedAccess(item)
         && !item.refundItems.some((entry) => ["PENDING", "SUCCEEDED"].includes(entry.refund?.status ?? "")),
     })),
     payments: order.payments.map((payment) => ({
@@ -408,5 +459,5 @@ export async function reconcileCommerceAdminIssue(input: {
     return { changed: false, status: "MANUAL_REVIEW_REQUIRED" }
   }
   const repair = input.repairIssue ?? repairCommerceReversalIssue
-  return repair({ prismaClient: input.prismaClient, issue: input.issue as never })
+  return repair({ prismaClient: input.prismaClient, issue: input.issue })
 }

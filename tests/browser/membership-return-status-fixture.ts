@@ -1,5 +1,6 @@
 import type { BrowserContext } from "@playwright/test"
 
+import { requiredLegalDocumentsForEvent } from "@/lib/legal-documents"
 import { prisma } from "@/lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
@@ -77,6 +78,9 @@ export async function installMembershipReturnStatusFixture(input: {
       ...identity.user,
       emailVerified: new Date("2026-08-29T00:00:00.000Z"),
       authSessionVersion: 0,
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+        documentKey: key, documentVersion: version,
+      })) },
     },
   })
   await prisma.stripeCustomer.create({
@@ -129,6 +133,9 @@ export async function removeMembershipReturnStatusFixture(projectName: string) {
   })
   await prisma.stripeCustomer.deleteMany({
     where: { userId: identity.user.id },
+  })
+  await prisma.legalAcceptance.deleteMany({
+    where: { userId: identity.user.id, user: { email: identity.user.email } },
   })
   await prisma.user.deleteMany({
     where: {

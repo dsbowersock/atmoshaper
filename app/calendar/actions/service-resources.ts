@@ -67,7 +67,7 @@ export async function resolveServiceResources(tx: Prisma.TransactionClient, prac
     selected.add(resource.id)
     added.add(resource.id)
   }
-  return { selected: [...selected].filter((id) => activeIds.has(id)), removed, added }
+  return { selected: [...selected], inactiveSelected: [...selected].some((id) => !activeIds.has(id)), removed, added }
 }
 
 /**
@@ -78,9 +78,12 @@ export async function saveServiceResources(
   tx: Prisma.TransactionClient,
   savedVariants: { id: string }[],
   existingVariantIds: Set<string>,
-  { selected, removed, added }: Awaited<ReturnType<typeof resolveServiceResources>>,
+  { selected, inactiveSelected, removed, added }: Awaited<ReturnType<typeof resolveServiceResources>>,
 ) {
   const retainedIds = savedVariants.map(({ id }) => id).filter((id) => existingVariantIds.has(id))
+  if (inactiveSelected && retainedIds.length !== savedVariants.length) {
+    throw new ServiceCatalogSaveError("A required resource is inactive. Remove it or choose an active resource before adding a variant.")
+  }
   if (removed.length && retainedIds.length) {
     await tx.serviceVariantResource.deleteMany({
       where: { serviceVariantId: { in: retainedIds }, resourceId: { in: removed } },

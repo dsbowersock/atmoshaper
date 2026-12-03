@@ -507,6 +507,55 @@ export async function pushCalendarEventToGoogleBestEffort(
   }
 }
 
+/** After a reassignment commits, retire the prior owner's export and sync the new owner independently. */
+export async function reconcileReassignedGoogleCalendarEvent(
+  calendarEventId: string,
+  previousOwnerId: string,
+  adapter: GoogleCalendarAdapter = createGoogleCalendarAdapter(),
+) {
+  await Promise.allSettled([
+    deletePreviousOwnerGoogleCalendarLinks(calendarEventId, previousOwnerId, adapter),
+    pushCalendarEventToGoogleBestEffort(calendarEventId, adapter),
+  ])
+}
+
+async function deletePreviousOwnerGoogleCalendarLinks(
+  calendarEventId: string,
+  previousOwnerId: string,
+  adapter: GoogleCalendarAdapter,
+) {
+  const filter = {
+    calendarEventId,
+    provider: GOOGLE_CALENDAR_PROVIDER,
+    connection: { userId: previousOwnerId, provider: GOOGLE_CALENDAR_PROVIDER },
+    calendarEvent: { ownerUserId: { not: previousOwnerId } },
+  }
+  const links = await prisma.externalCalendarEventLink.findMany({ where: filter, include: { connection: true } })
+  await Promise.allSettled(links.map(async (link) => {
+    const { connection, providerCalendarId, providerEventId } = link
+    const where = { ...filter, id: link.id, providerCalendarId, providerEventId }
+    try {
+      if (providerEventId) {
+        if (connection.status !== "ACTIVE" || connection.dedicatedCalendarId !== providerCalendarId) {
+          throw new GoogleCalendarConnectionError("target", "The previous Google calendar target is unavailable.")
+        }
+        const deadline = AbortSignal.timeout(GOOGLE_OUTBOUND_READ_BUDGET_MS)
+        const accessToken = await refreshGoogleAccessToken(connection.id, adapter, deadline)
+        // Check ownership and the target again after refreshing credentials.
+        if (!await prisma.externalCalendarEventLink.findFirst({
+          where: { ...where, connection: { ...filter.connection, status: "ACTIVE", dedicatedCalendarId: providerCalendarId } },
+          select: { id: true },
+        })) return
+        deadline.throwIfAborted()
+        await adapter.deleteEvent({ accessToken, calendarId: providerCalendarId, eventId: providerEventId })
+      }
+      await prisma.externalCalendarEventLink.deleteMany({ where })
+    } catch (error) {
+      await prisma.externalCalendarEventLink.updateMany({ where, data: outboundSyncFailurePatch(error) })
+    }
+  }))
+}
+
 async function recordGoogleCalendarEventPushFailure({
   calendarEventId,
   error,

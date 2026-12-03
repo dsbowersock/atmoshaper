@@ -23,6 +23,50 @@ are retained. No real Production OAuth exchange or live sync was initiated.
 The dated PR #37–40 merge/build receipts below describe their earlier checkpoints;
 absent-key/unpromoted statements there do not override this latest public state.
 
+## Private Appointment Payments Pilot
+
+The server reads `ATMO_APPOINTMENT_PILOT_WORKSPACE_ID`,
+`ATMO_APPOINTMENT_PILOT_OWNER_USER_ID`, and `ATMO_APPOINTMENT_PILOT_BUYER_USER_ID`
+together. Use the approved practice ID, a current Owner's account ID and a
+different buyer account ID with no membership in the pilot practice. Keep the
+pilot practice unpublished so its booking page stays private when the settings
+are removed. The approved buyer can use the practice's existing booking URL
+after signing in, including when both processors are disabled.
+
+With these settings, new electronic activity requires the exact pilot actor,
+practice and recorded seller workspace. Signed settlement and authenticated
+expiry continue under their existing authorization. Live Stripe and production
+Square creation require a complete pilot configuration. For the separate,
+isolated test-mode exercise with synthetic reception and multiple sellers, omit
+all three pilot settings to use the ordinary merchant-grant rules.
+
+For a separately approved Stripe enrollment release, set
+`ATMO_APPOINTMENT_STRIPE_SETUP_ONLY=1` with the full pilot scope, a dedicated
+live restricted key in `ATMO_APPOINTMENT_STRIPE_SETUP_KEY`, and the approved
+HTTPS origin. Keep the Stripe and Square collection switches
+off. The current nominated Owner can start or resume Stripe-hosted setup and
+confirm the seller. Setup-only takes precedence over the Stripe collection switch
+and keeps buyer booking, Stripe Checkout, card saving and new Stripe fee charges
+closed. Existing-account OAuth stays closed in this mode. The signed settlement
+route continues to use its existing settlement credentials. The setup key cannot
+substitute for the collection or settlement key. Omit the setup-only setting
+outside the enrollment release. Before release, check whether any active
+booking policies outside the pilot would be affected by its scope.
+
+For the setup key, verify its permissions in Stripe Sandbox before provisioning
+the live key. Start with platform Write on **Accounts v2** and **Account Links**, and
+platform Read on **Accounts** for the v1 seller display details. Stripe's editor
+describes **Account Links** using the v1 route. Exercise the actual v2 link
+request with the restricted key to confirm the grant covers it. Leave payment,
+payout, refund, and unrelated permissions unset. [Stripe restricted keys](https://docs.stripe.com/keys/restricted-api-keys)
+
+`ATMO_APPOINTMENT_STRIPE_SECRET_KEY` accepts a matching-mode restricted key for
+appointment payments and signed settlement. Store it separately from the setup
+key with the dedicated appointment signing secret. With restricted collection,
+use setup-only mode for new hosted seller enrollment. Existing seller verification
+and payment recovery continue through the collection credential. Verify the
+collection key's grants in Stripe Sandbox before provisioning a live key.
+
 ## Current Project Name And Repository Connection
 
 The existing project is named `atmoshaper`, its custom-domain auto-assignment is
