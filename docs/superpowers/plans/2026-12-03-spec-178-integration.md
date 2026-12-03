@@ -113,4 +113,10 @@ All 26 desktop and mobile Chromium checks passed, covering public booking traffi
 
 The integration follow-up registered the waitlist browser spec in both CI lanes and recorded the import route in the server session allowlist. All 162 CI harness checks, 10 session checks, and 101 booking and reservation checks passed. An upgrade from the baseline plus #211 also applied the waitlist migration on local PostgreSQL.
 
+The combined browser run passed 31 of 32 cases. On mobile, one entry displayed stale status after leaving. The correction invalidates both client waitlist views before redirecting. The focused desktop and mobile retry passed both cases.
+
 #180 and #181 can start. Most offer and notification work remains downstream of #180.
+
+## Review receipts
+
+Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
