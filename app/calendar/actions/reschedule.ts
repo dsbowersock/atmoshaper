@@ -176,10 +176,17 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       data: { startsAt, endsAt },
     })
 
-    if (currentEvent.appointment) {
+    const appointment = currentEvent.appointment
+    if (appointment) {
+      // Existing appointments without a separate client interval have zero offsets.
+      const arrival = new Date(startsAt.getTime() + appointment.startsAt.getTime() - currentEvent.startsAt.getTime())
+      const finish = new Date(endsAt.getTime() + appointment.endsAt.getTime() - currentEvent.endsAt.getTime())
+      if (finish <= arrival) {
+        throw new Error("Allow enough time for the appointment and its private buffers.")
+      }
       await tx.appointment.update({
-        where: { id: currentEvent.appointment.id },
-        data: { startsAt, endsAt },
+        where: { id: appointment.id },
+        data: { startsAt: arrival, endsAt: finish },
       })
     }
 

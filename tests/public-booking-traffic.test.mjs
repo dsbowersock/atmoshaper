@@ -153,6 +153,7 @@ function loadAvailabilityRoute({
   const solverCalls = []
   const cacheReads = []
   const cacheWrites = []
+  const cache = loadAvailabilityCache()
   const prisma = {
     practice: {
       async findUnique(query) {
@@ -203,6 +204,7 @@ function loadAvailabilityRoute({
       writePublicAvailabilityCache(key, options, input) {
         events.push("cache-write")
         cacheWrites.push({ key, options, input })
+        return cache.writePublicAvailabilityCache(key, options, input)
       },
     },
     "@/lib/public-booking-sequences": {
@@ -469,6 +471,21 @@ describe("public booking availability traffic", () => {
     assert.deepEqual(route.practiceReads[0].select, { id: true })
     assert.deepEqual(route.limiterCalls, [])
     assert.doesNotMatch(route.events.join(","), /session|network|limiter|policy|solver/)
+  })
+
+  it("returns client times while keeping the provider and resource interval private", async () => {
+    const solverOptions = COMPLETE_OPTIONS.map((option) => ({
+      ...option,
+      items: option.items.map((item) => ({
+        ...item,
+        occupiedStartsAt: "2026-09-02T13:45:00.000Z",
+        occupiedEndsAt: "2026-09-02T15:30:00.000Z",
+      })),
+    }))
+    const route = loadAvailabilityRoute({ solverOptions })
+    const response = await postAvailability(route)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { options: COMPLETE_OPTIONS })
   })
 
   it("availability consumes authenticated account and network policy before policy or solver reads", async () => {

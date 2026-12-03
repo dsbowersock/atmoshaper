@@ -1,6 +1,8 @@
+export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean }
+
 export type PublicBookingActionState =
   | { status: "IDLE" }
-  | { status: "SUCCESS"; redirectTo: string }
+  | { status: "SUCCESS"; redirectTo: string; receipt?: PublicBookingReceipt }
   | { status: "VALIDATION_ERROR"; message: string }
   | { status: "CONFLICT"; message: string }
   | { status: "RATE_LIMITED"; message: string; retryAfterSeconds: number }
@@ -51,8 +53,8 @@ export function createBrowserPublicBookingRequestId(): string {
 }
 
 /** Returns a definitive success whose trusted local path is navigated by the client. */
-export function publicBookingSuccess(redirectTo: string): PublicBookingActionState {
-  return { status: "SUCCESS", redirectTo }
+export function publicBookingSuccess(redirectTo: string, receipt?: PublicBookingReceipt): PublicBookingActionState {
+  return { status: "SUCCESS", redirectTo, ...(receipt ? { receipt } : {}) }
 }
 
 /** Uses fixed copy so invalid public forms cannot disclose server-side details. */

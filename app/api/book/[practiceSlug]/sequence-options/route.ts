@@ -124,8 +124,8 @@ export async function POST(
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
     })
 
-    writePublicAvailabilityCache(availabilityCacheKey, context.options)
-    return NextResponse.json({ options: context.options })
+    const options = writePublicAvailabilityCache(availabilityCacheKey, context.options)
+    return NextResponse.json({ options })
   } catch (error) {
     console.error("Unable to load public booking sequence options", error)
     return NextResponse.json({ error: "Unable to load booking options." }, { status: 400 })

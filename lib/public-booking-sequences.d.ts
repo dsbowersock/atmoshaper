@@ -38,6 +38,10 @@ export type PublicBookingSequenceOption = {
   items: PublicBookingSequenceItem[]
 }
 
+export type ScheduledPublicBookingSequenceOption = Omit<PublicBookingSequenceOption, "items"> & {
+  items: Array<PublicBookingSequenceItem & { occupiedStartsAt: string; occupiedEndsAt: string }>
+}
+
 export type PublicBookingSequenceContext = {
   practice: {
     id: string
@@ -50,7 +54,7 @@ export type PublicBookingSequenceContext = {
   variants: any[]
   selections: any[]
   providers: PublicBookingSequenceProvider[]
-  options: PublicBookingSequenceOption[]
+  options: ScheduledPublicBookingSequenceOption[]
   allowGuestBooking: boolean
   accountMode: string
 }

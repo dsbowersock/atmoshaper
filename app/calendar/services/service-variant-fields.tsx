@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { serviceVariantBookableMinutes } from "@/lib/service-catalog"
 import { MAX_SERVICE_VARIANTS, readServiceVariantSubmission, SERVICE_VARIANT_TIMING_FIELDS } from "@/lib/service-variant-editor"
 
 type SavedVariant = NonNullable<ReturnType<typeof readServiceVariantSubmission>["variants"][number]>
@@ -93,12 +94,27 @@ function VariantFields({ variant, index, position, onRemove }: {
   onRemove?: () => void
 }) {
   const [currency, setCurrency] = useState(variant?.currency ?? "USD")
-  const timingValues = [
+  const [timingValues, setTimingValues] = useState(() => [
     variant?.durationMinutes ?? (index === 0 ? 60 : null),
     variant?.processingMinutes ?? 0,
     variant?.bufferBeforeMinutes ?? 0,
     variant?.bufferAfterMinutes ?? 0,
-  ]
+  ].map((minutes) => ({
+    hours: minutes === null ? "" : String(Math.floor(minutes / 60)),
+    minutes: minutes === null ? "" : String(minutes % 60),
+  })))
+  function changeTiming(timingIndex: number, part: "hours" | "minutes", value: string) {
+    setTimingValues((current) => current.map((timing, index) => index === timingIndex
+      ? { ...timing, [part]: value }
+      : timing))
+  }
+
+  const [durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes] = timingValues.map(({ hours, minutes }) => {
+    if (!/^\d*$/.test(hours.trim()) || !/^\d*$/.test(minutes.trim()) || Number(minutes) > 59) return NaN
+    return Number(hours) * 60 + Number(minutes)
+  })
+  const hasPreview = durationMinutes > 0 && [durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes].every((minutes) => minutes <= 2_147_483_647)
+  const occupiedMinutes = serviceVariantBookableMinutes({ durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes })
   return (
     <fieldset className={`${appInsetClassName} min-w-0 space-y-4 p-3`}>
       <legend className="px-1 text-sm font-semibold">Variant {position + 1}</legend>
@@ -117,13 +133,28 @@ function VariantFields({ variant, index, position, onRemove }: {
               <legend className="text-sm font-medium">{label}</legend>
               <p id={helpId} className="text-sm text-muted-foreground">{help}</p>
               <div className="grid grid-cols-2 gap-2">
-                <VariantInput id={`variant${key}Hours${index}`} label="Hours" inputMode="numeric" defaultValue={value === null ? "" : Math.floor(value / 60)} aria-describedby={helpId} />
-                <VariantInput id={`variant${key}Minutes${index}`} label="Minutes" inputMode="numeric" defaultValue={value === null ? "" : value % 60} aria-describedby={helpId} />
+                <VariantInput id={`variant${key}Hours${index}`} label="Hours" inputMode="numeric" value={value.hours} onChange={(event) => changeTiming(timingIndex, "hours", event.target.value)} aria-describedby={helpId} />
+                <VariantInput id={`variant${key}Minutes${index}`} label="Minutes" inputMode="numeric" value={value.minutes} onChange={(event) => changeTiming(timingIndex, "minutes", event.target.value)} aria-describedby={helpId} />
               </div>
             </fieldset>
           )
         })}
       </div>
+      <dl className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="font-medium">Client appointment</dt>
+          <dd>{hasPreview ? timingLabel(durationMinutes) : "Enter valid timing to preview."}</dd>
+        </div>
+        <div>
+          <dt className="font-medium">Calendar occupancy</dt>
+          <dd>{hasPreview ? timingLabel(occupiedMinutes) : "Enter valid timing to preview."}</dd>
+          {hasPreview && (bufferBeforeMinutes > 0 || occupiedMinutes > durationMinutes) ? (
+            <dd className="text-muted-foreground">
+              {timingLabel(bufferBeforeMinutes)} before arrival · {timingLabel(processingMinutes + bufferAfterMinutes)} after finish
+            </dd>
+          ) : null}
+        </div>
+      </dl>
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox name={`variantHidden${index}`} defaultChecked={variant ? !variant.clientVisible : false} />
@@ -139,6 +170,12 @@ function VariantFields({ variant, index, position, onRemove }: {
       </div>
     </fieldset>
   )
+}
+
+function timingLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60)
+  const remainder = minutes % 60
+  return [hours ? `${hours} hr` : "", remainder || !hours ? `${remainder} min` : ""].filter(Boolean).join(" ")
 }
 
 function VariantInput({ id, label, ...props }: React.ComponentProps<typeof Input> & { id: string; label: string }) {

@@ -705,22 +705,22 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         practiceId: appointment.practiceId,
         therapistId: appointment.therapistId,
         resourceIds,
-        startsAt: appointment.startsAt,
-        endsAt: appointment.endsAt,
+        startsAt: appointment.event.startsAt,
+        endsAt: appointment.event.endsAt,
       })
       await assertNoCalendarEventConflict({
         db: tx,
         practiceId: appointment.practiceId,
         ownerUserId: appointment.therapistId,
-        startsAt: appointment.startsAt,
-        endsAt: appointment.endsAt,
+        startsAt: appointment.event.startsAt,
+        endsAt: appointment.event.endsAt,
         excludeEventId: appointment.eventId,
       })
       await assertNoResourceConflict({
         db: tx,
         resourceIds,
-        startsAt: appointment.startsAt,
-        endsAt: appointment.endsAt,
+        startsAt: appointment.event.startsAt,
+        endsAt: appointment.event.endsAt,
         excludeEventId: appointment.eventId,
       })
     }
@@ -741,7 +741,14 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       actorUserId: userId,
       action: auditAction,
       recipientUserIds: [appointment.practiceClient.userId, appointment.therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
-      payload: { action: notificationAction, title: appointment.serviceName ?? appointment.serviceType.name, appointmentId: appointment.id },
+      payload: {
+        action: notificationAction,
+        title: appointment.serviceName ?? appointment.serviceType.name,
+        appointmentId: appointment.id,
+        startsAt: appointment.startsAt.toISOString(),
+        endsAt: appointment.endsAt.toISOString(),
+        timezone: appointment.event.timezone,
+      },
     })
   })
 

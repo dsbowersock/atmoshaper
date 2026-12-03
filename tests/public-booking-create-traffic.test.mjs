@@ -155,9 +155,12 @@ function loadBookingCreateAction({
   failLimiterUniqueWithoutWinner = false,
   failFirstRevalidation = false,
   dropSecondSolverOptionAfterCommit = false,
+  staleOccupiedConflict = null,
 } = {}) {
   const events = []
   const limiterCalls = []
+  const reservedEvents = []
+  const resourceReservations = []
   const bookingRows = [...existingRows]
   const clients = new Map()
   for (const row of bookingRows) clients.set(row.practiceClientId, { id: row.practiceClientId, ...row.practiceClient })
@@ -331,6 +334,7 @@ function loadBookingCreateAction({
               serviceVariantId: data.serviceVariantId,
               therapistId: data.therapistId,
               startsAt: data.startsAt,
+              endsAt: data.endsAt,
             })
             return { id: `appointment-${nextId++}`, ...data }
           },
@@ -348,12 +352,14 @@ function loadBookingCreateAction({
               shouldFailTransaction = false
               throw new Error("injected transaction failure")
             }
+            reservedEvents.push({ startsAt: data.startsAt, endsAt: data.endsAt })
             staged.calendarEvents += 1
             return { id: `event-${nextId++}`, ...data }
           },
         },
         calendarResourceBooking: {
-          async createMany() {
+          async createMany({ data }) {
+            resourceReservations.push(...data)
             events.push("resource-write")
             return { count: 0 }
           },
@@ -544,6 +550,7 @@ function loadBookingCreateAction({
             ],
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : [{
               startsAt: BOOKING_START,
+              endsAt: "2026-09-02T16:15:00.000Z",
               status: "REQUESTED",
               items: [
                 {
@@ -552,14 +559,18 @@ function loadBookingCreateAction({
                   serviceVariantId: "primary-60",
                   startsAt: BOOKING_START,
                   endsAt: "2026-09-02T15:00:00.000Z",
+                  occupiedStartsAt: "2026-09-02T13:45:00.000Z",
+                  occupiedEndsAt: "2026-09-02T16:00:00.000Z",
                   massageCapacityMinutes: 60,
                 },
                 {
                   sortOrder: 1,
                   providerUserId: "provider-1",
                   serviceVariantId: "addon-15",
-                  startsAt: "2026-09-02T15:00:00.000Z",
-                  endsAt: "2026-09-02T15:15:00.000Z",
+                  startsAt: "2026-09-02T16:00:00.000Z",
+                  endsAt: "2026-09-02T16:15:00.000Z",
+                  occupiedStartsAt: "2026-09-02T16:00:00.000Z",
+                  occupiedEndsAt: "2026-09-02T16:15:00.000Z",
                   massageCapacityMinutes: 15,
                 },
               ],
@@ -586,8 +597,18 @@ function loadBookingCreateAction({
         },
       },
       "./availability": {
-        async assertNoCalendarEventConflict() { events.push("calendar-conflict-read") },
-        async assertNoResourceConflict() { events.push("resource-conflict-read") },
+        async assertNoCalendarEventConflict({ startsAt }) {
+          events.push("calendar-conflict-read")
+          if (staleOccupiedConflict === "provider" && startsAt.toISOString() === "2026-09-02T13:45:00.000Z") {
+            throw new Error("Provider reserved during prep")
+          }
+        },
+        async assertNoResourceConflict({ resourceIds, endsAt }) {
+          events.push("resource-conflict-read")
+          if (resourceIds.includes(staleOccupiedConflict) && endsAt.toISOString() === "2026-09-02T16:00:00.000Z") {
+            throw new Error("Resource reserved during cleanup")
+          }
+        },
         async assertProviderAvailability() { events.push("provider-availability-read") },
         async lockAppointmentSchedulingRows() { events.push("schedule-lock") },
       },
@@ -614,7 +635,7 @@ function loadBookingCreateAction({
             .map((value) => value.trim())
             .filter(Boolean))].slice(0, 4)
         },
-        serviceResourceIds: () => [],
+        serviceResourceIds: (variant) => variant.id === "primary-60" ? ["room", "warmer"] : [],
         serviceSnapshotForCreate(variant) {
           return {
             serviceName: variant.id === "primary-60" ? "Massage" : "Add-on",
@@ -632,6 +653,8 @@ function loadBookingCreateAction({
   return {
     ...action,
     bookingRows,
+    reservedEvents,
+    resourceReservations,
     durable,
     events,
     limiterCalls,
@@ -773,6 +796,34 @@ describe("public booking create traffic", () => {
         quotaCharges: 0,
       })
       assert.doesNotMatch(action.events.join(","), /solver|staff-read|contact-|group-create|event-create|notification-write|google-push|revalidate/)
+    }
+  })
+
+  it("reserves the full provider and resource intervals but confirms only the client appointment", async () => {
+    const action = loadBookingCreateAction()
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+    const receipt = { startsAt: BOOKING_START, endsAt: "2026-09-02T16:15:00.000Z", confirmed: false }
+    assert.equal(result.status, "SUCCESS")
+    assert.deepEqual(result.receipt, receipt)
+    const occupied = ["2026-09-02T13:45:00.000Z", "2026-09-02T16:00:00.000Z"]
+    const isoInterval = ({ startsAt, endsAt }) => [startsAt.toISOString(), endsAt.toISOString()]
+    assert.deepEqual(isoInterval(action.reservedEvents[0]), occupied)
+    assert.deepEqual(action.resourceReservations.map((reservation) => [
+      reservation.resourceId, ...isoInterval(reservation),
+    ]), [["room", ...occupied], ["warmer", ...occupied]])
+    assert.deepEqual(isoInterval(action.bookingRows[0].appointments[0]), [BOOKING_START, "2026-09-02T15:00:00.000Z"])
+    const replay = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+    assert.deepEqual(replay.receipt, receipt)
+    assert.equal(action.durable.calendarEvents, 2)
+  })
+
+  it("rejects a selected sequence if a provider or either required resource loses its private interval", async () => {
+    for (const staleOccupiedConflict of ["provider", "room", "warmer"]) {
+      const action = loadBookingCreateAction({ staleOccupiedConflict })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+      assert.equal(result.status, "UNAVAILABLE")
+      assert.equal(action.bookingRows.length, 0)
+      assert.equal(action.durable.calendarEvents, 0)
     }
   })
 

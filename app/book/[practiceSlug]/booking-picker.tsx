@@ -18,6 +18,7 @@ import {
   runPublicBookingActionWithRecovery,
   schedulePublicAvailabilityRequest,
   type PublicBookingActionState,
+  type PublicBookingReceipt,
 } from "@/app/calendar/actions/public-booking-state"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
@@ -272,6 +273,7 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
   const firstPrimaryVariant = model.primaryServices[0]?.variants[0]
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const [activeStep, setActiveStep] = useState<BookingStep>("services")
+  const [receipt, setReceipt] = useState<PublicBookingReceipt>()
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(3)
@@ -341,10 +343,18 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
   useEffect(() => {
     if (visibleBookingActionState.status === "SUCCESS") {
+      setReceipt(visibleBookingActionState.receipt)
+      setActiveStep("services")
+      setSelectedSequenceKey("")
+      setReloadToken((value) => value + 1)
       setBookingRequestId(createBrowserPublicBookingRequestId())
-      router.push(visibleBookingActionState.redirectTo)
+      const redirectTo = visibleBookingActionState.redirectTo
+      // The legal and branded routes can both submit a booking. Keep the
+      // confirmation mounted on the current route when arriving via an alias.
+      router.push(visibleBookingActionState.receipt && pathname && !redirectTo.startsWith(`${pathname}?`)
+        && redirectTo.endsWith("?booking=requested") ? `${pathname}?booking=requested` : redirectTo)
     }
-  }, [router, visibleBookingActionState])
+  }, [pathname, router, visibleBookingActionState])
 
   useEffect(() => {
     if (visibleWaitlistActionState.status === "SUCCESS") {
@@ -508,6 +518,13 @@ export function BookingPicker({ model }: { model: BookingOptionModel }) {
 
   return (
     <div className="grid w-full gap-4">
+      {receipt ? (
+        <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
+          <h2 className="font-semibold">{receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
+          <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
+          <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
+        </section>
+      ) : null}
       {heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 min-[760px]:hidden">
         <BookingStepBadges activeStep={activeStep} />
@@ -1093,7 +1110,7 @@ function WeeklyAvailabilityPicker({
                         )}
                         style={{ top: percentForMinute(slot.startMinutes) }}
                       >
-                        {shortTimeLabel(slot.option.startsAt, timeZone)}
+                        {shortTimeLabel(slot.option.startsAt, timeZone)}–{shortTimeLabel(slot.option.endsAt, timeZone)}
                       </button>
                     )
                   })}
@@ -1110,10 +1127,10 @@ function WeeklyAvailabilityPicker({
             <div>
               <p className="flex items-center gap-2 font-medium">
                 <Clock data-icon="inline-start" className="text-brand-orange" />
-                Selected start: {timeLabel(selectedOption.startsAt, timeZone)}
+                Arrival {timeLabel(selectedOption.startsAt, timeZone)}
               </p>
             </div>
-            <Badge variant="outline">{shortTimeLabel(selectedOption.startsAt, timeZone)}-{shortTimeLabel(selectedOption.endsAt, timeZone)}</Badge>
+            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone)}</Badge>
           </div>
           <div className="mt-3 grid gap-2">
             {selectedOption.items.map((item) => (

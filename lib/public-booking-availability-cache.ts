@@ -157,7 +157,7 @@ export function writePublicAvailabilityCache(
   key: string,
   options: readonly PublicBookingSequenceOption[],
   input: { now?: number } = {},
-): void {
+): readonly PublicBookingSequenceOption[] {
   const now = input.now ?? Date.now()
   if (typeof key !== "string" || !key || !Number.isFinite(now)) {
     throw new Error("A valid public availability cache key and time are required.")
@@ -181,4 +181,5 @@ export function writePublicAvailabilityCache(
     if (typeof oldestKey !== "string") break
     entries.delete(oldestKey)
   }
+  return frozenOptions
 }

@@ -59,6 +59,7 @@ import {
   publicBookingUnavailable,
   publicBookingValidationError,
   type PublicBookingActionState,
+  type PublicBookingReceipt,
 } from "./public-booking-state"
 
 type BookingClientIdentity = {
@@ -374,15 +375,29 @@ async function trustedPublicBookingPath(
   return path
 }
 
+/** Uses saved client times for an exact replay, including after transport recovery. */
+function publicBookingReplayReceipt(
+  existing: ExistingPublicBookingRequest,
+): PublicBookingReceipt | undefined {
+  const first = existing?.appointments[0]
+  const last = existing?.appointments.at(-1)
+  if (!first?.startsAt || !last?.endsAt) return undefined
+  return {
+    startsAt: first.startsAt.toISOString(),
+    endsAt: last.endsAt.toISOString(),
+    confirmed: existing?.status === "CONFIRMED",
+  }
+}
+
 /** Recovers an exact replay that committed after the caller's prefix preflight. */
-async function publicBookingReplayPathIfPresent(
+async function publicBookingReplayIfPresent(
   prepared: PreparedPublicBookingRequest,
-): Promise<string | null> {
+): Promise<{ publicBookingPath: string; receipt?: PublicBookingReceipt } | null> {
   const existing = await findPublicBookingRequest(prisma, prepared.owner)
   const replayDecision = publicRequestReplayDecision(existing, prepared, publicBookingPersistedSelectionMatches)
   if (replayDecision === "CONFLICT") throw new PublicBookingConflictError()
   return replayDecision === "REPLAY"
-    ? trustedPublicBookingPath(prepared.practiceId)
+    ? { publicBookingPath: await trustedPublicBookingPath(prepared.practiceId), receipt: publicBookingReplayReceipt(existing) }
     : null
 }
 
@@ -558,8 +573,7 @@ async function assertProviderBookingPolicyLimits({
     },
     select: {
       therapistId: true,
-      startsAt: true,
-      endsAt: true,
+      event: { select: { startsAt: true, endsAt: true } },
       status: true,
       requestedPressureLevel: true,
       massageCapacityMinutes: true,
@@ -567,8 +581,8 @@ async function assertProviderBookingPolicyLimits({
   })
   const existingBookings = existingAppointments.map((appointment) => ({
     providerUserId: appointment.therapistId,
-    startsAt: appointment.startsAt,
-    endsAt: appointment.endsAt,
+    startsAt: appointment.event.startsAt,
+    endsAt: appointment.event.endsAt,
     status: appointment.status,
     requestedPressureLevel: appointment.requestedPressureLevel,
     massageCapacityMinutes: appointment.massageCapacityMinutes,
@@ -658,6 +672,7 @@ async function createBookingSequenceMutation({
       if (replayDecision === "REPLAY") {
         return {
           publicBookingPath: await trustedPublicBookingPath(practiceId, tx),
+          receipt: publicBookingReplayReceipt(existing),
           outcome: "REPLAY" as const,
           createdEventIds: [] as string[],
         }
@@ -745,8 +760,8 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
       }
 
-      const itemStartsAt = dateValue(item.startsAt)
-      const itemEndsAt = dateValue(item.endsAt)
+      const itemStartsAt = dateValue(item.occupiedStartsAt)
+      const itemEndsAt = dateValue(item.occupiedEndsAt)
       const resourceIds = serviceResourceIds(variant)
       const snapshot = serviceSnapshotForCreate(variant)
       await lockAppointmentSchedulingRows(tx, {
@@ -801,8 +816,10 @@ async function createBookingSequenceMutation({
           bookingGroupId: bookingGroup.id,
           bookingGroupOrder: item.sortOrder,
           createdById: userId,
-          startsAt: itemStartsAt,
-          endsAt: itemEndsAt,
+          // The appointment is the client commitment. The event and resource
+          // bookings above and below reserve the wider provider interval.
+          startsAt: dateValue(item.startsAt),
+          endsAt: dateValue(item.endsAt),
           status,
           source: "CLIENT_REQUEST",
           requestedPressureLevel,
@@ -856,6 +873,7 @@ async function createBookingSequenceMutation({
       publicBookingPath: publicBookingPathForPractice(context.practice),
       practiceSlug: context.practice.slug,
       outcome: "CREATED" as const,
+      receipt: { startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED" },
       createdEventIds,
     }
   }
@@ -869,9 +887,9 @@ async function createBookingSequenceMutation({
       : await prisma.$transaction(mutate)
   } catch (error) {
     if (!publicRequest || !isPrismaUniqueConstraintError(error)) throw error
-    const replayPath = await publicBookingReplayPathIfPresent(publicRequest)
-    if (!replayPath) throw error
-    result = { publicBookingPath: replayPath, outcome: "REPLAY", createdEventIds: [] }
+    const replay = await publicBookingReplayIfPresent(publicRequest)
+    if (!replay) throw error
+    result = { ...replay, outcome: "REPLAY", createdEventIds: [] }
   }
 
   if (result.outcome === "CREATED") {
@@ -909,10 +927,9 @@ export async function requestBookingSequence(
 
   try {
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
-    const replayPath = await publicBookingReplayPathIfPresent(prepared)
-    if (replayPath) {
-      const publicBookingPath = replayPath
-      return publicBookingSuccess(`${publicBookingPath}?booking=requested`)
+    const replay = await publicBookingReplayIfPresent(prepared)
+    if (replay) {
+      return publicBookingSuccess(`${replay.publicBookingPath}?booking=requested`, replay.receipt)
     }
 
     await assertCalendarDatabaseReady()
@@ -935,7 +952,7 @@ export async function requestBookingSequence(
         : publicBookingUnavailable()
     }
 
-    return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`)
+    return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
     reportPublicBookingFailureOnce("BOOKING_CREATE", error)
