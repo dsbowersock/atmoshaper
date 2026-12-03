@@ -129,7 +129,8 @@ describe("public booking picker helpers", () => {
 
     assert.equal((pickerSource.match(/useActionState\(/g) ?? []).length, 2)
     assert.match(pickerSource, /bookingRequestId[\s\S]*waitlistRequestId/)
-    assert.match(pickerSource, /bookingResultRequestId,\s*setBookingResultRequestId[\s\S]*formData\.get\("requestId"\)[\s\S]*setBookingResultRequestId\(requestId\)/)
+    assert.match(pickerSource, /formData\.get\("requestId"\)[\s\S]*return \{ \.\.\.result, resultRequestId: requestId \}/)
+    assert.match(pickerSource, /bookingResultRequestId = bookingActionState\.resultRequestId/)
     assert.match(pickerSource, /waitlistResultRequestId,\s*setWaitlistResultRequestId[\s\S]*formData\.get\("requestId"\)[\s\S]*setWaitlistResultRequestId\(requestId\)/)
     assert.doesNotMatch(pickerSource, /ResultRequestIdRef/)
     assert.match(pickerSource, /publicBookingActionStateForAttempt\([\s\S]*bookingRequestId/)
