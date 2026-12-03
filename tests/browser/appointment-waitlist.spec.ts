@@ -6,6 +6,14 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
+async function continueToBookingDetails(page: Page) {
+  const next = page.getByRole("button", { name: "Choose time", exact: true })
+  await expect(async () => {
+    if (!(await next.isVisible())) await page.getByRole("button", { name: "Continue", exact: true }).click()
+    await expect(next).toBeVisible({ timeout: 800 })
+  }).toPass()
+}
+
 async function showBookingDate(page: Page, date: string) {
   const day = page.locator(`[data-public-booking-day="${date}"]`)
   const datePicker = page.getByRole("button", { name: "Choose availability date" })
@@ -88,7 +96,7 @@ test("clients manage private waitlist entries and matching public and staff book
       if (await addOn.getAttribute("aria-pressed") !== "true") await addOn.click()
       await expect(addOn).toHaveAttribute("aria-pressed", "true", { timeout: 500 })
     }).toPass()
-    await page.getByRole("button", { name: "Continue", exact: true }).click()
+    await continueToBookingDetails(page)
     await page.getByLabel("Name", { exact: true }).fill("Synthetic Guest")
     await page.getByLabel("Email", { exact: true }).fill(`waitlist-guest-${run}@example.invalid`)
     await page.getByLabel("Phone", { exact: true }).fill("555-0100")
@@ -154,7 +162,7 @@ test("clients manage private waitlist entries and matching public and staff book
     } })))
 
     await clientPage.goto(`/book/${practiceId}`)
-    await clientPage.getByRole("button", { name: "Continue", exact: true }).click()
+    await continueToBookingDetails(clientPage)
     await clientPage.getByRole("button", { name: "Choose time", exact: true }).click()
     await showBookingDate(clientPage, windowDate)
     await clientPage.getByRole("button", { name: /9:00 AM.*10:00 AM/ }).first().click()
@@ -200,7 +208,7 @@ test("guest booking approval requires proof from the joining browser before reso
 
   async function openBooking(target: Page) {
     await target.goto(path)
-    await target.getByRole("button", { name: "Continue", exact: true }).click()
+    await continueToBookingDetails(target)
     await target.getByLabel("Name", { exact: true }).fill("Waitlist Guest")
     await target.getByLabel("Email", { exact: true }).fill(guestEmail)
     await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
