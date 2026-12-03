@@ -18,11 +18,15 @@ async function showBookingDate(page: Page, date: string) {
 }
 
 async function leaveWaitlist(page: Page) {
-  const leave = page.getByRole("button", { name: "Leave waitlist", exact: true })
+  const leave = page.getByRole("main").getByRole("button", { name: "Leave waitlist", exact: true })
   await expect(async () => {
     if (await leave.isVisible()) await leave.click()
-    await expect(page.getByText("Left waitlist", { exact: true })).toBeVisible({ timeout: 1000 })
+    await expect(waitlistStatus(page, "Left waitlist")).toBeVisible({ timeout: 1000 })
   }).toPass()
+}
+
+function waitlistStatus(page: Page, status: "Active" | "Booked" | "Expired" | "Left waitlist") {
+  return page.getByRole("main").getByText(status, { exact: true })
 }
 
 test("clients manage private waitlist entries and matching public and staff bookings close them", async ({ page, browser, baseURL }) => {
@@ -117,10 +121,10 @@ test("clients manage private waitlist entries and matching public and staff book
     await clientPage.goto(guestLink)
     await expect(clientPage.getByText("This waitlist entry is unavailable.")).toBeVisible()
     await clientPage.goto(`/appointment-waitlist/${expired.id}`)
-    await expect(clientPage.getByText("Expired", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Expired")).toBeVisible()
     await expect(clientPage.getByRole("button", { name: "Leave waitlist" })).toHaveCount(0)
     await clientPage.goto(`/appointment-waitlist/${legacy.id}`)
-    await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Active")).toBeVisible()
     await expect(clientPage.getByText("Preferred provider Synthetic Waitlist Provider")).toBeVisible()
     await leaveWaitlist(clientPage)
 
@@ -157,9 +161,9 @@ test("clients manage private waitlist entries and matching public and staff book
     await clientPage.getByRole("button", { name: "Book selected time" }).click()
     await expect(clientPage.getByRole("link", { name: "Manage booking" })).toBeVisible()
     await clientPage.goto(`/appointment-waitlist/${entries[0].id}`)
-    await expect(clientPage.getByText("Booked", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Booked")).toBeVisible()
     await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
-    await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Active")).toBeVisible()
 
     await staffPage.goto(`/calendar/new/appointment?practice=${practiceId}`)
     await expect(staffPage.getByText(account.name, { exact: true }).first()).toBeVisible()
@@ -168,9 +172,9 @@ test("clients manage private waitlist entries and matching public and staff book
     await staffPage.getByRole("button", { name: "Create appointment", exact: true }).click()
     await expect(staffPage).toHaveURL(new RegExp(`/calendar\\?practice=${practiceId}$`))
     await clientPage.goto(`/appointment-waitlist/${entries[2].id}`)
-    await expect(clientPage.getByText("Booked", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Booked")).toBeVisible()
     await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
-    await expect(clientPage.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(clientPage, "Active")).toBeVisible()
   } finally {
     await Promise.all([staff.close(), client.close()])
     await prisma.practice.deleteMany({ where: { id: practiceId } })
@@ -249,23 +253,27 @@ test("guest booking approval requires proof from the joining browser before reso
     await staffPage.getByRole("button", { name: "Confirm", exact: true }).click()
     await expect(staffPage.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
     await page.goto(guestLink)
-    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(page, "Active")).toBeVisible()
 
+    // Existing management links may predate the separately scoped booking cookie.
+    await page.context().clearCookies({ name: bookingCookies[0].name })
+    await page.getByRole("button", { name: "Back to booking", exact: true }).click()
+    await expect(page).toHaveURL(new URL(path, baseURL).href)
     await requestTime(page, /10:00 AM.*11:00 AM/)
     await page.goto(guestLink)
-    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(page, "Active")).toBeVisible()
     await staffPage.reload()
     await staffPage.getByRole("button", { name: "Decline", exact: true }).click()
     await expect(staffPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0)
     await page.reload()
-    await expect(page.getByText("Active", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(page, "Active")).toBeVisible()
 
     await requestTime(page, /11:00 AM.*12:00 PM/)
     await staffPage.reload()
     await staffPage.getByRole("button", { name: "Confirm", exact: true }).click()
     await expect(staffPage.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
     await page.goto(guestLink)
-    await expect(page.getByText("Booked", { exact: true })).toBeVisible()
+    await expect(waitlistStatus(page, "Booked")).toBeVisible()
   } finally {
     await Promise.all([staff.close(), elsewhere.close()])
     await prisma.practice.deleteMany({ where: { id: practiceId } })
@@ -398,7 +406,7 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     await winner.getByRole("link", { name: "Manage booking" }).click()
     await expect(winner.getByText("Awaiting approval or booking setup", { exact: true }).first()).toBeVisible()
     await winner.goto("/appointment-waitlist")
-    await expect(winner.getByText("Active", { exact: true }).first()).toBeVisible()
+    await expect(waitlistStatus(winner, "Active").first()).toBeVisible()
 
     await installSignedInSessionCookie(page.context(), baseURL, owner)
     await page.goto(`/calendar/requests?practice=${practiceId}`)
@@ -407,14 +415,17 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     await confirm.first().click()
     await expect(confirm).toHaveCount(1)
     await winner.reload()
-    await expect(winner.getByText("Active", { exact: true }).first()).toBeVisible()
+    await expect(waitlistStatus(winner, "Active").first()).toBeVisible()
     await confirm.click()
     await expect(confirm).toHaveCount(0)
     await winner.reload()
-    await expect(winner.getByText("Booked", { exact: true }).first()).toBeVisible()
-    await expect(winner.getByText("Active", { exact: true })).toHaveCount(0)
+    await expect(waitlistStatus(winner, "Booked").first()).toBeVisible()
+    await expect(waitlistStatus(winner, "Active")).toHaveCount(0)
     await other.goto("/appointment-waitlist")
-    await expect(other.getByText("Active", { exact: true }).first()).toBeVisible()
+    await expect(waitlistStatus(other, "Active").first()).toBeVisible()
+    await winner.goto(opening((winner === claimantOne ? first : second).email)!)
+    await expect(winner.getByRole("link", { name: "Manage booking" })).toBeVisible()
+    await expect(winner.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     expect(await readMessages()).toHaveLength(2)
   } finally {
     await Promise.all(contexts.map((context) => context.close()))

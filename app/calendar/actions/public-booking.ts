@@ -602,7 +602,7 @@ async function publicWaitlistSuccess(prepared: PreparedPublicWaitlistRequest, pu
       ...guestCookieSettings, path: managementPath,
     })
     const bookingCookie = waitlistGuestBookingCookie(prepared.owner.id, prepared.guestManagementToken)
-    if (bookingCookie) cookieStore.set(bookingCookie.name, bookingCookie.value, { ...guestCookieSettings, path: "/book" })
+    if (bookingCookie) cookieStore.set(bookingCookie)
   }
   return publicBookingSuccess(managementPath)
 }

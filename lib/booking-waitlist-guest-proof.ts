@@ -12,7 +12,11 @@ function bookingProof(digest: string, entryId: string) {
 export function waitlistGuestBookingCookie(entryId: string, managementToken: string) {
   const digest = waitlistGuestTokenHash(managementToken)
   if (!digest) return null
-  return { name: `${cookiePrefix}${digest.slice(0, 24)}`, value: `${entryId}.${bookingProof(digest, entryId)}` }
+  return {
+    name: `${cookiePrefix}${digest.slice(0, 24)}`, value: `${entryId}.${bookingProof(digest, entryId)}`,
+    httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production",
+    path: "/book", maxAge: 400 * 24 * 60 * 60,
+  }
 }
 
 export function readWaitlistGuestBookingProofs(cookies: { name: string; value: string }[]) {

@@ -136,6 +136,39 @@ test("a replacement only releases the original after verified payment confirms t
   }
 })
 
+test("a matching waitlist entry closes after verified payment and stays open on release", async () => {
+  for (const outcome of ["PAID", "FAILED"]) {
+    const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+    Object.assign(appointment, {
+      practiceClientId: "client", bookingGroupId: hold.bookingGroupId, source: "CLIENT_REQUEST",
+      serviceVariantId: "massage", serviceItems: [{ serviceVariantId: "massage" }],
+    })
+    tx.appointment.findUnique = async () => appointment
+    tx.bookingGroup.findUnique = async () => ({
+      practiceId: appointment.practiceId, practiceClientId: "client", createdById: "buyer",
+      verifiedGuestWaitlistEntryIds: [], waitlistOpeningClaim: null, appointments: [appointment],
+    })
+    let status = "OPEN"
+    tx.bookingWaitlistEntry = {
+      findMany: async ({ where }) => {
+        assert.equal(where.practiceId, appointment.practiceId)
+        assert.equal(where.practiceClientId, "client")
+        assert.equal(where.createdById, "buyer")
+        return [{ id: "waiting-client", addOnServiceVariantIds: [], requestWindows: null }]
+      },
+      updateMany: async ({ where, data }) => {
+        assert.equal(where.AND[0].status, "OPEN")
+        assert.deepEqual(where.AND[1].id.in, ["waiting-client"])
+        status = data.status
+        return { count: 1 }
+      },
+    }
+
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    assert.equal(status, outcome === "PAID" ? "BOOKED" : "OPEN")
+  }
+})
+
 test("card setup success cannot bypass manual approval or revive a released slot", async () => {
   const card = prepaymentServiceFixture({ policyVersion: cardPolicy.CARD_RESERVE_POLICY })
   card.hold.state = "AWAITING_APPROVAL"
