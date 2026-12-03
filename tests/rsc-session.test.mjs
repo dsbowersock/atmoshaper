@@ -33,6 +33,7 @@ const rscSessionConsumers = [
   "app/calendar/appointment-payments/page.tsx",
   "app/calendar/handoffs/page.tsx",
   "app/calendar/invitation/page.tsx",
+  "app/calendar/my-bookings/page.tsx",
   "app/calendar/no-show-fees/page.tsx",
   "app/calendar/no-show-fees/payment/page.tsx",
   "app/calendar/reception-payments/page.tsx",
