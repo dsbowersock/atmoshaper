@@ -3,6 +3,7 @@ import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { formatWaitlistWindows, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
 import { prisma } from "@/lib/prisma"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
@@ -75,7 +76,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     prisma.bookingWaitlistEntry.findMany({
       where: {
         practiceId: membership.practiceId,
-        status: "OPEN",
+        ...openWaitlistEntryWhere(new Date()),
       },
       include: {
         practiceClient: true,
@@ -94,7 +95,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     ...entry.addOnServiceVariantIds,
   ]).filter(Boolean) as string[])]
   const waitlistVariants = await prisma.serviceVariant.findMany({
-    where: { id: { in: waitlistVariantIds } },
+    where: { id: { in: waitlistVariantIds }, serviceType: { practiceId: membership.practiceId } },
     include: { serviceType: { select: { name: true } } },
   })
   const variantLabelById = new Map(waitlistVariants.map((variant) => [
@@ -171,6 +172,11 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
               ...entry.addOnServiceVariantIds.map((id) => variantLabelById.get(id)),
             ].filter(Boolean)
             const startHelpId = `waitlist-start-help-${entry.id}`
+            const requestedWindows = formatWaitlistWindows(entry.requestWindows, entry.requestTimeZone ?? membership.practice.timezone)
+            const eligibleProviders = entry.providerPreference === "REQUIRED"
+              ? providers.filter(({ userId }) => userId === entry.preferredProviderId)
+              : providers
+            const selectedProvider = providers.find(({ userId }) => userId === entry.preferredProviderId)
 
             return (
               <AppInset key={entry.id} className="p-4">
@@ -183,8 +189,20 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                     <p className="mt-1 text-sm text-muted-foreground">
                       Pressure preference: {entry.requestedPressureLevel}
                     </p>
+                    {requestedWindows.length ? (
+                      <div className="mt-2 space-y-1 text-sm">
+                        <p>Requested windows ({entry.requestTimeZone ?? membership.practice.timezone})</p>
+                        <ul className="list-disc space-y-1 pl-5">{requestedWindows.map((window) => <li key={window}>{window}</li>)}</ul>
+                      </div>
+                    ) : null}
+                    {entry.providerPreference ? (
+                      <p className="mt-1 text-sm">{entry.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {selectedProvider?.user.name ?? selectedProvider?.user.email ?? "Unavailable"}</p>
+                    ) : null}
+                    {entry.locationPreference ? (
+                      <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {membership.practice.publicLocationLabel ?? "Unavailable"}</p>
+                    ) : null}
                   </div>
-                  {membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
+                  {eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>
@@ -198,10 +216,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <select
                         id={`waitlist-provider-${entry.id}`}
                         name="preferredProviderId"
-                        defaultValue={entry.preferredProviderId ?? providers[0]?.userId ?? ""}
+                        defaultValue={selectedProvider?.userId ?? eligibleProviders[0]?.userId ?? ""}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       >
-                        {providers.map((provider) => (
+                        {eligibleProviders.map((provider) => (
                           <option key={provider.userId} value={provider.userId}>
                             {provider.user.name ?? provider.user.email ?? "Provider"}
                           </option>

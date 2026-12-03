@@ -664,7 +664,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   const time = page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })
   const book = page.getByRole("button", { name: "Book selected time" })
   await time.click()
-  await expect(page.getByText("QA Provider", { exact: true })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: /^QA Provider$/ })).toBeVisible()
   await book.click()
   await expect(page.getByRole("alert")).toHaveText("Refresh times and choose another appointment.")
   await expect(book).toBeDisabled()
@@ -682,7 +682,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   await expect(time).toHaveAttribute("aria-pressed", "false")
   await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
   await time.click()
-  await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Other Provider$/ })).toBeVisible()
   await checkAgain.click()
   await page.clock.fastForward(350)
   await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()
@@ -701,16 +701,17 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   expect(fixture.unexpectedRequests).toEqual([])
 })
 
-test("signed-in waitlist path submits once without guest identity or external traffic", async ({ page }) => {
+test("signed-in clients can join the waitlist for a different window while a time is bookable", async ({ page }) => {
   await pauseClock(page)
   const fixture = await openFixture({
     page,
     signedIn: true,
-    availability: async (route) => fulfillJson(route, 200, { options: [] }),
+    availability: async (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }),
   })
   await page.clock.fastForward(350)
   await goToTimeStep(page, { signedIn: true })
   await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })).toBeVisible()
   await setActionResponses(page, "waitlist", [{
     delayMs: 750,
     state: { status: "SUCCESS", redirectTo: "/book/browser-qa/waitlist" },
@@ -718,6 +719,8 @@ test("signed-in waitlist path submits once without guest identity or external tr
 
   const waitlistForm = page.locator('form:has(input[name="requestId"]):not(:has(input[name="startsAt"]))')
   const requestIdInput = waitlistForm.locator('input[name="requestId"]')
+  await waitlistForm.getByLabel("Window 1 starts").fill("2026-09-04T13:00")
+  await waitlistForm.getByLabel("Window 1 ends").fill("2026-09-04T17:00")
   const requestId = await requestIdInput.inputValue()
   await waitlistForm.getByRole("button", { name: "Join waitlist" }).click()
   await expect(waitlistForm).toHaveAttribute("aria-busy", "true")
@@ -732,6 +735,8 @@ test("signed-in waitlist path submits once without guest identity or external tr
   expect(snapshot.calls[0].fields.guestName).toBeUndefined()
   expect(snapshot.calls[0].fields.guestEmail).toBeUndefined()
   expect(snapshot.calls[0].fields.guestPhone).toBeUndefined()
+  expect(snapshot.calls[0].fields.windowStartsAt).toBe("2026-09-04T13:00")
+  expect(snapshot.calls[0].fields.windowEndsAt).toBe("2026-09-04T17:00")
   expect(snapshot.pushes).toEqual(["/book/browser-qa/waitlist"])
   expect(fixture.unexpectedRequests).toEqual([])
 })
