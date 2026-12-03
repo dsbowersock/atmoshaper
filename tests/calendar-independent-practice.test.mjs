@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { jsx, jsxs } from "react/jsx-runtime"
 import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as waitlist from "../lib/booking-waitlist.ts"
 import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
@@ -123,7 +124,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
     "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
-    "@/lib/independent-practice-setup": selection,
+    "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": {},
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {
@@ -131,7 +132,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     "./actions/events": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
     "@/lib/service-variant-editor": {},
   })
-  return { prisma, actions, getCurrentSession, get state() { return structuredClone(state) } }
+  return { prisma, access, actions, getCurrentSession, get state() { return structuredClone(state) } }
 }
 
 function form(fields = {}) {
@@ -233,6 +234,7 @@ function fixturePage(app) {
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-flows": flows,
     "@/lib/independent-practice-setup": selection,
+    "./actions/access": app.access,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
     "@/components/ui/button": { Button: button },
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
@@ -259,6 +261,7 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: sweep },
+    "@/lib/booking-waitlist": waitlist,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/components/ui/app-surface": {
       AppSurface: ({ title, description }) => jsx("div", { children: [title, description] }),

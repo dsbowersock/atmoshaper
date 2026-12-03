@@ -90,6 +90,20 @@ async function withSmtpConfig(configured, callback) {
 }
 
 describe("global authentication mail ceiling", () => {
+  it("uses generic copy and the import mail limit for an opted-in Calendar notice", async () => {
+    const fixture = loadAuthMail()
+    const result = await withSmtpConfig(true, () => fixture.module.sendCalendarImportEmail(
+      "synthetic-guest@example.test", "owner-account",
+    ))
+    assert.equal(result.delivered, true)
+    assert.deepEqual(fixture.limiterCalls, [{ operation: "EMAIL_PRACTICE_IMPORT", actorId: "owner-account" }])
+    assert.deepEqual(fixture.messages.map(({ to, subject, text }) => ({ to, subject, text })), [{
+      to: { name: "", address: "synthetic-guest@example.test" },
+      subject: "Appointment notice from AtmoShaper",
+      text: "A practice moved its appointment schedule to AtmoShaper. For details about your existing booking, contact the practice directly. If you were not expecting this notice, you can ignore it.",
+    }])
+  })
+
   it("rate-limits practice mail as the verified actor before opening SMTP", async () => {
     const fixture = loadAuthMail({ decisions: [{ allowed: false }] })
     const result = await withSmtpConfig(true, () => fixture.module.sendPracticeInvitationEmail(

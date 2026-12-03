@@ -45,9 +45,15 @@ test("staff preview clients and services before importing them to their practice
     await installSignedInSessionCookie(context, baseURL, staff)
     const today = new Date().toISOString().slice(0, 10)
     await page.goto(`/calendar?practice=${practiceId}&view=practice&date=${today}`)
-    const importLink = page.getByRole("link", { name: "Import records" })
-    if (isMobile) await importLink.tap({ timeout: 7000 })
-    else await importLink.click({ timeout: 7000 })
+    const importLink = page.getByRole("link", { name: "Import records", exact: true })
+    await expect(importLink).toHaveAttribute("href", `/calendar/import?practice=${practiceId}`)
+    if (isMobile) {
+      // Finish loading fonts before tapping the compact, wrapping Calendar navigation.
+      await page.evaluate(() => document.fonts.ready.then(() => {}))
+      await importLink.tap({ timeout: 7000 })
+    } else {
+      await importLink.click({ timeout: 7000 })
+    }
     await expect(page).toHaveURL(`/calendar/import?practice=${practiceId}`)
     const csv = page.getByLabel("CSV file")
     await expect(csv).toBeEnabled()
