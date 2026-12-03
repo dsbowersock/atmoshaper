@@ -292,7 +292,6 @@ export async function updateService(formData: FormData) {
   await assertServiceCatalogLimits({
     practiceId,
     userId,
-
     resultingActive,
     updatingServiceId: serviceId,
   })

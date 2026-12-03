@@ -42,7 +42,7 @@ export function ServiceEditorForm({ action, children }: { action: (data: FormDat
 
 export function ServiceVariantFields({ variants }: { variants: SavedVariant[] }) {
   const { variants: listError } = useContext(FormErrors)
-  const [rows, setRows] = useState(() => variants.length
+  const [rows, setRows] = useState<{ variant: SavedVariant | null; index: number }[]>(() => variants.length
     ? variants.map((variant, index) => ({ variant, index }))
     : [{ variant: null, index: 0 }])
   const nextIndex = useRef(rows.length)
