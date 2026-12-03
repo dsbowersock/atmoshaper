@@ -13,14 +13,14 @@ export function externalBusyBlocksWhere({
   startsAt,
   endsAt,
 }: {
-  ownerUserId: string
+  ownerUserId: string | { in: string[] }
   startsAt: Date
-  endsAt: Date
+  endsAt?: Date
 }) {
   return {
     ownerUserId,
     status: { in: ["BUSY"] },
-    startsAt: { lt: endsAt },
+    ...(endsAt && { startsAt: { lt: endsAt } }),
     endsAt: { gt: startsAt },
     connection: { status: "ACTIVE" },
     source: { selectedForBusySync: true },

@@ -82,6 +82,13 @@ type SequenceOption = {
 type BookingOptionModel = {
   practiceId: string
   initialService?: string
+  waitlistOpening?: {
+    id: string
+    option: SequenceOption
+    addOnServiceVariantIds: string[]
+    requestedPressureLevel: number
+    preferredProviderId: string
+  }
   practiceSlug: string
   practiceName: string
   timeZone: string
@@ -317,11 +324,12 @@ export function BookingPicker({
   const firstPrimaryVariant = model.primaryServices.flatMap((service) => service.variants)
     .find((variant) => variant.id === model.initialService) ?? model.primaryServices[0]?.variants[0]
   const initialProviderPreference = providerPreferenceModel(model.providers)
-  const [activeStep, setActiveStep] = useState<BookingStep>("services")
+  const opening = model.waitlistOpening
+  const [activeStep, setActiveStep] = useState<BookingStep>(opening ? model.viewer.isSignedIn ? "time" : "details" : "services")
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
-  const [requestedPressureLevel, setRequestedPressureLevel] = useState(3)
-  const [preferredProviderId, setPreferredProviderId] = useState(initialProviderPreference.defaultProviderId)
+  const [requestedPressureLevel, setRequestedPressureLevel] = useState(opening?.requestedPressureLevel ?? 3)
+  const [preferredProviderId, setPreferredProviderId] = useState(opening?.preferredProviderId ?? initialProviderPreference.defaultProviderId)
   const [distanceNotice, setDistanceNotice] = useState("")
   const [sequenceOptions, setSequenceOptions] = useState<SequenceOption[]>([])
   const [sequenceLoading, setSequenceLoading] = useState(false)
@@ -361,10 +369,11 @@ export function BookingPicker({
   const providerPreference = useMemo(() => providerPreferenceModel(model.providers), [model.providers])
   const addOnVariantOrder = useMemo(() => model.addOnServices.flatMap((service) => service.variants.map((variant) => variant.id)), [model.addOnServices])
   const orderedSelectedAddOnVariantIds = useMemo(() => (
-    addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
-  ), [addOnVariantOrder, selectedAddOnVariantIds])
+    opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
+  ), [opening, addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
-  const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
   const cancellationTerms = selectedSequenceOption?.items.map(({ serviceVariantId, serviceName }) => {
     const service = [...model.primaryServices, ...model.addOnServices]
       .find((entry) => entry.variants.some((variant) => variant.id === serviceVariantId))
@@ -404,8 +413,8 @@ export function BookingPicker({
   const canContinueToTime = guestContactComplete
 
   useEffect(() => {
-    setPreferredProviderId(providerPreference.defaultProviderId)
-  }, [providerPreference.defaultProviderId])
+    if (!opening) setPreferredProviderId(providerPreference.defaultProviderId)
+  }, [opening, providerPreference.defaultProviderId])
 
   useEffect(() => {
     setHeroStepIndicatorTarget(document.getElementById("public-booking-step-indicators"))
@@ -425,12 +434,13 @@ export function BookingPicker({
       setReloadToken((value) => value + 1)
       setBookingRequestId(createBrowserPublicBookingRequestId())
       const redirectTo = visibleBookingActionState.redirectTo
+      if (opening && visibleBookingActionState.receipt) return
       // The legal and branded routes can both submit a booking. Keep the
       // confirmation mounted on the current route when arriving via an alias.
       router.push(visibleBookingActionState.receipt && pathname && !redirectTo.startsWith(`${pathname}?`)
         && redirectTo.endsWith("?booking=requested") ? `${pathname}?booking=requested` : redirectTo)
     }
-  }, [bookingResultRequestId, pathname, router, visibleBookingActionState])
+  }, [bookingResultRequestId, opening, pathname, router, visibleBookingActionState])
 
   useEffect(() => {
     if (visibleWaitlistActionState.status === "SUCCESS") {
@@ -459,6 +469,7 @@ export function BookingPicker({
   }, [model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
+    if (opening) return
     setSequenceHasSuppressedOption(false)
     if (!selectedPrimaryVariantId) {
       setSequenceOptions([])
@@ -544,7 +555,7 @@ export function BookingPicker({
         }
       }
     })
-  }, [model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -645,12 +656,12 @@ export function BookingPicker({
           )}
         </section>
       ) : null}
-      {heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 min-[760px]:hidden">
+      {!opening && heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
+      {!opening && <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 min-[760px]:hidden">
         <BookingStepBadges activeStep={activeStep} />
-      </div>
+      </div>}
 
-      {activeStep === "services" ? (
+      {activeStep === "services" && !opening ? (
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
           <Card className="w-full border-border/80 bg-card/95 shadow-lg shadow-black/15 backdrop-blur">
             <CardHeader>
@@ -740,7 +751,11 @@ export function BookingPicker({
 
       {activeStep === "details" ? (
         <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 sm:px-6 lg:px-8 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-          <Card className="border-border/80 bg-card/95 shadow-lg shadow-black/15 backdrop-blur">
+          {opening ? <AppSurface title="Waitlist opening">
+            <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
+            <p>Enter the email address that received this opening.</p>
+            <Button disabled={!canContinueToTime} onClick={() => setActiveStep("time")}>Review booking</Button>
+          </AppSurface> : <Card className="border-border/80 bg-card/95 shadow-lg shadow-black/15 backdrop-blur">
             <CardHeader>
               <CardTitle>Preferences</CardTitle>
               <CardDescription>Set pressure and provider preferences before choosing a time.</CardDescription>
@@ -808,7 +823,7 @@ export function BookingPicker({
                 </div>
               </div>
             </CardContent>
-          </Card>
+          </Card>}
 
           {!model.viewer.isSignedIn ? (
             <AccountBenefitsCard
@@ -832,13 +847,16 @@ export function BookingPicker({
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <CalendarDays data-icon="inline-start" className="text-brand-orange" />
-                  Choose a time
+                  {opening ? "Review waitlist opening" : "Choose a time"}
                 </CardTitle>
                 <CardDescription>
-                  {requiresPrepayment
+                  {reserveTerms
                     ? (displayedBookingStatus === "CONFIRMED"
-                      ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
-                    : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
+                      ? "Save a card to confirm your appointment." : "Save a card after the practice approves your request.")
+                    : requiresPrepayment
+                      ? (displayedBookingStatus === "CONFIRMED"
+                        ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
+                      : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
             </div>
@@ -885,9 +903,22 @@ export function BookingPicker({
                   {sequenceRetrySeconds > 0 ? `Try again in ${sequenceRetrySeconds}s` : "Try again"}
                 </Button>
               </div>
-            ) : sequenceWeekGrid.weeks.length > 0 ? (
+            ) : opening || sequenceWeekGrid.weeks.length > 0 ? (
               <>
-                <WeeklyAvailabilityPicker
+                {opening ? (
+                  <div className="space-y-1 px-4 text-sm sm:px-6">
+                    <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
+                    <p>Finish {timeLabel(opening.option.endsAt, model.timeZone)}</p>
+                    {model.locationLabel && <p>{model.locationLabel}</p>}
+                    <ul className="list-disc pl-5">{opening.option.items.map((item, index) => {
+                      const variant = terms[index]?.variant
+                      const price = variant ? moneyLabel(variant.priceCents, variant.currency) : null
+                      return <li key={item.sortOrder}>
+                        {item.serviceName} · {item.serviceVariantName} · {item.providerLabel}{price ? ` · ${price}` : ""}
+                      </li>
+                    })}</ul>
+                  </div>
+                ) : <WeeklyAvailabilityPicker
                   grid={sequenceWeekGrid}
                   selectedOption={selectedSequenceOption}
                   selectedSequenceKey={selectedSequenceKey}
@@ -897,13 +928,14 @@ export function BookingPicker({
                     setSelectedWeekStartKey(weekStartKey)
                     setSelectedSequenceKey("")
                   }}
-                />
+                />}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-                  <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>
+                  {(!opening || !model.viewer.isSignedIn) && <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>}
                   {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
                   <form action={bookingFormAction} aria-busy={bookingPending}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
+                    {opening && <input type="hidden" name="waitlistOpeningId" value={opening.id} />}
                     <input type="hidden" name="practiceId" value={model.practiceId} />
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
                     {orderedSelectedAddOnVariantIds.map((variantId) => (
@@ -912,7 +944,7 @@ export function BookingPicker({
                     <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
                     <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
-                    <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
+                    <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? reviewedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
                     {cancellationTerms && (
                       <input type="hidden" name="cancellationPolicies" value={JSON.stringify(cancellationTerms.map(({ serviceVariantId, policy }) => [serviceVariantId, policy]))} />
@@ -925,7 +957,7 @@ export function BookingPicker({
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
                       {prepaymentUnavailable ? <p role="status">Online payment needs services priced in USD from one collecting business with a processor.</p>
                         : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
-                      {reserveTerms && cardQuote && <fieldset key={selectedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
+                      {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>
                         <input type="hidden" name="cardReserveTerms" value={cardReserveTermsKey(reserveTerms, cardQuote)} />
                         <p>You will pay $0 today. {selectedSequenceOption?.status === "REQUESTED"
@@ -951,7 +983,7 @@ export function BookingPicker({
                     <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
-                      <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
+                      <Button type="button" variant="outline" className="mt-2" onClick={opening ? () => router.refresh() : refreshRejectedSequence}>
                         Refresh times
                       </Button>
                     ) : null}
@@ -989,7 +1021,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
               </div>
             )}
-            {!previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
+            {!opening && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 grid gap-3 rounded-lg border border-border/80 bg-background/50 p-4 sm:mx-6 sm:p-6">
                 <div>
                   <h3 className="font-medium">Waitlist</h3>

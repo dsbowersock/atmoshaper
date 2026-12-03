@@ -383,6 +383,7 @@ function loadWaitlistAction({
         },
       },
       "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/booking-waitlist-openings": {},
       "@/lib/booking-policy": {
         capacityAllowsBooking: () => ({ allowed: true }),
         hasRestGapConflict: () => false,

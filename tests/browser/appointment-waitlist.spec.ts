@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
@@ -124,5 +125,137 @@ test("a guest finds a better window, manages it privately, and staff see the ent
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
+  }
+})
+
+test("a cancellation emails the exact opening once and concurrent claims create one approval request", async ({ page, browser, baseURL }) => {
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires a disposable database and the loopback SMTP fixture.")
+  if (!baseURL || !mailbox) throw new Error("Waitlist browser QA needs a base URL and fixture mailbox.")
+  test.setTimeout(120_000)
+
+  const run = randomUUID()
+  const identity = (name: string) => ({
+    id: `${name}-${run}`, name: `Synthetic ${name}`, email: `${name}-${run}@example.invalid`, authSessionVersion: 0,
+  })
+  const [owner, customer, first, second, excluded] = ["owner", "cancel", "first", "second", "excluded"].map(identity)
+  const users = [owner, customer, first, second, excluded]
+  const practiceId = `opening-${run}`
+  const startsAt = new Date(Date.now() + 2 * 86_400_000)
+  startsAt.setUTCHours(14, 0, 0, 0)
+  const endsAt = new Date(+startsAt + 45 * 60_000)
+  const contexts = await Promise.all([customer, first, second].map(async (user) => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    await installSignedInSessionCookie(context, baseURL, user)
+    return context
+  }))
+
+  try {
+    await prisma.$transaction([
+      ...users.map((user) => prisma.user.create({ data: {
+        ...user, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+          documentKey: document.key, documentVersion: document.version,
+        })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic cancellation practice", timezone: "UTC", publicLocationLabel: "Studio A",
+        bookingPolicy: { create: { minNoticeMinutes: 30, approvalMode: "MANUAL", publicRosterConfigured: true } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        availabilityRules: { create: { therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(),
+          startMinute: 9 * 60, endMinute: 15 * 60, timezone: "UTC" } },
+        providerBookingPolicies: { create: { providerUserId: owner.id, displayLabel: owner.name, practitionerSlug: "synthetic-provider" } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    const [primary, addOn] = await Promise.all([
+      prisma.serviceType.create({ data: { practiceId, name: "Synthetic massage", durationMinutes: 30,
+        cancellationPolicy: "Contact the practice before changing your appointment.",
+        variants: { create: { name: "Restorative", durationMinutes: 30, bufferBeforeMinutes: 15 } } }, include: { variants: true } }),
+      prisma.serviceType.create({ data: { practiceId, name: "Synthetic stretch", durationMinutes: 15, bookingRole: "ADD_ON",
+        variants: { create: { name: "Stretch", durationMinutes: 15 } } }, include: { variants: true } }),
+    ])
+    const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: customer.id } })
+    const event = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, title: "Synthetic massage", startsAt: new Date(+startsAt - 15 * 60_000), endsAt,
+      kind: "APPOINTMENT", status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
+    } })
+    const appointment = await prisma.appointment.create({ data: {
+      practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: event.id, serviceTypeId: primary.id,
+      serviceVariantId: primary.variants[0].id, startsAt, endsAt, status: "CONFIRMED",
+    } })
+    for (const user of [first, second, excluded]) {
+      const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id } })
+      const window = user === excluded
+        ? { startsAt: new Date(+startsAt - 90 * 60_000), endsAt: new Date(+startsAt - 45 * 60_000) }
+        : { startsAt, endsAt }
+      await prisma.bookingWaitlistEntry.createMany({ data: Array.from({ length: user === first ? 2 : 1 }, () => ({
+        practiceId, practiceClientId: client.id, createdById: user.id, primaryServiceVariantId: primary.variants[0].id,
+        addOnServiceVariantIds: [addOn.variants[0].id], requestedPressureLevel: 3,
+        preferredProviderId: owner.id, providerPreference: user === first ? "REQUIRED" : "PREFERRED",
+        preferredLocationId: practiceId, locationPreference: "REQUIRED",
+        requestWindows: [{ startsAt: window.startsAt.toISOString(), endsAt: window.endsAt.toISOString() }],
+        expiresAt: window.endsAt, requestTimeZone: "UTC",
+      })) })
+    }
+
+    const [canceller, claimantOne, claimantTwo, replay] = await Promise.all([...contexts, contexts[0]].map((context) => context.newPage()))
+    const bookingPath = `/calendar/my-bookings?appointment=${appointment.id}`
+    await Promise.all([canceller, replay].map(async (tab) => {
+      await tab.goto(bookingPath)
+      const cancel = tab.getByRole("button", { name: "Cancel booking", exact: true })
+      const confirmCancel = tab.getByRole("button", { name: "Yes, cancel booking" })
+      await expect(async () => {
+        if (!(await confirmCancel.isVisible())) await cancel.click()
+        await expect(confirmCancel).toBeVisible({ timeout: 400 })
+      }).toPass()
+    }))
+    await canceller.getByRole("button", { name: "Yes, cancel booking" }).click()
+    await expect(canceller.getByText("Your booking was cancelled.")).toBeVisible()
+    await replay.getByRole("button", { name: "Yes, cancel booking" }).click()
+    await expect(replay.getByText("Cancelled", { exact: true })).toBeVisible()
+
+    async function readMessages() {
+      const contents = await readFile(mailbox!, "utf8")
+      return contents.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { recipient: string; data: string })
+        .filter(({ recipient }) => recipient.includes(run))
+    }
+
+    await expect.poll(async () => (await readMessages()).map(({ recipient }) => recipient).sort()).toEqual([first.email, second.email])
+    const messages = await readMessages()
+    const opening = (recipient: string) => messages.find((message) => message.recipient === recipient)?.data
+      .match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
+    expect(opening(first.email)).toBeTruthy()
+    expect(opening(second.email)).toBeTruthy()
+
+    await claimantTwo.goto(opening(first.email)!)
+    await expect(claimantTwo.getByText("This waitlist opening is unavailable.")).toBeVisible()
+    await Promise.all([claimantOne.goto(opening(first.email)!), claimantTwo.goto(opening(second.email)!)])
+    for (const claimant of [claimantOne, claimantTwo]) {
+      await expect(claimant.getByText(/2:00 PM/).first()).toBeVisible()
+      await expect(claimant.getByText("Synthetic stretch", { exact: false }).first()).toBeVisible()
+      await expect(claimant.getByText(/Contact the practice before changing/)).toBeVisible()
+      await expect(claimant.getByRole("button", { name: "Request selected time" })).toBeEnabled()
+    }
+    await Promise.all([claimantOne, claimantTwo].map((claimant) => claimant.getByRole("button", { name: "Request selected time" }).click()))
+    const claimants = [claimantOne, claimantTwo]
+    const requested = claimants.map((claimant) => claimant.getByText("Appointment request sent", { exact: true }))
+    const unavailable = claimants.map((claimant) => claimant.getByText(/The selected appointment is no longer available/))
+    await expect.poll(async () => (await Promise.all(requested.map((result) => result.isVisible()))).filter(Boolean).length).toBe(1)
+    await expect.poll(async () => (await Promise.all(unavailable.map((result) => result.isVisible()))).filter(Boolean).length).toBe(1)
+    const winner = (await requested[0].isVisible()) ? claimantOne : claimantTwo
+    await winner.getByRole("link", { name: "Manage booking" }).click()
+    await expect(winner.getByText("Requested", { exact: true }).first()).toBeVisible()
+    expect(await readMessages()).toHaveLength(2)
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
   }
 })

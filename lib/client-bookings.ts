@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getAuthSecret } from "@/lib/auth-env"
+import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
@@ -155,7 +156,8 @@ export async function updateClientBooking(credential: ClientBookingCredential, r
     if (!initial) return null
     const shown = bookingModel(initial, new Date())
     if (shown.revision !== revision || !(action === "confirm" ? shown.canConfirm : shown.canCancel)) {
-      return { model: shown, changed: false as const }
+      return { model: shown, changed: false as const, waitlistReleaseEventId: action === "cancel" && initial.every((row) => row.status === "CANCELLED")
+        ? initial.map((row) => row.eventId).sort()[0] : null }
     }
     await lockClientBooking(tx, initial)
     const now = new Date()
@@ -163,10 +165,14 @@ export async function updateClientBooking(credential: ClientBookingCredential, r
     if (!rows) return null
     const model = bookingModel(rows, now)
     const allowed = action === "confirm" ? model.canConfirm : model.canCancel
-    if (model.revision !== revision || !allowed) return { model, changed: false as const }
+    if (model.revision !== revision || !allowed) {
+      return { model, changed: false as const, waitlistReleaseEventId: action === "cancel" && rows.every((row) => row.status === "CANCELLED")
+        ? rows.map((row) => row.eventId).sort()[0] : null }
+    }
     const [first] = rows
     const isCancel = action === "cancel"
     const eventIds = rows.map((row) => row.eventId)
+    const released = isCancel ? await captureWaitlistCancellationRelease(tx, eventIds, now) : []
     if (isCancel) {
       const groupId = first.bookingGroupId
       const hold = first.bookingGroup?.prepayment
@@ -192,8 +198,9 @@ export async function updateClientBooking(credential: ClientBookingCredential, r
         payload: { appointmentId: row.id, status: isCancel ? "CANCELLED" : "CONFIRMED" },
       })
     }
+    const waitlistReleaseEventId = await queueWaitlistCancellationRelease(tx, released, now)
     const updated = await readBooking(tx, credential, now)
     return { model: updated ? bookingModel(updated, now) : null, changed: true as const,
-      cancelledEventIds: isCancel ? eventIds : [], practiceSlug: first.practice.slug }
+      cancelledEventIds: isCancel ? eventIds : [], waitlistReleaseEventId, practiceSlug: first.practice.slug }
   })
 }

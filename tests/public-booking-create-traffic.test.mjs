@@ -64,6 +64,7 @@ const publicBookingStateModule = loadCompiledModule(
   "app/calendar/actions/public-booking-state.booking-create-traffic-test.ts",
 )
 
+const WAITLIST_OPENING_ID = "123e4567-e89b-42d3-a456-426614174001"
 const BOOKING_REQUEST_ID = "123e4567-e89b-42d3-a456-426614174000"
 const BOOKING_START = "2026-09-02T14:00:00.000Z"
 const ADD_ON_START = "2026-09-02T15:00:00.000Z"
@@ -219,6 +220,8 @@ function loadBookingCreateAction({
   stripeMerchant = null,
   practitionerStripePolicyKey = null,
   requiresPrepayment = false,
+  cardReservePractice = null,
+  waitlistSelection = null,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
 } = {}) {
@@ -265,6 +268,7 @@ function loadBookingCreateAction({
       },
     },
     practice: {
+      async findUniqueOrThrow() { return cardReservePractice },
       async findFirst({ where }) {
         const { some, none } = where.memberships
         return where.id === "practice-1" && some.userId === "pilot-owner" && some.role === "OWNER"
@@ -402,6 +406,15 @@ function loadBookingCreateAction({
             return { name: "Account Person", email: "account@example.com" }
           },
         },
+        bookingWaitlistOpeningNotice: {
+          async updateMany({ where, data }) {
+            assert.equal(where.id, WAITLIST_OPENING_ID)
+            assert.equal(where.claimedBookingGroupId, null)
+            assert.ok(staged.bookingRows.some((row) => row.id === data.claimedBookingGroupId))
+            events.push("opening-claimed")
+            return { count: 1 }
+          },
+        },
         bookingWaitlistEntry: {
           async updateMany() {
             throw new Error("waitlist conversion is outside this harness")
@@ -503,6 +516,12 @@ function loadBookingCreateAction({
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
       "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/booking-waitlist-openings": {
+        validWaitlistOpeningId: (id) => id === WAITLIST_OPENING_ID,
+        readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
+          && caller.userId === sessionUserId ? { claimedBookingGroupId: null } : null,
+        waitlistOpeningSelection: () => waitlistSelection,
+      },
       "server-only": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
@@ -510,7 +529,8 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => squareMerchant ? square : null },
       "@/lib/practice-payments/square-booking-policy": squarePolicy,
       "@/lib/practice-payments/booking-prepayment-service": {
-        lockedBookingPaymentMode: async () => requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
+        lockedBookingPaymentMode: async () => cardReservePractice ? "CARD_TO_RESERVE"
+          : requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
         prepaymentDeadline: () => new Date(BOOKING_START),
         practitionerPrepaymentKey: ({ id }) => `accepted-${id}`,
       },
@@ -643,6 +663,7 @@ function loadBookingCreateAction({
         async publicBookingSequenceOptions(input) {
           events.push("solver")
           assert.ok(input.db, "expected the solver to use the caller-owned transaction")
+          if (waitlistSelection) assert.deepEqual(input.exactOpening, waitlistSelection.exactOpening)
           solverCallCount += 1
           if (dropSecondSolverOptionAfterCommit && solverCallCount === 2) await firstCommit
           return {
@@ -795,6 +816,43 @@ describe("public booking create traffic", () => {
     assert.equal(prepayment.squareLocationName, readySquareSeller.locationName)
     assert.deepEqual(await available.requestBookingSequence({ status: "IDLE" }, form), result)
   })
+
+  for (const card of [false, true]) {
+    it(`uses the usual ${card ? "card consent" : "full payment"} hold for the exact waitlist opening`, async () => {
+      const cardReservePractice = card
+        ? { cardReserveFeeCents: 1000, cardReserveCancelHours: 24, cardReserveGraceMinutes: 15 } : null
+      const option = { ...BUFFERED_BOOKING_OPTION, status: "CONFIRMED" }
+      const waitlistSelection = {
+        practiceId: "practice-1", primaryServiceVariantId: "primary-60", addOnServiceVariantIds: ["addon-15"],
+        requestedPressureLevel: 3, preferredProviderId: "provider-1",
+        exactOpening: { startsAt: BOOKING_START, optionKey: BUFFERED_BOOKING_SEQUENCE_KEY },
+      }
+      const available = loadBookingCreateAction({
+        sessionUserId: "buyer", requiresPrepayment: !card, cardReservePractice, waitlistSelection,
+        squareMerchant: readySquareSeller, solverOptions: [option],
+      })
+      const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+        originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+      const input = {
+        waitlistOpeningId: WAITLIST_OPENING_ID, sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY, expectedBookingStatus: "CONFIRMED",
+        prepaymentPolicyVersion: card ? cardPolicy.CARD_RESERVE_POLICY : prepaymentPolicy.FULL_PREPAYMENT_POLICY,
+        prepaymentTotal: "10000", merchantTerms: [reviewedMerchant, reviewedMerchant],
+        ...(card && { cardReserveTerms: "[1000,24,15,1000,1000]", cardReserveAccepted: "yes" }),
+      }
+      const stale = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({ ...input, startsAt: ADD_ON_START }))
+      assert.equal(stale.status, "SELECTION_UNAVAILABLE")
+      assert.equal(available.bookingRows.length, 0)
+      const accepted = await available.requestBookingSequence({ status: "IDLE" }, bookingForm(input))
+      assert.equal(accepted.status, "SUCCESS")
+      assert.match(accepted.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+      assert.equal(available.bookingRows[0].prepayment.state, "AWAITING_PAYMENT")
+      assert.equal(available.bookingRows[0].prepayment.amountCents, 10000)
+      assert.equal(available.bookingRows[0].prepayment.policyVersion, input.prepaymentPolicyVersion)
+      if (card) assert.equal(available.bookingRows[0].prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
+      assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
+      assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")
+    })
+  }
 
   it("requires exact practitioner policy consent before booking a Square-only payment route", async () => {
     const merchant = { ...readySquareSeller, practiceId: "practitioner-practice", useForNewAppointments: false }

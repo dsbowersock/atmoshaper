@@ -1,3 +1,6 @@
+import { after } from "next/server"
+import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import "server-only"
 
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -759,7 +762,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const notificationAction = nextStatus === "CONFIRMED" ? "APPOINTMENT_CONFIRMED" : "APPOINTMENT_DECLINED"
   const resourceIds = appointment.event.resourceBookings.map((booking) => booking.resourceId)
 
-  await prisma.$transaction(async (tx) => {
+  const releaseId = await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, {
       practiceId: appointment.practiceId,
       therapistId: appointment.therapistId,
@@ -799,6 +802,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       })
     }
 
+    const released = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, [appointment.eventId]) : []
     await tx.calendarEvent.update({
       where: { id: appointment.eventId },
       data: { status: nextStatus },
@@ -824,8 +828,10 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         timezone: appointment.event.timezone,
       },
     })
+    return queueWaitlistCancellationRelease(tx, released)
   })
 
+  if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
   await pushCalendarEventToGoogleBestEffort(appointment.eventId)
 
   revalidateCalendarRoutes(appointment.practice.slug)

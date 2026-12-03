@@ -1,6 +1,8 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { getCurrentSession } from "@/auth"
 import { getClientBooking, updateClientBooking } from "@/lib/client-bookings"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -34,6 +36,8 @@ export async function submitClientBookingAction(input: {
         : null
     if (!credential) return null
     const result = await updateClientBooking(credential, input.revision, input.action)
+    const releaseId = result?.waitlistReleaseEventId
+    if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
     if (result?.changed) {
       await Promise.all(result.cancelledEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
       revalidateCalendarRoutes(result.practiceSlug)

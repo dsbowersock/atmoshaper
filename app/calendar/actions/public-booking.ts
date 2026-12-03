@@ -19,6 +19,7 @@ import {
   waitlistManagementPath,
   waitlistPreferencesFromForm,
 } from "@/lib/booking-waitlist"
+import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
   hasRestGapConflict,
@@ -130,6 +131,7 @@ type PreparedPublicBookingRequest = {
   cardReserveTerms: string
   selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
+  waitlistOpeningId: string
   limiterOwner:
     | { kind: "ACCOUNT_ID"; value: string }
     | { kind: "GUEST_EMAIL"; value: string }
@@ -242,6 +244,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
   const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
+  const waitlistOpeningId = fieldString(formData, "waitlistOpeningId")
   const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
   const merchantTerms = formData.getAll("merchantTerms")
   const prepaymentPolicyVersion = fieldString(formData, "prepaymentPolicyVersion")
@@ -251,6 +254,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
+    || (waitlistOpeningId && !validWaitlistOpeningId(waitlistOpeningId))
     || !requestedPressureLevel
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
@@ -297,6 +301,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     prepaymentPolicyVersion,
     prepaymentTotal,
     cardReserveTerms,
+    waitlistOpeningId,
     selection: { ...selection, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms },
     owner,
     limiterOwner: userId
@@ -847,6 +852,22 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
 
+    let exactOpening
+    if (publicRequest?.waitlistOpeningId) {
+      const notice = await readWaitlistOpening(tx, publicRequest.waitlistOpeningId, {
+        userId, guestEmail: clientIdentity?.guestEmail,
+      })
+      const selection = notice && !notice.claimedBookingGroupId && waitlistOpeningSelection(notice)
+      if (!selection || selection.practiceId !== practiceId || selection.primaryServiceVariantId !== primaryServiceVariantId
+        || JSON.stringify(selection.addOnServiceVariantIds) !== JSON.stringify(addOnServiceVariantIds)
+        || selection.requestedPressureLevel !== requestedPressureLevel || selection.preferredProviderId !== preferredProviderId
+        || selection.exactOpening.startsAt !== startsAt.toISOString()
+        || selection.exactOpening.optionKey !== publicRequest.selection.sequenceOptionKey) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+      }
+      exactOpening = selection.exactOpening
+    }
+
     const context = await publicBookingSequenceOptions({
       practiceId,
       primaryServiceVariantId,
@@ -855,6 +876,7 @@ async function createBookingSequenceMutation({
       preferredProviderId,
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+      exactOpening,
       draftPreview: access === "private",
       db: tx,
     })
@@ -1166,6 +1188,15 @@ async function createBookingSequenceMutation({
         },
       })
     }
+    if (publicRequest?.waitlistOpeningId) {
+      // Retain the receipt across the refresh after the booking removes the opening.
+      const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
+        where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null,
+          entry: openWaitlistEntryWhere(new Date()) },
+        data: { claimedBookingGroupId: bookingGroup.id },
+      })
+      if (claimed.count !== 1) throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+    }
     const prepaymentAppointmentId = prepaidRows[0]?.appointmentId
     if (requiresPrepayment) {
       const cardQuote = cardTerms ? cardReserveQuote(prepaidRows, cardTerms) : null
@@ -1276,6 +1307,13 @@ export async function requestBookingSequence(
         : publicBookingUnavailable()
     }
 
+    if (prepared.waitlistOpeningId && !prepared.userId && mutation.receipt?.managementHref) {
+      const cookieStore = await cookies()
+      cookieStore.set(waitlistOpeningReceiptCookie(prepared.waitlistOpeningId), mutation.receipt.managementHref, {
+        httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+        path: waitlistOpeningPath(prepared.waitlistOpeningId), maxAge: 900,
+      })
+    }
     if ("prepaymentAppointmentId" in mutation && mutation.prepaymentAppointmentId) return publicBookingSuccess(prepaymentPath(mutation.prepaymentAppointmentId))
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {

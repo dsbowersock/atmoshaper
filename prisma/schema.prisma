@@ -3256,6 +3256,7 @@ model BookingGroup {
   createdBy              User?              @relation("BookingGroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
   appointments           Appointment[]
   convertedWaitlistEntry BookingWaitlistEntry?
+  waitlistOpeningClaim   BookingWaitlistOpeningNotice?
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
@@ -3286,10 +3287,31 @@ model BookingWaitlistEntry {
   practiceClient         PracticeClient        @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
   createdBy              User?                 @relation("BookingWaitlistCreator", fields: [createdById], references: [id], onDelete: SetNull)
   convertedBookingGroup  BookingGroup?         @relation(fields: [convertedBookingGroupId], references: [id], onDelete: SetNull)
+  openingNotices         BookingWaitlistOpeningNotice[]
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
   @@index([createdById, createdAt])
+}
+
+// A first-come notice is bound to one released reservation and one recipient.
+model BookingWaitlistOpeningNotice {
+  id                  String   @id @default(uuid())
+  releaseEventId      String
+  entryId             String
+  recipientEmail      String
+  startsAt            DateTime
+  optionKey           String
+  providerUserId      String
+  claimedBookingGroupId String? @unique
+  deliveryAttemptedAt DateTime?
+  deliveredAt         DateTime?
+  createdAt           DateTime @default(now())
+  entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)
+
+  @@unique([releaseEventId, recipientEmail], map: "BookingWaitlistOpeningNotice_release_recipient_key")
+  @@index([entryId])
 }
 
 model PractitionerCalendarRevision {
