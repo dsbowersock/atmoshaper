@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -29,8 +29,16 @@ for (const actor of ["guest", "account"] as const) {
     const originalTime = /^9:00\sAM–9:30\sAM$/
     const replacementTime = /^10:00\sAM–10:30\sAM$/
 
+    // The visible server-rendered form can precede its interactive React state.
+    async function clickInteractive(button: Locator) {
+      await expect.poll(() => button.evaluate((node) =>
+        Object.keys(node).some((property) => property.startsWith("__reactProps")),
+      )).toBe(true)
+      await button.click()
+    }
+
     async function showTimes(target: Page, enterGuestDetails = false) {
-      await target.getByRole("button", { name: /Synthetic session/ }).click()
+      await clickInteractive(target.getByRole("button", { name: /Synthetic session/ }))
       await target.getByRole("button", { name: "Continue", exact: true }).click()
       if (enterGuestDetails) {
         await target.getByLabel("Name", { exact: true }).fill("Synthetic booking guest")
@@ -143,7 +151,7 @@ for (const actor of ["guest", "account"] as const) {
         }
 
         const declinedUrl = await moveRequest()
-        await page.getByRole("button", { name: "Decline", exact: true }).click()
+        await clickInteractive(page.getByRole("button", { name: "Decline", exact: true }))
         await expect(page.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(declinedUrl)
         await expect(bookingDetails.getByText("Cancelled", { exact: true })).toHaveCount(2)
@@ -151,7 +159,7 @@ for (const actor of ["guest", "account"] as const) {
         await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
         await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
         const approvedUrl = await moveRequest()
-        await page.getByRole("button", { name: "Confirm", exact: true }).click()
+        await clickInteractive(page.getByRole("button", { name: "Confirm", exact: true }))
         await expect(page.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(approvedUrl)
       } else {

@@ -4,17 +4,23 @@ import { Prisma } from "@prisma/client"
 import {
   importNameKey,
   importPhoneKey,
+  type AppointmentImportRecord,
   type ClientImportRecord,
   type PracticeImportInputRow,
   type PracticeImportKind,
   type ServiceImportRecord,
+  type ScheduleImportRecord,
 } from "@/lib/practice-import-input"
 import { MAX_SERVICE_VARIANTS } from "@/lib/service-variant-editor"
+import { planAppointmentImport, writeAppointmentImport } from "./appointment-import"
+import { planScheduleImport, writeScheduleImport } from "./schedule-import"
+import type { ImportReviewRow } from "./schedule-scope"
 
 type ImportInput = PracticeImportInputRow[]
+type AppointmentRow = PracticeImportInputRow<AppointmentImportRecord>
 type ClientRow = PracticeImportInputRow<ClientImportRecord>
 type ServiceRow = PracticeImportInputRow<ServiceImportRecord>
-type ReviewRow = { line: number; status: "ready" | "duplicate" | "invalid"; message: string }
+type ScheduleRow = PracticeImportInputRow<ScheduleImportRecord>
 
 function clientKeys({ name, email, phone }: { name: string; email: string; phone: string }) {
   const digits = importPhoneKey(phone)
@@ -41,7 +47,7 @@ async function planClientImport(db: Prisma.TransactionClient, practiceId: string
     name: name ?? "", email: email ?? "", phone: phone ?? "",
   })))
   const included = new Set<string>()
-  const rows: ReviewRow[] = []
+  const rows: ImportReviewRow[] = []
   const ready: ClientRow[] = []
   for (const entry of input) {
     const keys = clientKeys(entry.record)
@@ -92,7 +98,7 @@ async function planServiceImport(db: Prisma.TransactionClient, practiceId: strin
   }
 
   const groups = new Map<string, ServiceGroup>()
-  const rows: ReviewRow[] = []
+  const rows: ImportReviewRow[] = []
   const ready: ServiceRow[] = []
   const targets: (string | null)[] = []
   for (const row of input) {
@@ -142,6 +148,12 @@ export async function lockImportCatalog(db: Prisma.TransactionClient, practiceId
 }
 
 export async function planPracticeImport(db: Prisma.TransactionClient, practiceId: string, kind: PracticeImportKind, input: ImportInput) {
+  if (kind === "appointments") {
+    return planAppointmentImport(db, practiceId, input.filter((row): row is AppointmentRow => row.record.kind === "appointments"))
+  }
+  if (kind === "schedules") {
+    return planScheduleImport(db, practiceId, input.filter((row): row is ScheduleRow => row.record.kind === "schedules"))
+  }
   return kind === "clients"
     ? planClientImport(db, practiceId, input.filter((row): row is ClientRow => row.record.kind === "clients"))
     : planServiceImport(db, practiceId, input.filter((row): row is ServiceRow => row.record.kind === "services"))
@@ -151,10 +163,21 @@ export async function planPracticeImport(db: Prisma.TransactionClient, practiceI
 export async function writePracticeImport(
   db: Prisma.TransactionClient,
   practiceId: string,
+  actorUserId: string,
   plan: Awaited<ReturnType<typeof planPracticeImport>>,
+  noticeAuditId: string | null,
 ) {
   if (plan.kind === "clients") {
     await applyClientImport(db, practiceId, plan.ready)
+    return
+  }
+
+  if (plan.kind === "appointments") {
+    await writeAppointmentImport(db, practiceId, actorUserId, plan, noticeAuditId)
+    return
+  }
+  if (plan.kind === "schedules") {
+    await writeScheduleImport(db, practiceId, actorUserId, plan)
     return
   }
 

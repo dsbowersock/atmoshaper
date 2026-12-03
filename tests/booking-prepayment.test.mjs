@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as stripeCheckout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as calendarImportNotices from "../lib/calendar-import-notices.ts"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import * as publicBookingUrl from "../lib/public-booking-url.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -62,6 +63,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   const clientBookings = loadCompiled(clientBookingSource, "lib/client-bookings.ts", {
     "server-only": {},
     "@/lib/prisma": { prisma: tx },
+    "@/lib/calendar-import-notices": calendarImportNotices,
     "@/lib/auth-env": {},
     "@/lib/practitioner-calendar-lock": {},
     "@/lib/public-booking-url": publicBookingUrl,
