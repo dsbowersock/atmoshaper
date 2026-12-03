@@ -69,6 +69,7 @@ function fixture(options = {}) {
     "@/components/ui/card": { Card: pass, CardContent: pass, CardDescription: pass, CardHeader: pass, CardTitle: pass },
     "@/components/ui/input": { Input: pass },
     "@/components/ui/label": { Label: pass },
+    "./actions/access": { PRACTICE_SCHEDULING_ROLES: ["OWNER", "STAFF"] },
     "./calendar-guidance-notice": { CalendarGuidanceNotice: pass },
     "./calendar-operator-shell": { CalendarOperatorShell: pass },
     "./calendar-workspace": { CalendarWorkspace: nodes.CalendarWorkspace },
