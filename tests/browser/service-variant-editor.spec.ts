@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
+import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
@@ -19,7 +20,18 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
   const practiceId = `practice-${run}`
   try {
     await prisma.$transaction([
-      prisma.user.create({ data: { ...owner, emailVerified: new Date() } }),
+      prisma.user.create({
+        data: {
+          ...owner,
+          emailVerified: new Date(),
+          legalAcceptances: {
+            create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+              documentKey: document.key,
+              documentVersion: document.version,
+            })),
+          },
+        },
+      }),
       prisma.practice.create({
         data: { id: practiceId, slug: practiceId, name: "Synthetic service practice" },
       }),
@@ -115,6 +127,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
   } finally {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })
