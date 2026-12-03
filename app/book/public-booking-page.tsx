@@ -14,6 +14,7 @@ import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMer
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
+import { BookingReplacementPicker } from "./booking-replacement-picker"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
 type PublicBookingLookup =
@@ -22,7 +23,9 @@ type PublicBookingLookup =
   | { kind: "therapist"; practiceSlug: string; practitionerSlug: string }
   | { kind: "preview"; practiceId: string }
 
-export async function renderPublicBookingPage({ lookup, requestedService }: { lookup: PublicBookingLookup; requestedService?: string }) {
+export async function renderPublicBookingPage({ lookup, requestedService, reschedule }: {
+  lookup: PublicBookingLookup; requestedService?: string; reschedule?: string
+}) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
   const preview = lookup.kind === "preview"
@@ -204,17 +207,21 @@ export async function renderPublicBookingPage({ lookup, requestedService }: { lo
     service.bookingRole === "PRIMARY"
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
-  if (!viewerUserId && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
+  const guestReschedule = reschedule === "guest"
+  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>
         <BookingShellSection>
-          <AccountRequiredCard bookingPath={currentBookingPath} />
+          {guestReschedule
+            ? <AppSurface title="This replacement cannot be booked online"
+                description="This practice requires an account or online payment. Your original booking remains in place. Contact the practice to move it." />
+            : <AccountRequiredCard bookingPath={currentBookingPath} />}
         </BookingShellSection>
       </BookingShell>
     )
   }
 
-  const guestEligibleProviders = viewerUserId
+  const guestEligibleProviders = viewerUserId && !guestReschedule
     ? publiclyBookableProviders
     : publiclyBookableProviders.filter((provider) => !provider.requireClientAccount)
   const providerPreferences = therapist ? [{ id: therapist.userId, label: therapist.label }] : [
@@ -332,6 +339,8 @@ export async function renderPublicBookingPage({ lookup, requestedService }: { lo
             />
           </BookingShellSection>
         )
+      ) : reschedule ? (
+        <BookingReplacementPicker key={reschedule} model={bookingModel} original={reschedule} />
       ) : (
         <BookingPicker
           key={therapist?.userId ?? practice.id}

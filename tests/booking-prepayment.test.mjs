@@ -3,12 +3,15 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as stripeCheckout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
+import * as clientBookingAccess from "../lib/client-booking-access.ts"
+import * as publicBookingUrl from "../lib/public-booking-url.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
 const { appointmentCheckoutState, buildAppointmentCheckout } = stripeCheckout
 const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
+const clientBookingSource = readFileSync(new URL("../lib/client-bookings.ts", import.meta.url), "utf8")
 const serviceSource = readFileSync(new URL("../lib/practice-payments/booking-prepayment-service.ts", import.meta.url), "utf8")
 
 function prepaymentServiceFixture({ dispatched = false, busy = false, paymentProvider = "STRIPE", stripe = { livemode: false }, square = null, policyVersion = prepaymentPolicy.FULL_PREPAYMENT_POLICY } = {}) {
@@ -23,7 +26,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   const operations = []
   const tx = {
     async $queryRaw(strings) {
-      operations.push(strings.join("").includes('FROM "BookingPrepayment"') ? "lock-hold" : "lock-rows")
+      operations.push((strings.sql ?? strings.join("")).includes('FROM "BookingPrepayment"') ? "lock-hold" : "lock-rows")
       return []
     },
     bookingPrepayment: {
@@ -46,6 +49,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
     calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
     bookingGroup: { update: async () => {} },
+    bookingReplacement: { findUnique: async () => null },
     practiceMembership: { findMany: async () => [] },
     practiceStripeMerchant: { findFirst: async () => null },
     externalCalendarBusyBlock: { findFirst: async ({ where }) => {
@@ -55,9 +59,20 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
       return busy ? { id: "busy" } : null
     } },
   }
+  const clientBookings = loadCompiled(clientBookingSource, "lib/client-bookings.ts", {
+    "server-only": {},
+    "@/lib/prisma": { prisma: tx },
+    "@/lib/auth-env": {},
+    "@/lib/practitioner-calendar-lock": {},
+    "@/lib/public-booking-url": publicBookingUrl,
+    "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+    "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
+    "./client-booking-access": clientBookingAccess,
+  })
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
     "@/lib/prisma": { prisma: {} },
+    "@/lib/client-bookings": clientBookings,
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
     "./booking-prepayment": prepaymentPolicy,
@@ -65,8 +80,49 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     "./square-appointment-provider": { squareConfig: () => square },
     "./stripe-appointment-provider": { appointmentStripeCreationConfig: () => stripe },
   })
-  return { actions, appointment, hold, operations, tx }
+  return { actions, clientBookings, appointment, hold, operations, tx }
 }
+
+test("a replacement only releases the original after verified payment confirms the new booking", async () => {
+  for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED"]) {
+    const { actions, clientBookings, appointment, hold, tx } = prepaymentServiceFixture()
+    const practiceClientId = "existing-client"
+    const original = {
+      ...appointment, id: "original", eventId: "original-event", practiceClientId, status: "CONFIRMED",
+      updatedAt: new Date(), serviceCancellationPolicy: "Original accepted terms",
+      event: { ...appointment.event, status: "CONFIRMED", timezone: "UTC", updatedAt: new Date() },
+      practice: { id: "team", name: "Practice", slug: "practice", bookingPolicy: { enabled: true } },
+      practiceClient: { userId: "buyer", practiceId: "team" },
+      serviceName: "Massage",
+    }
+    tx.appointment.findFirst = async ({ where }) => where.id === original.id ? original : null
+    tx.calendarEvent.updateMany = async ({ where, data }) => {
+      for (const row of [original, appointment].filter((item) => where.id.in.includes(item.eventId))) {
+        Object.assign(row.event, data)
+      }
+    }
+    tx.appointment.updateMany = async ({ where, data }) => {
+      for (const row of [original, appointment].filter((item) => where.id?.in.includes(item.id) || where.eventId?.in.includes(item.eventId))) {
+        Object.assign(row, data)
+      }
+    }
+    const credential = { userId: "buyer", appointmentId: original.id }
+    const source = await clientBookings.getBookingReplacementSource(credential)
+    tx.bookingReplacement.findUnique = async () => ({
+      originalAppointmentId: source.originalAppointmentId, originalRevision: source.model.revision,
+      bookingGroup: { practiceId: "team", practiceClientId, createdById: "buyer" },
+    })
+
+    if (outcome === "PAID_AFTER_ORIGINAL_CHANGED") original.event.startsAt = new Date(+original.event.startsAt + 15 * 60_000)
+    const changedEvents = await actions.settleBookingPrepayment(tx, hold, outcome === "FAILED" ? "FAILED" : "PAID")
+    const booking = await clientBookings.getClientBooking(credential)
+    assert.equal(booking.appointments[0].cancellationPolicy, "Original accepted terms")
+    assert.equal(booking.appointments[0].status, outcome === "PAID" ? "CANCELLED" : "CONFIRMED")
+    assert.equal(appointment.status, outcome === "PAID" ? "CONFIRMED" : "CANCELLED")
+    assert.equal(hold.state, outcome === "PAID" ? "CONFIRMED" : outcome === "FAILED" ? "RELEASED" : "PAID_REVIEW")
+    assert.deepEqual(changedEvents, outcome === "PAID" ? ["event", "original-event"] : [])
+  }
+})
 
 test("card setup success cannot bypass manual approval or revive a released slot", async () => {
   const card = prepaymentServiceFixture({ policyVersion: cardPolicy.CARD_RESERVE_POLICY })

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import { Prisma, type BookingPrepayment } from "@prisma/client"
 import { appointmentPilotReceiptPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
+import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
@@ -127,9 +128,12 @@ async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
 
 /** Timeouts preserve booking and processor history while removing every outstanding reservation. */
 async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, state: "CONFIRMED" | "RELEASED" | "PAID_REVIEW") {
+  const card = hold.policyVersion === CARD_RESERVE_POLICY
+  const releasedOriginalEvents = state === "CONFIRMED" ? await confirmClientBookingReplacement(tx, hold.bookingGroupId) : []
+  // A paid replacement whose original changed must use the existing receipt-review flow.
+  if (!releasedOriginalEvents) state = card ? "RELEASED" : "PAID_REVIEW"
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
-  const card = hold.policyVersion === CARD_RESERVE_POLICY
   // Keep any historical departure/independent resolution untouched.
   const heldRows = rows.filter((row) => row.event.status === "REQUESTED" && row.status === "REQUESTED")
   if (heldRows.length) {
@@ -179,7 +183,7 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
       })
     }
   }
-  return confirm ? heldRows.map((row) => row.eventId) : []
+  return confirm ? [...heldRows.map((row) => row.eventId), ...releasedOriginalEvents ?? []] : []
 }
 
 /** Saved-card success shares the booking hold fence, with no payment receipt on late setup. */

@@ -5,7 +5,8 @@ import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
-import { accountClientBookingHref, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
+import { accountClientBookingHref, clientBookingTokenId, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
+import { confirmClientBookingReplacement, createClientBookingReplacement, getBookingReplacementSource } from "@/lib/client-bookings"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { normalizeEmail } from "@/lib/auth-security"
 import {
@@ -91,7 +92,15 @@ type PublicBookingOwner = ReturnType<typeof publicBookingRequestOwner>
 type ExistingPublicBookingRequest = Awaited<ReturnType<typeof findPublicBookingRequest>>
 type PublicWaitlistOwner = ReturnType<typeof publicWaitlistRequestOwner>
 type ExistingPublicWaitlistRequest = Awaited<ReturnType<typeof findPublicWaitlistRequest>>
+type BookingReplacementRequest = {
+  originalAppointmentId: string
+  originalRevision: string
+  practiceClientId: string
+  terms: string
+}
+
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
+  replacement?: BookingReplacementRequest
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
   prepaymentTotal: string
@@ -214,7 +223,9 @@ function publicBookingIdentityIsBounded(identity: BookingClientIdentity): boolea
  * Canonicalizes only the bounded, non-identifying selection used by the
  * durable booking owner. Contact and account identity remain separate inputs.
  */
-function preparePublicBookingRequest(formData: FormData, userId: string | null): PreparedPublicBookingRequest {
+function preparePublicBookingRequest(formData: FormData, userId: string | null, replacement?: {
+  request: BookingReplacementRequest; guestEmail: string | null
+}): PreparedPublicBookingRequest {
   const cancellationPolicies = fieldString(formData, "cancellationPolicies")
   const requestId = normalizePublicRequestId(formData.get("requestId"))
   const practiceId = fieldString(formData, "practiceId")
@@ -250,8 +261,10 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
   }
 
   const startsAt = dateValue(startsAtValue)
-  const clientIdentity = publicBookingClientIdentity(formData, userId)
-  if (!publicBookingIdentityIsBounded(clientIdentity)) {
+  const clientIdentity = replacement ? {
+    userId, practiceClientId: replacement.request.practiceClientId, guestEmail: normalizeEmail(replacement.guestEmail),
+  } : publicBookingClientIdentity(formData, userId)
+  if (replacement ? !userId && !clientIdentity.guestEmail : !publicBookingIdentityIsBounded(clientIdentity)) {
     throw new Error("Provide bounded public booking identity fields.")
   }
 
@@ -279,7 +292,8 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null):
     prepaymentPolicyVersion,
     prepaymentTotal,
     cardReserveTerms,
-    selection: { ...selection, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms },
+    selection: { ...selection, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
+      replacement: replacement?.request },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -369,6 +383,11 @@ function publicBookingPersistedSelectionMatches(
   existing: NonNullable<ExistingPublicBookingRequest>,
   selection: SelectedPublicBookingRequest,
 ): boolean {
+  const replacement = selection.replacement
+  if (replacement ? existing.replacement?.originalAppointmentId !== replacement.originalAppointmentId
+    || existing.replacement.originalRevision !== replacement.originalRevision
+    || existing.practiceClientId !== replacement.practiceClientId : Boolean(existing.replacement)) return false
+
   if ((existing.prepayment?.policyVersion ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
@@ -379,6 +398,8 @@ function publicBookingPersistedSelectionMatches(
   }
 
   const appointments = existing.appointments
+  if (replacement && replacement.terms !== JSON.stringify([appointments[0]?.bookingLocation ?? null,
+    appointments.map((row) => [row.serviceVariantId, row.servicePriceCents, row.serviceCurrency])])) return false
   if (appointments.some((appointment, index) => appointment.bookingGroupOrder !== index)
     || appointments[0]?.serviceVariantId !== selection.primaryServiceVariantId
     || (selection.preferredProviderId
@@ -861,9 +882,19 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    const replacement = publicRequest?.selection.replacement
     const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
-    if (publicRequest?.cancellationPolicies && publicRequest.cancellationPolicies !== JSON.stringify(cancellationPolicies)) {
+    if ((replacement || publicRequest?.cancellationPolicies) && publicRequest?.cancellationPolicies !== JSON.stringify(cancellationPolicies)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The cancellation policy changed. Review the current booking terms.")
+    }
+    if (replacement) {
+      const { publicLocationLabel } = await tx.practice.findUniqueOrThrow({ where: { id: practiceId }, select: { publicLocationLabel: true } })
+      const terms = JSON.stringify([publicLocationLabel, scheduledItems.map(({ variant }) => [
+        variant.id, variant.priceCents, variant.currency,
+      ])])
+      if (replacement.terms !== terms) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment terms changed. Review the current details.")
+      }
     }
     const expiresAt = requiresPrepayment ? prepaymentDeadline(scheduledItems[0].startsAt) : null
     if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
@@ -1121,6 +1152,17 @@ async function createBookingSequenceMutation({
         } } }),
       } })
     }
+    if (replacement) {
+      const source = { ...replacement, practiceId }
+      if (!await createClientBookingReplacement(tx, bookingGroup.id, source)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The original appointment can no longer be moved.")
+      }
+      if (status === "CONFIRMED") {
+        const releasedEvents = await confirmClientBookingReplacement(tx, bookingGroup.id)
+        if (!releasedEvents) throw new PublicBookingExpectedUnavailableError("SELECTION", "The original appointment can no longer be moved.")
+        createdEventIds.push(...releasedEvents)
+      }
+    }
     return {
       prepaymentAppointmentId,
       publicBookingPath: publicBookingPathForPractice(context.practice),
@@ -1176,7 +1218,26 @@ export async function requestBookingSequence(
 
   let prepared: PreparedPublicBookingRequest
   try {
-    prepared = preparePublicBookingRequest(formData, userId)
+    const accountAppointmentId = fieldString(formData, "replacementAppointmentId")
+    const token = fieldString(formData, "replacementToken")
+    const originalRevision = fieldString(formData, "replacementRevision")
+    const terms = fieldString(formData, "replacementTerms")
+    let replacement
+    if (accountAppointmentId || token || originalRevision || terms) {
+      const credential = token && !accountAppointmentId && clientBookingTokenId(token) ? { token }
+        : !token && userId && isClientBookingId(accountAppointmentId) ? { userId, appointmentId: accountAppointmentId } : null
+      if (!credential || !/^[0-9a-f]{64}$/.test(originalRevision) || !terms || terms.length > 4096) {
+        return publicBookingValidationError()
+      }
+      const source = await getBookingReplacementSource(credential)
+      if (!source || source.practiceId !== fieldString(formData, "practiceId")) return publicBookingSelectionUnavailable()
+      if (token) userId = null
+      replacement = {
+        guestEmail: source.guestEmail,
+        request: { originalAppointmentId: source.originalAppointmentId, originalRevision, practiceClientId: source.practiceClientId, terms },
+      }
+    }
+    prepared = preparePublicBookingRequest(formData, userId, replacement)
   } catch {
     return publicBookingValidationError()
   }

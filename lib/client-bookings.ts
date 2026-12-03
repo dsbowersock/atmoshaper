@@ -8,7 +8,6 @@ import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { CARD_RESERVE_POLICY } from "@/lib/practice-payments/booking-card-reserve"
-import { lockBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import {
   clientBookingActions, clientBookingTokenId, isClientBookingId, verifyClientBookingToken,
@@ -17,9 +16,9 @@ import {
 const bookingInclude = {
   practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
     bookingPolicy: { select: { enabled: true } } } },
-  practiceClient: { select: { userId: true, practiceId: true } },
+  practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
-  event: { select: { startsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true } },
+  event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
   stripePayment: { select: { paidAt: true, attempts: {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
@@ -46,6 +45,10 @@ async function readBooking(db: Db, credential: ClientBookingCredential, now: Dat
   const userId = "token" in credential ? null : credential.userId
   if ("token" in credential && !verifyClientBookingToken(credential.token, anchor, getAuthSecret() ?? "", now)) return null
   if (await appointmentPilotBookingAccess(db, anchor.practiceId, userId) === "denied") return null
+  return readBookingBundle(db, anchor)
+}
+
+async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
   if (!anchor.bookingGroupId) return [anchor]
   if (anchor.bookingGroup?.practiceClientId !== anchor.practiceClientId || anchor.bookingGroup.practiceId !== anchor.practiceId) return null
   const rows = await db.appointment.findMany({
@@ -56,6 +59,14 @@ async function readBooking(db: Db, credential: ClientBookingCredential, now: Dat
   if (!rows[0] || !rows.some((row) => row.id === anchor.id) || rows.some((row) =>
     row.practiceId !== anchor.practiceId || row.practiceClientId !== anchor.practiceClientId)) return null
   return [rows[0], ...rows.slice(1)]
+}
+
+/** Paid or authorized source appointments need staff handling to preserve refund and fee decisions. */
+function canReplaceBooking(rows: Booking, now: Date) {
+  return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
+    row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment
+    && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart)
 }
 
 /** Bind submissions to the appointment and Calendar state shown before the client acted. */
@@ -89,12 +100,15 @@ function bookingModel(rows: Booking, now: Date) {
   return {
     revision: bookingRevision(rows),
     practiceName: first.practice.name,
+    reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
+    initialService: first.serviceVariantId,
     timeZone: first.event.timezone,
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
       startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(), status: row.status,
       cancellationPolicy: row.serviceCancellationPolicy,
+      priceCents: row.servicePriceCents, currency: row.serviceCurrency,
     })),
     confirmed: rows.every((row) => Boolean(row.clientConfirmedAt) && row.status === "CONFIRMED"),
     canConfirm: action.canConfirm && !requiresPractice && !pendingPayment,
@@ -142,10 +156,16 @@ async function lockClientBooking(tx: Db, rows: Booking) {
   await lockPractitionerCalendar(tx, rows.map((row) => row.therapistId))
   const practiceIds = [rows[0].practiceId, ...rows.flatMap((row) => row.originalMerchantPracticeId ?? [])]
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Practice" WHERE id IN (${Prisma.join(practiceIds)}) ORDER BY id FOR NO KEY UPDATE`)
-  if (rows[0].bookingGroupId) await lockBookingPrepayment(tx, rows[0].bookingGroupId)
+  if (rows[0].bookingGroupId) {
+    await tx.$queryRaw`SELECT "bookingGroupId" FROM "BookingPrepayment" WHERE "bookingGroupId" = ${rows[0].bookingGroupId} FOR UPDATE`
+  }
+  await lockBookingEvents(tx, rows)
+  await tx.$queryRaw`SELECT id FROM "PracticeClient" WHERE id = ${rows[0].practiceClientId} FOR NO KEY UPDATE`
+}
+
+async function lockBookingEvents(tx: Db, rows: Booking) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "CalendarEvent" WHERE id IN (${Prisma.join(rows.map((row) => row.eventId))}) ORDER BY id FOR UPDATE`)
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Appointment" WHERE id IN (${Prisma.join(rows.map((row) => row.id))}) ORDER BY id FOR UPDATE`)
-  await tx.$queryRaw`SELECT id FROM "PracticeClient" WHERE id = ${rows[0].practiceClientId} FOR NO KEY UPDATE`
 }
 
 /** Recheck ownership, payment state, cutoffs and the UI revision under the mutation locks. */
@@ -196,4 +216,105 @@ export async function updateClientBooking(credential: ClientBookingCredential, r
     return { model: updated ? bookingModel(updated, now) : null, changed: true as const,
       cancelledEventIds: isCancel ? eventIds : [], practiceSlug: first.practice.slug }
   })
+}
+
+/** Verify the account or guest capability before exposing the original or admitting a replacement request. */
+export async function getBookingReplacementSource(credential: ClientBookingCredential) {
+  const now = new Date()
+  const rows = await readBooking(prisma, credential, now)
+  if (!rows) return null
+  const [original] = rows
+  return {
+    originalAppointmentId: original.id,
+    practiceId: original.practiceId,
+    practiceClientId: original.practiceClientId,
+    guestEmail: original.practiceClient.email,
+    model: { ...bookingModel(rows, now), revision: replacementRevision(rows) },
+  }
+}
+
+/** Bind the move to the accepted schedule and terms while allowing attendance acknowledgement. */
+function replacementRevision(rows: Booking) {
+  return createHash("sha256").update(JSON.stringify(rows.map((row) => [
+    row.id, row.eventId, row.practiceClient.userId, row.therapistId,
+    row.startsAt, row.endsAt, row.event.startsAt, row.event.endsAt, row.event.timezone,
+    row.serviceVariantId, row.servicePriceCents, row.serviceCurrency, row.serviceCancellationPolicy,
+    row.bookingLocation,
+  ]))).digest("hex")
+}
+
+type ReplacementSource = {
+  originalAppointmentId: string | null
+  originalRevision: string
+  practiceId: string
+  practiceClientId: string
+}
+
+/** Serialize changes to the source after the replacement's own scheduling locks are in place. */
+async function lockReplacementSource(tx: Db, source: ReplacementSource) {
+  const { originalAppointmentId, practiceId, practiceClientId } = source
+  if (!originalAppointmentId) return null
+  const read = async () => {
+    const anchor = await tx.appointment.findFirst({
+      where: { id: originalAppointmentId, practiceId, practiceClientId },
+      include: bookingInclude,
+    })
+    return anchor ? readBookingBundle(tx, anchor) : null
+  }
+  const initial = await read()
+  if (!initial || !canReplaceBooking(initial, new Date())) return null
+  await lockBookingEvents(tx, initial)
+  const rows = await read()
+  return rows && rows[0].id === originalAppointmentId && canReplaceBooking(rows, new Date())
+    && replacementRevision(rows) === source.originalRevision ? rows : null
+}
+
+/** Store the pending move without releasing the source, including for checkout or staff approval. */
+export async function createClientBookingReplacement(tx: Db, bookingGroupId: string, source: ReplacementSource) {
+  const rows = await lockReplacementSource(tx, source)
+  if (!rows) return false
+  const originalAppointmentId = rows[0].id
+  const pending = await tx.bookingReplacement.findFirst({
+    where: { originalAppointmentId, bookingGroup: { appointments: { some: { status: "REQUESTED" } } } },
+    select: { bookingGroupId: true },
+  })
+  if (pending) return false
+  await tx.bookingReplacement.create({
+    data: { bookingGroupId, originalAppointmentId, originalRevision: source.originalRevision },
+  })
+  return true
+}
+
+/**
+ * The caller confirms the replacement in this transaction. Return null if the source
+ * changed so the caller can leave a paid receipt in the existing reconciliation flow.
+ */
+export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: string) {
+  const move = await tx.bookingReplacement.findUnique({
+    where: { bookingGroupId },
+    include: { bookingGroup: { select: { practiceId: true, practiceClientId: true, createdById: true } } },
+  })
+  if (!move) return []
+  const rows = await lockReplacementSource(tx, { ...move, ...move.bookingGroup })
+  if (!rows) return null
+  const [original] = rows
+  const eventIds = rows.map((row) => row.eventId)
+  await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })
+  await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: eventIds } } })
+  await tx.appointment.updateMany({ where: { eventId: { in: eventIds } }, data: { status: "CANCELLED" } })
+  if (original.bookingGroupId) {
+    await tx.bookingGroup.update({ where: { id: original.bookingGroupId }, data: { status: "CANCELLED" } })
+  }
+  const staff = await tx.practiceMembership.findMany({
+    where: { practiceId: original.practiceId, role: { in: ["OWNER", "STAFF"] } }, select: { userId: true },
+  })
+  for (const row of rows) {
+    await writeCalendarAuditAndNotifications(tx, {
+      practiceId: row.practiceId, eventId: row.eventId, actorUserId: move.bookingGroup.createdById,
+      action: "calendar.appointment.client_reschedule",
+      recipientUserIds: [row.therapistId, ...staff.map(({ userId }) => userId)],
+      payload: { appointmentId: row.id, replacementBookingGroupId: bookingGroupId, status: "CANCELLED" },
+    })
+  }
+  return eventIds
 }

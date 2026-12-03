@@ -2947,6 +2947,7 @@ model CalendarBlock {
 
 model Appointment {
   bookingPrepaymentAnchor BookingPrepayment?
+  replacementRequests  BookingReplacement[]
   noShowFee             AppointmentNoShowFee?
   cardReserveCancelledAt DateTime?
   cardReserveOriginalStart DateTime?
@@ -3237,6 +3238,7 @@ model AppointmentNoShowFee {
 
 model BookingGroup {
   prepayment            BookingPrepayment?
+  replacement           BookingReplacement?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
@@ -3254,6 +3256,17 @@ model BookingGroup {
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+}
+
+// Preserve the original accepted appointment and link the later booking to it.
+model BookingReplacement {
+  bookingGroupId        String       @id
+  originalAppointmentId String?
+  originalRevision      String
+  bookingGroup          BookingGroup @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
+  originalAppointment   Appointment? @relation(fields: [originalAppointmentId], references: [id], onDelete: SetNull)
+
+  @@index([originalAppointmentId])
 }
 
 model BookingWaitlistEntry {

@@ -35,6 +35,7 @@ import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-constants"
 import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
 import { cn } from "@/lib/utils"
+import type { BookingReplacementReview } from "../booking-replacement-picker"
 
 type BookingVariant = {
   id: string
@@ -79,7 +80,7 @@ type SequenceOption = {
   items: SequenceItem[]
 }
 
-type BookingOptionModel = {
+export type BookingOptionModel = {
   practiceId: string
   initialService?: string
   practiceSlug: string
@@ -245,8 +246,10 @@ function PublicBookingActionStatus({
 export function BookingPicker({
   model,
   previewOptionsAction,
+  replacement,
 }: {
   model: BookingOptionModel
+  replacement?: BookingReplacementReview
   previewOptionsAction?: (selection: unknown) => Promise<SequenceOption[]>
 }) {
   const pathname = usePathname()
@@ -262,6 +265,11 @@ export function BookingPicker({
   ) => {
     const requestId = String(formData.get("requestId") ?? "")
     setReceipt(undefined)
+    if (replacement) {
+      if ("token" in replacement.credential) formData.set("replacementToken", replacement.credential.token)
+      else formData.set("replacementAppointmentId", replacement.credential.appointmentId)
+      formData.set("replacementRevision", replacement.model.revision)
+    }
     const result = await runPublicBookingActionWithRecovery(
       requestBookingSequenceAction,
       previousState,
@@ -280,7 +288,7 @@ export function BookingPicker({
     }
     // Commit the ID with its result so a prior success cannot be shown for this attempt.
     return { ...result, resultRequestId: requestId }
-  }, [])
+  }, [replacement])
   const joinBookingWaitlistWithRecovery = useCallback(async (
     previousState: PublicBookingActionState,
     formData: FormData,
@@ -378,7 +386,8 @@ export function BookingPicker({
   const bookingReturnPath = pathname || `/book/${model.practiceSlug}`
   const loginHref = `/login?callbackUrl=${encodeURIComponent(bookingReturnPath)}`
   const registerHref = `/register?callbackUrl=${encodeURIComponent(bookingReturnPath)}`
-  const guestContactComplete = model.viewer.isSignedIn || (
+  const needsGuestContact = !model.viewer.isSignedIn && !replacement
+  const guestContactComplete = !needsGuestContact || (
     guestName.trim().length > 0 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()) &&
     guestPhone.trim().length > 0
@@ -406,13 +415,14 @@ export function BookingPicker({
       setSelectedSequenceKey("")
       setReloadToken((value) => value + 1)
       setBookingRequestId(createBrowserPublicBookingRequestId())
+      if (replacement && visibleBookingActionState.receipt) return
       const redirectTo = visibleBookingActionState.redirectTo
       // The legal and branded routes can both submit a booking. Keep the
       // confirmation mounted on the current route when arriving via an alias.
       router.push(visibleBookingActionState.receipt && pathname && !redirectTo.startsWith(`${pathname}?`)
         && redirectTo.endsWith("?booking=requested") ? `${pathname}?booking=requested` : redirectTo)
     }
-  }, [bookingResultRequestId, pathname, router, visibleBookingActionState])
+  }, [bookingResultRequestId, pathname, replacement, router, visibleBookingActionState])
 
   useEffect(() => {
     if (visibleWaitlistActionState.status === "SUCCESS") {
@@ -609,18 +619,40 @@ export function BookingPicker({
     )
   }
 
+  const receiptSummary = receipt && !bookingPending ? (
+    <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
+      <h2 className="font-semibold">{replacement
+        ? receipt.confirmed ? "Replacement confirmed" : "Replacement requested"
+        : receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
+      {replacement && <p className="text-sm">{receipt.confirmed
+        ? "Your original appointment was released." : "Your original appointment stays in place while the practice reviews your request."}</p>}
+      <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
+      <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
+      {receipt.managementHref && (
+        <Link className="text-sm text-primary underline" prefetch={false} href={receipt.managementHref}>Manage booking</Link>
+      )}
+    </section>
+  ) : null
+  if (replacement && receiptSummary) return <div className="grid w-full gap-4">{receiptSummary}</div>
+
   return (
     <div className="grid w-full gap-4">
-      {receipt && !bookingPending ? (
-        <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
-          <h2 className="font-semibold">{receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
-          <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
-          <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
-          {receipt.managementHref && (
-            <Link className="text-sm text-primary underline" prefetch={false} href={receipt.managementHref}>Manage booking</Link>
-          )}
+      {replacement && !receipt && (
+        <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6">
+          <h2 className="font-semibold">Reschedule booking</h2>
+          <p className="text-sm">Your original appointment stays in place until a replacement is confirmed.</p>
+          <h3 className="mt-3 font-medium">Original appointment</h3>
+          <p className="text-sm">{timeLabel(replacement.model.appointments[0].startsAt, replacement.model.timeZone)}</p>
+          {replacement.model.location && <p className="text-sm">{replacement.model.location}</p>}
+          <ul className="space-y-2 text-sm">{replacement.model.appointments.map((item, index) => (
+            <li key={index}>
+              <p>{item.name}{item.variant && ` · ${item.variant}`}{item.currency && ` · ${moneyLabel(item.priceCents, item.currency)}`}</p>
+              {item.cancellationPolicy && <p className="whitespace-pre-line">{item.cancellationPolicy}</p>}
+            </li>
+          ))}</ul>
         </section>
-      ) : null}
+      )}
+      {receiptSummary}
       {heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 min-[760px]:hidden">
         <BookingStepBadges activeStep={activeStep} />
@@ -786,7 +818,7 @@ export function BookingPicker({
             </CardContent>
           </Card>
 
-          {!model.viewer.isSignedIn ? (
+          {needsGuestContact ? (
             <AccountBenefitsCard
               guestName={guestName}
               guestEmail={guestEmail}
@@ -890,6 +922,17 @@ export function BookingPicker({
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
+                    {replacement && selectedSequenceOption && (
+                      <div className="space-y-1 text-sm">
+                        <h3 className="font-medium">Replacement terms</h3>
+                        {model.proximity.label && <p>{model.proximity.label}</p>}
+                        {terms.map(({ variant }, index) => variant && (
+                          <p key={index}>{variant.serviceName} · {moneyLabel(variant.priceCents, variant.currency)}</p>
+                        ))}
+                        <input type="hidden" name="replacementTerms" value={JSON.stringify([model.proximity.label,
+                          terms.map(({ variant }) => [variant?.id, variant?.priceCents, variant?.currency])])} />
+                      </div>
+                    )}
                     {cancellationTerms && (
                       <input type="hidden" name="cancellationPolicies" value={JSON.stringify(cancellationTerms.map(({ serviceVariantId, policy }) => [serviceVariantId, policy]))} />
                     )}
@@ -924,10 +967,10 @@ export function BookingPicker({
                         <input type="hidden" name="merchantTerms" value={merchant.reviewKey} />
                       </div>
                     })}
-                    <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
+                    <GuestHiddenContactInputs isSignedIn={!needsGuestContact} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
-                      <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
+                      <Button type="button" variant="outline" className="mt-2" onClick={() => replacement ? window.location.reload() : refreshRejectedSequence()}>
                         Refresh times
                       </Button>
                     ) : null}
@@ -946,8 +989,9 @@ export function BookingPicker({
                         : bookingRetrySeconds > 0
                           ? `Try again in ${bookingRetrySeconds}s`
                           : selectedSequenceOption?.status === "CONFIRMED"
-                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment ? "Continue to payment" : "Book selected time")
-                            : "Request selected time"}
+                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment ? "Continue to payment"
+                              : replacement ? "Confirm replacement" : "Book selected time")
+                            : replacement ? "Request replacement" : "Request selected time"}
                     </Button>
                   </form>
                   )}
@@ -958,7 +1002,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
                 {previewOptionsAction ? (
                   <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
-                ) : requiresPrepayment ? null : (
+                ) : replacement || requiresPrepayment ? null : (
                 <form action={waitlistFormAction} aria-busy={waitlistPending} className="mt-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />

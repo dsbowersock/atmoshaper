@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto"
+import { expect, test, type Page } from "@playwright/test"
+import { prisma } from "../../lib/prisma"
+import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
+import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+
+for (const actor of ["guest", "account"] as const) {
+  test(actor === "guest" ? "a guest reviews changed terms and moves to a confirmed replacement"
+    : "failed replacements preserve an account booking and staff approval completes the move", async ({ page, context, browser, baseURL }) => {
+    test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+    if (!baseURL) throw new Error("Booking reschedule browser QA needs a base URL.")
+    test.setTimeout(120_000)
+
+    const run = randomUUID()
+    const owner = { id: `operator-${run}`, name: "Synthetic provider", email: `operator-${run}@example.invalid`, authSessionVersion: 0 }
+    const provider = { id: `provider-${run}`, name: "Replacement provider", email: `provider-${run}@example.invalid`, authSessionVersion: 0 }
+    const buyer = { id: `buyer-${run}`, name: "Synthetic buyer", email: `buyer-${run}@example.invalid`, authSessionVersion: 0 }
+    const practiceId = `move-${run}`
+    const serviceId = `service-${run}`
+    const variantId = `variant-${run}`
+    const start = new Date()
+    start.setUTCDate(start.getUTCDate() + 2)
+    start.setUTCHours(9, 0, 0, 0)
+    const date = start.toISOString().slice(0, 10)
+    const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    const client = await anonymous.newPage()
+    const originalTime = /^9:00\sAM–9:30\sAM$/
+    const replacementTime = /^10:00\sAM–10:30\sAM$/
+
+    async function showTimes(target: Page, enterGuestDetails = false) {
+      await target.getByRole("button", { name: /Synthetic session/ }).click()
+      await target.getByRole("button", { name: "Continue", exact: true }).click()
+      if (enterGuestDetails) {
+        await target.getByLabel("Name", { exact: true }).fill("Synthetic booking guest")
+        await target.getByLabel("Email", { exact: true }).fill(`guest-${run}@example.invalid`)
+        await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+      }
+      await target.getByRole("button", { name: "Choose time", exact: true }).click()
+      const day = target.locator(`[data-public-booking-day="${date}"]`)
+      const next = target.getByRole("button", { name: "Next available dates" })
+      await expect(next).toBeVisible()
+      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
+      await expect(day).toBeVisible()
+    }
+
+    try {
+      await prisma.$transaction([
+        ...[owner, provider, buyer].map((identity) => prisma.user.create({ data: { ...identity, emailVerified: new Date(),
+          legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+            documentKey: document.key, documentVersion: document.version,
+          })) },
+        } })),
+        prisma.practice.create({ data: {
+          id: practiceId, slug: practiceId, name: "Synthetic reschedule practice", timezone: "UTC",
+          publicLocationLabel: "Original studio",
+          bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", staffVisibility: "PUBLIC_LABELS" } },
+          memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: provider.id, role: "THERAPIST" }] },
+          availabilityRules: { create: [
+            { therapistId: owner.id, dayOfWeek: start.getUTCDay(), startMinute: 9 * 60, endMinute: 9 * 60 + 30, timezone: "UTC" },
+            { therapistId: provider.id, dayOfWeek: start.getUTCDay(), startMinute: 10 * 60, endMinute: 12 * 60, timezone: "UTC" },
+          ] },
+        } }),
+        prisma.serviceType.create({ data: {
+          id: serviceId, practiceId, name: "Synthetic massage", durationMinutes: 30,
+          cancellationPolicy: "Old cancellation terms.",
+          variants: { create: { id: variantId, name: "Synthetic session", durationMinutes: 30, priceCents: 5500 } },
+        } }),
+        prisma.serviceType.create({ data: {
+          practiceId, name: "Synthetic add-on", durationMinutes: 15, bookingRole: "ADD_ON",
+          variants: { create: { name: "Extra time", durationMinutes: 15, priceCents: 2000 } },
+        } }),
+        prisma.userPreference.create({ data: { userId: owner.id, calendarPreferences: { showCancelledEvents: true } } }),
+        prisma.membershipSubscription.create({ data: {
+          userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
+          membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+        } }),
+      ])
+      await installSignedInSessionCookie(context, baseURL, owner)
+      if (actor === "account") await installSignedInSessionCookie(anonymous, baseURL, buyer)
+      await client.goto(`/book/${practiceId}`)
+      await expect(client.getByRole("button", { name: /Synthetic session.*\$55\.00/ })).toBeVisible()
+      await showTimes(client, actor === "guest")
+      await client.getByRole("button", { name: originalTime }).first().click()
+      await client.getByRole("button", { name: "Book selected time" }).click()
+      await client.getByRole("link", { name: "Manage booking" }).click()
+      await expect(client).toHaveURL(actor === "guest" ? /\/book\/manage\/guest#/ : /\/calendar\/my-bookings\?appointment=/)
+      await expect(client.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
+      const originalUrl = client.url()
+
+      await prisma.$transaction([
+        prisma.practice.update({ where: { id: practiceId }, data: { publicLocationLabel: "Replacement studio" } }),
+        prisma.serviceType.update({ where: { id: serviceId }, data: { cancellationPolicy: "New cancellation terms." } }),
+        prisma.serviceVariant.update({ where: { id: variantId }, data: { priceCents: 7500 } }),
+      ])
+
+      async function selectReplacement(withAddOn = false) {
+        await client.getByRole("link", { name: "Reschedule booking" }).click()
+        await expect(client).toHaveURL(/\?reschedule=/)
+        await expect(client.getByRole("button", { name: /Synthetic session.*\$75\.00/ })).toBeVisible()
+        if (withAddOn) await client.getByRole("button", { name: /Synthetic add-on.*Extra time/ }).click()
+        await showTimes(client)
+        const interval = withAddOn ? /^10:00\sAM–10:45\sAM$/ : replacementTime
+        await client.getByRole("button", { name: interval }).first().click()
+        await expect(client.getByText("Replacement studio", { exact: true })).toBeVisible()
+        await expect(client.getByText("Replacement provider", { exact: true })).toHaveCount(withAddOn ? 2 : 1)
+        await expect(client.getByText(/Synthetic massage cancellation policy. New cancellation terms./)).toBeVisible()
+      }
+
+      await selectReplacement()
+      if (actor === "account") {
+        // Another client takes the selected time after this review opened.
+        const conflictStart = new Date(+start + 60 * 60_000)
+        const block = await prisma.calendarEvent.create({ data: {
+          practiceId, ownerUserId: provider.id, kind: "PERSONAL", title: "Synthetic conflict",
+          startsAt: conflictStart, endsAt: new Date(+conflictStart + 30 * 60_000),
+          status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
+        } })
+        await client.getByRole("button", { name: "Confirm replacement" }).click()
+        await expect(client.getByText(/The selected appointment is no longer available/)).toBeVisible()
+        await client.goto(originalUrl)
+        await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+        await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+        await prisma.calendarEvent.delete({ where: { id: block.id } })
+        await prisma.bookingPolicy.update({ where: { practiceId }, data: { approvalMode: "MANUAL" } })
+
+        const requests = `/calendar/requests?practice=${practiceId}`
+        const moveRequest = async () => {
+          await selectReplacement(true)
+          await client.getByRole("button", { name: "Request replacement" }).click()
+          await expect(client.getByRole("heading", { name: "Replacement requested" })).toBeVisible()
+          await client.getByRole("link", { name: "Manage booking" }).click()
+          await expect(client.getByText("Awaiting approval or booking setup", { exact: true })).toHaveCount(2)
+          const replacementUrl = client.url()
+          await client.goto(originalUrl)
+          await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+          await page.goto(requests)
+          return replacementUrl
+        }
+
+        const declinedUrl = await moveRequest()
+        await page.getByRole("button", { name: "Decline", exact: true }).click()
+        await expect(page.getByText("No open appointment requests.")).toBeVisible()
+        await client.goto(declinedUrl)
+        await expect(client.getByText("Cancelled", { exact: true })).toHaveCount(2)
+        await client.goto(originalUrl)
+        await expect(client.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+        await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+        const approvedUrl = await moveRequest()
+        await page.getByRole("button", { name: "Confirm", exact: true }).click()
+        await expect(page.getByText("No open appointment requests.")).toBeVisible()
+        await client.goto(approvedUrl)
+      } else {
+        await client.getByRole("button", { name: "Confirm replacement" }).click()
+        await client.getByRole("link", { name: "Manage booking" }).click()
+      }
+      await expect(client.getByText("Confirmed by the practice", { exact: true })).toHaveCount(actor === "guest" ? 1 : 2)
+      await expect(client.getByText("New cancellation terms.")).toBeVisible()
+      await expect(client.getByText(/Arrival.*10:00/)).toBeVisible()
+
+      await client.goto(originalUrl)
+      await expect(client.getByText("Cancelled", { exact: true })).toBeVisible()
+      await expect(client.getByText("Old cancellation terms.")).toBeVisible()
+      await page.goto(`/calendar?practice=${practiceId}&date=${date}`)
+      await expect(page.getByText("Cancelled", { exact: true }).first()).toBeVisible()
+
+      await client.goto(`/book/${practiceId}`)
+      await showTimes(client, actor === "guest")
+      await expect(client.getByRole("button", { name: originalTime }).first()).toBeVisible()
+    } finally {
+      await anonymous.close()
+      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      const userIds = [owner.id, provider.id, buyer.id]
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+    }
+  })
+}

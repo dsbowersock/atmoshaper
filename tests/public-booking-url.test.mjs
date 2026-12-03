@@ -90,6 +90,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},
     "./[practiceSlug]/booking-picker": {},
+    "./booking-replacement-picker": {},
   })
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })
   assert.equal(legal.props.practiceName, `Practice ${longSlug}`)
