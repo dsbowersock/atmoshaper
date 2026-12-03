@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import * as calendar from "../lib/calendar.js"
+import * as calendarAvailability from "../lib/calendar-availability.js"
 import {
   OUTSIDE_PROVIDER_AVAILABILITY_MESSAGE,
   availabilityRangeOverrideState,
@@ -7,6 +10,15 @@ import {
   calendarDateParts,
   resolveAvailabilityForDate,
 } from "../lib/calendar-availability.js"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+
+function range(start, end, date = "2026-05-18", timeZone = "UTC") {
+  return {
+    date, timeZone,
+    startsAt: calendar.dateAtMinute(date, start * 60, timeZone),
+    endsAt: calendar.dateAtMinute(date, end * 60, timeZone),
+  }
+}
 
 describe("advanced calendar availability", () => {
   it("resolves availability using blackout, one-time override, named schedule, then weekly fallback", () => {
@@ -57,9 +69,9 @@ describe("advanced calendar availability", () => {
   it("checks whether a local appointment range fits within resolved intervals", () => {
     const availability = { intervals: [{ startMinute: 9 * 60, endMinute: 17 * 60 }] }
 
-    assert.equal(availabilityContainsRange({ availability, startMinute: 9 * 60, endMinute: 10 * 60 }), true)
-    assert.equal(availabilityContainsRange({ availability, startMinute: 8 * 60 + 45, endMinute: 10 * 60 }), false)
-    assert.equal(availabilityContainsRange({ availability, startMinute: 16 * 60 + 30, endMinute: 17 * 60 + 15 }), false)
+    assert.equal(availabilityContainsRange({ availability, ...range(9, 10) }), true)
+    assert.equal(availabilityContainsRange({ availability, ...range(8.75, 10) }), false)
+    assert.equal(availabilityContainsRange({ availability, ...range(16.5, 17.25) }), false)
   })
 
   it("requires an explicit override before manual scheduling outside provider availability", () => {
@@ -67,8 +79,7 @@ describe("advanced calendar availability", () => {
 
     assert.deepEqual(availabilityRangeOverrideState({
       availability,
-      startMinute: 18 * 60,
-      endMinute: 19 * 60,
+      ...range(18, 19),
       allowOutsideAvailability: false,
     }), {
       allowed: false,
@@ -78,8 +89,7 @@ describe("advanced calendar availability", () => {
 
     assert.deepEqual(availabilityRangeOverrideState({
       availability,
-      startMinute: 18 * 60,
-      endMinute: 19 * 60,
+      ...range(18, 19),
       allowOutsideAvailability: true,
     }), {
       allowed: true,
@@ -94,5 +104,66 @@ describe("advanced calendar availability", () => {
       dayOfWeek: 1,
       minute: 9 * 60 + 30,
     })
+  })
+
+  it("accepts picked slots that cross the autumn clock change or end exactly at local midnight", async () => {
+    const timeZone = "America/New_York"
+    const date = "2026-11-01"
+    const rules = [
+      { dayOfWeek: 0, startMinute: 0, endMinute: 240 },
+      { dayOfWeek: 0, startMinute: 23 * 60, endMinute: 24 * 60 },
+    ]
+    const db = {
+      therapistAvailabilityRule: { findMany: async () => rules },
+      calendarAvailabilitySchedule: { findMany: async () => [] },
+      calendarAvailabilityOverride: { findMany: async () => [] },
+    }
+    const path = "../app/calendar/actions/availability.ts"
+    const { assertProviderAvailability } = createCompiledModuleLoader(import.meta.url)(
+      readFileSync(new URL(path, import.meta.url), "utf8"), path, {
+        "server-only": {},
+        "@prisma/client": {},
+        "@/lib/calendar": calendar,
+        "@/lib/calendar-availability": calendarAvailability,
+        "@/lib/calendar-sync-conflicts": {},
+        "@/lib/calendar-flows": {},
+        "@/lib/practitioner-calendar-lock": {},
+        "@/lib/practice-payments/booking-prepayment-service": {},
+        "./access": {},
+        "@/lib/prisma": { prisma: db },
+        "@/lib/service-catalog": {},
+      },
+    )
+    const slots = calendar.buildAvailabilitySlots({ date, timeZone, serviceDurationMinutes: 30, rules })
+    const input = { db, practiceId: "practice", therapistId: "provider", timezone: timeZone }
+    for (const [start, end] of [
+      ["2026-11-01T05:45:00.000Z", "2026-11-01T06:15:00.000Z"],
+      ["2026-11-02T04:30:00.000Z", "2026-11-02T05:00:00.000Z"],
+    ]) {
+      const slot = slots.find(({ startsAt }) => startsAt.toISOString() === start)
+      assert.equal(slot?.endsAt.toISOString(), end)
+      await assertProviderAvailability({ ...input, startsAt: slot.startsAt, endsAt: slot.endsAt })
+    }
+    await assert.rejects(assertProviderAvailability({
+      ...input, startsAt: new Date("2026-11-02T04:30:00Z"), endsAt: new Date("2026-11-02T05:15:00Z"),
+    }), /stay within one local availability day/)
+  })
+
+  it("accepts both occurrences of a repeated availability interval while keeping its gap closed", () => {
+    const input = {
+      date: "2026-11-01",
+      timeZone: "America/New_York",
+      availability: { intervals: [{ startMinute: 60, endMinute: 105 }] },
+    }
+    function contains(start, end) {
+      return availabilityContainsRange({
+        ...input,
+        startsAt: new Date(`2026-11-01T${start}:00Z`),
+        endsAt: new Date(`2026-11-01T${end}:00Z`),
+      })
+    }
+    assert.equal(contains("05:15", "05:30"), true)
+    assert.equal(contains("06:15", "06:30"), true)
+    assert.equal(contains("05:30", "06:15"), false)
   })
 })

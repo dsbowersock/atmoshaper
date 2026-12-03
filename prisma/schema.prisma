@@ -2625,6 +2625,7 @@ model Practice {
   providerBookingPolicies ProviderBookingPolicy[]
   providerBookingCapacityRules ProviderBookingCapacityRule[]
   serviceTypes      ServiceType[]
+  serviceCategories ServiceCategory[]
   calendarResources CalendarResource[]
   availabilityRules TherapistAvailabilityRule[]
   availabilitySchedules CalendarAvailabilitySchedule[]
@@ -2738,12 +2739,29 @@ model PracticeClient {
   @@index([userId])
 }
 
+model ServiceCategory {
+  id         String @id @default(cuid())
+  practiceId String
+  parentId   String?
+  name       String
+  nameKey    String
+  practice   Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  parent     ServiceCategory? @relation("ServiceCategoryChildren", fields: [practiceId, parentId], references: [practiceId, id], onDelete: NoAction)
+  children   ServiceCategory[] @relation("ServiceCategoryChildren")
+  services   ServiceType[]
+
+  @@unique([practiceId, id])
+  @@unique([practiceId, parentId, nameKey])
+  @@unique([practiceId, nameKey], where: { parentId: null }, map: "ServiceCategory_root_name_key")
+}
+
 model ServiceType {
   id              String        @id @default(cuid())
   practiceId      String
   name            String
   description     String?
   category        String?
+  categoryId      String?
   color           String?
   durationMinutes Int
   bufferMinutes   Int           @default(0)
@@ -2770,6 +2788,7 @@ model ServiceType {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   practice        Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  categoryChoice  ServiceCategory? @relation(fields: [practiceId, categoryId], references: [practiceId, id], onDelete: NoAction)
   appointments    Appointment[]
   appointmentServiceItems AppointmentServiceItem[]
   variants        ServiceVariant[]

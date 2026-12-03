@@ -68,10 +68,20 @@ const ADD_ON_START = "2026-09-02T15:00:00.000Z"
 const ADD_ON_END = "2026-09-02T15:15:00.000Z"
 const BOOKING_OPTION = {
   startsAt: BOOKING_START,
+  endsAt: ADD_ON_END,
   status: "REQUESTED",
   items: [
-    { sortOrder: 0, providerUserId: "provider-1", serviceVariantId: "primary-60", startsAt: BOOKING_START, endsAt: ADD_ON_START, massageCapacityMinutes: 60 },
-    { sortOrder: 1, providerUserId: "provider-1", serviceVariantId: "addon-15", startsAt: ADD_ON_START, endsAt: ADD_ON_END, massageCapacityMinutes: 15 },
+    { sortOrder: 0, providerUserId: "provider-1", serviceVariantId: "primary-60", startsAt: BOOKING_START, endsAt: ADD_ON_START, occupiedStartsAt: BOOKING_START, occupiedEndsAt: ADD_ON_START, massageCapacityMinutes: 60 },
+    { sortOrder: 1, providerUserId: "provider-1", serviceVariantId: "addon-15", startsAt: ADD_ON_START, endsAt: ADD_ON_END, occupiedStartsAt: ADD_ON_START, occupiedEndsAt: ADD_ON_END, massageCapacityMinutes: 15 },
+  ],
+}
+const BUFFERED_BOOKING_OPTION = {
+  ...BOOKING_OPTION,
+  endsAt: "2026-09-02T16:15:00.000Z",
+  items: [
+    { ...BOOKING_OPTION.items[0], occupiedStartsAt: "2026-09-02T13:45:00.000Z", occupiedEndsAt: "2026-09-02T16:00:00.000Z" },
+    { ...BOOKING_OPTION.items[1], startsAt: "2026-09-02T16:00:00.000Z", endsAt: "2026-09-02T16:15:00.000Z",
+      occupiedStartsAt: "2026-09-02T16:00:00.000Z", occupiedEndsAt: "2026-09-02T16:15:00.000Z" },
   ],
 }
 const TEAM_BOOKING_OPTION = {
@@ -85,6 +95,9 @@ const BOOKING_SEQUENCE_KEY = JSON.stringify([
     ["provider-1", "addon-15", ADD_ON_START, ADD_ON_END],
   ],
 ])
+const BUFFERED_BOOKING_SEQUENCE_KEY = JSON.stringify([BOOKING_START, BUFFERED_BOOKING_OPTION.items.map((item) => [
+  item.providerUserId, item.serviceVariantId, item.startsAt, item.endsAt,
+])])
 const TEAM_BOOKING_SEQUENCE_KEY = BOOKING_SEQUENCE_KEY.replace('"provider-1","addon-15"', '"provider-2","addon-15"')
 
 function bookingForm(overrides = {}) {
@@ -197,6 +210,7 @@ function loadBookingCreateAction({
   failLimiterUniqueWithoutWinner = false,
   failFirstRevalidation = false,
   dropSecondSolverOptionAfterCommit = false,
+  staleOccupiedConflict = null,
   solverOptions = [BOOKING_OPTION],
   practitionerMerchant = null,
   stripeMerchant = null,
@@ -207,6 +221,8 @@ function loadBookingCreateAction({
 } = {}) {
   const events = []
   const limiterCalls = []
+  const reservedEvents = []
+  const resourceReservations = []
   const bookingRows = [...existingRows]
   const clients = new Map()
   for (const row of bookingRows) clients.set(row.practiceClientId, { id: row.practiceClientId, ...row.practiceClient })
@@ -403,6 +419,7 @@ function loadBookingCreateAction({
               therapistId: data.therapistId,
               startsAt: data.startsAt,
               endsAt: data.endsAt,
+              status: data.status,
               originalMerchantLabel: data.originalMerchantLabel,
               originalStripeMerchantId: data.originalStripeMerchantId,
               originalSquareMerchantId: data.originalSquareMerchantId,
@@ -423,12 +440,14 @@ function loadBookingCreateAction({
               shouldFailTransaction = false
               throw new Error("injected transaction failure")
             }
+            reservedEvents.push({ startsAt: data.startsAt, endsAt: data.endsAt })
             staged.calendarEvents += 1
             return { id: `event-${nextId++}`, ...data }
           },
         },
         calendarResourceBooking: {
-          async createMany() {
+          async createMany({ data }) {
+            resourceReservations.push(...data)
             events.push("resource-write")
             return { count: 0 }
           },
@@ -660,8 +679,18 @@ function loadBookingCreateAction({
       },
       "./availability": {
         async lockAppointmentSchedulingBusySources() {},
-        async assertNoCalendarEventConflict() { events.push("calendar-conflict-read") },
-        async assertNoResourceConflict() { events.push("resource-conflict-read") },
+        async assertNoCalendarEventConflict({ startsAt }) {
+          events.push("calendar-conflict-read")
+          if (staleOccupiedConflict === "provider" && startsAt.toISOString() === "2026-09-02T13:45:00.000Z") {
+            throw new Error("Provider reserved during prep")
+          }
+        },
+        async assertNoResourceConflict({ resourceIds, endsAt }) {
+          events.push("resource-conflict-read")
+          if (resourceIds.includes(staleOccupiedConflict) && endsAt.toISOString() === "2026-09-02T16:00:00.000Z") {
+            throw new Error("Resource reserved during cleanup")
+          }
+        },
         async assertProviderAvailability() { events.push("provider-availability-read") },
         async lockAppointmentSchedulingRows() { events.push("schedule-lock") },
         async sweepAppointmentSchedulingPrepayments(_tx, slots) {
@@ -691,7 +720,7 @@ function loadBookingCreateAction({
             .map((value) => value.trim())
             .filter(Boolean))].slice(0, 4)
         },
-        serviceResourceIds: () => [],
+        serviceResourceIds: (variant) => variant.id === "primary-60" ? ["room", "warmer"] : [],
         serviceSnapshotForCreate(variant) {
           return {
             serviceName: variant.id === "primary-60" ? "Massage" : "Add-on",
@@ -711,6 +740,8 @@ function loadBookingCreateAction({
   return {
     ...action,
     bookingRows,
+    reservedEvents,
+    resourceReservations,
     durable,
     events,
     limiterCalls,
@@ -733,16 +764,20 @@ describe("public booking create traffic", () => {
   })
 
   it("creates and replays a Square full-prepayment hold from the real booking action", async () => {
-    const available = loadBookingCreateAction({ sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller })
+    const available = loadBookingCreateAction({ sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller, solverOptions: [BUFFERED_BOOKING_OPTION] })
     const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
       originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
-    const form = bookingForm({ prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000",
+    const form = bookingForm({ sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY, prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000",
       merchantTerms: [reviewedMerchant, reviewedMerchant] })
     const result = await available.requestBookingSequence({ status: "IDLE" }, form)
     assert.equal(result.status, "SUCCESS")
     assert.match(result.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
     const { prepayment, status } = available.bookingRows[0]
     assert.equal(status, "REQUESTED")
+    assert.equal(result.receipt, undefined)
+    assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")
+    assert.equal(available.reservedEvents[0].endsAt.toISOString(), "2026-09-02T16:00:00.000Z")
+    assert.equal(available.bookingRows[0].appointments[0].startsAt.toISOString(), BOOKING_START)
     assert.equal(prepayment.state, "AWAITING_APPROVAL")
     assert.equal(prepayment.paymentProvider, "SQUARE")
     assert.equal(prepayment.amountCents, 10000)
@@ -940,13 +975,41 @@ describe("public booking create traffic", () => {
     const action = loadBookingCreateAction({ existingRows: [existing] })
     const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
 
-    assert.deepEqual(result, publicBookingStateModule.publicBookingSuccess("/book/practice-slug?booking=requested"))
+    assert.deepEqual(result, publicBookingStateModule.publicBookingSuccess("/book/practice-slug?booking=requested", {
+      startsAt: BOOKING_START, endsAt: ADD_ON_END, confirmed: false,
+    }))
     assert.deepEqual(action.limiterCalls, [])
     assert.deepEqual(action.events.filter((event) => event === "replay-preflight" || event === "practice-path"), [
       "replay-preflight",
       "practice-path",
     ])
     assert.doesNotMatch(action.events.join(","), /readiness|solver|staff-read|contact-|tx-lock|group-create|event-create|notification-write|google-push|revalidate/)
+  })
+
+  it("uses each saved appointment approval when building a replay receipt", async () => {
+    for (const status of ["CONFIRMED", "REQUESTED"]) {
+      const existing = storedBookingRow()
+      existing.appointments[0].status = "CONFIRMED"
+      existing.appointments[1].status = status
+      existing.appointments[1].endsAt = new Date("2026-09-02T15:15:00.000Z")
+      const action = loadBookingCreateAction({ existingRows: [existing] })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+      assert.deepEqual(result.receipt, {
+        startsAt: BOOKING_START,
+        endsAt: "2026-09-02T15:15:00.000Z",
+        confirmed: status === "CONFIRMED",
+      })
+    }
+  })
+
+  it("rejects a declined request replay without issuing an active receipt", async () => {
+    const existing = storedBookingRow()
+    existing.appointments[0].status = "CANCELLED"
+    const action = loadBookingCreateAction({ existingRows: [existing] })
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
+    assert.equal(result.status, "CONFLICT")
+    assert.equal(result.receipt, undefined)
+    assert.deepEqual(action.limiterCalls, [])
   })
 
   it("accepts signed-in replay only when createdBy and practice-client user mappings agree", async () => {
@@ -1051,6 +1114,34 @@ describe("public booking create traffic", () => {
         quotaCharges: 0,
       })
       assert.doesNotMatch(action.events.join(","), /solver|staff-read|contact-|group-create|event-create|notification-write|google-push|revalidate/)
+    }
+  })
+
+  it("reserves the full provider and resource intervals but confirms only the client appointment", async () => {
+    const action = loadBookingCreateAction({ solverOptions: [BUFFERED_BOOKING_OPTION] })
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY }))
+    const receipt = { startsAt: BOOKING_START, endsAt: "2026-09-02T16:15:00.000Z", confirmed: false }
+    assert.equal(result.status, "SUCCESS")
+    assert.deepEqual(result.receipt, receipt)
+    const occupied = ["2026-09-02T13:45:00.000Z", "2026-09-02T16:00:00.000Z"]
+    const isoInterval = ({ startsAt, endsAt }) => [startsAt.toISOString(), endsAt.toISOString()]
+    assert.deepEqual(isoInterval(action.reservedEvents[0]), occupied)
+    assert.deepEqual(action.resourceReservations.map((reservation) => [
+      reservation.resourceId, ...isoInterval(reservation),
+    ]), [["room", ...occupied], ["warmer", ...occupied]])
+    assert.deepEqual(isoInterval(action.bookingRows[0].appointments[0]), [BOOKING_START, "2026-09-02T15:00:00.000Z"])
+    const replay = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY }))
+    assert.deepEqual(replay.receipt, receipt)
+    assert.equal(action.durable.calendarEvents, 2)
+  })
+
+  it("rejects a selected sequence if a provider or either required resource loses its private interval", async () => {
+    for (const staleOccupiedConflict of ["provider", "room", "warmer"]) {
+      const action = loadBookingCreateAction({ staleOccupiedConflict, solverOptions: [BUFFERED_BOOKING_OPTION] })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY }))
+      assert.equal(result.status, "UNAVAILABLE")
+      assert.equal(action.bookingRows.length, 0)
+      assert.equal(action.durable.calendarEvents, 0)
     }
   })
 

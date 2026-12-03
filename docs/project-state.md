@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 3 private practice service editor candidate
+
+[Issue #171](https://github.com/dsbowersock/atmoshaper/issues/171) is integrated locally on `codex/spec-171`. Practice owners can save up to 30 variants with per-row prices and timing, reuse workspace categories, and assign multiple required resources. Public booking displays client arrival and finish while the provider calendar and resource bookings retain the full reservation. The category migration preserves existing service assignments and historical appointment snapshots.
+
+Draft [PR #176](https://github.com/dsbowersock/atmoshaper/pull/176) reconciles the editor and private timing changes with current booking, payment, and rescheduling code. See the [implementation and verification record](superpowers/plans/2026-12-02-practice-service-editor.md). The Production rollout and hosted category migration still require separate approval.
+
 ## December 1 private appointment payment pilot
 
 Draft PR #169 adds a Stripe-hosted setup mode for the nominated current Owner. It uses its own restricted key and keeps buyer booking and new Stripe collection closed while the Owner creates or confirms the merchant account. Creating or storing a live key, release, and live onboarding remain subject to separate approval. [Stripe setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)

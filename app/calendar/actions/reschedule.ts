@@ -180,19 +180,29 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       excludeEventId: currentEvent.id,
     })
 
+    const appointment = currentEvent.appointment
+    // Preserve the client offsets on a calendar move. Existing appointments
+    // without a separate client interval have zero offsets.
+    const appointmentTimes = appointment ? {
+      startsAt: new Date(startsAt.getTime() + appointment.startsAt.getTime() - currentEvent.startsAt.getTime()),
+      endsAt: new Date(endsAt.getTime() + appointment.endsAt.getTime() - currentEvent.endsAt.getTime()),
+    } : null
+    if (appointmentTimes && appointmentTimes.endsAt <= appointmentTimes.startsAt) {
+      throw new Error("Allow enough time for the appointment and its private buffers.")
+    }
+
     await tx.calendarEvent.update({
       where: { id: currentEvent.id },
       data: { startsAt, endsAt },
     })
 
-    if (currentEvent.appointment) {
-      const appointment = currentEvent.appointment
-      // Changing either endpoint permanently ends the appointment's original fee authorization.
+    if (appointment && appointmentTimes) {
+      // Changing either client endpoint ends the original fee authorization.
       const changedAcceptedTime = appointment.cardReserveOriginalStart && !appointment.cardReserveFeeRevokedAt
-        && (+appointment.startsAt !== +startsAt || +appointment.endsAt !== +endsAt)
+        && (+appointment.startsAt !== +appointmentTimes.startsAt || +appointment.endsAt !== +appointmentTimes.endsAt)
       await tx.appointment.update({
         where: { id: appointment.id },
-        data: { startsAt, endsAt, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
+        data: { ...appointmentTimes, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
       })
     }
 
@@ -223,6 +233,12 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
         startsAt: startsAt.toISOString(),
         endsAt: endsAt.toISOString(),
       },
+      notificationPayload: appointmentTimes ? {
+        title: currentEvent.title,
+        kind: currentEvent.kind,
+        startsAt: appointmentTimes.startsAt.toISOString(),
+        endsAt: appointmentTimes.endsAt.toISOString(),
+      } : undefined,
     })
 
     return currentEvent

@@ -18,6 +18,7 @@ import {
   runPublicBookingActionWithRecovery,
   schedulePublicAvailabilityRequest,
   type PublicBookingActionState,
+  type PublicBookingReceipt,
 } from "@/app/calendar/actions/public-booking-state"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
@@ -248,15 +249,17 @@ export function BookingPicker({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const [bookingResultRequestId, setBookingResultRequestId] = useState("")
+  const [receipt, setReceipt] = useState<PublicBookingReceipt>()
+  const presentedBookingRequestId = useRef("")
   const [waitlistResultRequestId, setWaitlistResultRequestId] = useState("")
   const rejectedSequence = useRef<RejectedSequenceSelection | null>(null)
   const suppressedSequence = useRef<(RejectedSequenceSelection & { expiresAt: number }) | null>(null)
   const requestBookingSequenceWithRecovery = useCallback(async (
-    previousState: PublicBookingActionState,
+    previousState: PublicBookingActionState & { resultRequestId: string },
     formData: FormData,
   ) => {
     const requestId = String(formData.get("requestId") ?? "")
+    setReceipt(undefined)
     const result = await runPublicBookingActionWithRecovery(
       requestBookingSequenceAction,
       previousState,
@@ -273,8 +276,8 @@ export function BookingPicker({
         status: String(formData.get("expectedBookingStatus") ?? ""),
       }
     }
-    setBookingResultRequestId(requestId)
-    return result
+    // Commit the ID with its result so a prior success cannot be shown for this attempt.
+    return { ...result, resultRequestId: requestId }
   }, [])
   const joinBookingWaitlistWithRecovery = useCallback(async (
     previousState: PublicBookingActionState,
@@ -291,7 +294,7 @@ export function BookingPicker({
   }, [])
   const [bookingActionState, bookingFormAction, bookingPending] = useActionState(
     requestBookingSequenceWithRecovery,
-    INITIAL_PUBLIC_BOOKING_ACTION_STATE,
+    { ...INITIAL_PUBLIC_BOOKING_ACTION_STATE, resultRequestId: "" },
   )
   const [waitlistActionState, waitlistFormAction, waitlistPending] = useActionState(
     joinBookingWaitlistWithRecovery,
@@ -321,6 +324,7 @@ export function BookingPicker({
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
   const [heroStepIndicatorTarget, setHeroStepIndicatorTarget] = useState<HTMLElement | null>(null)
+  const bookingResultRequestId = bookingActionState.resultRequestId
   const visibleBookingActionState = publicBookingActionStateForAttempt(
     bookingActionState,
     bookingResultRequestId,
@@ -387,11 +391,20 @@ export function BookingPicker({
   }, [])
 
   useEffect(() => {
-    if (visibleBookingActionState.status === "SUCCESS") {
+    if (visibleBookingActionState.status === "SUCCESS" && presentedBookingRequestId.current !== bookingResultRequestId) {
+      presentedBookingRequestId.current = bookingResultRequestId
+      setReceipt(visibleBookingActionState.receipt)
+      setActiveStep("services")
+      setSelectedSequenceKey("")
+      setReloadToken((value) => value + 1)
       setBookingRequestId(createBrowserPublicBookingRequestId())
-      router.push(visibleBookingActionState.redirectTo)
+      const redirectTo = visibleBookingActionState.redirectTo
+      // The legal and branded routes can both submit a booking. Keep the
+      // confirmation mounted on the current route when arriving via an alias.
+      router.push(visibleBookingActionState.receipt && pathname && !redirectTo.startsWith(`${pathname}?`)
+        && redirectTo.endsWith("?booking=requested") ? `${pathname}?booking=requested` : redirectTo)
     }
-  }, [router, visibleBookingActionState])
+  }, [bookingResultRequestId, pathname, router, visibleBookingActionState])
 
   useEffect(() => {
     if (visibleWaitlistActionState.status === "SUCCESS") {
@@ -590,6 +603,13 @@ export function BookingPicker({
 
   return (
     <div className="grid w-full gap-4">
+      {receipt && !bookingPending ? (
+        <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
+          <h2 className="font-semibold">{receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
+          <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
+          <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
+        </section>
+      ) : null}
       {heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 min-[760px]:hidden">
         <BookingStepBadges activeStep={activeStep} />
@@ -1229,7 +1249,7 @@ function WeeklyAvailabilityPicker({
                         )}
                         style={{ top: percentForMinute(slot.startMinutes) }}
                       >
-                        {shortTimeLabel(slot.option.startsAt, timeZone)}
+                        {shortTimeLabel(slot.option.startsAt, timeZone)}–{shortTimeLabel(slot.option.endsAt, timeZone)}
                       </button>
                     )
                   })}
@@ -1246,10 +1266,10 @@ function WeeklyAvailabilityPicker({
             <div>
               <p className="flex items-center gap-2 font-medium">
                 <Clock data-icon="inline-start" className="text-brand-orange" />
-                Selected start: {timeLabel(selectedOption.startsAt, timeZone)}
+                Arrival {timeLabel(selectedOption.startsAt, timeZone)}
               </p>
             </div>
-            <Badge variant="outline">{shortTimeLabel(selectedOption.startsAt, timeZone)}-{shortTimeLabel(selectedOption.endsAt, timeZone)}</Badge>
+            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone)}</Badge>
           </div>
           <div className="mt-3 grid gap-2">
             {selectedOption.items.map((item) => (

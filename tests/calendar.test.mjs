@@ -63,6 +63,35 @@ describe("Calendar scheduling helpers", () => {
     assert.deepEqual(slots.map((slot) => slot.label), ["9:00 AM"])
   })
 
+  it("drops missing spring-forward arrival grid points without duplicating valid times", () => {
+    const slots = buildAvailabilitySlots({
+      date: "2026-03-08",
+      timeZone: "America/New_York",
+      serviceDurationMinutes: 15,
+      stepMinutes: 30,
+      rules: [{ dayOfWeek: 0, startMinute: 60, endMinute: 240 }],
+    })
+    assert.deepEqual(slots.map(({ label }) => label), ["1:00 AM", "1:30 AM", "3:00 AM", "3:30 AM"])
+    assert.equal(new Set(slots.map(({ startsAt }) => startsAt.toISOString())).size, slots.length)
+  })
+
+  it("accepts second-fold add-on occupancy on the grid and preserves the prep buffer", () => {
+    const input = {
+      date: "2026-11-01",
+      timeZone: "America/New_York",
+      serviceDurationMinutes: 25,
+      bufferBeforeMinutes: 10,
+      rules: [{ dayOfWeek: 0, startMinute: 0, endMinute: 240 }],
+    }
+    const startsAt = new Date("2026-11-01T06:15:00Z")
+    const [slot] = buildAvailabilitySlots({ ...input, occupiedCandidate: { startsAt, minute: 75 } })
+    assert.equal(slot?.startsAt.toISOString(), "2026-11-01T06:25:00.000Z")
+    assert.equal(slot?.endsAt.toISOString(), "2026-11-01T06:40:00.000Z")
+    assert.deepEqual(buildAvailabilitySlots({ ...input, occupiedCandidate: {
+      startsAt: new Date("2026-11-01T06:20:00Z"), minute: 80,
+    } }), [])
+  })
+
   it("parses and formats practice time inputs", () => {
     assert.equal(parseTimeToMinute("09:30"), 570)
     assert.equal(parseTimeToMinute("25:00"), null)

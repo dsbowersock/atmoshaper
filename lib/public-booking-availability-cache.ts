@@ -156,16 +156,10 @@ export function readPublicAvailabilityCache(
   return entry.options
 }
 
-/** Stores only a structurally complete, immutable copy of the public result. */
-export function writePublicAvailabilityCache(
-  key: string,
+/** Copies client-visible options and strips internal scheduling fields. */
+export function projectPublicBookingOptions(
   options: readonly PublicBookingSequenceOption[],
-  input: { now?: number } = {},
-): void {
-  const now = input.now ?? Date.now()
-  if (typeof key !== "string" || !key || !Number.isFinite(now)) {
-    throw new Error("A valid public availability cache key and time are required.")
-  }
+): readonly PublicBookingSequenceOption[] {
   if (!Array.isArray(options)) {
     throw new Error("A complete public availability projection is required.")
   }
@@ -174,10 +168,23 @@ export function writePublicAvailabilityCache(
   if (clonedOptions.some((option) => option === null)) {
     throw new Error("A complete public availability projection is required.")
   }
-  const frozenOptions = Object.freeze(
+  return Object.freeze(
     clonedOptions as Readonly<PublicBookingSequenceOption>[],
   )
+}
 
+/** Stores only a structurally complete, immutable copy of the public result. */
+export function writePublicAvailabilityCache(
+  key: string,
+  options: readonly PublicBookingSequenceOption[],
+  input: { now?: number } = {},
+): readonly PublicBookingSequenceOption[] {
+  const now = input.now ?? Date.now()
+  if (typeof key !== "string" || !key || !Number.isFinite(now)) {
+    throw new Error("A valid public availability cache key and time are required.")
+  }
+
+  const frozenOptions = projectPublicBookingOptions(options)
   entries.delete(key)
   entries.set(key, { options: frozenOptions, storedAt: now })
   while (entries.size > MAX_ENTRIES) {
@@ -185,4 +192,5 @@ export function writePublicAvailabilityCache(
     if (typeof oldestKey !== "string") break
     entries.delete(oldestKey)
   }
+  return frozenOptions
 }

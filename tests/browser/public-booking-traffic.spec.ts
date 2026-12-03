@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
+import type { PublicBookingActionState } from "../../app/calendar/actions/public-booking-state"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms } from "../../lib/practice-appointment-ownership"
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -31,14 +32,8 @@ const merchantModels = Object.fromEntries(Object.entries(merchantFixtures).map((
   processor: terms.originalSquareMerchantId ? "Square" : terms.originalStripeMerchantId ? "Stripe" : undefined,
 }]))
 
-type ActionState =
-  | { status: "IDLE" }
-  | { status: "SUCCESS"; redirectTo: string }
-  | { status: "VALIDATION_ERROR" | "CONFLICT" | "UNAVAILABLE" | "SELECTION_UNAVAILABLE"; message: string }
-  | { status: "RATE_LIMITED"; message: string; retryAfterSeconds: number }
-
 type ActionResponse =
-  | { delayMs?: number; state: ActionState; throws?: false }
+  | { delayMs?: number; state: PublicBookingActionState; throws?: false }
   | { delayMs?: number; throws: true }
 
 type BrowserQaBridge = {
@@ -389,7 +384,7 @@ for (const [merchant, seller] of [
       availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
     await page.clock.fastForward(350)
     await goToTimeStep(page, { signedIn: true })
-    await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+    await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
     await expect(page.getByText(`Massage · Payment to ${seller}`)).toBeVisible()
     await expect(page.getByRole("group", { name: "Card to reserve" })).toHaveCount(0)
     await setActionResponses(page, "booking", [{ state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } }])
@@ -409,7 +404,7 @@ test("an online prepayment selection without a processor never offers checkout",
     availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }) })
   await page.clock.fastForward(350)
   await goToTimeStep(page, { signedIn: true })
-  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
   await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled()
   expect((await actionSnapshot(page)).calls).toEqual([])
 })
@@ -424,7 +419,7 @@ test("owner preview can select a time without exposing public availability or su
   })
   await page.clock.fastForward(350)
   await goToTimeStep(page, { signedIn: true })
-  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
   await expect(page.getByText("Appointment submission is disabled in preview.")).toBeVisible()
   await expect(page.locator("form")).toHaveCount(0)
   expect(fixture.availabilityCalls()).toBe(0)
@@ -466,10 +461,10 @@ test("availability waits 350ms and ignores an aborted stale response", async ({ 
   expect(fixture.availabilityBodies[1].primaryServiceVariantId).toBe("variant-1")
 
   await goToTimeStep(page)
-  await expect(page.getByRole("button", { name: "11:00 AM", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "11:00 AM–12:00 PM", exact: true })).toBeVisible()
   releaseFirst()
   await page.clock.runFor(1_000)
-  await expect(page.getByRole("button", { name: "10:00 AM", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })).toHaveCount(0)
   expect(fixture.unexpectedRequests).toEqual([])
 })
 
@@ -558,7 +553,7 @@ test("guest booking keeps one request identity through pending and recovery, the
   })
   await page.clock.fastForward(350)
   await goToTimeStep(page)
-  await page.getByRole("button", { name: "10:00 AM", exact: true }).click()
+  await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
   await setActionResponses(page, "booking", [
     {
       delayMs: 1_000,
@@ -567,7 +562,15 @@ test("guest booking keeps one request identity through pending and recovery, the
     { state: { status: "CONFLICT", message: "This request could not be completed. Start a new request and try again." } },
     { state: { status: "CONFLICT", message: "This request could not be completed. Start a new request and try again." } },
     { delayMs: 500, throws: true },
-    { state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } },
+    { state: {
+      status: "SUCCESS",
+      redirectTo: "/book/browser-qa/success",
+      receipt: {
+        startsAt: "2026-09-02T10:00:00.000Z",
+        endsAt: "2026-09-02T11:00:00.000Z",
+        confirmed: true,
+      },
+    } },
   ])
 
   const bookingForm = page.locator('form:has(input[name="startsAt"])')
@@ -611,6 +614,11 @@ test("guest booking keeps one request identity through pending and recovery, the
   await bookingForm.getByRole("button", { name: "Book selected time" }).click()
   await expect.poll(async () => (await actionSnapshot(page)).pushes).toEqual(["/book/browser-qa/success"])
   await expect(page).toHaveURL(/\/book\/browser-qa\/success$/)
+  const receipt = page.getByRole("status").filter({ hasText: "Appointment confirmed" })
+  await expect(receipt).toContainText(/Arrival .*10:00 AM/)
+  await expect(receipt).toContainText(/Finish .*11:00 AM/)
+  await page.clock.fastForward(350)
+  await goToTimeStep(page)
   expect(await requestIdInput.inputValue()).not.toBe(deliberateRequestId)
 
   const snapshot = await actionSnapshot(page)
@@ -653,7 +661,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
     { state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success" } },
   ])
 
-  const time = page.getByRole("button", { name: "10:00 AM", exact: true })
+  const time = page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })
   const book = page.getByRole("button", { name: "Book selected time" })
   await time.click()
   await expect(page.getByText("QA Provider", { exact: true })).toBeVisible()
@@ -726,4 +734,29 @@ test("signed-in waitlist path submits once without guest identity or external tr
   expect(snapshot.calls[0].fields.guestPhone).toBeUndefined()
   expect(snapshot.pushes).toEqual(["/book/browser-qa/waitlist"])
   expect(fixture.unexpectedRequests).toEqual([])
+})
+
+test("a failed second booking clears the first booking receipt", async ({ page }) => {
+  await pauseClock(page)
+  await openFixture({ page, signedIn: true, merchant: "neither",
+    availability: (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }),
+  })
+  await setActionResponses(page, "booking", [
+    { state: { status: "SUCCESS", redirectTo: "/book/browser-qa?booking=requested",
+      receipt: { confirmed: true, startsAt: "2026-09-02T10:00:00.000Z", endsAt: "2026-09-02T11:00:00.000Z" } } },
+    { state: { status: "CONFLICT", message: "That appointment is no longer available." } },
+  ])
+  const bookTime = async () => {
+    await page.clock.fastForward(350)
+    await goToTimeStep(page, { signedIn: true })
+    await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
+    await page.getByRole("button", { name: "Book selected time" }).click()
+  }
+  await bookTime()
+  const receipt = page.getByRole("heading", { name: "Appointment confirmed" })
+  await expect(receipt).toBeVisible()
+  await bookTime()
+  await expect.poll(async () => (await actionSnapshot(page)).calls.length).toBe(2)
+  await expect(page.getByRole("alert")).toHaveText("That appointment is no longer available.")
+  await expect(receipt).toHaveCount(0)
 })

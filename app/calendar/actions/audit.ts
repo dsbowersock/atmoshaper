@@ -15,6 +15,7 @@ export async function writeCalendarAuditAndNotifications(
     action,
     recipientUserIds,
     payload,
+    notificationPayload,
   }: {
     practiceId: string
     eventId: string
@@ -22,6 +23,7 @@ export async function writeCalendarAuditAndNotifications(
     action: string
     recipientUserIds: string[]
     payload: Record<string, unknown>
+    notificationPayload?: Record<string, unknown>
   },
 ) {
   const safePayload = sanitizeCalendarAuditMetadata(payload)
@@ -41,7 +43,7 @@ export async function writeCalendarAuditAndNotifications(
     actorUserId,
     action,
     recipientUserIds,
-    payload: safePayload,
+    payload: notificationPayload ?? safePayload,
   })
 
   if (intents.length > 0) {

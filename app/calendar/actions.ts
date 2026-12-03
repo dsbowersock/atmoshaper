@@ -34,6 +34,7 @@ import {
   createAvailabilitySchedule,
   createPractice,
 } from "./actions/setup"
+import { ServiceCatalogSaveError } from "@/lib/service-variant-editor"
 import { rescheduleCalendarEvent } from "./actions/reschedule"
 import { cancelPersonalEvent } from "./actions/cancel-personal"
 
@@ -105,12 +106,17 @@ export async function createAvailabilityRuleAction(formData: FormData) {
   return createAvailabilityRule(formData)
 }
 
+function reportServiceSaveError(error: unknown) {
+  if (error instanceof ServiceCatalogSaveError) return { error: error.message }
+  throw error
+}
+
 export async function createServiceAction(formData: FormData) {
-  return createService(formData)
+  return createService(formData).catch(reportServiceSaveError)
 }
 
 export async function updateServiceAction(formData: FormData) {
-  return updateService(formData)
+  return updateService(formData).catch(reportServiceSaveError)
 }
 export async function createAppointmentAction(formData: FormData) {
   return createAppointment(formData)

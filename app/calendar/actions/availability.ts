@@ -122,15 +122,14 @@ export async function assertProviderAvailability({
   timezone: string
   allowOutsideAvailability?: boolean
 }) {
-  const startParts = calendarDateParts(startsAt, timezone)
-  const endParts = calendarDateParts(endsAt, timezone)
+  const { date } = calendarDateParts(startsAt, timezone)
+  const dayStart = dateAtMinute(date, 0, timezone)
+  const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
 
-  if (startParts.date !== endParts.date) {
+  if (endsAt > nextDayStart) {
     throw new Error("Calendar events must stay within one local availability day.")
   }
 
-  const dayStart = dateAtMinute(startParts.date, 0, timezone)
-  const nextDayStart = dateAtMinute(startParts.date, 24 * 60, timezone)
   const [weeklyRules, schedules, overrides] = await Promise.all([
     db.therapistAvailabilityRule.findMany({
       where: { practiceId, therapistId, active: true },
@@ -156,7 +155,7 @@ export async function assertProviderAvailability({
   ])
 
   const availability = resolveAvailabilityForDate({
-    date: startParts.date,
+    date,
     weeklyRules,
     schedules: schedules.map((schedule) => ({
       active: schedule.active,
@@ -173,8 +172,10 @@ export async function assertProviderAvailability({
 
   const availabilityState = availabilityRangeOverrideState({
     availability,
-    startMinute: startParts.minute,
-    endMinute: endParts.minute,
+    date,
+    timeZone: timezone,
+    startsAt,
+    endsAt,
     allowOutsideAvailability,
   })
 
@@ -189,7 +190,8 @@ type SchedulingOverlap = { therapistId: string; resourceIds: string[]; startsAt:
 export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.TransactionClient, slots: SchedulingOverlap[]) {
   await sweepExpiredBookingPrepayments(tx, { bookingGroup: { appointments: { some: {
     OR: slots.map(({ therapistId, resourceIds, startsAt, endsAt }) => ({
-      startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, OR: [
+      event: { startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
+      OR: [
         { therapistId },
         { event: { resourceBookings: { some: { resourceId: { in: resourceIds } } } } },
       ],

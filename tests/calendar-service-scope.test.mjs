@@ -11,7 +11,7 @@ const pass = props => createElement("div", props)
 /** Runs actual server pages against two authorized practices. No live reads or writes. */
 async function fixture(file, { practice, anonymous = false, deny = false } = {}) {
   const reads = []
-  const service = { id: "fictional-service", name: "Example service", variants: [], bodyRegions: [] }
+  const service = { id: "fictional-service", name: "Example service", updatedAt: new Date(0), variants: [], bodyRegions: [] }
   const prisma = {
     practiceMembership: {
       findFirst: async args => {
@@ -21,6 +21,18 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
         return memberships.find(item => !args.where.practiceId || item.practiceId === args.where.practiceId) ?? null
       },
       findMany: async args => { reads.push({ kind: "providers", where: args.where }); return [] },
+    },
+    serviceCategory: {
+      findMany: async ({ where }) => {
+        reads.push({ kind: "categories", where })
+        return [{ id: `category-${where.practiceId}`, name: `Category ${where.practiceId}`, parentId: null }]
+      },
+    },
+    calendarResource: {
+      findMany: async args => {
+        reads.push({ kind: "resources", where: args.where })
+        return [{ id: `room-${args.where.practiceId}`, name: "Room 1" }]
+      },
     },
     serviceType: {
       findMany: async args => { reads.push({ kind: "services", where: args.where }); return [service] },
@@ -68,7 +80,10 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
     const link = findElement(tree, node => node.type === "a" && node.props.href?.includes("practice=b"))
     assert.ok(link)
     if (file !== "app/calendar/services/page.tsx") {
-      assert.equal(findElement(tree, node => node.type === "service-form").props.practiceId, "b")
+      const { props } = findElement(tree, node => node.type === "service-form")
+      assert.equal(props.practiceId, "b")
+      assert.deepEqual(props.categories.map(choice => choice.id), ["category-b"])
+      assert.deepEqual(props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })
   test(`${file} rejects an unowned practice without falling back or reading its catalog`, async () => {

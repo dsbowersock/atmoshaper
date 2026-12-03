@@ -17,7 +17,8 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   const appointment = {
     id: "anchor", eventId: "event", status: "REQUESTED", practiceId: "team", therapistId: "provider",
     startsAt: new Date(Date.now() + 60 * 60_000), endsAt: new Date(Date.now() + 120 * 60_000),
-    event: { status: "REQUESTED", blocksAvailability: true }, departures: [], practiceClient: { userId: "buyer" },
+    event: { status: "REQUESTED", blocksAvailability: true,
+      startsAt: new Date(Date.now() + 45 * 60_000), endsAt: new Date(Date.now() + 150 * 60_000) }, departures: [], practiceClient: { userId: "buyer" },
   }
   const operations = []
   const tx = {
@@ -47,7 +48,12 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     bookingGroup: { update: async () => {} },
     practiceMembership: { findMany: async () => [] },
     practiceStripeMerchant: { findFirst: async () => null },
-    externalCalendarBusyBlock: { findFirst: async () => busy ? { id: "busy" } : null },
+    externalCalendarBusyBlock: { findFirst: async ({ where }) => {
+      assert.deepEqual(where.OR[0], {
+        ownerUserId: appointment.therapistId, startsAt: appointment.event.startsAt, endsAt: appointment.event.endsAt,
+      })
+      return busy ? { id: "busy" } : null
+    } },
   }
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
@@ -153,7 +159,7 @@ test("settlement sends a receipt to review when time elapses during the local bu
     const paid = prepaymentServiceFixture()
     const cutoff = new Date(now.getTime() + 1_000)
     if (deadline === "hold") paid.hold.expiresAt = cutoff
-    else paid.appointment.startsAt = cutoff
+    else paid.appointment.event.startsAt = cutoff
     paid.tx.externalCalendarBusyBlock.findFirst = async () => {
       await Promise.resolve()
       t.mock.timers.setTime(cutoff.getTime())

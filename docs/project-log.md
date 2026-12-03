@@ -1,5 +1,8 @@
 # AtmoShaper Project Log
 
+## December 3 practice service editor integration
+
+Integrate #172, #174 and #175, then #173, on the private #171 branch. Review corrections cover same-route saves, draft recovery after expected server errors, legacy resource assignments, category backfill, and agreement between the public picker and final reservation checks. The browser journey saves and reopens variants, creates and reuses catalog choices, and books a 9:00–9:30 appointment whose provider and both resources are reserved through 10:15. The [verification record](superpowers/plans/2026-12-02-practice-service-editor.md) records the checked revisions.
 ## 2026-12-02 - Separated Stripe setup credentials
 
 Hosted setup in draft PR #169 accepts a matching-mode restricted Stripe key through its own server setting. The setup key cannot authorize collection or replace the settlement credential. The regression covers wrong-mode and full-access keys, owner-only hosted setup, and blocked payment dispatch. [#168 setup scope](superpowers/plans/2026-12-01-appointment-production-decision-168.md#stripe-account-setup-with-collection-off)
@@ -33,6 +36,7 @@ Rechecked the live #138 dependency graph and confirmed `origin/main` at `366e90e
 Independent spec and standards reviews corrected Square merchant reconciliation, sponsorship recovery and payer transitions, shared booking and invitation coverage, and lapse handoff permissions. Admin and billing handover preserves the current qualifying membership through its paid term. A verified Owner can nominate a new billing administrator when the previous grant has ended, and the successor still authorizes their own recurring charges. [Final review plan](superpowers/plans/2026-12-01-web-practice-final-review-138.md)
 
 Application commit `083b31c2` passed 1,403 selected Node tests, lint, TypeScript, Prisma generation and validation, and the provider-disabled build. The existing membership browser fixture now seeds current registration acceptance for signed-in cases. All 20 desktop and mobile Chromium cases passed. Both approved disposable migration runs passed. The seeded original merchant, Stripe appointment receipt, and Supporter subscription were verified before and after the upgrade and after browser testing.
+
 
 ## December 1 Square appointment checkout batch 9
 

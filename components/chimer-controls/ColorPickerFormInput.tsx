@@ -11,6 +11,7 @@ export interface ColorPickerFormInputProps {
   defaultValue: string
   disabled?: boolean
   required?: boolean
+  showValue?: boolean
 }
 
 /** Keeps native form submission while using the shared controlled color picker UI. */
@@ -21,11 +22,12 @@ export function ColorPickerFormInput({
   defaultValue,
   disabled,
   required,
+  showValue,
 }: ColorPickerFormInputProps) {
   const [value, setValue] = useState(defaultValue)
 
   return (
-    <>
+    <div className="flex min-w-0 items-center gap-2">
       <input
         type="hidden"
         name={name}
@@ -41,6 +43,7 @@ export function ColorPickerFormInput({
         disabled={disabled}
         onValueChange={setValue}
       />
-    </>
+      {showValue ? <span className="font-mono text-sm">{value}</span> : null}
+    </div>
   )
 }

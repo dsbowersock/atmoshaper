@@ -38,14 +38,14 @@ export default async function EditServicePage({
     return <ServiceShell practiceId={requestedPractice}><Notice title="No calendar workspace" description="Create or join a calendar workspace before editing services." /></ServiceShell>
   }
 
-  const [service, providers] = await Promise.all([
+  const [service, providers, resources, categories] = await Promise.all([
     prisma.serviceType.findFirst({
       where: { id: serviceId, practiceId: membership.practiceId },
       include: {
         variants: {
           include: {
             resourceRequirements: {
-              include: { resource: true },
+              select: { resourceId: true },
             },
           },
           orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }],
@@ -60,6 +60,16 @@ export default async function EditServicePage({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.calendarResource.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, name: true, active: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+    prisma.serviceCategory.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, parentId: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
   ])
 
   if (!service) {
@@ -68,7 +78,8 @@ export default async function EditServicePage({
 
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} service={service} />
+      {/* A successful same-route save must replace drafts with persisted IDs. */}
+      <ServiceForm key={service.updatedAt.toISOString()} practiceId={membership.practiceId} providers={providers} resources={resources} categories={categories} service={service} />
     </ServiceShell>
   )
 }
