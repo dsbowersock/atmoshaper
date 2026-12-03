@@ -16,6 +16,9 @@ This directory is the repo-backed project wiki. Keep operational, implementation
 
 ## Pages
 
+- [Scheduling and booking](scheduling-and-booking.md)
+- [Publish an approved ticket graph](issue-publication.md)
+
 - [Prepared startup-recovery correction and preservation regression](../audits/2026-11-22-offline-startup-recovery.md)
 - [Changed-candidate amendment for PR #80](../superpowers/plans/2026-11-22-offline-startup-recovery-release.md)
 

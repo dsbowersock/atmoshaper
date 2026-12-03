@@ -1,0 +1,64 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { evaluateReviews } from "../scripts/pr-review-gate.mjs"
+
+const base = "a".repeat(40)
+const skipped = "b".repeat(40)
+const head = "c".repeat(40)
+const path = "app/calendar/handoffs/actions.ts"
+const git = {
+  tree: (sha) => new Map([[path, sha === base ? "before" : sha === skipped ? "unreviewed" : "after"]]),
+  isAncestor: (from, to) => [base, skipped, head].indexOf(from) <= [base, skipped, head].indexOf(to),
+}
+const codexUser = { login: "chatgpt-codex-connector[bot]", type: "Bot" }
+const rabbitUser = { login: "coderabbitai[bot]", type: "Bot" }
+
+function codexComment({ sha = head, unresolved = false, user = codexUser } = {}) {
+  const state = { code_review: { commit_sha: sha, has_unresolved_findings: unresolved, status: "completed" } }
+  return { user, updated_at: "2026-12-03T16:39:00Z", body: `<!-- codex-review-state:v1 ${JSON.stringify(state)} -->` }
+}
+
+function rabbitComment({ from = base, to = head, note = "" } = {}) {
+  const risk = { sourceCommitId: to, coveredCommitId: to, kind: "reviewed" }
+  return {
+    user: rabbitUser,
+    body: [
+      `<!-- final_review_risk_coverage:${JSON.stringify(risk)} -->`,
+      `Reviewing files that changed between ${from} and ${to}.`,
+      '<details><summary>Files selected for processing (1)</summary>',
+      `* \`${path}\``,
+      "</details>",
+      note,
+    ].join("\n"),
+  }
+}
+
+function verify(comments, paths = [path]) {
+  return evaluateReviews({ pr: { number: 176, head: { sha: head } }, mergeBase: base, paths, comments, reviews: [] }, git)
+}
+
+test("an unresolved current Codex finding blocks a PR despite completed CodeRabbit", () => {
+  assert.deepEqual(verify([codexComment({ unresolved: true }), rabbitComment()]), {
+    passed: false, code: "Codex still reports unresolved findings", uncovered: [],
+  })
+})
+
+test("stale or impersonated Codex metadata cannot clear the gate", () => {
+  assert.equal(verify([codexComment({ sha: skipped }), rabbitComment()]).passed, false)
+  assert.equal(verify([codexComment({ user: { ...codexUser, type: "User" } }), rabbitComment()]).passed, false)
+})
+
+test("pending CodeRabbit and a correction with an unreviewed starting blob leave gaps", () => {
+  assert.deepEqual(verify([codexComment(), rabbitComment({ note: "<!-- review_in_progress -->" })]).uncovered, [path])
+  assert.deepEqual(verify([codexComment(), rabbitComment({ from: skipped })]).uncovered, [path])
+})
+
+test("full coverage or a complete reviewed delta chain passes", () => {
+  assert.equal(verify([codexComment(), rabbitComment()]).passed, true)
+  assert.equal(verify([codexComment(), rabbitComment({ to: skipped }), rabbitComment({ from: skipped })]).passed, true)
+})
+
+test("prose-only receipts can pass, while executable docs still require review", () => {
+  assert.equal(verify([], ["docs/audits/receipt.md"]).passed, true)
+  assert.equal(verify([], ["docs/example.mjs"]).passed, false)
+})

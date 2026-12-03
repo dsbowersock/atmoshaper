@@ -11,9 +11,11 @@ cannot install Chromium dependencies on Ubuntu 26.04, which `ubuntu-latest`
 selected in the November 18 run. Keep the supported runner until a separately
 validated browser upgrade changes that requirement.
 
-The CI workflow has two independent starting jobs. **Code quality** installs
+The CI workflow has three independent starting jobs. **Code quality** installs
 dependencies, validates and generates Prisma, then runs lint, typecheck, and
-unit tests. **Browser build** independently installs dependencies, restores the
+the CI Node suite. **Offline background browser** runs the signed renderer
+acceptance fixture in its own job and preserves synthetic diagnostics on
+failure. **Browser build** independently installs dependencies, restores the
 Next.js build cache, generates Prisma, builds the application, and uploads the
 runtime output as an artifact.
 
@@ -24,11 +26,11 @@ it validates that the four lanes cover every ordinary desktop- and
 mobile-Chromium project/spec pair exactly once. Keep that manifest as the source
 of truth for project/spec assignments, and keep the workflow matrix lane IDs
 synchronized with its validated lanes without duplicating the assignment map.
-The 25-minute lane cap includes hosted setup and a rerun-only fallback build;
-it is a bounded failure ceiling, not a target runtime.
+The 40-minute lane cap covers hosted setup, the rerun-only fallback build, and
+diagnostic upload.
 
-The final `qa` job always runs after `code_quality`, `browser_build`, and the
-four-lane `browser_qa` matrix have concluded. It succeeds only when every
+The final `qa` job runs after `code_quality`, `offline_background_browser`,
+`browser_build`, and the four-lane `browser_qa` matrix have concluded. It succeeds only when every
 upstream result succeeded, giving pull requests one stable repository-owned QA
 result.
 
@@ -41,10 +43,11 @@ result.
 | Prisma generation | `code_quality`, `browser_build`, and each `browser_qa` lane | Generate the Prisma client needed by following commands. | `npm run prisma:generate` | Prisma generation cannot produce the client from the current schema and dependencies. |
 | Lint | `code_quality` | Enforce repository lint rules. | `npm run lint` | A source or configuration lint rule is violated. |
 | Typecheck | `code_quality` | Check TypeScript without emitting output. | `npm run typecheck` | A type contract or TypeScript configuration is invalid. |
-| Unit tests | `code_quality` | Exercise the Node unit-test suite. | `npm run test` | A tested behavior or test environment assumption failed. |
+| Node tests | `code_quality` | Run Node tests apart from the isolated offline renderer fixture. | `npm run test:ci-node` | A tested behavior or test environment assumption failed. |
+| Offline background browser | `offline_background_browser` | Mount all bundled renderers and verify signed offline access, expiry, revocation, and replay. | `npm run test:offline-background-browser` | Inspect the renderer ID, console errors, and screenshot in the job artifact. |
 | Next build | `browser_build` | Build the production application used by browser QA. | `npm run build` | A production build, static generation, or build-time dependency failed. |
 | Browser QA | `browser_qa` matrix | Run the exact Playwright partition against the built runtime. | `npm run test:browser` | The assigned browser behavior failed, the lane mapping is invalid, or browser/runtime setup failed. |
-| Final `qa` | `qa` | Aggregate Code quality, Browser build, and all Browser QA lanes. | Run the preceding commands and all four lane discoveries described below. | At least one upstream repository-owned result was not successful. |
+| Final `qa` | `qa` | Aggregate Code quality, Offline background browser, Browser build, and all Browser QA lanes. | Run the preceding commands and all four lane discoveries described below. | At least one upstream repository-owned result was not successful. |
 | Native Android build and Home journey | `native_home` in the Android workflow | Lint and assemble the debug and test APKs, then exercise native Home and legacy-link Back on a fresh Android 35 emulator. | `npm run android:build` and target the synthetic emulator for installed-app instrumentation. | Android build, lint, emulator setup, or an installed-app navigation assertion failed. |
 | Native Android installed tools | `native_home` in the Android workflow | Lint and assemble the debug and test APKs, then run the installed-tool instrumentation on a separate Android 35 emulator. | `npm run android:build` and target the synthetic emulator for installed-app instrumentation. | Android build, lint, emulator setup, or an installed-tool assertion failed. |
 
