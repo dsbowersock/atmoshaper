@@ -149,6 +149,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
 
     const buyer = await buyerContext.newPage()
+    const day = buyer.locator(`[data-public-booking-day="${bookingDate.toISOString().slice(0, 10)}"]`)
     const chooseTime = async (buyerName: string, buyerEmail: string) => {
       await buyer.goto(`/book/${practiceId}`)
       await expect(buyer.getByRole("button", { name: /60 minutes/ })).toBeVisible()
@@ -159,9 +160,15 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
       await buyer.getByLabel("Email", { exact: true }).fill(buyerEmail)
       await buyer.getByLabel("Phone", { exact: true }).fill("202-555-0100")
       await buyer.getByRole("button", { name: "Choose time", exact: true }).click()
+      const nextDates = buyer.getByRole("button", { name: "Next available dates" })
+      await expect(nextDates).toBeVisible()
+      for (let pageIndex = 0; pageIndex < 7 && !(await day.isVisible()); pageIndex += 1) {
+        await nextDates.click()
+      }
+      await expect(day).toBeVisible()
     }
     await chooseTime("Synthetic buyer", `buyer-${run}@example.invalid`)
-    await buyer.getByRole("button", { name: /^9:00\sAM–9:30\sAM$/ }).click()
+    await day.getByRole("button", { name: /^9:00\sAM–9:30\sAM$/ }).click()
     await expect(buyer.getByText(/^Arrival .*9:00\sAM$/)).toBeVisible()
     await expect(buyer.getByText(/^Finish .*9:30\sAM$/)).toBeVisible()
     await buyer.getByRole("button", { name: "Book selected time" }).click()
@@ -185,8 +192,8 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     }
 
     await chooseTime("Another synthetic buyer", `second-buyer-${run}@example.invalid`)
-    await expect(buyer.getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ })).toBeVisible()
-    await expect(buyer.getByRole("button", { name: /^9:45\sAM–10:15\sAM$/ })).toHaveCount(0)
+    await expect(day.getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ })).toBeVisible()
+    await expect(day.getByRole("button", { name: /^9:45\sAM–10:15\sAM$/ })).toHaveCount(0)
   } finally {
     await buyerContext.close()
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })

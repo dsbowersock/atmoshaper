@@ -59,7 +59,7 @@ export async function resolveServiceCategory(
 
   // Match the migration's PostgreSQL case folding. The unique key and
   // ON CONFLICT DO NOTHING also cover independent concurrent service saves.
-  const [{ nameKey }] = await tx.$queryRaw<Array<{ nameKey: string }>>`SELECT lower(${name}::text) AS "nameKey"`
+  const [{ nameKey }] = await tx.$queryRaw<Array<{ nameKey: string }>>`SELECT encode(sha256(convert_to(lower(${name}::text), 'UTF8')), 'hex') AS "nameKey"`
   const key = { practiceId, parentId, nameKey }
   await tx.serviceCategory.createMany({
     data: { ...key, name },
@@ -67,6 +67,8 @@ export async function resolveServiceCategory(
   })
   const canonical = await tx.serviceCategory.findFirst({ where: key })
   if (!canonical) throw new Error(invalidChoice)
+  const [{ sameName }] = await tx.$queryRaw<Array<{ sameName: boolean }>>`SELECT lower(${name}::text) = lower(${canonical.name}::text) AS "sameName"`
+  if (!sameName) throw new Error(invalidChoice)
 
   return {
     categoryId: canonical.id,

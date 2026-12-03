@@ -48,3 +48,9 @@ test("the same save contract accepts 30 complete rows and explicitly rejects 31"
   assert.deepEqual(thirtyOne.variants, [])
   assert.deepEqual(thirtyOne.errors, { variants: "Save up to 30 variants per service." })
 })
+
+test("the editor rejects a reservation that the calendar would otherwise truncate", () => {
+  const result = submit([{ Name: "Oversized reservation", DurationHours: 23, ProcessingHours: 2 }])
+  assert.deepEqual(result.variants, [])
+  assert.match(result.errors.variantProcessingHours0, /together must fit within 24 hours/)
+})

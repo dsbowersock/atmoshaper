@@ -7,7 +7,7 @@ CREATE TABLE "ServiceCategory" (
     "name" TEXT NOT NULL,
     "nameKey" TEXT NOT NULL,
     CONSTRAINT "ServiceCategory_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "ServiceCategory_name_key_check" CHECK ("nameKey" <> '' AND "nameKey" = lower("name"))
+    CONSTRAINT "ServiceCategory_name_key_check" CHECK ("name" <> '' AND "nameKey" = encode(sha256(convert_to(lower("name"), 'UTF8')), 'hex'))
 );
 
 CREATE UNIQUE INDEX "ServiceCategory_practiceId_id_key"
@@ -27,6 +27,7 @@ ALTER TABLE "ServiceType"
     ADD CONSTRAINT "ServiceType_practiceId_categoryId_fkey"
         FOREIGN KEY ("practiceId", "categoryId") REFERENCES "ServiceCategory"("practiceId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
 
+-- Hash normalized names so arbitrarily long legacy labels fit the unique index.
 -- Legacy flat labels remain root categories. Keep the original display text
 -- on each service and leave all historical booking snapshots untouched.
 WITH legacy AS (
@@ -43,7 +44,7 @@ WITH legacy AS (
     ORDER BY "practiceId", lower("name"), "id"
 )
 INSERT INTO "ServiceCategory" ("id", "practiceId", "name", "nameKey")
-SELECT 'legacy-' || "id", "practiceId", "name", lower("name")
+SELECT 'legacy-' || "id", "practiceId", "name", encode(sha256(convert_to(lower("name"), 'UTF8')), 'hex')
 FROM canonical;
 
 UPDATE "ServiceType" AS service
@@ -51,6 +52,7 @@ SET "categoryId" = category."id"
 FROM "ServiceCategory" AS category
 WHERE service."practiceId" = category."practiceId"
     AND category."parentId" IS NULL
-    AND lower(regexp_replace(service."category", '^[[:space:]]+|[[:space:]]+$', '', 'g')) = category."nameKey";
+    AND encode(sha256(convert_to(lower(regexp_replace(service."category", '^[[:space:]]+|[[:space:]]+$', '', 'g')), 'UTF8')), 'hex') = category."nameKey"
+    AND lower(regexp_replace(service."category", '^[[:space:]]+|[[:space:]]+$', '', 'g')) = lower(category."name");
 
 COMMIT;

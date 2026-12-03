@@ -13,7 +13,9 @@ function serviceEditor() {
   const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value)
   const prisma = {
     $transaction: async (save) => save(prisma),
-    $queryRaw: async (_query, name) => [{ nameKey: name.toLowerCase() }],
+    $queryRaw: async (_query, name, canonical) => canonical === undefined
+      ? [{ nameKey: name.toLowerCase() }]
+      : [{ sameName: name.toLowerCase() === canonical.toLowerCase() }],
     serviceCategory: {
       findFirst: async ({ where }) => categories.find((row) => matches(row, where)) ?? null,
       createMany: async ({ data }) => {
