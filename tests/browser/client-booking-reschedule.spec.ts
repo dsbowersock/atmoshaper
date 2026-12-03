@@ -38,9 +38,12 @@ for (const actor of ["guest", "account"] as const) {
       }
       await target.getByRole("button", { name: "Choose time", exact: true }).click()
       const day = target.locator(`[data-public-booking-day="${date}"]`)
-      const next = target.getByRole("button", { name: "Next available dates" })
-      await expect(next).toBeVisible()
-      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
+      const datePicker = target.getByRole("button", { name: "Choose availability date" })
+      await expect(datePicker).toBeVisible()
+      if (!(await day.isVisible())) {
+        await datePicker.click()
+        await target.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+      }
       await expect(day).toBeVisible()
     }
 
