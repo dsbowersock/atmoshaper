@@ -121,6 +121,7 @@ test("a replacement only releases the original after verified payment confirms t
     assert.equal(appointment.status, outcome === "PAID" ? "CONFIRMED" : "CANCELLED")
     assert.equal(hold.state, outcome === "PAID" ? "CONFIRMED" : outcome === "FAILED" ? "RELEASED" : "PAID_REVIEW")
     assert.deepEqual(changedEvents, outcome === "PAID" ? ["event", "original-event"] : [])
+    if (outcome === "PAID") assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, "PAID"), [])
   }
 })
 

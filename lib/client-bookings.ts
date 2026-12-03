@@ -264,6 +264,7 @@ async function lockReplacementSource(tx: Db, source: ReplacementSource) {
   const initial = await read()
   if (!initial || !canReplaceBooking(initial, new Date())) return null
   await lockBookingEvents(tx, initial)
+  await tx.$queryRaw`SELECT id FROM "PracticeClient" WHERE id = ${practiceClientId} FOR NO KEY UPDATE`
   const rows = await read()
   return rows && rows[0].id === originalAppointmentId && canReplaceBooking(rows, new Date())
     && replacementRevision(rows) === source.originalRevision ? rows : null
