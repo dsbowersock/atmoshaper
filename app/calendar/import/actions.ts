@@ -1,15 +1,30 @@
 "use server"
 
+import { Prisma } from "@prisma/client"
+import { after } from "next/server"
 import { revalidatePath } from "next/cache"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
-import { readPracticeImportSubmission, type PracticeImportKind, type PracticeImportRow } from "@/lib/practice-import-input"
+import { isImportEmail, readPracticeImportSubmission, type PracticeImportKind, type PracticeImportRow } from "@/lib/practice-import-input"
 import { PRACTICE_SCHEDULING_ROLES, assertPracticeAccess, currentUserId, lockCalendarOperatorAccess } from "../actions/access"
+import { canDeliverImportEmail, deliverImportEmails } from "./import-notice-delivery"
+import { revalidateCalendarRoutes } from "../actions/revalidation"
+import { lockAppointmentImportSlots } from "./appointment-import"
 import { lockImportCatalog, planPracticeImport, writePracticeImport } from "./import-plan"
+import { loadImportProviders } from "./schedule-scope"
 import { importTargetDigest, issueImportReview, verifyImportReview } from "./review-token"
 
 const importAuditAction = "PRACTICE_RECORDS_IMPORTED"
 const reviewAgain = "The import review has changed or expired. Preview the file again."
+
+function readNoticeCounts(metadata: Prisma.JsonValue) {
+  if (!metadata || Array.isArray(metadata) || typeof metadata !== "object") return null
+  const { accountNotices, emailNotices, missedNotices } = metadata
+  return typeof accountNotices === "number" && typeof emailNotices === "number" && typeof missedNotices === "number"
+    ? { accountNotices, emailNotices, missedNotices }
+    : null
+}
 
 /** Previews valid, allowlisted rows against this operator's selected workspace without writes. */
 export async function previewPracticeImport(practiceId: string, kind: PracticeImportKind, rows: PracticeImportRow[]) {
@@ -27,33 +42,65 @@ export async function previewPracticeImport(practiceId: string, kind: PracticeIm
 }
 
 /** Rechecks the reviewed write set while holding the workspace lock and records an atomic retry receipt. */
-export async function applyPracticeImport(practiceId: string, kind: PracticeImportKind, rows: PracticeImportRow[], token: string) {
+export async function applyPracticeImport(practiceId: string, kind: PracticeImportKind, rows: PracticeImportRow[], token: string, sendNotices = false) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const input = readPracticeImportSubmission(kind, rows)
   const review = input && verifyImportReview({ userId, practiceId, kind, input }, token)
-  if (!input || !review) return { status: "error", message: reviewAgain } as const
+  if (!input || !review || typeof sendNotices !== "boolean" || (sendNotices && kind !== "appointments")) return { status: "error", message: reviewAgain } as const
 
   const applied = await prisma.$transaction(async (tx) => {
+    const schedulingRows = input.flatMap(({ record }) => record.kind === "schedules" || record.kind === "appointments" ? [{ record }] : [])
+    const providerIds = schedulingRows.length
+      ? [...(await loadImportProviders(tx, practiceId, schedulingRows)).values()].filter((id) => id !== null)
+      : []
+    await lockPractitionerCalendar(tx, providerIds)
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
     const receipt = await tx.calendarAuditLog.findFirst({
       where: { id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction },
-      select: { id: true },
+      select: { metadata: true },
     })
-    if (receipt) return true
+    if (receipt) return { notices: readNoticeCounts(receipt.metadata) }
 
-    if (kind === "services") await lockImportCatalog(tx, practiceId)
-    const plan = await planPracticeImport(tx, practiceId, kind, input)
-    if (plan.ready.length !== input.length || importTargetDigest(plan.targets) !== review.targets) return false
-    await writePracticeImport(tx, practiceId, plan)
+    if (kind === "services" || kind === "appointments") await lockImportCatalog(tx, practiceId)
+    const matchesReview = (plan: Awaited<ReturnType<typeof planPracticeImport>>) =>
+      plan.ready.length === input.length && importTargetDigest(plan.targets) === review.targets
+    let plan = await planPracticeImport(tx, practiceId, kind, input)
+    if (!matchesReview(plan)) return false
+    if (plan.kind === "appointments") {
+      if (plan.slots.some(({ therapistId }) => !providerIds.includes(therapistId))) return false
+      await lockAppointmentImportSlots(tx, practiceId, plan)
+      const clientIds = [...new Set(plan.slots.map(({ client }) => client.id))]
+      await tx.$queryRaw(Prisma.sql`
+        SELECT id FROM "PracticeClient" WHERE "practiceId" = ${practiceId}
+        AND id IN (${Prisma.join(clientIds)}) ORDER BY id FOR NO KEY UPDATE
+      `)
+      plan = await planPracticeImport(tx, practiceId, kind, input)
+      if (!matchesReview(plan)) return false
+    }
+    if (plan.kind === "schedules" && plan.groups.some(({ therapistId }) => !providerIds.includes(therapistId))) return false
+    let notices = null
+    if (plan.kind === "appointments" && sendNotices) {
+      const accountNotices = plan.slots.filter(({ client }) => client.userId).length
+      const emailNotices = plan.slots.filter(({ client }) => !client.userId && isImportEmail(client.email?.trim() ?? "")).length
+      notices = { accountNotices, emailNotices, missedNotices: plan.slots.length - accountNotices - emailNotices }
+    }
     await tx.calendarAuditLog.create({
-      data: { id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction, metadata: { kind, count: plan.ready.length } },
+      data: {
+        id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction,
+        metadata: { kind, count: plan.ready.length, ...notices },
+      },
     })
-    return true
-  })
+    await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
+    return { notices }
+  }, { timeout: 15_000 })
   if (!applied) return { status: "error", message: reviewAgain } as const
-  revalidatePath("/calendar")
+  if (applied.notices?.emailNotices && canDeliverImportEmail()) {
+    after(() => deliverImportEmails(review.receiptId).catch(() => {}))
+  }
+  revalidateCalendarRoutes()
   revalidatePath("/calendar/new/appointment")
   revalidatePath("/calendar/services")
-  return { status: "applied", count: input.length } as const
+  revalidatePath("/calendar/my-bookings")
+  return { status: "applied", count: input.length, notices: applied.notices } as const
 }

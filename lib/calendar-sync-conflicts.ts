@@ -2,6 +2,8 @@ import type { Prisma } from "@prisma/client"
 import { intervalsOverlap } from "./calendar.js"
 import { prisma } from "./prisma.ts"
 
+export class ExternalCalendarBusyConflictError extends Error {}
+
 type CalendarDb = typeof prisma | Prisma.TransactionClient
 
 /**
@@ -67,6 +69,6 @@ export async function assertNoExternalCalendarBusyConflict({
   })
 
   if (externalBusyBlockConflicts({ startsAt, endsAt, busyBlocks })) {
-    throw new Error("That provider is busy on their connected Google Calendar.")
+    throw new ExternalCalendarBusyConflictError("That provider is busy on their connected Google Calendar.")
   }
 }

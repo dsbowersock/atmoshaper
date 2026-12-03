@@ -16,13 +16,13 @@ import { applyPracticeImport, previewPracticeImport } from "./actions"
 
 type PreviewRow = {
   line: number
-  status: "invalid" | "duplicate" | "ready"
+  status: "invalid" | "duplicate" | "ready" | "conflict"
   message: string
   display?: { name: string; details: string }
 }
 
-const rowLabels = { ready: "Ready", duplicate: "Duplicate", invalid: "Invalid" }
-const recordNames = { clients: "client", services: "service variant" }
+const rowLabels = { ready: "Ready", duplicate: "Duplicate", invalid: "Invalid", conflict: "Conflict" }
+const recordNames = { clients: "client", services: "service variant", schedules: "staff shift", appointments: "appointment" }
 const subscribeHydration = () => () => {}
 
 function describeRow(kind: PracticeImportKind, row: PracticeImportRow) {
@@ -31,6 +31,17 @@ function describeRow(kind: PracticeImportKind, row: PracticeImportRow) {
   const { record } = parsed
   if (record.kind === "clients") {
     return { name: record.name, details: [record.email, record.phone].filter(Boolean).join(" · ") }
+  }
+
+  if (record.kind === "schedules") {
+    return { name: record.providerEmail, details: `${record.date} · ${row.cells[2]} to ${row.cells[3]}` }
+  }
+  if (record.kind === "appointments") {
+    const [, , , , , , start, end, reserveStart, reserveEnd] = row.cells
+    return {
+      name: `${record.serviceName} · ${record.variantName} · ${record.clientEmail || record.clientName}`,
+      details: `Appointment ${start} to ${end} · Reservation ${reserveStart || start} to ${reserveEnd || end}`,
+    }
   }
 
   const price = record.priceCents === null ? "Price unspecified" : `${(record.priceCents / 100).toFixed(2)} ${record.currency}`
@@ -49,6 +60,8 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
   const [preview, setPreview] = useState<{ rows: PreviewRow[]; ready: PracticeImportRow[]; token: string | null }>()
   const [error, setError] = useState("")
   const [receipt, setReceipt] = useState("")
+  const [sendNotices, setSendNotices] = useState(false)
+  const [applyingReview, setApplyingReview] = useState(false)
 
   function requestPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -56,6 +69,8 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
     setError("")
     setReceipt("")
     setPreview(undefined)
+    setSendNotices(false)
+    setApplyingReview(false)
     startTransition(async () => {
       try {
         if (file.size > MAX_PRACTICE_IMPORT_BYTES) {
@@ -95,17 +110,23 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
   function applyReview() {
     if (!preview?.token) return
     const { ready, token } = preview
+    setApplyingReview(true)
     setError("")
     startTransition(async () => {
       try {
-        const response = await applyPracticeImport(practiceId, kind, ready, token)
+        const response = await applyPracticeImport(practiceId, kind, ready, token, sendNotices)
         if (response.status === "error") {
           setError(response.message)
           setPreview({ ...preview, token: null })
           return
         }
         setPreview(undefined)
-        setReceipt(`Imported ${response.count} ${recordNames[kind]}${response.count === 1 ? "" : "s"}.`)
+        const imported = `Imported ${response.count} ${recordNames[kind]}${response.count === 1 ? "" : "s"}.`
+        const { notices } = response
+        const noticeSummary = notices
+          ? ` Queued ${notices.accountNotices} in-app and ${notices.emailNotices} email notices. ${notices.missedNotices} appointments had no notice destination.`
+          : ""
+        setReceipt(imported + noticeSummary)
       } catch {
         setError("The import result could not be confirmed. Try applying this review again.")
       }
@@ -127,7 +148,7 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
             value={kind}
             disabled={!hydrated || pending}
             onChange={(event) => {
-              setKind(event.currentTarget.value === "services" ? "services" : "clients")
+              setKind(event.currentTarget.value as PracticeImportKind)
               setFile(undefined)
               setError("")
               setReceipt("")
@@ -137,10 +158,21 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
           >
             <option value="clients">Clients</option>
             <option value="services">Service variants</option>
+            <option value="schedules">Staff schedules</option>
+            <option value="appointments">Upcoming appointments</option>
           </select>
         </div>
         {kind === "services" ? (
           <p className="text-sm text-muted-foreground">Imported variants start inactive. Activate them and assign any required resources in Services.</p>
+        ) : null}
+        {kind === "schedules" ? (
+          <p className="text-sm text-muted-foreground">Enter the provider’s practice account email and hours in the practice time zone. Shifts replace regular working hours for the listed dates. Existing dated changes are preserved.</p>
+        ) : null}
+        {kind === "appointments" ? (
+          <p className="text-sm text-muted-foreground">
+            Match an existing provider, client, and active service variant. Use ISO 8601 times with a UTC offset (or Z).
+            Enter reservation times when the provider or room is held beyond the appointment. Leave them blank only when they match the appointment times.
+          </p>
         ) : null}
         <Button asChild variant="outline" size="sm">
           <a href={template} download={`practice-${kind}.csv`}>Download {recordNames[kind]} CSV template</a>
@@ -200,6 +232,16 @@ export function PracticeImportForm({ practiceId }: { practiceId: string }) {
               </tbody>
             </table>
           </div>
+          {preview.token && kind === "appointments" ? (
+            <div className="space-y-1">
+              <Label className="flex items-center gap-2">
+                <input type="checkbox" checked={sendNotices} disabled={pending || applyingReview}
+                  onChange={(event) => setSendNotices(event.currentTarget.checked)} />
+                Send appointment notices
+              </Label>
+              <p className="text-sm text-muted-foreground">Notices are off by default. Clients with accounts get an in-app notice. Email notices are queued for delivery when enabled.</p>
+            </div>
+          ) : null}
           {preview.token ? (
             <Button type="button" onClick={applyReview} disabled={pending}>Import ready rows</Button>
           ) : null}

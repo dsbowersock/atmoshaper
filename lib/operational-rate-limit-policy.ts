@@ -27,6 +27,7 @@ export type OperationalRateLimitRequest =
   | { operation: "EMAIL_SECURITY" }
   | { operation: "EMAIL_PRACTICE_INVITATION"; actorId: string }
   | { operation: "EMAIL_PRACTICE_HANDOFF"; actorId: string }
+  | { operation: "EMAIL_PRACTICE_IMPORT"; actorId: string }
 
 export type OperationalRateLimitRule = {
   policy: string
@@ -95,6 +96,14 @@ export function resolveOperationalRateLimitRules(
       if (!actor) return null
       return [
         rule("email.practice-handoff.account.24h.v1", "ACCOUNT", 10, 24 * HOUR_MS, actor),
+        ...publicEmailRules(),
+      ]
+    }
+    case "EMAIL_PRACTICE_IMPORT": {
+      const actor = accountComponents({ kind: "ACCOUNT_ID", value: request.actorId })
+      if (!actor) return null
+      return [
+        rule("email.practice-import.account.24h.v1", "ACCOUNT", 50, 24 * HOUR_MS, actor),
         ...publicEmailRules(),
       ]
     }

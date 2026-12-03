@@ -3,6 +3,11 @@ export const MAX_PRACTICE_IMPORT_BYTES = 96 * 1024
 
 export const PRACTICE_IMPORT_COLUMNS = {
   clients: ["name", "email", "phone"],
+  schedules: ["provider_email", "date", "start_time", "end_time"],
+  appointments: [
+    "provider_email", "client_email", "client_name", "client_phone", "service", "variant",
+    "starts_at", "ends_at", "reserved_from", "reserved_until",
+  ],
   services: [
     "service", "variant", "duration_minutes", "processing_minutes",
     "buffer_before_minutes", "buffer_after_minutes", "price", "currency",
@@ -29,7 +34,27 @@ export type ServiceImportRecord = {
   priceCents: number | null
   currency: string
 }
-export type PracticeImportRecord = ClientImportRecord | ServiceImportRecord
+export type ScheduleImportRecord = {
+  kind: "schedules"
+  providerEmail: string
+  date: string
+  startMinute: number
+  endMinute: number
+}
+export type AppointmentImportRecord = {
+  kind: "appointments"
+  providerEmail: string
+  clientEmail: string
+  clientName: string
+  clientPhone: string
+  serviceName: string
+  variantName: string
+  startsAt: string
+  endsAt: string
+  reservedFrom: string
+  reservedUntil: string
+}
+export type PracticeImportRecord = ClientImportRecord | ServiceImportRecord | ScheduleImportRecord | AppointmentImportRecord
 
 export type PracticeImportInputRow<RecordType = PracticeImportRecord> = { line: number; record: RecordType }
 type InvalidRow = { line: number; message: string }
@@ -47,10 +72,66 @@ function isName(value: string) {
   return value.length > 0 && value.length <= 120 && !/[\p{Cc}\p{Cf}]/u.test(value)
 }
 
+export function isImportEmail(value: string) {
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/[\p{Cc}\p{Cf}]/u.test(value)
+}
+
+function isImportPhone(phone: string) {
+  const digits = importPhoneKey(phone)
+  return phone.length <= 40 && /^\+?[0-9() .-]+$/.test(phone) && digits.length >= 7 && digits.length <= 15
+}
+
+function isCalendarDate(value: string) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(+date) && date.toISOString().startsWith(value)
+}
+
+function shiftMinute(value: string) {
+  if (!/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(value)) return null
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3))
+}
+
+/** Require a source offset so a repeated local hour maps to the original instant. */
+function sourceInstant(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value)
+    || !isCalendarDate(value.slice(0, 10))) return null
+  const date = new Date(value)
+  return Number.isFinite(+date) ? date.toISOString() : null
+}
+
 /** Validates the allowlisted data on the device and again at the server action. */
 export function readPracticeImportRow(kind: PracticeImportKind, row: PracticeImportRow): PracticeImportInputRow | InvalidRow {
   const cells = row.cells.map((cell) => cell.trim())
   const reject = (message: string): InvalidRow => ({ line: row.line, message })
+  if (kind === "schedules") {
+    const [providerEmail, date, startText, endText] = cells
+    const startMinute = shiftMinute(startText)
+    const endMinute = shiftMinute(endText)
+    if (!isImportEmail(providerEmail)) return reject("Enter the provider’s practice account email.")
+    if (!isCalendarDate(date) || startMinute === null || endMinute === null || endMinute <= startMinute) {
+      return reject("Enter a date (YYYY-MM-DD) and a same-day shift (HH:MM).")
+    }
+    return { line: row.line, record: { kind, providerEmail: providerEmail.toLowerCase(), date, startMinute, endMinute } }
+  }
+  if (kind === "appointments") {
+    const [providerEmail, clientEmail, clientName, clientPhone, serviceName, variantName, start, end, reserveStart, reserveEnd] = cells
+    if (!isImportEmail(providerEmail)) return reject("Enter the provider’s practice account email.")
+    if ((clientEmail && !isImportEmail(clientEmail)) || (clientName && !isName(clientName)) || (clientPhone && !isImportPhone(clientPhone))
+      || (!clientEmail && !(clientName && clientPhone))) return reject("Enter the client’s email or their name and phone.")
+    if (!isName(serviceName) || !isName(variantName)) return reject("Enter the saved service and variant names.")
+    const startsAt = sourceInstant(start)
+    const endsAt = sourceInstant(end)
+    const reservedFrom = reserveStart ? sourceInstant(reserveStart) : startsAt
+    const reservedUntil = reserveEnd ? sourceInstant(reserveEnd) : endsAt
+    if (!startsAt || !endsAt || !reservedFrom || !reservedUntil || endsAt <= startsAt || reservedFrom > startsAt || reservedUntil < endsAt) {
+      return reject("Enter ordered appointment and reservation times with a UTC offset or Z. The reservation must contain the appointment.")
+    }
+    return { line: row.line, record: {
+      kind, providerEmail: providerEmail.toLowerCase(), clientEmail: clientEmail.toLowerCase(), clientName, clientPhone,
+      serviceName, variantName, startsAt, endsAt, reservedFrom, reservedUntil,
+    } }
+  }
   if (kind === "services") {
     const [serviceName, variantName, duration, processing, before, after, price, currencyText] = cells
     if (!isName(serviceName) || !isName(variantName)) return reject("Enter a service and variant name of up to 120 characters each.")
@@ -77,11 +158,10 @@ export function readPracticeImportRow(kind: PracticeImportKind, row: PracticeImp
   const [name, emailText, phone] = cells
   const email = emailText.toLowerCase()
   if (!isName(name)) return { line: row.line, message: "Enter a client name of up to 120 characters." }
-  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /[\p{Cc}\p{Cf}]/u.test(email))) {
+  if (email && !isImportEmail(email)) {
     return { line: row.line, message: "Invalid email address." }
   }
-  const digits = importPhoneKey(phone)
-  if (phone && (phone.length > 40 || !/^\+?[0-9() .-]+$/.test(phone) || digits.length < 7 || digits.length > 15)) {
+  if (phone && !isImportPhone(phone)) {
     return { line: row.line, message: "Invalid phone number." }
   }
   if (!email && !phone) return { line: row.line, message: "Enter an email address or phone number." }
@@ -182,6 +262,16 @@ export function parsePracticeImportCsv(kind: PracticeImportKind, content: string
 
   if (kind === "services" && ["service", "variant", "duration_minutes"].some((column) => !headers.includes(column))) {
     return fail("Include the service, variant, and duration_minutes columns.")
+  }
+
+  if (kind === "schedules" && columns.some((column) => !headers.includes(column))) {
+    return fail("Include provider_email, date, start_time, and end_time.")
+  }
+  if (kind === "appointments" && ["provider_email", "service", "variant", "starts_at", "ends_at"].some((column) => !headers.includes(column))) {
+    return fail("Include provider_email, service, variant, starts_at, and ends_at.")
+  }
+  if (kind === "appointments" && !headers.includes("client_email") && !(headers.includes("client_name") && headers.includes("client_phone"))) {
+    return fail("Include client_email or both client_name and client_phone.")
   }
 
   const positions = columns.map((column) => headers.indexOf(column))

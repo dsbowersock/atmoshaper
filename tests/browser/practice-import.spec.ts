@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type Route } from "@playwright/test"
+import { deliverCalendarImportNotice } from "../../lib/calendar-import-notices"
+import { dateAtMinute } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -190,5 +192,255 @@ test("staff preview clients and services before importing them to their practice
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: staff.id } })
     await prisma.user.deleteMany({ where: { id: { in: [staff.id, owner.id] } } })
+  }
+})
+
+test("staff review dated schedule conflicts before importing a provider shift", async ({ page, context, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Practice import browser QA needs a base URL.")
+
+  const run = randomUUID()
+  const owner = { id: `owner-${run}`, name: "Synthetic provider", email: `owner-${run}@example.invalid`, authSessionVersion: 0 }
+  const staff = { id: `staff-${run}`, name: "Synthetic receptionist", email: `staff-${run}@example.invalid`, authSessionVersion: 0 }
+  const practiceId = `practice-${run}`
+  const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+  const closed = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
+  try {
+    await prisma.$transaction([
+      ...[owner, staff].map((actor) => prisma.user.create({ data: {
+        ...actor,
+        emailVerified: new Date(),
+        legalAcceptances: {
+          create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+            documentKey: document.key,
+            documentVersion: document.version,
+          })),
+        },
+      } })),
+      prisma.practice.create({ data: { id: practiceId, slug: practiceId, name: "Synthetic import practice", timezone: "America/New_York" } }),
+      prisma.practiceMembership.create({ data: { practiceId, userId: staff.id, role: "STAFF" } }),
+      prisma.practiceMembership.create({ data: { practiceId, userId: owner.id, role: "OWNER" } }),
+      prisma.calendarAvailabilityOverride.create({ data: {
+        practiceId, therapistId: owner.id, date: dateAtMinute(closed, 0, "America/New_York"), timezone: "America/New_York", kind: "CLOSED",
+      } }),
+    ])
+    await installSignedInSessionCookie(context, baseURL, staff)
+    await page.goto(`/calendar/import?practice=${practiceId}`)
+    await page.getByLabel("Record type").selectOption("schedules")
+    await page.getByLabel("CSV file").setInputFiles({
+      name: "schedules.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from([
+        "provider_email,date,start_time,end_time",
+        `${owner.email},${date},09:00,16:00`,
+        `${owner.email},${date},09:00,16:00`,
+        `${owner.email},${closed},09:00,16:00`,
+        `${staff.email},${date},09:00,16:00`,
+      ].join("\n")),
+    })
+    const preview = page.getByRole("button", { name: "Preview import" })
+    const review = page.getByRole("table", { name: "Import preview" })
+    await preview.click()
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("Ready")
+    await expect(review.getByRole("row", { name: /^3 / })).toContainText("Duplicate")
+    await expect(review.getByRole("row", { name: /^4 / })).toContainText("Conflict")
+    await expect(review.getByRole("row", { name: /^5 / })).toContainText("No unique provider in this practice")
+    await page.getByRole("button", { name: "Import ready rows" }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Imported 1 staff shift" })).toBeVisible()
+    await preview.click()
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("Already in this practice")
+    await expect(page.getByRole("button", { name: "Import ready rows" })).toHaveCount(0)
+
+    const ownerContext = await context.browser()!.newContext()
+    try {
+      await installSignedInSessionCookie(ownerContext, baseURL, owner)
+      const availability = await ownerContext.newPage()
+      await availability.goto(`${baseURL}/calendar/availability?practice=${practiceId}`)
+      await availability.getByRole("tab", { name: "History" }).click()
+      await expect(availability.getByText(/Synthetic provider.*9:00 AM-4:00 PM/)).toBeVisible()
+    } finally {
+      await ownerContext.close()
+    }
+  } finally {
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [staff.id, owner.id] } } })
+    await prisma.user.deleteMany({ where: { id: { in: [staff.id, owner.id] } } })
+  }
+})
+
+test("staff import upcoming appointments with distinct client and reservation times", async ({ page, context, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Practice import browser QA needs a base URL.")
+
+  const run = randomUUID()
+  const staff = { id: `staff-${run}`, name: "Synthetic receptionist", email: `staff-${run}@example.invalid`, authSessionVersion: 0 }
+  const owner = { id: `owner-${run}`, name: "Synthetic provider", email: `owner-${run}@example.invalid` }
+  const client = { id: `account-${run}`, name: "Synthetic linked client", email: `account-${run}@example.invalid`, authSessionVersion: 0 }
+  const practiceId = `practice-${run}`
+  const clientId = `client-${run}`
+  const roomId = `room-${run}`
+  const timezone = "Asia/Tokyo"
+  const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+  const fixed = (time: string) => `${date}T${time}:00+09:00`
+  try {
+    await prisma.$transaction([
+      prisma.user.create({ data: {
+        ...staff,
+        emailVerified: new Date(),
+        legalAcceptances: {
+          create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+            documentKey: document.key,
+            documentVersion: document.version,
+          })),
+        },
+      } }),
+      prisma.user.create({ data: owner }),
+      prisma.user.create({ data: {
+        ...client, emailVerified: new Date(),
+        legalAcceptances: {
+          create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+            documentKey: document.key, documentVersion: document.version,
+          })),
+        },
+      } }),
+      prisma.practice.create({ data: { id: practiceId, slug: practiceId, name: "Synthetic import practice", timezone } }),
+      prisma.practiceMembership.create({ data: { practiceId, userId: staff.id, role: "STAFF" } }),
+      prisma.practiceMembership.create({ data: { practiceId, userId: owner.id, role: "OWNER" } }),
+      prisma.practiceClient.create({ data: { id: clientId, practiceId, displayName: "Synthetic guest", email: "guest@example.invalid" } }),
+      prisma.practiceClient.create({ data: { practiceId, userId: client.id, displayName: client.name, email: client.email } }),
+      prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Synthetic room" } }),
+      prisma.serviceType.create({ data: {
+        practiceId, name: "Staff service", durationMinutes: 30,
+        variants: { create: { name: "30 minutes", durationMinutes: 30, resourceRequirements: { create: { resourceId: roomId } } } },
+      } }),
+      prisma.calendarAvailabilityOverride.create({ data: {
+        practiceId, therapistId: owner.id, date: dateAtMinute(date, 0, timezone), timezone, kind: "OPEN",
+        intervals: { create: { startMinute: 8 * 60, endMinute: 17 * 60 } },
+      } }),
+      prisma.calendarEvent.create({ data: {
+        practiceId, ownerUserId: owner.id, kind: "PERSONAL", title: "Existing busy time",
+        startsAt: new Date(fixed("11:00")), endsAt: new Date(fixed("12:00")), timezone,
+      } }),
+      prisma.calendarEvent.create({ data: {
+        practiceId, kind: "CLASS", title: "Existing room reservation",
+        startsAt: new Date(fixed("15:00")), endsAt: new Date(fixed("15:45")), timezone,
+        resourceBookings: { create: { resourceId: roomId, startsAt: new Date(fixed("15:00")), endsAt: new Date(fixed("15:45")) } },
+      } }),
+    ])
+    await installSignedInSessionCookie(context, baseURL, staff)
+    await page.goto(`/calendar/import?practice=${practiceId}`)
+    await page.getByLabel("Record type").selectOption("appointments")
+    const file = page.getByLabel("CSV file")
+    const upload = async (rows: string[]) => {
+      await file.setInputFiles({
+        name: "appointments.csv", mimeType: "text/csv",
+        buffer: Buffer.from(["provider_email,client_email,service,variant,starts_at,ends_at,reserved_from,reserved_until", ...rows].join("\n")),
+      })
+      await page.getByRole("button", { name: "Preview import" }).click()
+    }
+    const row = (start: string, end: string, reserveStart: string, reserveEnd: string, email = "guest@example.invalid") =>
+      [owner.email, email, "Staff service", "30 minutes", fixed(start), fixed(end), fixed(reserveStart), fixed(reserveEnd)].join(",")
+    const first = row("10:15", "10:45", "10:00", "10:55")
+    const duringBusyTime = row("10:50", "11:00", "10:50", "11:15")
+    const review = page.getByRole("table", { name: "Import preview" })
+    const importButton = page.getByRole("button", { name: "Import ready rows" })
+    const notices = page.getByRole("checkbox", { name: /notice/i })
+    await upload([
+      first, first, duringBusyTime,
+      row("13:00", "13:30", "13:00", "13:30", "outside@example.invalid"),
+      row("14:30", "14:50", "14:30", "15:05"),
+    ])
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("Ready")
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("10:15:00")
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("10:55:00")
+    await expect(review.getByRole("row", { name: /^3 / })).toContainText("Duplicate")
+    await expect(review.getByRole("row", { name: /^4 / })).toContainText("Conflict")
+    await expect(review.getByRole("row", { name: /^5 / })).toContainText("No unique client in this practice")
+    await expect(review.getByRole("row", { name: /^6 / })).toContainText("A required room or resource is no longer available.")
+    await expect(notices).not.toBeChecked()
+
+    const guardedImport = (url: URL) => url.pathname === "/calendar/import"
+    const loseApplyResponse = async (route: Route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      const response = await route.fetch()
+      expect(response.ok()).toBe(true)
+      await route.abort("failed")
+    }
+    await page.route(guardedImport, loseApplyResponse)
+    await importButton.click()
+    await expect(page.getByRole("alert").filter({ hasText: "The import result could not be confirmed." })).toBeVisible()
+    await page.unroute(guardedImport, loseApplyResponse)
+    await importButton.click()
+    await expect(page.getByRole("status").filter({ hasText: "Imported 1 appointment" })).toBeVisible()
+
+    await upload([first])
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText("Already in this practice")
+    await expect(importButton).toHaveCount(0)
+    const calendar = await context.newPage()
+    await calendar.goto(`/calendar?practice=${practiceId}&view=practice&date=${date}`)
+    await expect(calendar.getByText(/Staff service/)).toBeVisible()
+    const saved = await prisma.appointment.findMany({
+      where: { practiceId },
+      select: { startsAt: true, endsAt: true, event: { select: {
+        startsAt: true, endsAt: true, notificationIntents: true,
+        resourceBookings: { select: { startsAt: true, endsAt: true, resourceId: true } },
+      } } },
+    })
+    expect(saved).toEqual([{
+      startsAt: new Date(fixed("10:15")), endsAt: new Date(fixed("10:45")),
+      event: {
+        startsAt: new Date(fixed("10:00")), endsAt: new Date(fixed("10:55")), notificationIntents: [],
+        resourceBookings: [{ resourceId: roomId, startsAt: new Date(fixed("10:00")), endsAt: new Date(fixed("10:55")) }],
+      },
+    }])
+    expect(await prisma.calendarImportNotice.count({ where: { event: { practiceId } } })).toBe(0)
+
+    await upload([
+      row("13:00", "13:30", "13:00", "13:30"),
+      row("14:00", "14:30", "14:00", "14:30", client.email),
+    ])
+    await expect(review.getByText(/Email notice available/)).toBeVisible()
+    await expect(review.getByText(/In-app notice available/)).toBeVisible()
+    await notices.check()
+    await page.route(guardedImport, loseApplyResponse)
+    await importButton.click()
+    await expect(page.getByRole("alert").filter({ hasText: "The import result could not be confirmed." })).toBeVisible()
+    await page.unroute(guardedImport, loseApplyResponse)
+    await importButton.click()
+    await expect(page.getByRole("status").filter({ hasText: "Queued 1 in-app and 1 email notices" })).toBeVisible()
+    const queued = await prisma.calendarImportNotice.findMany({ where: { event: { practiceId } } })
+    expect(queued).toHaveLength(1)
+    expect(queued[0].attemptedAt).toBeNull()
+    expect(queued[0].deliveredAt).toBeNull()
+    expect(await prisma.calendarNotificationIntent.count({ where: { event: { practiceId }, recipientUserId: client.id } })).toBe(1)
+
+    const sent: string[] = []
+    const secret = process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim()
+    if (!secret) throw new Error("An authentication secret is required for browser QA.")
+    const send = async (address: string) => {
+      sent.push(address)
+      return true
+    }
+    const deliveries = await Promise.all([
+      deliverCalendarImportNotice(prisma, queued[0].eventId, { secret, send }),
+      deliverCalendarImportNotice(prisma, queued[0].eventId, { secret, send }),
+    ])
+    expect(deliveries.sort()).toEqual([false, true])
+    expect(sent).toEqual(["guest@example.invalid"])
+
+    const clientContext = await context.browser()!.newContext()
+    try {
+      await installSignedInSessionCookie(clientContext, baseURL, client)
+      const myBookings = await clientContext.newPage()
+      await myBookings.goto(`${baseURL}/calendar/my-bookings`)
+      await expect(myBookings.getByText("Your practice imported this appointment.")).toHaveCount(1)
+    } finally {
+      await clientContext.close()
+    }
+
+  } finally {
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [staff.id, client.id] } } })
+    await prisma.user.deleteMany({ where: { id: { in: [staff.id, owner.id, client.id] } } })
   }
 })
