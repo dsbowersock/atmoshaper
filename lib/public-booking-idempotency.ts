@@ -100,6 +100,7 @@ export async function findPublicBookingRequest(
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },
         select: {
+          id: true,
           bookingGroupOrder: true,
           serviceVariantId: true,
           therapistId: true,

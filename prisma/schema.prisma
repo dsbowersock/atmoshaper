@@ -2951,6 +2951,8 @@ model Appointment {
   cardReserveCancelledAt DateTime?
   cardReserveOriginalStart DateTime?
   cardReserveFeeRevokedAt DateTime?
+  clientConfirmedAt DateTime?
+  serviceCancellationPolicy String?
   id               String            @id @default(cuid())
   eventId          String            @unique
   practiceId       String

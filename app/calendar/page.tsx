@@ -57,6 +57,7 @@ export default async function CalendarPage({
   function personalFallback(practiceUnavailable = false) {
     return <>
       <nav aria-label="Appointment updates" className="px-4 py-2 text-sm">
+        <Link className="underline" href="/calendar/my-bookings">My bookings</Link> ·{" "}
         <Link className="underline" href="/calendar/handoffs">Appointment handoffs</Link>
         {hasSquare && !hasAppointmentStripeReceipts && <> · <Link className="underline" href={squarePaymentPath}>Appointment payments</Link></>}
         {hasAppointmentStripeReceipts && <> · <Link className="underline" href="/calendar/appointment-payments">Appointment payments</Link></>}
@@ -185,6 +186,7 @@ export default async function CalendarPage({
           )}
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+          <Link className="underline" href="/calendar/my-bookings">My bookings</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
           {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
             <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>{stripeAppointmentSetupOnly() ? "Stripe setup" : "Stripe payments"}</Link>

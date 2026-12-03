@@ -50,6 +50,7 @@ type BookingService = {
   id: string
   name: string
   description: string | null
+  cancellationPolicy?: string | null
   variants: BookingVariant[]
 }
 
@@ -80,6 +81,7 @@ type SequenceOption = {
 
 type BookingOptionModel = {
   practiceId: string
+  initialService?: string
   practiceSlug: string
   practiceName: string
   timeZone: string
@@ -300,7 +302,8 @@ export function BookingPicker({
     joinBookingWaitlistWithRecovery,
     INITIAL_PUBLIC_BOOKING_ACTION_STATE,
   )
-  const firstPrimaryVariant = model.primaryServices[0]?.variants[0]
+  const firstPrimaryVariant = model.primaryServices.flatMap((service) => service.variants)
+    .find((variant) => variant.id === model.initialService) ?? model.primaryServices[0]?.variants[0]
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const [activeStep, setActiveStep] = useState<BookingStep>("services")
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
@@ -344,6 +347,11 @@ export function BookingPicker({
   ), [addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
+  const cancellationTerms = selectedSequenceOption?.items.map(({ serviceVariantId, serviceName }) => {
+    const service = [...model.primaryServices, ...model.addOnServices]
+      .find((entry) => entry.variants.some((variant) => variant.id === serviceVariantId))
+    return { serviceVariantId, serviceName, policy: service?.cancellationPolicy ?? null }
+  })
   const awaitsAvailabilityRecheck = sequenceHasSuppressedOption && sequenceOptions.length === 0
   const requiresPrepayment = Boolean(model.policy.prepaymentPolicyVersion)
   const terms = selectedSequenceOption?.items.map((item) => ({
@@ -608,6 +616,9 @@ export function BookingPicker({
           <h2 className="font-semibold">{receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
           <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
           <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
+          {receipt.managementHref && (
+            <Link className="text-sm text-primary underline" prefetch={false} href={receipt.managementHref}>Manage booking</Link>
+          )}
         </section>
       ) : null}
       {heroStepIndicatorTarget ? createPortal(<BookingStepBadges activeStep={activeStep} />, heroStepIndicatorTarget) : null}
@@ -879,6 +890,12 @@ export function BookingPicker({
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? selectedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
+                    {cancellationTerms && (
+                      <input type="hidden" name="cancellationPolicies" value={JSON.stringify(cancellationTerms.map(({ serviceVariantId, policy }) => [serviceVariantId, policy]))} />
+                    )}
+                    {cancellationTerms?.map(({ serviceVariantId, serviceName, policy }) => policy && (
+                      <p key={serviceVariantId} className="whitespace-pre-line text-sm">{serviceName} cancellation policy. {policy}</p>
+                    ))}
                     {requiresPrepayment && <>
                       <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
