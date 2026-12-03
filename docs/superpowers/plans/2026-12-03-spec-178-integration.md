@@ -92,3 +92,13 @@ Clients can confirm attendance, cancel within the displayed cutoff, and start a 
 Both desktop and mobile Chromium journeys passed against disposable PostgreSQL. The focused suites passed 52 booking, waitlist, and capability checks, 23 session and privacy checks, 90 Calendar and payment checks, and the existing Calendar browser regression. TypeScript, targeted lint, the local migration, and the integrated diff check passed. Browser testing exposed and verified the fixes for the missing policy projection and incorrect guest receipt identifier.
 
 #212 and #225 can start. #220 and #221 still have native blockers.
+
+### Batch 2 · Client and service import
+
+**Integrated head** `23424ffb2dc329031ab66d3d43a344c9f967f6a8` · **Ticket** #226
+
+Staff preview client and service CSVs in Calendar, review duplicates and invalid data, and apply the approved rows to their own practice. The import rejects clinical columns. Imported services and variants start inactive and internal until staff configure them.
+
+Both desktop and mobile Chromium journeys passed against disposable PostgreSQL. The cases covered practice isolation, stale-preview rejection, a lost-response retry, duplicate prevention, and saved service price and occupancy. The CI harness passed all 162 checks, including 42 browser project and spec pairs. Four focused Node test files, Prisma generation, TypeScript, targeted lint, and the integrated diff check passed.
+
+#227 can start. The solo-practice acceptance journey in #228 still depends on #180, #212, and #227.
