@@ -82,3 +82,13 @@ GitHub recorded 58 open sub-issues and 44 blocking links at the initial read on 
 | [#236](https://github.com/dsbowersock/atmoshaper/issues/236) | Support book, request, call, and assisted booking | — |
 
 ## Integration checkpoints
+
+### Batch 1 · Client self-service
+
+**Integrated head** `dd248a8da536ff0ce2fcea45b52001b2a1204bab` · **Ticket** #211
+
+Clients can confirm attendance, cancel within the displayed cutoff, and start a fresh booking with current terms. A signed guest link expires and is scoped to the intended booking. Calendar staff can see the confirmation and cancellation. Active handoffs and unsettled ordinary payments require practice assistance.
+
+Both desktop and mobile Chromium journeys passed against disposable PostgreSQL. The focused suites passed 52 booking, waitlist, and capability checks, 23 session and privacy checks, 90 Calendar and payment checks, and the existing Calendar browser regression. TypeScript, targeted lint, the local migration, and the integrated diff check passed. Browser testing exposed and verified the fixes for the missing policy projection and incorrect guest receipt identifier.
+
+#212 and #225 can start. #220 and #221 still have native blockers.
