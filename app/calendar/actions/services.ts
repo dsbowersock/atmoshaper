@@ -23,14 +23,8 @@ import {
   serviceBookingRole,
   serviceCountsTowardCapacity,
 } from "./service-catalog"
-
-function parseResourceNames(formData: FormData) {
-  return fieldString(formData, "resourceNames")
-    .split(",")
-    .map((name) => name.trim())
-    .filter(Boolean)
-    .slice(0, 10)
-}
+import { resolveServiceCategory } from "./service-categories"
+import { resolveServiceResources, saveServiceResources } from "./service-resources"
 
 function parseBodyRegions(formData: FormData) {
   return fieldString(formData, "bodyRegions")
@@ -114,46 +108,16 @@ async function assertServiceCatalogLimits({
   }
 }
 
-/**
- * Resolves named practice resources inside the service write transaction.
- * Existing resources are reused by name; missing resources are created and the
- * resulting records are returned for variant-resource join rows.
- */
-async function ensureCalendarResources(tx: Prisma.TransactionClient, practiceId: string, names: string[]) {
-  const resources = []
-
-  for (const name of names) {
-    const existing = await tx.calendarResource.findFirst({
-      where: { practiceId, name },
-    })
-
-    if (existing) {
-      resources.push(existing)
-    } else {
-      resources.push(await tx.calendarResource.create({
-        data: {
-          practiceId,
-          name,
-        },
-      }))
-    }
-  }
-
-  return resources
-}
-
 export async function createService(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
-  const category = fieldString(formData, "category")
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   const variants = parseServiceVariants(formData)
-  const resourceNames = parseResourceNames(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({
     modality: fieldString(formData, "modality"),
@@ -182,12 +146,14 @@ export async function createService(formData: FormData) {
   }
 
   const service = await prisma.$transaction(async (tx) => {
+    const resources = await resolveServiceResources(tx, practiceId, formData)
+    const category = await resolveServiceCategory(tx, practiceId, formData)
     const createdService = await tx.serviceType.create({
       data: {
         practiceId,
         name,
         description: description || null,
-        category: category || null,
+        ...category,
         color: color || null,
         durationMinutes: variants[0].durationMinutes,
         bufferMinutes: variants[0].bufferAfterMinutes,
@@ -229,16 +195,7 @@ export async function createService(formData: FormData) {
       include: { variants: true },
     })
 
-    const resources = await ensureCalendarResources(tx, practiceId, resourceNames)
-    if (resources.length > 0) {
-      await tx.serviceVariantResource.createMany({
-        data: createdService.variants.flatMap((variant) => resources.map((resource) => ({
-          serviceVariantId: variant.id,
-          resourceId: resource.id,
-        }))),
-        skipDuplicates: true,
-      })
-    }
+    await saveServiceResources(tx, createdService.variants, new Set(), resources)
 
     return createdService
   })
@@ -255,12 +212,10 @@ export async function updateService(formData: FormData) {
   const serviceId = fieldString(formData, "serviceId")
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
-  const category = fieldString(formData, "category")
   const bookingRole = serviceBookingRole(formData)
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   const variants = parseServiceVariants(formData)
-  const resourceNames = parseResourceNames(formData)
   const resultingActive = !fieldBoolean(formData, "inactive")
   const clinicalFields = sanitizeServiceClinicalTemplatePayload({
     modality: fieldString(formData, "modality"),
@@ -306,12 +261,14 @@ export async function updateService(formData: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const resources = await resolveServiceResources(tx, practiceId, formData)
+    const category = await resolveServiceCategory(tx, practiceId, formData)
     await tx.serviceType.update({
       where: { id: serviceId },
       data: {
         name,
         description: description || null,
-        category: category || null,
+        ...category,
         color: color || null,
         durationMinutes: variants[0].durationMinutes,
         bufferMinutes: variants[0].bufferAfterMinutes,
@@ -386,20 +343,8 @@ export async function updateService(formData: FormData) {
       }
     }
 
-    await tx.serviceVariantResource.deleteMany({
-      where: { serviceVariant: { serviceTypeId: serviceId } },
-    })
-
-    const resources = await ensureCalendarResources(tx, practiceId, resourceNames)
-    if (resources.length > 0) {
-      await tx.serviceVariantResource.createMany({
-        data: savedVariants.flatMap((variant) => resources.map((resource) => ({
-          serviceVariantId: variant.id,
-          resourceId: resource.id,
-        }))),
-        skipDuplicates: true,
-      })
-    }
+    const existingVariantIds = new Set(variants.flatMap(({ id }) => id ? [id] : []))
+    await saveServiceResources(tx, savedVariants, existingVariantIds, resources)
   })
 
   revalidatePath("/calendar")

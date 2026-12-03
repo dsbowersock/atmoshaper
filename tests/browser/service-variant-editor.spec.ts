@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
+import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("a practice owner corrects an incomplete variant and reopens all three saved choices", async ({ page, context, baseURL }) => {
+test("a practice owner corrects an incomplete variant and reopens the saved service catalog choices", async ({ page, context, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
   if (!baseURL) throw new Error("Service editor browser QA needs a base URL.")
 
@@ -17,17 +18,58 @@ test("a practice owner corrects an incomplete variant and reopens all three save
   }
 
   const practiceId = `practice-${run}`
+  const bookingDate = new Date()
+  bookingDate.setUTCDate(bookingDate.getUTCDate() + 1)
+  bookingDate.setUTCHours(9, 0, 0, 0)
+  const buyerContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
   try {
     await prisma.$transaction([
-      prisma.user.create({ data: { ...owner, emailVerified: new Date() } }),
+      prisma.user.create({
+        data: {
+          ...owner,
+          emailVerified: new Date(),
+          legalAcceptances: {
+            create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+              documentKey: document.key,
+              documentVersion: document.version,
+            })),
+          },
+        },
+      }),
       prisma.practice.create({
-        data: { id: practiceId, slug: practiceId, name: "Synthetic service practice" },
+        data: {
+          id: practiceId,
+          slug: practiceId,
+          name: "Synthetic service practice",
+          timezone: "UTC",
+          bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM" } },
+        },
       }),
       prisma.practiceMembership.create({ data: { practiceId, userId: owner.id, role: "OWNER" } }),
+      prisma.calendarResource.create({ data: { practiceId, name: "Room 1" } }),
+      prisma.therapistAvailabilityRule.create({
+        data: {
+          practiceId,
+          therapistId: owner.id,
+          dayOfWeek: bookingDate.getUTCDay(),
+          startMinute: 9 * 60,
+          endMinute: 13 * 60,
+          timezone: "UTC",
+        },
+      }),
     ])
     await installSignedInSessionCookie(context, baseURL, owner)
     await page.goto(`/calendar/services/new?practice=${practiceId}`)
     await page.getByLabel("Service name", { exact: true }).fill("Synthetic massage")
+    const category = page.getByRole("searchbox", { name: "Category (optional)" })
+    const resources = page.getByRole("group", { name: "Required resources" })
+    const resourceSearch = resources.getByLabel("Search resources")
+    await category.fill("Massage")
+    await page.getByRole("button", { name: "Create category “Massage”" }).press("Enter")
+    await resourceSearch.fill(" room ")
+    await resources.getByRole("checkbox", { name: "Room 1" }).press("Space")
+    await resourceSearch.fill("Table warmer")
+    await resources.getByRole("button", { name: "Create resource “Table warmer”" }).press("Enter")
 
     const variant = (index: number) => page.getByRole("group", { name: `Variant ${index}`, exact: true })
     const field = (index: number, label: string) => variant(index).getByLabel(label, { exact: true })
@@ -68,6 +110,8 @@ test("a practice owner corrects an incomplete variant and reopens all three save
     await expect(field(1, "Variant name")).toHaveValue("30 minutes")
     await expect(field(1, "Price (USD)")).toHaveValue("0")
     await expect(timing(1, "Buffer after", "Minutes")).toHaveValue("45")
+    await expect(variant(1).getByText("Client appointment", { exact: true })).toBeVisible()
+    await expect(variant(1).getByText("Calendar occupancy", { exact: true })).toBeVisible()
     await expect(field(2, "Variant name")).toHaveValue("60 minutes")
     await expect(field(2, "Price (CAD)")).toHaveValue("85.75")
     await expect(timing(2, "Service duration", "Hours")).toHaveValue("1")
@@ -76,8 +120,78 @@ test("a practice owner corrects an incomplete variant and reopens all three save
     await expect(timing(3, "Service duration", "Hours")).toHaveValue("1")
     await expect(timing(3, "Service duration", "Minutes")).toHaveValue("30")
     await expect(field(3, "Hide from client booking")).toBeChecked()
+    await expect(page.getByRole("status").filter({ hasText: /^Massage$/ })).toBeVisible()
+    await expect(resources.getByRole("checkbox", { name: "Room 1" })).toBeChecked()
+    await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
+
+    await category.fill("Sports")
+    await page.getByRole("button", { name: "Create “Sports” under Massage" }).press("Enter")
+    const update = page.getByRole("button", { name: "Update service" })
+    const submitUpdate = async () => {
+      const saved = page.waitForResponse((response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === new URL(page.url()).pathname,
+      )
+      await update.click()
+      expect((await saved).ok()).toBe(true)
+      await page.reload()
+    }
+    await submitUpdate()
+    await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
+
+    await category.fill(" sports ")
+    const suggestions = page.getByRole("list", { name: "Category suggestions" })
+    await suggestions.getByRole("button", { name: "Massage / Sports" }).press("Enter")
+    await page.getByLabel("Service name", { exact: true }).fill("Synthetic massage updated")
+    await submitUpdate()
+    await expect(page.getByLabel("Service name", { exact: true })).toHaveValue("Synthetic massage updated")
+    await expect(page.getByRole("status").filter({ hasText: /^Massage \/ Sports$/ })).toBeVisible()
+    await expect(resources.getByRole("checkbox", { name: "Room 1" })).toBeChecked()
+    await expect(resources.getByRole("checkbox", { name: "Table warmer" })).toBeChecked()
+
+    const buyer = await buyerContext.newPage()
+    const chooseTime = async (buyerName: string, buyerEmail: string) => {
+      await buyer.goto(`/book/${practiceId}`)
+      await expect(buyer.getByRole("button", { name: /60 minutes/ })).toBeVisible()
+      await expect(buyer.getByRole("button", { name: /90 minutes/ })).toHaveCount(0)
+      await buyer.getByRole("button", { name: /30 minutes/ }).click()
+      await buyer.getByRole("button", { name: "Continue", exact: true }).click()
+      await buyer.getByLabel("Name", { exact: true }).fill(buyerName)
+      await buyer.getByLabel("Email", { exact: true }).fill(buyerEmail)
+      await buyer.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+      await buyer.getByRole("button", { name: "Choose time", exact: true }).click()
+    }
+    await chooseTime("Synthetic buyer", `buyer-${run}@example.invalid`)
+    await buyer.getByRole("button", { name: /^9:00\sAM–9:30\sAM$/ }).click()
+    await expect(buyer.getByText(/^Arrival .*9:00\sAM$/)).toBeVisible()
+    await expect(buyer.getByText(/^Finish .*9:30\sAM$/)).toBeVisible()
+    await buyer.getByRole("button", { name: "Book selected time" }).click()
+    const confirmation = buyer.getByRole("status").filter({ hasText: "Appointment confirmed" })
+    await expect(confirmation.getByText(/^Arrival .*9:00\sAM$/)).toBeVisible()
+    await expect(confirmation.getByText(/^Finish .*9:30\sAM$/)).toBeVisible()
+
+    const appointment = await prisma.appointment.findFirstOrThrow({
+      where: { practiceId },
+      include: { event: { include: { resourceBookings: { include: { resource: true } } } } },
+    })
+    const after = (minutes: number) => new Date(bookingDate.getTime() + minutes * 60_000)
+    expect(appointment.startsAt).toEqual(bookingDate)
+    expect(appointment.endsAt).toEqual(after(30))
+    expect(appointment.event.startsAt).toEqual(bookingDate)
+    expect(appointment.event.endsAt).toEqual(after(75))
+    expect(appointment.event.resourceBookings.map(({ resource }) => resource.name).sort()).toEqual(["Room 1", "Table warmer"])
+    for (const booking of appointment.event.resourceBookings) {
+      expect(booking.startsAt).toEqual(bookingDate)
+      expect(booking.endsAt).toEqual(after(75))
+    }
+
+    await chooseTime("Another synthetic buyer", `second-buyer-${run}@example.invalid`)
+    await expect(buyer.getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ })).toBeVisible()
+    await expect(buyer.getByRole("button", { name: /^9:45\sAM–10:15\sAM$/ })).toHaveCount(0)
   } finally {
+    await buyerContext.close()
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })
