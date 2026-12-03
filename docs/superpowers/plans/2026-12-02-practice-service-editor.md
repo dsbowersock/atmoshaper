@@ -20,3 +20,13 @@
 Use synthetic data to save and reopen 30-, 60-, and 90-minute options. Check the 30-row limit for both entitlements, rejected and recoverable saves, explicit zero versus blank price, and workspace isolation. Verify category and resource choices survive an unrelated edit. Exercise client booking with a 30-minute service, a 45-minute cleanup buffer, prep and processing conflicts, and an existing add-on. Check stale availability for each required resource and preserve existing appointment snapshots and reservation times.
 
 Run focused catalog, availability, booking, and browser coverage alongside repository lint, type checking, and build checks. Review the integrated diff against the spec and repository standards, group supported fixes, and rerun affected checks. Record verification gaps for owner review. Any schema migration belongs in the local candidate and requires separate approval to apply to a hosted database.
+
+## December 3 local verification
+
+The reviewed application source is `dbc5a8fc`. Independent Codex Standards and Spec passes reviewed the integrated range from `366e90ec`, and a follow-up reviewed the corrections. The changes preserve legacy reservation lengths, distinguish partial resource assignments, keep drafts after an expected save rejection, and reconcile saved identities on consecutive edits. Booking checks cover before-buffer and processing occupancy, two required resources, existing sequence grid rules, midnight, and both occurrences of a repeated local hour.
+
+The local build, TypeScript, ESLint, Prisma validation, and all 304 focused tests passed. The exact-head desktop and mobile Chromium run passed all ten cases, including the owner-to-buyer journey and rejected-save recovery. The synthetic action fixture ran the save-and-reopen path for 30 variants with both free and full scheduling access and rejected row 31. The authorized loopback PostgreSQL migration check preserved a long legacy label through backfill. Earlier disposable migration checks covered historical snapshots, workspace isolation, and concurrent category creation. The database-backed Chromium fixture uses a temporary PostgreSQL adapter in a separate local worktree. The application retains its production adapter.
+
+The broad repository run started from `a8c4a103` while the final review corrections were being prepared. It finished with 6,002 passes, ten skips, and zero failures. The final application commit has its own focused checks, build, and browser run recorded above.
+
+For owner review, the source, application checks, and category migration are local. No hosted checks, external CodeRabbit review, hosted migration, or release was requested for this private candidate.

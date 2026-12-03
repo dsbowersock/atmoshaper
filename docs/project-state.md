@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 3 private practice service editor candidate
+
+[Issue #171](https://github.com/dsbowersock/atmoshaper/issues/171) is integrated locally on `codex/spec-171`. Practice owners can save up to 30 variants with per-row prices and timing, reuse workspace categories, and assign multiple required resources. Public booking displays client arrival and finish while the provider calendar and resource bookings retain the full reservation. The category migration preserves existing service assignments and historical appointment snapshots.
+
+The candidate is held for owner review. See the [implementation and verification record](superpowers/plans/2026-12-02-practice-service-editor.md). Hosted migration, publication, and issue closure remain outside the local handoff.
+
 ## November 25 native Android Stage 1 closeout
 
 Native Android Stage 1 under [#82](https://github.com/dsbowersock/atmoshaper/issues/82) is complete. PR #135 delivered #87 and #92. The remaining timer, audio, downloads, station catalog, and offline background access work merged into `main` through PR #136 as `9a3811de0aeb70ac7eb43dd310f19906ddeeb569`. Post-merge Android and web CI both passed on that commit. [PR #136](https://github.com/dsbowersock/atmoshaper/pull/136) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676106) · [Web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/45695676078)
