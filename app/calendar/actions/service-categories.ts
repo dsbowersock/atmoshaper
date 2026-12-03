@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import { ServiceCatalogSaveError } from "@/lib/service-variant-editor"
 import { fieldString } from "./access"
 
 const invalidChoice = "Choose a valid category or subcategory for this practice."
@@ -23,11 +24,11 @@ export async function resolveServiceCategory(
     try {
       selection = JSON.parse(typeof submitted === "string" ? submitted : "")
     } catch {
-      throw new Error(invalidChoice)
+      throw new ServiceCatalogSaveError(invalidChoice)
     }
   }
 
-  if (!selection || typeof selection !== "object" || !("kind" in selection)) throw new Error(invalidChoice)
+  if (!selection || typeof selection !== "object" || !("kind" in selection)) throw new ServiceCatalogSaveError(invalidChoice)
   if (selection.kind === "keep") return undefined
   if (selection.kind === "clear") return { categoryId: null, category: null }
 
@@ -36,7 +37,7 @@ export async function resolveServiceCategory(
       where: { practiceId, id: selection.id },
       include: { parent: { select: { name: true } } },
     })
-    if (!choice) throw new Error(invalidChoice)
+    if (!choice) throw new ServiceCatalogSaveError(invalidChoice)
     return {
       categoryId: choice.id,
       category: choice.parent ? `${choice.parent.name} / ${choice.name}` : choice.name,
@@ -44,18 +45,18 @@ export async function resolveServiceCategory(
   }
 
   if (selection.kind !== "create" || !("name" in selection) || typeof selection.name !== "string") {
-    throw new Error(invalidChoice)
+    throw new ServiceCatalogSaveError(invalidChoice)
   }
 
   const name = selection.name.trim()
-  if (!name) throw new Error("Enter a category name.")
+  if (!name) throw new ServiceCatalogSaveError("Enter a category name.")
 
   const parentId = "parentId" in selection ? selection.parentId : null
-  if (parentId !== null && (typeof parentId !== "string" || !parentId)) throw new Error(invalidChoice)
+  if (parentId !== null && (typeof parentId !== "string" || !parentId)) throw new ServiceCatalogSaveError(invalidChoice)
   const parent = parentId === null ? null : await tx.serviceCategory.findFirst({
     where: { practiceId, id: parentId, parentId: null },
   })
-  if (parentId !== null && !parent) throw new Error(invalidChoice)
+  if (parentId !== null && !parent) throw new ServiceCatalogSaveError(invalidChoice)
 
   // Match the migration's PostgreSQL case folding. The unique key and
   // ON CONFLICT DO NOTHING also cover independent concurrent service saves.
@@ -66,9 +67,9 @@ export async function resolveServiceCategory(
     skipDuplicates: true,
   })
   const canonical = await tx.serviceCategory.findFirst({ where: key })
-  if (!canonical) throw new Error(invalidChoice)
+  if (!canonical) throw new ServiceCatalogSaveError(invalidChoice)
   const [{ sameName }] = await tx.$queryRaw<Array<{ sameName: boolean }>>`SELECT lower(${name}::text) = lower(${canonical.name}::text) AS "sameName"`
-  if (!sameName) throw new Error(invalidChoice)
+  if (!sameName) throw new ServiceCatalogSaveError(invalidChoice)
 
   return {
     categoryId: canonical.id,

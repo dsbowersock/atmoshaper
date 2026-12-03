@@ -1,3 +1,4 @@
+import { ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -86,6 +87,7 @@ function fixture() {
   const { resolveServiceResources, saveServiceResources } = production("app/calendar/actions/service-resources.ts", {
     "server-only": {},
     "@/lib/calendar-resource-name": production("lib/calendar-resource-name.ts"),
+    "@/lib/service-variant-editor": { ServiceCatalogSaveError },
   })
   const { assertNoResourceConflict } = production("app/calendar/actions/availability.ts", {
     "server-only": {},

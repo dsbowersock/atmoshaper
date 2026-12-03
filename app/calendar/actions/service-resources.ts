@@ -1,19 +1,20 @@
 import "server-only"
 
 import type { Prisma } from "@prisma/client"
+import { ServiceCatalogSaveError } from "@/lib/service-variant-editor"
 import { resourceNameKey } from "@/lib/calendar-resource-name"
 
 /** Older editors submitted a name list, which cannot identify same-name resources. */
 export function assertCurrentServiceResourceForm(formData: FormData) {
   if (formData.has("resourceNames")) {
-    throw new Error("The required resource editor has changed. Reopen this service before saving.")
+    throw new ServiceCatalogSaveError("The required resource editor has changed. Reopen this service before saving.")
   }
 }
 
 function values(formData: FormData, field: string) {
   return [...new Set(formData.getAll(field).map((value) => {
     if (typeof value !== "string" || !value.trim()) {
-      throw new Error("Choose valid required resources.")
+      throw new ServiceCatalogSaveError("Choose valid required resources.")
     }
     return value.trim()
   }))]
@@ -26,7 +27,7 @@ export async function resolveServiceResources(tx: Prisma.TransactionClient, prac
   const added = new Set(values(formData, "addRequiredResourceId"))
   const newNames = values(formData, "newRequiredResourceName")
   if (newNames.some((name) => name.length > 120)) {
-    throw new Error("Resource names must be 120 characters or fewer.")
+    throw new ServiceCatalogSaveError("Resource names must be 120 characters or fewer.")
   }
 
   if (newNames.length) {
@@ -44,19 +45,19 @@ export async function resolveServiceResources(tx: Prisma.TransactionClient, prac
     : []
   const validIds = new Set(resources.map(({ id }) => id))
   if (chosen.some((id) => !validIds.has(id)) || [...added].some((id) => !selected.has(id))) {
-    throw new Error("Choose resources from this practice.")
+    throw new ServiceCatalogSaveError("Choose resources from this practice.")
   }
 
   const activeIds = new Set(resources.filter(({ active }) => active).map(({ id }) => id))
   if ([...added].some((id) => !activeIds.has(id))) {
-    throw new Error("Choose active required resources.")
+    throw new ServiceCatalogSaveError("Choose active required resources.")
   }
 
   for (const name of newNames) {
     const key = resourceNameKey(name)
     const matches = resources.filter((resource) => resourceNameKey(resource.name) === key)
     const match = matches.find(({ active }) => active)
-    if (!match && matches.length) throw new Error("A resource with that name is inactive.")
+    if (!match && matches.length) throw new ServiceCatalogSaveError("A resource with that name is inactive.")
     const resource = match ?? await tx.calendarResource.create({
       data: { practiceId, name },
       select: { id: true, name: true, active: true },

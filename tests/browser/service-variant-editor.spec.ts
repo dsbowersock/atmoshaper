@@ -18,6 +18,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
   }
 
   const practiceId = `practice-${run}`
+  const roomId = `room-${run}`
   const bookingDate = new Date()
   bookingDate.setUTCDate(bookingDate.getUTCDate() + 1)
   bookingDate.setUTCHours(9, 0, 0, 0)
@@ -46,7 +47,7 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
         },
       }),
       prisma.practiceMembership.create({ data: { practiceId, userId: owner.id, role: "OWNER" } }),
-      prisma.calendarResource.create({ data: { practiceId, name: "Room 1" } }),
+      prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Room 1" } }),
       prisma.therapistAvailabilityRule.create({
         data: {
           practiceId,
@@ -103,6 +104,15 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await timing(3, "Service duration", "Hours").fill("1")
     await timing(3, "Service duration", "Minutes").fill("30")
     await field(3, "Hide from client booking").check()
+
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: false } })
+    await save.click()
+    await expect(page.getByRole("alert").filter({ hasText: "Choose active required resources." })).toBeVisible()
+    await expect(field(2, "Price (CAD)")).toHaveValue("85.75")
+    await expect(field(3, "Variant name")).toHaveValue("90 minutes")
+    expect(await prisma.serviceType.count({ where: { practiceId } })).toBe(0)
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: true } })
+
     await save.click()
     await expect(page.getByRole("button", { name: "Update service" })).toBeVisible()
     await page.reload()
