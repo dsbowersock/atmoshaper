@@ -127,8 +127,22 @@ All six desktop and mobile Chromium cases passed. Fresh local PostgreSQL applied
 
 #228 still needs #180 and #212. #181 was already eligible and can advance in parallel.
 
+### Batch 5 · Exact waitlist offers and client rescheduling
+
+**Integrated head** `4613e17fcdc043eed658ff6d8958d96342ab62d9` · **Tickets** #180 and #212
+
+#180 at `826db7cc` records a durable release on cancellation, then matches and queues exact-opening email after commit. The ordinary booking flow determines approval, card setup, or payment. The browser tests exercised duplicate cancellation and competing claims through loopback SMTP. Four desktop and mobile cases and 15 focused test files passed.
+
+#212 at `778ecdfa` shows changed replacement terms and holds the original until a replacement confirms. Stale or declined replacements preserve the original. Existing payment activity, a prepayment hold, or saved-card authorization requires practice assistance. Its 32 desktop and mobile cases, 304 focused checks, and 79 synthetic payment adapter checks passed.
+
+The merge preserved both modes and rejects a mixed offer and replacement form. The merge passed booking and Calendar checks, TypeScript, targeted lint, Prisma validation, and the integrated diff check. Combined browser verification is tracked against the integrated source.
+
+#182, #183, #187, #188, and #221 can start after #180. #180, #212, and #227 now satisfy the blockers for #228.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
 
 Codex completed the broader PR review at `3ecaee90f98d6f9456ba4db9e4ce725e07b668e1` with zero findings. CodeRabbit rate-limited that 55-path range and reported a 48-minute wait for another included review. The selected list from the rate-limited attempt does not establish coverage.
+
+The CodeRabbit CLI authenticated under its dedicated permission profile. Both the committed-range attempt and its bounded retry failed with `con_err: webSocket connection failed`. The requested delta was `db095613..3ecaee90`, with 36 verified changed paths. The CLI attempt provides no review coverage.

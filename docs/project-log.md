@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 scheduling spec integration batches 4–5
+
+Integrated #227 at `3125703d` and combined #180 and #212 at `4613e17f`. Staff can preview and import schedules and appointments, including a practice decision about notices. Exact-opening emails use durable post-cancellation release records. Clients review replacement terms, and the original remains reserved until the replacement confirms. Disposable database and controlled mail tests exercised these workflows. #228 can start. [Integration checkpoints and reviews](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 scheduling spec integration batches 1–3
 
 Started from remote main `dc1b0b30`, verified all 58 sub-issues and 44 native blocking links, and created the isolated integration branch. Integrated #211 at `dd248a8d`, #226 at `23424ffb`, and #179 at `dbc4ee84`. Desktop and mobile Chromium verified booking management, preview and import, and private appointment waitlist management. The confirmed frontier includes cancellation offers, matching booking closure, client rescheduling, booking reports, and schedule and booking import. [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Test receipts and graph](superpowers/plans/2026-12-03-spec-178-integration.md)
