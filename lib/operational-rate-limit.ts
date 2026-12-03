@@ -64,6 +64,7 @@ const DIAGNOSTIC_OPERATION_ALLOWLIST = {
   EMAIL_SECURITY: true,
   EMAIL_PRACTICE_INVITATION: true,
   EMAIL_PRACTICE_HANDOFF: true,
+  EMAIL_PRACTICE_IMPORT: true,
   EMAIL_WAITLIST_OPENING: true,
 } satisfies Record<OperationalRateLimitRequest["operation"], true>
 const DIAGNOSTIC_OPERATIONS = new Set<string>(Object.keys(DIAGNOSTIC_OPERATION_ALLOWLIST))

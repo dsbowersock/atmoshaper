@@ -3345,6 +3345,7 @@ model CalendarEvent {
   resourceBookings   CalendarResourceBooking[]
   auditLogs          CalendarAuditLog[]
   notificationIntents CalendarNotificationIntent[]
+  importNotice CalendarImportNotice?
   externalCalendarLinks ExternalCalendarEventLink[]
 
   @@index([practiceId, startsAt])
@@ -3422,10 +3423,24 @@ model CalendarAuditLog {
   practice    Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   event       CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
   actor       User?         @relation("CalendarAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  importNotices CalendarImportNotice[]
 
   @@index([practiceId, createdAt])
   @@index([eventId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+// An opted-in import notice for an unlinked practice contact. The address remains on PracticeClient.
+model CalendarImportNotice {
+  eventId         String           @id
+  importAuditId   String
+  recipientDigest String
+  attemptedAt     DateTime?
+  deliveredAt     DateTime?
+  event           CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  importAudit     CalendarAuditLog @relation(fields: [importAuditId], references: [id], onDelete: Cascade)
+
+  @@index([importAuditId])
 }
 
 model CalendarNotificationIntent {

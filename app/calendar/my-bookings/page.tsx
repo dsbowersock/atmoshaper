@@ -46,6 +46,7 @@ export default async function MyBookingsPage({ searchParams }: {
                         {row.serviceName ?? row.serviceType.name} at {row.practice.name}
                       </Link>
                       <p className="text-sm">{clientBookingDate(row.startsAt, row.event.timezone)} · {clientBookingStatus(row.status)}</p>
+                      {row.event.notificationIntents.length > 0 && <p className="text-sm">Your practice imported this appointment.</p>}
                     </li>
                   ))}
                 </ul>

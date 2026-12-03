@@ -3,6 +3,7 @@ import "server-only"
 import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
 import { getAuthSecret } from "@/lib/auth-env"
 import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -124,7 +125,13 @@ export async function listClientBookings(userId: string) {
   const now = new Date()
   const where = { practiceClient: { userId }, OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }] }
   const select = { id: true, startsAt: true, status: true, serviceName: true,
-    serviceType: { select: { name: true } }, event: { select: { timezone: true } },
+    serviceType: { select: { name: true } }, event: { select: {
+      timezone: true,
+      notificationIntents: {
+        where: { action: CALENDAR_APPOINTMENT_IMPORT_ACTION, recipientUserId: userId, deliveryStatus: "PENDING" },
+        select: { id: true }, take: 1,
+      },
+    } },
     practice: { select: { id: true, name: true } } } satisfies Prisma.AppointmentSelect
   const [upcoming, recent] = await Promise.all([
     prisma.appointment.findMany({ where: { ...where, endsAt: { gt: now } }, select, orderBy: { startsAt: "asc" }, take: 100 }),

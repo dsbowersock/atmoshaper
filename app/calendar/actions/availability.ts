@@ -19,6 +19,8 @@ const ACTIVE_EVENT_STATUSES = ["REQUESTED", "CONFIRMED", "ACTIVE"] as const
 
 type CalendarDb = typeof prisma | Prisma.TransactionClient
 
+export class CalendarReservationConflictError extends Error {}
+
 export class OutsideProviderAvailabilityError extends Error {
   constructor(message = OUTSIDE_PROVIDER_AVAILABILITY_MESSAGE) {
     super(message)
@@ -56,7 +58,7 @@ export async function assertNoCalendarEventConflict({
   })
 
   if (endsAt <= startsAt || events.length > 0) {
-    throw new Error("That calendar time is no longer available.")
+    throw new CalendarReservationConflictError("That calendar time is no longer available.")
   }
 
   await assertNoExternalCalendarBusyConflict({
@@ -101,7 +103,7 @@ export async function assertNoResourceConflict({
   })
 
   if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })) {
-    throw new Error("A required room or resource is no longer available.")
+    throw new CalendarReservationConflictError("A required room or resource is no longer available.")
   }
 }
 
@@ -127,7 +129,7 @@ export async function assertProviderAvailability({
   const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
 
   if (endsAt > nextDayStart) {
-    throw new Error("Calendar events must stay within one local availability day.")
+    throw new CalendarReservationConflictError("Calendar events must stay within one local availability day.")
   }
 
   const [weeklyRules, schedules, overrides] = await Promise.all([
@@ -164,7 +166,7 @@ export async function assertProviderAvailability({
       intervals: schedule.intervals,
     })),
     overrides: overrides.map((override) => ({
-      date: override.date,
+      date,
       kind: override.kind,
       intervals: override.intervals,
     })),
