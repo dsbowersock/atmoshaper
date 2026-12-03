@@ -22,6 +22,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
       },
       findMany: async args => { reads.push({ kind: "providers", where: args.where }); return [] },
     },
+    serviceCategory: {
+      findMany: async ({ where }) => {
+        reads.push({ kind: "categories", where })
+        return [{ id: `category-${where.practiceId}`, name: `Category ${where.practiceId}`, parentId: null }]
+      },
+    },
     calendarResource: {
       findMany: async args => {
         reads.push({ kind: "resources", where: args.where })
@@ -74,9 +80,10 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
     const link = findElement(tree, node => node.type === "a" && node.props.href?.includes("practice=b"))
     assert.ok(link)
     if (file !== "app/calendar/services/page.tsx") {
-      const form = findElement(tree, node => node.type === "service-form")
-      assert.equal(form.props.practiceId, "b")
-      assert.deepEqual(form.props.resources, [{ id: "room-b", name: "Room 1" }])
+      const { props } = findElement(tree, node => node.type === "service-form")
+      assert.equal(props.practiceId, "b")
+      assert.deepEqual(props.categories.map(choice => choice.id), ["category-b"])
+      assert.deepEqual(props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })
   test(`${file} rejects an unowned practice without falling back or reading its catalog`, async () => {

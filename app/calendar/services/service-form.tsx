@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
 import { ServiceResourcePicker } from "./service-resource-picker"
 import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
@@ -54,9 +55,11 @@ export function ServiceForm({
   providers = [],
   resources = [],
   service = null,
+  categories = [],
 }: {
   practiceId: string
   providers?: ServiceFormProvider[]
+  categories?: ServiceCategoryChoice[]
   resources?: { id: string; name: string; active: boolean }[]
   service?: ServiceFormService | null
 }) {
@@ -87,10 +90,7 @@ export function ServiceForm({
             <Label htmlFor="name">Service name</Label>
             <Input id="name" name="name" defaultValue={service?.name ?? ""} placeholder="Therapeutic massage" required />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="category">Category</Label>
-            <Input id="category" name="category" defaultValue={service?.category ?? ""} placeholder="Massage" />
-          </div>
+          <ServiceCategoryPicker choices={categories} currentId={service?.categoryId} currentLabel={service?.category} />
           <div className="flex flex-wrap items-center gap-3">
             <Label htmlFor="color">Calendar color</Label>
             <ColorPickerFormInput
