@@ -652,8 +652,8 @@ function loadBookingCreateAction({
             policy: {},
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
-              { id: "primary-60", serviceTypeId: "service-primary" },
-              { id: "addon-15", serviceTypeId: "service-addon" },
+              { id: "primary-60", serviceTypeId: "service-primary", serviceType: { cancellationPolicy: null } },
+              { id: "addon-15", serviceTypeId: "service-addon", serviceType: { cancellationPolicy: null } },
             ],
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
           }

@@ -88,11 +88,10 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
       await expect(next).toBeVisible()
       for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
       await expect(day).toBeVisible()
-      return day
     }
 
-    const day = await openBookingTimes(guest, `guest-${run}@example.invalid`)
-    await day.getByRole("button", { name: appointmentTime }).click()
+    await openBookingTimes(guest, `guest-${run}@example.invalid`)
+    await guest.getByRole("button", { name: appointmentTime }).click()
     await expect(guest.getByText(/Please contact the practice about changes/)).toBeVisible()
     await guest.getByRole("button", { name: "Book selected time" }).click()
     const manage = guest.getByRole("link", { name: "Manage booking" })
@@ -126,8 +125,8 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await page.reload()
     await expect(page.getByText("Cancelled", { exact: true })).toBeVisible()
     await expect(page.getByText("Client confirmed attendance")).toHaveCount(0)
-    const anotherDay = await openBookingTimes(guest, `another-${run}@example.invalid`)
-    await expect(anotherDay.getByRole("button", { name: appointmentTime })).toBeVisible()
+    await openBookingTimes(guest, `another-${run}@example.invalid`)
+    await expect(guest.getByRole("button", { name: appointmentTime })).toBeVisible()
 
     await buyerPage.goto("/calendar/my-bookings")
     await buyerPage.getByRole("link", { name: /Past synthetic massage/ }).click()
