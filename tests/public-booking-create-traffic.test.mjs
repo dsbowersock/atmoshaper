@@ -223,6 +223,7 @@ function loadBookingCreateAction({
   cardReservePractice = null,
   waitlistSelection = null,
   replacementSource = null,
+  addOnCancellationPolicy = null,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
 } = {}) {
@@ -681,7 +682,7 @@ function loadBookingCreateAction({
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
               { id: "primary-60", serviceTypeId: "service-primary", serviceType: { cancellationPolicy: null } },
-              { id: "addon-15", serviceTypeId: "service-addon", serviceType: { cancellationPolicy: null } },
+              { id: "addon-15", serviceTypeId: "service-addon", serviceType: { cancellationPolicy: addOnCancellationPolicy } },
             ],
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
           }
@@ -1037,6 +1038,30 @@ describe("public booking create traffic", () => {
     assert.equal((await fresh.requestBookingSequence({ status: "IDLE" }, form)).status, "SELECTION_UNAVAILABLE")
     assert.equal(fresh.bookingRows.length, 0)
     assert.deepEqual(fresh.limiterCalls, [])
+  })
+
+  it("requires current cancellation terms for a fresh client booking while preserving an exact replay", async () => {
+    const addOnCancellationPolicy = "Contact the practice about changes."
+    const staleTerms = '[["primary-60",null],["addon-15","Earlier terms."]]'
+    const currentTerms = '[["primary-60",null],["addon-15","Contact the practice about changes."]]'
+
+    for (const sessionUserId of [null, "account-1"]) {
+      const action = loadBookingCreateAction({ addOnCancellationPolicy, sessionUserId })
+      for (const form of [bookingForm(), bookingForm({ cancellationPolicies: staleTerms })]) {
+        assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, form),
+          publicBookingStateModule.publicBookingSelectionUnavailable())
+      }
+      assert.equal(action.bookingRows.length, 0)
+      assert.equal(action.durable.quotaCharges, 0)
+      assert.equal((await action.requestBookingSequence({ status: "IDLE" }, bookingForm({
+        cancellationPolicies: currentTerms,
+      }))).status, "SUCCESS")
+    }
+
+    const replay = loadBookingCreateAction({ addOnCancellationPolicy, existingRows: [storedBookingRow()] })
+    assert.equal((await replay.requestBookingSequence({ status: "IDLE" }, bookingForm())).status, "SUCCESS")
+    assert.equal(replay.bookingRows.length, 1)
+    assert.deepEqual(replay.limiterCalls, [])
   })
 
   it("validates canonical bounded booking input before replay or quota", async () => {
