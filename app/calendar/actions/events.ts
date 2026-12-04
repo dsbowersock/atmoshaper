@@ -47,12 +47,14 @@ import {
   OutsideProviderAvailabilityError,
   assertNoCalendarEventConflict,
   assertNoResourceConflict,
+  assertNoResourceWindowConflict,
   assertProviderAvailability,
   lockAppointmentSchedulingRows,
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
 } from "./availability"
-import { allocateLockedCalendarResources, combinedStaffResourceRequirements, lockServiceResourceCatalog } from "./resource-allocation"
+import { configuredRoomMove } from "@/lib/calendar-resource-allocation.js"
+import { allocateLockedCalendarResources, allocateLockedCalendarResourceWindows, combinedStaffResourceRequirements, lockServiceResourceCatalog, staffAppointmentResourceSlots } from "./resource-allocation"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
 import {
@@ -215,9 +217,11 @@ async function createAppointmentMutation(formData: FormData) {
     })) {
       throw new Error("A selected service changed. Reload the appointment form and try again.")
     }
-    const requirements = combinedStaffResourceRequirements(variants, practiceId)
+    const currentById = new Map(variants.map((variant) => [variant.id, variant]))
+    const resourceSlots = staffAppointmentResourceSlots(serviceVariants.map(({ id }) => currentById.get(id)!), practiceId, startsAt, endsAt)
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId, resourceIds: requirements.flat(), startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
+      practiceId, therapistId, resourceIds: resourceSlots.flatMap(({ requirements }) => requirements.flatMap(({ candidates }) => candidates)),
+      startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
       operator: { userId, roles: STAFF_ROLES },
     })
     await assertCalendarLocationChange(tx, practiceId, userId, fixedLocationId)
@@ -239,8 +243,9 @@ async function createAppointmentMutation(formData: FormData) {
       allowOutsideAvailability,
     })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
-    const [resourceIds] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
-    await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
+    const resourceBookings = (await allocateLockedCalendarResourceWindows(tx, practiceId, resourceSlots)).flat()
+    const resourceIds = [...new Set(resourceBookings.map(({ resourceId }) => resourceId))]
+    await assertNoResourceWindowConflict({ db: tx, windows: resourceBookings })
 
     const practiceClient = await ensureAppointmentPracticeClient(tx, {
       practiceId,
@@ -255,6 +260,10 @@ async function createAppointmentMutation(formData: FormData) {
     })
     createdEventId = event.id
 
+    const phased = variants.some(configuredRoomMove)
+    const finalVariant = serviceVariants[serviceVariants.length - 1]
+    const clientStartsAt = phased ? new Date(+startsAt + serviceVariants[0].bufferBeforeMinutes * 60_000) : startsAt
+    const clientEndsAt = phased ? new Date(+endsAt - (finalVariant.bufferAfterMinutes + finalVariant.processingMinutes) * 60_000) : endsAt
     const appointment = await tx.appointment.create({
       data: {
         eventId: event.id,
@@ -271,8 +280,8 @@ async function createAppointmentMutation(formData: FormData) {
         serviceTypeId: String(snapshot.serviceTypeId ?? serviceVariants[0].serviceTypeId),
         serviceVariantId: String(snapshot.serviceVariantId ?? serviceVariants[0].id),
         createdById: userId,
-        startsAt,
-        endsAt,
+        startsAt: clientStartsAt,
+        endsAt: clientEndsAt,
         status: "CONFIRMED",
         source: "THERAPIST_CREATED",
         massageCapacityMinutes,
@@ -300,12 +309,7 @@ async function createAppointmentMutation(formData: FormData) {
 
     if (resourceIds.length > 0) {
       await tx.calendarResourceBooking.createMany({
-        data: resourceIds.map((resourceId) => ({
-          eventId: event.id,
-          resourceId,
-          startsAt,
-          endsAt,
-        })),
+        data: resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
         skipDuplicates: true,
       })
     }
@@ -734,11 +738,12 @@ export async function requestAppointment(formData: FormData) {
       || +variants[0].updatedAt !== +serviceVariant.updatedAt || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
       throw new Error("The service changed. Reload the appointment form and try again.")
     }
-    const requirements = combinedStaffResourceRequirements(variants, practiceId)
+    const resourceSlots = staffAppointmentResourceSlots(variants, practiceId, startsAt, endsAt)
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId, resourceIds: requirements.flat(), startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
+      practiceId, therapistId, resourceIds: resourceSlots.flatMap(({ requirements }) => requirements.flatMap(({ candidates }) => candidates)), startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
     })
-    const [resourceIds] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
+    const [resourceBookings] = await allocateLockedCalendarResourceWindows(tx, practiceId, resourceSlots)
+    const resourceIds = resourceBookings.map(({ resourceId }) => resourceId)
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
       throw new Error("Client scheduling is unavailable for this practice.")
@@ -752,7 +757,7 @@ export async function requestAppointment(formData: FormData) {
     }
     await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
-    await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
+    await assertNoResourceWindowConflict({ db: tx, windows: resourceBookings })
 
     const practiceClient = await tx.practiceClient.upsert({
       where: {
@@ -798,8 +803,8 @@ export async function requestAppointment(formData: FormData) {
         serviceTypeId: serviceVariant.serviceTypeId,
         serviceVariantId: serviceVariant.id,
         createdById: userId,
-        startsAt,
-        endsAt,
+        startsAt: configuredRoomMove(variants[0]) ? new Date(+startsAt + serviceVariant.bufferBeforeMinutes * 60_000) : startsAt,
+        endsAt: configuredRoomMove(variants[0]) ? new Date(+endsAt - (serviceVariant.bufferAfterMinutes + serviceVariant.processingMinutes) * 60_000) : endsAt,
         status: "REQUESTED",
         source: "CLIENT_REQUEST",
         ...snapshot,
@@ -816,12 +821,7 @@ export async function requestAppointment(formData: FormData) {
 
     if (resourceIds.length > 0) {
       await tx.calendarResourceBooking.createMany({
-        data: resourceIds.map((resourceId) => ({
-          eventId: event.id,
-          resourceId,
-          startsAt,
-          endsAt,
-        })),
+        data: resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
         skipDuplicates: true,
       })
     }
@@ -859,7 +859,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     include: {
       event: {
         include: {
-          resourceBookings: { select: { resourceId: true } },
+          resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } },
         },
       },
       practice: { select: { slug: true, timezone: true } },
@@ -923,7 +923,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const linkedGroupId = replacement?.bookingGroupId ?? (couplesBooking ? appointment.bookingGroupId : null)
   const rows = linkedGroupId ? await prisma.appointment.findMany({
     where: { bookingGroupId: linkedGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
-    include: { event: { include: { resourceBookings: { select: { resourceId: true } } } },
+    include: { event: { include: { resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
       practiceClient: { select: { userId: true } }, serviceType: { select: { name: true } } },
     orderBy: { bookingGroupOrder: "asc" },
   }) : [appointment]
@@ -985,7 +985,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         await assertNoCalendarEventConflict({
           db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
         })
-        await assertNoResourceConflict({ db: tx, ...reservation, excludeEventId: row.eventId,
+        await assertNoResourceWindowConflict({ db: tx, windows: row.event.resourceBookings, excludeEventId: row.eventId,
           ...(couplesBooking && { excludeEventIds: requestEventIds }) })
       }
     }

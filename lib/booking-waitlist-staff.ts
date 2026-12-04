@@ -1,3 +1,4 @@
+import { waitlistReservationCreateData } from "@/lib/booking-waitlist-reservations"
 import "server-only"
 
 import type { Prisma } from "@prisma/client"
@@ -128,7 +129,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     await tx.bookingWaitlistOpeningNotice.create({
       data: { ...notice, ...(expiresAt && { timedOffer: { create: {
         practiceId, recipientUserId, expiresAt,
-        reservations: { createMany: { data: opening.reservations } },
+        reservations: { createMany: { data: waitlistReservationCreateData(opening.reservations) } },
       } } }) },
     })
     await tx.calendarAuditLog.create({

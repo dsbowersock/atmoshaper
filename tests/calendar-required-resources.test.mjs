@@ -32,6 +32,9 @@ function fixture() {
   ]
   let occupiedIds = []
   let roomPools = []
+  let roomMove
+  let appointmentBlocks = []
+  let timedReservations = []
   const prisma = {
     $queryRaw: async () => [],
     calendarResource: {
@@ -70,7 +73,9 @@ function fixture() {
         serviceTypeId: "service",
         name: "30 minutes",
         durationMinutes: 30,
-        serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] },
+        ...(roomMove ? { processingMinutes: 10, bufferBeforeMinutes: 5, bufferAfterMinutes: 5 } : {}),
+        serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [], roomMove,
+          updatedAt: new Date(roomMove?.retainFirstRoom ? "2026-12-06T11:00:00Z" : "2026-12-06T10:00:00Z") },
         resourcePoolRequirements: roomPools,
         resourceRequirements: requirements.filter(({ serviceVariantId }) => serviceVariantId === variants[0].id)
           .map(({ resourceId }) => ({ resourceId, resource: { active: true } })),
@@ -81,12 +86,12 @@ function fixture() {
     },
     calendarAvailabilitySchedule: { findMany: async () => [] },
     calendarAvailabilityOverride: { findMany: async () => [] },
-    calendarEvent: { findMany: async () => [] },
+    calendarEvent: { findMany: async () => appointmentBlocks },
     externalCalendarBusyBlock: { findMany: async () => [] },
-    bookingWaitlistTimedReservation: { findMany: async () => [], findFirst: async () => null },
+    bookingWaitlistTimedReservation: { findMany: async () => timedReservations, findFirst: async () => null },
     calendarResourceBooking: {
-      findMany: async ({ where }) => occupiedIds.filter((id) => !where.resourceId || where.resourceId.in.includes(id))
-        .map((resourceId) => ({ resourceId, startsAt, endsAt, event: { status: "CONFIRMED", blocksAvailability: true } })),
+      findMany: async ({ where }) => occupiedIds.map((entry) => typeof entry === "string" ? { resourceId: entry, startsAt, endsAt } : entry).filter(({ resourceId }) => !where.resourceId || where.resourceId.in.includes(resourceId))
+        .map((entry) => ({ ...entry, event: { status: "CONFIRMED", blocksAvailability: true } })),
     },
     providerBookingCapacityRule: { findMany: async () => [] },
     appointment: { findMany: async () => [] },
@@ -101,6 +106,7 @@ function fixture() {
     "server-only": {},
     "@prisma/client": {},
     "@/lib/calendar": {},
+    "@/lib/calendar-resource-allocation.js": resourceAllocation,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-availability": {},
     "@/lib/calendar-sync-conflicts": {},
@@ -129,13 +135,22 @@ function fixture() {
       practiceId, primaryServiceVariantId: variants[0].id, requestedPressureLevel: 3,
       now: new Date("2026-12-07T00:00:00Z"), db: prisma, ...input,
     }),
-    async recheck() {
+    async recheck(overrides = {}) {
       const [variant] = await prisma.serviceVariant.findMany()
       return assertNoResourceConflict({
-        db: prisma, resourceIds: variant.resourceRequirements.map(({ resourceId }) => resourceId), startsAt, endsAt,
+        db: prisma, resourceIds: variant.resourceRequirements.map(({ resourceId }) => resourceId), startsAt, endsAt, ...overrides,
       })
     },
     occupy(...ids) { occupiedIds = ids },
+    blockProvider(...blocks) { appointmentBlocks = blocks },
+    holdRooms(...holds) { timedReservations = holds },
+    moveRooms(retainFirstRoom) {
+      roomMove = {
+        minutesAfterStart: 15, retainFirstRoom,
+        firstRoom: { id: "first-room", practiceId, active: true },
+        secondRoom: { id: "second-room", practiceId, active: true },
+      }
+    },
     requirePools(...members) {
       roomPools = members.map((ids, index) => ({
         poolId: `pool-${index}`,
@@ -229,5 +244,58 @@ test("an exact timed offering retains its actual pooled room when an alternate i
   const held = (await catalog.options({ exactOpening })).options[0]
   assert.deepEqual(held.items[0].resourceIds, ["room-1", "room-3"])
   catalog.occupy("room-3")
+  assert.deepEqual((await catalog.options({ exactOpening })).options, [])
+})
+
+test("booking admits each room only for its phase and reserves the provider through cleanup", async () => {
+  const catalog = fixture()
+  catalog.moveRooms(false)
+  const instant = (time) => new Date(`2026-12-07T${time}:00Z`)
+  const slot = async () => (await catalog.options()).options.find((option) => option.startsAt === instant("09:15").toISOString())
+  catalog.occupy(
+    { resourceId: "second-room", startsAt: instant("09:00"), endsAt: instant("09:30") },
+    { resourceId: "first-room", startsAt: instant("09:30"), endsAt: instant("10:00") },
+  )
+  assert.deepEqual((await slot())?.items[0].resourceBookings, [
+    { resourceId: "first-room", startsAt: instant("09:10"), endsAt: instant("09:30") },
+    { resourceId: "room-1", startsAt: instant("09:10"), endsAt: instant("10:00") },
+    { resourceId: "second-room", startsAt: instant("09:30"), endsAt: instant("10:00") },
+  ])
+  catalog.moveRooms(true)
+  assert.equal(await slot(), undefined)
+
+  catalog.moveRooms(false)
+  catalog.blockProvider({ ownerUserId: "provider", startsAt: instant("09:50"), endsAt: instant("09:55") })
+  assert.equal(await slot(), undefined)
+})
+
+test("timed offers protect only the held phase windows and cannot change those windows on claim", async () => {
+  const catalog = fixture()
+  const instant = (time) => new Date(`2026-12-07T${time}:00Z`)
+  catalog.moveRooms(false)
+  const opening = (await catalog.options()).options.find((option) => option.startsAt === instant("09:15").toISOString())
+  assert.ok(opening)
+  const [item] = opening.items
+  catalog.holdRooms({
+    ownerUserId: "another-provider", startsAt: instant("09:10"), endsAt: instant("10:00"),
+    resourceIds: item.resourceIds, resourceWindows: item.resourceBookings.map(({ resourceId, startsAt, endsAt }) =>
+      ({ resourceId, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })),
+  })
+  await assert.rejects(catalog.recheck({
+    resourceIds: ["first-room"], startsAt: instant("09:15"), endsAt: instant("09:30"),
+  }), /resource is no longer available/)
+  await catalog.recheck({ resourceIds: ["first-room"], startsAt: instant("09:30"), endsAt: instant("09:45") })
+  await catalog.recheck({ resourceIds: ["second-room"], startsAt: instant("09:00"), endsAt: instant("09:30") })
+  await assert.rejects(catalog.recheck({
+    resourceIds: ["second-room"], startsAt: instant("09:30"), endsAt: instant("09:45"),
+  }), /resource is no longer available/)
+
+  catalog.holdRooms()
+  const exactOpening = {
+    startsAt: opening.startsAt, optionKey: sequenceOptionKey(opening), heldNoticeId: "timed-notice",
+    heldResourceIds: [item.resourceIds], heldResourceWindows: [item.resourceBookings],
+  }
+  assert.deepEqual((await catalog.options({ exactOpening })).options[0].items[0].resourceBookings, item.resourceBookings)
+  catalog.moveRooms(true)
   assert.deepEqual((await catalog.options({ exactOpening })).options, [])
 })

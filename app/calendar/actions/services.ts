@@ -23,6 +23,7 @@ import {
   serviceBookingRole,
   serviceCountsTowardCapacity,
 } from "./service-catalog"
+import { saveServiceRoomMove } from "./service-room-moves"
 import { resolveServiceCategory } from "./service-categories"
 import { assertCurrentServiceResourceForm, assertServiceResourceRequirements, resolveServiceResources, saveServiceResourcePools, saveServiceResources } from "./service-resources"
 
@@ -116,6 +117,7 @@ export async function createService(formData: FormData) {
   const description = fieldString(formData, "description")
   const bookingRole = serviceBookingRole(formData)
   const couplesBooking = bookingRole === "PRIMARY" && fieldBoolean(formData, "couplesBooking")
+  const classEligible = fieldBoolean(formData, "classEligible")
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   assertCurrentServiceResourceForm(formData)
@@ -162,7 +164,7 @@ export async function createService(formData: FormData) {
         clientVisible: fieldBoolean(formData, "clientVisible"),
         bookingRole,
         countsTowardMassageCapacity,
-        classEligible: fieldBoolean(formData, "classEligible"),
+        classEligible,
         couplesBooking,
         supplies: String(policyFields.supplies ?? "") || null,
         prepNotes: String(policyFields.prepNotes ?? "") || null,
@@ -200,6 +202,7 @@ export async function createService(formData: FormData) {
 
     await saveServiceResources(tx, createdService.variants, new Set(), resources)
     await saveServiceResourcePools(tx, practiceId, formData, createdService.variants, new Set())
+    await saveServiceRoomMove(tx, practiceId, createdService.id, formData, variants, { classEligible, couplesBooking })
     await assertServiceResourceRequirements(tx, createdService.id, practiceId, couplesBooking)
 
     return createdService
@@ -219,6 +222,7 @@ export async function updateService(formData: FormData) {
   const description = fieldString(formData, "description")
   const bookingRole = serviceBookingRole(formData)
   const couplesBooking = bookingRole === "PRIMARY" && fieldBoolean(formData, "couplesBooking")
+  const classEligible = fieldBoolean(formData, "classEligible")
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   assertCurrentServiceResourceForm(formData)
@@ -270,6 +274,18 @@ export async function updateService(formData: FormData) {
   await prisma.$transaction(async (tx) => {
     const resources = await resolveServiceResources(tx, practiceId, formData)
     const category = await resolveServiceCategory(tx, practiceId, formData)
+    const version = fieldString(formData, "roomMoveEditorVersion")
+    // Lock the service before testing its editor version so overlapping saves cannot lose a room move.
+    await tx.$queryRaw`SELECT id FROM "ServiceType" WHERE id = ${serviceId} AND "practiceId" = ${practiceId} FOR UPDATE`
+    const current = await tx.serviceType.findFirst({
+      where: { id: serviceId, practiceId }, select: { updatedAt: true, roomMove: { select: { serviceTypeId: true } } },
+    })
+    if (!current || (version ? current.updatedAt.toISOString() !== version : current.roomMove)) {
+      throw new ServiceCatalogSaveError("The service changed. Reopen it before saving the room move.")
+    }
+    if (current.roomMove && !fieldString(formData, "roomMoveMode")) {
+      throw new ServiceCatalogSaveError("Reopen the service to review its room move before saving.")
+    }
     await tx.serviceType.update({
       where: { id: serviceId },
       data: {
@@ -282,7 +298,7 @@ export async function updateService(formData: FormData) {
         clientVisible: fieldBoolean(formData, "clientVisible"),
         bookingRole,
         countsTowardMassageCapacity,
-        classEligible: fieldBoolean(formData, "classEligible"),
+        classEligible,
         couplesBooking,
         supplies: String(policyFields.supplies ?? "") || null,
         prepNotes: String(policyFields.prepNotes ?? "") || null,
@@ -354,6 +370,7 @@ export async function updateService(formData: FormData) {
     const existingVariantIds = new Set(variants.flatMap(({ id }) => id ? [id] : []))
     await saveServiceResources(tx, savedVariants, existingVariantIds, resources)
     await saveServiceResourcePools(tx, practiceId, formData, savedVariants, submittedIds)
+    await saveServiceRoomMove(tx, practiceId, serviceId, formData, variants, { classEligible, couplesBooking })
     await assertServiceResourceRequirements(tx, serviceId, practiceId, couplesBooking)
   })
 
