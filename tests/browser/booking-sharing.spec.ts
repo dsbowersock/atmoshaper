@@ -126,7 +126,10 @@ test("published practice and practitioner embeds and QR codes follow current pub
     ]
     for (const [index, share] of shares.entries()) {
       const card = page.getByRole("region", { name: share.card, exact: true })
-      await card.getByText("Website embed and QR code", { exact: true }).click()
+      await expect(card.getByRole("button", { name: "Copy", exact: true })).toBeEnabled()
+      const disclosure = card.getByText("Website embed and QR code", { exact: true })
+      if (test.info().project.name === "mobile-chromium") await disclosure.tap()
+      else await disclosure.click()
       const source = card.getByRole("textbox", { name: "Website embed code" })
       await expect(source).toHaveValue(new RegExp(share.draft))
       const code = await source.inputValue()
