@@ -1,18 +1,42 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { unstable_rethrow } from "next/navigation"
 import { getCurrentSession } from "@/auth"
 import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, isPublicClassInstructor, lockClassEnrollment, publicClassWhere, staffClassScope } from "@/lib/class-booking"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
 import { fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
+import { CalendarReservationConflictError, OutsideProviderAvailabilityError } from "./availability"
+import { CalendarRescheduleError, rescheduleCalendarEvent } from "./reschedule"
 import type { CalendarClassAttendance } from "@prisma/client"
 
 export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" | "error"; message?: string }
 
 const unavailable: ClassActionState = { status: "error", message: "This class is unavailable." }
+
+/** Move only the rendered occurrence using the ordinary Calendar reservation checks. */
+export async function moveClassSession(
+  eventId: string, expectedStartsAt: string, expectedEndsAt: string, _previousState: ClassActionState, formData: FormData,
+): Promise<ClassActionState> {
+  try {
+    await rescheduleCalendarEvent(
+      { eventId, startsAt: fieldString(formData, "startsAt") },
+      { expectedStartsAt, expectedEndsAt },
+    )
+    return { status: "saved", message: "Session time updated." }
+  } catch (error) {
+    unstable_rethrow(error)
+    if (error instanceof CalendarRescheduleError || error instanceof CalendarReservationConflictError
+      || error instanceof OutsideProviderAvailabilityError || error instanceof ExternalCalendarBusyConflictError) {
+      return { status: "error", message: error.message }
+    }
+    return { status: "error", message: "Could not move the session. Reload the roster and try again." }
+  }
+}
 
 /** Recheck practice publication, time and capacity after locking the session's seat writer. */
 export async function reserveClassSeat(

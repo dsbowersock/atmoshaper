@@ -560,10 +560,13 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
   db.calendarEvent.update = async ({ data }) => Object.assign(event, data)
   db.calendarResourceBooking.updateMany = async () => {}
   const { rescheduleCalendarEvent } = load("../app/calendar/actions/reschedule.ts", {
+    "next/cache": { revalidatePath: () => {} },
     "@/lib/prisma": { prisma: db },
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },
+    "@/lib/class-booking": {},
+    "@/lib/class-recurrence": {},
     "./availability": {
       assertNoCalendarEventConflict: async () => {}, assertNoResourceConflict: async () => {},
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingRows: async () => {},

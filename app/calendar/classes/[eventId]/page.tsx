@@ -1,13 +1,15 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, staffClassScope } from "@/lib/class-booking"
+import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, staffClassScope } from "@/lib/class-booking"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarDateParts } from "@/lib/calendar-availability"
+import { canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
 import { AttendanceForm } from "./attendance-form"
+import { SessionTimeForm } from "./session-time-form"
 
 export default async function ClassRosterPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
@@ -15,10 +17,14 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
   const calendarClass = userId && await isCalendarDatabaseReady() ? await prisma.calendarClass.findFirst({
     where: { eventId, ...staffClassScope(userId) },
     select: {
-      capacity: true, roomResource: true, clientVisible: true,
+      capacity: true, roomResource: true, clientVisible: true, seriesId: true,
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       instructor: { select: { name: true } },
-      event: { select: { practiceId: true, title: true, startsAt: true, endsAt: true, timezone: true } },
+      event: { select: {
+        practiceId: true, title: true, startsAt: true, endsAt: true, timezone: true,
+        kind: true, status: true, ownerUserId: true, blocksAvailability: true,
+        practice: { select: { memberships: { where: { userId }, select: { role: true }, take: 1 } } },
+      } },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, attendance: true, practiceClient: {
@@ -28,15 +34,25 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     },
   }) : null
 
-  if (!calendarClass) {
+  if (!calendarClass || !userId) {
     return <CalendarOperatorShell width="standard"><AppSurface title={<h1>Class roster unavailable</h1>} /></CalendarOperatorShell>
   }
 
   const { event, enrollments } = calendarClass
   const { startsAt, endsAt } = classAttendanceWindow(calendarClass)
-  const date = calendarDateParts(startsAt, event.timezone).date
+  const { date, minute } = calendarDateParts(startsAt, event.timezone)
   const formatter = new Intl.DateTimeFormat(undefined, { timeZone: event.timezone, dateStyle: "medium", timeStyle: "short" })
   const options = Object.entries(CLASS_ATTENDANCE_LABELS)
+  const sessions = calendarClass.seriesId ? await prisma.calendarClass.findMany({
+    where: { seriesId: calendarClass.seriesId, event: { practiceId: event.practiceId }, ...staffClassScope(userId) },
+    orderBy: { seriesPosition: "asc" },
+    select: {
+      eventId: true, seriesPosition: true, serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
+      event: { select: { startsAt: true, endsAt: true } },
+    },
+  }) : []
+  const canMove = calendarClass.seriesId && canRescheduleCalendarEvent({ role: event.practice.memberships[0]?.role, actorUserId: userId, event })
+  const localStart = `${date}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 
   return (
     <CalendarOperatorShell width="standard">
@@ -49,6 +65,27 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           <div><dt className="font-medium">Visibility</dt><dd>{calendarClass.clientVisible ? "Client-facing" : "Practice only"}</dd></div>
           <div><dt className="font-medium">Capacity</dt><dd>{enrollments.length} of {calendarClass.capacity} seats reserved</dd></div>
         </dl>
+        {sessions.length > 1 && (
+          <nav aria-label="Class sessions" className="mt-4">
+            <h2 className="text-sm font-medium">Class sessions</h2>
+            <ul className="mt-2 space-y-2 text-sm">
+              {sessions.map((session) => {
+                const label = `Session ${session.seriesPosition} · ${formatter.format(classAttendanceWindow(session).startsAt)}`
+                return (
+                  <li key={session.eventId}>
+                    {session.eventId === eventId
+                      ? <span aria-current="page">{label}</span>
+                      : <Link href={classRosterPath(session.eventId)} className="text-primary underline">{label}</Link>}
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+        )}
+        {canMove && (enrollments.length === 0
+          ? <SessionTimeForm eventId={eventId} reservationStart={event.startsAt.toISOString()} reservationEnd={event.endsAt.toISOString()}
+              localStart={localStart} timezone={event.timezone} />
+          : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
             {enrollments.map(({ id, attendance, practiceClient }) => (

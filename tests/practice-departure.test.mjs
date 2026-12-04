@@ -173,6 +173,8 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
     "@/lib/booking-waitlist-openings": {}, "@/lib/booking-waitlist-mail": {},
     "@/lib/booking-waitlist-resolution": {}, "@/lib/client-bookings": {},
     "@/lib/class-booking": {},
+    "@/lib/class-recurrence": {},
+    "@/lib/calendar-sync-conflicts": {},
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
     "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practitioner-calendar-lock": {},

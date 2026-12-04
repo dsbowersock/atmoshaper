@@ -72,7 +72,7 @@ export default async function NewClassPage({
             <UsersRound className="h-5 w-5 text-brand-orange" aria-hidden="true" />
             Class
           </CardTitle>
-          <CardDescription>Create a group class with capacity and client-facing visibility controls.</CardDescription>
+          <CardDescription>Create a one-off class or a schedule of repeated sessions.</CardDescription>
         </CardHeader>
         <CardContent>
           {serviceOptions.length === 0 ? (
@@ -80,7 +80,7 @@ export default async function NewClassPage({
               Create a class-eligible service before adding class events. Service variants set class duration, buffers, and required resources.
             </p>
           ) : (
-            <ClassForm practiceId={membership.practiceId} defaultStartsAt={defaultStartsAt}
+            <ClassForm practiceId={membership.practiceId} timezone={membership.practice.timezone} defaultStartsAt={defaultStartsAt}
               services={serviceOptions}
               instructors={instructors.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Instructor" }))}
               rooms={rooms.map(({ id, name }) => ({ id, label: name }))} />

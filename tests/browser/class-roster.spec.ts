@@ -192,3 +192,156 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
   }
 })
+
+test("staff publish a recurring class and manage each occurrence independently", async ({ page, browser, context, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Recurring class QA needs a base URL.")
+  test.setTimeout(180_000)
+
+  const run = randomUUID()
+  const [owner, guest, otherGuest] = ["Teacher", "Avery", "Riley"].map((name, index) => ({
+    id: `recurring-class-${index}-${run}`, name: `Synthetic ${name}`, email: `recurring-class-${index}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const practiceId = `class-series-${run}`
+  const roomId = `class-series-room-${run}`
+  const variantId = `class-series-variant-${run}`
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() + 2)
+  const dates = [0, 7, 14].map((days) => {
+    const occurrence = new Date(date)
+    occurrence.setUTCDate(date.getUTCDate() + days)
+    return occurrence.toISOString().slice(0, 10)
+  })
+  const accounts = [owner, guest, otherGuest]
+  const clientContexts = await Promise.all([guest, otherGuest].map(() =>
+    browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })))
+
+  try {
+    await prisma.$transaction([
+      ...accounts.map((identity) => prisma.user.create({ data: {
+        ...identity, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+          documentKey: key, documentVersion: version,
+        })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic recurring class practice", timezone: "UTC",
+        bookingPolicy: { create: { enabled: true, approvalMode: "AUTO_CONFIRM" } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        availabilityRules: { create: {
+          therapistId: owner.id, dayOfWeek: date.getUTCDay(), startMinute: 9 * 60, endMinute: 12 * 60, timezone: "UTC",
+        } },
+      } }),
+      prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Synthetic studio" } }),
+      prisma.serviceType.create({ data: {
+        practiceId, name: "Synthetic series service", durationMinutes: 30, classEligible: true,
+        variants: { create: { id: variantId, name: "Workshop", durationMinutes: 30, bufferBeforeMinutes: 10, bufferAfterMinutes: 5 } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await Promise.all(clientContexts.map((account, index) => installSignedInSessionCookie(account, baseURL, [guest, otherGuest][index])))
+
+    const title = "Synthetic weekly workshop"
+    async function startClass(name: string, startsAt: string) {
+      await page.goto(`/calendar/new/class?practice=${practiceId}&startsAt=${startsAt}`)
+      await page.getByLabel("Class title").fill(name)
+      await page.getByLabel("Service", { exact: true }).selectOption(variantId)
+      await page.getByLabel("Room or resource").selectOption(roomId)
+      await page.getByLabel("Capacity").fill("1")
+      await page.getByLabel("Client-facing class").check()
+    }
+    const main = page.getByRole("main")
+    const roster = main.getByRole("heading", { name: "Class roster" })
+    const classOnCalendar = (name: string) => page.getByRole("link", { name: new RegExp(name) })
+    const calendarDatePath = (date: string) => `/calendar?practice=${practiceId}&date=${date}`
+
+    await startClass("Conflicting single session", `${dates[1]}T10:00`)
+    await page.getByRole("button", { name: "Create class" }).click()
+    await expect(roster).toBeVisible()
+
+    async function createSeries(starts: string) {
+      await startClass(title, `${dates[0]}T${starts}`)
+      await page.getByLabel("Repeat", { exact: true }).selectOption({ label: "Weekly" }, { timeout: 5000 })
+      await page.getByLabel("Number of sessions").fill("3")
+      await page.getByRole("button", { name: "Create 3 sessions" }).click()
+    }
+    await createSeries("10:00")
+    await expect(main.getByRole("alert")).toContainText(dates[1])
+    await page.goto(calendarDatePath(dates[0]))
+    await expect(classOnCalendar(title)).toHaveCount(0)
+
+    await createSeries("11:00")
+    await expect(roster).toBeVisible()
+    const rosterPaths = []
+    for (const day of dates) {
+      await page.goto(calendarDatePath(day))
+      await expect(classOnCalendar(title)).toBeVisible()
+      await classOnCalendar(title).click()
+      await expect(roster).toBeVisible()
+      await expect(main.getByText("0 of 1 seats reserved", { exact: true })).toBeVisible()
+      rosterPaths.push(new URL(page.url()).pathname)
+    }
+    expect(new Set(rosterPaths).size).toBe(3)
+
+    const bookingPath = `/book/${practiceId}`
+    const [firstClient, secondClient] = await Promise.all(clientContexts.map((account) => account.newPage()))
+    const sessionCards = (client: Page) => client.getByRole("listitem").filter({
+      has: client.getByRole("heading", { name: title, exact: true }),
+    })
+    await Promise.all([firstClient, secondClient].map((client) => client.goto(bookingPath)))
+    await expect(sessionCards(firstClient)).toHaveCount(3)
+    await sessionCards(firstClient).nth(0).getByRole("button", { name: "Reserve a seat" }).click()
+    await expect(sessionCards(firstClient).nth(0).getByText("Your seat is reserved.")).toBeVisible()
+    await expect(sessionCards(firstClient).nth(1).getByRole("button", { name: "Reserve a seat" })).toBeVisible()
+    await sessionCards(secondClient).nth(1).getByRole("button", { name: "Reserve a seat" }).click()
+    await expect(sessionCards(secondClient).nth(1).getByText("Your seat is reserved.")).toBeVisible()
+    await expect(sessionCards(secondClient).nth(2).getByRole("button", { name: "Reserve a seat" })).toBeVisible()
+
+    await page.goto(rosterPaths[0])
+    await expect(main.getByText(guest.name, { exact: true })).toBeVisible()
+    await expect(main.getByText(otherGuest.name, { exact: true })).toHaveCount(0)
+    await expect(main.getByRole("button", { name: "Move this session" })).toHaveCount(0)
+    await main.getByLabel("Attendance").selectOption("ATTENDED")
+    await main.getByRole("button", { name: "Save attendance" }).click()
+    await expect(main.getByText("Attendance saved.", { exact: true })).toBeVisible()
+
+    const seriesNav = main.getByRole("navigation", { name: "Class sessions", exact: true })
+    await seriesNav.getByRole("link", { name: /^Session 2 ·/ }).click()
+    await expect(main.getByText(otherGuest.name, { exact: true })).toBeVisible()
+    await expect(main.getByText(guest.name, { exact: true })).toHaveCount(0)
+    await expect(main.getByLabel("Attendance")).toHaveValue("RESERVED")
+    await seriesNav.getByRole("link", { name: /^Session 3 ·/ }).click()
+    await expect(main.getByText("0 of 1 seats reserved", { exact: true })).toBeVisible()
+
+    await main.getByLabel("New session start").fill(`${dates[1]}T10:00`)
+    await main.getByRole("button", { name: "Move this session" }).click()
+    await expect(main.getByText("That calendar time is no longer available.", { exact: true })).toBeVisible()
+    await main.getByLabel("New session start").fill(`${dates[2]}T10:45`)
+    await main.getByRole("button", { name: "Move this session" }).click()
+    await expect(main.getByText("Session time updated.", { exact: true })).toBeVisible()
+    await expect(main.locator("dl").getByText(/10:45.*11:15/)).toBeVisible()
+
+    await sessionCards(secondClient).nth(2).getByRole("button", { name: "Reserve a seat" }).click()
+    await expect(sessionCards(secondClient).nth(2).getByText(/The class time changed/)).toBeVisible()
+    await secondClient.reload()
+    await expect(sessionCards(secondClient).nth(2).getByText(/10:45.*11:15/)).toBeVisible()
+    await expect(sessionCards(secondClient).nth(1).getByText("Your seat is reserved.")).toBeVisible()
+
+    await page.goto(calendarDatePath(dates[2]))
+    await classOnCalendar(title).click()
+    await expect(main.locator("dl").getByText(/10:45.*11:15/)).toBeVisible()
+    await seriesNav.getByRole("link", { name: /^Session 1 ·/ }).click()
+    await expect(main.locator("dl").getByText(/11:00.*11:30/)).toBeVisible()
+    await expect(main.getByLabel("Attendance")).toHaveValue("ATTENDED")
+  } finally {
+    await Promise.all(clientContexts.map((account) => account.close()))
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: accounts.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: accounts.map(({ id }) => id) } } })
+  }
+})
