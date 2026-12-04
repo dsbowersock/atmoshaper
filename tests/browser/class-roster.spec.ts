@@ -208,11 +208,16 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await page.reload()
     await chooseOverride(page)
 
-    // A stale roster submitted after revocation has no authority.
+    // A stale roster submission cannot read the room reservation after access is revoked.
     await allowOverride(false)
+    const eventId = decodeURIComponent(rosterPath.split("/").at(-1)!)
+    const reservation = await prisma.calendarResourceBooking.delete({
+      where: { eventId_resourceId: { eventId, resourceId: roomId } },
+    })
     await override(page).click()
     await expect(page.getByText("This class capacity override is unavailable.")).toBeVisible()
     await expect(rosterContent.getByText("1 of 1 seats reserved", { exact: true })).toBeVisible()
+    await prisma.calendarResourceBooking.create({ data: reservation })
     await allowOverride(true)
     await page.reload()
     await chooseOverride(page)

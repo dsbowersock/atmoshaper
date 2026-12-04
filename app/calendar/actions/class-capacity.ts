@@ -40,13 +40,13 @@ export async function overrideClassCapacity(
       if (!candidate || !candidate.roomResourceId) return unavailable
       const { startsAt, endsAt } = candidate.event
       const resourceIds = [...new Set(candidate.event.resourceBookings.map(({ resourceId }) => resourceId))]
-      if (!resourceIds.includes(candidate.roomResourceId)) return unavailableTime
 
       // Use the shared practitioner-before-practice order and deny before the reservation sweep.
       await lockPractitionerCalendar(tx, [candidate.instructorId])
       await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
       const access = await assertCalendarLocationChange(tx, practiceId, userId, null)
       if (!allowsCalendarLocation(access.overrideCapacity, null)) return unavailable
+      if (!resourceIds.includes(candidate.roomResourceId)) return unavailableTime
       await lockAppointmentSchedulingRows(tx, {
         practiceId, therapistId: candidate.instructorId, resourceIds, startsAt, endsAt,
         eventIds: [eventId], practitionerLocked: true, requirePracticeTherapist: true,
