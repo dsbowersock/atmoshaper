@@ -217,8 +217,7 @@ test("block removal needs an available room and uses the shorter notice only for
     }).toPass()
     await claimant.getByRole("button", { name: "Continue", exact: true }).click()
     await claimant.getByRole("button", { name: "Choose time", exact: true }).click()
-    await expect(claimant.getByRole("status").filter({ hasText: "Available times are ready." })).toBeAttached()
-    await expect(claimant.getByRole("button", { name: /^4:00\sPM–4:30\sPM$/ })).toHaveCount(0)
+    await expect(claimant.getByText("No available time fits these services, pressure preference, provider rules, and current capacity.")).toBeVisible()
 
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.getByText(/4:00 PM/).first()).toBeVisible()
