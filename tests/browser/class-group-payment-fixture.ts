@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import type { Page } from "@playwright/test"
 import Stripe from "stripe"
@@ -9,14 +10,14 @@ const statement = "CLASS GROUP QA"
 const stripeSecret = "whsec_solo_switch_browser_qa"
 
 type Checkout = {
-  id: string; orderId: string; expiresAt: number; amount: number; returnPath: string
+  id: string; orderId: string; expiresAt: number; amount: number; returnPath: string; purpose: string
   status: "open" | "paid" | "expired"; amountReceived?: number
 }
 
 function session(checkout: Checkout) {
   return {
     id: checkout.id, object: "checkout.session", mode: "payment", livemode: false, currency: "usd",
-    client_reference_id: checkout.orderId, metadata: { purpose: "class_group_v1", attempt_ref: checkout.orderId },
+    client_reference_id: checkout.orderId, metadata: { purpose: checkout.purpose, attempt_ref: checkout.orderId },
     expires_at: checkout.expiresAt, amount_total: checkout.amount, url: "https://checkout.stripe.com/c/pay/" + checkout.id,
     status: checkout.status === "paid" ? "complete" : checkout.status,
     payment_status: checkout.status === "paid" ? "paid" : "unpaid",
@@ -53,21 +54,32 @@ export async function startClassGroupPaymentFixture() {
         const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"))
         const orderId = form.get("client_reference_id")
         const success = form.get("success_url")
-        if (!orderId || !success || form.get("metadata[attempt_ref]") !== orderId || form.get("metadata[purpose]") !== "class_group_v1"
-          || request.headers["idempotency-key"] !== "class_group_checkout_" + orderId
-          || form.get("line_items[0][quantity]") !== "2" || form.get("line_items[0][price_data][unit_amount]") !== "1500"
+        const receipt = form.get("cancel_url")
+        const purpose = form.get("metadata[purpose]")
+        const single = purpose === "class_attendee_v1"
+        const keyPrefix = single ? "class_attendee_checkout_" : "class_group_checkout_"
+        const quantity = single ? 1 : 2
+        const receiptMatches = single
+          ? receipt?.startsWith(origin + "/book/class-share/") && /^[0-9a-f-]{36}$/.test(receipt.slice((origin + "/book/class-share/").length))
+          : receipt === origin + "/book/class-group/" + orderId
+        if (!orderId || !purpose || (!single && purpose !== "class_group_v1") || !receiptMatches
+          || form.get("metadata[attempt_ref]") !== orderId || request.headers["idempotency-key"] !== keyPrefix + orderId
+          || form.get("line_items[0][quantity]") !== String(quantity) || form.get("line_items[0][price_data][unit_amount]") !== "1500"
           || form.get("line_items[0][price_data][currency]") !== "usd" || form.get("payment_method_types[0]") !== "card"
           || form.get("adaptive_pricing[enabled]") !== "false"
-          || success !== origin + "/book/class-group/" + orderId + "?session_id={CHECKOUT_SESSION_ID}"
-          || form.get("cancel_url") !== origin + "/book/class-group/" + orderId
-          || [...form.values()].some((part) => part.includes("Synthetic Attendee"))) {
+          || success !== receipt + "?session_id={CHECKOUT_SESSION_ID}"
+          || [...form.values()].some((part) => part.includes("Synthetic Attendee") || part.includes("@example.invalid"))) {
           throw new Error("Class Checkout did not preserve quantity, total, privacy, or receipt scope.")
         }
         const id = "cs_test_" + orderId.replaceAll("-", "")
         const expiresAt = Number(form.get("expires_at"))
-        if (expiresAt < Date.now() / 1000 + 29 * 60) throw new Error("Checkout expires too early.")
-        if (!checkouts.has(id)) checkouts.set(id, { id, orderId, expiresAt, amount: 3000,
-          returnPath: "/book/class-group/" + orderId + "?session_id=" + id, status: "open" })
+        const known = checkouts.get(id)
+        if (known && known.expiresAt !== expiresAt) throw new Error("The class attempt changed on replay.")
+        const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
+        const offset = clock ? Number(readFileSync(clock, "utf8")) : 0
+        if (!known && expiresAt < (Date.now() + offset) / 1000 + 29 * 60) throw new Error("Checkout expires too early.")
+        if (!known) checkouts.set(id, { id, orderId, purpose, expiresAt, amount: 1500 * quantity,
+          returnPath: receipt!.slice(origin.length) + "?session_id=" + id, status: "open" })
         if (!lostFirstReply) {
           lostFirstReply = true
           // Stripe committed the session before the caller could save its ID.
@@ -99,13 +111,16 @@ export async function startClassGroupPaymentFixture() {
       await page.context().route("https://checkout.stripe.com/**", async (route) => {
         const checkout = checkouts.get(new URL(route.request().url()).pathname.split("/").at(-1) ?? "")
         if (!checkout) return route.abort()
-        return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Synthetic class checkout</title><h1>Pay $30.00</h1>" })
+        return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Synthetic class checkout</title><h1>Pay $${(checkout.amount / 100).toFixed(2)}</h1>` })
       })
     },
     async deliver(page: Page, checkout: Checkout, type: string, account = accountId) {
       const payload = JSON.stringify({ type, account, livemode: false, data: { object: session(checkout) } })
+      const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
+      const offset = clock ? Number(readFileSync(clock, "utf8")) : 0
+      const timestamp = Math.floor((Date.now() + offset) / 1000)
       return page.request.post("/api/appointments/stripe/webhook", { data: payload,
-        headers: { "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: stripeSecret }) },
+        headers: { "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: stripeSecret, timestamp }) },
       })
     },
     async close() {

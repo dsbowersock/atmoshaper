@@ -467,7 +467,9 @@ async function createClassMutation(formData: FormData) {
   const roomResourceId = fieldString(formData, "roomResourceId")
   const capacity = Number(fieldString(formData, "capacity"))
   const clientVisible = fieldBoolean(formData, "clientVisible")
-  const paidGroup = fieldBoolean(formData, "paidGroup")
+  const classPayment = fieldString(formData, "classPayment")
+  const attendeePaidEnabled = classPayment === "attendee"
+  const paidGroup = attendeePaidEnabled || classPayment === "organizer" || fieldBoolean(formData, "paidGroup")
   const practice = await getPracticeOrThrow(practiceId)
 
   await assertPracticeTherapist(practiceId, instructorId)
@@ -578,7 +580,7 @@ async function createClassMutation(formData: FormData) {
           roomResourceId: room?.id,
           roomResource: room?.name,
           clientVisible,
-          ...(paidGroup ? { groupSeatPriceCents: snapshot.servicePriceCents } : {}),
+          ...(paidGroup ? { groupSeatPriceCents: snapshot.servicePriceCents, attendeePaidEnabled } : {}),
           ...snapshot,
         },
       })

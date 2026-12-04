@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, staffClassScope } from "@/lib/class-booking"
+import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classAttendeeStatus, classRosterPath, currentClassAttendeeCommitment, staffClassScope } from "@/lib/class-booking"
 import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarDateParts } from "@/lib/calendar-availability"
@@ -15,6 +15,7 @@ import { SessionTimeForm } from "./session-time-form"
 
 export default async function ClassRosterPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
+  const now = new Date()
   const userId = (await getCurrentRscSession())?.user?.id
   const calendarClass = userId && await isCalendarDatabaseReady() ? await prisma.calendarClass.findFirst({
     where: { eventId, ...staffClassScope(userId) },
@@ -31,8 +32,15 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
         } },
       } },
       groupOrders: {
-        where: activeClassGroupHold(new Date()),
+        where: activeClassGroupHold(now),
         select: { seatCount: true },
+      },
+      attendeeShares: {
+        where: currentClassAttendeeCommitment(now),
+        orderBy: [{ group: { createdAt: "asc" } }, { position: "asc" }],
+        select: { id: true, attendeeName: true, holdUntil: true,
+          attempts: { where: { status: { in: ["PENDING", "PAID"] } }, select: { status: true } },
+        },
       },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
@@ -50,6 +58,8 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
   }
 
   const { event, enrollments } = calendarClass
+  const attendeePayments = calendarClass.attendeeShares.map((share) => ({ ...share, status: classAttendeeStatus(share, now) }))
+  const attendeeHeld = attendeePayments.filter(({ status }) => status === "Pending payment").length
   const held = calendarClass.groupOrders.reduce((total, order) => total + order.seatCount, 0)
   const { startsAt, endsAt } = classAttendanceWindow(calendarClass)
   const { date, minute } = calendarDateParts(startsAt, event.timezone)
@@ -108,7 +118,21 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           </nav>
         )}
         {held > 0 && <p className="mt-4 text-sm text-muted-foreground">{held} {held === 1 ? "seat held" : "seats held"} for group checkout.</p>}
-        {canMove && (enrollments.length === 0 && held === 0
+        {attendeePayments.length > 0 && (
+          <section className="mt-4" aria-label="Attendee payment commitments">
+            <h2 className="text-sm font-medium">Attendee payments</h2>
+            {attendeeHeld > 0 && <p className="text-sm text-muted-foreground">{attendeeHeld} {attendeeHeld === 1 ? "seat held" : "seats held"} for attendee payment.</p>}
+            <ul className="mt-2 divide-y border-y text-sm">
+              {attendeePayments.map(({ id, attendeeName, status }) => (
+                <li key={id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span className="break-words">{attendeeName}</span>
+                  <span>{status}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {canMove && (enrollments.length === 0 && held === 0 && attendeeHeld === 0
           ? <SessionTimeForm eventId={eventId} reservationStart={event.startsAt.toISOString()} reservationEnd={event.endsAt.toISOString()}
               localStart={localStart} timezone={event.timezone} />
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}

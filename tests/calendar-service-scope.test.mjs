@@ -40,6 +40,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
         return [{ id: `room-${args.where.practiceId}`, name: "Room 1" }]
       },
     },
+    bookingPolicy: {
+      findUnique: async ({ where }) => {
+        reads.push({ kind: "booking-policy", where })
+        return null
+      },
+    },
     serviceType: {
       findMany: async args => { reads.push({ kind: "services", where: args.where }); return [service] },
       findFirst: async args => { reads.push({ kind: "service", where: args.where }); return service },
@@ -54,6 +60,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
     "@/lib/rsc-session": { getCurrentRscSession: async () => anonymous ? null : { user: { id: userId } } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/prisma": { prisma },
+    "@/lib/practice-payments/class-group-service": {
+      canPublishClassGroupPayment: async practiceId => {
+        reads.push({ kind: "class-payment-seller", where: { practiceId } })
+        return false
+      },
+    },
     "@/components/ui/app-surface": { AppInset: pass, AppSurface: props => createElement("section", { children: [props.title, props.description] }), appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
     "@/components/ui/input": { Input: pass },
@@ -71,7 +83,7 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
 }
 
 for (const file of ["app/calendar/new/class/page.tsx", "app/calendar/new/personal/page.tsx"]) {
-  test(`${file} keeps the requested practice on a role-denied return link without catalog reads`, async () => {
+  test(`${file} keeps the requested practice on a role-denied return link without catalog or seller reads`, async () => {
     const { reads, tree } = await fixture(file, { practice: "b", deny: true })
     assert.deepEqual(reads.map(read => read.kind), ["membership"])
     assert.equal(findElement(tree, node => node.type === "a").props.href, "/calendar/new?practice=b")
