@@ -9,13 +9,12 @@ database, a synthetic clock, and an inert Stripe checkout fixture.
 
 - Staff can choose attendee-paid enrollment when publishing a client-facing
   class with booking for others, a supported USD service price, and a confirmed
-  practice Stripe seller. The existing organizer-paid and unpaid enrollment
-  choices remain available.
+  practice Stripe seller. The class form offers unpaid, organizer-paid and
+  attendee-paid enrollment.
 - An organizer enters a name and a distinct email address for each attendee.
   The organizer copies a separate link for each person and distributes it.
   AtmoShaper stores a keyed proof of the normalized email scoped to the class.
-  It sends no invitations, and no attendee information is included in the
-  Stripe request.
+  Stripe receives an opaque attempt reference and the single-seat price.
 - The link requires an AtmoShaper account with the corresponding verified email
   to open or pay the share. First dispatch binds it to that account for retry
   and for the receipt. Organizer and staff views show payment status by name.
@@ -53,3 +52,28 @@ database, a synthetic clock, and an inert Stripe checkout fixture.
   full migration chain on an empty local database and upgrade populated
   ordinary and organizer-paid class records, including their attendance
   statuses and the organizer-paid receipt.
+
+## Local verification receipt
+
+The candidate `cc52fe20920604c38f37aaf1109bfc7f09f1f7cc` includes integration
+through `e1833f21133d2cf457e1136a940ed899d148fc59`. The attendee payment
+journey passed desktop and mobile Chromium against the same application tree.
+The fixture covered scoped access, partial settlement, recovery of an
+ambiguous Stripe response, expiry of an undispatched hold, a signed
+wrong-merchant event, a wrong amount, concurrent settlement, and a race
+between two retries for the last seat. Staff successfully saved attendance
+after settlement.
+
+TypeScript and lint passed on this candidate. The payment contracts and
+browser harness passed 162 checks, and the Calendar service-scope fixture
+passed 14. Prisma generated and validated successfully. The full chain
+applied to a fresh local database. The upgrade from a populated #207-era
+schema retained both class modes, their attendance and the original
+organizer receipt.
+
+The existing unpaid class publication and capacity override, recurring class,
+and organizer-paid checkout journeys also passed on desktop and mobile
+Chromium. The mobile capacity override passed its isolated rerun after an
+earlier combined run timed out waiting for the concurrent form submissions.
+The application tree and the existing class roster and Stripe fixtures
+matched the recorded candidate throughout these runs.
