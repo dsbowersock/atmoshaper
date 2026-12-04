@@ -76,6 +76,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/booking-waitlist-openings": {},
+    "@/lib/booking-waitlist-sms": { hasWaitlistSmsDelivery: () => false },
     "@/lib/booking-waitlist-guest-proof": {},
     "@/app/appointment-waitlist/openings/[openingId]/guest-verification": {},
     "@/lib/booking-waitlist-mail": {},

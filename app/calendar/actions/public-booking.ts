@@ -20,12 +20,14 @@ import {
   waitlistGuestTokenHash,
   waitlistManagementPath,
   waitlistPreferencesFromForm,
+  waitlistNoticeSelection,
 } from "@/lib/booking-waitlist"
 import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningMatchesReplacement, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
@@ -120,6 +122,7 @@ type BookingReplacementRequest = {
 
 type WaitlistSelection = PublicWaitlistRequestSelection & {
   preferences: ReturnType<typeof waitlistPreferencesFromForm>
+  notices: ReturnType<typeof waitlistNoticeSelection>
   guestManagementTokenHash: string | null
 }
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
@@ -376,9 +379,10 @@ function preparePublicWaitlistRequest(
   }
   const owner = publicWaitlistRequestOwner(selection)
   const preferences = waitlistPreferencesFromForm(formData, preferredProviderId)
+  const notices = waitlistNoticeSelection(formData)
   const guestManagementToken = !userId && preferences ? fieldString(formData, "guestManagementToken") : null
   const guestManagementTokenHash = waitlistGuestTokenHash(guestManagementToken)
-  if (preferences && (preferredStartsAt || (!userId && !guestManagementTokenHash))) {
+  if ((notices.smsConsentPhone && !preferences) || (preferences && (preferredStartsAt || (!userId && !guestManagementTokenHash)))) {
     throw new Error("Provide valid waitlist preferences and a private guest request.")
   }
   return {
@@ -390,7 +394,7 @@ function preparePublicWaitlistRequest(
     requestedPressureLevel,
     preferredProviderId,
     preferredStartsAt,
-    selection: { ...selection, preferences, guestManagementTokenHash },
+    selection: { ...selection, preferences, guestManagementTokenHash, notices },
     owner,
     guestManagementToken,
     limiterOwner: userId
@@ -562,6 +566,8 @@ function publicWaitlistPersistedSelectionMatches(
   selection: WaitlistSelection,
 ): boolean {
   if (existing.requestedPressureLevel !== selection.requestedPressureLevel
+    || (existing.emailNotices ?? true) !== selection.notices.emailNotices
+    || (existing.smsConsentPhone ?? null) !== selection.notices.smsConsentPhone
     || existing.primaryServiceVariantId !== selection.primaryServiceVariantId
     || (existing.preferredProviderId ?? "") !== selection.preferredProviderId) {
     return false
@@ -1517,6 +1523,10 @@ export async function joinBookingWaitlist(
       return await publicWaitlistSuccess(prepared, replayPath)
     }
 
+    if (prepared.selection.notices.smsConsentPhone && !acceptsWaitlistSmsNumber(prepared.selection.notices.smsConsentPhone)) {
+      return { status: "VALIDATION_ERROR", message: "Text notices are unavailable for this number. Choose Email to join the waitlist." }
+    }
+
     await assertCalendarDatabaseReady()
     const mutate = async (tx: Prisma.TransactionClient) => {
       const access = await appointmentPilotBookingAccess(tx, prepared.practiceId, userId)
@@ -1611,6 +1621,8 @@ export async function joinBookingWaitlist(
           preferredLocationId: preferences?.preferredLocationId,
           locationPreference: preferences?.locationPreference,
           guestManagementTokenHash: prepared.selection.guestManagementTokenHash,
+          ...prepared.selection.notices,
+          smsConsentedAt: prepared.selection.notices.smsConsentPhone ? new Date() : null,
         },
       })
       return {

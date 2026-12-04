@@ -143,6 +143,8 @@ export async function findPublicWaitlistRequest(
       requestWindows: true,
       requestTimeZone: true,
       guestManagementTokenHash: true,
+      emailNotices: true,
+      smsConsentPhone: true,
       convertedBookingGroupId: true,
       practiceClient: { select: { userId: true, email: true } },
     },

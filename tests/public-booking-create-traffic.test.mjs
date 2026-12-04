@@ -548,6 +548,7 @@ function loadBookingCreateAction({
     {
       "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
       "@/lib/booking-waitlist-mail": {},
+      "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false },
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,

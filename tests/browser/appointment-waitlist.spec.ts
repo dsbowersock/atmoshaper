@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
 async function continueToBookingDetails(page: Page) {
   const next = page.getByRole("button", { name: "Choose time", exact: true })
@@ -436,6 +437,174 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     await expect(winner.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     expect(await readMessages()).toHaveLength(2)
   } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  }
+})
+
+test("waitlist notices honor selected channels, replay once, and stop after withdrawal or leaving", async ({ page, browser, baseURL }) => {
+  const smsEndpoint = process.env.ATMO_WAITLIST_SMS_TEST_URL
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  const sweepSecret = process.env.ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !smsEndpoint || !mailbox || !sweepSecret,
+    "Requires a disposable database and the controlled SMS, SMTP, and sweep fixtures.")
+  if (!baseURL || !smsEndpoint || !mailbox) throw new Error("Waitlist SMS QA requires loopback fixtures.")
+  test.setTimeout(120_000)
+  const smsCapture = await startWaitlistSmsCapture(smsEndpoint)
+  const { texts } = smsCapture
+
+  const run = randomUUID()
+  const identity = (name: string) => ({
+    id: `sms-${name}-${run}`, name: `Synthetic SMS ${name}`, email: `sms-${name}-${run}@example.invalid`, authSessionVersion: 0,
+  })
+  const [owner, customer, both, emailOnly, smsOnly] = ["owner", "customer", "both", "email", "text"].map(identity)
+  const users = [owner, customer, both, emailOnly, smsOnly]
+  const practiceId = `sms-notice-${run}`
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const starts = [new Date(`${date}T14:00:00.000Z`), new Date(`${date}T15:00:00.000Z`)]
+  const contexts = await Promise.all([owner, customer, both, emailOnly, smsOnly].map(async (user) => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    await installSignedInSessionCookie(context, baseURL, user)
+    return context
+  }))
+
+  try {
+    await prisma.$transaction([
+      ...users.map((user) => prisma.user.create({ data: {
+        ...user, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
+          documentKey: document.key, documentVersion: document.version,
+        })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic SMS practice", timezone: "UTC",
+        bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", publicRosterConfigured: true } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        availabilityRules: { create: { therapistId: owner.id, dayOfWeek: starts[0].getUTCDay(),
+          startMinute: 13 * 60, endMinute: 17 * 60, timezone: "UTC" } },
+        providerBookingPolicies: { create: { providerUserId: owner.id, displayLabel: owner.name, practitionerSlug: "sms-provider" } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `synthetic-sms-sub-${run}`, stripeCustomerId: `synthetic-sms-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    const service = await prisma.serviceType.create({ data: {
+      practiceId, name: "Synthetic SMS session", durationMinutes: 30,
+      variants: { create: { name: "30 minutes", durationMinutes: 30 } },
+    }, include: { variants: true } })
+    const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: customer.id } })
+    const appointments = []
+    for (const startsAt of starts) {
+      const endsAt = new Date(+startsAt + 30 * 60_000)
+      const event = await prisma.calendarEvent.create({ data: {
+        practiceId, ownerUserId: owner.id, title: "Synthetic SMS appointment", startsAt, endsAt,
+        kind: "APPOINTMENT", status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
+      } })
+      appointments.push(await prisma.appointment.create({ data: {
+        practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: event.id,
+        serviceTypeId: service.id, serviceVariantId: service.variants[0].id, startsAt, endsAt, status: "CONFIRMED",
+      } }))
+    }
+    const [staff, canceller, bothPage, emailPage, smsPage] = await Promise.all(contexts.map((context) => context.newPage()))
+
+    const bothNumber = "+12025550166"
+    const smsOnlyNumber = "+12025550167"
+    const entrants = [
+      { tab: emailPage, channel: "EMAIL", phone: "", label: "Email" },
+      { tab: smsPage, channel: "SMS", phone: smsOnlyNumber, label: "SMS" },
+      { tab: bothPage, channel: "BOTH", phone: bothNumber, label: "Email and SMS" },
+    ]
+    for (const { tab, channel, phone, label } of entrants) {
+      await tab.goto(`/book/${practiceId}`)
+      await continueToBookingDetails(tab)
+      await tab.getByRole("button", { name: "Choose time", exact: true }).click()
+      await showBookingDate(tab, date)
+      await tab.getByLabel("Window 1 starts").fill(`${date}T14:00`)
+      await tab.getByLabel("Window 1 ends").fill(`${date}T16:45`)
+      await tab.getByRole("combobox", { name: "Opening notices" }).selectOption(channel)
+      if (phone) {
+        await tab.getByLabel("Mobile number for notices").fill(phone)
+        await expect(tab.getByRole("checkbox", { name: /I agree to receive waitlist/ })).not.toBeChecked()
+        await tab.getByRole("checkbox", { name: /I agree to receive waitlist/ }).check()
+      }
+      await tab.getByRole("button", { name: "Join waitlist" }).click()
+      await expect(tab.getByText(`Opening notices ${label}`, { exact: true })).toBeVisible()
+    }
+    const bothEntry = bothPage.url()
+    const smsEntry = smsPage.url()
+    await staff.goto(`/calendar/requests?practice=${practiceId}`)
+    for (const user of [both, emailOnly, smsOnly]) await expect(staff.getByText(`Client: ${user.name}`)).toBeVisible()
+
+    async function cancel(appointmentId: string) {
+      await canceller.goto(`/calendar/my-bookings?appointment=${appointmentId}`)
+      const cancel = canceller.getByRole("button", { name: "Cancel booking", exact: true })
+      const confirm = canceller.getByRole("button", { name: "Yes, cancel booking" })
+      await expect(async () => {
+        if (!(await confirm.isVisible())) await cancel.click()
+        await expect(confirm).toBeVisible({ timeout: 400 })
+      }).toPass()
+      await confirm.click()
+      await expect(canceller.getByText("Your booking was cancelled.")).toBeVisible()
+    }
+    async function emails() {
+      const contents = await readFile(mailbox!, "utf8")
+      return contents.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { recipient: string; data: string })
+        .filter(({ recipient, data }) => recipient.includes(run) && data.includes("/appointment-waitlist/openings/"))
+    }
+    await cancel(appointments[0].id)
+    await expect.poll(async () => (await emails()).map(({ recipient }) => recipient).sort()).toEqual([both.email, emailOnly.email])
+    await expect.poll(() => texts.map(({ to }) => to).sort()).toEqual([bothNumber, smsOnlyNumber])
+    const text = texts.find(({ to }) => to === smsOnlyNumber)!
+    const bothText = texts.find(({ to }) => to === bothNumber)!
+    const opening = /https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[a-f0-9-]+/
+    const leave = /https?:\/\/[^\s]+\/appointment-waitlist\/leave\/[a-f0-9.-]+/
+    const bothMail = (await emails()).find(({ recipient }) => recipient === both.email)!.data.replace(/=\r?\n/g, "")
+    expect(bothText.message.match(opening)?.[0]).toBe(bothMail.match(opening)?.[0])
+    expect(bothText.message.match(leave)?.[0]).toBe(bothMail.match(leave)?.[0])
+    expect(text.key).toMatch(/^waitlist-opening:[a-f0-9-]+:sms$/)
+    expect(text.message).not.toContain(smsOnly.name)
+    expect(text.message).not.toContain("Synthetic SMS session")
+    await smsPage.goto(text.message.match(opening)![0])
+    await expect(smsPage.getByText(/2:00 PM/).first()).toBeVisible()
+
+    for (const result of await Promise.all([1, 2].map(() => page.request.post("/api/appointments/waitlist/advance-offers", {
+      headers: { authorization: `Bearer ${sweepSecret}` },
+    })))) expect(result.ok()).toBeTruthy()
+    expect(texts).toHaveLength(2)
+    expect(await emails()).toHaveLength(2)
+
+    await bothPage.goto(bothEntry)
+    await bothPage.getByRole("button", { name: "Turn off SMS notices" }).click()
+    await expect(bothPage.getByText("Opening notices Email", { exact: true })).toBeVisible()
+    const leaveUrl = text.message.match(leave)![0]
+    const alteredLeaveUrl = leaveUrl.slice(0, -1) + (leaveUrl.endsWith("0") ? "1" : "0")
+    await page.goto(alteredLeaveUrl)
+    await page.getByRole("button", { name: "Leave waitlist", exact: true }).click()
+    await expect(page.getByText("If the entry was active, it is now closed and will stop receiving notices.")).toBeVisible()
+    await page.goto(leaveUrl)
+    await expect(page.getByRole("heading", { name: "Leave appointment waitlist" })).toBeVisible()
+    await expect(page.getByText("Synthetic SMS practice")).toHaveCount(0)
+    await smsPage.goto(smsEntry)
+    await expect(waitlistStatus(smsPage, "Active")).toBeVisible()
+    await page.getByRole("button", { name: "Leave waitlist", exact: true }).click()
+    await expect(page.getByText("If the entry was active, it is now closed and will stop receiving notices.")).toBeVisible()
+    await smsPage.reload()
+    await expect(waitlistStatus(smsPage, "Left waitlist")).toBeVisible()
+
+    await cancel(appointments[1].id)
+    await expect.poll(async () => (await emails()).map(({ recipient }) => recipient).sort()).toEqual([
+      both.email, both.email, emailOnly.email, emailOnly.email,
+    ])
+    expect(texts).toHaveLength(2)
+    await staff.reload()
+    await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
+  } finally {
+    await smsCapture.close()
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })

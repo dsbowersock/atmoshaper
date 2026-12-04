@@ -195,6 +195,16 @@ The merge kept both sets of scheduling and test dependencies. It passed 199 focu
 
 #182 and #204 have no direct dependents in GitHub. #186, #187, and #193 can run alongside this batch. #213 still depends on #186, #214 on #187, and #194, #222, and #224 on #193.
 
+### Batch 11 · Verified guest claims
+
+**Integrated head** `0a0cc696bc418e82b7e93bda09cfa447ff4c8eca` · **Ticket** #186
+
+A forwarded timed-offer link reveals no details and cannot claim an opening. A guest verifies the email currently recorded on the waitlist entry with a one-use code tied to that notice and browser. The claim is limited to that guest entry and follows ordinary guest eligibility, approval, and payment rules. The client receipt reflects current appointment status after a staff decision.
+
+On exact application source `be868361fa36c8fda21210742ec742194e3f2520`, all six guest, account, and advancement device journeys passed. The journey verified stale, reused, and mismatched proof, simultaneous claims, and approval after booking. All 130 focused checks and 162 harness cases passed along with TypeScript, lint, Prisma, 82 fresh migrations, and the single guest migration over the integrated baseline. The merged source retains the tested runtime and all three browser fixtures. The CI lanes register 29 specs and 58 pairs.
+
+#213 can start because #186 and #212 are integrated. #187 and #193 continue independently.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
