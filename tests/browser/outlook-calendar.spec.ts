@@ -51,18 +51,26 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
       } },
     } })
     await installSignedInSessionCookie(context, baseURL, owner)
-    await context.route("https://login.microsoftonline.com/**", async (route) => {
-      const provider = new URL(route.request().url())
+    await context.route("https://login.microsoftonline.com/**", (route) => route.abort())
+    // Exercise the local consent endpoint and replay its redirect with a
+    // synthetic authorization code without sending Chromium to Microsoft.
+    await context.route(`${baseURL}/api/calendar/outlook/connect*`, async (route) => {
+      const response = await route.fetch({ maxRedirects: 0 })
+      const provider = new URL(response.headers().location)
+      expect(provider.origin).toBe("https://login.microsoftonline.com")
       expect(provider.pathname).toBe("/common/oauth2/v2.0/authorize")
       expect(provider.searchParams.get("code_challenge_method")).toBe("S256")
       const callback = new URL(provider.searchParams.get("redirect_uri")!)
       expect(callback.origin).toBe(new URL(baseURL).origin)
       callback.searchParams.set("state", provider.searchParams.get("state")!)
       callback.searchParams.set("code", provider.searchParams.get("code_challenge")!)
-      await route.fulfill({ status: 302, headers: { location: callback.href } })
+      await route.fulfill({ response, status: 302, headers: { ...response.headers(), location: callback.href } })
     })
     await page.goto("/calendar/sync")
-    await page.getByRole("button", { name: "Connect Outlook Calendar" }).click()
+    const consent = page.getByRole("link", { name: "Connect Outlook Calendar" })
+    await expect(consent).toHaveAttribute("href", "/api/calendar/outlook/connect")
+    await consent.click()
+    await expect(page).toHaveURL(/\/calendar\/sync\?outlook=connected$/, { timeout: 15_000 })
     await expect(page.getByRole("status").filter({ hasText: "Outlook Calendar is connected." })).toBeVisible()
     const connection = await prisma.calendarConnection.findFirstOrThrow({ where: { userId: owner.id, provider: "OUTLOOK" } })
     expect(connection.encryptedRefreshToken).not.toContain("fixture-refresh")
@@ -100,8 +108,11 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
       await datePicker.click()
       await buyer.locator(`[role="gridcell"][data-day="${date}"] button`).click()
     }
-    await expect(dayColumn.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ })).toHaveCount(0)
-    await dayColumn.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ }).click()
+    const dayTimes = buyer.locator(`[data-public-booking-times="${date}"]`)
+    const adjacent = dayTimes.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ })
+    await expect(adjacent).toBeVisible()
+    await expect(dayTimes.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ })).toHaveCount(0)
+    await adjacent.click()
     await buyer.getByRole("button", { name: "Book selected time" }).click()
     await expect(buyer.getByRole("status").filter({ hasText: "Appointment confirmed" })).toBeVisible()
 

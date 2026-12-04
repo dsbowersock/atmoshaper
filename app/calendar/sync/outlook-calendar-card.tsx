@@ -62,9 +62,9 @@ export async function OutlookCalendarCard({ userId, allowed, status }: { userId:
       <CardContent className="grid gap-4">
         {message && <AppInset className="p-4 text-sm text-muted-foreground"><p role="status">{message}</p></AppInset>}
         {configured && allowed && !connection && (
-          <form action="/api/calendar/outlook/connect">
-            <Button type="submit">Connect Outlook Calendar</Button>
-          </form>
+          <Button asChild className="w-fit">
+            <a href="/api/calendar/outlook/connect">Connect Outlook Calendar</a>
+          </Button>
         )}
         {configured && allowed && connection && (
           <>
