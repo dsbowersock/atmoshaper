@@ -161,6 +161,42 @@ test("client eligibility filters current public times and invalidates a stale se
   }
 })
 
+test("staff waitlist conversion uses the recipient’s verified visit history", async ({ page, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")
+  test.setTimeout(90_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  try {
+    const previousStart = new Date(Date.now() - 3 * 86_400_000)
+    await practice.appointment(previousStart, new Date(+previousStart + 30 * 60_000), "COMPLETED", "Earlier guest visit")
+    // The recipient signed up after their guest visit. The owner submitting the form has no visit history.
+    const recipient = await prisma.practiceClient.create({ data: { practiceId: practice.id, userId: practice.returning.id } })
+    const entry = await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId: practice.id, practiceClientId: recipient.id, createdById: practice.returning.id,
+      primaryServiceVariantId: practice.variantId, requestedPressureLevel: 3,
+    } })
+    const requestsPath = `/calendar/requests?practice=${practice.id}`
+    for (const [clientEligibility, expectedStatus] of [["NEW_CLIENTS", "OPEN"], ["RETURNING_CLIENTS", "BOOKED"]] as const) {
+      await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { clientEligibility } })
+      await page.goto(requestsPath)
+      await main(page).getByLabel("Confirmed start").fill(`${practice.date}T10:00`)
+      const submitted = page.waitForResponse((response) => response.url().includes(requestsPath) && response.request().method() === "POST")
+      await main(page).getByRole("button", { name: "Convert to appointment", exact: true }).press("Enter")
+      expect(await (await submitted).finished()).toBeNull()
+      const result = await prisma.bookingWaitlistEntry.findUniqueOrThrow({
+        where: { id: entry.id }, include: { convertedBookingGroup: { select: { practiceClientId: true, status: true } } },
+      })
+      expect(result.status).toBe(expectedStatus)
+      expect(result.convertedBookingGroup).toEqual(expectedStatus === "OPEN" ? null : { practiceClientId: recipient.id, status: "CONFIRMED" })
+      if (expectedStatus === "OPEN") {
+        await expect(main(page).getByText("This waitlist entry could not be converted. Review the booking rules, time, and provider.")).toBeVisible()
+      }
+    }
+  } finally {
+    await practice.cleanup()
+  }
+})
+
 test("staff schedule, notice, advance, and massage workload settings stay in sync with booking", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
   if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")
