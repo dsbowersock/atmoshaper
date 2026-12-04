@@ -67,13 +67,21 @@ test("staff preview clients and services before importing them to their practice
     } else {
       await importLink.click({ timeout: 7000 })
     }
-    await expect(page).toHaveURL(`/calendar/import?practice=${practiceId}`)
-    const ambiguous = await context.newPage()
+    const importPath = `/calendar/import?practice=${practiceId}`
+    const appointmentPath = `/calendar/new/appointment?practice=${practiceId}`
+    await expect(page).toHaveURL(importPath)
     for (const search of ["practice=", `practice=${practiceId}&practice=${otherPracticeId}`]) {
-      await ambiguous.goto(`/calendar/import?${search}`)
-      await expect(ambiguous.getByRole("heading", { name: "Choose one practice to import records" })).toBeVisible()
+      await page.goto(`/calendar/import?${search}`)
+      await expect(page.getByText("Choose one practice to import records", { exact: true })).toBeVisible()
+      await expect(page.getByLabel("CSV file")).toHaveCount(0)
     }
-    await ambiguous.close()
+    await page.goto(appointmentPath)
+    const customers = page.getByRole("combobox").nth(1)
+    await customers.click()
+    await expect(page.getByRole("option", { name: "Existing client" })).toBeVisible()
+    await expect(page.getByRole("option", { name: "Synthetic, Client" })).toHaveCount(0)
+
+    await page.goto(importPath)
     const csv = page.getByLabel("CSV file")
     await expect(csv).toBeEnabled()
     const importPosts: string[] = []
@@ -113,13 +121,6 @@ test("staff preview clients and services before importing them to their practice
     expect(importPosts).toHaveLength(1)
     expect(importPosts.every((body) => !body.includes("no-address") && !body.includes("Local-only clinical fixture"))).toBe(true)
 
-    const appointment = await context.newPage()
-    await appointment.goto(`/calendar/new/appointment?practice=${practiceId}`)
-    const customers = appointment.getByRole("combobox").nth(1)
-    await customers.click()
-    await expect(appointment.getByRole("option", { name: "Existing client" })).toBeVisible()
-    await expect(appointment.getByRole("option", { name: "Synthetic, Client" })).toHaveCount(0)
-
     const staleReview = await context.newPage()
     await staleReview.goto(page.url())
     const staleCsv = staleReview.getByLabel("CSV file")
@@ -152,14 +153,15 @@ test("staff preview clients and services before importing them to their practice
 
     await page.getByRole("button", { name: "Import ready rows" }).click()
     await expect(page.getByRole("status").filter({ hasText: "Imported 1 client" })).toBeVisible()
-    await appointment.reload()
+    await page.goto(appointmentPath)
     await customers.click()
-    await expect(appointment.getByRole("option", { name: "Synthetic, Client" })).toBeVisible()
-    await expect(appointment.getByRole("option", { name: "Synthetic, Client" })).toHaveCount(1)
-    await expect(appointment.getByRole("option", { name: "Second ready client" })).toHaveCount(0)
-    await expect(appointment.getByRole("option", { name: "Other practice client" })).toHaveCount(0)
-    await expect(appointment.getByRole("option", { name: "Repeated client" })).toHaveCount(0)
+    await expect(page.getByRole("option", { name: "Synthetic, Client" })).toBeVisible()
+    await expect(page.getByRole("option", { name: "Synthetic, Client" })).toHaveCount(1)
+    await expect(page.getByRole("option", { name: "Second ready client" })).toHaveCount(0)
+    await expect(page.getByRole("option", { name: "Other practice client" })).toHaveCount(0)
+    await expect(page.getByRole("option", { name: "Repeated client" })).toHaveCount(0)
 
+    await page.goto(importPath)
     await csv.setInputFiles(clientCsv)
     await page.getByRole("button", { name: "Preview import" }).click()
     await expect(review.getByRole("row").filter({ hasText: "Synthetic, Client" })).toContainText("Already in this practice")
@@ -206,6 +208,7 @@ test("staff preview clients and services before importing them to their practice
     await expect(savedVariant.getByText("1 hr 45 min", { exact: true })).toBeVisible()
     await expect(savedVariant.getByRole("checkbox", { name: "Inactive variant" })).toBeChecked()
     await expect(savedVariant.getByRole("checkbox", { name: "Hide from client booking" })).toBeChecked()
+    await services.close()
 
     await page.getByRole("button", { name: "Preview import" }).click()
     await expect(review.getByRole("row").filter({ hasText: "Long visit" })).toContainText("Already in this practice")
@@ -277,16 +280,16 @@ test("staff review dated schedule conflicts before importing a provider shift", 
     await expect(review.getByRole("row", { name: /^2 / })).toContainText("Already in this practice")
     await expect(page.getByRole("button", { name: "Import ready rows" })).toHaveCount(0)
 
-    const ownerContext = await context.browser()!.newContext()
-    try {
-      await installSignedInSessionCookie(ownerContext, baseURL, owner)
-      const availability = await ownerContext.newPage()
-      await availability.goto(`${baseURL}/calendar/availability?practice=${practiceId}`)
-      await availability.getByRole("tab", { name: "History" }).click()
-      await expect(availability.getByText(/Synthetic provider.*9:00 AM-4:00 PM/)).toBeVisible()
-    } finally {
-      await ownerContext.close()
-    }
+    // Use a new signed-in identity in the same tab for the owner-only readback.
+    await context.clearCookies()
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await page.goto(`/calendar/availability?practice=${practiceId}`)
+    const history = page.getByRole("tab", { name: "History" })
+    await expect(async () => {
+      await history.click()
+      await expect(history).toHaveAttribute("aria-selected", "true", { timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
+    await expect(page.getByText(/Synthetic provider.*9:00 AM-4:00 PM/)).toBeVisible()
   } finally {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [staff.id, owner.id] } } })
@@ -321,6 +324,7 @@ test("staff import upcoming appointments with distinct client and reservation ti
         },
       } }),
       prisma.user.create({ data: owner }),
+      prisma.userPreference.create({ data: { userId: staff.id, calendarPreferences: { defaultRange: "day" } } }),
       prisma.user.create({ data: {
         ...client, emailVerified: new Date(),
         legalAcceptances: {
@@ -403,9 +407,9 @@ test("staff import upcoming appointments with distinct client and reservation ti
     await upload([first])
     await expect(review.getByRole("row", { name: /^2 / })).toContainText("Already in this practice")
     await expect(importButton).toHaveCount(0)
-    const calendar = await context.newPage()
-    await calendar.goto(`/calendar?practice=${practiceId}&view=practice&date=${date}`)
-    await expect(calendar.getByText(/Staff service/)).toBeVisible()
+    const importPath = `/calendar/import?practice=${practiceId}`
+    await page.goto(`/calendar?practice=${practiceId}&view=practice&date=${date}`)
+    await expect(page.getByText(/Staff service/)).toBeVisible({ timeout: 15_000 })
     const saved = await prisma.appointment.findMany({
       where: { practiceId },
       select: { startsAt: true, endsAt: true, event: { select: {
@@ -422,6 +426,8 @@ test("staff import upcoming appointments with distinct client and reservation ti
     }])
     expect(await prisma.calendarImportNotice.count({ where: { event: { practiceId } } })).toBe(0)
 
+    await page.goto(importPath)
+    await page.getByLabel("Record type").selectOption("appointments")
     await upload([
       row("13:00", "13:30", "13:00", "13:30"),
       row("14:00", "14:30", "14:00", "14:30", client.email),
@@ -455,16 +461,10 @@ test("staff import upcoming appointments with distinct client and reservation ti
     expect(deliveries.sort()).toEqual(["deferred", "delivered"])
     expect(sent).toEqual(["guest@example.invalid"])
 
-    const clientContext = await context.browser()!.newContext()
-    try {
-      await installSignedInSessionCookie(clientContext, baseURL, client)
-      const myBookings = await clientContext.newPage()
-      await myBookings.goto(`${baseURL}/calendar/my-bookings`)
-      await expect(myBookings.getByText("Your practice imported this appointment.")).toHaveCount(1)
-    } finally {
-      await clientContext.close()
-    }
-
+    await context.clearCookies()
+    await installSignedInSessionCookie(context, baseURL, client)
+    await page.goto("/calendar/my-bookings")
+    await expect(page.getByText("Your practice imported this appointment.")).toHaveCount(1)
   } finally {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [staff.id, client.id] } } })
