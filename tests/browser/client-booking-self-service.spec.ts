@@ -89,6 +89,14 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     const bookingPath = `/book/${practiceId}`
     const appointmentTime = /^9:00\sAM–9:30\sAM$/
 
+    async function showBookingDay(target: Page) {
+      const day = target.locator(`[data-public-booking-day="${bookingDate}"]`)
+      const next = target.getByRole("button", { name: "Next available dates" })
+      await expect(next).toBeVisible()
+      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
+      await expect(day).toBeVisible()
+    }
+
     async function openBookingTimes(target: Page, email: string) {
       await target.goto(bookingPath)
       await target.getByRole("button", { name: /Introductory massage/ }).click()
@@ -97,11 +105,7 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
       await target.getByLabel("Email", { exact: true }).fill(email)
       await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
       await target.getByRole("button", { name: "Choose time", exact: true }).click()
-      const day = target.locator(`[data-public-booking-day="${bookingDate}"]`)
-      const next = target.getByRole("button", { name: "Next available dates" })
-      await expect(next).toBeVisible()
-      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
-      await expect(day).toBeVisible()
+      await showBookingDay(target)
     }
 
     await openBookingTimes(guest, `guest-${run}@example.invalid`)
@@ -160,7 +164,7 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await expect(buyerPage.getByRole("button", { name: "Book selected time" })).toHaveCount(0)
     await buyerPage.getByRole("button", { name: "Continue", exact: true }).click()
     await buyerPage.getByRole("button", { name: "Choose time", exact: true }).click()
-    await expect(buyerPage.locator(`[data-public-booking-day="${bookingDate}"]`)).toBeVisible()
+    await showBookingDay(buyerPage)
     await buyerPage.getByRole("button", { name: appointmentTime }).click()
     await buyerPage.getByRole("button", { name: "Book selected time" }).click()
     await expect(buyerPage.getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
