@@ -378,6 +378,10 @@ async function loadCalendarWorkspaceData(
           include: { instructor: { select: { name: true, email: true } } },
         },
         reminder: true,
+        resourceBookings: {
+          select: { resource: { select: { name: true, practiceId: true } } },
+          orderBy: { resource: { name: "asc" } },
+        },
       },
       orderBy: { startsAt: "asc" },
       take: 501,

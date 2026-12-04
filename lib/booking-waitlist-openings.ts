@@ -12,7 +12,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
-import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms, type WaitlistReservation } from "./booking-waitlist-reservations"
+import { reservationsForWaitlistOption, sameWaitlistReservations, type WaitlistReservation } from "./booking-waitlist-reservations"
 import { PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 
@@ -157,7 +157,7 @@ async function evaluateWaitlistOpening(
     const paid = context.practice.bookingPaymentMode === "FULL_PREPAYMENT" || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"
     if (paid && (!canStartAppointmentPilotPayment("buyer", userId, entry.practiceId)
       || !prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now))) return null
-    const reservations = reservationsForWaitlistOption(option, waitlistReservationRooms(context.variants))
+    const reservations = reservationsForWaitlistOption(option)
     return { reservations, option, paid, policy: context.policy }
   } catch (error) {
     if (error instanceof PublicBookingCatalogUnavailableError) return null
@@ -166,9 +166,12 @@ async function evaluateWaitlistOpening(
 }
 
 /** Recheck the exact sequence even when it falls outside the earliest returned options. */
-export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date) {
+export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date, proposed?: WaitlistReservation[]) {
   const { exactOpening, primaryServiceVariantId, fixedLocationId } = waitlistOpeningSelection(opening)
-  const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, { exactOpening, fixedLocationId })
+  const held = opening.timedOffer?.reservations ?? proposed
+  const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, {
+    exactOpening: { ...exactOpening, heldResourceIds: held?.map(({ resourceIds }) => resourceIds) }, fixedLocationId,
+  })
   if (result && opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, result.reservations)) return null
   return result
 }
@@ -289,14 +292,14 @@ function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string
   return startsAt < interval.endsAt && interval.startsAt < endsAt
 }
 
-function usesReleasedCapacity(option: Option, events: ReleasedCapacity, resourcesByVariant: Map<string, string[]>) {
+function usesReleasedCapacity(option: Option, events: ReleasedCapacity) {
   return option.items.some((item) => events.some((event) => {
     if ("previousHours" in event) {
       return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
     }
     return (event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event))
       || event.resourceBookings.some((resource) => (
-        resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
+        item.resourceIds.includes(resource.resourceId)
           && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
       ))
   }))
@@ -322,7 +325,6 @@ async function findOpening(
   released: ReleasedCapacity,
   practice: { id: string; publicLocationLabel: string | null; fixedLocations: { id: string }[]; bookingPolicy: { anyProviderEnabled: boolean } | null },
   providerIds: string[],
-  resourcesByVariant: Map<string, string[]>,
   now: Date,
 ) {
   const viewerUserId = entry.practiceClient.userId
@@ -334,7 +336,7 @@ async function findOpening(
   const startsAt = new Date(Math.min(...released.map((event) => Date.parse(event.startsAt))))
   const endsAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
   const match = (option: Option) => fitsEntry(entry, option, practice)
-    && usesReleasedCapacity(option, released, resourcesByVariant)
+    && usesReleasedCapacity(option, released)
   const options: Option[] = []
   const locations = waitlistLocationChoices(entry, practice)
   for (const [locationId, preferredProviderId] of locations.flatMap((id) => providerChoices.map((provider) => [id, provider] as const))) {
@@ -425,8 +427,7 @@ export async function matchWaitlistCancellationRelease(
         ...(entry.primaryServiceVariantId ? [entry.primaryServiceVariantId] : []), ...entry.addOnServiceVariantIds,
       ]))] },
         serviceType: { practiceId } },
-      select: { id: true, priceCents: true, currency: true,
-        resourceRequirements: { where: { resource: { active: true } }, select: { resourceId: true } } },
+      select: { id: true, priceCents: true, currency: true },
     }),
     categoryRanking && categoryIds.length ? publishedCategoryWaitlistVariants(tx, practiceId, categoryIds) : [],
     release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findMany({
@@ -438,9 +439,6 @@ export async function matchWaitlistCancellationRelease(
       select: { recipientUserId: true, notice: { select: { recipientEmail: true } } },
     }) : [],
   ])
-  const resourcesByVariant = new Map([...variants, ...categoryVariants].map((variant) => [
-    variant.id, variant.resourceRequirements.map((requirement) => requirement.resourceId).sort(),
-  ]))
   const pricesByVariant = new Map([...variants, ...categoryVariants].map(({ id, priceCents, currency }) => [
     id, priceCents === null ? null : { cents: priceCents, currency: currency.toUpperCase() },
   ]))
@@ -466,7 +464,7 @@ export async function matchWaitlistCancellationRelease(
     const emailSelected = entry.emailNotices
     if (!emailSelected && !recipientSmsPhone) continue
     const findVariantOpening = (variantId: string) => (
-      findOpening(tx, entry, variantId, released, practice, providerIds, resourcesByVariant, now)
+      findOpening(tx, entry, variantId, released, practice, providerIds, now)
     )
     let option = entry.primaryServiceVariantId ? await findVariantOpening(entry.primaryServiceVariantId) : null
     if (entry.requestedCategoryId && categoryRanking) {
@@ -488,7 +486,7 @@ export async function matchWaitlistCancellationRelease(
       timedCandidates.push({
         notice,
         recipientUserId,
-        reservations: reservationsForWaitlistOption(option, resourcesByVariant),
+        reservations: reservationsForWaitlistOption(option),
         price: pricesByVariant.get(primaryServiceVariantId) ?? null,
       })
     } else {

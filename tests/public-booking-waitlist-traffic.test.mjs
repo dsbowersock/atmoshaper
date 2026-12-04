@@ -534,6 +534,8 @@ function loadWaitlistAction({
           return typeof value === "string" ? value.trim() : ""
         },
       },
+      "./resource-allocation": {},
+      "@/lib/calendar-resource-allocation.js": {},
       "./availability": {
         CalendarReservationConflictError: class extends Error {},
         OutsideProviderAvailabilityError: class extends Error {},

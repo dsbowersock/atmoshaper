@@ -28,6 +28,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
         return [{ id: `category-${where.practiceId}`, name: `Category ${where.practiceId}`, parentId: null }]
       },
     },
+    calendarResourcePool: {
+      findMany: async ({ where }) => {
+        reads.push({ kind: "resource pools", where })
+        return [{ id: `pool-${where.practiceId}`, name: "Rooms" }]
+      },
+    },
     calendarResource: {
       findMany: async args => {
         reads.push({ kind: "resources", where: args.where })
@@ -96,6 +102,7 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
       const { props } = findElement(tree, node => node.type === "service-form")
       assert.equal(props.practiceId, "b")
       assert.deepEqual(props.categories.map(choice => choice.id), ["category-b"])
+      assert.deepEqual(props.pools, [{ id: "pool-b", name: "Rooms" }])
       assert.deepEqual(props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })

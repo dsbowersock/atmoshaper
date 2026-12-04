@@ -8,6 +8,7 @@ import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-p
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { projectPublicBookingOptions } from "@/lib/public-booking-availability-cache"
 import { readWaitlistOpening, resolveWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import { WaitlistGuestVerification } from "@/app/appointment-waitlist/openings/[openingId]/guest-verification"
 import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions"
@@ -253,7 +254,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
   }
   const waitlistOpening = notice && exactOption
-    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
+    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: projectPublicBookingOptions([exactOption])[0],
       expiresAt: notice.timedOffer?.expiresAt.toISOString(),
       verifiedGuestEmail: notice.timedOffer && !viewerUserId ? notice.recipientEmail : undefined }
     : undefined

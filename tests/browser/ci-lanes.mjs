@@ -43,6 +43,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "public-provider-ingress.spec.ts",
   "public-routes.spec.ts",
   "pwa.spec.ts",
+  "resource-pool-booking.spec.ts",
   "service-variant-editor.spec.ts",
   "solo-practice-switch.spec.ts",
 ]
@@ -80,6 +81,7 @@ export const BROWSER_QA_LANES = {
       "client-booking-self-service.spec.ts",
       "fixed-location-booking.spec.ts",
       "mobile-visit-booking.spec.ts",
+      "resource-pool-booking.spec.ts",
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
@@ -122,6 +124,7 @@ export const BROWSER_QA_LANES = {
       "client-booking-self-service.spec.ts",
       "fixed-location-booking.spec.ts",
       "mobile-visit-booking.spec.ts",
+      "resource-pool-booking.spec.ts",
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",

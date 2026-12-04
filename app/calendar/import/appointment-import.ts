@@ -3,10 +3,12 @@ import "server-only"
 import { Prisma } from "@prisma/client"
 import {
   assertNoCalendarEventConflict, assertNoResourceConflict, assertProviderAvailability, CalendarReservationConflictError,
-  lockAppointmentSchedulingBusySources, lockAppointmentSchedulingRows, OutsideProviderAvailabilityError,
+  lockAppointmentSchedulingBusySources, lockAppointmentSchedulingRows, lockCalendarResourceRows, OutsideProviderAvailabilityError,
 } from "@/app/calendar/actions/availability"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { serviceResourceIds, serviceSnapshotForCreate } from "@/app/calendar/actions/service-catalog"
+import { lockServiceResourceCatalog, readCalendarResourceAllocations } from "@/app/calendar/actions/resource-allocation"
+import { resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
 import { getAuthSecret } from "@/lib/auth-env"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION, importNoticeRecipient } from "@/lib/calendar-import-notices"
@@ -27,6 +29,7 @@ type PlannedAppointment = {
   serviceVariantId: string
   snapshot: ReturnType<typeof serviceSnapshotForCreate>
   resourceIds: string[]
+  usesResourcePools: boolean
   startsAt: Date
   endsAt: Date
   reservedFrom: Date
@@ -108,7 +111,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
     loadImportClients(db, practiceId, input),
     db.serviceVariant.findMany({
       where: { active: true, serviceType: { practiceId, active: true } },
-      include: { serviceType: true, resourceRequirements: { include: { resource: true } } },
+      include: { serviceType: true, resourceRequirements: { include: { resource: true } }, resourcePoolRequirements: resourcePoolRequirementsSelect },
     }),
   ])
   const now = new Date()
@@ -142,7 +145,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       invalid("This provider is ineligible for the selected service.")
       continue
     }
-    const resourceIds = serviceResourceIds(variant).sort()
+    let resourceIds = serviceResourceIds(variant).sort()
     if (variant.resourceRequirements.some(({ resource }) => resource.practiceId !== practiceId || !resource.active)) {
       conflict("A required room or resource is unavailable for this service.")
       continue
@@ -155,11 +158,27 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       invalid("Import upcoming reservations only.")
       continue
     }
+    const usesResourcePools = Boolean(variant.resourcePoolRequirements?.length)
+    if (usesResourcePools) {
+      try {
+        const planned = slots.flatMap(({ resourceIds, reservedFrom, reservedUntil }) =>
+          resourceIds.map((resourceId) => ({ resourceId, startsAt: reservedFrom, endsAt: reservedUntil })))
+        const requirements = serviceResourceRequirements(variant, practiceId)
+        const [allocation] = await readCalendarResourceAllocations(db, practiceId, [{
+          startsAt: reservedFrom, endsAt: reservedUntil, requirements,
+        }], { planned })
+        resourceIds = allocation
+      } catch (error) {
+        if (!(error instanceof CalendarReservationConflictError)) throw error
+        conflict(error.message)
+        continue
+      }
+    }
     const snapshot = serviceSnapshotForCreate(variant)
     const [client] = matchedClients
     const slot = {
       entry, therapistId, client, serviceTypeId: variant.serviceTypeId, serviceVariantId: variant.id,
-      snapshot, resourceIds, startsAt, endsAt, reservedFrom, reservedUntil,
+      snapshot, resourceIds, usesResourcePools, startsAt, endsAt, reservedFrom, reservedUntil,
       massageCapacityMinutes: variant.serviceType.countsTowardMassageCapacity ? snapshot.serviceDurationMinutes : 0,
     }
     const signature = bookingSignature(slot)
@@ -195,7 +214,15 @@ type AppointmentPlan = Awaited<ReturnType<typeof planAppointmentImport>>
 
 /** Use the existing Calendar scheduling slots and retain all locks through the final review. */
 export async function lockAppointmentImportSlots(db: Prisma.TransactionClient, practiceId: string, plan: AppointmentPlan) {
+  const pooled = plan.slots.filter(({ usesResourcePools }) => usesResourcePools)
+  const variants = pooled.length ? await lockServiceResourceCatalog(db, practiceId, pooled.map(({ serviceVariantId }) => serviceVariantId)) : []
   await lockAppointmentSchedulingBusySources(db, plan.slots.map(({ therapistId }) => therapistId))
+  if (pooled.length) {
+    await lockCalendarResourceRows(db, [
+      ...plan.slots.flatMap(({ resourceIds }) => resourceIds),
+      ...variants.flatMap((variant) => serviceResourceRequirements(variant, practiceId).flat()),
+    ])
+  }
   for (const { therapistId, resourceIds, reservedFrom: startsAt, reservedUntil: endsAt } of plan.slots) {
     await lockAppointmentSchedulingRows(db, {
       practiceId, therapistId, resourceIds, startsAt, endsAt,

@@ -97,7 +97,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
       },
       serviceTypes: {
         where: { active: true },
-        include: { variants: { where: { active: true }, include: { _count: { select: { resourceRequirements: true } } }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
+        include: { variants: { where: { active: true }, include: { _count: { select: { resourceRequirements: true, resourcePoolRequirements: true } } }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
         orderBy: { name: "asc" },
       },
     },
@@ -428,7 +428,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
             settings={practice.mobileVisitSettings} status={query?.mobileStatus}
             providers={practice.memberships.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Provider" }))}
             services={practice.serviceTypes.filter(({ clientVisible, bookingRole }) => clientVisible && bookingRole === "PRIMARY")
-              .flatMap(({ name, variants }) => variants.filter(({ clientVisible, _count }) => clientVisible && !_count.resourceRequirements)
+              .flatMap(({ name, variants }) => variants.filter(({ clientVisible, _count }) => clientVisible && !_count.resourceRequirements && !_count.resourcePoolRequirements)
                 .map((variant) => ({ id: variant.id, label: `${name} · ${variant.name}` })))} />}
         </TabsContent>}
 
