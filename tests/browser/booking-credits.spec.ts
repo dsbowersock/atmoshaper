@@ -361,6 +361,9 @@ test("gift credit follows the purchaser and collecting business through a split 
     await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(2)
 
     await prisma.bookingPolicy.update({ where: { practiceId }, data: { approvalMode: "MANUAL" } })
+    // Let the prior three booking attempts age out while keeping the synthetic buyer signed in.
+    await installSignedInSessionCookie(customer, baseURL, buyer, 3 * 86_400)
+    await payment.moveClockTo(new Date(Date.now() + 3_600_000))
     await selectGift(9, "Full gift", "$28.00")
     await clientMain.getByRole("button", { name: "Request selected time", exact: true }).click()
     await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
