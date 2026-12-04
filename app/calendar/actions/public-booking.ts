@@ -145,6 +145,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   successiveServices?: SuccessiveServiceChoice[]
   waitlistOpeningId: string
   sequenceOptionKey: string
+  merchantTerms: string[]
   prepaymentPolicyVersion: string
   prepaymentTotal: string
   cardReserveTerms: string
@@ -162,7 +163,6 @@ type PreparedPublicBookingRequest = {
   preferredProviderId: string
   expectedBookingStatus: "REQUESTED" | "CONFIRMED" | ""
   cancellationPolicies: string
-  merchantTerms: string[]
   prepaymentPolicyVersion: string
   prepaymentTotal: string
   cardReserveTerms: string
@@ -377,13 +377,12 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     preferredProviderId,
     expectedBookingStatus,
     cancellationPolicies,
-    merchantTerms: merchantTerms as string[],
     prepaymentPolicyVersion,
     prepaymentTotal,
     cardReserveTerms,
     waitlistOpeningId,
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
-      sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
+      sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
       attendee, couplesBooking, successiveServices, replacement: replacement?.request },
     owner,
     limiterOwner: userId
@@ -515,21 +514,16 @@ function publicBookingPersistedSelectionMatches(
   if (replacement && replacement.terms !== JSON.stringify([appointments[0]?.bookingLocation ?? null,
     appointments.map((row) => [row.serviceVariantId, row.servicePriceCents, row.serviceCurrency])])) return false
   if (appointments.some((appointment, index) => appointment.bookingGroupOrder !== index)
-    || (appointments[0]?.fixedLocationId ?? "") !== (selection.fixedLocationId ?? "")
-    || appointments[0]?.serviceVariantId !== selection.primaryServiceVariantId
-    || (selection.preferredProviderId
-      && appointments[0]?.therapistId !== selection.preferredProviderId)) {
+    || (appointments[0]?.fixedLocationId ?? "") !== (selection.fixedLocationId ?? "")) {
     return false
   }
 
   if (selection.successiveServices) {
-    // The frozen key covers the original quote, including phased-room versions.
-    // Check each assignment too, so a changed descriptor cannot reuse the key.
-    return existing.successiveVisitOptionKey === selection.sequenceOptionKey
-      && dateValue(appointments[0].startsAt).toISOString() === selection.requestedStartsAt
-      && selection.successiveServices.every(({ serviceVariantId, providerId }, index) => (
-        appointments[index + 1]?.serviceVariantId === serviceVariantId && appointments[index + 1]?.therapistId === providerId
-      ))
+    return originalSuccessiveSelectionMatches(existing, selection, selection.successiveServices)
+  }
+  if (appointments[0]?.serviceVariantId !== selection.primaryServiceVariantId
+    || (selection.preferredProviderId && appointments[0]?.therapistId !== selection.preferredProviderId)) {
+    return false
   }
   try {
     if (dateValue(appointments[0].startsAt).toISOString() !== selection.requestedStartsAt) {
@@ -559,6 +553,41 @@ function publicBookingPersistedSelectionMatches(
   const expectedAddOns = selection.couplesBooking ? [selection.primaryServiceVariantId] : [...selection.addOnServiceVariantIds].sort()
   return actualAddOns.length === expectedAddOns.length
     && actualAddOns.every((value, index) => value === expectedAddOns[index])
+}
+
+/** Replay against the accepted quote after an edit has replaced a live service snapshot. */
+function originalSuccessiveSelectionMatches(
+  existing: NonNullable<ExistingPublicBookingRequest>,
+  selection: SelectedPublicBookingRequest,
+  successiveServices: SuccessiveServiceChoice[],
+) {
+  const key = existing.successiveVisitOptionKey
+  if (!key || key !== selection.sequenceOptionKey) return false
+  let accepted: unknown
+  try {
+    accepted = JSON.parse(key)
+  } catch {
+    return false
+  }
+  if (!Array.isArray(accepted) || accepted[0] !== selection.requestedStartsAt || !Array.isArray(accepted[1])) return false
+  const assignments = [{ serviceVariantId: selection.primaryServiceVariantId, providerId: selection.preferredProviderId }, ...successiveServices]
+  const acceptedItems = accepted[1]
+  if (acceptedItems.length !== assignments.length || !assignments.every(({ serviceVariantId, providerId }, index) => {
+    const item = acceptedItems[index]
+    return Array.isArray(item) && item[1] === serviceVariantId && item[0] === existing.appointments[index]?.therapistId
+      && (!providerId || item[0] === providerId)
+  })) return false
+
+  // Itinerary changes preserve the appointment's collecting business snapshot.
+  const terms = selection.merchantTerms
+  if (!terms.length && !existing.prepayment && !existing.appointments.some((row) => row.originalStripeMerchantId || row.originalSquareMerchantId)) {
+    return true
+  }
+  return terms.length === assignments.length && existing.appointments.every((row, index) =>
+    row.originalMerchantPracticeId && row.originalMerchantLabel && terms[index] === appointmentMerchantReviewKey({
+      originalMerchantPracticeId: row.originalMerchantPracticeId, originalMerchantLabel: row.originalMerchantLabel,
+      originalStripeMerchantId: row.originalStripeMerchantId, originalSquareMerchantId: row.originalSquareMerchantId,
+    }))
 }
 
 /**
@@ -1150,7 +1179,7 @@ async function createBookingSequenceMutation({
     // matching waitlist entries after confirmation without acquiring a waiver.
     const waitlistFeeWaiverOpeningId = cardReserveSettings?.waiveWaitlistBookingFees && notice ? notice.id : null
     if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
-      || publicRequest.merchantTerms.length !== option.items.length)
+      || publicRequest.selection.merchantTerms.length !== option.items.length)
       : Boolean(publicRequest?.prepaymentPolicyVersion)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
@@ -1313,9 +1342,9 @@ async function createBookingSequenceMutation({
       }
       // An older form without merchant terms can book only when it requires
       // no online payment and the selected provider still has no processor.
-      if (publicRequest && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || publicRequest.merchantTerms.length)
-        && (publicRequest.merchantTerms.length !== option.items.length
-          || publicRequest.merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
+      const merchantTerms = publicRequest?.selection.merchantTerms
+      if (merchantTerms && (requiresPrepayment || ownership.originalStripeMerchantId || ownership.originalSquareMerchantId || merchantTerms.length)
+        && (merchantTerms.length !== option.items.length || merchantTerms[index] !== appointmentMerchantReviewKey(ownership))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
       }
       if (requiresPrepayment && ownership.originalSquareMerchantId) {

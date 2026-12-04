@@ -64,3 +64,14 @@ the original Square receipt, a mismatched Square location, a changed amount,
 and card-reserve and unsettled-payment guards. All 162 pinned browser-harness
 checks passed. TypeScript, changed-path lint, Prisma validation, and the diff
 check passed. A fresh disposable database applied all 107 existing migrations.
+
+### Original request replay
+
+The independent review found that replay of the original booking form still
+compared the original services to the edited appointment rows. Replay now
+matches service and provider assignments against the accepted sequence key and
+checks the collecting business against the original appointment snapshots.
+The unchanged pay-at form returns the existing management link and updated
+times. The prepaid form returns the original payment anchor. Changed service,
+provider, or seller submissions return a conflict without creating any
+reservations or payment work. All 43 public booking create-action tests passed.
