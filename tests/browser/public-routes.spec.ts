@@ -3721,9 +3721,13 @@ test("Breathing shortcut protects typing and restores focus without duplicating 
   await expect(email).toBeFocused()
 
   await page.goto("/wellness/breathing", { waitUntil: "domcontentloaded" })
-  // Prove hydration through a real control before sending an ephemeral key chord.
-  await page.getByRole("button", { name: "Start breathing", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Pause breathing", exact: true })).toBeVisible()
+  const start = page.getByRole("button", { name: "Start breathing", exact: true })
+  const pause = page.getByRole("button", { name: "Pause breathing", exact: true })
+  // The static guide can render before its control handles clicks.
+  await expect(async () => {
+    if (await start.isVisible()) await start.click()
+    await expect(pause).toBeVisible({ timeout: 750 })
+  }).toPass({ timeout: 7_500 })
   await page.getByRole("button", { name: "Reset breathing", exact: true }).click()
   await page.getByRole("link", { name: "Music stations", exact: true }).press("Alt+Shift+B")
   await expect(page.locator("[data-breathing-primary]")).toBeFocused()
@@ -3732,9 +3736,12 @@ test("Breathing shortcut protects typing and restores focus without duplicating 
 
   await page.goto("/wellness", { waitUntil: "domcontentloaded" })
   const originalFocus = page.getByRole("link", { name: /Open breathing guide/i })
-  await originalFocus.press("Alt+Shift+B")
   const dialog = page.getByRole("dialog", { name: "Breathing guide" })
-  await expect(dialog).toBeVisible()
+  // The shell installs the shortcut in an effect after the route first renders.
+  await expect(async () => {
+    if (!await dialog.isVisible()) await originalFocus.press("Alt+Shift+B")
+    await expect(dialog).toBeVisible({ timeout: 750 })
+  }).toPass({ timeout: 7_500 })
   await expect(dialog.getByRole("button", { name: "Start breathing", exact: true })).toBeFocused()
   await expect(page).toHaveURL(/\/wellness$/)
   await dialog.getByRole("button", { name: "Start breathing", exact: true }).click()
