@@ -3487,6 +3487,7 @@ model BookingWaitlistOpeningNotice {
   optionKey           String
   providerUserId      String
   primaryServiceVariantId String?
+  fixedLocationId     String?
   claimedBookingGroupId String? @unique
   deliveryAttemptedAt DateTime?
   deliveredAt         DateTime?

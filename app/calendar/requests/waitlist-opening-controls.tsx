@@ -4,36 +4,45 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { sendStaffWaitlistOpening, withdrawStaffWaitlistOpeningAction } from "./waitlist-actions"
 
-type Notice = { id: string; startsAt: Date; providerUserId: string; serviceLabel?: string; timedOffer: { expiresAt: Date } | null }
+type Notice = { id: string; startsAt: Date; providerUserId: string; serviceLabel?: string; locationLabel?: string; timezone: string; timedOffer: { expiresAt: Date } | null }
 type Provider = { userId: string; user: { name: string | null; email: string | null } }
 
 export function StaffWaitlistOpeningControls({
-  practiceId, entryId, client, providers, providerId, timezone, timedEnabled, notices,
+  practiceId, entryId, client, providers, providerId, venues, preferredLocationId, timedEnabled, notices,
 }: {
   practiceId: string
   entryId: string
   client: string
   providers: Provider[]
   providerId?: string | null
-  timezone: string
+  venues: Array<{ id: string; name: string; timezone: string }>
+  preferredLocationId: string
   timedEnabled: boolean
   notices: Notice[]
 }) {
   const name = (provider: Provider) => provider.user.name ?? provider.user.email ?? "Provider"
-  const format = new Intl.DateTimeFormat(undefined, {
-    timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
-  })
+  const defaultVenue = venues.find(({ id }) => id === preferredLocationId) ?? venues[0]
 
   return (
     <div className="space-y-4">
-      {providers.length > 0 && <form action={sendStaffWaitlistOpening} aria-label={`Send opening to ${client}`} className="grid gap-3">
+      {providers.length > 0 && defaultVenue && <form action={sendStaffWaitlistOpening} aria-label={`Send opening to ${client}`} className="grid gap-3">
         <input type="hidden" name="practiceId" value={practiceId} />
         <input type="hidden" name="entryId" value={entryId} />
         <input type="hidden" name="openingId" value={randomUUID()} />
+        {venues.length > 1 ? <div className="grid gap-2">
+          <Label htmlFor={`opening-venue-${entryId}`}>Opening location</Label>
+          <select id={`opening-venue-${entryId}`} name="fixedLocationId" defaultValue={defaultVenue.id}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+            {venues.map(({ id, name, timezone }) => <option key={id} value={id}>{name} ({timezone})</option>)}
+          </select>
+        </div> : <input type="hidden" name="fixedLocationId" value={defaultVenue.id} />}
         <div className="grid min-w-0 gap-2">
           <Label htmlFor={`opening-start-${entryId}`}>Opening start</Label>
           <Input id={`opening-start-${entryId}`} name="startsAt" type="datetime-local" aria-describedby={`opening-zone-${entryId}`} required />
-          <p id={`opening-zone-${entryId}`} className="text-xs text-muted-foreground">Enter the start time in {timezone}.</p>
+          <p id={`opening-zone-${entryId}`} className="text-xs text-muted-foreground">
+            {venues.length > 1 ? "Enter the start time in the selected location’s time zone."
+              : `Enter the start time in ${defaultVenue.timezone}${defaultVenue.id ? ` at ${defaultVenue.name}` : ""}.`}
+          </p>
         </div>
         <div className="grid gap-2">
           <Label htmlFor={`opening-provider-${entryId}`}>Opening provider</Label>
@@ -60,6 +69,9 @@ export function StaffWaitlistOpeningControls({
         <Button type="submit" size="sm" variant="outline">Send opening</Button>
       </form>}
       {notices.map((notice) => {
+        const format = new Intl.DateTimeFormat(undefined, {
+          timeZone: notice.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+        })
         const startsAt = format.format(notice.startsAt)
         const provider = providers.find(({ userId }) => userId === notice.providerUserId)
         const kind = notice.timedOffer ? "Timed offer" : "First-come alert"
@@ -68,6 +80,7 @@ export function StaffWaitlistOpeningControls({
           <input type="hidden" name="noticeId" value={notice.id} />
           <p className="text-sm font-medium">{kind} · <time dateTime={notice.startsAt.toISOString()}>{startsAt}</time>{provider && ` · ${name(provider)}`}</p>
           {notice.serviceLabel && <p className="text-sm">{notice.serviceLabel}</p>}
+          {notice.locationLabel && <p className="text-sm">{notice.locationLabel}</p>}
           {notice.timedOffer && <p className="text-xs text-muted-foreground">
             Reserved until <time dateTime={notice.timedOffer.expiresAt.toISOString()}>{format.format(notice.timedOffer.expiresAt)}</time>
           </p>}

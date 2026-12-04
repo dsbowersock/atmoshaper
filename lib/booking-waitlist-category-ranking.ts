@@ -4,6 +4,7 @@ type CategoryMatch = {
   variantId: string
   providerId: string
   startsAt: string
+  locationId?: string
   durationMinutes: number
   price: { cents: number; currency: string } | null
 }
@@ -11,6 +12,7 @@ type CategoryMatch = {
 type OpeningPreference = {
   preferredProviderId: string | null
   preferredStartsAt: Date | null
+  preferredLocationId?: string | null
 }
 
 export const waitlistCategoryRankingLabels = {
@@ -42,6 +44,8 @@ export function selectCategoryWaitlistMatch<T extends CategoryMatch>(
   return [...eligible].sort((left, right) => (
     direction * (score(left) - score(right))
     || Number(right.providerId === preference.preferredProviderId) - Number(left.providerId === preference.preferredProviderId)
+    || (preference.preferredLocationId ? Number(right.locationId === preference.preferredLocationId)
+      - Number(left.locationId === preference.preferredLocationId) : 0)
     || Number(right.startsAt === preferredStart) - Number(left.startsAt === preferredStart)
     || left.startsAt.localeCompare(right.startsAt)
     || left.variantId.localeCompare(right.variantId)
