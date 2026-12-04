@@ -11,6 +11,8 @@ export const CLASS_ATTENDANCE_LABELS: Record<CalendarClassAttendance, string> = 
   NO_SHOW: "No-show",
 }
 
+export type CourseSessionTime = { id: string; startsAt: string; endsAt: string }
+
 export function classRosterPath(eventId: string) {
   return `/calendar/classes/${encodeURIComponent(eventId)}`
 }
@@ -55,6 +57,17 @@ export async function lockClassEnrollment(tx: Prisma.TransactionClient, classId:
   `
 }
 
+/** Lock the same rows as individual seat claims, always in ID order for a multi-session claim. */
+export async function lockCourseEnrollment(tx: Prisma.TransactionClient, seriesId: string, practiceId: string) {
+  await tx.$queryRaw`
+    SELECT c.id FROM "CalendarClass" c
+    JOIN "CalendarEvent" e ON e.id = c."eventId"
+    WHERE c."seriesId" = ${seriesId} AND e."practiceId" = ${practiceId}
+    ORDER BY c.id
+    FOR UPDATE OF c
+  `
+}
+
 /** An undispatched checkout can lapse locally. A dispatched checkout holds all seats until Stripe settles it. */
 export function activeClassGroupHold(now: Date): Prisma.CalendarClassGroupOrderWhereInput {
   return { status: "PENDING", OR: [{ dispatchStartedAt: { not: null } }, { dispatchBy: { gt: now } }] }
@@ -94,6 +107,8 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
     orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
     select: {
       id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
+      seriesPosition: true,
+      series: { select: { id: true, sessionCount: true, courseEnrollmentEnabled: true, courseDropInAllowed: true } },
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       event: { select: { title: true, startsAt: true, endsAt: true } },
       _count: { select: { enrollments: true, attendeeShares: { where: activeClassAttendeeHold(now) } } },
@@ -103,7 +118,7 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
         orderBy: { createdAt: "desc" },
         take: 1,
       },
-      enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true }, take: 1 },
+      enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true, courseEnrollment: true }, take: 1 },
       groupOrders: {
         where: { OR: [activeClassGroupHold(now), { purchaserUserId: viewerUserId, status: "PAID" }] },
         select: { id: true, seatCount: true, status: true, purchaserUserId: true },

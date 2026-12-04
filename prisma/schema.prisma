@@ -3604,6 +3604,8 @@ model CalendarClassSeries {
   timezone      String
   intervalWeeks Int
   sessionCount  Int
+  courseEnrollmentEnabled Boolean @default(false)
+  courseDropInAllowed      Boolean @default(false)
   createdAt     DateTime        @default(now())
   practice      Practice        @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   sessions      CalendarClass[]
@@ -3665,6 +3667,7 @@ model CalendarClassEnrollment {
   groupPosition    Int?
   attendeeShareId  String?
   attendeeName     String?
+  courseEnrollment Boolean                 @default(false)
   attendance       CalendarClassAttendance @default(RESERVED)
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt

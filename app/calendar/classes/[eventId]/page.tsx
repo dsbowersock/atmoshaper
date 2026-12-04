@@ -44,7 +44,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
-        select: { id: true, attendance: true, attendeeName: true, practiceClient: {
+        select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, practiceClient: {
           select: { displayName: true, user: { select: { name: true, email: true } } },
         } },
       },
@@ -138,9 +138,12 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
-            {enrollments.map(({ id, attendance, attendeeName, practiceClient }) => (
+            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, practiceClient }) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
+                <div className="min-w-0">
+                  <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
+                  {courseEnrollment && <div className="text-sm text-muted-foreground">Course enrollment</div>}
+                </div>
                 {canChange
                   ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
                   : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}

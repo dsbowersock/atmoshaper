@@ -467,6 +467,14 @@ async function createClassMutation(formData: FormData) {
   const firstStart = fieldString(formData, "startsAt")
   const repeat = fieldString(formData, "repeat")
   const recurring = repeat !== "" && repeat !== "none"
+  const courseEnrollmentEnabled = fieldBoolean(formData, "courseEnrollmentEnabled")
+  const courseDropInAllowed = fieldBoolean(formData, "courseDropInAllowed")
+  if (courseEnrollmentEnabled && (!recurring || !clientVisible || paidGroup)) {
+    throw new ClassPublicationError("Offer full-course enrollment on a client-facing series without online payment.")
+  }
+  if (courseDropInAllowed && !courseEnrollmentEnabled) {
+    throw new ClassPublicationError("Enable full-course enrollment to choose whether to allow drop-ins.")
+  }
   if (recurring && fieldString(formData, "scheduleTimezone") !== practice.timezone) {
     throw new ClassPublicationError("The practice time zone changed. Reload the form to review the schedule.")
   }
@@ -527,6 +535,7 @@ async function createClassMutation(formData: FormData) {
       data: {
         practiceId, firstStartsAt: classStart, timezone: practice.timezone,
         intervalWeeks: series.intervalWeeks, sessionCount: reservations.length,
+        courseEnrollmentEnabled, courseDropInAllowed,
       },
       select: { id: true },
     }) : null
@@ -575,7 +584,9 @@ async function createClassMutation(formData: FormData) {
         actorUserId: userId,
         action: plan.auditAction,
         recipientUserIds: userId === instructorId ? [] : [instructorId],
-        payload: { title, instructorId, capacity, roomResourceId: room?.id, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds },
+        payload: { title, instructorId, capacity, roomResourceId: room?.id, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds,
+          ...(courseEnrollmentEnabled ? { courseEnrollmentEnabled, courseDropInAllowed } : {}),
+        },
       })
       createdIds.push(event.id)
     }

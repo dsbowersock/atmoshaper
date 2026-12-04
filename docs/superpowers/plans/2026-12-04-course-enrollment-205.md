@@ -1,0 +1,7 @@
+# Course enrollment and drop-in seats
+
+[Issue #205](https://github.com/dsbowersock/atmoshaper/issues/205) adds an explicit enrollment choice when staff publish a recurring client-facing class. Staff can also allow participants to reserve an individual session. Regular recurring classes retain individual booking and their existing paid options. Full-course enrollment uses the existing reservation path without online payment.
+
+The public booking page lists the current time of each published course session and requires an account to reserve. Submission checks current practice access, complete schedule, instructor publication, session time, and available seats under the same per-session locks used by existing class booking. It locks course sessions in ID order. It fills any missing seats and associates existing eligible drop-in seats with the course in the same transaction. A stale, full, or unavailable session leaves existing seats untouched. All sessions retain their own attendance at the staff roster.
+
+Verification uses desktop and mobile Chromium against disposable local PostgreSQL. Staff publish a course, clients submit course and individual seat reservations, and staff inspect each roster. The acceptance cases cover stale times, disabled drop-ins, contention on the last available seat, and a failed enrollment's effect on earlier sessions. Existing recurring, one-payer, and attendee-paid booking regressions use synthetic provider fixtures. The additive migration is checked on fresh and populated disposable databases.

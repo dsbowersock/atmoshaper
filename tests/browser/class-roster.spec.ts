@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -609,5 +609,190 @@ test("class checkout reserves and settles the whole named group through one orig
     } finally {
       await payments.close()
     }
+  }
+})
+
+test("course enrollment reserves a place in each session and gives staff a separate roster for each date", async ({ page, browser, context, baseURL, isMobile }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Course enrollment QA needs a base URL.")
+  test.setTimeout(240_000)
+
+  const run = randomUUID()
+  const identities = ["Course owner", "Course participant", "Drop-in participant", "Other participant"].map((name, index) => ({
+    id: `course-${index}-${run}`, name: `Synthetic ${name}`, email: `course-${index}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const [owner, participant, dropIn, other] = identities
+  const practiceId = `course-${run}`
+  const roomId = `course-room-${run}`
+  const serviceId = `course-service-${run}`
+  const day = new Date()
+  day.setUTCDate(day.getUTCDate() + 2)
+  day.setUTCHours(10, 0, 0, 0)
+  const date = day.toISOString().slice(0, 10)
+  const title = "Synthetic mobility course"
+  const bookingPath = `/book/${practiceId}`
+  const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], timezoneId: "UTC", locale: "en-US" }
+  const accounts = await Promise.all([participant, dropIn, other].map(() => browser.newContext(profile)))
+
+  try {
+    await prisma.$transaction([
+      ...identities.map((identity) => prisma.user.create({ data: {
+        ...identity, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+          documentKey: key, documentVersion: version,
+        })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic course practice", timezone: "UTC",
+        bookingPolicy: { create: { enabled: true, approvalMode: "AUTO_CONFIRM" } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        availabilityRules: { create: {
+          therapistId: owner.id, dayOfWeek: day.getUTCDay(), startMinute: 9 * 60, endMinute: 12 * 60, timezone: "UTC",
+        } },
+      } }),
+      prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Synthetic course room" } }),
+      prisma.serviceType.create({ data: {
+        practiceId, name: "Synthetic course service", durationMinutes: 30, classEligible: true, clientVisible: false,
+        variants: { create: { id: serviceId, name: "Workshop", durationMinutes: 30 } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `synthetic-course-sub-${run}`, stripeCustomerId: `synthetic-course-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await Promise.all(accounts.map((account, index) => installSignedInSessionCookie(account, baseURL, [participant, dropIn, other][index])))
+
+    async function publishCourse(name: string, startsAt: string, capacity: string, dropIns: boolean) {
+      await page.goto(`/calendar/new/class?practice=${practiceId}&startsAt=${date}T${startsAt}`)
+      await page.getByLabel("Class title").fill(name)
+      await page.getByLabel("Room or resource").selectOption(roomId)
+      await page.getByLabel("Repeat", { exact: true }).selectOption({ label: "Weekly" })
+      await page.getByLabel("Number of sessions").fill("3")
+      await page.getByLabel("Capacity").fill(capacity)
+      await page.getByLabel("Client-facing class").check()
+      await page.getByLabel("Offer enrollment for the full course").check()
+      if (dropIns) await page.getByLabel("Allow drop-ins for individual sessions").check()
+      await page.getByRole("button", { name: "Create 3 sessions" }).click()
+      await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible()
+      return page.url()
+    }
+
+    const [student, visitor, challenger] = await Promise.all(accounts.map((account) => account.newPage()))
+    const course = (client: Page, name = title) => client.getByRole("region", { name, exact: true })
+    const enroll = (client: Page, name = title) => course(client, name).getByRole("button", { name: "Enroll in course" })
+    const dropInButtons = (client: Page, name = title) => course(client, name).getByRole("button", { name: "Reserve a drop-in seat" })
+    const confirmed = (client: Page, name = title) => course(client, name).getByRole("status").filter({ hasText: "Your place in all 3 sessions is reserved." })
+    const roster = page.getByRole("main")
+    const nav = roster.getByRole("navigation", { name: "Class sessions" })
+    const sessionLink = (number: number) => nav.getByRole("link", { name: new RegExp(`^Session ${number} ·`) })
+    const seatCount = (count: string) => roster.getByText(count, { exact: true })
+    const participantRow = (name: string) => roster.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) })
+    async function submitBooking(client: Page, button: Locator) {
+      // A streamed form can appear before its action is ready. Wait for a real booking submission.
+      await expect(async () => {
+        await Promise.all([
+          client.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === bookingPath, { timeout: 1_000 }),
+          button.click({ timeout: 1_000 }),
+        ])
+      }).toPass({ timeout: 15_000 })
+    }
+
+    const firstRoster = await publishCourse(title, "10:00", "2", true)
+    const retry = await student.context().newPage()
+    await Promise.all([student, retry].map((client) => client.goto(bookingPath)))
+    await Promise.all([student, retry].map((client) => submitBooking(client, enroll(client))))
+    await Promise.all([student, retry].map((client) => expect(confirmed(client)).toBeVisible()))
+    await retry.close()
+    await student.reload()
+    await expect(confirmed(student)).toBeVisible()
+
+    await Promise.all([visitor, challenger].map((client) => client.goto(bookingPath)))
+    await expect(enroll(challenger)).toBeVisible()
+    await submitBooking(visitor, dropInButtons(visitor).nth(1))
+    await expect(course(visitor).getByRole("status").filter({ hasText: /^Your seat is reserved/ })).toBeVisible()
+    await submitBooking(challenger, enroll(challenger))
+    await expect(course(challenger).getByRole("alert")).toHaveText("At least one session is full. No additional seats were reserved.")
+
+    await page.goto(firstRoster)
+    await expect(participantRow(participant.name).getByText("Course enrollment", { exact: true })).toBeVisible()
+    await expect(seatCount("1 of 2 seats reserved")).toBeVisible()
+    await sessionLink(2).click()
+    await expect(participantRow(participant.name)).toBeVisible()
+    await expect(participantRow(dropIn.name)).toBeVisible()
+    await expect(participantRow(dropIn.name).getByText("Course enrollment", { exact: true })).toHaveCount(0)
+    await expect(seatCount("2 of 2 seats reserved")).toBeVisible()
+    await sessionLink(3).click()
+    await expect(participantRow(participant.name)).toBeVisible()
+    await expect(seatCount("1 of 2 seats reserved")).toBeVisible()
+
+    await visitor.reload()
+    await submitBooking(visitor, enroll(visitor))
+    await expect(confirmed(visitor)).toBeVisible()
+    await sessionLink(2).click()
+    await expect(participantRow(dropIn.name).getByText("Course enrollment", { exact: true })).toBeVisible()
+    await expect(seatCount("2 of 2 seats reserved")).toBeVisible()
+
+    const courseOnly = "Synthetic course without drop-ins"
+    await publishCourse(courseOnly, "09:00", "1", false)
+    await student.reload()
+    await expect(enroll(student, courseOnly)).toBeVisible()
+    await expect(dropInButtons(student, courseOnly)).toHaveCount(0)
+
+    const raceCourse = "Synthetic last-seat course"
+    const raceRoster = await publishCourse(raceCourse, "11:00", "1", true)
+    await Promise.all([student, challenger].map((client) => client.goto(bookingPath)))
+    await expect(enroll(student, raceCourse)).toBeVisible()
+
+    await sessionLink(3).click()
+    const laterDate = new Date(+day + 14 * 86_400_000).toISOString().slice(0, 10)
+    await roster.getByLabel("New session start").fill(`${laterDate}T11:10`)
+    await roster.getByRole("button", { name: "Move this session" }).click()
+    await expect(roster.getByText("Session time updated.", { exact: true })).toBeVisible()
+    await submitBooking(student, enroll(student, raceCourse))
+    await expect(course(student, raceCourse).getByRole("alert")).toHaveText("The course schedule changed. Refresh the page and review all sessions.")
+    await expect(seatCount("0 of 1 seats reserved")).toBeVisible()
+    await sessionLink(1).click()
+    await expect(seatCount("0 of 1 seats reserved")).toBeVisible()
+
+    // Use a course permission change in the disposable fixture to challenge an already-rendered drop-in action.
+    const raceEventId = decodeURIComponent(new URL(raceRoster).pathname.split("/").at(-1)!)
+    const { seriesId } = await prisma.calendarClass.findUniqueOrThrow({ where: { eventId: raceEventId }, select: { seriesId: true } })
+    if (!seriesId) throw new Error("Expected a course series in the local fixture.")
+    const allowDropIns = (allowed: boolean) => prisma.calendarClassSeries.update({
+      where: { id: seriesId }, data: { courseDropInAllowed: allowed },
+    })
+    await expect(dropInButtons(challenger, raceCourse)).toHaveCount(3)
+    await allowDropIns(false)
+    await submitBooking(challenger, dropInButtons(challenger, raceCourse).first())
+    await expect(course(challenger, raceCourse).getByRole("alert")).toHaveText("This class is unavailable.")
+    await allowDropIns(true)
+
+    await Promise.all([student, challenger].map((client) => client.reload()))
+    await Promise.all([
+      submitBooking(student, enroll(student, raceCourse)),
+      submitBooking(challenger, dropInButtons(challenger, raceCourse).last()),
+    ])
+    await expect.poll(async () => (
+      await confirmed(student, raceCourse).isVisible()
+      || await course(student, raceCourse).getByRole("alert").filter({ hasText: "At least one session is full." }).isVisible()
+    )).toBe(true)
+    const courseWon = await confirmed(student, raceCourse).isVisible()
+    await expect(course(challenger, raceCourse).getByRole("status")
+      .filter({ hasText: courseWon ? "This class is full." : "Your seat is reserved." })).toBeVisible()
+
+    await page.goto(raceRoster)
+    await expect(seatCount(`${courseWon ? 1 : 0} of 1 seats reserved`)).toBeVisible()
+    await sessionLink(2).click()
+    await expect(seatCount(`${courseWon ? 1 : 0} of 1 seats reserved`)).toBeVisible()
+    await sessionLink(3).click()
+    await expect(seatCount("1 of 1 seats reserved")).toBeVisible()
+    await expect(participantRow(courseWon ? participant.name : other.name)).toBeVisible()
+  } finally {
+    await Promise.all(accounts.map((account) => account.close()))
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
   }
 })
