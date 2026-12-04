@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 completed seventh scoped CodeRabbit review
+
+The 54-path retry on `e58aef46` published both numbered review batches. Exact coverage verification left 141 outstanding paths after excluding the earlier incomplete publication. Nine previously addressed conversations were resolved after that proof. Hosted CI and Android passed, and the independent full local Node suite matched the 6,509 passes and 27 environment skips from hosted Code Quality. The exact hosted build passed 14 waitlist cases, both full solo-practice switches, and four synthetic Outlook cases. [Exact review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197475291) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197486824) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47427262743)
+
+The additional first-party browser run verified discovery and Book, Request, and Call. Both social-link cases reproduced a withdrawn-service fallback that dropped the tag. The local corrected build passed all 10 cases. The combined source `28164a48` applies that fix and the supported findings on booking discovery, waitlist release, Calendar, Outlook, and payments. [Verification](superpowers/plans/2026-12-03-spec-178-integration.md#seventh-scoped-coderabbit-review)
+
 ## December 4 sixth CodeRabbit publication and corrections
 
 CodeRabbit started a 98-path review on `fddfda15`. Its first review submission arrived, then GitHub timed out during the second of three publication batches. The review acknowledgement marked the run failed. The application receipts before that attempt still leave 190 paths outstanding on `fddfda15`. The hosted browser build, offline job, all four browser lanes, and both Android jobs passed on that head. Code quality exposed a missing Calendar lock test double. The repaired fixture passed the full local Node run with 6,486 passes and 25 environment skips. [Partial review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6196716680) · [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47418762982) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47418763007)

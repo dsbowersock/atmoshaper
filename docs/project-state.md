@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 completed bounded review and booking corrections
+
+CodeRabbit completed 54 paths, including every application and test correction from the preceding batch, on `e58aef46`. The two numbered review submissions passed exact-range verification. After excluding the earlier failed publication, 141 paths still awaited verified coverage on that head. Codex, hosted CI, all four Browser QA lanes, both Android jobs, and the independent full local Node suite passed at `e58aef46`. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197475291) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197486824) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47427262743)
+
+Combined correction `28164a48` preserves the social tag and sign-in path for a withdrawn service link, searches displayed offer names in bounded discovery pages, and reaches later eligible waitlist replacements. It also aligns overlapping waitlist releases with the venue grid, validates Calendar countdowns and readiness, and improves Outlook export reporting and online gift checkout handling. The joined focused run passed 145 cases with 18 checks gated to explicit local database runs. Exact-head CI, correction review and production-style browser reruns are the next verification steps.
+
+The five provider acceptance issues remain open. The approved Outlook test needs a Microsoft app registration that accepts personal Outlook sign-in. Apple recovery and the Google, Meta, and assisted-booking access are still pending. PR #237 stays draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 booking, Calendar, payment, and Outlook corrections
 
 The application and test correction `30ba7a09` preserves booking recovery, waitlist venue priorities, itinerary cutoffs, and SMS choices. It locks a walk-in draft while the submission is pending, retains class checkout receipts when a Stripe read fails, and reconciles Outlook exports on their established calendars. The combined focused suite passed 319 cases with 17 disposable-database cases gated to explicit local runs. The scoped PostgreSQL runs applied all 121 migrations. Desktop and mobile both passed the booking recovery correction and the scoped staff Calendar and waitlist journeys. The corrected application still needs current-head CI and complete review coverage.
