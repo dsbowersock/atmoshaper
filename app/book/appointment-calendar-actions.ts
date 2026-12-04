@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { appointmentCalendar } from "@/lib/appointment-calendar-export"
-import { readBookingAttendance } from "@/lib/booking-attendance"
+import { readBookingAttendanceCalendarAppointment } from "@/lib/booking-attendance"
 import { isClientBookingId } from "@/lib/client-booking-access"
 import { readClientBookingCalendarAppointment } from "@/lib/client-bookings"
 import { prisma } from "@/lib/prisma"
@@ -23,8 +23,7 @@ export async function downloadAppointmentCalendar(form: FormData) {
     if (access === "account" && (!userId || !isClientBookingId(credential))) return null
     const slot = await prisma.$transaction(async (db) => {
       if (access === "attendance") {
-        const attendance = await readBookingAttendance(credential, db)
-        return attendance?.appointments.find(({ id }) => id === appointmentId)
+        return readBookingAttendanceCalendarAppointment(db, credential, appointmentId)
       }
       return readClientBookingCalendarAppointment(db, userId ? { userId, appointmentId: credential } : { token: credential }, appointmentId)
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })

@@ -15,8 +15,8 @@ const attendanceScope = {
   departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
 } satisfies Prisma.AppointmentWhereInput
 
-/** Project only this guest's confirmed itinerary. Group siblings may have separate attendees. */
-export async function readBookingAttendance(token: string, db: Prisma.TransactionClient = prisma) {
+/** Verify this guest's confirmed itinerary. Group siblings may have separate attendees. */
+async function readBookingAttendanceRows(token: string, db: Prisma.TransactionClient) {
   const id = clientBookingTokenId(token)
   if (!id) return null
   const now = new Date()
@@ -48,10 +48,17 @@ export async function readBookingAttendance(token: string, db: Prisma.Transactio
       ...(anchor.bookingGroup.couplesBooking && { id: anchor.id }),
       attendeeEmail: anchor.attendeeEmail, attendeeName: anchor.attendeeName, attendeeRevision: anchor.attendeeRevision,
       bookingGroup: { status: "CONFIRMED", OR: [{ prepayment: null }, { prepayment: { state: "CONFIRMED" } }] } },
-    select: { id: true, serviceName: true, serviceType: { select: { name: true } }, startsAt: true, endsAt: true },
+    select: { id: true, serviceName: true, serviceType: { select: { name: true } }, startsAt: true, endsAt: true, updatedAt: true },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
   })
   if (!appointments.some((item) => item.id === anchor.id) || appointments.every(({ endsAt }) => endsAt <= now)) return null
+  return { anchor, appointments }
+}
+
+export async function readBookingAttendance(token: string) {
+  const rows = await readBookingAttendanceRows(token, prisma)
+  if (!rows) return null
+  const { anchor, appointments } = rows
   return {
     practiceName: anchor.practice.name,
     updated: Boolean(anchor.couplesChangedAt),
@@ -65,3 +72,12 @@ export async function readBookingAttendance(token: string, db: Prisma.Transactio
 }
 
 export type BookingAttendance = NonNullable<Awaited<ReturnType<typeof readBookingAttendance>>>
+
+/** Select the calendar fields only for an appointment the verified guest can attend. */
+export async function readBookingAttendanceCalendarAppointment(db: Prisma.TransactionClient, token: string, appointmentId: string) {
+  const rows = await readBookingAttendanceRows(token, db)
+  const appointment = rows?.appointments.find(({ id }) => id === appointmentId)
+  if (!appointment) return null
+  const { id, startsAt, endsAt, updatedAt } = appointment
+  return { id, startsAt, endsAt, updatedAt }
+}

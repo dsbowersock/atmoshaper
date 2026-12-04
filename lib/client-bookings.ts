@@ -241,7 +241,7 @@ export async function readClientBookingCalendarAppointment(db: Db, credential: C
   const rows = await readBooking(db, credential, new Date())
   const row = rows?.find((item) => item.id === appointmentId)
   return row && canExportClientAppointment(row)
-    ? { id: row.id, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }
+    ? { id: row.id, startsAt: row.startsAt, endsAt: row.endsAt, updatedAt: row.updatedAt }
     : null
 }
 

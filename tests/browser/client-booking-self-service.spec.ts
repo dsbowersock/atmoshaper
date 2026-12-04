@@ -279,6 +279,7 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
       return prisma.appointment.create({ data: {
         practiceId, practiceClientId, therapistId: owner.id, serviceTypeId: service.id, eventId: event.id,
         startsAt: arrival, endsAt: finish,
+        updatedAt: new Date("2030-10-01T18:00:00.000Z"),
         bookingTimezone: timezone, status, notes: "Synthetic private visit notes",
         servicePriceCents: 17235, serviceCurrency: "USD", bookingLocation: "Synthetic private location",
         ...(attendee && { attendeeKind: "GUEST", attendeeName: "Synthetic named attendee", attendeeEmail,
@@ -301,6 +302,7 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
     await expect(page.getByText(/Finish .*1:30 AM EST/)).toBeVisible()
     const file = await downloadAppointment(page)
     expect(file).toContain("DTSTART:20301103T053000Z\r\nDTEND:20301103T063000Z\r\n")
+    expect(file).toContain("DTSTAMP:20301001T180000Z\r\n")
     expect(file).toContain("SUMMARY:Appointment\r\n")
     expect(file).not.toMatch(/Synthetic|17235|172\.35|example\.invalid|20301103T051000Z|20301103T064500Z/)
 
@@ -310,9 +312,8 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
 
     const attendanceToken = createAttendanceToken(confirmed, expires, secret)
     await guestPage.goto(`/book/attendance#${attendanceToken}`)
-    const attendeeFile = await downloadAppointment(guestPage)
     const uid = /\r\nUID:[^\r\n]+/
-    expect(attendeeFile.match(uid)?.[0]).toBe(file.match(uid)?.[0])
+    expect(await downloadAppointment(guestPage)).toBe(file)
 
     const expired = createClientBookingToken(guest, new Date(Date.now() - 1000), secret)
     await guestPage.goto(`/book/manage/guest#${expired}`)
@@ -329,6 +330,27 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
 
     await page.goto(confirmedPath)
     await readyCalendarButton(calendarButton(page))
+    const movedStartsAt = new Date("2030-11-04T15:30:00.000Z")
+    const movedEndsAt = new Date("2030-11-04T16:30:00.000Z")
+    const movedTimezone = "America/Chicago"
+    await prisma.$transaction([
+      prisma.appointment.update({ where: { id: confirmed.id }, data: {
+        startsAt: movedStartsAt, endsAt: movedEndsAt, bookingTimezone: movedTimezone,
+        bookingLocation: "Synthetic alternate venue", updatedAt: new Date("2030-10-22T10:15:00.000Z"),
+      } }),
+      prisma.calendarEvent.update({ where: { id: confirmed.eventId }, data: {
+        startsAt: new Date(+movedStartsAt - 20 * 60_000), endsAt: new Date(+movedEndsAt + 15 * 60_000),
+        timezone: movedTimezone,
+      } }),
+    ])
+    await expect(page.getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
+    const movedFile = await downloadAppointment(page)
+    expect(movedFile).toContain("DTSTAMP:20301022T101500Z\r\nDTSTART:20301104T153000Z\r\nDTEND:20301104T163000Z\r\n")
+    expect(movedFile.match(uid)?.[0]).toBe(file.match(uid)?.[0])
+    expect(movedFile).not.toContain("Synthetic")
+    await guestPage.goto(`/book/attendance#${attendanceToken}`)
+    expect(await downloadAppointment(guestPage)).toBe(movedFile)
+
     await prisma.$transaction([
       prisma.appointment.update({ where: { id: confirmed.id }, data: { status: "CANCELLED" } }),
       prisma.calendarEvent.update({ where: { id: confirmed.eventId }, data: { status: "CANCELLED", blocksAvailability: false } }),
