@@ -18,8 +18,12 @@ upcoming times, and booking and cancellation rules. It uses the live booking
 allocator with guest rules. Account-required and card or prepayment policies
 direct clients to sign in for times. **Continue to booking** opens the matching
 practice or practitioner booking page in a new tab with the selected service
-and published venue. The first-party route checks both selections against the
-current practice catalog and retains them if sign-in is required.
+and published venue. When the practice requires a provider choice, the embed
+shows eligible providers and carries the selection into the booking page.
+Hidden staff names use numbered generic labels in the embed. The first-party
+route validates shared selections against the current practice catalog and
+retains them if sign-in is required. A service whose eligible providers all
+require accounts opens the sign-in prompt with the selected service and venue.
 Clients choose and confirm their appointment on that page. The snippet includes
 a plain booking link for websites that cannot render an iframe.
 
@@ -64,3 +68,15 @@ The final check passed 76 focused Node tests, both browser lane checks covering
 48 specs and 96 device assignments, TypeScript, and scoped ESLint. Worktree
 Prisma generation and the local fixture replay with the appointment-series
 and class-waitlist upgrades passed against disposable PostgreSQL.
+
+## Independent provider parity correction
+
+The independent integration review found that a practice requiring provider
+selection could show an empty embed for the first provider while a second had
+an opening. Revision `79c96f62` passed the desktop and mobile Chromium tests
+with both QR images decoded. Each device exercised a blocked first provider,
+selected the second provider, and reached that provider’s 5 p.m. slot from the
+embed with the service and venue intact. Both devices also verified rejected
+foreign provider selection, hidden staff labels, and canonical sign-in for a
+service whose only eligible provider required an account. The focused checks
+passed 110 tests, both browser lane assertions, TypeScript, and scoped ESLint.
