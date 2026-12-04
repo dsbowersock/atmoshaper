@@ -1,3 +1,5 @@
+import { FixedLocationDetails } from "@/app/book/fixed-location-details"
+import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -49,7 +51,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     return <AppSurface title="Square appointment payments">
       <Link className="underline" href="/calendar">Back to Calendar</Link>
       {rows.length ? <ul className="space-y-3">{rows.map((row) => <li key={row.id}>
-        <Link className="underline" href={paymentHref(row.id)}>{row.originalMerchantLabel} · {date(row.startsAt, row.practice.timezone)}</Link>
+        <Link className="underline" href={paymentHref(row.id)}>{row.originalMerchantLabel} · {date(row.startsAt, row.bookingTimezone ?? row.practice.timezone)}</Link>
         {row.squarePayment?.paidAt ? <span> · Paid</span> : row.squarePayment?.orderCanceledAt && <span> · Checkout canceled</span>}
       </li>)}</ul> : <p>You have no Square appointment payments to review.</p>}
       {(page > 1 || hasOlder) && <nav aria-label="Appointment payment pages" className="flex gap-4">
@@ -89,11 +91,13 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       : "Check for the original Square Checkout"
   const quote = config.enabled && squareAppointmentQuote(appointment, merchant, Boolean(practiceId))
   const amountCents = receipt?.amountCents ?? (quote ? quote.amountCents : !cardHold && originalHold ? hold.amountCents : null)
-  return <AppSurface title={practiceId ? "Collect appointment payment" : cardHold ? "Card to reserve" : "Appointment payment"} description={date(appointment.startsAt, appointment.practice.timezone)}>
+  const location = bookedFixedLocation(appointment)
+  return <AppSurface title={practiceId ? "Collect appointment payment" : cardHold ? "Card to reserve" : "Appointment payment"} description={date(appointment.startsAt, appointment.bookingTimezone ?? appointment.practice.timezone)}>
     <div className="space-y-4">
       <Link className="underline" href={practiceId ? calendarPracticeHref(SQUARE_RECEPTION_PATH, practiceId) : SQUARE_PAYMENT_PATH}>
         {practiceId ? "Back to Square reception payments" : "All Square appointment payments"}
       </Link>
+      {location && <FixedLocationDetails location={location} />}
       {practiceId && <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>}
       <dl className="space-y-2">
         <div><dt className="font-medium">Collecting business</dt><dd>{receipt?.sellerName ?? appointment.originalMerchantLabel}</dd></div>

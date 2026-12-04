@@ -9,6 +9,7 @@ import {
   resolveAvailabilityForDate,
 } from "@/lib/calendar-availability"
 import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-conflicts"
+import { availabilityInTimeZone } from "@/lib/fixed-practice-locations"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
@@ -143,6 +144,7 @@ export async function assertProviderAvailability({
   endsAt,
   timezone,
   allowOutsideAvailability = false,
+  spanLocalDays = false,
 }: {
   db?: CalendarDb
   practiceId: string
@@ -151,10 +153,12 @@ export async function assertProviderAvailability({
   endsAt: Date
   timezone: string
   allowOutsideAvailability?: boolean
+  spanLocalDays?: boolean
 }) {
   const { date } = calendarDateParts(startsAt, timezone)
   const dayStart = dateAtMinute(date, 0, timezone)
-  const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
+  const overrideEndDate = spanLocalDays ? calendarDateParts(new Date(+endsAt - 1), timezone).date : date
+  const nextDayStart = dateAtMinute(overrideEndDate, 24 * 60, timezone)
 
   if (endsAt > nextDayStart) {
     throw new CalendarReservationConflictError("Calendar events must stay within one local availability day.")
@@ -184,8 +188,8 @@ export async function assertProviderAvailability({
     }),
   ])
 
-  const availability = resolveAvailabilityForDate({
-    date,
+  const resolveDay = (localDate: string) => resolveAvailabilityForDate({
+    date: localDate,
     weeklyRules,
     schedules: schedules.map((schedule) => ({
       active: schedule.active,
@@ -194,14 +198,22 @@ export async function assertProviderAvailability({
       intervals: schedule.intervals,
     })),
     overrides: overrides.map((override) => ({
-      date,
+      date: calendarDateParts(override.date, timezone).date,
       kind: override.kind,
       intervals: override.intervals,
     })),
   })
 
+  // Fixed venue appointments may span midnight when both days provide continuous hours.
+  if (spanLocalDays) {
+    if (!availabilityInTimeZone(timezone, (localDate) => resolveDay(localDate).intervals)(startsAt, endsAt)) {
+      throw new OutsideProviderAvailabilityError()
+    }
+    return
+  }
+
   const availabilityState = availabilityRangeOverrideState({
-    availability,
+    availability: resolveDay(date),
     date,
     timeZone: timezone,
     startsAt,

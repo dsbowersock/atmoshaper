@@ -1,3 +1,4 @@
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import { ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -95,6 +96,7 @@ function fixture() {
     "server-only": {},
     "@prisma/client": {},
     "@/lib/calendar": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-availability": {},
     "@/lib/calendar-sync-conflicts": {},
     "@/lib/calendar-flows": {},

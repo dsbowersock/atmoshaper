@@ -35,6 +35,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
+import { fixedLocationHours } from "@/lib/fixed-practice-locations"
+import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
 
 const weekdays = [
@@ -48,7 +50,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -77,6 +79,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     where: { id: membership.practiceId },
     include: {
       bookingPolicy: true,
+      fixedLocations: membership.role !== "THERAPIST" ? { orderBy: { name: "asc" } } : false,
       squareMerchant: true,
       providerBookingPolicies: true,
       providerBookingCapacityRules: {
@@ -157,10 +160,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
         </CardHeader>
       </Card>
 
-      <Tabs defaultValue={query?.tab === "public-page" ? "public-page" : "booking-rules"} className="space-y-4">
+      <Tabs defaultValue={query?.tab === "public-page" ? "public-page" : query?.tab === "locations" && canManagePracticePolicy ? "locations" : "booking-rules"} className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="booking-rules">Booking rules</TabsTrigger>
           <TabsTrigger value="public-page">Public page</TabsTrigger>
+          {canManagePracticePolicy && <TabsTrigger value="locations">Locations</TabsTrigger>}
           <TabsTrigger value="providers">Providers</TabsTrigger>
           <TabsTrigger value="capacity">Capacity</TabsTrigger>
           <TabsTrigger value="service-roles">Service roles</TabsTrigger>
@@ -360,7 +364,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="publicLocationLabel">Public location label</Label>
                       <Input id="publicLocationLabel" name="publicLocationLabel" defaultValue={practice.publicLocationLabel ?? ""} placeholder="Downtown Columbus studio" />
-                      <p className="text-sm text-muted-foreground">New bookings use this location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
+                      <p className="text-sm text-muted-foreground">This label is used for bookings without a fixed location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="publicLatitude">Latitude</Label>
@@ -388,6 +392,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
             <Notice title="Provider settings only" description="Therapists can manage their own public label, account requirement, rest gap, and capacity rules. Owners and staff manage practice-wide policy." />
           )}
         </TabsContent>
+
+        {canManagePracticePolicy && <TabsContent value="locations">
+          <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
+            locations={(practice.fixedLocations ?? []).map((row) => ({ ...row, weeklyHours: fixedLocationHours(row.weeklyHours) }))} />
+        </TabsContent>}
 
         <TabsContent value="public-page" className="space-y-4">
           {publicationMessage ? <p role="status" className="text-sm">{publicationMessage}</p> : null}

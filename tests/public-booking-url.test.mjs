@@ -1,3 +1,4 @@
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
@@ -57,6 +58,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     name: `Practice ${slug}`,
     bookingPolicy: { enabled: true, publicRosterConfigured: true },
     serviceTypes: [],
+    fixedLocations: [],
     memberships: [{ userId: `therapist-${slug}`, user: { name: `Therapist ${slug}` } }],
     providerBookingPolicies: [{
       providerUserId: `therapist-${slug}`,
@@ -75,6 +77,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "lucide-react": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-policy": bookingPolicy,
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/booking-waitlist-openings": {},
     "@/lib/booking-waitlist-sms": { hasWaitlistSmsDelivery: () => false },
     "@/lib/booking-waitlist-guest-proof": {},

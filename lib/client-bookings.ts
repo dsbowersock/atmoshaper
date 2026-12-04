@@ -6,6 +6,7 @@ import type { AppointmentNoticeChoice } from "@/lib/appointment-notice-preferenc
 import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
+import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import { getAuthSecret } from "@/lib/auth-env"
 import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -106,7 +107,8 @@ function bookingModel(rows: Booking, now: Date) {
     practiceName: first.practice.name,
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
     initialService: first.serviceVariantId,
-    timeZone: first.event.timezone,
+    timeZone: first.bookingTimezone ?? first.event.timezone,
+    fixedLocation: bookedFixedLocation(first),
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
@@ -144,7 +146,7 @@ export async function getClientBooking(credential: ClientBookingCredential) {
 export async function listClientBookings(userId: string) {
   const now = new Date()
   const where = { practiceClient: { userId }, OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }] }
-  const select = { id: true, startsAt: true, status: true, serviceName: true,
+  const select = { id: true, startsAt: true, status: true, serviceName: true, bookingTimezone: true,
     serviceType: { select: { name: true } }, event: { select: {
       timezone: true,
       notificationIntents: {

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 
 const CALENDAR_MODEL_DELEGATES = [
   "practice",
+  "practiceFixedLocation",
   "practiceMembership",
   "practiceClient",
   "serviceType",
@@ -79,6 +80,11 @@ async function loadCalendarDatabaseReadiness() {
           ('PracticeMembership', 'practitionerSquareOffer'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'bookingLocation'),
+          ('Appointment', 'fixedLocationId'),
+          ('Appointment', 'bookingLocationVersion'),
+          ('Appointment', 'bookingTimezone'),
+          ('Appointment', 'bookingLocationAddress'),
+          ('Appointment', 'bookingLocationHours'),
           ('Appointment', 'clientConfirmedAt'),
           ('CalendarClass', 'roomResourceId'),
           ('CalendarClass', 'seriesId'),
@@ -99,6 +105,7 @@ async function loadCalendarDatabaseReadiness() {
       ) AS "ready"
       FROM unnest(ARRAY[
         'Practice',
+        'PracticeFixedLocation',
         'PracticeMembership',
         'PracticeClient',
         'ServiceType',

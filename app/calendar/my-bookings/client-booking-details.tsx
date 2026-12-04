@@ -1,6 +1,7 @@
 "use client"
 
 import { useActionState, useState, useTransition } from "react"
+import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -46,7 +47,8 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   }
 
   return (
-    <AppSurface title={model.practiceName} description={model.location}>
+    <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
+      {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       <ul className="space-y-3">
         {model.appointments.map((item, index) => (
           <li key={index}>
