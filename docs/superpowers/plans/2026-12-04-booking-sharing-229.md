@@ -48,3 +48,19 @@ loopback site. It runs with one Chromium worker across the desktop and mobile
 projects. Local QR acceptance uses pinned jsQR 1.4.0 supplied only to the browser
 test process, which scans the PNG pixels and opens the decoded URL. Ordinary CI
 checks the rendered QR and direct-link destination with no decoder dependency.
+
+Desktop Chromium passed on `51e57fb0`. Mobile Chromium passed on `71a23a70`
+after its account-required assertion was scoped to the visible booking
+landmark. The application source is identical across those revisions. Both
+reconcile integrated `bbff6d34`. Each device scanned the practice and
+practitioner PNGs, reviewed current booking rules and reached a 5 p.m. slot
+after carrying a nondefault venue through the embed. Unpublished and
+cross-practice venues fell back to the default. When the practitioner required
+a client account, the embed showed the sign-in requirement and the booking
+page preserved both selections in its sign-in link. Fresh requests picked up
+service, policy, roster, availability, and publication changes.
+
+The final check passed 76 focused Node tests, both browser lane checks covering
+48 specs and 96 device assignments, TypeScript, and scoped ESLint. Worktree
+Prisma generation and the local fixture replay with the appointment-series
+and class-waitlist upgrades passed against disposable PostgreSQL.
