@@ -244,7 +244,8 @@ test("an independent practice switches its scheduling and booking to a practice-
     const published = await test.step("Publish the practice-owned booking page", async () => {
       await page.goto(settingsPath)
       await expect(page.getByLabel("Payment required when booking")).toHaveValue("PAY_AT_APPOINTMENT")
-      const approval = page.locator("select[name=approvalMode]")
+      const bookingRules = page.getByRole("tabpanel", { name: "Booking rules" })
+      const approval = bookingRules.locator("select[name=approvalMode]")
       if (await approval.inputValue() !== "AUTO_CONFIRM") {
         await page.getByRole("combobox").filter({ hasText: "Manual approval" }).click()
         await page.getByRole("option", { name: "Auto-confirm" }).click()
@@ -309,8 +310,13 @@ test("an independent practice switches its scheduling and booking to a practice-
         const afterVisit = new Date(iso(movedDay, 11 * 60 + 1))
         await payments.moveClockTo(afterVisit)
         await client.clock.setFixedTime(afterVisit)
-        await client.goto(moved)
-        await client.getByRole("link", { name: "Book again", exact: true }).click()
+        const bookAgain = client.getByRole("link", { name: "Book again", exact: true })
+        // Reload until the web process observes the fixture clock and renders the past visit.
+        await expect(async () => {
+          await client.goto(moved)
+          await expect(bookAgain).toBeVisible({ timeout: 1000 })
+        }).toPass({ timeout: 8000 })
+        await bookAgain.click()
         await expect(client.getByRole("button", { name: /Focused visit.*\$72\.00/ })).toHaveAttribute("aria-pressed", "true")
         await chooseSlot(await bookingTimes(client, rebookDay), /^11:15\sAM–11:45\sAM$/)
         await client.getByRole("button", { name: "Book selected time" }).click()
