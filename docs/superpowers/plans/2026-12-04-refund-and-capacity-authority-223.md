@@ -17,3 +17,7 @@
 ## Local verification
 
 Verify owner grants, stale submissions after revocation, competing retries, scoped merchant receipts, current resource conflicts, and the ordinary public capacity and attendance flows in desktop and mobile Chromium with a disposable PostgreSQL fixture. Use only synthetic Stripe test and Square sandbox receipt configuration with collection disabled. Prisma schema and migration history are shared with the current integration branch.
+
+The final class permission correction at `9c8c8d47` passed desktop and mobile, including a stale submission after revocation and loss of the old room reservation. The prior run passed the owner grants, one-off class and recurring class cases on both devices. The same refund files passed both devices at `29ba3bf6`, covering a revoked location grant, a revoked merchant grant, concurrent authorization retry, exact gross receipts, and buyer privacy. Chromium exercised the original merchant handoff with synthetic receipts and collection disabled.
+
+The focused Calendar, booking, payment and CI harness run passed 278 tests. Both import tests and all 16 departure tests also passed with the integrated fixture corrections. TypeScript, targeted lint, Prisma generation and validation, and the integrated diff check passed. Local PostgreSQL applied 89 migrations fresh and upgraded through the latest 91 migrations. #223 uses the existing Calendar audit and permission records.
