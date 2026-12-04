@@ -75,3 +75,19 @@ The unchanged pay-at form returns the existing management link and updated
 times. The prepaid form returns the original payment anchor. Changed service,
 provider, or seller submissions return a conflict without creating any
 reservations or payment work. All 43 public booking create-action tests passed.
+
+### Combined verification with practice booking policy
+
+Application and fixture source `c7f7d1cd1f4c214f74d9e737fbfe061dd3ae8e45`
+includes the practice booking policy correction at `88c0ed42`. The shared
+workload calculation includes completed visits and counts the original
+itinerary only through the proposed appointments. Desktop and mobile passed
+all eight cases across the original successive booking, pay-at and settled
+Stripe edits, and completed-workload journeys. The replay fixture logged
+closed-stream messages in the development server and passed its browser and
+persisted-state assertions.
+
+All 159 focused checks and 162 pinned browser-harness checks passed with
+TypeScript, changed-path lint, Prisma validation, and the diff check. The
+disposable PostgreSQL database replayed all 108 migrations. Fixture cleanup
+left zero matching synthetic practices or Stripe receipts.
