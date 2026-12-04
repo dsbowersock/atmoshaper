@@ -106,7 +106,7 @@ test("public contenders share the last pooled room and staff see the alternate r
     }
 
     const contenders = visitors.slice(0, 2)
-    await Promise.all(contenders.map(chooseTime))
+    for (const [index, contender] of contenders.entries()) await chooseTime(contender, index)
     const receipt = (visitor: Page) => visitor.getByRole("status").filter({ hasText: "Appointment confirmed" })
     const submit = (visitor: Page) => visitor.getByRole("button", { name: "Book selected time" }).click()
     await Promise.all(contenders.map(submit))
