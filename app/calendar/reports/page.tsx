@@ -76,7 +76,7 @@ function ReportResults({ report, timeZone }: { report: ReturnType<typeof buildBo
           ["Rebookings", counts.repeat],
         ]} />
         <p className="mt-3 text-sm text-muted-foreground">
-          Rebookings are confirmed or completed appointments booked after an earlier completed visit you can view.
+          Rebookings are confirmed or completed appointments made after an earlier confirmed or completed appointment ended.
         </p>
       </AppSurface>
 

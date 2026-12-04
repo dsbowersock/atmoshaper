@@ -7,6 +7,7 @@ import { resolveAvailabilityForDate } from "@/lib/calendar-availability"
 import { buildBookingReport, calendarBookingReportRange } from "@/lib/calendar-booking-report"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
 import { calendarAccessForMember, calendarLocationWhere, hasCalendarLocations } from "@/lib/calendar-location-permissions"
+import { PAST_VISIT_STATUSES } from "@/lib/client-booking-access"
 import { prisma } from "@/lib/prisma"
 
 type ReportRange = NonNullable<ReturnType<typeof calendarBookingReportRange>>
@@ -102,13 +103,14 @@ async function readReportBookings(db: Prisma.TransactionClient, practiceId: stri
   // venue cannot change the repeat count, even when the current visit is visible.
   const history = repeatClientIds.length === 0 ? [] : await db.appointment.groupBy({
     by: ["practiceClientId"],
-    where: { ...scope, practiceId, practiceClientId: { in: repeatClientIds }, attendeeKind: null, status: "COMPLETED",
+    where: { ...scope, practiceId, practiceClientId: { in: repeatClientIds }, attendeeKind: null,
+      status: { in: [...PAST_VISIT_STATUSES] },
       endsAt: { lte: now }, event: { practiceId, kind: "APPOINTMENT" } },
     _min: { endsAt: true },
   })
-  const firstCompleted = new Map(history.map(({ practiceClientId, _min }) => [practiceClientId, _min.endsAt]))
+  const firstVisitEnd = new Map(history.map(({ practiceClientId, _min }) => [practiceClientId, _min.endsAt]))
   return bookings.map(({ clientId, createdAt, repeatCandidate, ...booking }): Booking => {
-    const previous = firstCompleted.get(clientId)
+    const previous = firstVisitEnd.get(clientId)
     return { ...booking, repeats: Boolean(repeatCandidate && previous && previous <= createdAt && previous <= booking.startsAt) }
   })
 }

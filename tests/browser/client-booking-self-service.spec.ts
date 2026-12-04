@@ -61,11 +61,11 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: buyer.id } })
     const pastEvent = await prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Past synthetic massage", startsAt: pastStart, endsAt: pastEnd,
-      status: "COMPLETED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: false,
+      status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
     } })
     await prisma.appointment.create({ data: {
       practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: pastEvent.id, serviceTypeId, serviceVariantId: followupId,
-      startsAt: pastStart, endsAt: pastEnd, status: "COMPLETED", serviceName: "Past synthetic massage", servicePriceCents: 6500,
+      startsAt: pastStart, endsAt: pastEnd, status: "CONFIRMED", serviceName: "Past synthetic massage", servicePriceCents: 6500,
       serviceCancellationPolicy: "Policy for the previous visit.",
     } })
     const upcomingStart = new Date(+bookedDate + 2 * 60 * 60_000)
@@ -158,6 +158,16 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await buyerPage.getByRole("link", { name: "Book again" }).click()
     await expect(buyerPage.getByRole("button", { name: /Follow-up massage.*\$95\.00/ })).toHaveAttribute("aria-pressed", "true")
     await expect(buyerPage.getByRole("button", { name: "Book selected time" })).toHaveCount(0)
+    await buyerPage.getByRole("button", { name: "Continue", exact: true }).click()
+    await buyerPage.getByRole("button", { name: "Choose time", exact: true }).click()
+    await expect(buyerPage.locator(`[data-public-booking-day="${bookingDate}"]`)).toBeVisible()
+    await buyerPage.getByRole("button", { name: appointmentTime }).click()
+    await buyerPage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(buyerPage.getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+
+    await page.goto(`/calendar/reports?practice=${practiceId}&from=${bookingDate}&through=${bookingDate}`)
+    const repeats = page.locator("main:visible dt").filter({ hasText: /^Rebookings$/ }).locator("..").locator("dd")
+    await expect(repeats).toHaveText("2")
 
     await buyerPage.goto(`/calendar/my-bookings?appointment=${upcoming.id}`)
     await buyerPage.getByRole("button", { name: "Confirm attendance" }).click()
