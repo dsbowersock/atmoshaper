@@ -37,6 +37,20 @@ async function loadClientBookings(prisma) {
   })
 }
 
+async function loadItineraryChange(tx, dependencies) {
+  const source = await readFile(new URL("../lib/client-itinerary-change.ts", import.meta.url), "utf8")
+  return createCompiledModuleLoader(import.meta.url)(source, "client-itinerary-change.ts", {
+    "server-only": {}, "@/app/calendar/actions/availability": {}, "@/app/calendar/actions/audit": {},
+    "@/app/calendar/actions/resource-allocation": {}, "@/lib/calendar-resource-allocation": {},
+    "@/lib/booking-waitlist-openings": {}, "@/lib/practice-payments/square-booking-policy": {},
+    "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/practice-appointment-ownership": {}, "@/lib/public-booking-picker": {},
+    "@/lib/public-booking-sequences": {}, "@/lib/service-catalog": {},
+    "@/lib/prisma": { prisma: { $transaction: async (work) => work(tx), serviceVariant: tx.serviceVariant } },
+    ...dependencies,
+  })
+}
+
 test("a guest capability grants access to one booking and expires at its deadline", () => {
   const secret = "synthetic-test-secret"
   const token = createClientBookingToken(booking, startsAt, secret)
@@ -134,7 +148,6 @@ test("confirmation retains the later SMS withdrawal across a pending replacement
 })
 
 test("an accepted itinerary replay returns the current visit events for Calendar synchronization", async () => {
-  const source = await readFile(new URL("../lib/client-itinerary-change.ts", import.meta.url), "utf8")
   const rows = [
     { id: "first", eventId: "event-first", practiceId: "practice", therapistId: "provider", practice: { slug: "office" } },
     { id: "second", eventId: "event-second", practiceId: "practice", therapistId: "provider" },
@@ -148,19 +161,63 @@ test("an accepted itinerary replay returns the current visit events for Calendar
       return { id: "existing-audit" }
     } },
   }
-  const { changeClientItinerary } = createCompiledModuleLoader(import.meta.url)(source, "client-itinerary-change.ts", {
-    "server-only": {}, "@/app/calendar/actions/availability": {}, "@/app/calendar/actions/audit": {},
-    "@/app/calendar/actions/resource-allocation": {}, "@/lib/calendar-resource-allocation": {},
+  const { changeClientItinerary } = await loadItineraryChange(tx, {
     "@/lib/client-bookings": { readBooking: async () => rows, bookingModel: () => model },
-    "@/lib/booking-waitlist-openings": {}, "@/lib/practice-payments/square-booking-policy": {},
-    "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
-    "@/lib/practice-appointment-ownership": {}, "@/lib/public-booking-picker": {},
-    "@/lib/public-booking-sequences": {}, "@/lib/service-catalog": {},
-    "@/lib/prisma": { prisma: { $transaction: async (work) => work(tx) } },
   })
 
   const result = await changeClientItinerary({ userId: "buyer", appointmentId: "first" }, { targetId: "first", version: "accepted" })
   assert.deepEqual(result, { model, eventIds: ["event-first", "event-second"], practiceSlug: "office", releaseId: null })
+})
+
+test("an itinerary leaves all reservations in place when the first occupied interval starts during validation", async (t) => {
+  const deadline = new Date(+now + 1000)
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const practice = { id: "practice", bookingPaymentMode: "PAY_AT_APPOINTMENT", bookingPolicy: { enabled: true, approvalMode: "AUTO_CONFIRM" } }
+  const rows = [0, 1].map((index) => {
+    const startsAt = new Date(+deadline + index * 30 * 60_000)
+    const endsAt = new Date(+startsAt + 30 * 60_000)
+    return {
+      id: `appointment-${index}`, eventId: `event-${index}`, practiceId: practice.id, practice, practiceClientId: "client",
+      therapistId: "provider", bookingGroupOrder: index, bookingGroupId: "group", serviceVariantId: `service-${index}`,
+      bookingGroup: { successiveVisitOptionKey: "successive", status: "CONFIRMED" }, serviceName: "Service",
+      originalMerchantPracticeId: practice.id, originalMerchantLabel: "Seller", bookingOwnership: "PRACTICE",
+      startsAt, endsAt, updatedAt: now, status: "CONFIRMED", departures: [],
+      event: { startsAt, endsAt, updatedAt: now, kind: "APPOINTMENT", status: "CONFIRMED", blocksAvailability: true,
+        ownerUserId: "provider", practiceId: practice.id, timezone: "UTC", resourceBookings: [] },
+    }
+  })
+  const variant = { id: "alternative", serviceType: {}, updatedAt: now }
+  const items = rows.map((row) => ({ startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(),
+    occupiedStartsAt: row.startsAt.toISOString(), occupiedEndsAt: row.endsAt.toISOString() }))
+  const writeEvents = t.mock.fn(() => { throw new Error("An expired edit attempted a Calendar write") })
+  const tx = {
+    $queryRaw: async () => [], calendarAuditLog: { findFirst: async () => null },
+    serviceVariant: { findFirst: async () => variant }, calendarEvent: { updateMany: writeEvents },
+  }
+  const bookingFunctions = await loadClientBookings({})
+  const { reviewClientItineraryChange, changeClientItinerary } = await loadItineraryChange(tx, {
+    "@/app/calendar/actions/availability": {
+      assertNoCalendarEventConflict: async () => {}, assertNoResourceWindowConflict: async () => {}, assertProviderAvailability: async () => {},
+      lockAppointmentSchedulingBusySources: async () => {}, lockAppointmentSchedulingRows: async () => {}, lockCalendarResourceRows: async () => {},
+      sweepAppointmentSchedulingPrepayments: async () => {},
+    },
+    "@/app/calendar/actions/resource-allocation": { lockServiceResourceCatalog: async () => {} },
+    "@/lib/calendar-resource-allocation": { serviceResourceWindowRequirements: () => [] },
+    "@/lib/client-bookings": { ...bookingFunctions, readBooking: async () => rows },
+    "@/lib/booking-waitlist-openings": { captureWaitlistCancellationRelease: async () => { t.mock.timers.setTime(+deadline); return [] } },
+    "@/lib/practice-appointment-ownership": {
+      appointmentMerchantReviewKey: () => "same-seller", snapshotAppointmentOwnership: async () => ({ bookingOwnership: "PRACTICE" }),
+    },
+    "@/lib/public-booking-picker": { sequenceOptionKey: () => "same-option" },
+    "@/lib/public-booking-sequences": { publicBookingSequenceOptions: async () => ({ practice: { timezone: "UTC" }, options: [{ status: "CONFIRMED", items }] }) },
+    "@/lib/service-catalog": { buildServiceSnapshot: () => ({}) },
+  })
+  const credential = { userId: "buyer", appointmentId: rows[0].id }
+  const input = { targetId: rows[0].id, serviceVariantId: variant.id, revision: bookingFunctions.bookingRevision(rows) }
+  const { version } = await reviewClientItineraryChange(credential, input)
+
+  await assert.rejects(changeClientItinerary(credential, { ...input, version }), /current booking has been kept/)
+  assert.equal(writeEvents.mock.callCount(), 0)
 })
 
 test("a direct My bookings link and the booking lists recover independently", async () => {
