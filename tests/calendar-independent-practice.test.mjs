@@ -18,6 +18,7 @@ import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
 import * as appointmentProgress from "../lib/appointment-progress.js"
+import * as creditCancellation from "../lib/practice-payments/booking-credit-cancellation.ts"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as savedViews from "../lib/calendar-saved-views.ts"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
@@ -238,6 +239,7 @@ function fixturePage(app) {
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/appointment-progress": appointmentProgress,
+    "@/lib/practice-payments/booking-credit-cancellation": creditCancellation,
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-saved-views": savedViews,
     "@/lib/calendar-saved-view-options": { loadSavedCalendarViewOptions: async (_db, _practiceId, _scope, providers) => ({

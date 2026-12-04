@@ -11,6 +11,7 @@ import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
 import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
 import * as appointmentProgress from "../lib/appointment-progress.js"
+import * as creditCancellation from "../lib/practice-payments/booking-credit-cancellation.ts"
 import { CALENDAR_BLOCKING_STATUSES } from "../lib/calendar-flows.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 import * as savedViews from "../lib/calendar-saved-views.ts"
@@ -75,6 +76,7 @@ function fixture(options = {}) {
     "@/lib/appointment-series-display": { appointmentSeriesPath },
     "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/appointment-progress": appointmentProgress,
+    "@/lib/practice-payments/booking-credit-cancellation": creditCancellation,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
@@ -230,23 +232,29 @@ test("successful reads preserve event mapping, provider availability and generic
     events: [{ id: "invented-event", kind: "APPOINTMENT", title: "Invented appointment", status: "CONFIRMED", ownerUserId: userId, startsAt: "2026-10-25T13:00:00.000Z", endsAt: "2026-10-25T14:00:00.000Z", blocksAvailability: true }],
     availability: [{ therapistId: userId, startMinute: 480, endMinute: 1020 }],
     intervals: [{ schedule: { therapistId: userId }, startMinute: 600, endMinute: 720 }],
-    busy: [{ id: "invented-busy", ownerUserId: userId, startsAt: new Date("2026-10-25T15:00:00.000Z"), endsAt: new Date("2026-10-25T16:00:00.000Z") }],
+    busy: [
+      { id: "invented-busy", ownerUserId: userId, provider: "GOOGLE", startsAt: new Date("2026-10-25T15:00:00.000Z"), endsAt: new Date("2026-10-25T16:00:00.000Z") },
+      { id: "invented-outlook-busy", ownerUserId: userId, provider: "OUTLOOK", startsAt: new Date("2026-10-25T16:00:00.000Z"), endsAt: new Date("2026-10-25T17:00:00.000Z") },
+    ],
   })
   const result = await input.run({ date: "2026-10-25" })
   assert.equal(result.workspace.initialDate, "2026-10-25")
   assert.equal(result.workspace.currentUserId, userId)
-  assert.equal(result.workspace.events.length, 2)
+  assert.equal(result.workspace.events.length, 3)
   assert.equal(result.workspace.events[0].title, "Invented appointment")
-  assert.equal(result.workspace.events[1].title, "Google busy")
-  assert.equal(result.workspace.events[1].editable, false)
-  assert.equal(result.workspace.events[1].extendedProps.clientLabel, null)
+  assert.deepEqual(result.workspace.events.slice(1).map(({ title }) => title), ["Google busy", "Outlook busy"])
+  for (const busyEvent of result.workspace.events.slice(1)) {
+    assert.equal(busyEvent.editable, false)
+    assert.equal(busyEvent.extendedProps.clientLabel, null)
+    assert.equal(busyEvent.extendedProps.providerLabel, null)
+  }
   assert.deepEqual(result.workspace.providers, [{ id: userId, label: "Invented provider" }])
   assert.deepEqual(result.workspace.providerAvailability, [{ providerId: userId, startMinute: 480, endMinute: 1020 }, { providerId: userId, startMinute: 600, endMinute: 720 }])
   const busyQuery = input.calls.find((call) => call.name === "busy").args
   assert.deepEqual(busyQuery.where.ownerUserId, { in: [userId] })
   assert.equal(busyQuery.where.connection.status, "ACTIVE")
   assert.equal(busyQuery.where.source.selectedForBusySync, true)
-  assert.deepEqual(Object.keys(busyQuery.select).sort(), ["endsAt", "id", "ownerUserId", "startsAt"])
+  assert.deepEqual(Object.keys(busyQuery.select).sort(), ["endsAt", "id", "ownerUserId", "provider", "startsAt"])
   assert.equal(busyQuery.take, 501)
 })
 
