@@ -125,7 +125,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await expect(outside.getByText("Class roster unavailable")).toBeVisible()
 
     await page.goto(calendarPath)
-    await page.getByRole("link", { name: new RegExp(classTitle) }).click()
+    await page.getByRole("link", { name: new RegExp(classTitle) }).press("Enter")
     await expect(roster).toBeVisible()
     for (const client of [first, second]) {
       await client.getByRole("button", { name: "Book selected time" }).click()
@@ -217,14 +217,19 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await page.reload()
     await chooseOverride(page)
 
-    const occupied = await prisma.calendarEvent.create({ data: {
-      practiceId, ownerUserId: owner.id, kind: "PERSONAL", title: "Synthetic room hold", timezone: "UTC",
-      startsAt: bookedDate, endsAt: new Date(+bookedDate + 30 * 60_000), status: "CONFIRMED", blocksAvailability: true,
-      resourceBookings: { create: { resourceId: roomId, startsAt: bookedDate, endsAt: new Date(+bookedDate + 30 * 60_000) } },
-    } })
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: false } })
     await override(page).click()
     await expect(page.getByText("The instructor or a required resource is unavailable for this session.")).toBeVisible()
-    await prisma.calendarEvent.delete({ where: { id: occupied.id } })
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: true } })
+
+    const unavailable = await prisma.calendarAvailabilityOverride.create({ data: {
+      practiceId, therapistId: instructor.id, date: new Date(date), timezone: "UTC", kind: "CLOSED",
+    } })
+    await page.reload()
+    await chooseOverride(page)
+    await override(page).click()
+    await expect(page.getByText("The instructor or a required resource is unavailable for this session.")).toBeVisible()
+    await prisma.calendarAvailabilityOverride.delete({ where: { id: unavailable.id } })
 
     // Two submitted copies of one exception hold a single seat and one audit entry.
     const duplicate = await context.newPage()
@@ -341,7 +346,7 @@ test("staff publish a recurring class and manage each occurrence independently",
     for (const day of dates) {
       await page.goto(calendarDatePath(day))
       await expect(classOnCalendar(title)).toBeVisible()
-      await classOnCalendar(title).click()
+      await classOnCalendar(title).press("Enter")
       await expect(roster).toBeVisible()
       await expect(main.getByText("0 of 1 seats reserved", { exact: true })).toBeVisible()
       rosterPaths.push(new URL(page.url()).pathname)
@@ -393,7 +398,7 @@ test("staff publish a recurring class and manage each occurrence independently",
     await expect(sessionCards(secondClient).nth(1).getByText("Your seat is reserved.")).toBeVisible()
 
     await page.goto(calendarDatePath(dates[2]))
-    await classOnCalendar(title).click()
+    await classOnCalendar(title).press("Enter")
     await expect(main.locator("dl").getByText(/10:45.*11:15/)).toBeVisible()
     await seriesNav.getByRole("link", { name: /^Session 1 ·/ }).click()
     await expect(main.locator("dl").getByText(/11:00.*11:30/)).toBeVisible()

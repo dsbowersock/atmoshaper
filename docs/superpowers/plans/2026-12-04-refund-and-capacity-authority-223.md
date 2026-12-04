@@ -4,7 +4,7 @@
 
 ## Permission and refund behavior
 
-- Owners can set individual and role-level refund and capacity scopes on the existing Calendar permissions page. Staff and Therapist defaults grant neither capability. Each capability uses the same selected-location and unassigned-item rules as Calendar visibility.
+- Owners can set individual and role-level refund and capacity scopes on the existing Calendar permissions page. Staff defaults grant neither capability. Therapists can receive capacity overrides for their own classes. Each capability uses the same selected-location and unassigned-item rules as Calendar visibility.
 - Staff authorize a refund from an eligible Stripe or Square reception receipt. The appointment must have a settled receipt for the original merchant. Authorization requires current Calendar visibility and refund authority for every covered location, plus existing access to the receipt's merchant. The receipt's environment and processor identifiers must match the recorded merchant connection.
 - The app records the exact approved USD amount, original receipt binding, actor, and authorization reference in the private Calendar audit history. One receipt accepts one authorization and an exact retry returns the same reference. The original merchant uses the established #167/#168 refund workflow, verifies prior refunds, and reconciles the provider outcome. The app continues to show the original gross receipt.
 

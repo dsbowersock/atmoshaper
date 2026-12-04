@@ -186,8 +186,7 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
     isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch,
   })))
-  const startsAt = new Date(Date.now() + 24 * 60 * 60_000)
-  const endsAt = new Date(+startsAt + 30 * 60_000)
+  const tomorrow = Date.now() + 24 * 60 * 60_000
   const users = [owner, staff, buyer]
 
   try {
@@ -216,25 +215,29 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
       ...([
         { id: stripeAppointmentId, fixedLocationId: north, stripe: true, seller: "Original Stripe business" },
         { id: squareAppointmentId, fixedLocationId: south, stripe: false, seller: "Original Square business" },
-      ].map(({ id, fixedLocationId, stripe, seller }) => prisma.calendarEvent.create({ data: {
-        id: `event-${id}`, practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Synthetic paid appointment",
-        startsAt, endsAt, timezone: "UTC", status: "CONFIRMED",
-        appointment: { create: {
-          id, practiceId, therapistId: owner.id, practiceClientId, serviceTypeId, startsAt, endsAt, status: "CONFIRMED",
-          fixedLocationId, originalMerchantPracticeId: practiceId, originalMerchantLabel: seller, servicePriceCents: 5500, serviceCurrency: "USD",
-          ...(stripe ? {
-            originalStripeMerchantId: stripeMerchantRef, stripePayment: { create: {
-              merchantAccountId: stripeAccountId, livemode: false, amountCents: 5500, currency: "usd",
-              paymentIntentId: stripePaymentIntent, paidAt: new Date(), sellerName: seller,
-            } },
-          } : {
-            originalSquareMerchantId: squareMerchantRef, squarePayment: { create: {
-              merchantRef: squareMerchantRef, merchantId: squareSellerId, locationId: squareLocationId, mode: "sandbox",
-              amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: new Date(), sellerName: seller,
-            } },
-          }),
-        } },
-      } }))),
+      ].map(({ id, fixedLocationId, stripe, seller }, index) => {
+        const startsAt = new Date(tomorrow + index * 60 * 60_000)
+        const endsAt = new Date(+startsAt + 30 * 60_000)
+        return prisma.calendarEvent.create({ data: {
+          id: `event-${id}`, practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Synthetic paid appointment",
+          startsAt, endsAt, timezone: "UTC", status: "CONFIRMED",
+          appointment: { create: {
+            id, practiceId, therapistId: owner.id, practiceClientId, serviceTypeId, startsAt, endsAt, status: "CONFIRMED",
+            fixedLocationId, originalMerchantPracticeId: practiceId, originalMerchantLabel: seller, servicePriceCents: 5500, serviceCurrency: "USD",
+            ...(stripe ? {
+              originalStripeMerchantId: stripeMerchantRef, stripePayment: { create: {
+                merchantAccountId: stripeAccountId, livemode: false, amountCents: 5500, currency: "usd",
+                paymentIntentId: stripePaymentIntent, paidAt: new Date(), sellerName: seller,
+              } },
+            } : {
+              originalSquareMerchantId: squareMerchantRef, squarePayment: { create: {
+                merchantRef: squareMerchantRef, merchantId: squareSellerId, locationId: squareLocationId, mode: "sandbox",
+                amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: new Date(), sellerName: seller,
+              } },
+            }),
+          } },
+        } })
+      })),
     ])
 
     await installSignedInSessionCookie(context, baseURL, owner)

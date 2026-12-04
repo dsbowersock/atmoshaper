@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
-import { CALENDAR_CAPABILITIES, calendarPermissionRecord, readCalendarLocationScope, type CalendarCapability } from "@/lib/calendar-location-permissions"
+import { calendarCapabilitiesForRole, calendarPermissionRecord, readCalendarLocationScope, type CalendarCapability } from "@/lib/calendar-location-permissions"
 import { calendarPracticeHref, calendarPracticeRoleLabel } from "@/lib/calendar-practice-navigation"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
@@ -49,7 +49,7 @@ function PermissionFields({ capability, locations, stored, inheritLabel }: {
 }
 
 function PermissionForm({ practiceId, role, memberId, title, stored, locations }: {
-  practiceId: string; role?: string; memberId?: string; title: string; stored: unknown; locations: Location[]
+  practiceId: string; role: string; memberId?: string; title: string; stored: unknown; locations: Location[]
 }) {
   const policy = calendarPermissionRecord(stored)
   return (
@@ -58,7 +58,7 @@ function PermissionForm({ practiceId, role, memberId, title, stored, locations }
       <input type="hidden" name="practiceId" value={practiceId} />
       {memberId ? <input type="hidden" name="memberId" value={memberId} /> : <input type="hidden" name="role" value={role} />}
       <div className="grid gap-3 sm:grid-cols-2">
-        {CALENDAR_CAPABILITIES.map((capability) => <PermissionFields key={capability} capability={capability}
+        {calendarCapabilitiesForRole(role).map((capability) => <PermissionFields key={capability} capability={capability}
           locations={locations} stored={policy[capability]} inheritLabel={memberId ? "Use role default"
             : capability === "view" || capability === "change" ? "Use standard role access" : "No access by default"} />)}
       </div>
@@ -105,7 +105,7 @@ export default async function CalendarPermissionsPage({ searchParams }: {
       </AppSurface>
       {practice.memberships.length > 0 && <AppSurface title="Individual permissions">
         {practice.memberships.map((member) => (
-          <PermissionForm key={`${member.id}:${practice.calendarAccessRevision}`} practiceId={practice.id} memberId={member.id}
+          <PermissionForm key={`${member.id}:${practice.calendarAccessRevision}`} practiceId={practice.id} memberId={member.id} role={member.role}
             title={member.user.name ?? member.user.email ?? calendarPracticeRoleLabel(member.role)}
             stored={member.calendarAccessOverride} locations={practice.fixedLocations} />
         ))}

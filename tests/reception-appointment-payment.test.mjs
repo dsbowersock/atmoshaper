@@ -310,6 +310,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { notFound: () => assert.fail("receipt route should stay available") },
     "@/app/calendar/actions/reception-payments": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
+    "../appointment-refund-panel": { AppointmentRefundPanel: () => null },
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "owner" } }) },
     "@/lib/practice-payments/booking-prepayment-service": {

@@ -52,4 +52,7 @@ test("refund and capacity privileges are independent, location-scoped and denied
   assert.equal(allowsCalendarLocation(explicit.overrideCapacity, null), true)
   assert.equal(allowsCalendarLocation(calendarAccessForMember({ role: "STAFF" }).refund, "east"), false)
   assert.equal(allowsCalendarLocation(calendarAccessForMember({ role: "OWNER" }).overrideCapacity, null), true)
+  const therapist = { role: "THERAPIST", calendarAccessOverride: { refund: west, overrideCapacity: west } }
+  assert.equal(allowsCalendarLocation(calendarAccessForMember(therapist).refund, "west"), false)
+  assert.equal(allowsCalendarLocation(calendarAccessForMember(therapist).overrideCapacity, "west"), true)
 })
