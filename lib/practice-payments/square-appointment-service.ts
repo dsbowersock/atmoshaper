@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { appointmentStripeAmount } from "./appointment-stripe-service"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
-import { FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { BOOKING_DEPOSIT_POLICY, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { originalSquareBookingLocation } from "./square-booking-policy"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -38,6 +38,8 @@ type Scope = { userId: string; practiceId?: string }
 type VerifiedMerchant = PracticeSquareMerchant & { merchantId: string; locationId: string; sellerName: string; locationName: string }
 type PaymentLink = { id?: string; order_id?: string; url?: string }
 const PAYMENT_LINKS = "/v2/online-checkout/payment-links"
+// Both policies charge a held amount through the same Square order and receipt.
+const squareCheckoutHoldPolicies = [FULL_PREPAYMENT_POLICY, BOOKING_DEPOSIT_POLICY]
 type SquareMoney = { amount?: number; currency?: string }
 type Order = { state?: string; id?: string; reference_id?: string; location_id?: string; total_money?: SquareMoney; tenders?: { payment_id?: string }[] }
 type Payment = { id?: string; order_id?: string; location_id?: string; status?: string; amount_money?: SquareMoney; total_money?: SquareMoney }
@@ -127,8 +129,8 @@ export function squareAppointmentQuote(appointment: Appointment, merchant: Pract
   const hold = appointment.bookingGroup?.prepayment
   const originalLocation = hold && originalSquareBookingLocation(hold, merchant)
   const squareScope = hold && originalLocation && originalLocation === merchant.locationId && hold.squareLocationName === merchant.locationName
-  const fullPrepay = squareScope && hold.policyVersion === FULL_PREPAYMENT_POLICY
-  const activeHold = fullPrepay && !reception && hold.anchorAppointmentId === appointment.id && appointment.status === "REQUESTED"
+  const activeHold = squareScope && squareCheckoutHoldPolicies.includes(hold.policyVersion)
+    && !reception && hold.anchorAppointmentId === appointment.id && appointment.status === "REQUESTED"
     && hold.state === "AWAITING_PAYMENT" && hold.expiresAt && hold.expiresAt > new Date()
   const ordinary = (!hold || (squareScope && hold.policyVersion === CARD_RESERVE_POLICY && hold.state === "CONFIRMED"))
     && (appointment.status === "CONFIRMED" || (reception && appointment.status === "COMPLETED"))
@@ -221,7 +223,7 @@ export async function openSquareAppointmentCheckout(config: SquareConfig, scope:
     const existing = current.appointment.squarePayment
     if (existing && !operationMatches(existing, quote, config)) return null
     const expiresAt = current.appointment.bookingGroup?.prepayment?.expiresAt
-    const isPrepayment = current.appointment.bookingGroup?.prepayment?.policyVersion === FULL_PREPAYMENT_POLICY
+    const isPrepayment = squareCheckoutHoldPolicies.includes(current.appointment.bookingGroup?.prepayment?.policyVersion ?? "")
     if (existing?.dispatchStartedAt) {
       if (!existing.checkoutUrl || !existing.linkId || !existing.orderId) return null
       const token = await verifySquareCollection(tx, merchant, config)
@@ -300,11 +302,12 @@ async function persistSquareOutcome(tx: Prisma.TransactionClient, operation: App
   return operation.bookingPrepayment && outcome === "paid" ? applySquareBookingReceipt(tx, operation, "PAID") : []
 }
 
-/** Full group settlement and its original receipt commit together. Failed link tenders can still be retried. */
+/** The booking group and its original receipt settle together. Failed link tenders can still be retried. */
 async function applySquareBookingReceipt(tx: Prisma.TransactionClient, operation: AppointmentSquarePayment, outcome: "PAID" | "EXPIRED") {
   const hold = await tx.bookingPrepayment.findUnique({ where: { anchorAppointmentId: operation.appointmentId } })
-  if (hold?.paymentProvider !== "SQUARE" || hold.policyVersion !== FULL_PREPAYMENT_POLICY
+  if (hold?.paymentProvider !== "SQUARE" || !squareCheckoutHoldPolicies.includes(hold.policyVersion)
     || hold.merchantRef !== operation.merchantRef || hold.merchantAccountId !== operation.merchantId
+    || (hold.policyVersion === BOOKING_DEPOSIT_POLICY && hold.squareLocationId !== operation.locationId)
     || hold.livemode !== (operation.mode === "production") || hold.amountCents !== operation.amountCents) return []
   return settleBookingPrepayment(tx, await lockBookingPrepayment(tx, hold.bookingGroupId) ?? hold, outcome)
 }
@@ -380,7 +383,7 @@ async function lockSquareExpiry(tx: Prisma.TransactionClient, config: SquareConf
   const merchant = appointment?.originalSquareMerchant
   if (!appointment || !merchant || !operation || !hold?.expiresAt || hold.expiresAt > new Date()
     || (hold.state !== "AWAITING_PAYMENT" && hold.state !== "RELEASED")
-    || hold.policyVersion !== FULL_PREPAYMENT_POLICY || hold.anchorAppointmentId !== appointmentId
+    || !squareCheckoutHoldPolicies.includes(hold.policyVersion) || hold.anchorAppointmentId !== appointmentId
     || appointment.practiceId !== practiceId || appointment.bookingGroup?.practiceId !== practiceId
     || appointment.bookingGroupId !== bookingGroupId || appointment.originalMerchantPracticeId !== originalMerchantPracticeId
     || merchant.practiceId !== originalMerchantPracticeId || merchant.applicationId !== config.applicationId || merchant.mode !== config.mode
@@ -500,7 +503,7 @@ export async function expireSquareBookingPrepayments(config: SquareConfig) {
       OR: [{ expiryCheckAfter: null }, { expiryCheckAfter: { lte: now } }],
       appointment: {
         bookingGroupId: { not: null }, originalMerchantPracticeId: { not: null }, originalStripeMerchantId: null,
-        bookingPrepaymentAnchor: { paymentProvider: "SQUARE", policyVersion: FULL_PREPAYMENT_POLICY,
+        bookingPrepaymentAnchor: { paymentProvider: "SQUARE", policyVersion: { in: squareCheckoutHoldPolicies },
           expiresAt: { lte: now }, state: { in: ["AWAITING_PAYMENT", "RELEASED"] } },
       },
     },

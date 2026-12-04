@@ -503,8 +503,7 @@ export function BookingPicker({
   const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms, waitlistFeeWaived) : null
   const reserveTermsKey = reserveTerms && cardQuote ? cardReserveTermsKey(reserveTerms, cardQuote, waitlistFeeWaived) : ""
   const requiresDeposit = model.policy.prepaymentPolicyVersion === BOOKING_DEPOSIT_POLICY
-  const depositQuote = requiresDeposit && terms.every(({ merchant }) => merchant?.processor === "Stripe")
-    ? bookingDepositQuote(paymentRows, depositPolicy) : null
+  const depositQuote = requiresDeposit ? bookingDepositQuote(paymentRows, depositPolicy) : null
   const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresDeposit ? depositQuote?.amountCents ?? null
     : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
   const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
@@ -1274,7 +1273,7 @@ export function BookingPicker({
                         <p>Remaining balance at the appointment {formatPaymentMoney(depositQuote.balanceCents)}</p>
                       </>}
                       {prepaymentUnavailable ? <p role="status">{requiresDeposit
-                        ? "A Stripe deposit requires one collecting business and a USD deposit of at least $0.50 that is below the booking total."
+                        ? "A deposit requires one collecting business with an online payment processor and a USD deposit of at least $0.50 that is below the booking total."
                         : "Online payment needs services priced in USD from one collecting business with a processor."}</p>
                         : prepaidTotal !== null && !reserveTerms && !requiresDeposit && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
                       {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + reserveTermsKey} className="space-y-2">

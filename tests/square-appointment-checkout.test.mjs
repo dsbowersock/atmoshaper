@@ -332,8 +332,13 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
     practiceMembership: { findUnique: async () => ({ role: "OWNER" }) },
     bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
-      findMany: async () => state.row && hold ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
-        originalMerchantPracticeId: merchant.practiceId, bookingGroupId: hold.bookingGroupId } }] : [],
+      findMany: async ({ where }) => {
+        if (!state.row || !hold) return []
+        const policyVersion = where.appointment.bookingPrepaymentAnchor.policyVersion
+        const eligible = typeof policyVersion === "string" ? policyVersion === hold.policyVersion : policyVersion.in.includes(hold.policyVersion)
+        return eligible ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
+          originalMerchantPracticeId: merchant.practiceId, bookingGroupId: hold.bookingGroupId } }] : []
+      },
       create: async ({ data }) => {
         locksHeld()
         assert.equal(state.row, null)
@@ -820,6 +825,10 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
     practiceSquareMerchant: { findUnique: async () => { assert.ok(locked); return squareDefault } },
     practiceMembership: { findMany: async () => { assert.ok(locked); return practitioners } },
     practice: {
+      findUnique: async () => {
+        assert.ok(locked)
+        return { squareMerchant: squareDefault, memberships: [{ role: "OWNER", userId: "owner" }, ...practitioners] }
+      },
       update: async ({ data }) => { assert.ok(locked); changes.push(data); return { slug: "practice" } },
     },
   }
@@ -854,6 +863,16 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   form.set("bookingPaymentMode", "CARD_TO_RESERVE")
   await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  form.set("bookingPaymentMode", "DEPOSIT")
+  form.set("depositKind", "fixed")
+  form.set("depositValue", "10.00")
+  stripeAvailable = false
+  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal(changes.at(-1).bookingDepositFixedCents, 1000)
+  squareDefault.confirmedById = "former-owner"
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  squareDefault.confirmedById = "owner"
+  form.set("bookingPaymentMode", "CARD_TO_RESERVE")
   squareDefault.cardReserveAuthorized = true
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   const practitionerMerchant = { ...squareDefault, useForNewAppointments: false, cardReserveAuthorized: false,
@@ -876,7 +895,7 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
   form.set("bookingPaymentMode", "PAY_AT_APPOINTMENT")
   await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
   assert.deepEqual(changes.map(({ bookingPaymentMode }) => bookingPaymentMode),
-    ["FULL_PREPAYMENT", "CARD_TO_RESERVE", "FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
+    ["FULL_PREPAYMENT", "DEPOSIT", "CARD_TO_RESERVE", "FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
 })
 
 
@@ -897,6 +916,48 @@ test("Square full prepayment confirms once from the original exact payment and i
   await webhook({ paymentId: payment.id, eventId: "reordered" })
   await webhook({ paymentId: payment.id, eventId: "completed" })
   assert.equal(state.row.paidAt, receipt)
+})
+
+test("Square deposit checkout charges the held portion and settles the original location after a failed tender", async () => {
+  const { state, merchant, open, webhook } = squareServiceFixture({
+    paymentHold: { policyVersion: prepayment.BOOKING_DEPOSIT_POLICY, depositTotalCents: 12000 },
+  })
+  assert.equal(await open(), hostedUrl)
+  assert.equal(state.row.amountCents, 8750)
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  state.paymentStatus = "FAILED"
+  await webhook({ paymentId: payment.id, eventId: "deposit-failed" })
+  assert.equal(state.row.paidAt, null)
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
+  assert.equal(await open(), hostedUrl)
+  merchant.locationId = "replacement-location"
+  await webhook({ paymentId: payment.id, eventId: "deposit-wrong-location", locationId: merchant.locationId })
+  assert.equal(state.row.paidAt, null)
+  state.paymentStatus = "COMPLETED"
+  await webhook({ paymentId: payment.id, eventId: "deposit-paid", locationId: operation.locationId })
+  assert.equal(state.hold.state, "CONFIRMED")
+  assert.equal(state.row.paymentId, payment.id)
+  assert.equal(state.row.locationId, operation.locationId)
+  await webhook({ paymentId: payment.id, eventId: "deposit-paid", locationId: operation.locationId })
+  assert.equal(state.writes.filter(({ paymentId }) => paymentId === payment.id).length, 1)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+})
+
+test("Square expires an abandoned deposit checkout and retains a verified late payment for merchant review", async () => {
+  const { state, open, expire, webhook } = squareServiceFixture({
+    paymentHold: { policyVersion: prepayment.BOOKING_DEPOSIT_POLICY, depositTotalCents: 12000, state: "AWAITING_APPROVAL" },
+  })
+  assert.equal(await open(), null)
+  state.hold.state = "AWAITING_PAYMENT"
+  assert.equal(await open(), hostedUrl)
+  state.hold.expiresAt = new Date(Date.now() - 1000)
+  state.orderOverride = { state: "DRAFT" }
+  assert.equal((await expire()).closed, 1)
+  assert.equal(state.hold.state, "RELEASED")
+  assert.ok(state.row.orderCanceledAt)
+  await webhook({ paymentId: payment.id, eventId: "deposit-late" })
+  assert.equal(state.hold.state, "PAID_REVIEW")
+  assert.equal(state.row.paymentId, payment.id)
 })
 
 test("Square full prepayment cannot start before approval and retains a late receipt for review", async () => {
