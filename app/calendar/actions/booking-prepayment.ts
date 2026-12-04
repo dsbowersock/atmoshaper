@@ -48,6 +48,7 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     }
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,
+      waiveWaitlistBookingFees: fieldString(formData, "waiveWaitlistBookingFees") === "on",
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
         cardReserveGraceMinutes: terms.graceMinutes }),
     } })

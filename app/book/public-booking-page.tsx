@@ -106,6 +106,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         cardReserveFeeCents: true,
         cardReserveCancelHours: true,
         cardReserveGraceMinutes: true,
+        waiveWaitlistBookingFees: true,
         bookingPolicy: {
           select: {
             enabled: true,
@@ -379,6 +380,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       anyProviderEnabled: policy.anyProviderEnabled,
       prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresPrepayment ? FULL_PREPAYMENT_POLICY : undefined,
       cardReserveTerms: requiresCardReserve ? practiceCardReserveTerms(practice) : undefined,
+      waitlistFeeWaived: requiresCardReserve && Boolean(waitlistOpening) && practice.waiveWaitlistBookingFees,
       requireClientAccount: policy.requireClientAccount,
     },
     primaryServices: primaryServices.map((service) => ({

@@ -2658,6 +2658,7 @@ model Practice {
   cardReserveFeeCents Int?
   cardReserveCancelHours Int?
   cardReserveGraceMinutes Int?
+  waiveWaitlistBookingFees Boolean @default(false)
   independentOwnerId String?
   billingDelegatedAt DateTime?
   schedulingSponsorMembershipId String?
@@ -3454,6 +3455,8 @@ model BookingCardConsent {
   feeCents         Int
   cancelHours      Int
   graceMinutes     Int
+  // Snapshot of the verified claim that waived fees, retained if the notice is deleted.
+  waitlistFeeWaiverOpeningId String?
   acceptedAt       DateTime @default(now())
   sellerName       String?
   statementDescriptor String?
