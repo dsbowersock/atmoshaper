@@ -1,6 +1,8 @@
 import "server-only"
 
 import type { CalendarClassAttendance, CalendarClassGroupStatus, Prisma } from "@prisma/client"
+import { bookingCreditReceiptSelect } from "@/lib/practice-payments/booking-credits"
+import { validClassGroupSeatPrice } from "@/lib/practice-payments/class-group-checkout"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -39,6 +41,19 @@ export function offersUnpaidIndividualClassSeats(session: {
 }) {
   return session.groupSeatPriceCents === null && !session.attendeePaidEnabled
     && (!session.series?.courseEnrollmentEnabled || session.series.courseDropInAllowed)
+}
+
+/** A priced session may accept an individual prepaid seat without enabling group or attendee checkout. */
+export function offersBookingCreditSeat(session: {
+  groupSeatPriceCents: number | null
+  serviceCurrency: string | null
+  serviceVariantId: string | null
+  attendeePaidEnabled: boolean
+  series: { courseEnrollmentEnabled: boolean; courseDropInAllowed: boolean } | null
+}) {
+  return Boolean(session.serviceVariantId && session.groupSeatPriceCents !== null && !session.attendeePaidEnabled
+    && validClassGroupSeatPrice(session.groupSeatPriceCents, session.serviceCurrency)
+    && (!session.series?.courseEnrollmentEnabled || session.series.courseDropInAllowed))
 }
 
 /** A legacy free-text room is a display label and cannot admit online seat claims. */
@@ -131,7 +146,7 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
     orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
     select: {
       id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
-      seriesPosition: true, waitlistEnabled: true,
+      seriesPosition: true, waitlistEnabled: true, serviceVariantId: true, serviceCurrency: true,
       series: { select: { id: true, sessionCount: true, courseEnrollmentEnabled: true, courseDropInAllowed: true } },
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       event: { select: { title: true, startsAt: true, endsAt: true } },
@@ -142,7 +157,8 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
         orderBy: { createdAt: "desc" },
         take: 1,
       },
-      enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true, courseEnrollment: true }, take: 1 },
+      enrollments: { where: { practiceClient: { practiceId, userId: viewerUserId } },
+        select: { id: true, courseEnrollment: true, creditRedemption: { select: bookingCreditReceiptSelect } }, take: 1 },
       waitlistEntries: { where: { practiceClient: { practiceId, userId: viewerUserId } }, select: { startsAt: true, endsAt: true }, take: 1 },
       groupOrders: {
         where: { OR: [activeClassGroupHold(now), { purchaserUserId: viewerUserId, status: "PAID" }] },

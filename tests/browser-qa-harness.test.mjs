@@ -393,6 +393,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "appointment-waitlist.spec.ts",
     "atmoshaper.spec.ts",
     "background-commerce.spec.ts",
+    "booking-credits.spec.ts",
     "booking-for-attendee.spec.ts",
     "booking-sharing.spec.ts",
     "calendar-location-permissions.spec.ts",
@@ -425,6 +426,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "service-room-move.spec.ts",
     "service-variant-editor.spec.ts",
     "solo-practice-switch.spec.ts",
+    "stripe-booking-deposit.spec.ts",
     "successive-booking.spec.ts",
     "waitlist-booking-fee-waiver.spec.ts",
     "walk-in-queue.spec.ts",
@@ -452,8 +454,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 51)
-  assert.equal(expectedPairs.size, 102)
+  assert.equal(expectedSpecs.length, 53)
+  assert.equal(expectedPairs.size, 106)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -524,6 +526,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/calendar-location-permissions.spec.ts",
           "**/calendar-saved-views.spec.ts",
           "**/class-attendee-payments.spec.ts",
+          "**/booking-credits.spec.ts",
           "**/class-roster.spec.ts",
           "**/class-waitlist.spec.ts",
           "**/client-booking-reschedule.spec.ts",
@@ -538,6 +541,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/practice-booking-policy.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
+          "**/stripe-booking-deposit.spec.ts",
           "**/waitlist-booking-fee-waiver.spec.ts",
           "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
@@ -586,6 +590,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/calendar-location-permissions.spec.ts",
           "**/calendar-saved-views.spec.ts",
           "**/class-attendee-payments.spec.ts",
+          "**/booking-credits.spec.ts",
           "**/class-roster.spec.ts",
           "**/class-waitlist.spec.ts",
           "**/client-booking-reschedule.spec.ts",
@@ -600,6 +605,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/practice-booking-policy.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
+          "**/stripe-booking-deposit.spec.ts",
           "**/waitlist-booking-fee-waiver.spec.ts",
           "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",

@@ -105,6 +105,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/practice-appointment-ownership": appointmentOwnership,
+    "@/lib/practice-payments/booking-credits": { listAvailableBookingCredits: async () => [] },
     "@/components/ui/app-surface": {},
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},

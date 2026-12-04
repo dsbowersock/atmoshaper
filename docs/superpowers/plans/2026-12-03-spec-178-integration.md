@@ -537,6 +537,28 @@ Published `00ef106b7b528949becd1e34308c80283bd9899a` with 44 tested sub-issues. 
 
 The full local run at `ede63167` passed 6,358 tests with 10 environment-dependent skips and two failures. The concurrent-package staff page uses the request-scoped Server Component session helper, and the fixture now lists the route in its explicit proof inventory. All 10 session proof checks passed on retry. An inherited timer font case also hit a Chromium screenshot interruption. The pinned isolated retry is pending. Browser lanes 1, 3, and 4 passed on the preceding `99e9fe26` head. Lane 2 was cancelled by the newer push.
 
+### Batch 43 · Publish provider-specific service offers
+
+**Integrated head** `a7d409b975ff51cf6330901729a577f769b013ba` · **Ticket** #189
+
+A shared service can publish provider-scoped variants with their own duration, price, visibility, and compatible add-ons. Empty provider restrictions retain the shared service rules. Availability, booking, and waitlist admission enforce the applicable provider choices. The accepted quote and booked timing remain available after a catalog edit.
+
+Independent review reproduced two issues and verified their corrections. Exact retries now recover the original booking receipt or checkout after an offer price changes. Waitlist admission rejects an ineligible required provider while keeping the existing fallback for preferences. Both device cases passed on exact app `80ee716f`, along with 225 focused tests, 10 session-proof tests, TypeScript, lint, and Prisma. Fresh and populated verification reached 111 migrations and preserved the existing variant and appointment snapshots and frozen Stripe deposit. [Provider offer verification](2026-12-04-provider-service-offers-189.md)
+
+Codex completed the published `00ef106b` review with zero findings. That draft head still needs hosted CI and substantive CodeRabbit coverage. #224 has started independently while #217 and #218 continue their booking journeys. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965)
+
+### Batch 44 · Redeem a prepaid booking unit
+
+**Integrated head** `89221b425f4e3c12279390b796b06faa7095f66d` · **Ticket** #218
+
+An authorized owner can record an already-completed purchase without creating a payment. An eligible client can apply a prepaid unit to a supported appointment or priced individual class seat. The reservation and debit commit together, and retry recovers the original receipt. The recorded seller and redemption prevent another collection through Stripe or Square. The existing deposit and card policies retain their payment requirements.
+
+Both devices verified purchaser isolation, staff balance and roster, competing attempts for the last unit, and retry after a lost response. One mobile rate-limiter persistence diagnostic appeared during contention, and the recovered transaction left exactly one confirmed redemption. An additional combined check recovered an accepted provider-specific receipt after its catalog price changed, and altered offer, merchant, or redemption input produced no new write. Independent checks passed 213 cases, including all 10 session proofs, plus TypeScript, lint, Prisma, and fresh and populated 112-migration replay. Stripe deposit cases and the new redemption cases are registered in the hosted inventory, which now covers 53 specs and 106 device assignments. [Pass redemption verification](2026-12-04-booking-pass-package-218.md)
+
+The isolated timer-font rerun at `ede63167` passed all six cases. Both Android jobs passed on the published `00ef106b` head. The trusted review check continues to report incomplete CodeRabbit coverage after the exact zero-finding Codex review. [Android checks](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681331) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47277200017)
+
+#220 also depends on #219. Gift credit (#219) has started, Square deposits (#217) are reconciling with the redemption guards, and saved Calendar views (#224) are in device verification.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

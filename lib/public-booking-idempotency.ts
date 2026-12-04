@@ -116,6 +116,10 @@ export async function findPublicBookingRequest(
       practiceClient: { select: { userId: true, email: true } },
       replacement: { select: { originalAppointmentId: true, originalRevision: true } },
       waitlistOpeningClaim: { select: { id: true } },
+      creditRedemption: { select: {
+        creditId: true, amountCents: true, currency: true, remainingUnits: true, reviewedPaymentPolicy: true,
+        credit: { select: { label: true, kind: true } },
+      } },
       prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true, depositTermsKey: true,
         cardConsent: { select: { termsKey: true } } } },
       appointments: {

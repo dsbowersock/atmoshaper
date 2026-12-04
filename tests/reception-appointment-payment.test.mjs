@@ -77,6 +77,11 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   assert.equal(await quote(), null, "a reservation timestamp cannot establish when Stripe connected")
   fixture.originalStripeMerchantId = "host-stripe"
   assert.equal((await quote()).merchantLabel, "Original business")
+  fixture.bookingGroup = { creditRedemption: { id: "paid-by-package" } }
+  const redeemed = await loadPaymentAppointment("buyer", "booking")
+  assert.equal(appointmentStripeQuote(redeemed), null)
+  assert.equal(appointmentStripeQuote(redeemed, true), null)
+  delete fixture.bookingGroup
   merchant.collectionEnabled = false
   assert.equal(await quote(), null)
   merchant.collectionEnabled = true

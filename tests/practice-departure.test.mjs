@@ -1,3 +1,4 @@
+import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
@@ -178,6 +179,7 @@ function revokedOperatorFixture({
     ...deps, "@/lib/booking-policy": {}, "@/lib/public-booking-url": publicBookingUrl,
   })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
+    "@/lib/practice-payments/booking-prepayment": bookingPrepayment,
     "@/lib/booking-waitlist-openings": {}, "@/lib/booking-waitlist-mail": {},
     "@/lib/booking-waitlist-resolution": {}, "@/lib/client-bookings": {},
     "@/lib/class-booking": {},

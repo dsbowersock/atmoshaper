@@ -595,6 +595,8 @@ enum BackgroundCreditEntryType {
 }
 
 model User {
+  bookingCreditPurchases BookingCredit[] @relation("BookingCreditPurchaser")
+  recordedBookingCredits BookingCredit[] @relation("BookingCreditRecorder")
   id                    String                   @id @default(cuid())
   name                  String?
   email                 String?                  @unique
@@ -2701,6 +2703,7 @@ model Practice {
   appointments      Appointment[]
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
+  bookingCredits    BookingCredit[]
   bookingWaitlistEntries BookingWaitlistEntry[]
   walkIns           PracticeWalkIn[]
   waitlistCancellationReleases BookingWaitlistCancellationRelease[]
@@ -3524,6 +3527,7 @@ model AppointmentNoShowFee {
 }
 
 model BookingGroup {
+  creditRedemption      BookingCreditRedemption?
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?
   couplesBooking        Boolean            @default(false)
@@ -3553,6 +3557,69 @@ model BookingGroup {
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+}
+
+enum BookingCreditKind {
+  PASS
+  PACKAGE
+}
+
+enum BookingCreditTarget {
+  APPOINTMENT
+  CLASS
+}
+
+/// Owner-attested prepaid units from an already completed purchase.
+model BookingCredit {
+  id                String                @id @default(cuid())
+  practiceId        String
+  purchaserUserId   String
+  recordedById      String?
+  purchaseReference String
+  kind              BookingCreditKind
+  target            BookingCreditTarget
+  label             String
+  serviceVariantId  String
+  merchantKey       String
+  merchantProvider  String
+  merchantRef       String
+  currency          String
+  purchasedUnits    Int
+  remainingUnits    Int
+  createdAt         DateTime              @default(now())
+  practice          Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  purchaser         User                  @relation("BookingCreditPurchaser", fields: [purchaserUserId], references: [id], onDelete: Cascade)
+  recordedBy        User?                 @relation("BookingCreditRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  redemptions       BookingCreditRedemption[]
+
+  @@unique([practiceId, purchaseReference])
+  @@index([practiceId, purchaserUserId, target])
+}
+
+/// Keep the original commitment identifiers even if Calendar later removes the live row.
+model BookingCreditRedemption {
+  id                    String                    @id @default(cuid())
+  creditId              String
+  bookingGroupId        String?                   @unique
+  classEnrollmentId     String?                   @unique
+  commitmentId          String                    @unique
+  targetId              String
+  target                BookingCreditTarget
+  merchantPracticeId    String
+  merchantLabel         String
+  merchantKey           String
+  merchantProvider      String
+  merchantRef           String
+  amountCents           Int
+  currency              String
+  remainingUnits        Int
+  reviewedPaymentPolicy String                    @default("")
+  createdAt             DateTime                  @default(now())
+  credit                BookingCredit             @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  bookingGroup          BookingGroup?             @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
+  classEnrollment       CalendarClassEnrollment?  @relation(fields: [classEnrollmentId], references: [id], onDelete: SetNull)
+
+  @@index([creditId])
 }
 
 // Preserve the original accepted appointment and link the later booking to it.
@@ -3806,6 +3873,7 @@ model CalendarClass {
 }
 
 model CalendarClassEnrollment {
+  creditRedemption BookingCreditRedemption?
   id               String                  @id @default(cuid())
   classId          String
   practiceClientId String?
