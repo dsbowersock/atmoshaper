@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 arrival and appointment progress
+
+Integrated #210 at `e0f332f6`. Staff and clients can record arrival through established booking access, and authorized staff can start service. The first arrival and the Calendar reservation survive duplicate submissions. Both devices passed the new and adjacent booking journeys. #215 can now use the same authorized arrival path. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 staff-led waitlist offers
 
 Integrated #185 at `4bd8b122`. Authorized staff can send an exact alert or timed offer with a private override reason. Withdrawal preserves the entry, releases its specific hold, and queues a generic client notice. Both devices verified control of the hold and simultaneous claim behavior. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
