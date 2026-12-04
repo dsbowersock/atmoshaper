@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 appointment series changes
+
+Integrated #196 at `bc83c06c`. Staff can move or cancel one occurrence, this and following positions, or the applicable series. A move rechecks every selected date and preserves the appointment identity and payment links. Desktop and mobile verified stale reviews, access changes, provider and room conflicts, and an adjacent-week shift. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 class seat waitlist
 
 Integrated #206 at `c88d38de`. Owners can enable separate waitlists for eligible unpaid class sessions. Clients can join a full session and claim an open seat. Scoped staff can release an eligible reservation and seat a waiting client. A staff capacity override clears the seated person's entry in the same transaction. Desktop and mobile verified last-seat contention and the independent appointment waitlist. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

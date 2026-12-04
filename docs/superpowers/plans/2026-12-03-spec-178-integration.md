@@ -443,6 +443,18 @@ Independent integration reproduced a stale class waitlist entry after an existin
 
 #206 has no direct dependents. Series changes (#196) and successive multi-service booking (#200) are underway, and #229 is completing embed and QR verification.
 
+Published `bbff6d34c5ae889883e240a076ae2e3ae5065ed5` with 37 integrated sub-issues, including #195, #206, and #221. Codex completed the exact review with zero findings. The trusted main workflow reports incomplete CodeRabbit coverage on that head. Browser build passed and hosted application checks were underway. The preceding hosted lane 1 was cancelled by the new push. The exact local series candidate `4c6a1821` passed 6,346 unit tests with 10 environment-dependent skips. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47269155641) · [37-ticket hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47268659960) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47268659958)
+
+### Batch 36 · Change or cancel a staff appointment series
+
+**Integrated head** `bc83c06cec35752e406661596ae1f92115c8b647` · **Ticket** #196
+
+Scoped staff can move or cancel one appointment, the selected original position and following positions, or the applicable series. Transactional checks reject stale forms, permission changes, and any provider, venue, or room conflict. An adjacent-week move replaces all affected old reservations together under the existing PostgreSQL exclusion constraint. Historical appointments, signed terms, and payment links remain intact.
+
+Both device cases passed on `2bf1d6b3` with identical integrated app and tests. The local PostgreSQL probe reproduced the immediate exclusion failure and verified the corrected replacement transaction. All 57 focused tests, four independently repeated Node test files, lint, TypeScript, Prisma, and 106 fresh migrations passed. Local cleanup verified that the browser fixture removed its practices, series, and synthetic payment records. [Series changes verification](2026-12-04-appointment-series-196.md)
+
+#196 has no direct dependents. #190 has started. The #200 candidate passed both devices and is entering independent review. #229 is rechecking provider availability and sign-in continuity from a third-party origin.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
