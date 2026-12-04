@@ -63,6 +63,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
 
   return (
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
+      {model.attendeeName && <p className="text-sm">For {model.attendeeName}</p>}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       <ul className="space-y-3">
         {model.appointments.map((item) => (
@@ -79,10 +80,11 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
         ))}
       </ul>
       <div className="space-y-1 text-sm">
-        {model.confirmed ? <p>You confirmed you’ll attend.</p> : <p>Confirm attendance before {date(model.confirmBy)}.</p>}
+        {model.confirmed ? <p>{model.attendeeName ? "Attendance has been confirmed." : "You confirmed you’ll attend."}</p> : <p>Confirm attendance before {date(model.confirmBy)}.</p>}
         <p>Online cancellation deadline {date(model.cancelBy)}.</p>
         {model.cardNoticeHours !== null && <p>The accepted card policy requires {model.cardNoticeHours} hours of notice to avoid a late cancellation fee.</p>}
         {model.hasPayment && <p>Contact the practice about refunds for this booking.</p>}
+        {model.contactForMove && <p>Contact the practice to move this booking.</p>}
         {(model.contactPractice || (!model.canCancel && model.appointments.some(({ status }) => status === "REQUESTED" || status === "CONFIRMED")))
           && <p>Contact the practice if you need to change this booking.</p>}
       </div>

@@ -6,6 +6,7 @@ import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
+import { attendeeBookingAllowed, parseBookingAttendee, type BookingAttendee } from "@/lib/booking-attendee"
 import { appointmentNoticeChoice, type AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
 import { accountClientBookingHref, clientBookingTokenId, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { confirmClientBookingReplacement, createClientBookingReplacement, getBookingReplacementSource } from "@/lib/client-bookings"
@@ -135,6 +136,7 @@ type WaitlistSelection = PublicWaitlistRequestSelection & {
 }
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   replacement?: BookingReplacementRequest
+  attendee: BookingAttendee | null
   waitlistOpeningId: string
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
@@ -304,10 +306,18 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     throw new Error("Provide a valid public booking request.")
   }
 
+  const attendee = parseBookingAttendee(formData)
+  if (attendee && (!userId || replacement || waitlistOpeningId)) {
+    throw new Error("Booking for someone else requires a new appointment and a purchaser account.")
+  }
   const noticeChannel = formData.get("appointmentNoticeChannel")
-  const noticeChoice = !replacement && noticeChannel !== null ? appointmentNoticeChoice(noticeChannel,
-    formData.get("appointmentNoticePhone"), formData.get("appointmentNoticeConsent"), acceptsWaitlistSmsNumber) : null
-  if (!replacement && noticeChannel !== null && !noticeChoice) throw new Error("Choose a valid booking message preference.")
+  const guestAttendee = attendee?.attendeeKind === "GUEST"
+  const noticeChoice = guestAttendee ? appointmentNoticeChoice("EMAIL", null, null, acceptsWaitlistSmsNumber)
+    : !replacement && noticeChannel !== null ? appointmentNoticeChoice(noticeChannel,
+      formData.get("appointmentNoticePhone"), formData.get("appointmentNoticeConsent"), acceptsWaitlistSmsNumber) : null
+  if ((guestAttendee && noticeChannel !== null) || (!replacement && noticeChannel !== null && !noticeChoice)) {
+    throw new Error("Choose a valid booking message preference.")
+  }
 
   const startsAt = dateValue(startsAtValue)
   const clientIdentity = replacement ? {
@@ -345,7 +355,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     cardReserveTerms,
     waitlistOpeningId,
     selection: { ...selection, waitlistOpeningId, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
-      replacement: replacement?.request },
+      attendee, replacement: replacement?.request },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -462,6 +472,10 @@ function publicBookingPersistedSelectionMatches(
   }
 
   const appointments = existing.appointments
+  // Keep contact data out of the request key. Compare the stored snapshot after verifying purchaser ownership.
+  if (appointments.some((row) => (row.attendeeKind ?? null) !== (selection.attendee?.attendeeKind ?? null)
+    || (row.attendeeName ?? null) !== (selection.attendee?.attendeeName ?? null)
+    || (row.attendeeEmail ?? null) !== (selection.attendee?.attendeeEmail ?? null))) return false
   if (replacement && replacement.terms !== JSON.stringify([appointments[0]?.bookingLocation ?? null,
     appointments.map((row) => [row.serviceVariantId, row.servicePriceCents, row.serviceCurrency])])) return false
   if (appointments.some((appointment, index) => appointment.bookingGroupOrder !== index)
@@ -999,6 +1013,22 @@ async function createBookingSequenceMutation({
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
     const venue = context.fixedLocation
+    const attendee = publicRequest?.selection.attendee
+    if (attendee) {
+      // Practice and provider settings writers take the conflicting practice lock.
+      const [currentPolicy, providerPolicies] = await Promise.all([
+        tx.bookingPolicy.findUnique({ where: { practiceId }, select: {
+          enabled: true, allowBookingForOthers: true, requireClientAccount: true, confirmationDelayMinutes: true, reminderLeadMinutes: true,
+        } }),
+        tx.providerBookingPolicy.findMany({ where: {
+          practiceId, providerUserId: { in: option.items.map(({ providerUserId }) => providerUserId) },
+        }, select: { requireClientAccount: true } }),
+      ])
+      if (access !== "public" || !currentPolicy?.enabled || !attendeeBookingAllowed(userId, currentPolicy, providerPolicies)
+        || (attendee.attendeeKind === "GUEST" && currentPolicy.confirmationDelayMinutes === null && currentPolicy.reminderLeadMinutes === null)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Booking for someone else is unavailable for this appointment.")
+      }
+    }
     if (waitlistEntryId && userId) {
       const access = await assertCalendarLocationChange(tx, practiceId, userId, venue?.id ?? null)
       if (access.role === "THERAPIST" && option.items.some((item) => item.providerUserId !== userId)) {
@@ -1106,6 +1136,12 @@ async function createBookingSequenceMutation({
     const verifiedGuestOpening = notice?.timedOffer && !userId ? notice : null
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId },
       verifiedGuestOpening?.entry.practiceClientId)
+    if (attendee?.attendeeEmail && userId) {
+      const purchaser = await tx.user.findUnique({ where: { id: userId }, select: { email: true } })
+      if (attendee.attendeeEmail === normalizeEmail(purchaser?.email)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Use a separate email for the guest’s attendance notices.")
+      }
+    }
     const verifiedGuestWaitlistEntryIds = await verifiedGuestBookingWaitlistEntries(tx, practiceId, practiceClient.id, guestWaitlistProofs)
     if (verifiedGuestOpening && !verifiedGuestWaitlistEntryIds.includes(verifiedGuestOpening.entryId)) {
       verifiedGuestWaitlistEntryIds.push(verifiedGuestOpening.entryId)
@@ -1277,6 +1313,8 @@ async function createBookingSequenceMutation({
             bookingTimezone: venue.timezone,
           } : {}),
           practiceClientId: practiceClient.id,
+          ...(attendee && !venue && { bookingLocation: context.practice.publicLocationLabel }),
+          ...attendee,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
           serviceCancellationPolicy: variant.serviceType.cancellationPolicy ?? null,

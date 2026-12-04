@@ -8,6 +8,7 @@ import { acceptsWaitlistSmsNumber, hasWaitlistSmsDelivery, sendControlledBooking
 import { controlledAppointmentSmsReplySecret } from "@/lib/appointment-sms-reply-adapter"
 import { appointmentSmsReplyDigest, appointmentSmsReplyScope } from "@/lib/appointment-sms-reply-scope"
 import { accountClientBookingHref, createClientBookingToken, guestClientBookingHref } from "@/lib/client-booking-access"
+import { bookingAttendanceHref } from "@/lib/booking-attendee"
 import { getClientBookingSmsContext } from "@/lib/client-bookings"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
@@ -24,6 +25,7 @@ type DueNotice = {
   practiceId: string
   practiceClientId: string
   userId: string | null
+  attendanceOnly: boolean
   channel: "EMAIL" | "SMS"
   recipient: string
 }
@@ -34,6 +36,7 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
       AND n.occurrence = ${key.occurrenceAt}` : Prisma.empty
   return db.$queryRaw<DueNotice[]>`
     SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId",
+      (a."attendeeKind" IS NOT DISTINCT FROM 'GUEST'::"BookingAttendeeKind") AS "attendanceOnly",
       a."noticeChannel" AS channel, contact.recipient, n.kind, n.occurrence AS "occurrenceAt",
       COALESCE(bundle."endsAt", a."endsAt") AS "endsAt"
     FROM "Appointment" a
@@ -56,13 +59,15 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
     ) n(kind, occurrence, due)
     CROSS JOIN LATERAL (SELECT CASE a."noticeChannel"
       WHEN 'SMS' THEN a."noticeSmsPhone"
-      WHEN 'EMAIL' THEN CASE WHEN c."userId" IS NULL THEN c."email" WHEN u."emailVerified" IS NOT NULL THEN u."email" END
+      WHEN 'EMAIL' THEN CASE WHEN a."attendeeKind" = 'GUEST' THEN a."attendeeEmail"
+        WHEN c."userId" IS NULL THEN c."email" WHEN u."emailVerified" IS NOT NULL THEN u."email" END
     END AS recipient) contact
     LEFT JOIN "AppointmentNoticeDelivery" d ON d."appointmentId" = a."id" AND d."kind" = n.kind AND d."occurrenceAt" = n.occurrence
     WHERE a."status" = 'CONFIRMED' AND a."startsAt" > ${now}
       AND e."status" = 'CONFIRMED' AND e."blocksAvailability" AND e."startsAt" > ${now}
       AND a."noticePreferenceAt" IS NOT NULL
       AND contact.recipient IS NOT NULL
+      AND (a."attendeeKind" IS DISTINCT FROM 'GUEST'::"BookingAttendeeKind" OR (a."noticeChannel" = 'EMAIL' AND c."userId" IS NOT NULL))
       AND (a."noticeChannel" = 'EMAIL' OR ${hasWaitlistSmsDelivery()})
       AND (a."bookingGroupId" IS NULL OR (a."bookingGroupOrder" = 0 AND g."status" = 'CONFIRMED'
         AND g."practiceId" = a."practiceId" AND g."practiceClientId" = a."practiceClientId"
@@ -94,13 +99,15 @@ async function claimAppointmentNotice(key: DueNotice) {
     if (!notice) return null
 
     const owner = { id: notice.appointmentId, practiceId: notice.practiceId, practiceClientId: notice.practiceClientId }
-    const path = notice.userId ? accountClientBookingHref(owner.id)
-      : guestClientBookingHref(owner, notice.endsAt, getAuthSecret())
+    const path = notice.attendanceOnly
+      ? bookingAttendanceHref({ ...owner, attendeeEmail: notice.recipient }, notice.endsAt, getAuthSecret())
+      : notice.userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, notice.endsAt, getAuthSecret())
     const where = {
       appointmentId: notice.appointmentId, kind: notice.kind, occurrenceAt: notice.occurrenceAt,
     }
-    const canDeliver = path && (notice.channel !== "SMS" || acceptsWaitlistSmsNumber(notice.recipient))
-      && await appointmentPilotBookingAccess(tx, notice.practiceId, notice.userId) !== "denied"
+    const access = path && await appointmentPilotBookingAccess(tx, notice.practiceId, notice.userId)
+    const canDeliver = access && (notice.attendanceOnly ? access === "public" : access !== "denied")
+      && (notice.channel !== "SMS" || acceptsWaitlistSmsNumber(notice.recipient))
     const smsContext = canDeliver && notice.channel === "SMS" && controlledAppointmentSmsReplySecret()
       ? await getClientBookingSmsContext(tx, notice.userId ? { userId: notice.userId, appointmentId: owner.id }
         : { token: createClientBookingToken(owner, notice.endsAt, getAuthSecret()) }, now)
@@ -127,7 +134,7 @@ async function deliverAppointmentNotice(key: DueNotice) {
 
   const { recipient, url, kind, channel, practiceId, appointmentId, occurrenceAt, where, attemptedAt, replyCode } = notice
   const sendEmail = async () => {
-    const result = await sendAppointmentNoticeEmail(recipient, kind, url, practiceId)
+    const result = await sendAppointmentNoticeEmail(recipient, kind, url, practiceId, notice.attendanceOnly)
     return result.delivered ? "DELIVERED" : result.notAttempted ? "NOT_ATTEMPTED" : "AMBIGUOUS"
   }
   const result = channel === "SMS" ? await sendControlledBookingSms({

@@ -1,0 +1,47 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { createClientBookingToken, verifyClientBookingToken } from "../lib/client-booking-access.ts"
+import { parseBookingAttendee, attendeeBookingAllowed, createAttendanceToken, verifyAttendanceToken } from "../lib/booking-attendee.ts"
+
+function form(fields) {
+  const input = new FormData()
+  for (const [name, value] of Object.entries(fields)) input.set(name, value)
+  return input
+}
+
+test("a purchaser supplies only the applicable attendee information and contact permission", () => {
+  assert.equal(parseBookingAttendee(form({})), null)
+  assert.deepEqual(parseBookingAttendee(form({ attendeeKind: "GUEST", attendeeName: " Casey Guest ",
+    attendeeEmail: " CASEY@Example.invalid ", attendeePermission: "yes" })),
+  { attendeeKind: "GUEST", attendeeName: "Casey Guest", attendeeEmail: "casey@example.invalid" })
+  assert.deepEqual(parseBookingAttendee(form({ attendeeKind: "DEPENDENT", attendeeName: "Riley Dependent",
+    attendeePermission: "yes" })), { attendeeKind: "DEPENDENT", attendeeName: "Riley Dependent", attendeeEmail: null })
+  assert.throws(() => parseBookingAttendee(form({ attendeeKind: "GUEST", attendeeName: "Casey Guest", attendeeEmail: "casey@example.invalid" })))
+  assert.throws(() => parseBookingAttendee(form({ attendeeKind: "DEPENDENT", attendeeName: "Riley Dependent",
+    attendeeEmail: "child@example.invalid", attendeePermission: "yes" })))
+  assert.throws(() => parseBookingAttendee(form({ attendeeKind: "SELF", attendeeName: "Casey Guest" })))
+})
+
+test("delegated booking respects purchaser sign-in and practice and provider eligibility", () => {
+  const practice = { allowBookingForOthers: true, requireClientAccount: false }
+  assert.equal(attendeeBookingAllowed("buyer", practice, [{ requireClientAccount: false }]), true)
+  assert.equal(attendeeBookingAllowed(null, practice, []), false)
+  assert.equal(attendeeBookingAllowed("buyer", { ...practice, allowBookingForOthers: false }, []), false)
+  assert.equal(attendeeBookingAllowed("buyer", { ...practice, requireClientAccount: true }, []), false)
+  assert.equal(attendeeBookingAllowed("buyer", practice, [{ requireClientAccount: true }]), false)
+})
+
+test("an attendance link is valid only for that attendee and cannot manage the purchaser's booking", () => {
+  const now = new Date("2026-12-04T12:00:00Z")
+  const endsAt = new Date("2026-12-05T13:00:00Z")
+  const secret = "synthetic-booking-secret"
+  const owner = { id: "appointment1", practiceId: "practice1", practiceClientId: "buyer1", attendeeEmail: "guest@example.invalid" }
+  const attendance = createAttendanceToken(owner, endsAt, secret)
+  assert.equal(verifyAttendanceToken(attendance, owner, secret, now), true)
+  assert.equal(verifyAttendanceToken(attendance, { ...owner, attendeeEmail: "different@example.invalid" }, secret, now), false)
+  assert.equal(verifyAttendanceToken(attendance, { ...owner, practiceId: "practice2" }, secret, now), false)
+  assert.equal(verifyAttendanceToken(attendance, owner, secret, endsAt), false)
+  assert.equal(verifyClientBookingToken(attendance, owner, secret, now), false)
+  assert.equal(verifyAttendanceToken(createClientBookingToken(owner, endsAt, secret), owner, secret, now), false)
+  assert.equal(verifyAttendanceToken(attendance, { ...owner, attendeeEmail: null }, secret, now), false)
+})

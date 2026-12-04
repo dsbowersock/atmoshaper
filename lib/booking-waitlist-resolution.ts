@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "./booking-waitlist.ts"
 
 const appointmentSelection = {
-  id: true, practiceId: true, practiceClientId: true, createdById: true,
+  id: true, practiceId: true, practiceClientId: true, createdById: true, attendeeKind: true,
   bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
   startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true,
   event: { select: { status: true } },
@@ -17,7 +17,8 @@ export async function closeConfirmedBookingWaitlistEntries(
   { staffBooking = false } = {},
 ) {
   const anchor = await tx.appointment.findUnique({ where: { id: appointmentId }, select: appointmentSelection })
-  if (!anchor) return
+  // The purchaser did not fill their waitlist request when someone else is attending.
+  if (!anchor || anchor.attendeeKind) return
 
   let appointments = [anchor]
   let creator = anchor.createdById
@@ -48,7 +49,7 @@ export async function closeConfirmedBookingWaitlistEntries(
 
   const primary = appointments[0]
   if (!primary?.serviceVariantId || appointments.some((appointment) => (
-    appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
+    appointment.attendeeKind || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
     || appointment.status !== "CONFIRMED" || appointment.event.status !== "CONFIRMED"
   ))) return
 

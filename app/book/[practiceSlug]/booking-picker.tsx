@@ -7,6 +7,7 @@ import { createPortal } from "react-dom"
 import type { FixedLocation } from "@/lib/fixed-practice-locations"
 import { FixedLocationDetails } from "../fixed-location-details"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
+import { BookingAttendeeFields } from "@/app/book/booking-attendee-fields"
 import { AppointmentNoticeFields } from "../appointment-notice-fields"
 import { WaitlistNoticeFields } from "./waitlist-notice-fields"
 import { joinBookingWaitlistAction, requestBookingSequenceAction } from "@/app/calendar/actions"
@@ -90,6 +91,7 @@ export type BookingOptionModel = {
   practiceId: string
   fixedLocations?: FixedLocation[]
   appointmentNotices?: { smsEnabled: boolean }
+  attendeeBooking?: { guestEmailEnabled: boolean; accountRequiredProviderIds: string[] }
   initialService?: string
   waitlistCategories?: Array<{ id: string; label: string }>
   rebookReturnPath?: string
@@ -1081,9 +1083,7 @@ export function BookingPicker({
                       </div>
                     })}
                     <GuestHiddenContactInputs isSignedIn={!needsGuestContact} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
-                    {!replacement && model.appointmentNotices && <div className="my-3">
-                      <AppointmentNoticeFields smsEnabled={model.appointmentNotices.smsEnabled} />
-                    </div>}
+                    {!replacement && <BookingRecipientFields model={model} option={selectedSequenceOption} />}
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
                       <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
@@ -1254,6 +1254,16 @@ export function BookingPicker({
       ) : null}
     </div>
   )
+}
+
+function BookingRecipientFields({ model, option }: { model: BookingOptionModel; option?: SequenceOption | null }) {
+  const notices = model.appointmentNotices && <AppointmentNoticeFields smsEnabled={model.appointmentNotices.smsEnabled} />
+  const attendeeBooking = model.attendeeBooking
+  const eligible = option && attendeeBooking && option.items.every(({ providerUserId }) =>
+    !attendeeBooking.accountRequiredProviderIds.includes(providerUserId))
+  return eligible
+    ? <BookingAttendeeFields guestEmailEnabled={attendeeBooking.guestEmailEnabled}>{notices}</BookingAttendeeFields>
+    : notices && <div className="my-3">{notices}</div>
 }
 
 function GuestHiddenContactInputs({

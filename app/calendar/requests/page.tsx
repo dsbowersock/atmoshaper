@@ -168,7 +168,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   </p>
                   {request.fixedLocationId && <p className="text-sm text-muted-foreground">{request.bookingLocation}</p>}
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Client: {request.practiceClient.displayName ?? request.practiceClient.email ?? "Client account"}
+                    {request.attendeeName ? "Attendee" : "Client"} {request.attendeeName ?? request.practiceClient.displayName ?? request.practiceClient.email ?? "Client account"}
                   </p>
                   {replacement && <div className="mt-2 text-sm">
                     <p className="font-medium">Replacement request</p>

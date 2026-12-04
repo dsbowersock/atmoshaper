@@ -1,3 +1,4 @@
+import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
@@ -482,6 +483,7 @@ function loadWaitlistAction({
       "@/lib/fixed-practice-locations": fixedPracticeLocations,
       "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
+      "@/lib/booking-attendee": bookingAttendee,
       "@/lib/public-booking-picker": { sequenceOptionKey },
       "@/lib/public-booking-sequences": {
         PublicBookingCatalogUnavailableError,
