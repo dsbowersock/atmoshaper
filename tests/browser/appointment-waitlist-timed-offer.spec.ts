@@ -144,7 +144,7 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     await outsider.goto(link!)
     await expect(outsider.getByRole("main").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
     await claimant.goto(link!)
-    await expect(claimant.getByText(/Reserved for you until/)).toBeVisible()
+    await expect(claimant.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
     await expect(claimant.getByRole("button", { name: "Request selected time" })).toBeEnabled()
 
     const prepProbe = await prisma.serviceType.create({ data: {
