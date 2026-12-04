@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 course enrollment and drop-ins
+
+Integrated #205 at `1c5281f2`. Staff can publish a course with full enrollment and choose whether to allow drop-ins. A full-course request checks and reserves every session together. Desktop and mobile verified stale schedules, disabled drop-ins, and all-or-none last-seat contention. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 on-site walk-in queue
 
 Integrated #209 at `5ecc7c33`. Staff can record a walk-in, maintain an optional countdown, and book an eligible opening. One transaction books the appointment, reserves the actual resources, and records the arrival's booked status. Desktop and mobile verified rejection, contention, and consistent queue state. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
