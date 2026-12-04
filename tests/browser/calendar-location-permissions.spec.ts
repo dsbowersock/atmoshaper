@@ -255,7 +255,7 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     await page.goto(`/calendar/team/permissions?practice=${practiceId}`)
     const form = page.getByRole("form", { name: staff.name, exact: true })
     const refundGrant = form.getByRole("group", { name: "Authorize refunds", exact: true })
-    const refundScope = refundGrant.getByLabel("Access", { exact: true })
+    const refundScope = refundGrant.getByRole("combobox")
     await selectLocations(form, "Booking changes")
     await selectLocations(form, "Authorize refunds", "North studio")
     await form.getByRole("button", { name: "Save permissions" }).click()

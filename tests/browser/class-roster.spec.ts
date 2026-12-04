@@ -193,14 +193,14 @@ test("staff publish a class and concurrent client bookings fill only the availab
     const override = (target: Page) => target.getByRole("button", { name: "Reserve additional seat", exact: true })
     async function allowOverride(allowed: boolean) {
       const previous = new URL(ownerPage.url()).searchParams.get("saved")
-      await capacityGrant.getByLabel("Access", { exact: true }).selectOption(allowed ? "selected" : "inherit")
+      await capacityGrant.getByRole("combobox").selectOption(allowed ? "selected" : "inherit")
       if (allowed) await capacityGrant.getByLabel("Include items without a fixed location").check()
       await grants.getByRole("button", { name: "Save permissions" }).click()
       await expect.poll(() => new URL(ownerPage.url()).searchParams.get("saved")).toBe(String(Number(previous) + 1))
     }
     const loser = outcomes[0] ? lin : ada
     async function chooseOverride(target: Page) {
-      await target.getByLabel("Participant", { exact: true }).selectOption({ label: loser.name })
+      await target.locator('select[name="clientId"]').selectOption({ label: loser.name })
       await target.getByLabel("Override reason").selectOption({ label: "Room setup verified" })
     }
     await expect(override(page)).toHaveCount(0)
