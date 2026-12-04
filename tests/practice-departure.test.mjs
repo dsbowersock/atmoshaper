@@ -168,6 +168,8 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
   const booking = load(operatorActionSources[1], "booking.ts", { ...deps, "@/lib/public-booking-url": publicBookingUrl })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
+    "@/lib/booking-waitlist-openings": {}, "@/lib/booking-waitlist-mail": {},
+    "@/lib/booking-waitlist-resolution": {}, "@/lib/client-bookings": {},
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
     "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practitioner-calendar-lock": {},
