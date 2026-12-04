@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 sixth CodeRabbit publication and corrections
+
+CodeRabbit started a 98-path review on `fddfda15`. Its first review submission arrived, then GitHub timed out during the second of three publication batches. The review acknowledgement marked the run failed. The application receipts before that attempt still leave 190 paths outstanding on `fddfda15`. The hosted browser build, offline job, all four browser lanes, and both Android jobs passed on that head. Code quality exposed a missing Calendar lock test double. The repaired fixture passed the full local Node run with 6,486 passes and 25 environment skips. [Partial review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6196716680) · [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47418762982) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47418763007)
+
+Combined source `30ba7a09` applies the supported partial findings across booking, Calendar, payments, and Outlook. The combined credential-free suite passed 319 checks. Independent disposable PostgreSQL runs verified provider receipt and booking races after all 121 migrations. Browser fixtures verified recoverable booking selection, timed waitlist, staff Calendar, mobile visit privacy, and the walk-in draft after success and validation errors. [Review and test evidence](superpowers/plans/2026-12-03-spec-178-integration.md#sixth-scoped-coderabbit-publication-retry)
+
 ## December 4 fifth scoped CodeRabbit corrections
 
 CodeRabbit covered the selected 98 paths on `3313707c` and posted 32 findings across two immutable review submissions. The trusted check credited the full scope, including all 60 correction paths, and left 148 paths outstanding. The prior Codex Outlook finding and the 43 fully corrected findings from the preceding CodeRabbit batch were resolved after verification. The import-mail interruption case and concurrent-package reassignment policy remain recorded for follow-up. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195927215) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195945192) · [Trusted coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47414320731)

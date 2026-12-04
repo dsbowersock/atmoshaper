@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 booking, Calendar, payment, and Outlook corrections
+
+The application and test correction `30ba7a09` preserves booking recovery, waitlist venue priorities, itinerary cutoffs, and SMS choices. It locks a walk-in draft while the submission is pending, retains class checkout receipts when a Stripe read fails, and reconciles Outlook exports on their established calendars. The combined focused suite passed 319 cases with 17 disposable-database cases gated to explicit local runs. The scoped PostgreSQL runs applied all 121 migrations. Desktop and mobile both passed the booking recovery correction and the scoped staff Calendar and waitlist journeys. The corrected application still needs current-head CI and complete review coverage.
+
+CodeRabbit’s sixth review of `fddfda15` stopped while publishing batch 2 of 3. The automated check credited the first submission and reported 92 paths outstanding. Independent verification excluded the incomplete publication and found 190 outstanding on that commit before these corrections. Smaller review scopes will retry the missing coverage. [Failed publication](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7423802395) · [Automated check](https://github.com/dsbowersock/atmoshaper/actions/runs/47424164024)
+
+The approved Outlook test remains open. The owner has only a personal Microsoft account, which Microsoft refused access to the app registration page. The test needs an approved Microsoft app registration that accepts personal Outlook sign-in. Apple recovery and the Google, Meta, and assisted-booking test access also remain pending. PR #237 stays draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 fifth scoped CodeRabbit corrections
 
 CodeRabbit completed all 98 selected paths on `3313707c`, including the Outlook recovery and staff waitlist corrections. The trusted workflow recorded 148 paths still awaiting CodeRabbit coverage at that head. Codex reported zero findings. Hosted CI passed after the mobile Breathing retry. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195927215) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47414320731) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47410595460)
