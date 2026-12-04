@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test } from "@playwright/test"
+import { expect, test, type BrowserContext } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { availabilityIntervalBounds } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
@@ -15,7 +15,6 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
   test.setTimeout(120_000)
 
   const smsUrl = process.env.ATMO_WAITLIST_SMS_TEST_URL
-  const sms = smsUrl ? await startWaitlistSmsCapture(smsUrl) : null
   const smsPhone = "+12125550186"
   const sweepSecret = process.env.ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET
   const run = randomUUID()
@@ -31,11 +30,19 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
   const end = new Date(+start + 30 * minute)
   const second = new Date(+start + 120 * minute)
   const secondEnd = new Date(+second + 30 * minute)
-  const clientContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
-  const ownerContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
-  const outsiderContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+  const closeResources: (() => Promise<void>)[] = []
+  const openContext = async () => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+    closeResources.push(() => context.close())
+    return context
+  }
 
   try {
+    const sms = smsUrl ? await startWaitlistSmsCapture(smsUrl) : null
+    if (sms) closeResources.push(() => sms.close())
+    const clientContext = await openContext()
+    const ownerContext = await openContext()
+    const outsiderContext = await openContext()
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -273,10 +280,16 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
 
     const secondWithdrawal = page.getByRole("form", { name: new RegExp(`Withdraw timed offer.*for ${other.name}`) })
     await secondWithdrawal.getByLabel("Withdrawal reason").fill("Provider needs to move this opening")
-    await Promise.all([
+    const withdrawalUrl = page.url()
+    const claimUrl = outsiderPage.url()
+    // A click can succeed without submitting a form, so require both server actions to finish.
+    const [withdrawalResponse, claimResponse] = await Promise.all([
+      page.waitForResponse((response) => response.url() === withdrawalUrl && response.request().method() === "POST"),
+      outsiderPage.waitForResponse((response) => response.url() === claimUrl && response.request().method() === "POST"),
       secondWithdrawal.getByRole("button", { name: "Withdraw opening" }).click(),
       outsiderPage.getByRole("button", { name: "Request selected time" }).click(),
     ])
+    expect(await Promise.all([withdrawalResponse.finished(), claimResponse.finished()])).toEqual([null, null])
     const outcomes = () => prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({
       where: { id: secondNoticeId }, select: { withdrawnAt: true, claimedBookingGroupId: true },
     })
@@ -286,11 +299,13 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     if (race.withdrawnAt) expect(updated).toContain(second.toISOString())
     else expect(updated).not.toContain(second.toISOString())
   } finally {
-    await Promise.all([clientContext.close(), outsiderContext.close(), ownerContext.close(), sms?.close()])
+    const closes = await Promise.allSettled(closeResources.map((close) => close()))
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: ids } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: ids } } })
+    const closeFailure = closes.find((result) => result.status === "rejected")
+    if (closeFailure) throw closeFailure.reason
   }
 })
 
@@ -311,9 +326,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
   const date = new Date(Date.now() + 2 * 86_400_000)
   const dayOfWeek = date.getUTCDay()
   const dateKey = date.toISOString().slice(0, 10)
-  const guestContext = await browser.newContext({ viewport: page.viewportSize() })
-  const clientPage = await guestContext.newPage()
-  const clientMain = clientPage.getByRole("main")
+  let guestContext: BrowserContext | undefined
   const requests = `/calendar/requests?practice=${practiceId}`
 
   const sendForm = () => page.getByRole("form", { name: `Send opening to ${client.name}` })
@@ -327,6 +340,9 @@ test("staff release and withdraw at the actual venue using current grants", asyn
   })
 
   try {
+    guestContext = await browser.newContext({ viewport: page.viewportSize() })
+    const clientPage = await guestContext.newPage()
+    const clientMain = clientPage.getByRole("main")
     await prisma.$transaction(users.map((user) => prisma.user.create({ data: {
       ...user, emailVerified: new Date(),
       legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })) },
@@ -448,11 +464,14 @@ test("staff release and withdraw at the actual venue using current grants", asyn
       where: { entry: { practiceId }, startsAt: second.startsAt }, select: { startsAt: true, fixedLocationId: true },
     })).toEqual({ startsAt: second.startsAt, fixedLocationId: westId })
   } finally {
-    await guestContext.close()
-    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    try {
+      await guestContext?.close()
+    } finally {
+      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    }
   }
 })
