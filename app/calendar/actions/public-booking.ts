@@ -21,6 +21,7 @@ import {
   resolveWaitlistWindows,
   waitlistGuestCookieName,
   waitlistGuestTokenHash,
+  waitlistLocationChoices,
   waitlistManagementPath,
   waitlistPreferencesFromForm,
   waitlistNoticeSelection,
@@ -67,7 +68,7 @@ import {
   type PublicWaitlistRequestSelection,
 } from "@/lib/public-booking-idempotency"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
-import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
+import { allowsCalendarLocation, calendarAccessForMember } from "@/lib/calendar-location-permissions"
 import { bookedFixedLocation, fixedLocationAvailability } from "@/lib/fixed-practice-locations"
 import { MOBILE_VISIT_LABEL, mobileVisitAvailability, mobileVisitKey, readMobileVisitAddress, type MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
@@ -297,7 +298,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     || !boundedPublicBookingIdentifier(practiceId)
     || (fixedLocationId && !boundedPublicBookingIdentifier(fixedLocationId))
     || (mobilePostalCode && (!mobileVisitAddress || fixedLocationId || replacement || waitlistOpeningId))
-    || (waitlistOpeningId && (fixedLocationId || !validWaitlistOpeningId(waitlistOpeningId)))
+    || (waitlistOpeningId && !validWaitlistOpeningId(waitlistOpeningId))
     || !requestedPressureLevel
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
@@ -978,6 +979,7 @@ async function createBookingSequenceMutation({
       if (!selection || selection.practiceId !== practiceId || selection.primaryServiceVariantId !== primaryServiceVariantId
         || JSON.stringify(selection.addOnServiceVariantIds) !== JSON.stringify(addOnServiceVariantIds)
         || selection.requestedPressureLevel !== requestedPressureLevel || selection.preferredProviderId !== preferredProviderId
+        || selection.fixedLocationId !== publicRequest.selection.fixedLocationId
         || selection.exactOpening.startsAt !== startsAt.toISOString()
         || selection.exactOpening.optionKey !== publicRequest.selection.sequenceOptionKey) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
@@ -1067,14 +1069,15 @@ async function createBookingSequenceMutation({
       }
       const entry = await tx.bookingWaitlistEntry.findFirst({
         where: { id: waitlistEntryId, practiceId, ...openWaitlistEntryWhere(new Date()) },
-        select: { preferredLocationId: true },
+        select: { preferredLocationId: true, locationPreference: true },
       })
-      if (!entry || !canChangeCalendarLocation(access, entry.preferredLocationId === practiceId ? null : entry.preferredLocationId)) {
+      if (!entry || !allowsCalendarLocation(access.view, entry.preferredLocationId === practiceId ? null : entry.preferredLocationId)
+        || !waitlistLocationChoices(entry, context.practice).includes(venue?.id ?? null)) {
         throw new Error("Choose an open waitlist entry.")
       }
     }
     const admitsFixedVenue = venue && fixedLocationAvailability(venue)
-    if (publicRequest && !exactOpening && !mobileAddress) {
+    if (venue || (publicRequest && !exactOpening && !mobileAddress)) {
       // Locations are edited under the same practice lock. Recheck publication and reviewed terms.
       const current = await tx.practiceFixedLocation.findFirst({
         where: { practiceId, published: true, ...(venue ? { id: venue.id } : {}) },
@@ -1163,8 +1166,8 @@ async function createBookingSequenceMutation({
       sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
     let squareConsentSeller: string | undefined
 
-    // Exclusive guest claims bind to the entry's exact client even when another local client shares the email.
-    const verifiedGuestOpening = notice?.timedOffer && !userId ? notice : null
+    // Guest notice claims bind to the entry even when another local client shares the email.
+    const verifiedGuestOpening = notice && !userId ? notice : null
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId },
       verifiedGuestOpening?.entry.practiceClientId)
     if (attendee?.attendeeEmail && userId) {
@@ -1353,7 +1356,7 @@ async function createBookingSequenceMutation({
             bookingTimezone: context.practice.timezone,
           } : {}),
           practiceClientId: practiceClient.id,
-          ...(attendee && !venue && { bookingLocation: context.practice.publicLocationLabel }),
+          ...(!venue && !mobileAddress && (notice || attendee || replacement) && { bookingLocation: context.practice.publicLocationLabel }),
           ...attendee,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
@@ -1769,9 +1772,11 @@ export async function joinBookingWaitlist(
       )))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a category available from an eligible provider.")
       }
-      if (preferences?.preferredLocationId
-        && (preferences.preferredLocationId !== context.practice.id || !context.practice.publicLocationLabel)) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose the published practice location.")
+      const requestedLocation = preferences?.preferredLocationId
+      if (requestedLocation && (requestedLocation === context.practice.id
+        ? !context.practice.publicLocationLabel || Boolean(context.practice.fixedLocations?.length)
+        : !context.practice.fixedLocations?.some(({ id }) => id === requestedLocation))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking location.")
       }
       let requestedWindows: ReturnType<typeof resolveWaitlistWindows> | undefined
       if (preferences) {
@@ -1849,10 +1854,12 @@ export async function convertWaitlistEntry(formData: FormData) {
   const waitlistEntryId = fieldString(formData, "waitlistEntryId")
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
+  const selectedLocationId = formData.has("fixedLocationId") ? fieldString(formData, "fixedLocationId") || null : undefined
 
   const entry = await prisma.bookingWaitlistEntry.findUnique({
     where: { id: waitlistEntryId },
-    include: { practice: true, practiceClient: { select: { userId: true } } },
+    include: { practice: { include: { fixedLocations: { where: { published: true }, select: { id: true, timezone: true } } } },
+      practiceClient: { select: { userId: true } } },
   })
   if (!entry || entry.status !== "OPEN" || (entry.expiresAt && entry.expiresAt <= new Date()) || !entry.primaryServiceVariantId) {
     throw new Error("Choose an open waitlist entry.")
@@ -1863,10 +1870,13 @@ export async function convertWaitlistEntry(formData: FormData) {
     throw new Error("Choose an open waitlist entry.")
   }
   const member = await assertPracticeAccess(entry.practiceId, userId, isAppointmentPilotPractice(entry.practiceId) ? ["OWNER"] : STAFF_ROLES)
-  const fixedLocationId = entry.preferredLocationId !== entry.practiceId ? entry.preferredLocationId : null
-  await assertCalendarLocationChange(prisma, entry.practiceId, userId, fixedLocationId)
-  const venue = fixedLocationId ? await prisma.practiceFixedLocation.findFirst({ where: { id: fixedLocationId, practiceId: entry.practiceId, published: true } }) : null
-  if (fixedLocationId && !venue) throw new Error("Choose an available booking location.")
+  const preferredLocationId = entry.preferredLocationId === entry.practiceId ? null : entry.preferredLocationId
+  const fixedLocationId = selectedLocationId === undefined ? preferredLocationId : selectedLocationId
+  const access = await assertCalendarLocationChange(prisma, entry.practiceId, userId, fixedLocationId)
+  if (!allowsCalendarLocation(access.view, preferredLocationId) || !waitlistLocationChoices(entry, entry.practice).includes(fixedLocationId)) {
+    throw new Error("Choose an available booking location.")
+  }
+  const venue = entry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)
   const startsAt = localDateTimeToUtc(startsAtValue, venue?.timezone ?? entry.practice.timezone)
   if (!startsAt) {
     throw new Error("Choose a valid confirmed start time.")

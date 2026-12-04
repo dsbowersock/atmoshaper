@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { test } from "node:test"
 import { leaveManagedWaitlistEntry, managedWaitlistScope, managedWaitlistStatus } from "../lib/booking-waitlist-management.ts"
-import { appointmentMatchesWaitlistRequirements } from "../lib/booking-waitlist.ts"
+import { appointmentMatchesWaitlistRequirements, waitlistLocationChoices } from "../lib/booking-waitlist.ts"
 
 const entryId = "cm0waitlist1234567890123456"
 const guestToken = "a9".repeat(32)
@@ -67,4 +67,12 @@ test("a staff conversion respects required choices and the whole client-facing w
   assert.equal(appointmentMatchesWaitlistRequirements({ ...entry, requestWindows: null, providerPreference: null }, {
     ...opening, providerId: "provider-b",
   }), true)
+})
+
+test("available venue choices enforce required locations and retain the practice-wide legacy choice", () => {
+  const practice = { id: "practice", fixedLocations: [{ id: "east" }, { id: "west" }] }
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "west", locationPreference: "REQUIRED" }, practice), ["west"])
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "west", locationPreference: "PREFERRED" }, practice), ["east", "west"])
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "unpublished", locationPreference: "REQUIRED" }, practice), [])
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "REQUIRED" }, practice), [null])
 })

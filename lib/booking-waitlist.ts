@@ -165,6 +165,18 @@ export function formatWaitlistWindows(value: Prisma.JsonValue | null, timeZone: 
 
 export { openWaitlistEntryWhere } from "./waitlist-timed-occupancy.js"
 
+/** The practice ID identifies the historical, unassigned public location label. */
+export function waitlistLocationChoices(
+  entry: Pick<SavedWaitlistPreferences, "preferredLocationId" | "locationPreference">,
+  practice: { id: string; fixedLocations?: { id: string }[] },
+) {
+  const venues: (string | null)[] = practice.fixedLocations?.map(({ id }) => id) ?? []
+  if (!venues.length || entry.preferredLocationId === practice.id) venues.push(null)
+  return entry.locationPreference === "REQUIRED"
+    ? venues.filter((id) => (id ?? practice.id) === entry.preferredLocationId)
+    : venues
+}
+
 /** Checks strict choices against the complete client-facing visit and leaves legacy choices flexible. */
 export function appointmentMatchesWaitlistRequirements(
   entry: SavedWaitlistPreferences,

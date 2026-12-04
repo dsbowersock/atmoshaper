@@ -241,3 +241,116 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     await prisma.user.deleteMany({ where: { id: { in: ids } } })
   }
 })
+
+test("staff release and withdraw at the actual venue using current grants", async ({ page, browser, baseURL }) => {
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires disposable PostgreSQL and loopback SMTP.")
+  if (!baseURL || !mailbox) throw new Error("Staff venue waitlist QA needs a base URL and mailbox.")
+  test.setTimeout(120_000)
+
+  const run = randomUUID()
+  const practiceId = `staff-venues-${run}`
+  const eastId = `east-${run}`
+  const westId = `west-${run}`
+  const [owner, staff, client] = ["owner", "staff", "client"].map((role) => ({
+    id: `venue-${role}-${run}`, name: `Venue waitlist ${role}`, email: `venue-${role}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const users = [owner, staff, client]
+  const date = new Date(Date.now() + 2 * 86_400_000)
+  const dayOfWeek = date.getUTCDay()
+  const dateKey = date.toISOString().slice(0, 10)
+  const guestContext = await browser.newContext({ viewport: page.viewportSize() })
+  const clientPage = await guestContext.newPage()
+  const requests = `/calendar/requests?practice=${practiceId}`
+
+  const sendForm = () => page.getByRole("form", { name: `Send opening to ${client.name}` })
+  const withdrawForm = () => page.getByRole("form", { name: /Withdraw first-come alert/ })
+  const changeGrant = (locationIds: string[]) => prisma.practiceMembership.update({
+    where: { practiceId_userId: { practiceId, userId: staff.id } },
+    data: { calendarAccessOverride: {
+      view: { allLocations: false, unassigned: false, locationIds: [eastId, westId] },
+      change: { allLocations: false, unassigned: false, locationIds },
+    } },
+  })
+
+  try {
+    await prisma.$transaction(users.map((user) => prisma.user.create({ data: {
+      ...user, emailVerified: new Date(),
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })) },
+    } })))
+    await prisma.practice.create({ data: {
+      id: practiceId, slug: practiceId, name: "Synthetic scoped waitlist", timezone: "UTC",
+      bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", enabled: true } },
+      memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" }] },
+      fixedLocations: { create: [
+        { id: eastId, name: "East studio", published: true, timezone: "UTC", weeklyHours: [{ dayOfWeek, startMinute: 900, endMinute: 1020 }] },
+        { id: westId, name: "West studio", published: true, timezone: "America/Phoenix", weeklyHours: [{ dayOfWeek, startMinute: 480, endMinute: 600 }] },
+      ] },
+      availabilityRules: { create: { therapistId: owner.id, dayOfWeek, startMinute: 900, endMinute: 1020, timezone: "UTC" } },
+    } })
+    await prisma.membershipSubscription.create({ data: {
+      userId: owner.id, stripeSubscriptionId: `venue-staff-sub-${run}`, stripeCustomerId: `venue-staff-customer-${run}`,
+      membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
+    } })
+    const service = await prisma.serviceType.create({ data: {
+      practiceId, name: "Synthetic massage", durationMinutes: 30, variants: { create: { name: "Standard", durationMinutes: 30 } },
+    }, include: { variants: true } })
+    const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: client.id, displayName: client.name } })
+    await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: practiceClient.id, primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3,
+      preferredLocationId: eastId, locationPreference: "PREFERRED",
+      createdById: client.id,
+    } })
+    await installSignedInSessionCookie(page.context(), baseURL, staff)
+    await installSignedInSessionCookie(guestContext, baseURL, client)
+    await changeGrant([eastId, westId])
+    await page.goto(requests)
+    await sendForm().getByLabel("Opening location").selectOption(westId)
+    await sendForm().getByLabel("Opening start").fill(`${dateKey}T08:00`)
+    await sendForm().getByLabel("Selection reason").fill("Client is available at either venue")
+    await changeGrant([eastId])
+    await sendForm().getByRole("button", { name: "Send opening" }).click()
+    await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
+    await expect(sendForm().getByLabel("Opening location")).toHaveCount(0)
+    await expect(sendForm().getByText(/UTC at East studio/)).toBeVisible()
+
+    await changeGrant([westId])
+    await page.goto(requests)
+    await expect(sendForm().getByText(/America\/Phoenix at West studio/)).toBeVisible()
+    await sendForm().getByLabel("Opening start").fill(`${dateKey}T08:00`)
+    await sendForm().getByLabel("Selection reason").fill("Client is available at either venue")
+    await sendForm().getByRole("button", { name: "Send opening" }).click()
+    await expect(page.locator("main:visible").getByText("Waitlist opening queued.")).toBeVisible()
+    await expect(withdrawForm().getByText("West studio", { exact: true })).toBeVisible()
+
+    const findLink = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as { recipient: string; data: string })
+      .find(({ recipient, data }) => recipient === client.email && data.includes("/appointment-waitlist/openings/"))
+      ?.data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
+    await expect.poll(findLink).toBeTruthy()
+    const opening = (await findLink())!
+    await clientPage.goto(opening)
+    await expect(clientPage.getByText("West studio", { exact: true }).first()).toBeVisible()
+    await expect(clientPage.getByText("Time zone · America/Phoenix")).toBeVisible()
+    await expect(clientPage.getByText("East studio", { exact: true })).toHaveCount(0)
+
+    await withdrawForm().getByLabel("Withdrawal reason").fill("Venue unavailable")
+    await changeGrant([eastId])
+    await withdrawForm().getByRole("button", { name: "Withdraw opening" }).click()
+    await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
+    await expect(withdrawForm()).toHaveCount(0)
+    await clientPage.reload()
+    await expect(clientPage.getByText("West studio", { exact: true }).first()).toBeVisible()
+
+    await prisma.practiceFixedLocation.update({ where: { id: westId }, data: { published: false } })
+    await clientPage.reload()
+    await expect(clientPage.getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
+    await expect(clientPage.getByText("West studio", { exact: true })).toHaveCount(0)
+  } finally {
+    await guestContext.close()
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  }
+})

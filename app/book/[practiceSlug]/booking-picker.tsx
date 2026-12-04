@@ -391,7 +391,12 @@ export function BookingPicker({
   const [waitlistWindows, setWaitlistWindows] = useState([{ startsAt: "", endsAt: "" }])
   const [waitlistProviderChoice, setWaitlistProviderChoice] = useState<string | null>(null)
   const [waitlistProviderPreference, setWaitlistProviderPreference] = useState("PREFERRED")
-  const [waitlistLocationPreference, setWaitlistLocationPreference] = useState("")
+  const [waitlistLocationChoice, setWaitlistLocationChoice] = useState<string | null>(null)
+  const [legacyWaitlistLocationPreference, setLegacyWaitlistLocationPreference] = useState("")
+  const hasFixedWaitlistLocations = Boolean(model.fixedLocations?.length)
+  const waitlistLocationId = hasFixedWaitlistLocations ? waitlistLocationChoice ?? fixedLocationId
+    : legacyWaitlistLocationPreference ? model.practiceId : ""
+  const [waitlistLocationPreference, setWaitlistLocationPreference] = useState("PREFERRED")
   const waitlistProviderId = waitlistProviderChoice ?? preferredProviderId
   const waitlistFieldId = useId()
   const [heroStepIndicatorTarget, setHeroStepIndicatorTarget] = useState<HTMLElement | null>(null)
@@ -1235,17 +1240,29 @@ export function BookingPicker({
                           </select>
                         </div>
                       ) : null}
-                      {model.locationLabel ? (
+                      {hasFixedWaitlistLocations ? (
                         <div className="grid min-w-0 gap-2">
-                          <Label htmlFor={`${waitlistFieldId}-location`}>Location preference</Label>
-                          <select id={`${waitlistFieldId}-location`} name="locationPreference" value={waitlistLocationPreference} onChange={(event) => setWaitlistLocationPreference(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3">
+                          <Label htmlFor={`${waitlistFieldId}-venue`}>Waitlist location</Label>
+                          <select id={`${waitlistFieldId}-venue`} value={waitlistLocationId} onChange={(event) => setWaitlistLocationChoice(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3">
                             <option value="">Any location</option>
-                            <option value="PREFERRED">Prefer {model.locationLabel}</option>
-                            <option value="REQUIRED">Require {model.locationLabel}</option>
+                            {model.fixedLocations?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                           </select>
                         </div>
                       ) : null}
-                      {waitlistLocationPreference ? <input type="hidden" name="preferredLocationId" value={model.practiceId} /> : null}
+                      {waitlistLocationId || (!hasFixedWaitlistLocations && model.locationLabel) ? (
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor={`${waitlistFieldId}-location`}>Location preference</Label>
+                          <select id={`${waitlistFieldId}-location`} name="locationPreference" value={hasFixedWaitlistLocations ? waitlistLocationPreference : legacyWaitlistLocationPreference} onChange={(event) => {
+                            if (hasFixedWaitlistLocations) setWaitlistLocationPreference(event.target.value)
+                            else setLegacyWaitlistLocationPreference(event.target.value)
+                          }} className="h-10 rounded-md border border-input bg-background px-3">
+                            {!hasFixedWaitlistLocations && <option value="">Any location</option>}
+                            <option value="PREFERRED">{hasFixedWaitlistLocations ? "Preferred" : `Prefer ${model.locationLabel}`}</option>
+                            <option value="REQUIRED">{hasFixedWaitlistLocations ? "Required" : `Require ${model.locationLabel}`}</option>
+                          </select>
+                        </div>
+                      ) : null}
+                      {waitlistLocationId ? <input type="hidden" name="preferredLocationId" value={waitlistLocationId} /> : null}
                     </div>
                   </fieldset>
                   <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />

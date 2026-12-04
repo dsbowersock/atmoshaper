@@ -2,10 +2,10 @@ import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
-import { calendarAccessForMember, calendarRequestLocationWhere, calendarWaitlistLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
+import { calendarAccessForMember, calendarLocationWhere, calendarRequestLocationWhere, calendarWaitlistLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { withdrawableWaitlistOpeningWhere } from "@/lib/booking-waitlist-staff"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
-import { formatWaitlistWindows, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
+import { formatWaitlistWindows, openWaitlistEntryWhere, waitlistLocationChoices } from "@/lib/booking-waitlist"
 import { prisma } from "@/lib/prisma"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
@@ -65,7 +65,6 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   const scope = calendarAccessForMember(membership)
   const canReviewOpenings = membership.role === "OWNER" || membership.role === "STAFF"
-  const canManageOpenings = canReviewOpenings && canChangeCalendarLocation(scope, null)
   const statusMessage = canReviewOpenings && waitlistStatus && Object.hasOwn(waitlistMessages, waitlistStatus)
     ? waitlistMessages[waitlistStatus] : null
   const now = new Date()
@@ -105,8 +104,8 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         practiceClient: true,
         requestedCategory: { select: { name: true, parent: { select: { name: true } } } },
         openingNotices: {
-          where: canManageOpenings ? withdrawableWaitlistOpeningWhere(now) : { id: { in: [] } },
-          select: { id: true, startsAt: true, providerUserId: true, primaryServiceVariantId: true, timedOffer: { select: { expiresAt: true } } },
+          where: canReviewOpenings ? { AND: [withdrawableWaitlistOpeningWhere(now), calendarLocationWhere(scope.view)] } : { id: { in: [] } },
+          select: { id: true, startsAt: true, providerUserId: true, fixedLocationId: true, primaryServiceVariantId: true, timedOffer: { select: { expiresAt: true } } },
           orderBy: [{ startsAt: "asc" }, { id: "asc" }],
         },
       },
@@ -138,6 +137,9 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
   ]))
 
   const visibleRequests = requests.filter((row) => !row.bookingGroup?.replacement || row.bookingGroupOrder === 0)
+  const publishedVenues = locations.filter(({ published }) => published)
+  const venuesById = new Map(locations.map((location) => [location.id, location]))
+  const unassignedVenue = { id: "", name: membership.practice.publicLocationLabel ?? "Unassigned location", timezone: membership.practice.timezone }
 
   return (
     <RequestsShell practiceId={membership.practiceId}>
@@ -229,9 +231,11 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
               : providers
             const selectedProvider = providers.find(({ userId }) => userId === entry.preferredProviderId)
             const locationId = entry.preferredLocationId === membership.practiceId ? null : entry.preferredLocationId
-            const venue = locations.find(({ id }) => id === locationId)
-            const canConvertAtVenue = venue?.published || locationId === null
-            const zone = venue?.timezone ?? membership.practice.timezone
+            const venue = locationId ? venuesById.get(locationId) : null
+            const openingVenues = waitlistLocationChoices(entry, { id: membership.practiceId, fixedLocations: publishedVenues })
+              .filter((id) => canChangeCalendarLocation(scope, id))
+              .map((id) => id ? venuesById.get(id)! : unassignedVenue)
+            const defaultVenue = openingVenues.find(({ id }) => id === (locationId ?? "")) ?? openingVenues[0]
             const client = entry.practiceClient.displayName ?? entry.practiceClient.email ?? "Client account"
 
             return (
@@ -255,29 +259,40 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <p className="mt-1 text-sm">{entry.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {selectedProvider?.user.name ?? selectedProvider?.user.email ?? "Unavailable"}</p>
                     ) : null}
                     {entry.locationPreference ? (
-                      <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {venue?.name ?? membership.practice.publicLocationLabel ?? "Unavailable"}</p>
+                      <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {locationId ? venue?.name ?? "Unavailable" : unassignedVenue.name}</p>
                     ) : null}
                   </div>
                   <div className="space-y-4">
-                    {canManageOpenings && canChangeCalendarLocation(scope, locationId) && <StaffWaitlistOpeningControls
+                    {canReviewOpenings && <StaffWaitlistOpeningControls
                       practiceId={membership.practiceId} entryId={entry.id} client={client}
                       providers={entry.primaryServiceVariantId || (entry.requestedCategoryId && membership.practice.bookingPolicy?.waitlistCategoryRanking)
                         ? eligibleProviders : []} providerId={entry.preferredProviderId}
-                      timezone={membership.practice.timezone}
+                      venues={openingVenues}
+                      preferredLocationId={locationId ?? ""}
                       timedEnabled={membership.practice.bookingPolicy?.waitlistTimedOffers === true}
-                      notices={entry.openingNotices.map((notice) => ({
+                      notices={entry.openingNotices.filter(({ fixedLocationId }) => canChangeCalendarLocation(scope, fixedLocationId)).map((notice) => ({
                         ...notice,
+                        timezone: (notice.fixedLocationId ? venuesById.get(notice.fixedLocationId)?.timezone : null) ?? membership.practice.timezone,
+                        locationLabel: notice.fixedLocationId ? venuesById.get(notice.fixedLocationId)?.name : undefined,
                         serviceLabel: variantLabelById.get(notice.primaryServiceVariantId ?? entry.primaryServiceVariantId ?? ""),
                       }))}
                     />}
-                  {entry.primaryServiceVariantId && canConvertAtVenue && canChangeCalendarLocation(scope, locationId)
+                  {entry.primaryServiceVariantId && defaultVenue
                     && eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
+                    {openingVenues.length > 1 ? <div className="space-y-2">
+                      <Label htmlFor={`waitlist-venue-${entry.id}`}>Appointment location</Label>
+                      <select id={`waitlist-venue-${entry.id}`} name="fixedLocationId" defaultValue={defaultVenue.id}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                        {openingVenues.map(({ id, name, timezone }) => <option key={id} value={id}>{name} ({timezone})</option>)}
+                      </select>
+                    </div> : <input type="hidden" name="fixedLocationId" value={defaultVenue.id} />}
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>
                       <Input id={`waitlist-start-${entry.id}`} name="startsAt" type="datetime-local" aria-describedby={startHelpId} required />
                       <p id={startHelpId} className="text-xs text-muted-foreground">
-                        Enter the start time in {zone}.
+                        {openingVenues.length > 1 ? "Enter the start time in the selected location’s time zone."
+                          : `Enter the start time in ${defaultVenue.timezone}.`}
                       </p>
                     </div>
                     <div className="space-y-2">
