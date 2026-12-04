@@ -284,7 +284,7 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     await secondWithdrawal.getByLabel("Withdrawal reason").fill("Provider needs to move this opening")
     const withdrawalUrl = page.url()
     const claimUrl = outsiderPage.url()
-    // A click can succeed without submitting a form, so require both server actions to finish.
+    // Observe both POSTs, then verify the committed outcome and losing page below.
     const [withdrawalResponse, claimResponse] = await Promise.all([
       page.waitForResponse((response) => response.url() === withdrawalUrl && response.request().method() === "POST"),
       outsiderPage.waitForResponse((response) => response.url() === claimUrl && response.request().method() === "POST"),
@@ -293,7 +293,6 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     ])
     expect([200, 303]).toContain(withdrawalResponse.status())
     expect(claimResponse.status()).toBe(200)
-    expect(await Promise.all([withdrawalResponse.finished(), claimResponse.finished()])).toEqual([null, null])
     const outcomes = () => prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({
       where: { id: secondNoticeId }, select: { withdrawnAt: true, claimedBookingGroupId: true },
     })
@@ -301,6 +300,7 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     const race = await outcomes()
     const updated = await availableStarts()
     if (race.withdrawnAt) {
+      await expect(page.locator("main:visible").getByText("Opening withdrawn. The waitlist entry is still active.")).toBeVisible()
       await expect(outsiderPage.locator("main:visible").getByRole("alert"))
         .toHaveText(/The selected appointment is no longer available/)
       expect(updated).toContain(second.toISOString())
