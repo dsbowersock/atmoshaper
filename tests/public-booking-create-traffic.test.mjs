@@ -9,7 +9,7 @@ import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
-import { normalizeBookingPolicy, isPublicBookingProvider, bookingStatusForApprovalMode } from "../lib/booking-policy.js"
+import { normalizeBookingPolicy, isPublicBookingProvider, bookingStatusForApprovalMode, providerAppointmentLimitAllows } from "../lib/booking-policy.js"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
 import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
 import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
@@ -675,7 +675,7 @@ function loadBookingCreateAction({
           const number = Number(value)
           return Number.isInteger(number) && number >= 1 && number <= 5 ? number : null
         },
-        providerAppointmentLimitAllows: () => ({ allowed: true }),
+        providerAppointmentLimitAllows,
       },
       "@/lib/calendar": {
         dateValue(value) {
@@ -1095,7 +1095,7 @@ describe("public booking create traffic", () => {
       existingProviderAppointments: [{ therapistId: "provider-2", status: "COMPLETED", requestedPressureLevel: 3,
         massageCapacityMinutes: 0, event: { startsAt: new Date("2026-09-02T12:00:00Z"), endsAt: new Date("2026-09-02T12:30:00Z") } }],
     })
-    assert.equal((await request(providerAtLimit)).status, "SELECTION_UNAVAILABLE")
+    assert.equal((await request(providerAtLimit)).status, "UNAVAILABLE")
     assert.ok(providerAtLimit.events.includes("appointment-create"))
     assert.equal(providerAtLimit.durable.appointments, 0)
     assert.deepEqual(providerAtLimit.resourceReservations, [])
