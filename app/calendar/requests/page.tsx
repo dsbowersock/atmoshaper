@@ -51,7 +51,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   const membership = await prisma.practiceMembership.findFirst({
     where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
-    include: { practice: { include: { bookingPolicy: { select: { waitlistTimedOffers: true, waitlistCategoryRanking: true } } } } },
+    include: { practice: { include: { bookingPolicy: { select: { waitlistCategoryRanking: true } } } } },
     orderBy: { createdAt: "asc" },
   })
 
@@ -291,7 +291,6 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                         ? eligibleProviders : []} providerId={entry.preferredProviderId}
                       venues={openingVenues}
                       preferredLocationId={locationId ?? ""}
-                      timedEnabled={membership.practice.bookingPolicy?.waitlistTimedOffers === true}
                       notices={entry.openingNotices.filter(({ fixedLocationId }) => canChangeCalendarLocation(scope, fixedLocationId)).map((notice) => ({
                         ...notice,
                         timezone: (notice.fixedLocationId ? venuesById.get(notice.fixedLocationId)?.timezone : null) ?? membership.practice.timezone,

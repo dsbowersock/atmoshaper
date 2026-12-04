@@ -1,5 +1,6 @@
 import "server-only"
 
+import { retireAutomaticWaitlistReleases } from "@/lib/booking-waitlist-release-policy"
 import { parseWaitlistCategoryRanking } from "@/lib/booking-waitlist-category-ranking"
 
 import { redirect } from "next/navigation"
@@ -66,8 +67,11 @@ export async function saveBookingPolicy(formData: FormData) {
   const classWaitlistPolicy = formData.has("classWaitlistSettings") ? {
     classWaitlistEnabled: fieldBoolean(formData, "classWaitlistEnabled"),
   } : {}
+  const waitlistMode = fieldString(formData, "waitlistReleaseMode")
+  if (formData.has("waitlistReleaseMode") && !["FIRST_COME", "TIMED", "STAFF_ONLY"].includes(waitlistMode)) {
+    throw new Error("Choose an appointment waitlist release mode.")
+  }
   const waitlistPolicy = formData.has("waitlistOfferMinutes") ? {
-    waitlistTimedOffers: fieldBoolean(formData, "waitlistTimedOffers"),
     waitlistOfferMinutes: Math.min(120, Math.max(1,
       fieldInteger(formData, "waitlistOfferMinutes", BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)
         || BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)),
@@ -102,7 +106,16 @@ export async function saveBookingPolicy(formData: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    const member = await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    const savedWaitlistMode = member.role === "OWNER" ? await tx.bookingPolicy.findUnique({
+      where: { practiceId }, select: { waitlistStaffOnly: true },
+    }) : null
+    const waitlistReleasePolicy = member.role !== "OWNER" ? {}
+      : waitlistMode === "STAFF_ONLY" ? { waitlistStaffOnly: true }
+      : waitlistMode ? { waitlistStaffOnly: false, waitlistTimedOffers: waitlistMode === "TIMED" }
+      // An old form can keep setting the original modes, but cannot exit staff-only mode.
+      : formData.has("waitlistOfferMinutes") && !savedWaitlistMode?.waitlistStaffOnly
+        ? { waitlistTimedOffers: fieldBoolean(formData, "waitlistTimedOffers") } : {}
     const publicLocationLabel = fieldString(formData, "publicLocationLabel") || null
     const previous = await tx.practice.findUnique({ where: { id: practiceId }, select: { publicLocationLabel: true } })
     if (previous?.publicLocationLabel && previous.publicLocationLabel !== publicLocationLabel) {
@@ -143,6 +156,7 @@ export async function saveBookingPolicy(formData: FormData) {
         ...clientPolicy,
         ...classWaitlistPolicy,
         ...waitlistPolicy,
+        ...waitlistReleasePolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
         ...waitlistCategory,
@@ -164,12 +178,16 @@ export async function saveBookingPolicy(formData: FormData) {
         ...clientPolicy,
         ...classWaitlistPolicy,
         ...waitlistPolicy,
+        ...waitlistReleasePolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
         ...waitlistCategory,
         ...appointmentNotices,
       },
     })
+    if (waitlistReleasePolicy.waitlistStaffOnly && !savedWaitlistMode?.waitlistStaffOnly) {
+      await retireAutomaticWaitlistReleases(tx, practiceId)
+    }
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))

@@ -260,6 +260,7 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
     "@/lib/calendar-location-permissions": calendarLocationPermissions,
     "./domain": domain, "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => undefined },
+    "@/lib/booking-waitlist-openings": {},
     "@/lib/calendar-sync-service": {},
   }
   const review = load(reviewSource, reviewPath, shared)

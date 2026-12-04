@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { normalizeBookingPolicy } from "../lib/booking-policy.js"
+import { normalizeBookingPolicy, waitlistReleaseMode } from "../lib/booking-policy.js"
+import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "../lib/booking-waitlist-reservations.ts"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import { waitlistTimedOfferDeadline } from "../lib/waitlist-timed-occupancy.js"
 
 const now = new Date("2026-12-04T14:00:00Z")
@@ -9,6 +12,10 @@ const at = (time) => new Date(`2026-12-04T${time}:00Z`)
 test("new and existing practices retain first-come alerts and a 15-minute timed-offer default", () => {
   const policy = normalizeBookingPolicy({})
   assert.equal(policy.waitlistTimedOffers, false)
+  assert.equal(policy.waitlistReleaseMode, "FIRST_COME")
+  assert.equal(normalizeBookingPolicy({ waitlistTimedOffers: true }).waitlistReleaseMode, "TIMED")
+  assert.equal(normalizeBookingPolicy({ waitlistStaffOnly: true, waitlistTimedOffers: true }).waitlistReleaseMode, "STAFF_ONLY")
+  assert.equal(normalizeBookingPolicy({ waitlistStaffOnly: true }).waitlistReleaseMode, "STAFF_ONLY")
   assert.equal(policy.waitlistOfferMinutes, 15)
   assert.equal(normalizeBookingPolicy({ waitlistTimedOffers: true, waitlistOfferMinutes: 12 }).waitlistOfferMinutes, 12)
 })
@@ -42,4 +49,194 @@ test("waitlist deadlines honor the optional shortcut and leave sequential approv
   assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: false, occupiedStart: at("14:15") }), null)
   assert.deepEqual(waitlistTimedOfferDeadline({ ...offer, paid: true }), at("14:06"))
   assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: true, occupiedStart: at("14:51") }), null)
+})
+
+test("timed advancement matches a different variant only on the prior opening's exact footprint", async () => {
+  const startsAt = at("15:00")
+  const endsAt = at("15:30")
+  const held = [{ sortOrder: 0, ownerUserId: "original-provider", startsAt, endsAt, resourceIds: ["original-room"] }]
+  const noticeOption = {
+    startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), fixedLocationId: "original-venue",
+    items: [{ serviceVariantId: "eligible-variant", sortOrder: 0, providerUserId: "original-provider",
+      occupiedStartsAt: startsAt.toISOString(), occupiedEndsAt: endsAt.toISOString(), resourceIds: ["original-room"] }],
+  }
+  const otherOpenings = [
+    { ...noticeOption, startsAt: at("15:15").toISOString() },
+    { ...noticeOption, fixedLocationId: "other-venue" },
+    { ...noticeOption, items: [{ ...noticeOption.items[0], providerUserId: "other-provider" }] },
+    { ...noticeOption, items: [{ ...noticeOption.items[0], occupiedEndsAt: at("15:45").toISOString() }] },
+    { ...noticeOption, items: [{ ...noticeOption.items[0], resourceIds: ["other-room"] }] },
+  ]
+  const source = await readFile(new URL("../lib/booking-waitlist-openings.ts", import.meta.url), "utf8")
+  const load = createCompiledModuleLoader(import.meta.url)
+  let candidates = otherOpenings
+  const { matchWaitlistCancellationRelease } = load(source, "lib/booking-waitlist-openings.ts", {
+    "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value }, "@/lib/calendar": {},
+    "@/lib/booking-policy": { normalizeBookingPolicy, waitlistReleaseMode }, "@/lib/booking-waitlist-category-ranking": {},
+    "@/lib/booking-waitlist": {
+      appointmentMatchesWaitlistRequirements: () => true, openWaitlistEntryWhere: () => ({}),
+      waitlistHasServiceSelection: {}, waitlistLocationChoices: () => ["original-venue", "other-venue"],
+    },
+    "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": {},
+    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
+    "@/lib/practice-payments/booking-prepayment": { requiresOnlineBookingPayment: () => false },
+    "@/lib/practice-payments/pilot-access": { appointmentPilotBookingAccess: async () => "public" },
+    "@/lib/public-booking-picker": { sequenceOptionKey: () => "synthetic-option" },
+    "./booking-waitlist-reservations": { reservationsForWaitlistOption, sameWaitlistReservations, heldWaitlistResources },
+    "@/lib/public-booking-sequences": { publicBookingSequenceOptions: async ({ release }) => ({
+      practice: { id: "practice" }, options: candidates.filter(release.matches),
+    }) },
+    "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere: () => ({}) },
+  })
+  const db = {
+    practice: { findUnique: async () => ({ id: "practice", publicLocationLabel: null,
+      fixedLocations: [{ id: "original-venue" }, { id: "other-venue" }], bookingPolicy: { waitlistTimedOffers: true },
+      memberships: [{ userId: "original-provider" }, { userId: "other-provider" }] }) },
+    bookingWaitlistEntry: { findMany: async () => [{ id: "entry", practiceId: "practice", practiceClientId: "client",
+      practiceClient: { userId: null, email: "recipient@example.invalid" }, primaryServiceVariantId: "eligible-variant",
+      addOnServiceVariantIds: [], emailNotices: true }] },
+    serviceVariant: { findMany: async () => [{ id: "eligible-variant", priceCents: 2500, currency: "USD" }] },
+    bookingWaitlistOpeningNotice: {
+      findMany: async () => [{ recipientEmail: "prior-recipient@example.invalid", timedOffer: null }],
+      findFirst: async () => ({ startsAt, providerUserId: "original-provider", fixedLocationId: "original-venue",
+        primaryServiceVariantId: "more-expensive-variant", timedOffer: { reservations: held } }),
+    },
+    bookingWaitlistTimedOffer: { findMany: async () => [] },
+  }
+  const release = { id: "release", practiceId: "practice", createdAt: now, currentOfferNoticeId: "prior-notice",
+    reservations: [{ practiceId: "practice", ownerUserId: "original-provider", practiceClientId: "cancelled-client",
+      startsAt: startsAt.toISOString(), endsAt: at("16:00").toISOString(), resourceBookings: [] }] }
+  assert.deepEqual((await matchWaitlistCancellationRelease(db, release, now)).timedCandidates, [])
+  candidates = [...otherOpenings, noticeOption]
+  const matches = (await matchWaitlistCancellationRelease(db, release, now)).timedCandidates
+  assert.deepEqual(matches.map(({ notice, reservations }) => [notice.primaryServiceVariantId, reservations]), [["eligible-variant", held]])
+})
+
+test("a definitive no-attempt after switching to staff-only frees only the unused automatic hold", async (t) => {
+  const load = createCompiledModuleLoader(import.meta.url)
+  const [policySource, deliverySource] = await Promise.all([
+    readFile(new URL("../lib/booking-waitlist-release-policy.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/booking-waitlist-notice-delivery.ts", import.meta.url), "utf8"),
+  ])
+  const policy = load(policySource, "lib/booking-waitlist-release-policy.ts", {
+    "server-only": {}, "@/lib/booking-policy": { waitlistReleaseMode },
+  })
+  const cases = [
+    { name: "unused automatic email", channel: "email", retire: true },
+    { name: "unused automatic SMS", channel: "sms", retire: true },
+    { name: "ambiguous email", channel: "email", attempted: true },
+    { name: "delivered SMS", channel: "sms", attempted: true, delivered: true },
+    { name: "email with another attempted channel", channel: "email", otherAttempt: true },
+    { name: "claimed hold", channel: "email", claimed: true },
+    { name: "manual hold", channel: "sms", manual: true },
+    { name: "email while timed mode remains enabled", channel: "email", keepTimed: true },
+  ]
+  for (const scenario of cases) {
+    await t.test(scenario.name, async () => {
+      let staffOnly = false
+      let practiceLocked = false
+      let transportCalls = 0
+      const attemptedAt = scenario.channel === "email" ? "deliveryAttemptedAt" : "smsDeliveryAttemptedAt"
+      const deliveredAt = scenario.channel === "email" ? "deliveredAt" : "smsDeliveredAt"
+      const releaseEventId = scenario.manual ? "staff-waitlist:release" : "release"
+      let notice = {
+        id: "notice", entryId: "entry", releaseEventId, recipientEmail: "guest@example.invalid",
+        emailSelected: scenario.channel === "email", recipientSmsPhone: scenario.channel === "sms" ? "+12125550123" : null,
+        entry: { practiceId: "practice", practiceClient: { userId: null } },
+        timedOffer: { expiresAt: at("15:30"), claimedAt: null },
+        deliveryAttemptedAt: null, deliveredAt: null, smsDeliveryAttemptedAt: scenario.otherAttempt ? now : null,
+        smsDeliveredAt: null, claimedBookingGroupId: null, withdrawnAt: null, deliveryRetryAt: null,
+      }
+      const eligibleForDelivery = () => notice && !notice.claimedBookingGroupId && (!staffOnly || scenario.manual)
+        && ((notice.emailSelected && !notice.deliveryAttemptedAt) || (notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt))
+      const db = {
+        $queryRaw: async (strings) => {
+          if (strings[0].includes('"Practice"')) practiceLocked = true
+        },
+        bookingPolicy: { findUnique: async () => ({ waitlistStaffOnly: staffOnly, waitlistTimedOffers: true }) },
+        bookingWaitlistCancellationRelease: { updateMany: async () => ({ count: 1 }) },
+        bookingWaitlistOpeningNotice: {
+          findMany: async () => eligibleForDelivery() ? [{ id: notice.id }] : [],
+          updateMany: async ({ data }) => {
+            if (!notice || (data.deliveryRetryAt && !eligibleForDelivery())) return { count: 0 }
+            if (!scenario.manual && Object.hasOwn(data, attemptedAt)) assert.ok(practiceLocked)
+            Object.assign(notice, data)
+            return { count: 1 }
+          },
+          update: async ({ data }) => { Object.assign(notice, data) },
+          deleteMany: async ({ where }) => {
+            assert.ok(practiceLocked)
+            if (!notice || notice.releaseEventId.startsWith(where.NOT.releaseEventId.startsWith)
+              || (where.id && where.id !== notice.id)
+              || ((where.timedOffer || where.OR) && notice.timedOffer.claimedAt)
+              || ["deliveryAttemptedAt", "deliveredAt", "smsDeliveryAttemptedAt", "smsDeliveredAt", "claimedBookingGroupId", "withdrawnAt"]
+                .some((field) => where[field] === null && notice[field] !== null)) return { count: 0 }
+            notice = null
+            return { count: 1 }
+          },
+        },
+        $transaction: async (run) => {
+          try {
+            return await run(db)
+          } finally {
+            practiceLocked = false
+          }
+        },
+      }
+      const simulateTransport = async () => {
+        transportCalls++
+        assert.ok(notice[attemptedAt])
+        assert.equal(practiceLocked, false)
+        if (!scenario.keepTimed) {
+          await db.$transaction(async (tx) => {
+            await policy.lockWaitlistReleaseMode(tx, "practice")
+            if (!scenario.manual) assert.deepEqual(await tx.bookingPolicy.findUnique(), {
+              waitlistStaffOnly: false, waitlistTimedOffers: true,
+            })
+            staffOnly = true
+            await policy.retireAutomaticWaitlistReleases(tx, "practice")
+          })
+          assert.ok(notice, "the in-flight attempt is conservatively kept at the switch")
+        }
+        if (scenario.claimed) {
+          notice.claimedBookingGroupId = "booking"
+          notice.timedOffer.claimedAt = now
+        }
+      }
+      const { deliverWaitlistOpeningNotices } = load(deliverySource, "lib/booking-waitlist-notice-delivery.ts", {
+        "server-only": {}, "@/lib/auth-env": { getSiteUrl: () => "http://127.0.0.1:3000" },
+        "@/lib/auth-mail": { sendWaitlistOpeningEmail: async () => {
+          await simulateTransport()
+          return scenario.attempted ? { delivered: false } : { delivered: false, notAttempted: true }
+        } },
+        "@/lib/booking-waitlist-message-leave": { waitlistMessageLeaveUrl: () => "http://127.0.0.1:3000/leave" },
+        "@/lib/booking-waitlist-openings": {
+          readCurrentWaitlistOpening: async () => notice, resolveWaitlistOpening: async () => true, waitlistOpeningPath: () => "/opening",
+        },
+        "@/lib/booking-waitlist-release-policy": policy,
+        "@/lib/booking-waitlist-sms": {
+          hasWaitlistSmsDelivery: () => true, acceptsWaitlistSmsNumber: () => true,
+          sendWaitlistOpeningSms: async () => {
+            await simulateTransport()
+            return scenario.delivered ? "DELIVERED" : "NOT_ATTEMPTED"
+          },
+        },
+        "@/lib/prisma": { prisma: db },
+        "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere: () => ({}), openWaitlistEntryWhere: () => ({}) },
+      })
+      await deliverWaitlistOpeningNotices([releaseEventId])
+      assert.equal(transportCalls, 1)
+      if (scenario.retire) {
+        assert.equal(notice, null, "the unused notice and its cascading timed reservation are removed")
+        staffOnly = false
+        await deliverWaitlistOpeningNotices([releaseEventId])
+        assert.equal(transportCalls, 1, "switching back cannot retry retired automation")
+      } else {
+        assert.ok(notice)
+        assert.equal(Boolean(notice[attemptedAt]), Boolean(scenario.attempted))
+        assert.equal(Boolean(notice[deliveredAt]), Boolean(scenario.delivered))
+        if (scenario.keepTimed) assert.ok(notice.deliveryRetryAt, "ordinary no-attempts retain retry eligibility")
+      }
+    })
+  }
 })

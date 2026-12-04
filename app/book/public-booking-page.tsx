@@ -74,7 +74,6 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     return <UnavailableWaitlistOpening signInPath={viewerUserId ? null : openingPath}
       guestOpeningId={!viewerUserId && validWaitlistOpeningId(lookup.openingId) ? lookup.openingId : undefined} />
   }
-  if (openingPath && !notice?.timedOffer) reschedule = undefined
 
   const practiceWhere = lookup.kind === "waitlist-opening"
     ? { id: notice!.entry.practiceId }
@@ -283,7 +282,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       expiresAt: notice.timedOffer?.expiresAt.toISOString(),
       verifiedGuestEmail: notice.timedOffer && !viewerUserId ? notice.recipientEmail : undefined }
     : undefined
-  const waitlistCandidates = notice?.timedOffer && exactOption && viewerUserId && !reschedule
+  const waitlistCandidates = notice && exactOption && viewerUserId && !reschedule
     ? await listWaitlistReplacementBookings({
       practiceId: practice.id, practiceClientId: notice.entry.practiceClientId,
       userId: viewerUserId, startsAt: notice.startsAt,
@@ -633,9 +632,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       ) : null}
       {serviceEntryActions}
       {classSchedule}
-      {waitlistOpening?.expiresAt && (
+      {waitlistOpening && openingPath && (
         <BookingShellSection>
-          {!reschedule && openingPath && (!viewerUserId || waitlistCandidates.length > 0) && (
+          {!reschedule && (!viewerUserId || waitlistCandidates.length > 0) && (
             <AppSurface title="Move an existing booking">
               {viewerUserId ? (
                 <ul className="space-y-2">
@@ -655,11 +654,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
               )}
             </AppSurface>
           )}
-          {reschedule && openingPath && <Link prefetch={false} className="text-sm text-primary underline" href={openingPath}>Back to the opening</Link>}
-          <form action={declineWaitlistOpeningAction}>
+          {reschedule && <Link prefetch={false} className="text-sm text-primary underline" href={openingPath}>Back to the opening</Link>}
+          {waitlistOpening.expiresAt && <form action={declineWaitlistOpeningAction}>
             <input type="hidden" name="openingId" value={waitlistOpening.id} />
             <Button type="submit" variant="outline">Decline this offer</Button>
-          </form>
+          </form>}
         </BookingShellSection>
       )}
       {guestPrimaries.length === 0 || providerPreferences.length === 0 ? (

@@ -53,14 +53,17 @@ function fixture() {
     eventId: "event1", createdAt: at("2026-11-28T11:00:00Z"), departures: [], stripePayment: null,
     status: "CONFIRMED", startsAt, cardReserveOriginalStart: startsAt, noShowFee: null }
   const events = []
+  const waitlistEvents = []
+  const afterResponse = []
   let insideTransaction = false
+  let releasedResources = false
   const db = {
     appointment: {
       findFirst: async () => row,
       update: async ({ data }) => { Object.assign(row, data) },
     },
     calendarEvent: { update: async ({ data }) => { events.push(data.status) } },
-    calendarResourceBooking: { deleteMany: async () => {} },
+    calendarResourceBooking: { deleteMany: async () => { releasedResources = true } },
     practiceMembership: { findUnique: async () => ({ id: "member1", role: "OWNER" }) },
     practiceStripeMerchant: { findFirst: async () => merchant, findUnique: async () => merchant },
     practiceStripeNoShowGrant: { findUnique: async () => null },
@@ -87,6 +90,34 @@ function fixture() {
     },
   }
   const dependencies = {
+    "next/server": { after: (callback) => { assert.equal(insideTransaction, false); afterResponse.push(callback) } },
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCancellationRelease: async (tx, ids) => {
+        assert.equal(tx, db)
+        assert.equal(insideTransaction, true)
+        assert.equal(row.status, "CONFIRMED")
+        assert.equal(events.includes("CANCELLED"), false)
+        assert.equal(releasedResources, false)
+        assert.deepEqual(ids, [row.eventId])
+        waitlistEvents.push("captured")
+        return [{ id: row.eventId }]
+      },
+      queueWaitlistCancellationRelease: async (tx, released) => {
+        assert.equal(tx, db)
+        assert.equal(insideTransaction, true)
+        assert.equal(row.status, "CANCELLED")
+        assert.equal(events.includes("CANCELLED"), true)
+        assert.equal(releasedResources, true)
+        assert.deepEqual(released, [{ id: row.eventId }])
+        waitlistEvents.push("queued")
+        return row.eventId
+      },
+    },
+    "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async (ids) => {
+      assert.equal(insideTransaction, false)
+      assert.deepEqual(ids, [row.eventId])
+      waitlistEvents.push("dispatched")
+    } },
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async (_tx, event) => { events.push(event.action) } },
@@ -102,7 +133,7 @@ function fixture() {
   const recovery = load("../lib/practice-payments/no-show-fee-recovery.ts", {
     ...dependencies, "./no-show-fee-review": review, "./no-show-fee-stripe": stripeFee,
   })
-  return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, insideTransaction: () => insideTransaction }
+  return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, waitlistEvents, afterResponse, insideTransaction: () => insideTransaction }
 }
 
 test("a paused Stripe fee page can check its started checkout without opening a new checkout", async () => {
@@ -149,6 +180,17 @@ test("recording an outcome preserves an unresolved ordinary Checkout and honors 
   row.stripePayment.attempts[0].state = "EXPIRED"
   assert.equal(await record("NO_SHOW", "2026-12-01T15:10:00Z"), "outcome-saved")
   assert.equal(row.status, "NO_SHOW")
+})
+
+test("a card-reserve review cancellation queues the waitlist release before dispatching it after commit", async () => {
+  const { row, review, waitlistEvents, afterResponse, consent } = fixture()
+  const verifiedAt = consent.verifiedAt
+  assert.equal(await review.recordCardReserveOutcome("owner1", "practice1", row.id, "CANCELLED", "", () => at("2026-12-01T14:00:00Z")), "outcome-saved")
+  assert.deepEqual(waitlistEvents, ["captured", "queued"])
+  assert.equal(row.noShowFee, null)
+  assert.equal(consent.verifiedAt, verifiedAt)
+  for (const run of afterResponse) await run()
+  assert.deepEqual(waitlistEvents, ["captured", "queued", "dispatched"])
 })
 
 test("staff entry preserves the client's actual cancellation, and unknown occurrence confers no fee", async () => {

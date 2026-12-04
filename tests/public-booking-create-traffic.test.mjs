@@ -80,6 +80,17 @@ const publicBookingStateModule = loadCompiledModule(
   "app/calendar/actions/public-booking-state.booking-create-traffic-test.ts",
 )
 
+const openingsPath = "lib/booking-waitlist-openings.ts"
+const { waitlistOpeningMatchesReplacement } = loadCompiledModule(await readFile(new URL("../" + openingsPath, import.meta.url), "utf8"), openingsPath, {
+  "server-only": {}, "@/lib/auth-security": {}, "@/lib/calendar": {}, "@/lib/booking-policy": {},
+  "@/lib/booking-waitlist-category-ranking": {}, "@/lib/booking-waitlist": bookingWaitlist,
+  "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
+  "@/lib/practice-scheduling-access": {}, "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
+  "@/lib/practice-payments/pilot-access": pilotAccess, "@/lib/public-booking-picker": { sequenceOptionKey },
+  "./booking-waitlist-reservations": waitlistReservations, "@/lib/public-booking-sequences": {},
+  "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+})
+
 const WAITLIST_OPENING_ID = "123e4567-e89b-42d3-a456-426614174001"
 const WAITLIST_RELEASE_ID = "prior-cancelled-appointment-event"
 const BOOKING_REQUEST_ID = "123e4567-e89b-42d3-a456-426614174000"
@@ -624,13 +635,18 @@ function loadBookingCreateAction({
             },
           } : null,
         waitlistOpeningSelection: () => waitlistSelection,
-        waitlistOpeningMatchesReplacement: (notice, source) => Boolean(notice?.timedOffer
-          && notice.entry.practiceId === source.practiceId && notice.entry.practiceClientId === source.practiceClientId
-          && +notice.startsAt < Date.parse(source.originalStartsAt)),
+        waitlistOpeningPath: (id) => `/appointment-waitlist/openings/${id}`,
+        waitlistOpeningReceiptCookie: (id) => `atmo-waitlist-receipt-${id}`,
+        waitlistOpeningMatchesReplacement,
       },
       "server-only": {},
       "@/lib/client-bookings": {
-        getBookingReplacementSource: async () => replacementSource,
+        getBookingReplacementSource: async (credential) => {
+          if (!replacementSource || !("token" in credential)) return replacementSource
+          const owner = { ...replacementSource, id: replacementSource.originalAppointmentId }
+          return clientBookingAccess.verifyClientBookingToken(credential.token, owner, bookingLinkSecret, new Date())
+            ? replacementSource : null
+        },
         async createClientBookingReplacement(tx, groupId, source) {
           tx.__staged.bookingRows.find(({ id }) => id === groupId).replacement = source
           return true
@@ -650,7 +666,7 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/stripe-appointment-provider": { APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
         appointmentStripeCreationConfig: () => squareMerchant && !stripeMerchant ? null : { livemode: false } },
       "next/headers": {
-        async cookies() { return { getAll: () => [] } },
+        async cookies() { return { get: () => undefined, getAll: () => [], set() {} } },
         async headers() {
           events.push("headers")
           return new Headers({ "x-forwarded-for": "198.51.100.8" })
@@ -1240,6 +1256,56 @@ describe("public booking create traffic", () => {
       assert.equal(denied.durable.quotaCharges, 0)
     }
   })
+
+  for (const kind of ["account payment", "signed guest approval"]) {
+    it(`keeps the original booked when a first-come replacement awaits ${kind}`, async (t) => {
+      t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-02T12:00:00Z") })
+      const guest = kind === "signed guest approval"
+      const bookingLinkSecret = "synthetic-replacement-test-secret"
+      const replacementSource = { originalAppointmentId: "original", originalStartsAt: "2026-09-04T14:00:00Z",
+        practiceId: "practice-1", practiceClientId: "buyer-client", guestEmail: "original-guest@example.invalid" }
+      const originalGroup = { id: "original-group", practiceClientId: "buyer-client", status: "CONFIRMED",
+        practiceClient: { id: "buyer-client", userId: guest ? null : "buyer", email: replacementSource.guestEmail } }
+      const credential = { ...replacementSource, id: replacementSource.originalAppointmentId }
+      const token = clientBookingAccess.createClientBookingToken(credential, new Date("2026-09-04T15:00:00Z"), bookingLinkSecret)
+      const expectedBookingStatus = guest ? "REQUESTED" : "CONFIRMED"
+      const waitlistSelection = { practiceId: "practice-1", primaryServiceVariantId: "primary-60", addOnServiceVariantIds: ["addon-15"],
+        requestedPressureLevel: 3, preferredProviderId: "provider-1",
+        exactOpening: { startsAt: BOOKING_START, optionKey: BUFFERED_BOOKING_SEQUENCE_KEY } }
+      const available = loadBookingCreateAction({
+        bookingLinkSecret, sessionUserId: guest ? null : "buyer", requiresPrepayment: !guest, waitlistSelection,
+        bookingPaymentExpiresAt: new Date(Date.now() + 3_600_000), squareMerchant: guest ? null : readySquareSeller,
+        solverOptions: [{ ...BUFFERED_BOOKING_OPTION, status: expectedBookingStatus }], replacementSource, existingRows: [originalGroup],
+      })
+      const merchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+        originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+      const input = { waitlistOpeningId: WAITLIST_OPENING_ID, sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY, expectedBookingStatus,
+        replacementRevision: "a".repeat(64), replacementTerms: JSON.stringify([null, [["primary-60", 8000, "usd"], ["addon-15", 2000, "usd"]]]),
+        cancellationPolicies: JSON.stringify([["primary-60", null], ["addon-15", null]]),
+        ...(guest ? { replacementToken: token } : { replacementAppointmentId: replacementSource.originalAppointmentId,
+          prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000", merchantTerms: [merchant, merchant] }),
+      }
+      if (guest) {
+        const unrelated = clientBookingAccess.createClientBookingToken({ ...credential, practiceClientId: "different-client" },
+          new Date("2026-09-04T15:00:00Z"), bookingLinkSecret)
+        const rejected = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({
+          ...input, guestEmail: replacementSource.guestEmail, replacementToken: unrelated,
+        }))
+        assert.equal(rejected.status, "SELECTION_UNAVAILABLE")
+        assert.equal(available.bookingRows.length, 1)
+      }
+      const accepted = await available.requestBookingSequence({ status: "IDLE" }, bookingForm(input))
+      assert.equal(accepted.status, "SUCCESS")
+      const proposed = available.bookingRows.at(-1)
+      assert.equal(proposed.replacement.originalAppointmentId, "original")
+      assert.equal(proposed.practiceClientId, "buyer-client")
+      assert.equal(originalGroup.status, "CONFIRMED")
+      if (guest) assert.equal(proposed.status, "REQUESTED")
+      else assert.equal(proposed.prepayment.state, "AWAITING_PAYMENT")
+      assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
+      assert.equal(available.events.includes("timed-hold-transferred"), false)
+    })
+  }
 
   for (const card of [false, true]) {
     it(card ? "takes a timed waitlist offer into the ordinary card consent hold"

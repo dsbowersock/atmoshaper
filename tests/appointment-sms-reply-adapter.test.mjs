@@ -65,10 +65,12 @@ test("the synthetic reply adapter accepts only fresh signatures for bounded fict
   assert.equal(await verifyControlledAppointmentSmsReply(signedRequest(untrustedSender), secret), null)
 })
 
-test("a successful signed cancellation synchronizes every cancelled Calendar event without exporting a replay", async (t) => {
+test("a verified SMS cancellation dispatches the committed waitlist release once and keeps the same reply", async (t) => {
   environment(t)
   const cancelledEventIds = ["synthetic-first-event", "synthetic-second-event"]
   const exports = []
+  const afterResponse = []
+  const releases = []
   const receipt = new Set()
   const expiresAt = new Date(Date.now() + 60_000)
   const appointmentId = "synthetic-appointment"
@@ -96,13 +98,15 @@ test("a successful signed cancellation synchronizes every cancelled Calendar eve
           return { count: 1 }
         } } }
         if (!await guard(tx, new Date(), [])) return { changed: false }
-        return { changed: true, practiceSlug: "synthetic-practice", cancelledEventIds }
+        return { changed: true, practiceSlug: "synthetic-practice", cancelledEventIds, waitlistReleaseEventId: "synthetic-release" }
       },
     },
   })
   const routePath = "../app/api/appointments/notices/sms-reply/route.ts"
   const { POST } = load(readFileSync(new URL(routePath, import.meta.url), "utf8"), routePath, {
     "next/cache": { revalidatePath() {} },
+    "next/server": { after: (callback) => afterResponse.push(callback) },
+    "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async (ids) => releases.push(...ids) },
     "@/app/calendar/actions/revalidation": { revalidateCalendarRoutes() {} },
     "@/lib/appointment-sms-reply-adapter": { controlledAppointmentSmsReplySecret, verifyControlledAppointmentSmsReply },
     "@/lib/appointment-sms-replies": { applyAppointmentSmsReply },
@@ -121,4 +125,7 @@ test("a successful signed cancellation synchronizes every cancelled Calendar eve
   assert.equal(replay.status, 200)
   assert.deepEqual(await replay.json(), { reply: "This reply could not be applied. Open your booking link for available actions." })
   assert.deepEqual(exports, cancelledEventIds)
+  assert.deepEqual(releases, [])
+  for (const run of afterResponse) await run()
+  assert.deepEqual(releases, ["synthetic-release"])
 })

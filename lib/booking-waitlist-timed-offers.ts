@@ -9,6 +9,7 @@ import {
 } from "@/app/calendar/actions/availability"
 import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
   type OpeningIdentity, type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
+import { lockWaitlistReleaseMode } from "@/lib/booking-waitlist-release-policy"
 import { sameWaitlistReservations, waitlistReservationCreateData, type WaitlistReservation } from "@/lib/booking-waitlist-reservations"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -75,6 +76,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
   const providers = reservations.map(({ ownerUserId }) => ownerUserId)
   return runCommerceTransaction(prisma, async (tx) => {
     await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
+    if (await lockWaitlistReleaseMode(tx, practiceId) !== "TIMED") return false
     // A serializable contact lookup also fences competing guest offers
     // across disjoint providers and duplicate guest client records.
     const active = await tx.bookingWaitlistTimedOffer.findFirst({
@@ -96,7 +98,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
       || !entry.smsConsentedAt || entry.smsWithdrawnAt)) return false
 
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now, reservations)
-    if (!opening?.policy.waitlistTimedOffers || !sameWaitlistReservations(reservations, opening.reservations)) return false
+    if (!opening || !sameWaitlistReservations(reservations, opening.reservations)) return false
 
     const expiresAt = exactWaitlistOfferExpiry(opening, new Date())
     if (!expiresAt) return false

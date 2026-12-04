@@ -7,9 +7,12 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], ["guest", "Decline"]] as const) {
-  test(decision === "Confirm" ? `a verified ${actor} can move an appointment to an exact waitlist opening`
-    : "a verified guest keeps the original booking when staff declines the move", async ({ page, browser, baseURL }) => {
+for (const [actor, decision, mode] of [
+  ["account", "Confirm", "first-come"], ["guest", "Confirm", "first-come"], ["guest", "Decline", "first-come"],
+  ["account", "Confirm", "timed"], ["guest", "Confirm", "timed"], ["guest", "Decline", "timed"],
+] as const) {
+  test(decision === "Confirm" ? `a verified ${actor} can move to an exact ${mode} waitlist opening`
+    : `a verified guest keeps the original when staff declines the ${mode} waitlist move`, async ({ page, browser, baseURL }) => {
     const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
     test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires disposable PostgreSQL and loopback SMTP.")
     if (!baseURL || !mailbox || !process.env.AUTH_SECRET) throw new Error("The offer fixture needs a base URL, mailbox and synthetic auth secret.")
@@ -54,7 +57,7 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
         } })),
         prisma.practice.create({ data: {
           id: practiceId, slug: practiceId, name: practiceName, timezone: "UTC", publicLocationLabel: "New studio",
-          bookingPolicy: { create: { approvalMode: "MANUAL", waitlistTimedOffers: true, staffVisibility: "PUBLIC_LABELS" } },
+          bookingPolicy: { create: { approvalMode: "MANUAL", waitlistTimedOffers: mode === "timed", staffVisibility: "PUBLIC_LABELS" } },
           memberships: { create: { userId: owner.id, role: "OWNER" } },
           fixedLocations: { create: [[newVenueId, "New studio"], [originalVenueId, "Old studio"]].map(([id, name]) => ({
             id, name, timezone: "UTC", published: true,
@@ -152,14 +155,19 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
         await expect(claimant.getByRole("link", { name: /Move Original appointment/ })).toBeVisible()
         await expect(claimant.getByRole("link", { name: /Previously scheduled earlier appointment|Staff-managed appointment/ })).toHaveCount(0)
       } else {
-        await claimant.goto(`${openingLink}?reschedule=guest`)
-        await expect(claimant.getByLabel("Original booking link")).toHaveCount(0)
-        await clickInteractive(claimant.getByRole("button", { name: "Send verification code" }))
-        await expect.poll(async () => (await messages()).length).toBe(2)
-        const code = (await messages())[1].data.match(/\r?\n([A-Za-z0-9_-]{12})\r?\n/)?.[1]
-        expect(code).toBeTruthy()
-        await claimant.getByLabel("Verification code").fill(code!)
-        await claimant.getByRole("button", { name: "Verify email" }).click()
+        if (mode === "timed") {
+          await claimant.goto(`${openingLink}?reschedule=guest`)
+          await expect(claimant.getByLabel("Original booking link")).toHaveCount(0)
+          await clickInteractive(claimant.getByRole("button", { name: "Send verification code" }))
+          await expect.poll(async () => (await messages()).length).toBe(2)
+          const code = (await messages())[1].data.match(/\r?\n([A-Za-z0-9_-]{12})\r?\n/)?.[1]
+          expect(code).toBeTruthy()
+          await claimant.getByLabel("Verification code").fill(code!)
+          await claimant.getByRole("button", { name: "Verify email" }).click()
+        } else {
+          await claimant.goto(openingLink!)
+          await expect(claimant.getByRole("button", { name: "Send verification code" })).toHaveCount(0)
+        }
         await expect(claimant.getByRole("link", { name: "Move an existing booking" })).toBeVisible()
         await claimant.getByRole("link", { name: "Move an existing booking" }).click()
         for (const unavailable of [earlier, otherOriginal, staffManaged]) {
@@ -190,12 +198,19 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
 
       await Promise.all([review(claimant), review(competing)])
       const noticeId = new URL(openingLink!).pathname.split("/").at(-1)!
-      const offer = await prisma.bookingWaitlistTimedOffer.findUniqueOrThrow({ where: { noticeId } })
-      await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: new Date(Date.now() - 60_000) } })
+      const offer = await prisma.bookingWaitlistTimedOffer.findUnique({ where: { noticeId } })
+      expect(Boolean(offer)).toBe(mode === "timed")
+      const busy = offer ? null : await prisma.calendarEvent.create({ data: {
+        practiceId, ownerUserId: owner.id, title: "Synthetic competing reservation",
+        kind: "PERSONAL", status: "ACTIVE", blocksAvailability: true, timezone: "UTC",
+        startsAt: openingTime, endsAt: released.endsAt,
+      } })
+      if (offer) await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: new Date(Date.now() - 60_000) } })
       await claimant.getByRole("button", { name: "Request replacement" }).click()
       await expect(claimant.getByText(/The selected appointment is no longer available/)).toBeVisible()
       await originalStatus("Confirmed by the practice")
-      await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: offer.expiresAt } })
+      if (offer) await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: offer.expiresAt } })
+      if (busy) await prisma.calendarEvent.delete({ where: { id: busy.id } })
       await review(claimant)
       await Promise.all([claimant, competing].map((target) => target.getByRole("button", { name: "Request replacement" }).click()))
       const receipts = [claimant, competing].map((target) => target.getByText("Replacement requested", { exact: true }))

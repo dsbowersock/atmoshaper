@@ -71,18 +71,16 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     await installSignedInSessionCookie(staff.context(), baseURL, owner)
     await staff.goto(`/calendar/booking?practice=${practiceId}`)
     await expect(staff.getByLabel("Timed offer minutes")).toHaveValue("15")
-    const timed = staff.getByLabel("Reserve openings for one verified client")
-    await expect(async () => {
-      if (!(await timed.isChecked())) await timed.press("Space")
-      await expect(timed).toBeChecked({ timeout: 500 })
-    }).toPass()
+    const mode = staff.getByLabel("Opening release mode")
+    await expect(mode).toHaveValue("FIRST_COME")
+    await mode.selectOption("TIMED")
     await staff.getByLabel("Timed offer minutes").fill("12")
     await Promise.all([
       staff.waitForResponse((response) => response.url().includes("/calendar/booking?") && response.request().method() === "POST"),
       staff.getByRole("button", { name: "Save booking policy" }).click(),
     ])
     await staff.reload()
-    await expect(staff.getByLabel("Reserve openings for one verified client")).toBeChecked()
+    await expect(mode).toHaveValue("TIMED")
     await expect(staff.getByLabel("Timed offer minutes")).toHaveValue("12")
 
     const room = await prisma.calendarResource.create({ data: { practiceId, name: "Shared treatment room" } })

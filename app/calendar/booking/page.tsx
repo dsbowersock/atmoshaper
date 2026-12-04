@@ -491,11 +491,15 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                         approval and the required time for card setup or payment before appointment preparation begins.
                       </p>
                     </div>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="waitlistTimedOffers" defaultChecked={policy.waitlistTimedOffers}
-                        className="h-4 w-4 shrink-0 accent-primary" />
-                      <span>Reserve openings for one verified client</span>
-                    </label>
+                    {membership.role === "OWNER" && <div className="space-y-2">
+                      <Label htmlFor="waitlistReleaseMode">Opening release mode</Label>
+                      <select id="waitlistReleaseMode" name="waitlistReleaseMode" defaultValue={policy.waitlistReleaseMode}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                        <option value="FIRST_COME">First-come alerts</option>
+                        <option value="TIMED">Timed offers</option>
+                        <option value="STAFF_ONLY">Staff-led only</option>
+                      </select>
+                    </div>}
                     <div className="space-y-2">
                       <Label htmlFor="waitlistOfferMinutes">Timed offer minutes</Label>
                       <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required

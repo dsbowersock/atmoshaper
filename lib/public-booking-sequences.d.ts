@@ -146,7 +146,7 @@ export function publicBookingSequenceOptions(input: {
   concurrentStartsAt?: string
   itineraryChange?: ItinerarySchedulingChange
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
-  release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
+  release?: { startsAt: Date; endsAt: Date; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][]; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
 }): Promise<PublicBookingSequenceContext>
 

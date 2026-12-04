@@ -1,6 +1,8 @@
 import { waitlistReservationCreateData } from "@/lib/booking-waitlist-reservations"
 import "server-only"
 
+import { staffWaitlistReleasePrefix } from "@/lib/booking-waitlist-release-policy"
+
 import type { Prisma } from "@prisma/client"
 import { getCalendarLocationAccess, lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "@/app/calendar/actions/access"
 import { waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
@@ -50,7 +52,7 @@ async function lockStaffWaitlistAccess(tx: Prisma.TransactionClient, { practiceI
 /** Commit a staff selection and its audit together. The notice ID also fences retries of the same form. */
 export async function createStaffWaitlistOpening(input: StaffRelease) {
   const { id, practiceId, actorUserId, entryId, providerUserId, fixedLocationId, mode, reason } = input
-  const releaseEventId = `staff-waitlist:${id}`
+  const releaseEventId = `${staffWaitlistReleasePrefix}${id}`
   return runCommerceTransaction(prisma, async (tx) => {
     const now = new Date()
     const entry = await tx.bookingWaitlistEntry.findFirst({
@@ -93,7 +95,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     }
 
     const proposed = await queryStaffWaitlistOpening(tx, entry, providerUserId, startsAt, now, fixedLocationId ?? undefined)
-    if (!proposed || (mode === "TIMED" && !proposed.policy.waitlistTimedOffers)) return null
+    if (!proposed) return null
     await lockPractitionerCalendar(tx, [
       ...proposed.reservations.map(({ ownerUserId }) => ownerUserId),
       ...(mode === "TIMED" && recipientUserId ? [recipientUserId] : []),
@@ -119,8 +121,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     })
     if (existing) return null
 
-    const expiresAt = mode === "TIMED" && opening.policy.waitlistTimedOffers
-      ? exactWaitlistOfferExpiry(opening, validatedAt) : null
+    const expiresAt = mode === "TIMED" ? exactWaitlistOfferExpiry(opening, validatedAt) : null
     if (mode === "TIMED" && (!expiresAt || await tx.bookingWaitlistTimedOffer.findFirst({
       where: activeWaitlistRecipientWhere(practiceId, recipientUserId, recipientEmail, validatedAt),
       select: { noticeId: true },

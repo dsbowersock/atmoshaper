@@ -1,5 +1,8 @@
 import "server-only"
 
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import type { Prisma } from "@prisma/client"
 import { allowsCalendarLocation, calendarAccessForMember, calendarLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
@@ -170,7 +173,7 @@ export async function lockFeeAppointment(tx: Db, initial: FeeAppointment) {
     bookingGroupId: initial.bookingGroupId, eventId: initial.eventId }, tx)
 }
 
-/** An outcome write updates scheduling and audit only. A separate merchant action reserves a charge. */
+/** Record the outcome and any released capacity together. A separate merchant action reserves a charge. */
 export async function recordCardReserveOutcome(
   userId: string, practiceId: string, appointmentId: string, outcome: "NO_SHOW" | "CANCELLED",
   reportedCancellationTime = "", now: () => Date = () => new Date(),
@@ -186,15 +189,17 @@ export async function recordCardReserveOutcome(
     const currentTime = now()
     const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)
     // Keep an ordinary checkout's existing key recoverable from the confirmed appointment.
-    if (hasUnresolvedCheckout) return "checkout-pending"
-    if (outcome === "NO_SHOW" && (!graceEndsAt || currentTime < graceEndsAt)) return "grace-pending"
+    if (hasUnresolvedCheckout) return { status: "checkout-pending" as const }
+    if (outcome === "NO_SHOW" && (!graceEndsAt || currentTime < graceEndsAt)) return { status: "grace-pending" as const }
     const cancellationTime = outcome === "CANCELLED"
       ? appointment.cardReserveCancelledAt ?? verifiedCancellationTime(reportedCancellationTime, appointment.practice.timezone, currentTime)
       : null
     if (outcome === "CANCELLED" && ((reportedCancellationTime && !cancellationTime)
       || (cancellationTime && (cancellationTime < appointment.createdAt || cancellationTime > currentTime)))) {
-      return "invalid-cancellation-time"
+      return { status: "invalid-cancellation-time" as const }
     }
+    const released = outcome === "CANCELLED"
+      ? await captureWaitlistCancellationRelease(tx, [appointment.eventId], currentTime) : []
     await tx.calendarEvent.update({ where: { id: appointment.eventId }, data: { status: outcome, blocksAvailability: false } })
     await tx.appointment.update({ where: { id: appointmentId }, data: {
       status: outcome, ...(outcome === "CANCELLED" && { cardReserveCancelledAt: cancellationTime }),
@@ -205,8 +210,13 @@ export async function recordCardReserveOutcome(
       recipientUserIds: appointment.practiceClient.userId ? [appointment.practiceClient.userId] : [],
       payload: { action: outcome === "CANCELLED" ? "APPOINTMENT_CANCELLED" : "APPOINTMENT_NO_SHOW", appointmentId },
     })
-    return "outcome-saved"
+    const releaseId = released.length ? await queueWaitlistCancellationRelease(tx, released) : null
+    return { status: "outcome-saved" as const, releaseId }
   })
-  if (result === "outcome-saved" && outcome === "CANCELLED") await pushCalendarEventToGoogleBestEffort(initial.eventId)
-  return result
+  if (result.releaseId) {
+    const releaseId = result.releaseId
+    after(() => dispatchWaitlistCancellationReleases([releaseId]))
+  }
+  if (result.status === "outcome-saved" && outcome === "CANCELLED") await pushCalendarEventToGoogleBestEffort(initial.eventId)
+  return result.status
 }
