@@ -7,6 +7,7 @@ import { createPortal } from "react-dom"
 import type { FixedLocation } from "@/lib/fixed-practice-locations"
 import { FixedLocationDetails } from "../fixed-location-details"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
+import { AppointmentNoticeFields } from "../appointment-notice-fields"
 import { WaitlistNoticeFields } from "./waitlist-notice-fields"
 import { joinBookingWaitlistAction, requestBookingSequenceAction } from "@/app/calendar/actions"
 import {
@@ -88,6 +89,7 @@ type SequenceOption = {
 export type BookingOptionModel = {
   practiceId: string
   fixedLocations?: FixedLocation[]
+  appointmentNotices?: { smsEnabled: boolean }
   initialService?: string
   rebookReturnPath?: string
   waitlistOpening?: {
@@ -1077,6 +1079,9 @@ export function BookingPicker({
                       </div>
                     })}
                     <GuestHiddenContactInputs isSignedIn={!needsGuestContact} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
+                    {!replacement && model.appointmentNotices && <div className="my-3">
+                      <AppointmentNoticeFields smsEnabled={model.appointmentNotices.smsEnabled} />
+                    </div>}
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
                       <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>

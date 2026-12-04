@@ -27,7 +27,7 @@ export type OperationalRateLimitRequest =
   | { operation: "EMAIL_SECURITY" }
   | { operation: "EMAIL_PRACTICE_INVITATION"; actorId: string }
   | { operation: "EMAIL_PRACTICE_HANDOFF"; actorId: string }
-  | { operation: "EMAIL_WAITLIST_OPENING"; practiceId: string }
+  | { operation: "EMAIL_WAITLIST_OPENING" | "EMAIL_APPOINTMENT_NOTICE"; practiceId: string }
   | { operation: "EMAIL_PRACTICE_IMPORT"; actorId: string }
 
 export type OperationalRateLimitRule = {
@@ -113,6 +113,14 @@ export function resolveOperationalRateLimitRules(
       if (!practice) return null
       return [
         rule("email.waitlist-opening.practice.24h.v1", "RESOURCE", 30, 24 * HOUR_MS, [practice]),
+        ...publicEmailRules(),
+      ]
+    }
+    case "EMAIL_APPOINTMENT_NOTICE": {
+      const practice = identifierComponent("practice", request.practiceId)
+      if (!practice) return null
+      return [
+        rule("email.appointment-notice.practice.24h.v1", "RESOURCE", 50, 24 * HOUR_MS, [practice]),
         ...publicEmailRules(),
       ]
     }

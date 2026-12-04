@@ -24,32 +24,19 @@ export function acceptsWaitlistSmsNumber(phone: string) {
   return hasWaitlistSmsDelivery() && syntheticNumber.test(phone)
 }
 
-/** Completion means the local capture accepted the notice. An ambiguous attempt stays fenced. */
-export async function sendWaitlistOpeningSms(input: {
-  noticeId: string
+/** Appointment and waitlist messages share the same guarded capture boundary. */
+export async function sendControlledBookingSms(input: {
+  key: string
   phone: string
-  openingUrl: string
-  leaveUrl: string
-  timed: boolean
+  message: string
 }): Promise<"DELIVERED" | "NOT_ATTEMPTED" | "AMBIGUOUS"> {
-  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
-  return sendWaitlistSms(input.phone, message, `waitlist-opening:${input.noticeId}:sms`)
-}
-
-/** The withdrawal has an independent delivery identity and omits the staff reason. */
-export async function sendWaitlistWithdrawalSms(noticeId: string, phone: string, leaveUrl: string) {
-  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: The appointment opening is no longer available. Your waitlist entry remains active.\nLeave waitlist: ${leaveUrl}`
-  return sendWaitlistSms(phone, message, `waitlist-withdrawal:${noticeId}:sms`)
-}
-
-async function sendWaitlistSms(phone: string, message: string, idempotencyKey: string): Promise<"DELIVERED" | "NOT_ATTEMPTED" | "AMBIGUOUS"> {
   const endpoint = controlledWaitlistSmsEndpoint()
-  if (!endpoint || !syntheticNumber.test(phone)) return "NOT_ATTEMPTED"
+  if (!endpoint || !syntheticNumber.test(input.phone)) return "NOT_ATTEMPTED"
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ to: phone, message }),
+      headers: { "content-type": "application/json", "idempotency-key": input.key },
+      body: JSON.stringify({ to: input.phone, message: input.message }),
       redirect: "error",
       signal: AbortSignal.timeout(3_000),
     })
@@ -57,4 +44,21 @@ async function sendWaitlistSms(phone: string, message: string, idempotencyKey: s
   } catch {
     return "AMBIGUOUS"
   }
+}
+
+export function sendWaitlistOpeningSms(input: {
+  noticeId: string
+  phone: string
+  openingUrl: string
+  leaveUrl: string
+  timed: boolean
+}) {
+  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
+  return sendControlledBookingSms({ key: `waitlist-opening:${input.noticeId}:sms`, phone: input.phone, message })
+}
+
+/** The withdrawal has an independent delivery identity and omits the staff reason. */
+export function sendWaitlistWithdrawalSms(noticeId: string, phone: string, leaveUrl: string) {
+  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: The appointment opening is no longer available. Your waitlist entry remains active.\nLeave waitlist: ${leaveUrl}`
+  return sendControlledBookingSms({ key: `waitlist-withdrawal:${noticeId}:sms`, phone, message })
 }

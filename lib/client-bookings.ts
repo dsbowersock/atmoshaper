@@ -2,6 +2,8 @@ import "server-only"
 
 import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
+import type { AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
+import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
@@ -18,7 +20,7 @@ import {
 
 const bookingInclude = {
   practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
-    bookingPolicy: { select: { enabled: true } } } },
+    bookingPolicy: { select: { enabled: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
   practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
   event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true } },
@@ -79,8 +81,15 @@ function bookingRevision(rows: Booking) {
   ]))).digest("hex")
 }
 
+/** Consent follows the booking's original anchor even when Calendar reorders its items. */
+function bookingNoticeAnchor(rows: readonly Row[]) {
+  const first = rows[0]
+  return first?.bookingGroupId ? rows.find(({ bookingGroupOrder }) => bookingGroupOrder === 0) : first
+}
+
 function bookingModel(rows: Booking, now: Date) {
   const [first] = rows
+  const noticeAnchor = bookingNoticeAnchor(rows)
   const hold = first.bookingGroup?.prepayment
   const cardTerms = hold?.policyVersion === CARD_RESERVE_POLICY ? hold.cardConsent : null
   const cancelHours = cardTerms && rows.some((row) => !row.cardReserveFeeRevokedAt)
@@ -122,6 +131,11 @@ function bookingModel(rows: Booking, now: Date) {
     cardNoticeHours: cancelHours,
     hasPayment,
     contactPractice: requiresPractice || unresolvedPayment,
+    appointmentNotices: noticeAnchor
+      && rows.some(({ status, startsAt }) => (status === "CONFIRMED" || status === "REQUESTED") && startsAt > now)
+      && (noticeAnchor.noticeChannel || first.practice.bookingPolicy?.confirmationDelayMinutes != null
+        || first.practice.bookingPolicy?.reminderLeadMinutes != null)
+      ? { choice: { channel: noticeAnchor.noticeChannel, phone: noticeAnchor.noticeSmsPhone }, smsEnabled: hasWaitlistSmsDelivery() } : null,
     rebookHref: isPastVisit && publicPath ? first.serviceVariantId
       ? `${publicPath}?service=${encodeURIComponent(first.serviceVariantId)}`
       : publicPath : null,
@@ -200,6 +214,26 @@ async function lockClientBooking(tx: Db, rows: Booking) {
 async function lockBookingEvents(tx: Db, rows: Booking) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "CalendarEvent" WHERE id IN (${Prisma.join(rows.map((row) => row.eventId))}) ORDER BY id FOR UPDATE`)
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Appointment" WHERE id IN (${Prisma.join(rows.map((row) => row.id))}) ORDER BY id FOR UPDATE`)
+}
+
+/** A scoped guest link and an account booking can change the preference for their own booking. */
+export async function setClientAppointmentNoticeChoice(credential: ClientBookingCredential, choice: AppointmentNoticeChoice) {
+  return prisma.$transaction(async (tx) => {
+    const initial = await readBooking(tx, credential, new Date())
+    const originalAnchor = initial && bookingNoticeAnchor(initial)
+    if (!originalAnchor) return false
+    await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${originalAnchor.id} FOR UPDATE`
+    const now = new Date()
+    const rows = await readBooking(tx, credential, now)
+    const anchor = rows && bookingNoticeAnchor(rows)
+    if (!rows || anchor?.id !== originalAnchor.id || !bookingModel(rows, now).appointmentNotices) return false
+    // A contact preference change should leave any open booking action revision usable.
+    await tx.appointment.update({
+      where: { id: anchor.id },
+      data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: now, updatedAt: anchor.updatedAt },
+    })
+    return true
+  })
 }
 
 /** Recheck ownership, payment state, cutoffs and the UI revision under the mutation locks. */
@@ -357,6 +391,20 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
   if (!rows) return null
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
+  // Copy only the current choice, after locking the original, so a withdrawal
+  // during payment or practice approval also applies to the replacement.
+  const newAnchor = bookingNoticeAnchor(proposed)
+  const sourceAnchor = bookingNoticeAnchor(rows)
+  if (newAnchor && sourceAnchor?.noticePreferenceAt) {
+    await tx.appointment.update({
+      where: { id: newAnchor.id },
+      data: {
+        noticeChannel: sourceAnchor.noticeChannel,
+        noticeSmsPhone: sourceAnchor.noticeSmsPhone,
+        noticePreferenceAt: sourceAnchor.noticePreferenceAt,
+      },
+    })
+  }
   // The original remains reserved until this transaction accepts the move.
   const released = await captureWaitlistCancellationRelease(tx, eventIds)
   await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })
