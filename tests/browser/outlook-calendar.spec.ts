@@ -83,8 +83,9 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
     const connection = await prisma.calendarConnection.findFirstOrThrow({ where: { userId: owner.id, provider: "OUTLOOK" } })
     expect(connection.encryptedRefreshToken).not.toContain("fixture-refresh")
 
-    await page.getByLabel("Synthetic personal calendar", { exact: true }).check()
-    const targets = page.getByLabel("Calendar for appointment exports")
+    const outlook = page.getByRole("main")
+    await outlook.getByRole("checkbox", { name: "Synthetic personal calendar", exact: true }).check()
+    const targets = outlook.getByRole("combobox", { name: /^Calendar for appointment exports\b/ })
     await expect(targets.locator("option")).toHaveCount(2)
     await targets.selectOption({ label: "Synthetic export calendar" })
     await page.getByRole("button", { name: "Save Outlook settings" }).click()
