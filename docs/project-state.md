@@ -6,6 +6,12 @@ Spec #178 is in progress on `codex/spec-178`, starting from verified main commit
 
 Desktop and mobile acceptance uses disposable local PostgreSQL and controlled provider fixtures. GitHub CI runs on the integration branch with Vercel previews disabled for that branch. Provider verification, deployment, and hosted migrations require their applicable approvals.
 
+## December 3 scheduling and booking parity
+
+[Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) and its 58 linked tickets define the implementation. Start with the [scheduling and booking guide](wiki/scheduling-and-booking.md) for the glossary, availability decision, waitlist plan, and worktree preflight. The first improvement is the appointment waitlist, and the first complete acceptance journey is a solo practice switching to AtmoShaper.
+
+The service-editor [PR #176](https://github.com/dsbowersock/atmoshaper/pull/176) merged at `dc1b0b30`. [PR #177](https://github.com/dsbowersock/atmoshaper/pull/177) is the follow-up for reassignment and approval conflicts during prep or cleanup. The GitHub PRs carry live status. Production rollout and the hosted category migration remain separate approval decisions.
+
 ## December 3 private practice service editor candidate
 
 [Issue #171](https://github.com/dsbowersock/atmoshaper/issues/171) is integrated locally on `codex/spec-171`. Practice owners can save up to 30 variants with per-row prices and timing, reuse workspace categories, and assign multiple required resources. Public booking displays client arrival and finish while the provider calendar and resource bookings retain the full reservation. The category migration preserves existing service assignments and historical appointment snapshots.
