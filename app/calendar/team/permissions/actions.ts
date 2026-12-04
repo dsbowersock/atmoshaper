@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
-import { calendarPermissionRecord } from "@/lib/calendar-location-permissions"
+import { CALENDAR_CAPABILITIES, calendarPermissionRecord, type CalendarCapability } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { currentUserId, fieldBoolean, fieldString, lockCalendarOperatorAccess } from "../../actions/access"
 
-function readScope(form: FormData, capability: "view" | "change", knownLocations: ReadonlySet<string>) {
+function readScope(form: FormData, capability: CalendarCapability, knownLocations: ReadonlySet<string>) {
   const mode = fieldString(form, capability)
   if (mode === "inherit") return undefined
   if (mode !== "all" && mode !== "selected") throw new Error("Choose a valid Calendar permission.")
@@ -36,9 +36,10 @@ export async function saveCalendarPermissions(form: FormData) {
       select: { calendarRoleDefaults: true, fixedLocations: { select: { id: true } } },
     })
     const locations = new Set(practice.fixedLocations.map(({ id }) => id))
-    const view = readScope(form, "view", locations)
-    const change = readScope(form, "change", locations)
-    const policy = { ...(view && { view }), ...(change && { change }) }
+    const policy = Object.fromEntries(CALENDAR_CAPABILITIES.flatMap((capability) => {
+      const scope = readScope(form, capability, locations)
+      return scope ? [[capability, scope]] : []
+    }))
 
     if (memberId) {
       const saved = await tx.practiceMembership.updateMany({

@@ -155,3 +155,168 @@ test("owner defaults and explicit staff grants scope Calendar, requests, counts 
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, frontDesk.id] } } })
   }
 })
+
+test("staff authorize refunds only for a visible, settled receipt from an entitled original merchant", async ({ page, context, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || process.env.ATMO_REFUND_AUTHORIZATION_QA !== "1",
+    "Requires disposable Browser-QA PostgreSQL and synthetic Stripe and Square receipt configuration.")
+  if (!baseURL) throw new Error("Refund authorization QA needs a base URL.")
+  test.setTimeout(120_000)
+  const run = randomUUID().replaceAll("-", "")
+  const [owner, staff, buyer] = ["Owner", "Reception", "Buyer"].map((name) => ({
+    id: `refund-${name}-${run}`, name: `Synthetic ${name}`, email: `refund-${name}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const practiceId = `refund-${run}`
+  const north = `north-${run}`
+  const south = `south-${run}`
+  const serviceTypeId = `service-${run}`
+  const practiceClientId = `client-${run}`
+  const membershipId = `reception-${run}`
+  const stripeMerchantRef = `stripe-merchant-${run}`
+  const squareMerchantRef = `square-merchant-${run}`
+  const stripeAccountId = `acct_${run}`
+  const squareSellerId = `seller-${run}`
+  const squareLocationId = `square-location-${run}`
+  const stripePaymentIntent = `pi_${run}`
+  const squarePaymentId = `sq-payment-${run}`
+  const stripeAppointmentId = `stripe-appointment-${run}`
+  const squareAppointmentId = `square-appointment-${run}`
+  const stripePath = `/calendar/reception-payments?practice=${practiceId}&appointment=${stripeAppointmentId}`
+  const squarePath = `/calendar/square-appointment-payment?practice=${practiceId}&appointment=${squareAppointmentId}`
+  const contexts = await Promise.all([staff, buyer].map(() => browser.newContext({
+    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+    isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch,
+  })))
+  const startsAt = new Date(Date.now() + 24 * 60 * 60_000)
+  const endsAt = new Date(+startsAt + 30 * 60_000)
+  const users = [owner, staff, buyer]
+
+  try {
+    await prisma.$transaction([
+      ...users.map((user) => prisma.user.create({ data: {
+        ...user, emailVerified: new Date(), legalAcceptances: { create: requiredLegalDocumentsForEvent("registration")
+          .map((document) => ({ documentKey: document.key, documentVersion: document.version })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic refund practice", timezone: "UTC",
+        memberships: { create: [{ userId: owner.id, role: "OWNER" }, { id: membershipId, userId: staff.id, role: "STAFF" }] },
+        fixedLocations: { create: [{ id: north, name: "North studio", timezone: "UTC", weeklyHours: [] },
+          { id: south, name: "South studio", timezone: "UTC", weeklyHours: [] }] },
+        clients: { create: { id: practiceClientId, userId: buyer.id, displayName: buyer.name } },
+        serviceTypes: { create: { id: serviceTypeId, name: "Synthetic service", durationMinutes: 30 } },
+        stripeMerchant: { create: {
+          id: stripeMerchantRef, accountId: stripeAccountId, livemode: false, kind: "EXISTING_STANDARD", collectionEnabled: false,
+        } },
+        squareMerchant: { create: {
+          id: squareMerchantRef, merchantId: squareSellerId, mode: "sandbox", applicationId: "synthetic-refund-app",
+          locationId: squareLocationId, locationName: "Synthetic Square location", sellerName: "Original Square business",
+        } },
+      } }),
+      prisma.practiceStripeReceptionGrant.create({ data: { membershipId, merchantId: stripeMerchantRef } }),
+      prisma.practiceSquareReceptionGrant.create({ data: { membershipId, merchantId: squareMerchantRef } }),
+      ...([
+        { id: stripeAppointmentId, fixedLocationId: north, stripe: true, seller: "Original Stripe business" },
+        { id: squareAppointmentId, fixedLocationId: south, stripe: false, seller: "Original Square business" },
+      ].map(({ id, fixedLocationId, stripe, seller }) => prisma.calendarEvent.create({ data: {
+        id: `event-${id}`, practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Synthetic paid appointment",
+        startsAt, endsAt, timezone: "UTC", status: "CONFIRMED",
+        appointment: { create: {
+          id, practiceId, therapistId: owner.id, practiceClientId, serviceTypeId, startsAt, endsAt, status: "CONFIRMED",
+          fixedLocationId, originalMerchantPracticeId: practiceId, originalMerchantLabel: seller, servicePriceCents: 5500, serviceCurrency: "USD",
+          ...(stripe ? {
+            originalStripeMerchantId: stripeMerchantRef, stripePayment: { create: {
+              merchantAccountId: stripeAccountId, livemode: false, amountCents: 5500, currency: "usd",
+              paymentIntentId: stripePaymentIntent, paidAt: new Date(), sellerName: seller,
+            } },
+          } : {
+            originalSquareMerchantId: squareMerchantRef, squarePayment: { create: {
+              merchantRef: squareMerchantRef, merchantId: squareSellerId, locationId: squareLocationId, mode: "sandbox",
+              amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: new Date(), sellerName: seller,
+            } },
+          }),
+        } },
+      } }))),
+    ])
+
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await installSignedInSessionCookie(contexts[0], baseURL, staff)
+    await installSignedInSessionCookie(contexts[1], baseURL, buyer)
+    const staffPage = await contexts[0].newPage()
+    const buyerPage = await contexts[1].newPage()
+    const authorize = (target: typeof page) => target.getByRole("button", { name: "Authorize refund", exact: true })
+    const amount = (target: typeof page) => target.getByLabel("Refund amount (USD)", { exact: true })
+    const authorized = (target: typeof page, business: string) => target.getByText(`$12.50 authorized for ${business}.`, { exact: true })
+
+    await staffPage.goto(stripePath)
+    await expect(staffPage.getByText("Stripe confirmed payment to Original Stripe business.")).toBeVisible()
+    await expect(authorize(staffPage)).toHaveCount(0)
+    await page.goto(`/calendar/team/permissions?practice=${practiceId}`)
+    const form = page.getByRole("form", { name: staff.name, exact: true })
+    const refundGrant = form.getByRole("group", { name: "Authorize refunds", exact: true })
+    const refundScope = refundGrant.getByLabel("Access", { exact: true })
+    await selectLocations(form, "Booking changes")
+    await selectLocations(form, "Authorize refunds", "North studio")
+    await form.getByRole("button", { name: "Save permissions" }).click()
+    await expect(page).toHaveURL(/saved=1$/)
+    await staffPage.goto(squarePath)
+    await expect(staffPage.getByText("Square confirmed payment to Original Square business.")).toBeVisible()
+    await expect(authorize(staffPage)).toHaveCount(0)
+
+    await staffPage.goto(stripePath)
+    await amount(staffPage).fill("12.50")
+    await refundScope.selectOption("inherit")
+    await form.getByRole("button", { name: "Save permissions" }).click()
+    await expect(page).toHaveURL(/saved=2$/)
+    await authorize(staffPage).click()
+    await expect(staffPage.getByText(/This refund authorization is unavailable/)).toBeVisible()
+
+    await selectLocations(form, "Authorize refunds", "North studio")
+    await refundGrant.getByLabel("South studio", { exact: true }).check()
+    await form.getByRole("button", { name: "Save permissions" }).click()
+    await expect(page).toHaveURL(/saved=3$/)
+
+    const retry = await contexts[0].newPage()
+    await Promise.all([staffPage.goto(stripePath), retry.goto(stripePath)])
+    await Promise.all([staffPage, retry].map((target) => amount(target).fill("12.50")))
+    await Promise.all([staffPage, retry].map((target) => authorize(target).click()))
+    await Promise.all([staffPage, retry].map((target) => expect(authorized(target, "Original Stripe business")).toBeVisible()))
+    await expect(staffPage.getByText(stripePaymentIntent, { exact: true })).toBeVisible()
+    await expect(staffPage.getByText("$55.00", { exact: true })).toBeVisible()
+
+    await staffPage.goto(squarePath)
+    await amount(staffPage).fill("12.50")
+    await prisma.practiceSquareReceptionGrant.delete({ where: { membershipId_merchantId: { membershipId, merchantId: squareMerchantRef } } })
+    await authorize(staffPage).click()
+    await expect(staffPage.getByText(/This refund authorization is unavailable/)).toBeVisible()
+    await prisma.practiceSquareReceptionGrant.create({ data: { membershipId, merchantId: squareMerchantRef } })
+    await staffPage.goto(squarePath)
+    await amount(staffPage).fill("12.50")
+    await authorize(staffPage).click()
+    await expect(authorized(staffPage, "Original Square business")).toBeVisible()
+    await expect(staffPage.getByText(squarePaymentId, { exact: true })).toBeVisible()
+
+    await buyerPage.goto(`/calendar/square-appointment-payment?appointment=${squareAppointmentId}`)
+    await expect(buyerPage.getByText("Square confirmed payment to Original Square business.")).toBeVisible()
+    await expect(buyerPage.getByRole("heading", { name: "Refund authorization" })).toHaveCount(0)
+    await expect(buyerPage.getByText(squarePaymentId, { exact: true })).toHaveCount(0)
+
+    const audit = await prisma.calendarAuditLog.findMany({ where: { practiceId, action: "APPOINTMENT_REFUND_AUTHORIZED" } })
+    expect(audit).toHaveLength(2)
+    expect(audit).toEqual(expect.arrayContaining(["stripe", "square"].map((provider) => expect.objectContaining({
+      actorUserId: staff.id, metadata: expect.objectContaining({ provider, amountCents: 1250, paidAmountCents: 5500, currency: "USD" }),
+    }))))
+    expect(await prisma.appointmentStripePayment.findUnique({ where: { appointmentId: stripeAppointmentId } }))
+      .toMatchObject({ merchantAccountId: stripeAccountId, amountCents: 5500, currency: "usd", paymentIntentId: stripePaymentIntent, paidAt: expect.any(Date) })
+    expect(await prisma.appointmentSquarePayment.findUnique({ where: { appointmentId: squareAppointmentId } }))
+      .toMatchObject({ merchantId: squareSellerId, locationId: squareLocationId, amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: expect.any(Date) })
+  } finally {
+    await Promise.all(contexts.map((item) => item.close()))
+    await prisma.appointmentStripePayment.deleteMany({ where: { appointmentId: stripeAppointmentId } })
+    await prisma.appointmentSquarePayment.deleteMany({ where: { appointmentId: squareAppointmentId } })
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+    await prisma.practiceSquareMerchant.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  }
+})

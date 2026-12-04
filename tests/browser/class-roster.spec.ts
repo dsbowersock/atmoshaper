@@ -27,7 +27,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
   const calendarPath = `/calendar?practice=${practiceId}&date=${date}`
   const bookingPath = `/book/${practiceId}`
   const classTitle = "Synthetic mobility workshop"
-  const accounts = await Promise.all([ada, lin, visitor].map(() =>
+  const accounts = await Promise.all([ada, lin, visitor, owner].map(() =>
     browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })))
 
   try {
@@ -44,6 +44,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
         memberships: { create: [
           { userId: owner.id, role: "OWNER" }, { userId: instructor.id, role: "THERAPIST" }, { userId: staff.id, role: "STAFF" },
         ] },
+        clients: { create: [ada, lin, visitor].map(({ id, name }) => ({ userId: id, displayName: name })) },
         availabilityRules: { create: [owner, instructor].map(({ id }) => ({
           therapistId: id, dayOfWeek: bookedDate.getUTCDay(), startMinute: 9 * 60, endMinute: 12 * 60, timezone: "UTC",
         })) },
@@ -71,7 +72,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
       } }),
     ])
     await installSignedInSessionCookie(context, baseURL, staff)
-    await Promise.all(accounts.map((account, index) => installSignedInSessionCookie(account, baseURL, [ada, lin, visitor][index])))
+    await Promise.all(accounts.map((account, index) => installSignedInSessionCookie(account, baseURL, [ada, lin, visitor, owner][index])))
     const [first, second, outside] = await Promise.all(accounts.map((account) => account.newPage()))
 
     async function fillClass(target: Page, title: string, starts: string, published = true, room = roomId, teacher = instructor.id) {
@@ -164,8 +165,8 @@ test("staff publish a class and concurrent client bookings fill only the availab
     })))
     await Promise.all([first, second].map((client) => reserve(client).click()))
     const outcomes = await Promise.all([first, second].map(async (client) => {
-      const accepted = client.getByText("Your seat is reserved.", { exact: true })
-      const full = client.getByText("This class is full.", { exact: true })
+      const accepted = client.getByText("Your seat is reserved.", { exact: true }).filter({ visible: true })
+      const full = client.getByText("This class is full.", { exact: true }).filter({ visible: true })
       await expect(accepted.or(full)).toBeVisible()
       return accepted.isVisible()
     }))
@@ -173,7 +174,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
 
     const winner = [first, second][outcomes.indexOf(true)]
     await winner.reload()
-    await expect(winner.getByText("Your seat is reserved.", { exact: true })).toBeVisible()
+    await expect(winner.getByText("Your seat is reserved.", { exact: true }).filter({ visible: true })).toBeVisible()
 
     await page.goto(rosterPath)
     await expect(rosterContent.getByText("1 of 1 seats reserved", { exact: true })).toBeVisible()
@@ -184,6 +185,66 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await expect(rosterContent.getByText("Attendance saved.", { exact: true })).toBeVisible()
     await page.reload()
     await expect(rosterContent.getByLabel("Attendance")).toHaveValue("ATTENDED")
+
+    const ownerPage = await accounts[3].newPage()
+    await ownerPage.goto(`/calendar/team/permissions?practice=${practiceId}`)
+    const grants = ownerPage.getByRole("form", { name: staff.name, exact: true })
+    const capacityGrant = grants.getByRole("group", { name: "Override class capacity" })
+    const override = (target: Page) => target.getByRole("button", { name: "Reserve additional seat", exact: true })
+    async function allowOverride(allowed: boolean) {
+      const previous = new URL(ownerPage.url()).searchParams.get("saved")
+      await capacityGrant.getByLabel("Access", { exact: true }).selectOption(allowed ? "selected" : "inherit")
+      if (allowed) await capacityGrant.getByLabel("Include items without a fixed location").check()
+      await grants.getByRole("button", { name: "Save permissions" }).click()
+      await expect.poll(() => new URL(ownerPage.url()).searchParams.get("saved")).toBe(String(Number(previous) + 1))
+    }
+    const loser = outcomes[0] ? lin : ada
+    async function chooseOverride(target: Page) {
+      await target.getByLabel("Participant", { exact: true }).selectOption({ label: loser.name })
+      await target.getByLabel("Override reason").selectOption({ label: "Room setup verified" })
+    }
+    await expect(override(page)).toHaveCount(0)
+    await allowOverride(true)
+    await page.reload()
+    await chooseOverride(page)
+
+    // A stale roster submitted after revocation has no authority.
+    await allowOverride(false)
+    await override(page).click()
+    await expect(page.getByText("This class capacity override is unavailable.")).toBeVisible()
+    await expect(rosterContent.getByText("1 of 1 seats reserved", { exact: true })).toBeVisible()
+    await allowOverride(true)
+    await page.reload()
+    await chooseOverride(page)
+
+    const occupied = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, kind: "PERSONAL", title: "Synthetic room hold", timezone: "UTC",
+      startsAt: bookedDate, endsAt: new Date(+bookedDate + 30 * 60_000), status: "CONFIRMED", blocksAvailability: true,
+      resourceBookings: { create: { resourceId: roomId, startsAt: bookedDate, endsAt: new Date(+bookedDate + 30 * 60_000) } },
+    } })
+    await override(page).click()
+    await expect(page.getByText("The instructor or a required resource is unavailable for this session.")).toBeVisible()
+    await prisma.calendarEvent.delete({ where: { id: occupied.id } })
+
+    // Two submitted copies of one exception hold a single seat and one audit entry.
+    const duplicate = await context.newPage()
+    await Promise.all([page.reload(), duplicate.goto(rosterPath)])
+    await Promise.all([chooseOverride(page), chooseOverride(duplicate)])
+    await Promise.all([override(page).click(), override(duplicate).click()])
+    await Promise.all([page, duplicate].map((target) => expect(
+      target.getByText(/Additional seat reserved|This participant already has a seat/),
+    ).toBeVisible()))
+    await page.reload()
+    await expect(rosterContent.getByText("2 reserved · published capacity 1", { exact: true })).toBeVisible()
+    await expect(rosterContent.getByText(loser.name, { exact: true })).toBeVisible()
+    await expect(rosterContent.getByLabel("Attendance").nth(0)).toHaveValue("ATTENDED")
+    await expect(rosterContent.getByLabel("Attendance").nth(1)).toHaveValue("RESERVED")
+    const exceptions = await prisma.calendarAuditLog.findMany({ where: { practiceId, action: "CLASS_CAPACITY_OVERRIDDEN" } })
+    expect(exceptions).toHaveLength(1)
+    expect(exceptions[0]).toMatchObject({ actorUserId: staff.id, metadata: { capacity: 1, reservedAfter: 2, reason: "room-setup-verified" } })
+    await outside.goto(bookingPath)
+    await expect(outside.getByText("This class is full.", { exact: true }).filter({ visible: true })).toBeVisible()
+    await expect(outside.getByText("Room setup verified", { exact: true })).toHaveCount(0)
   } finally {
     await Promise.all(accounts.map((account) => account.close()))
     await prisma.practice.deleteMany({ where: { id: practiceId } })
@@ -302,8 +363,8 @@ test("staff publish a recurring class and manage each occurrence independently",
     await expect(sessionCards(secondClient).nth(2).getByRole("button", { name: "Reserve a seat" })).toBeVisible()
 
     await page.goto(rosterPaths[0])
-    await expect(main.getByText(guest.name, { exact: true })).toBeVisible()
-    await expect(main.getByText(otherGuest.name, { exact: true })).toHaveCount(0)
+    await expect(main.getByRole("listitem").getByText(guest.name, { exact: true })).toBeVisible()
+    await expect(main.getByRole("listitem").getByText(otherGuest.name, { exact: true })).toHaveCount(0)
     await expect(main.getByRole("button", { name: "Move this session" })).toHaveCount(0)
     await main.getByLabel("Attendance").selectOption("ATTENDED")
     await main.getByRole("button", { name: "Save attendance" }).click()
@@ -311,8 +372,8 @@ test("staff publish a recurring class and manage each occurrence independently",
 
     const seriesNav = main.getByRole("navigation", { name: "Class sessions", exact: true })
     await seriesNav.getByRole("link", { name: /^Session 2 ·/ }).click()
-    await expect(main.getByText(otherGuest.name, { exact: true })).toBeVisible()
-    await expect(main.getByText(guest.name, { exact: true })).toHaveCount(0)
+    await expect(main.getByRole("listitem").getByText(otherGuest.name, { exact: true })).toBeVisible()
+    await expect(main.getByRole("listitem").getByText(guest.name, { exact: true })).toHaveCount(0)
     await expect(main.getByLabel("Attendance")).toHaveValue("RESERVED")
     await seriesNav.getByRole("link", { name: /^Session 3 ·/ }).click()
     await expect(main.getByText("0 of 1 seats reserved", { exact: true })).toBeVisible()
