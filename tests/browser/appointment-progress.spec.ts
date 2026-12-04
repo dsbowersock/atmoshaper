@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { accountClientBookingHref, createClientBookingToken } from "../../lib/client-booking-access"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
@@ -7,6 +7,14 @@ import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browse
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test.use({ timezoneId: "UTC" })
+
+/** Server-rendered controls can become visible before their React handlers are attached. */
+async function clickInteractive(button: Locator) {
+  await expect.poll(() => button.evaluate((node) =>
+    Object.keys(node).some((property) => property.startsWith("__reactProps")),
+  )).toBe(true)
+  await button.click()
+}
 
 test("account, guest and staff check-ins preserve the reservation and respect Calendar scope", async ({ browser, page, context, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
@@ -103,13 +111,13 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     const guestToken = createClientBookingToken(guestVisit, new Date(now + 60 * 60_000), secret)
     const guestPath = `/book/manage/guest#${guestToken}`
     await accountPage.goto(bookingPath)
-    await accountPage.getByRole("button", { name: "Check in", exact: true }).click()
+    await clickInteractive(accountPage.getByRole("button", { name: "Check in", exact: true }))
     await expect(accountPage.getByText("Your check-in was recorded.")).toBeVisible()
     await expect(accountPage.getByText("Checked in", { exact: true })).toBeVisible()
 
     await page.goto(calendarPath)
     async function openAppointment(target: Page, title: string) {
-      await target.getByRole("button", { name: `Appointment progress for ${title}`, exact: true }).click()
+      await clickInteractive(target.getByRole("button", { name: `Appointment progress for ${title}`, exact: true }))
       const dialog = target.getByRole("dialog", { name: "Appointment progress" })
       await expect(dialog).toBeVisible()
       return dialog
@@ -131,7 +139,7 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await Promise.all([guestPage.goto(guestPath), guestRetry.goto(guestPath)])
     const bothCheckInButtons = [guestPage, guestRetry].map((target) => target.getByRole("button", { name: "Check in", exact: true }))
     await Promise.all(bothCheckInButtons.map((button) => expect(button).toBeVisible()))
-    await Promise.all(bothCheckInButtons.map((button) => button.click()))
+    await Promise.all(bothCheckInButtons.map(clickInteractive))
     for (const target of [guestPage, guestRetry]) {
       await expect(target.getByText("Your check-in was recorded.")).toBeVisible()
       await expect(target.getByText("Checked in", { exact: true })).toBeVisible()
