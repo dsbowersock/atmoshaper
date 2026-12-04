@@ -14,6 +14,7 @@ import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
+import * as appointmentProgress from "../lib/appointment-progress.js"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
@@ -232,6 +233,7 @@ function fixturePage(app) {
     "@/app/calendar/actions": app.actions,
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/appointment-progress": appointmentProgress,
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
     "@/lib/practice-payments/pilot-access": pilotAccess,
