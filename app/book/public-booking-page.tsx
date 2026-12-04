@@ -111,6 +111,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           select: {
             enabled: true,
             publicRosterConfigured: true,
+            classWaitlistEnabled: true,
             approvalMode: true,
             minNoticeMinutes: true,
             maxAdvanceDays: true,
@@ -308,7 +309,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
-      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()} />
+      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()}
+      waitlistsEnabled={practice.bookingPolicy?.classWaitlistEnabled === true} />
   ) : null
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath

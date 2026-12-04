@@ -3,12 +3,10 @@
 import { refresh, revalidatePath } from "next/cache"
 import { unstable_rethrow } from "next/navigation"
 import { getCurrentSession } from "@/auth"
-import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, countClassSeatCommitments, isPublicClassInstructor, lockClassEnrollment, lockCourseEnrollment, publicClassWhere, staffClassScope, type CourseSessionTime } from "@/lib/class-booking"
+import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classReservationPolicy, classRosterPath, countClassSeatCommitments, isPublicClassInstructor, lockClassEnrollment, lockCourseEnrollment, offersUnpaidIndividualClassSeats, publicClassWhere, staffClassScope, type CourseSessionTime } from "@/lib/class-booking"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { MAX_CLASS_OCCURRENCES } from "@/lib/class-recurrence"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
-import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
-import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
 import { assertCalendarLocationChange, fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
 import { CalendarReservationConflictError, OutsideProviderAvailabilityError } from "./availability"
@@ -20,18 +18,6 @@ export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" 
 const unavailable: ClassActionState = { status: "error", message: "This class is unavailable." }
 const courseUnavailable: ClassActionState = { status: "error", message: "This course is unavailable." }
 const courseChanged: ClassActionState = { status: "error", message: "The course schedule changed. Refresh the page and review all sessions." }
-
-/** Hold publication steady while a public reservation reads its practice and class policy. */
-async function classReservationPolicy(tx: Prisma.TransactionClient, practiceId: string, userId: string) {
-  await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR SHARE`
-  const policy = await tx.bookingPolicy.findUnique({
-    where: { practiceId }, select: { enabled: true, publicRosterConfigured: true },
-  })
-  const access = await appointmentPilotBookingAccess(tx, practiceId, userId)
-  if (access === "denied" || (access === "public" && !policy?.enabled)
-    || !await hasPracticeClientScheduling(tx, practiceId)) return null
-  return { rosterConfigured: policy?.publicRosterConfigured ?? false }
-}
 
 const reservationSessionSelect = {
   id: true, instructorId: true, capacity: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
@@ -80,8 +66,7 @@ export async function reserveClassSeat(
           series: { select: { courseEnrollmentEnabled: true, courseDropInAllowed: true } },
         },
       })
-      if (!calendarClass || calendarClass.groupSeatPriceCents !== null || calendarClass.attendeePaidEnabled
-        || (calendarClass.series?.courseEnrollmentEnabled && !calendarClass.series.courseDropInAllowed)
+      if (!calendarClass || !offersUnpaidIndividualClassSeats(calendarClass)
         || !await isPublicClassInstructor(tx, practiceId, calendarClass.instructorId, policy.rosterConfigured)) {
         return unavailable
       }
@@ -105,6 +90,7 @@ export async function reserveClassSeat(
         select: { id: true },
       })
       await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id } })
+      await tx.calendarClassWaitlistEntry.deleteMany({ where: { classId, practiceClientId: client.id } })
       return { status: "reserved" }
     })
   } catch (error) {
@@ -196,6 +182,10 @@ export async function reserveClassCourse(
           data: { courseEnrollment: true },
         })
       }
+      // A course seat satisfies any active waitlist entry for that session.
+      await tx.calendarClassWaitlistEntry.deleteMany({
+        where: { classId: { in: sessionIds }, practiceClient: { practiceId, userId } },
+      })
       return { status: "reserved" }
     }, { timeout: 20_000 })
     if (result.status === "reserved") refresh()

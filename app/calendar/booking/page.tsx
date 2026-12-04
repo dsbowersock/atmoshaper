@@ -407,6 +407,19 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     </div>
                   </fieldset>
                   <Separator />
+                  <fieldset className="space-y-2">
+                    <legend className="mb-2 font-medium">Class waitlists</legend>
+                    <input type="hidden" name="classWaitlistSettings" value="present" />
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="classWaitlistEnabled" defaultChecked={practice.bookingPolicy?.classWaitlistEnabled}
+                        className="h-4 w-4 shrink-0 accent-primary" />
+                      <span>Enable class waitlists</span>
+                    </label>
+                    <p className="text-sm text-muted-foreground">
+                      Enable a waitlist from each eligible class roster. Signed-in clients can join a full class and return to the booking page to accept an opening.
+                    </p>
+                  </fieldset>
+                  <Separator />
                   <div className="grid gap-4 md:grid-cols-4">
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="publicLocationLabel">Public location label</Label>
