@@ -605,6 +605,12 @@ The worker passed gift credit and adjacent package/pass journeys on both devices
 
 #220 can start because #211, #218, and #219 are integrated. #225 and #235 continue independently.
 
+### Batch 49 · Report on bookings and schedule outcomes
+
+**Verified integration source** `9aa8c888d725cef83e192693d9531382d7ba4f63` · **Ticket** #225
+
+Staff Calendar reports reconcile future bookings, utilization, cancellations, no-shows, booking sources, and repeat appointments within the selected practice-local dates and current Calendar access. Prior past confirmed and completed appointments use the same eligibility as Book again. Independent desktop and mobile Chromium passed four report and real rebooking cases. The combined source passed 82 focused cases, lane inventory, lint, TypeScript, and diff checks. #235 continues independently. [Report verification](2026-12-04-calendar-booking-reports.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

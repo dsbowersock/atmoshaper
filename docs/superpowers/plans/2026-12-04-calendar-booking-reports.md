@@ -29,3 +29,9 @@ The report reconciles appointment records owned by the selected practice. Calend
 The focused suites passed 52/52, the CI lane inventory contract passed, and targeted lint, TypeScript, and diff checks passed. The desktop dev server logged chunk-load messages during context teardown after the final assertion. Both browser projects completed successfully.
 
 The branch reconciled to the current integration tip `51cf1d42e5666c85c45841c092f0824f11dd93e0`, including the separately verified client calendar export. The reconciled code head `7f3dad4f5580c17f9af8290175140900b373d32f` passed 55 focused checks, the browser lane contract, changed-file lint, TypeScript, and diff checks. All report application and test paths match the source that passed both browser projects. Independent browser verification of the combined tree is a separate integration check.
+
+## Independent integration verification
+
+The independent review identified that ordinary appointments can remain confirmed after they end and still qualify for Book again. The correction uses the same eligible outcomes in the report and client booking flow. The report counts repeat appointments only if the earlier appointment ended before the new appointment was booked and remains visible to the staff member.
+
+Exact source `9aa8c888d725cef83e192693d9531382d7ba4f63`, reconciled with verified gift-credit receipt `0d4e343bfc6cf451c257796d89578fb441ff91b2`, passed all four desktop and mobile Chromium cases on disposable PostgreSQL. The staff report cases verified current permissions, the selected local dates, source and outcome totals, and reserved and scheduled minutes. Both client cases booked again after a past confirmed appointment and observed two repeat bookings in the staff report. The combined source passed 82 focused checks, the browser lane contract, changed-file lint, TypeScript, and diff checks.
