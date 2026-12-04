@@ -24,6 +24,7 @@ import { revalidateCalendarRoutes } from "./revalidation"
 import {
   STAFF_ROLES,
   assertPracticeAccess,
+  assertCalendarLocationChange,
   currentUserId,
   formOrObjectValue,
 } from "./access"
@@ -64,6 +65,7 @@ function hasStaleRescheduleSnapshot(
 
   return currentEvent.startsAt.getTime() !== snapshot.startsAt.getTime()
     || currentEvent.endsAt.getTime() !== snapshot.endsAt.getTime()
+    || currentEvent.appointment?.fixedLocationId !== snapshot.appointment?.fixedLocationId
     || currentEvent.status !== snapshot.status
     || currentEvent.ownerUserId !== snapshot.ownerUserId
     || currentEvent.blocksAvailability !== snapshot.blocksAvailability
@@ -102,6 +104,7 @@ export async function rescheduleCalendarEvent(
   }
 
   const membership = await assertPracticeAccess(event.practiceId, userId, STAFF_ROLES)
+  await assertCalendarLocationChange(prisma, event.practiceId, userId, event.appointment?.fixedLocationId ?? null)
   if (!canRescheduleCalendarEvent({ role: membership.role, actorUserId: userId, event })) {
     throw new CalendarRescheduleError("You do not have access to reschedule this event.")
   }
@@ -148,6 +151,7 @@ export async function rescheduleCalendarEvent(
     if (!currentEvent) {
       throw new CalendarRescheduleError("Choose a valid calendar event.")
     }
+    await assertCalendarLocationChange(tx, currentEvent.practiceId, userId, currentEvent.appointment?.fixedLocationId ?? null)
     const prepayment = currentEvent.appointment?.bookingGroup?.prepayment
     if (prepayment?.state === "AWAITING_APPROVAL" || prepayment?.state === "AWAITING_PAYMENT") {
       throw new CalendarRescheduleError("Decline the pending booking before changing its time.")

@@ -79,7 +79,7 @@ async function prepaymentRows(tx: Db, groupId: string) {
     where: { bookingGroupId: groupId },
     orderBy: { eventId: "asc" },
     select: {
-      id: true, eventId: true, status: true, practiceId: true, therapistId: true, startsAt: true, endsAt: true, serviceName: true,
+      id: true, eventId: true, status: true, practiceId: true, therapistId: true, fixedLocationId: true, startsAt: true, endsAt: true, serviceName: true,
       practiceClient: { select: { userId: true } },
       event: { select: { status: true, blocksAvailability: true, startsAt: true, endsAt: true } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true } },
@@ -262,6 +262,7 @@ function canOpenApprovedPayment(hold: BookingPrepayment) {
 
 export async function reviewBookingPrepayment(
   tx: Db, groupId: string, practiceId: string, userId: string, role: string, approve: boolean,
+  authorizeLocations?: (locations: (string | null)[]) => Promise<unknown>,
 ) {
   const hold = await lockBookingPrepayment(tx, groupId)
   if (!hold || (hold.state !== "AWAITING_APPROVAL" && !(hold.state === "AWAITING_PAYMENT" && !approve))) {
@@ -272,6 +273,7 @@ export async function reviewBookingPrepayment(
     || (role === "THERAPIST" && rows.some((row) => row.therapistId !== userId))) {
     throw new Error("This booking request is no longer available for review.")
   }
+  await authorizeLocations?.(rows.map(({ fixedLocationId }) => fixedLocationId))
   if (!approve) {
     await finishHold(tx, hold, rows, "RELEASED")
     return

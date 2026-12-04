@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
+import { calendarAccessForMember, calendarRequestLocationWhere, calendarWaitlistLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { formatWaitlistWindows, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
 import { prisma } from "@/lib/prisma"
@@ -53,12 +54,14 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     return <RequestsShell><Notice title="No request review access" description="Request review is unavailable for this practice." /></RequestsShell>
   }
 
+  const scope = calendarAccessForMember(membership)
   await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })
-  const [requests, waitlistEntries, providers] = await Promise.all([
+  const [requests, waitlistEntries, providers, locations] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         practiceId: membership.practiceId,
         status: "REQUESTED",
+        ...calendarRequestLocationWhere(scope.view),
         departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
         ...(membership.role === "THERAPIST" ? { therapistId: session.user.id } : {}),
       },
@@ -69,7 +72,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         bookingGroup: { select: { prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
           replacement: { select: { bookingGroupId: true } },
           appointments: { orderBy: { bookingGroupOrder: "asc" }, select: {
-            therapistId: true, startsAt: true, serviceName: true, serviceType: { select: { name: true } },
+            therapistId: true, fixedLocationId: true, startsAt: true, serviceName: true, serviceType: { select: { name: true } },
           } } } },
         therapist: { select: { name: true, email: true } },
       },
@@ -79,7 +82,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     prisma.bookingWaitlistEntry.findMany({
       where: {
         practiceId: membership.practiceId,
-        ...openWaitlistEntryWhere(new Date()),
+        AND: [openWaitlistEntryWhere(new Date()), calendarWaitlistLocationWhere(scope.view, membership.practiceId)],
       },
       include: {
         practiceClient: true,
@@ -91,6 +94,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
       where: { practiceId: membership.practiceId, role: { in: ["OWNER", "THERAPIST"] } },
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "asc" },
+    }),
+    prisma.practiceFixedLocation.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, name: true, timezone: true, published: true },
     }),
   ])
   const waitlistVariantIds = [...new Set(waitlistEntries.flatMap((entry) => [
@@ -120,8 +127,9 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             const group = request.bookingGroup
             const hold = group?.prepayment
             const replacement = group?.replacement
-            const canReview = (!hold && !replacement) || membership.role !== "THERAPIST"
-              || group?.appointments.every((item) => item.therapistId === session.user.id)
+            const canReview = canChangeCalendarLocation(scope, request.fixedLocationId)
+              && (!(hold || replacement) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
+                && (membership.role !== "THERAPIST" || item.therapistId === session.user.id)))
             return <AppInset key={request.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -190,6 +198,9 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
               ? providers.filter(({ userId }) => userId === entry.preferredProviderId)
               : providers
             const selectedProvider = providers.find(({ userId }) => userId === entry.preferredProviderId)
+            const venue = locations.find(({ id }) => id === entry.preferredLocationId)
+            const canConvertAtVenue = venue?.published || entry.preferredLocationId === null || entry.preferredLocationId === membership.practiceId
+            const zone = venue?.timezone ?? membership.practice.timezone
 
             return (
               <AppInset key={entry.id} className="p-4">
@@ -212,16 +223,17 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <p className="mt-1 text-sm">{entry.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {selectedProvider?.user.name ?? selectedProvider?.user.email ?? "Unavailable"}</p>
                     ) : null}
                     {entry.locationPreference ? (
-                      <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {membership.practice.publicLocationLabel ?? "Unavailable"}</p>
+                      <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {venue?.name ?? membership.practice.publicLocationLabel ?? "Unavailable"}</p>
                     ) : null}
                   </div>
-                  {eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
+                  {canConvertAtVenue && canChangeCalendarLocation(scope, venue?.id ?? null)
+                    && eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
                       <Label htmlFor={`waitlist-start-${entry.id}`}>Confirmed start</Label>
                       <Input id={`waitlist-start-${entry.id}`} name="startsAt" type="datetime-local" aria-describedby={startHelpId} required />
                       <p id={startHelpId} className="text-xs text-muted-foreground">
-                        Enter the start time in {membership.practice.timezone}.
+                        Enter the start time in {zone}.
                       </p>
                     </div>
                     <div className="space-y-2">

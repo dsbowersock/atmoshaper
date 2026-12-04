@@ -2,6 +2,7 @@ import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, staffClassScope } from "@/lib/class-booking"
+import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarDateParts } from "@/lib/calendar-availability"
 import { canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
@@ -23,7 +24,10 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       event: { select: {
         practiceId: true, title: true, startsAt: true, endsAt: true, timezone: true,
         kind: true, status: true, ownerUserId: true, blocksAvailability: true,
-        practice: { select: { memberships: { where: { userId }, select: { role: true }, take: 1 } } },
+        practice: { select: {
+          calendarRoleDefaults: true,
+          memberships: { where: { userId }, select: { role: true, calendarAccessOverride: true }, take: 1 },
+        } },
       } },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -34,7 +38,9 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     },
   }) : null
 
-  if (!calendarClass || !userId) {
+  const member = calendarClass?.event.practice.memberships[0]
+  const access = calendarAccessForMember({ role: "", ...member, practice: calendarClass?.event.practice })
+  if (!calendarClass || !userId || !allowsCalendarLocation(access.view, null)) {
     return <CalendarOperatorShell width="standard"><AppSurface title={<h1>Class roster unavailable</h1>} /></CalendarOperatorShell>
   }
 
@@ -51,7 +57,8 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       event: { select: { startsAt: true, endsAt: true } },
     },
   }) : []
-  const canMove = calendarClass.seriesId && canRescheduleCalendarEvent({ role: event.practice.memberships[0]?.role, actorUserId: userId, event })
+  const canChange = canChangeCalendarLocation(access, null)
+  const canMove = canChange && calendarClass.seriesId && canRescheduleCalendarEvent({ role: member?.role, actorUserId: userId, event })
   const localStart = `${date}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 
   return (
@@ -91,7 +98,9 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
             {enrollments.map(({ id, attendance, practiceClient }) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="break-words font-medium">{practiceClient.displayName || practiceClient.user?.name || practiceClient.user?.email || "Participant"}</span>
-                <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
+                {canChange
+                  ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
+                  : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
               </li>
             ))}
           </ul>

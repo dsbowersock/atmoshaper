@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
@@ -473,7 +474,7 @@ function loadWaitlistAction({
           return limiterDecision
         },
       },
-      "@/lib/prisma": { prisma },
+      "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
       "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },

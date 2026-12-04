@@ -100,6 +100,11 @@ export default async function PracticeTeamPage({ searchParams }: {
           <Link href={calendarPracticeHref("/calendar/sponsorship", practiceId)}>{canBill ? "Supporter sponsorship" : "Sponsorship receipts"}</Link>
         </Button>
       )}
+      {isOwner && (
+        <Button asChild variant="outline" className="self-end">
+          <Link href={calendarPracticeHref("/calendar/team/permissions", practiceId)}>Calendar permissions</Link>
+        </Button>
+      )}
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>
         {status && <p role="status">{status}</p>}
         {isOwner && !canInvite && (

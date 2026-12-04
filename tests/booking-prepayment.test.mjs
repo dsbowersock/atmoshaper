@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -64,7 +65,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   }
   const clientBookings = loadCompiled(clientBookingSource, "lib/client-bookings.ts", {
     "server-only": {},
-    "@/lib/prisma": { prisma: tx },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/auth-env": {},
@@ -80,7 +81,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   })
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
-    "@/lib/prisma": { prisma: {} },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: {} },
     "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
     "@/lib/client-bookings": clientBookings,
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
@@ -381,7 +382,7 @@ test("a delayed Stripe payment stays with the original merchant after another bu
   } }
   const stripeService = "../lib/practice-payments/appointment-stripe-service.ts"
   const { reconcileAppointmentCheckout } = loadCompiled(readFileSync(new URL(stripeService, import.meta.url), "utf8"), stripeService, {
-    "server-only": {}, "@/lib/prisma": { prisma: tx },
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => assert.fail("released booking cannot sync a confirmation") },
     "./booking-prepayment": prepaymentPolicy, "./booking-prepayment-service": actions, "./booking-card-reserve": cardPolicy,
     "./stripe-appointment-checkout": stripeCheckout, "./stripe-appointment-provider": {},

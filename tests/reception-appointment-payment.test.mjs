@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -63,7 +64,7 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   }
   const db = { appointment: { findFirst: async () => fixture } }
   const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
   })
   const quote = async () => appointmentStripeQuote(await loadPaymentAppointment("buyer", "booking"))
   assert.equal(await quote(), null)
@@ -187,7 +188,7 @@ test("one front desk can collect ordinary payments for its two granted merchants
     },
   }
   const { startAppointmentCheckout, listReceptionAppointments, locateReceptionCheckoutReturn, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey: () => "key", stripeHostedUrl: (url) => url,
       verifyStripeMerchant: async (_stripe, connection) => connection.collectionEnabled ? { state: "READY", seller } : { state: "DISABLED" },
@@ -317,7 +318,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
         return { receipts: [{ paymentIntentId: "pi_late", amountCents: 10000, paidAt: new Date("2026-11-30T12:00:00Z") }], hasOlder: false }
       },
     },
-    "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
       role: "OWNER", practice: { name: "Shared Practice", timezone: "America/New_York" },
     }) } } },
     "@/lib/practice-payments/appointment-stripe-service": {
@@ -360,7 +361,7 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
     "next/link": () => null, "next/navigation": { redirect },
     "@/app/calendar/actions/stripe-appointment": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
-    "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
     "@/lib/rsc-session": { getCurrentRscSession: async () => userId && ({ user: { id: userId } }) },
     "@/lib/practice-payments/appointment-stripe-service": {
       locateClientCheckoutReturn: async () => null,
@@ -402,7 +403,7 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},
     "@/components/ui/app-surface": {}, "@/components/ui/button": {}, "@/lib/calendar-practice-navigation": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
-    "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
       assert.equal(where.practiceClient.userId, "buyer")
       if (where.practiceId?.not === "private-workspace") return []
       const eligible = where.OR.find((option) => option.status === "CONFIRMED")?.AND[0].OR

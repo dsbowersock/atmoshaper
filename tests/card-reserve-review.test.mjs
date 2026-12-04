@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -85,7 +86,7 @@ function fixture() {
     },
   }
   const dependencies = {
-    "@/lib/prisma": { prisma: db },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async (_tx, event) => { events.push(event.action) } },
     "./appointment-stripe-service": { isCurrentStripeSellerConfirmation: async () => true },
@@ -561,7 +562,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
   db.calendarResourceBooking.updateMany = async () => {}
   const { rescheduleCalendarEvent } = load("../app/calendar/actions/reschedule.ts", {
     "next/cache": { revalidatePath: () => {} },
-    "@/lib/prisma": { prisma: db },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },
@@ -574,7 +575,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
     },
     "./audit": { writeCalendarAuditAndNotifications: async () => {} },
     "./revalidation": { revalidateCalendarRoutes: () => {} },
-    "./access": { STAFF_ROLES: ["OWNER"], assertPracticeAccess: async () => ({ role: "OWNER" }),
+    "./access": { assertCalendarLocationChange: async () => {}, STAFF_ROLES: ["OWNER"], assertPracticeAccess: async () => ({ role: "OWNER" }),
       currentUserId: async () => "owner1", formOrObjectValue: (input, name) => input[name] || "" },
   })
   const reschedule = (end) => rescheduleCalendarEvent({ eventId: "event1", startsAt: startsAt.toISOString(), endsAt: end })

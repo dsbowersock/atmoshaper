@@ -1,6 +1,7 @@
 import "server-only"
 
 import type { Prisma } from "@prisma/client"
+import { allowsCalendarLocation, calendarAccessForMember, calendarLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
@@ -42,14 +43,17 @@ export function findBuyerFeeAppointment(userId: string, appointmentId: string) {
 export async function feeCalendarRole(userId: string, practiceId: string, db: Db = prisma) {
   if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) return null
   const member = await db.practiceMembership.findUnique({ where: { practiceId_userId: { practiceId, userId } },
-    select: { id: true, role: true } })
+    select: { id: true, role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } } } })
   if (isAppointmentPilotPractice(practiceId) && member?.role !== "OWNER") return null
-  return member && (member.role === "OWNER" || member.role === "STAFF" || member.role === "THERAPIST") ? member : null
+  return member && (member.role === "OWNER" || member.role === "STAFF" || member.role === "THERAPIST")
+    ? { ...member, access: calendarAccessForMember(member) } : null
 }
 
-export function listFeeAppointments(userId: string, practiceId: string, role: string, page = 1) {
+export function listFeeAppointments(userId: string, practiceId: string, role: string, page = 1,
+  view?: ReturnType<typeof calendarAccessForMember>["view"],
+) {
   return prisma.appointment.findMany({
-    where: { ...reserveWhere, practiceId, ...(role === "THERAPIST" && { therapistId: userId }),
+    where: { ...reserveWhere, practiceId, ...(view && calendarLocationWhere(view)), ...(role === "THERAPIST" && { therapistId: userId }),
       status: { in: ["CONFIRMED", "NO_SHOW", "CANCELLED"] }, departures: { none: { state: { not: "CANCELLED" } } } },
     select: { id: true, startsAt: true, serviceName: true, status: true, practice: { select: { timezone: true } } },
     orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * 30, take: 31,
@@ -93,7 +97,8 @@ export async function feeMerchantAccess(appointment: FeeAppointment, userId: str
   const scope = cardReserveScope(appointment)
   if (!scope || scope.hold.paymentProvider === "SQUARE" || !hasOriginalFeeContext(appointment)) return null
   const member = await feeCalendarRole(userId, appointment.practiceId, db)
-  if (!member || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
+  if (!member || !allowsCalendarLocation(member.access.view, appointment.fixedLocationId ?? null)
+    || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
   const merchant = await db.practiceStripeMerchant.findFirst({
     where: { id: scope.hold.merchantRef, practiceId: scope.merchantPracticeId,
       accountId: scope.hold.merchantAccountId, livemode: scope.hold.livemode },
@@ -174,7 +179,8 @@ export async function recordCardReserveOutcome(
   const result = await prisma.$transaction(async (tx) => {
     const appointment = await lockFeeAppointment(tx, initial)
     const member = await feeCalendarRole(userId, practiceId, tx)
-    if (!appointment || !member || (member.role === "THERAPIST" && appointment.therapistId !== userId)
+    if (!appointment || !member || !canChangeCalendarLocation(member.access, appointment.fixedLocationId ?? null)
+      || (member.role === "THERAPIST" && appointment.therapistId !== userId)
       || appointment.status !== "CONFIRMED" || appointment.departures.length > 0) throw new Error("Appointment unavailable.")
     const currentTime = now()
     const { graceEndsAt, hasUnresolvedCheckout } = cardReserveOutcomeWindow(appointment)

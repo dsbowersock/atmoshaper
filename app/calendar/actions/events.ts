@@ -32,6 +32,7 @@ import {
   PRACTICE_SCHEDULING_ROLES,
   STAFF_ROLES,
   assertCalendarFlowAccess,
+  assertCalendarLocationChange,
   assertPracticeAccess,
   assertPracticeTherapist,
   currentUserId,
@@ -161,13 +162,18 @@ async function createAppointmentMutation(formData: FormData) {
   const newClientPhone = fieldString(formData, "newClientPhone")
   const serviceTypeId = fieldString(formData, "serviceTypeId")
   const serviceVariantIds = selectedServiceVariantIds(formData)
+  const fixedLocationId = fieldString(formData, "fixedLocationId") || null
   const allowOutsideAvailability = fieldBoolean(formData, "allowOutsideAvailability")
   const practice = await getPracticeOrThrow(practiceId)
-  const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), practice.timezone)
+  await assertCalendarFlowAccess({ flow: "APPOINTMENT", practiceId, userId, targetUserId: therapistId })
+  await assertCalendarLocationChange(prisma, practiceId, userId, fixedLocationId)
+  const venue = fixedLocationId ? await prisma.practiceFixedLocation.findFirst({ where: { id: fixedLocationId, practiceId } }) : null
+  if (fixedLocationId && !venue) throw new Error("Choose a valid appointment location.")
+  const timezone = venue?.timezone ?? practice.timezone
+  const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), timezone)
   const notes = operationalCalendarNote(formData)
 
   await assertPracticeTherapist(practiceId, therapistId)
-  await assertCalendarFlowAccess({ flow: "APPOINTMENT", practiceId, userId, targetUserId: therapistId })
 
   if ((serviceVariantIds.length === 0 && !serviceTypeId) || !startsAt) {
     throw new Error("Choose a client, service, therapist, and valid appointment time.")
@@ -194,7 +200,7 @@ async function createAppointmentMutation(formData: FormData) {
     startsAt,
     endsAt,
     title,
-    timezone: practice.timezone,
+    timezone,
     visibility: "PRACTICE",
   })
   let createdEventId = ""
@@ -204,6 +210,13 @@ async function createAppointmentMutation(formData: FormData) {
       practiceId, therapistId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true,
       operator: { userId, roles: STAFF_ROLES },
     })
+    await assertCalendarLocationChange(tx, practiceId, userId, fixedLocationId)
+    if (venue) {
+      const current = await tx.practiceFixedLocation.findFirst({
+        where: { id: venue.id, practiceId, updatedAt: venue.updatedAt }, select: { id: true },
+      })
+      if (!current) throw new Error("The location changed. Reload the appointment form and try again.")
+    }
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     await assertProviderAvailability({
       db: tx,
@@ -211,7 +224,7 @@ async function createAppointmentMutation(formData: FormData) {
       therapistId,
       startsAt,
       endsAt,
-      timezone: practice.timezone,
+      timezone,
       allowOutsideAvailability,
     })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
@@ -237,6 +250,11 @@ async function createAppointmentMutation(formData: FormData) {
         therapistId,
         ...ownership,
         ...snapshot,
+        ...(venue && {
+          fixedLocationId: venue.id, bookingLocation: venue.name, bookingLocationAddress: venue.address,
+          bookingTimezone: venue.timezone, bookingLocationVersion: venue.updatedAt,
+          bookingLocationHours: venue.weeklyHours as Prisma.InputJsonValue,
+        }),
         practiceClientId: practiceClient.id,
         serviceTypeId: String(snapshot.serviceTypeId ?? serviceVariants[0].serviceTypeId),
         serviceVariantId: String(snapshot.serviceVariantId ?? serviceVariants[0].id),
@@ -364,7 +382,11 @@ export async function createPersonalEvent(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    await lockAppointmentSchedulingRows(tx, { practiceId, therapistId, resourceIds: [], startsAt, endsAt, requirePracticeTherapist: true })
+    await lockAppointmentSchedulingRows(tx, {
+      practiceId, therapistId, resourceIds: [], startsAt, endsAt, requirePracticeTherapist: true,
+      operator: { userId, roles: STAFF_ROLES },
+    })
+    await assertCalendarLocationChange(tx, practiceId, userId, null)
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
@@ -472,6 +494,7 @@ async function createClassMutation(formData: FormData) {
       prepaymentSlots: reservations,
       operator: { userId, roles: PRACTICE_SCHEDULING_ROLES },
     })
+    await assertCalendarLocationChange(tx, practiceId, userId, null)
     if (series) {
       const currentPractice = await tx.practice.findUnique({ where: { id: practiceId }, select: { timezone: true } })
       if (currentPractice?.timezone !== practice.timezone) {
@@ -585,6 +608,7 @@ export async function createReminder(formData: FormData) {
 
   await prisma.$transaction(async (tx) => {
     const { role } = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    await assertCalendarLocationChange(tx, practiceId, userId, null)
     if (!canCreateCalendarFlow({ flow: "REMINDER", role, actorUserId: userId, targetUserId })) {
       throw new Error("You do not have access to create this calendar item.")
     }
@@ -815,11 +839,13 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     throw new Error("You can only review requests for your own schedule.")
   }
 
+  await assertCalendarLocationChange(prisma, appointment.practiceId, userId, appointment.fixedLocationId)
   const prepayment = appointment.bookingGroup?.prepayment
   if (prepayment) {
     await prisma.$transaction(async (tx) => {
       const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
-      await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role, nextStatus === "CONFIRMED")
+      await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role,
+        nextStatus === "CONFIRMED", (locations) => assertCalendarLocationChange(tx, appointment.practiceId, userId, ...locations))
     })
     revalidateCalendarRoutes(appointment.practice.slug)
     redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)
@@ -869,9 +895,10 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
           }) },
           departures: { none: { state: { notIn: ["RESOLVED", "CANCELLED"] } } },
         },
-        select: { id: true },
+        select: { id: true, fixedLocationId: true },
       })
       if (!current) throw new Error("This appointment request is no longer available for review.")
+      await assertCalendarLocationChange(tx, row.practiceId, userId, current.fixedLocationId)
       if (nextStatus === "CONFIRMED") {
         if (replacement) {
           await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId, timezone: row.event.timezone, spanLocalDays: Boolean(row.fixedLocationId) })
@@ -888,7 +915,12 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     let releasedOriginalEvents: string[] = []
     if (replacement) {
       if (nextStatus === "CONFIRMED") {
-        const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId)
+        const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId, async (source) => {
+          const { role } = await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
+          if (role === "THERAPIST" && source.some((row) => row.therapistId !== userId)) {
+            throw new Error("You can only review requests for your own schedule.")
+          }
+        })
         if (!originalEvents?.length) throw new Error("The original appointment or reviewed replacement has changed. Decline the request and contact the client.")
         releasedOriginalEvents = originalEvents
       } else {

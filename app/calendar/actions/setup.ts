@@ -17,6 +17,7 @@ import { FREE_CALENDAR_LIMITS } from "@/lib/service-catalog"
 import {
   THERAPIST_ROLES,
   assertCanManageTherapistSchedule,
+  assertCalendarLocationChange,
   assertPracticeTherapist,
   currentUserId,
   fieldString,
@@ -62,6 +63,7 @@ async function writeTherapistAvailability(
   const releaseId = await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [therapistId])
     const membership = await lockCalendarOperatorAccess(tx, practiceId, userId, THERAPIST_ROLES)
+    await assertCalendarLocationChange(tx, practiceId, userId, null)
     assertCanManageTherapistSchedule(membership.role, userId, therapistId)
     await assertPracticeTherapist(practiceId, therapistId, tx)
     const previous = affected && await captureWaitlistWorkingHours(tx, { practiceId, therapistId }, affected)

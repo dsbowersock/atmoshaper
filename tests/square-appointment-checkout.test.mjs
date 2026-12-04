@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms } from "../lib/practice-appointment-ownership.ts"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import test from "node:test"
@@ -149,7 +150,7 @@ test("Square OAuth cannot claim prior authorization state belonging to another w
   }
   const path = "lib/practice-payments/square-appointment-merchant.ts"
   const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
     "./square-appointment-provider": {},
   })
   await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
@@ -176,7 +177,7 @@ test("an expired Square OAuth attempt cannot exchange its authorization code", a
   }
   const path = "lib/practice-payments/square-appointment-merchant.ts"
   const { finishSquareOAuth } = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./square-appointment-contract": contract,
     "./square-appointment-provider": { exchangeSquareToken: async () => { exchanges += 1 } },
   })
   await withAppointmentPilot({ practiceId: "private-workspace", ownerId: "owner", buyerId: "buyer" }, async () => {
@@ -206,7 +207,7 @@ test("Square fee recovery finds an exact payment on a later page without holding
   }
   const path = "lib/practice-payments/no-show-fee-square.ts"
   const service = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./provider-contracts": {},
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./provider-contracts": {},
     "./no-show-fee-stripe": { feeAudit: async () => {} },
     "./no-show-fee-review": {
       cardReserveScope: () => ({ hold, merchantPracticeId: merchant.practiceId, consent: { squareCardId: "fixture-card", customerId: matching.customer_id } }),
@@ -303,6 +304,7 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
       return { ...appointment, squarePayment: state.row }
     } },
     practice: { findFirst: async () => ({ id: appointment.practiceId }) },
+    practiceMembership: { findUnique: async () => ({ role: "OWNER" }) },
     bookingPrepayment: { findUnique: async () => hold ?? null },
     appointmentSquarePayment: {
       findMany: async () => state.row && hold ? [{ ...state.row, appointment: { practiceId: appointment.practiceId,
@@ -354,7 +356,7 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
   const link = { id: "fixture-link", order_id: order.id, url: hostedUrl }
   const api = load(serviceSource, servicePath, {
     "server-only": {},
-    "@/lib/prisma": { prisma: db },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./appointment-stripe-service": { appointmentStripeAmount: () => 8750 },
     "./booking-prepayment-service": {
       lockBookingPrepayment: async (_tx, groupId) => {
@@ -779,7 +781,7 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
   }
   const { savePracticeBookingPaymentMode } = load(bookingSource, bookingPath, {
     "next/navigation": { redirect: (location) => { throw new Error(location) } },
-    "@/lib/prisma": { prisma: db },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "@/lib/practice-payments/booking-prepayment-service": { prepaymentDeadline: () => new Date() },
     "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => stripeAvailable ? {} : null },
     "@/lib/practice-payments/booking-card-reserve": { cardReservePolicy: () => ({}) },

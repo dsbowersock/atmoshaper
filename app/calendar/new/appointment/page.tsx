@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
+import { calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -32,6 +33,16 @@ export default async function NewAppointmentPage({
 
   if (!membership) {
     return <AppointmentShell><Notice title="No practice calendar yet" description="Create or join a practice before creating appointments." /></AppointmentShell>
+  }
+
+  const access = calendarAccessForMember(membership)
+  const canCreateUnassigned = canChangeCalendarLocation(access, null)
+  const locations = (await prisma.practiceFixedLocation.findMany({
+    where: { practiceId: membership.practiceId }, select: { id: true, name: true, timezone: true }, orderBy: { name: "asc" },
+  })).filter(({ id }) => canChangeCalendarLocation(access, id))
+  if (!canCreateUnassigned && locations.length === 0) {
+    return <AppointmentShell practiceId={membership.practiceId}><Notice title="Appointment creation unavailable"
+      description="You do not have booking changes at any location in this practice." /></AppointmentShell>
   }
 
   const [therapists, clients, services] = await Promise.all([
@@ -100,6 +111,9 @@ export default async function NewAppointmentPage({
           }))}
           services={serviceOptions}
           defaultStartsAt={defaultStartsAt}
+          practiceTimezone={membership.practice.timezone}
+          canCreateUnassigned={canCreateUnassigned}
+          locations={locations}
         />
       )}
     </AppointmentShell>

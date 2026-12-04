@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -85,7 +86,7 @@ test("an outsider or unknown member cannot cause a calendar revision write", asy
 
 const mailSource = await readFile(new URL("../lib/practice-departure-mail.ts", import.meta.url), "utf8")
 const { deliverPracticeDepartureNotice } = load(mailSource, "lib/practice-departure-mail.ts", {
-  "server-only": {}, "@/lib/auth-env": {}, "@/lib/auth-mail": {}, "@/lib/prisma": {},
+  "server-only": {}, "@/lib/auth-env": {}, "@/lib/auth-mail": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": {},
   "@/lib/practice-departure-capability": capability,
 })
 
@@ -162,7 +163,7 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
     $transaction: (work) => work(tx),
   }
   const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
-    "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
   const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
