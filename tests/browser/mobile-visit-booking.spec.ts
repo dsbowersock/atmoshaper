@@ -59,7 +59,6 @@ test("mobile booking reserves travel around private commitments and keeps the ad
       await visitor.locator(`[role="gridcell"][data-day="${date}"] button`).click()
     }
     await expect(column).toBeVisible()
-    return column
   }
 
   async function enterDestination(visitor: Page) {
@@ -127,10 +126,10 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await client.getByLabel("Visit ZIP code").fill("44101")
     await client.getByRole("button", { name: "Continue", exact: true }).click()
     await client.getByRole("button", { name: "Choose time", exact: true }).click()
-    let column = await showDay(client)
-    await expect(column.getByRole("button", { name: /^3:15\sPM–3:45\sPM$/ })).toHaveCount(0)
-    await expect(column.getByRole("button", { name: /^3:45\sPM–4:15\sPM$/ })).toHaveCount(0)
-    await column.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ }).click()
+    await showDay(client)
+    await expect(client.getByRole("button", { name: /^3:15\sPM–3:45\sPM$/ })).toHaveCount(0)
+    await expect(client.getByRole("button", { name: /^3:45\sPM–4:15\sPM$/ })).toHaveCount(0)
+    await client.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ }).click()
     await enterDestination(client)
     await client.locator('input[name="mobilePostalCode"]').evaluate((input: HTMLInputElement) => { input.value = "99999" })
     await client.getByRole("button", { name: "Book selected time" }).click()
@@ -138,8 +137,8 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     expect(await prisma.appointment.count({ where: { practiceId } })).toBe(0)
     // Reopen from the public location screen to submit the same time with the supported ZIP.
     await chooseVisit(client, 0, "44101")
-    column = await showDay(client)
-    await column.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ }).click()
+    await showDay(client)
+    await client.getByRole("button", { name: /^3:30\sPM–4:00\sPM$/ }).click()
     await enterDestination(client)
     await client.getByRole("button", { name: "Book selected time" }).click()
     const receipt = client.getByRole("status").filter({ hasText: "Appointment confirmed" })
@@ -178,9 +177,9 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     expect(officeStarts).not.toContain(at("16:00").toISOString())
 
     await Promise.all([chooseVisit(racingMobile, 1, "44101"), chooseVisit(racingOffice, 2, null)])
-    const [mobileColumn, officeColumn] = await Promise.all([showDay(racingMobile), showDay(racingOffice)])
-    await mobileColumn.getByRole("button", { name: /^12:00\sPM–12:30\sPM$/ }).click()
-    await officeColumn.getByRole("button", { name: /^12:30\sPM–1:00\sPM$/ }).click()
+    await Promise.all([showDay(racingMobile), showDay(racingOffice)])
+    await racingMobile.getByRole("button", { name: /^12:00\sPM–12:30\sPM$/ }).click()
+    await racingOffice.getByRole("button", { name: /^12:30\sPM–1:00\sPM$/ }).click()
     await enterDestination(racingMobile)
     await Promise.all([racingMobile, racingOffice].map((visitor) => visitor.getByRole("button", { name: "Book selected time" }).click()))
     const confirmations = await Promise.all([racingMobile, racingOffice].map(async (visitor) => {

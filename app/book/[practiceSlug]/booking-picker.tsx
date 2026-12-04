@@ -762,6 +762,10 @@ export function BookingPicker({
                 onChange={(event) => {
                   const visit = event.target.value === "mobile-visit"
                   setIsMobileVisit(visit)
+                  if (visit && preferredProviderId && !model.mobileVisit?.providers.includes(preferredProviderId)) {
+                    const providers = model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id))
+                    setPreferredProviderId(providerPreferenceModel(providers).defaultProviderId)
+                  }
                   setChosenLocationId(visit ? "" : event.target.value)
                   setSelectedSequenceKey("")
                   setSelectedWeekStartKey("")

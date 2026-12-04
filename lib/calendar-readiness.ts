@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 const CALENDAR_MODEL_DELEGATES = [
   "practice",
   "practiceFixedLocation",
+  "practiceMobileVisitSettings",
   "practiceMembership",
   "practiceClient",
   "serviceType",
