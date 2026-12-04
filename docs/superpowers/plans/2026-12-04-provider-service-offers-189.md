@@ -47,3 +47,21 @@ provider-specific planner test reproduced an incompatible assignment before the
 change. The fresh and populated migration checks passed. Existing variant
 provider lists initialize empty and all pre-existing synthetic booking,
 payment, and service terms matched the baseline.
+
+The desktop and mobile Chromium journeys both passed on reconciled revision
+`5c0bff433254fe8754ae797812319bd5e6fcdf23`. Staff published two providers'
+variants and reused the same category for the add-on. The practice and
+practitioner pages showed the eligible offers and omitted the hidden add-on.
+The buyer accepted a $97 visit, rejected a stale quote after a catalog price
+change, and accepted the updated $117 visit. After a subsequent name and
+duration edit, the first booking still showed the $85 primary price, the $12
+add-on, and the original 3:45 p.m. finish for the primary service. Combined
+Calendar showed both reservations and their add-ons.
+
+The follow-up narrows the checkbox parser's inferred TypeScript type. The
+JavaScript syntax trees match the browser-tested revision once redundant
+grouping parentheses are ignored. The final 173 focused tests, TypeScript,
+changed-file lint, Prisma generation and schema validation, and Git diff
+check passed. A fresh database replayed 110 migrations. A populated database
+upgraded from 109 to 110 and retained the original variant, appointment,
+booking group, and prepayment records.
