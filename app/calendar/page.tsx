@@ -1,5 +1,5 @@
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
-import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -8,6 +8,7 @@ import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
 import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
 import { listTransferredPracticeCalendarAppointments } from "@/lib/practice-departure-calendar"
@@ -136,10 +137,23 @@ export default async function CalendarPage({
     id: therapist.userId,
     label: therapist.user.name ?? therapist.user.email ?? "Provider",
   }))
+  const now = new Date()
   const workspaceEvents = [
     ...events.map((event) => {
       const workspaceEvent = buildCalendarWorkspaceEvent(event, preferences)
-      return event.appointment?.departures?.length ? { ...workspaceEvent, editable: false } : workspaceEvent
+      const appointment = event.appointment
+      const progress = appointment && event.kind === "APPOINTMENT" && appointment.practiceId === practice.id
+        && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
+        && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
+        ? appointmentProgress({ ...appointment, event }, now) : null
+      return {
+        ...workspaceEvent,
+        ...(appointment?.departures?.length && { editable: false }),
+        extendedProps: {
+          ...workspaceEvent.extendedProps,
+          ...(progress && { appointmentProgress: { ...progress, scheduledRevision: event.updatedAt.toISOString() } }),
+        },
+      }
     }),
     ...transferredAppointments.map((handoff) => ({
       ...buildCalendarWorkspaceEvent({
@@ -318,6 +332,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         appointment: {
           include: {
             departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
+            bookingGroup: { select: { prepayment: { select: { state: true } } } },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,

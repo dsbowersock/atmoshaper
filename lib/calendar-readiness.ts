@@ -86,6 +86,8 @@ async function loadCalendarDatabaseReadiness() {
           ('Appointment', 'bookingLocationAddress'),
           ('Appointment', 'bookingLocationHours'),
           ('Appointment', 'clientConfirmedAt'),
+          ('Appointment', 'checkedInAt'),
+          ('Appointment', 'serviceStartedAt'),
           ('CalendarClass', 'roomResourceId'),
           ('CalendarClass', 'seriesId'),
           ('CalendarClass', 'seriesPosition'),

@@ -3012,6 +3012,8 @@ model Appointment {
   cardReserveOriginalStart DateTime?
   cardReserveFeeRevokedAt DateTime?
   clientConfirmedAt DateTime?
+  checkedInAt DateTime?
+  serviceStartedAt DateTime?
   noticeConfirmedAt DateTime?
   noticeChannel AppointmentNoticeChannel?
   noticeSmsPhone String?

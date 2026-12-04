@@ -40,6 +40,8 @@ import { ToggleControl } from "@/components/ui/toggle-control"
 import { usePrivateCalendarLayer } from "@/components/wellness/use-private-calendar-layer"
 import { PrivateCalendarRecordDetails } from "@/components/wellness/private-calendar-record-details"
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "@/lib/private-calendar-layer"
+import { appointmentProgressLabel, type AppointmentProgress } from "@/lib/appointment-progress"
+import { AppointmentProgressDialog } from "./appointment-progress-dialog"
 import { CalendarSourceControls } from "./calendar-source-controls"
 import {
   deriveCalendarVisibleBounds,
@@ -81,6 +83,7 @@ type WorkspaceEvent = {
     clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
+    appointmentProgress?: AppointmentProgress & { scheduledRevision: string }
     personalRecordId?: string
   }
 }
@@ -178,6 +181,8 @@ export function CalendarWorkspace({
   const practiceRangePending = Boolean(showPractice && loadedPracticeWindow && visibleWindow.start
     && !(Date.parse(visibleWindow.start) >= Date.parse(loadedPracticeWindow.start)
       && Date.parse(visibleWindow.end) <= Date.parse(loadedPracticeWindow.end)))
+  const appointmentProgressTrigger = useRef<HTMLButtonElement | null>(null)
+  const [openedAppointmentId, setOpenedAppointmentId] = useState<string | null>(null)
   const [openedPersonal, setOpenedPersonal] = useState<{ id: string; key: string } | null>(null)
   const personal = usePrivateCalendarLayer({ enabled: showPersonal, ownerKey: currentUserId, ...visibleWindow })
   const [range, setRange] = useState(initialScope === "personal" ? "month" : preferences.defaultRange)
@@ -229,6 +234,8 @@ export function CalendarWorkspace({
     ...visibleWindow, showCancelledEvents,
     practiceAppointmentIds: filteredEvents.flatMap((event) => event.extendedProps.appointmentId ? [event.extendedProps.appointmentId] : []),
   }), [personal.data, visibleWindow, showCancelledEvents, filteredEvents])
+  const openedAppointment = filteredEvents.find((event) => event.id === openedAppointmentId)
+  const openedProgress = openedAppointment?.extendedProps.appointmentProgress
   const privateEntry = showPersonal && openedPersonal?.key === personal.key
     ? personal.data?.records.find((record) => record.id === openedPersonal.id) ?? null : null
 
@@ -511,7 +518,22 @@ export function CalendarWorkspace({
           }}
           eventContent={(arg) => (
             <div className="flex min-w-0 flex-col gap-1 px-1 py-0.5 text-[11px] leading-tight">
-              <div className="truncate font-semibold">{arg.event.title}</div>
+              {arg.event.extendedProps.appointmentProgress ? (
+                <button type="button" aria-label={`Appointment progress for ${arg.event.title}`}
+                  className="truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    appointmentProgressTrigger.current = event.currentTarget
+                    setOpenedAppointmentId(arg.event.id)
+                  }}>
+                  {arg.event.title}
+                </button>
+              ) : <div className="truncate font-semibold">{arg.event.title}</div>}
+              {arg.event.extendedProps.appointmentProgress && arg.event.extendedProps.appointmentProgress.state !== "SCHEDULED" && (
+                <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
+                  {appointmentProgressLabel(arg.event.extendedProps.appointmentProgress.state)}
+                </Badge>
+              )}
               {(showStatusBadges || isPrivateCalendarEvent(arg.event.id)) && arg.event.extendedProps.statusBadge ? (
                 <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
                   {arg.event.extendedProps.statusBadge}
@@ -599,7 +621,7 @@ export function CalendarWorkspace({
       style={calendarSurfaceStyle}
     >
       <CardContent className="flex h-full flex-col p-0">
-        <CalendarSourceControls scope={scope} changeScope={(next) => { scopeIntent.current += 1; setOpenedPersonal(null); setScope(next) }} hasPractice={hasPractice}
+        <CalendarSourceControls scope={scope} changeScope={(next) => { scopeIntent.current += 1; setOpenedPersonal(null); setOpenedAppointmentId(null); setScope(next) }} hasPractice={hasPractice}
           practices={practiceOptions} practiceId={selectedPracticeId} changePractice={(id) => {
             const query = new URLSearchParams({ practice: id, view: scope })
             // Keep the viewed local day; UTC serialization can change its date.
@@ -620,6 +642,11 @@ export function CalendarWorkspace({
             ? visibleProviders.map((provider) => renderCalendar(provider))
             : renderCalendar()}
         </div>
+        {openedAppointment && openedProgress && selectedPracticeId && !practiceRangePending && (
+          <AppointmentProgressDialog key={openedAppointment.id} eventId={openedAppointment.id} practiceId={selectedPracticeId}
+            title={openedAppointment.title} progress={openedProgress} close={() => setOpenedAppointmentId(null)}
+            restoreFocus={() => appointmentProgressTrigger.current?.focus()} />
+        )}
         <PrivateCalendarRecordDetails entry={privateEntry} close={() => setOpenedPersonal(null)} />
       </CardContent>
     </Card>
