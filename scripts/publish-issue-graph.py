@@ -155,7 +155,7 @@ def publish(github, parent, tickets, receipt):
             github.request(sub_path, {"sub_issue_id": issue["id"]})
             attached[issue["id"]] = issue
         dependency_path = f"issues/{issue['number']}/dependencies/blocked_by"
-        current = {item["id"] for item in github.read(dependency_path)}
+        current = {item["id"] for item in github.read(f"{dependency_path}?per_page=100", paginate=True)}
         if current - {blocker["id"] for blocker in blockers}:
             raise RuntimeError(f"Issue #{issue['number']} has an unapproved blocker")
         for blocker in blockers:
@@ -178,7 +178,7 @@ def verify(github, parent, tickets):
             raise RuntimeError(f"Missing labelled sub-issue for approved ticket {ticket['n']}")
         blockers = [records[dep] for dep in ticket["deps"]]
         record = issue_record(issue, blockers)
-        current = github.read(f"issues/{issue['number']}/dependencies/blocked_by")
+        current = github.read(f"issues/{issue['number']}/dependencies/blocked_by?per_page=100", paginate=True)
         if {item["id"] for item in current} != {item["id"] for item in blockers}:
             raise RuntimeError(f"Native blockers differ for #{issue['number']}")
         records[ticket["n"]] = record

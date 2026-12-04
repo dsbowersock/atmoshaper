@@ -14,8 +14,8 @@ validated browser upgrade changes that requirement.
 The CI workflow has three independent starting jobs. **Code quality** installs
 dependencies, validates and generates Prisma, then runs lint, typecheck, and
 the CI Node suite. **Offline background browser** runs the signed renderer
-acceptance fixture in its own job and preserves synthetic diagnostics on
-failure. **Browser build** independently installs dependencies, restores the
+acceptance fixture in its own job and captures synthetic diagnostics when a
+renderer fails to mount. **Browser build** independently installs dependencies, restores the
 Next.js build cache, generates Prisma, builds the application, and uploads the
 runtime output as an artifact.
 
@@ -44,7 +44,7 @@ result.
 | Lint | `code_quality` | Enforce repository lint rules. | `npm run lint` | A source or configuration lint rule is violated. |
 | Typecheck | `code_quality` | Check TypeScript without emitting output. | `npm run typecheck` | A type contract or TypeScript configuration is invalid. |
 | Node tests | `code_quality` | Run Node tests apart from the isolated offline renderer fixture. | `npm run test:ci-node` | A tested behavior or test environment assumption failed. |
-| Offline background browser | `offline_background_browser` | Mount all bundled renderers and verify signed offline access, expiry, revocation, and replay. | `npm run test:offline-background-browser` | Inspect the renderer ID, console errors, and screenshot in the job artifact. |
+| Offline background browser | `offline_background_browser` | Mount all bundled renderers and verify signed offline access, expiry, revocation, and replay. | `npm run test:offline-background-browser` | For renderer-loop failures, check the renderer ID, console errors, and screenshot in the artifact. For setup, receipt, reload, and expiry failures, check the job log. |
 | Next build | `browser_build` | Build the production application used by browser QA. | `npm run build` | A production build, static generation, or build-time dependency failed. |
 | Browser QA | `browser_qa` matrix | Run the exact Playwright partition against the built runtime. | `npm run test:browser` | The assigned browser behavior failed, the lane mapping is invalid, or browser/runtime setup failed. |
 | Final `qa` | `qa` | Aggregate Code quality, Offline background browser, Browser build, and all Browser QA lanes. | Run the preceding commands and all four lane discoveries described below. | At least one upstream repository-owned result was not successful. |

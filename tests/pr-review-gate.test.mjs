@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { evaluateReviews } from "../scripts/pr-review-gate.mjs"
+import { evaluateReviews, reportReviewStatus } from "../scripts/pr-review-gate.mjs"
 
 const base = "a".repeat(40)
 const skipped = "b".repeat(40)
@@ -61,4 +61,23 @@ test("full coverage or a complete reviewed delta chain passes", () => {
 test("prose-only receipts can pass, while executable docs still require review", () => {
   assert.equal(verify([], ["docs/audits/receipt.md"]).passed, true)
   assert.equal(verify([], ["docs/example.mjs"]).passed, false)
+})
+
+test("an evidence error replaces the pending status and propagates the original problem", async () => {
+  const states = []
+  const error = new Error("Receipt lookup failed")
+  await assert.rejects(
+    reportReviewStatus(async (state) => { states.push(state) }, async () => { throw error }),
+    (caught) => caught === error,
+  )
+  assert.deepEqual(states, ["pending", "error"])
+})
+
+test("completed evaluations still publish success or failure", async () => {
+  for (const passed of [true, false]) {
+    const states = []
+    const evaluation = { passed, code: "Example" }
+    assert.equal(await reportReviewStatus(async (state) => { states.push(state) }, async () => evaluation), evaluation)
+    assert.deepEqual(states, ["pending", passed ? "success" : "failure"])
+  }
 })

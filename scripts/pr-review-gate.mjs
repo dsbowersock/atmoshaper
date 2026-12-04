@@ -110,6 +110,23 @@ function gitEvidence(pr, comments, reviews) {
   return { pr, mergeBase, paths: readGitDiffPaths(mergeBase, head), comments, reviews }
 }
 
+/** A failed evidence read must not leave a head waiting on a finished job. */
+export async function reportReviewStatus(write, evaluate) {
+  await write("pending", "Checking review receipts")
+  try {
+    const result = await evaluate()
+    if (result) await write(result.passed ? "success" : "failure", result.code)
+    return result
+  } catch (error) {
+    try {
+      await write("error", "Review evidence could not be checked")
+    } catch (statusError) {
+      console.error("Could not publish the review error status.", statusError)
+    }
+    throw error
+  }
+}
+
 async function run() {
   const [mode, filename] = process.argv.slice(2)
   if (mode === "--evidence" && filename) {
@@ -130,32 +147,29 @@ async function run() {
   if (pr.state !== "open" || pr.base.ref !== "main") return
   const statusPath = `statuses/${pr.head.sha}`
   const target = `https://github.com/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`
-  await github(statusPath, {
-    token, method: "POST",
-    payload: { context, state: "pending", description: "Checking review receipts", target_url: target },
-  })
-
-  // Fetch Git objects only. The trusted checkout keeps its base files and
-  // never checks out, imports, or runs content from the pull request.
-  readGit(["fetch", "--no-tags", "--filter=blob:none", "origin", "refs/heads/main", `refs/pull/${number}/head`])
-  const [comments, reviews] = await Promise.all([
-    pages(`issues/${number}/comments`, token),
-    pages(`pulls/${number}/reviews`, token),
-  ])
-  const result = evaluateReviews(gitEvidence(pr, comments, reviews))
-  const latest = await github(`pulls/${number}`, { token })
-  if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha || latest.state !== "open") {
-    console.log("Pull request changed during the check. A fresh event will check the new source.")
-    return
-  }
-  await github(statusPath, {
+  const writeStatus = (state, description) => github(statusPath, {
     token, method: "POST", payload: {
-      context,
-      state: result.passed ? "success" : "failure",
-      description: result.code,
-      target_url: target,
+      context, state, description, target_url: target,
     },
   })
+
+  const result = await reportReviewStatus(writeStatus, async () => {
+    // Fetch Git objects only. The trusted checkout keeps its base files and
+    // never checks out, imports, or runs content from the pull request.
+    readGit(["fetch", "--no-tags", "--filter=blob:none", "origin", "refs/heads/main", `refs/pull/${number}/head`])
+    const [comments, reviews] = await Promise.all([
+      pages(`issues/${number}/comments`, token),
+      pages(`pulls/${number}/reviews`, token),
+    ])
+    const evidence = evaluateReviews(gitEvidence(pr, comments, reviews))
+    const latest = await github(`pulls/${number}`, { token })
+    if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha || latest.state !== "open") {
+      console.log("Pull request changed during the check. A fresh event will check the new source.")
+      return null
+    }
+    return evidence
+  })
+  if (!result) return
   console.log(JSON.stringify(result, null, 2))
   process.exitCode = result.passed ? 0 : 1
 }

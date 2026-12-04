@@ -31,8 +31,9 @@ class FakeGitHub:
         if path.startswith("issues/12/sub_issues"):
             return self.attached
         number = int(path.split("/")[1])
-        if path.endswith("blocked_by"):
-            return self.edges.get(number, [])
+        if path.split("?")[0].endswith("blocked_by"):
+            blockers = self.edges.get(number, [])
+            return blockers if paginate else blockers[:30]
         return next(issue for issue in self.issues if issue["number"] == number)
 
     def request(self, path, payload):
@@ -98,6 +99,17 @@ class IssueGraphTest(unittest.TestCase):
         github.edges[14] = []
         with self.assertRaisesRegex(RuntimeError, "Native blockers differ"):
             publisher.verify(github, 12, tickets)
+
+    def test_publish_and_resume_with_more_than_one_page_of_blockers(self):
+        github = FakeGitHub()
+        tickets = [make_ticket(number, []) for number in range(1, 32)]
+        tickets.append(make_ticket(32, list(range(1, 32))))
+        with TemporaryDirectory() as directory:
+            receipt = Path(directory) / "receipt.json"
+            records = publisher.publish(github, 12, tickets, receipt)
+            self.assertEqual(len(records[32]["blocked_by"]), 31)
+            self.assertEqual(publisher.publish(github, 12, tickets, receipt), records)
+        self.assertEqual(len(github.edges[44]), 31)
 
 
 if __name__ == "__main__":
