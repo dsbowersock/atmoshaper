@@ -3,6 +3,7 @@ import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import * as bookingClientEligibility from "../lib/booking-client-eligibility.ts"
 import * as bookingPolicy from "../lib/booking-policy.js"
@@ -55,7 +56,7 @@ describe("public booking branded urls", () => {
   })
 })
 
-const Link = () => null
+const Link = ({ href, children }) => createElement("a", { href }, children)
 const ChildrenOnly = ({ children }) => children
 const BookingPicker = () => null
 
@@ -195,7 +196,7 @@ it("keeps a saved Call contact off the public page and direct service link befor
   }
 })
 
-it("reports a withdrawn linked service without selecting the replacement catalog default", async () => {
+it("preserves tagged sign-in for a withdrawn social offer and blocks a withdrawn direct action", async () => {
   const practice = {
     id: "linked-practice", slug: "linked-practice", name: "Linked Practice", timezone: "UTC",
     bookingPolicy: { enabled: true, publicRosterConfigured: true },
@@ -217,6 +218,10 @@ it("reports a withdrawn linked service without selecting the replacement catalog
     "/book/linked-practice")
   assert.equal(picker(await render({ lookup })).props.model.primaryServices[0].variants[0].id, "current-offer")
   assert.equal(picker(await render({ lookup, requestedService: "current-offer" })).props.model.initialService, "current-offer")
+
+  practice.bookingPolicy.requireClientAccount = true
+  const social = await render({ lookup, requestedService: "withdrawn-offer", requestedSource: "social" })
+  assert.match(renderToStaticMarkup(social), /href="\/login\?callbackUrl=%2Fbook%2Flinked-practice%3Fsource%3Dsocial">Sign in<\/a>/)
 })
 
 it("public booking links keep a recognized first-party source alongside service selection", () => {

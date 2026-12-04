@@ -332,11 +332,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     publicServiceCanSchedule(publicEntryAction, policy.approvalMode))
   const acceptsShareSelections = !preview && !openingPath && !reschedule
   const showPublicActions = acceptsShareSelections && !privateBooking
+  const linkSource = showPublicActions ? publicBookingLinkSource(requestedSource) : undefined
   // Validate shared selections against the current public catalog before preserving them through sign-in.
   const selectedService = !openingPath && requestedService
     ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
-  if (showPublicActions && requestedService && !selectedService) {
-    // A stale service URL must not silently select a different online appointment.
+  // A stale social offer falls back to the tagged practice link and its current sign-in rules.
+  if (showPublicActions && requestedService && !selectedService && linkSource !== "social") {
     const service = publicPrimaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService))
     const phone = service?.publicEntryAction === "CALL" ? publicServiceCallPhone(service.publicCallPhone) : null
     return (
@@ -361,7 +362,6 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     ? eligibleServiceProviders.find(({ userId, requireClientAccount }) => (
       userId === requestedProvider && (!requireClientAccount || viewerUserId)
     ))?.userId : undefined
-  const linkSource = acceptsShareSelections && !privateBooking ? publicBookingLinkSource(requestedSource) : undefined
   const source = (linkSource === "discovery" && !practice.bookingPolicy?.discoveryEnabled)
     || (linkSource === "owned-action" && selectedService?.publicEntryAction !== "BOOK" && selectedService?.publicEntryAction !== "REQUEST")
     ? undefined : linkSource
