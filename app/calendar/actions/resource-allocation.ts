@@ -43,6 +43,11 @@ export async function lockServiceResourceCatalog(tx: Db, practiceId: string, var
     )
     ORDER BY id FOR SHARE
   `)
+  return readServiceResourceCatalog(tx, practiceId, variantIds)
+}
+
+/** Read all current resource candidates, including phase-specific rooms and pool members. */
+export function readServiceResourceCatalog(tx: Db, practiceId: string, variantIds: string[]) {
   return tx.serviceVariant.findMany({
     where: { id: { in: variantIds }, active: true, serviceType: { practiceId, active: true } },
     select: {

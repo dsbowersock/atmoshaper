@@ -1,3 +1,4 @@
+import { appointmentSeriesPath } from "../lib/appointment-series-display.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
@@ -66,6 +67,7 @@ function fixture(options = {}) {
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/appointment-series-display": { appointmentSeriesPath },
     "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/appointment-progress": appointmentProgress,
     "@/lib/practice-payments/pilot-access": pilotAccess,

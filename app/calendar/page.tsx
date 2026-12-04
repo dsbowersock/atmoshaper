@@ -7,6 +7,7 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
+import { appointmentSeriesPath } from "@/lib/appointment-series-display"
 import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent, couplesBookingChangeable } from "@/lib/calendar-workspace"
 import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
 import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
@@ -163,6 +164,7 @@ export default async function CalendarPage({
         editable,
         extendedProps: {
           ...workspaceEvent.extendedProps,
+          ...(appointment?.seriesId && { appointmentSeriesHref: appointmentSeriesPath(appointment.seriesId, practice.id) }),
           ...(canEditCouple && {
             couplesChangeHref: `/calendar/couples/${encodeURIComponent(event.id)}?practice=${encodeURIComponent(practice.id)}`,
             couplesNeedsCoverage: !providers.some(({ id }) => id === appointment.therapistId),

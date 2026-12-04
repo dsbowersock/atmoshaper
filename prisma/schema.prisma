@@ -2687,6 +2687,7 @@ model Practice {
   availabilityOverrides CalendarAvailabilityOverride[]
   calendarEvents    CalendarEvent[]
   calendarClassSeries CalendarClassSeries[]
+  appointmentSeries AppointmentSeries[]
   calendarBlocks    CalendarBlock[]
   appointments      Appointment[]
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
@@ -3104,6 +3105,23 @@ model CalendarBlock {
   @@index([practiceId, therapistId, startsAt])
 }
 
+/// The requested cadence and original selected positions remain stable when staff later edit appointments.
+model AppointmentSeries {
+  id                 String        @id
+  practiceId         String
+  firstLocalStart    String
+  timezone           String
+  intervalWeeks      Int
+  occurrenceCount    Int
+  selectedPositions  Int[]
+  createdAt          DateTime      @default(now())
+  practice           Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  appointments       Appointment[]
+
+  @@unique([id, practiceId])
+  @@index([practiceId])
+}
+
 model Appointment {
   // Delegated booking identity stays separate from the purchaser's PracticeClient.
   attendeeKind BookingAttendeeKind?
@@ -3136,6 +3154,8 @@ model Appointment {
   serviceVariantId String?
   bookingGroupId   String?
   bookingGroupOrder Int?
+  seriesId         String?
+  seriesPosition   Int?
   createdById      String?
   startsAt         DateTime
   endsAt           DateTime
@@ -3177,6 +3197,7 @@ model Appointment {
   practiceClient   PracticeClient    @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
   serviceType      ServiceType       @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict)
   serviceVariant   ServiceVariant?   @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
+  series           AppointmentSeries? @relation(fields: [seriesId, practiceId], references: [id, practiceId], onDelete: NoAction)
   bookingGroup     BookingGroup?      @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
@@ -3185,6 +3206,7 @@ model Appointment {
   departures       PracticeAppointmentDeparture[]
   walkIn           PracticeWalkIn?
 
+  @@unique([seriesId, seriesPosition])
   @@index([practiceId, startsAt])
   @@index([status, startsAt])
   @@index([therapistId, startsAt])
