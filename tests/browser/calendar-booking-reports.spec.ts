@@ -8,7 +8,7 @@ import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("staff Calendar reports reconcile visible appointments, reserved time, outcomes, and booking sources", async ({ page, context, browser, baseURL }) => {
+test("staff Calendar reports reconcile visible appointments, reserved time, outcomes, and booking sources", async ({ page, context, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an approved disposable Browser-QA database.")
   if (!baseURL) throw new Error("Booking report QA needs a base URL.")
   test.setTimeout(150_000)
@@ -40,9 +40,6 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
   const calendarPath = `/calendar?practice=${practiceId}&date=${future}`
   const scopedView = (id: string) => ({ allLocations: false, unassigned: false, locationIds: [id] })
   const noLocations = { allLocations: false, unassigned: false, locationIds: [] }
-  const otherContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-    isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch })
-
   try {
     for (const identity of identities) await prisma.user.create({ data: {
       ...identity, emailVerified: new Date(), legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
@@ -100,7 +97,7 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
     }
 
     const pastVisit = await book({ title: "Private first repeat visit", date: history, start: minutes(9), status: "COMPLETED", client: repeat.id })
-    await book({ title: "Private prior west visit", date: history, start: minutes(10), status: "COMPLETED", client: hidden.id, venue: west })
+    await book({ title: "Private prior west visit", date: history, start: minutes(10), status: "CONFIRMED", client: hidden.id, venue: west })
     const imported = await book({ title: "Private imported appointment", date: past, start: minutes(9, 10), status: "COMPLETED",
       before: 10, after: 10, staffCreated: true, client: importedContact.id })
     await prisma.calendarAuditLog.create({ data: { practiceId, eventId: imported.id, action: CALENDAR_APPOINTMENT_IMPORT_ACTION } })
@@ -154,31 +151,29 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
     await expect(page.locator("main:visible").getByRole("alert")).toContainText("Choose a valid range")
     await expect(page.getByRole("heading", { name: "Appointment outcomes" })).toHaveCount(0)
 
-    const operatorPage = await otherContext.newPage()
-    await installSignedInSessionCookie(otherContext, baseURL, staff)
-    await operatorPage.goto(calendarPath)
-    await expect(operatorPage.getByRole("link", { name: "Booking reports" })).toBeVisible()
-    await operatorPage.goto(reportPath)
-    await expectTotals(operatorPage, { "Total appointments": 7, "Future bookings": 4, Rebookings: 1, "Reserved minutes": 220, "Staff booking": 1 })
-    await expect(operatorPage.getByText("Scheduled minutes", { exact: true })).toHaveCount(0)
-    await expect(operatorPage.getByText("Hidden west report venue")).toHaveCount(0)
-    await expect(operatorPage.getByRole("list", { name: "Upcoming appointments" }).getByRole("listitem")).toHaveCount(4)
+    await installSignedInSessionCookie(context, baseURL, staff)
+    await page.goto(calendarPath)
+    await expect(page.getByRole("link", { name: "Booking reports" })).toBeVisible()
+    await page.goto(reportPath)
+    await expectTotals(page, { "Total appointments": 7, "Future bookings": 4, Rebookings: 1, "Reserved minutes": 220, "Staff booking": 1 })
+    await expect(page.getByText("Scheduled minutes", { exact: true })).toHaveCount(0)
+    await expect(page.getByText("Hidden west report venue")).toHaveCount(0)
+    await expect(page.getByRole("list", { name: "Upcoming appointments" }).getByRole("listitem")).toHaveCount(4)
 
     await prisma.practiceMembership.update({ where: { practiceId_userId: { practiceId, userId: staff.id } },
       data: { calendarAccessOverride: { view: noLocations } } })
-    await operatorPage.reload()
-    await expect(operatorPage.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
-    await expect(operatorPage.getByText("Total appointments")).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
+    await expect(page.getByText("Total appointments")).toHaveCount(0)
 
-    await installSignedInSessionCookie(otherContext, baseURL, therapist)
-    await operatorPage.goto(reportPath)
-    await expectTotals(operatorPage, { "Total appointments": 1, "Future bookings": 1, Rebookings: 0, "Reserved minutes": 40 })
-    await installSignedInSessionCookie(otherContext, baseURL, outsider)
-    await operatorPage.goto(reportPath)
-    await expect(operatorPage.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
-    await expect(operatorPage.getByText("Synthetic report practice")).toHaveCount(0)
+    await installSignedInSessionCookie(context, baseURL, therapist)
+    await page.goto(reportPath)
+    await expectTotals(page, { "Total appointments": 1, "Future bookings": 1, Rebookings: 0, "Reserved minutes": 40 })
+    await installSignedInSessionCookie(context, baseURL, outsider)
+    await page.goto(reportPath)
+    await expect(page.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
+    await expect(page.getByText("Synthetic report practice")).toHaveCount(0)
   } finally {
-    await otherContext.close()
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, foreign] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
