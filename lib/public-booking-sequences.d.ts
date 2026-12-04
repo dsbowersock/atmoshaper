@@ -1,5 +1,6 @@
 import type { ResourceBookingWindow } from "./calendar-resource-allocation.js"
 import type { MobileVisitSettings } from "./mobile-practice-visits.ts"
+import type { ItinerarySchedulingChange } from "./public-booking-itinerary.js"
 import type { FixedLocation } from "./fixed-practice-locations.ts"
 
 export const MAX_PUBLIC_ADD_ONS: 3
@@ -134,6 +135,7 @@ export function publicBookingSequenceOptions(input: {
   catalogOnly?: boolean
   requireFixedLocation?: boolean
   successiveStartsAt?: string
+  itineraryChange?: ItinerarySchedulingChange
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any

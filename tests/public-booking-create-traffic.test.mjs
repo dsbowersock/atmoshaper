@@ -508,6 +508,7 @@ function loadBookingCreateAction({
               startsAt: data.startsAt,
               endsAt: data.endsAt,
               status: data.status,
+              originalMerchantPracticeId: data.originalMerchantPracticeId,
               originalMerchantLabel: data.originalMerchantLabel,
               originalStripeMerchantId: data.originalStripeMerchantId,
               originalSquareMerchantId: data.originalSquareMerchantId,
@@ -995,10 +996,54 @@ describe("public booking create traffic", () => {
       ["provider-1", 8000], ["provider-2", 2000],
     ])
     assert.deepEqual(await request(available), result)
+    // A purchaser edit changes the live service and times, while the original
+    // sequence and settlement still own the initial public booking request.
+    booking.appointments[0].serviceVariantId = "replacement-75"
+    booking.appointments[0].endsAt = new Date("2026-09-02T16:15:00.000Z")
+    booking.appointments[1].startsAt = booking.appointments[0].endsAt
+    booking.appointments[1].endsAt = new Date("2026-09-02T16:30:00.000Z")
+    booking.prepayment.state = "CONFIRMED"
+    const revised = structuredClone(booking)
+    const operations = { ...available.durable }
+    assert.deepEqual(await request(available), result)
     assert.equal((await request(available, form({
       successiveServices: JSON.stringify([{ serviceVariantId: second.serviceVariantId, providerId: "provider-1" }]),
     }))).status, "CONFLICT")
-    assert.equal(available.bookingRows.length, 1)
+    assert.equal((await request(available, form({
+      successiveServices: JSON.stringify([{ serviceVariantId: "replacement-75", providerId: "provider-2" }]),
+    }))).status, "CONFLICT")
+    assert.equal((await request(available, form({
+      merchantTerms: [reviewedMerchant, "a".repeat(64)],
+    }))).status, "CONFLICT")
+    assert.deepEqual(available.bookingRows, [revised])
+    assert.deepEqual(available.durable, operations)
+  })
+
+  it("reopens the revised pay-at-appointment itinerary from the exact original request", async () => {
+    const [first, second] = BOOKING_OPTION.items
+    const laterService = { serviceVariantId: second.serviceVariantId, providerId: "provider-2" }
+    const key = sequenceOptionKey({ ...BOOKING_OPTION, successiveVisit: true, items: [
+      { ...first, priceCents: 8000, currency: "usd" },
+      { ...second, providerUserId: laterService.providerId, priceCents: 2000, currency: "usd" },
+    ] })
+    const booking = storedBookingRow({ selection: bookingSelection({ addOnServiceVariantIds: [] }), userId: "buyer" })
+    booking.successiveVisitOptionKey = key
+    Object.assign(booking.appointments[0], { id: "appointment-lead", status: "CONFIRMED" })
+    Object.assign(booking.appointments[1], { therapistId: laterService.providerId, status: "CONFIRMED",
+      serviceVariantId: "replacement", endsAt: new Date("2026-09-02T15:30:00.000Z") })
+    const fixture = loadBookingCreateAction({ existingRows: [booking], sessionUserId: "buyer" })
+    const form = bookingForm({ addOnServiceVariantIds: [], sequenceOptionKey: key, successiveServices: JSON.stringify([laterService]) })
+
+    const result = await fixture.requestBookingSequence({ status: "IDLE" }, form)
+    assert.equal(result.status, "SUCCESS")
+    assert.deepEqual(result.receipt, {
+      confirmed: true, startsAt: BOOKING_START, endsAt: "2026-09-02T15:30:00.000Z", successiveVisit: true,
+      managementHref: "/calendar/my-bookings?appointment=appointment-lead",
+    })
+    form.set("successiveServices", JSON.stringify([{ ...laterService, serviceVariantId: "replacement" }]))
+    assert.equal((await fixture.requestBookingSequence({ status: "IDLE" }, form)).status, "CONFLICT")
+    assert.deepEqual(fixture.limiterCalls, [])
+    assert.doesNotMatch(fixture.events.join(","), /solver|group-create|event-create|google-push/)
   })
 
   it("keeps one couples checkout and rolls back both appointments when the second therapist is taken", async () => {

@@ -188,6 +188,32 @@ async function writeOccurrenceChange(tx: Db, practiceId: string, userId: string,
   })
 }
 
+/** Check ordinary checkout under the Practice and Appointment locks shared with dispatch. */
+async function fenceSeriesCancellationCheckouts(tx: Db, appointmentIds: string[]) {
+  const unresolved = await tx.appointment.findFirst({
+    where: {
+      id: { in: appointmentIds },
+      OR: [
+        { stripePayment: { paidAt: null, attempts: { some: { OR: [
+          { state: "PENDING" },
+          { state: "RESERVED", dispatchStartedAt: { not: null } },
+        ] } } } },
+        { squarePayment: { paidAt: null, dispatchStartedAt: { not: null }, orderCanceledAt: null } },
+      ],
+    },
+    select: { id: true },
+  })
+  if (unresolved) {
+    throw new SeriesChangeError("A payment checkout is still unresolved for a selected appointment. Review its payment status before cancelling.")
+  }
+  // Retire unused Stripe preparations before releasing any reservation. Square requires a
+  // current eligible appointment before it can claim an undispatched operation.
+  await tx.appointmentStripeCheckoutAttempt.updateMany({
+    where: { appointmentId: { in: appointmentIds }, payment: { paidAt: null }, state: "RESERVED", dispatchStartedAt: null },
+    data: { state: "VOIDED" },
+  })
+}
+
 async function changeOccurrences(
   userId: string, practiceId: string, seriesId: string, anchorId: string, scope: Scope,
   renderedRevision: string, change: "move" | "cancel", target: string,
@@ -241,6 +267,7 @@ async function changeOccurrences(
     if (!current.every((row) => canChange(row, access, practiceId, userId))) {
       throw new SeriesChangeError("You do not have permission to change every selected appointment.")
     }
+    if (change === "cancel") await fenceSeriesCancellationCheckouts(tx, current.map(({ id }) => id))
 
     const checked: Move[] = []
     for (const move of moves) {
