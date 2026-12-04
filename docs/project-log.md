@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 saved Calendar views
+
+Integrated #224 at `5b30e93d`. Staff can save and reopen day, week, month, and agenda views with provider, venue, and resource filters. Saved views are private to the practice membership. Both devices verified current data, revoked access, and navigation from an unavailable view. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 Square booking deposits
 
 Integrated #217 at `528592d1`. Square can use the existing fixed or percentage deposit policy. The buyer sees the accepted amount and balance, and the original seller and location remain attached to the payment and refund authorization. Both devices verified the Square deposit and the adjacent prepaid credit journey. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

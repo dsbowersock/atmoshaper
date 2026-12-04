@@ -13,6 +13,7 @@ import { listTransferredPracticeCalendarAppointments } from "../lib/practice-dep
 import * as appointmentProgress from "../lib/appointment-progress.js"
 import { CALENDAR_BLOCKING_STATUSES } from "../lib/calendar-flows.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
+import * as savedViews from "../lib/calendar-saved-views.ts"
 const { calendarWorkspaceOwnerKey } = calendarWorkspace
 
 const load = createCompiledModuleLoader(import.meta.url)
@@ -67,6 +68,10 @@ function fixture(options = {}) {
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/calendar-saved-views": savedViews,
+    "@/lib/calendar-saved-view-options": { loadSavedCalendarViewOptions: async (_db, _practiceId, _scope, providers) => ({
+      providers, locations: [], resources: [],
+    }) },
     "@/lib/appointment-series-display": { appointmentSeriesPath },
     "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/appointment-progress": appointmentProgress,

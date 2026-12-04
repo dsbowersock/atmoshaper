@@ -7,6 +7,8 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
+import { loadSavedCalendarViewOptions } from "@/lib/calendar-saved-view-options"
+import { readSavedCalendarViews, resolveSavedCalendarView } from "@/lib/calendar-saved-views"
 import { appointmentSeriesPath } from "@/lib/appointment-series-display"
 import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent, couplesBookingChangeable } from "@/lib/calendar-workspace"
 import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
@@ -30,7 +32,7 @@ import { PersonalCalendarHome } from "@/components/wellness/personal-calendar-ho
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ practice?: string; date?: string; setup?: string; view?: string }>
+  searchParams?: Promise<{ practice?: string; date?: string; setup?: string; view?: string; savedView?: string }>
 }) {
   const session = await getCurrentSession()
 
@@ -141,6 +143,15 @@ export default async function CalendarPage({
     id: therapist.userId,
     label: therapist.user.name ?? therapist.user.email ?? "Provider",
   }))
+  const requestedSavedView = initialScope === "practice" && typeof params?.savedView === "string" ? params.savedView : null
+  const savedViews = readSavedCalendarViews(membership.savedCalendarViews)
+  const chosenView = savedViews.find(({ id }) => id === requestedSavedView)
+  // An optional controls read can fail independently of the schedule. An explicit
+  // saved view stays filtered if its choices cannot be verified.
+  const viewOptions = hasCalendarLocations(access.view)
+    ? await loadSavedCalendarViewOptions(prisma, practice.id, access.view, providers).catch(() => null)
+    : null
+  const activeSavedView = chosenView && resolveSavedCalendarView(chosenView, viewOptions ?? { providers: [], locations: [], resources: [] })
   const now = new Date()
   const workspaceEvents = [
     ...events.map((event) => {
@@ -164,6 +175,8 @@ export default async function CalendarPage({
         editable,
         extendedProps: {
           ...workspaceEvent.extendedProps,
+          fixedLocationId: appointment?.fixedLocationId ?? null,
+          resourceIds: event.resourceBookings?.flatMap(({ resource }) => resource.practiceId === practice.id ? [resource.id] : []),
           ...(appointment?.bookingGroup?.creditRedemption && {
             bookingCreditApplied: appointment.bookingGroup.creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied",
           }),
@@ -270,7 +283,9 @@ export default async function CalendarPage({
       />
 
       <CalendarWorkspace
-        key={calendarWorkspaceOwnerKey(session.user.id, practice.id)}
+        key={activeSavedView
+          ? JSON.stringify([calendarWorkspaceOwnerKey(session.user.id, practice.id), activeSavedView])
+          : calendarWorkspaceOwnerKey(session.user.id, practice.id)}
         events={workspaceEvents}
         loadedPracticeWindow={workspaceData.loadedPracticeWindow}
         providers={providers}
@@ -281,6 +296,12 @@ export default async function CalendarPage({
         initialScope={initialScope}
         practiceOptions={memberships.map((row) => ({ id: row.practiceId, name: row.practice.name }))}
         selectedPracticeId={practice.id}
+        savedViews={{
+          options: viewOptions,
+          views: savedViews.map(({ id, name }) => ({ id, name })),
+          active: activeSavedView ?? null,
+          missing: Boolean(requestedSavedView && !activeSavedView),
+        }}
       />
     </CalendarShell>
   )
@@ -388,7 +409,7 @@ async function loadCalendarWorkspaceData(
         },
         reminder: true,
         resourceBookings: {
-          select: { resource: { select: { name: true, practiceId: true } } },
+          select: { resource: { select: { id: true, name: true, practiceId: true } } },
           orderBy: { resource: { name: "asc" } },
         },
       },

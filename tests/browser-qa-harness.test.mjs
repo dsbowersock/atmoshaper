@@ -397,6 +397,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "booking-for-attendee.spec.ts",
     "booking-sharing.spec.ts",
     "calendar-location-permissions.spec.ts",
+    "calendar-saved-views.spec.ts",
     "class-attendee-payments.spec.ts",
     "class-roster.spec.ts",
     "class-waitlist.spec.ts",
@@ -454,8 +455,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 54)
-  assert.equal(expectedPairs.size, 108)
+  assert.equal(expectedSpecs.length, 55)
+  assert.equal(expectedPairs.size, 110)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -524,6 +525,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/appointment-waitlist-schedule.spec.ts",
           "**/appointment-waitlist-staff.spec.ts",
           "**/calendar-location-permissions.spec.ts",
+          "**/calendar-saved-views.spec.ts",
           "**/class-attendee-payments.spec.ts",
           "**/booking-credits.spec.ts",
           "**/class-roster.spec.ts",
@@ -588,6 +590,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/appointment-waitlist-schedule.spec.ts",
           "**/appointment-waitlist-staff.spec.ts",
           "**/calendar-location-permissions.spec.ts",
+          "**/calendar-saved-views.spec.ts",
           "**/class-attendee-payments.spec.ts",
           "**/booking-credits.spec.ts",
           "**/class-roster.spec.ts",
