@@ -54,6 +54,9 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
+              <Link href={`/calendar/services/packages?practice=${encodeURIComponent(membership.practiceId)}`}>Concurrent packages</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href={`/calendar/services/resource-pools?practice=${encodeURIComponent(membership.practiceId)}`}>Resource pools</Link>
             </Button>
             <Button asChild className="bg-primary hover:bg-brand-orange-glow">

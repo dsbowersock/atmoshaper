@@ -508,3 +508,82 @@ test("a successive visit honors each chosen provider and the later service's buf
   teamSequencingEnabled = false
   assert.deepEqual(await options(), [])
 })
+
+test("a published concurrent package assigns distinct eligible providers and actual resources together", async () => {
+  const at = (time) => new Date(`2026-12-07T${time}:00.000Z`)
+  const room = (resourceId) => ({ resourceId, resource: { active: true, practiceId: "practice" } })
+  const massage = {
+    id: "massage", name: "30 minutes", durationMinutes: 30, bufferBeforeMinutes: 5, bufferAfterMinutes: 10,
+    priceCents: 6500, currency: "USD",
+    concurrentPackageName: "Recovery pair", concurrentPackageVariantIds: ["stretch"],
+    serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: ["alex"] },
+    resourcePoolRequirements: [{ poolId: "rooms", pool: { practiceId: "practice", members: [room("a"), room("b")] } }],
+  }
+  const stretch = {
+    id: "stretch", name: "45 minutes", durationMinutes: 45, bufferBeforeMinutes: 10, bufferAfterMinutes: 5,
+    priceCents: 3500, currency: "USD",
+    serviceType: { name: "Stretch", bookingRole: "PRIMARY", eligibleProviderIds: ["alex", "bea"] },
+    resourceRequirements: [room("a")],
+  }
+  let resourceBlocks = []
+  let externalBlocks = []
+  const rows = (values = []) => ({ findMany: async () => values })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", bookingPolicy: { enabled: true, maxAdvanceDays: 1, teamSequencingEnabled: false },
+      memberships: ["alex", "bea", "cam"].map((userId) => ({ userId, user: { name: userId } })),
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: { findMany: async ({ where }) => [massage, stretch].filter(({ id }) => where.id.in.includes(id)) },
+    therapistAvailabilityRule: rows(["alex", "bea", "cam"].map((therapistId) => ({
+      therapistId, dayOfWeek: 1, startMinute: 480, endMinute: 720,
+    }))),
+    calendarAvailabilitySchedule: rows(),
+    calendarAvailabilityOverride: rows(),
+    calendarEvent: rows(),
+    calendarResourceBooking: { findMany: async () => resourceBlocks },
+    externalCalendarBusyBlock: { findMany: async () => externalBlocks },
+    bookingWaitlistTimedReservation: rows(),
+    providerBookingCapacityRule: rows(),
+    appointment: rows(),
+  }
+  const input = {
+    db, practiceId: "practice", primaryServiceVariantId: "massage", requestedPressureLevel: 3,
+    concurrentServiceVariantIds: ["stretch"], now: at("08:00"), maxOptions: 240,
+  }
+  const nine = async () => (await publicBookingSequenceOptions(input)).options
+    .find(({ startsAt }) => startsAt === at("09:00").toISOString())
+  const choice = await nine()
+  assert.equal(choice?.concurrentPackage, "Recovery pair")
+  assert.equal(choice?.endsAt, at("09:45").toISOString())
+  assert.deepEqual(choice.items.map(({ serviceVariantId, providerUserId, startsAt, occupiedStartsAt, occupiedEndsAt, resourceIds, priceCents }) =>
+    [serviceVariantId, providerUserId, startsAt, occupiedStartsAt, occupiedEndsAt, resourceIds, priceCents]), [
+    ["massage", "alex", at("09:00").toISOString(), at("08:55").toISOString(), at("09:40").toISOString(), ["b"], 6500],
+    ["stretch", "bea", at("09:00").toISOString(), at("08:50").toISOString(), at("09:50").toISOString(), ["a"], 3500],
+  ])
+
+  resourceBlocks = [{ resourceId: "b", startsAt: at("08:50"), endsAt: at("08:56") }]
+  assert.equal(await nine(), undefined)
+  resourceBlocks = []
+  externalBlocks = [{ ownerUserId: "bea", startsAt: at("08:50"), endsAt: at("08:55") }]
+  assert.equal(await nine(), undefined)
+  await assert.rejects(publicBookingSequenceOptions({ ...input, concurrentServiceVariantIds: ["other"] }), /available|published/)
+
+  // The same room can serve another appointment as soon as its phase ends.
+  externalBlocks = []
+  massage.resourcePoolRequirements = []
+  massage.serviceType.roomMove = {
+    minutesAfterStart: 20, retainFirstRoom: false,
+    firstRoom: { id: "a", active: true, practiceId: "practice" },
+    secondRoom: { id: "b", active: true, practiceId: "practice" },
+  }
+  stretch.resourceRequirements = [room("b")]
+  stretch.durationMinutes = 15
+  const phased = await nine()
+  assert.deepEqual(phased?.items[0].resourceBookings?.map(({ resourceId, startsAt, endsAt }) => [resourceId, +startsAt, +endsAt]), [
+    ["a", +at("08:55"), +at("09:20")], ["b", +at("09:20"), +at("09:40")],
+  ])
+  assert.deepEqual(phased?.items[1].resourceIds, ["b"])
+  stretch.bufferAfterMinutes = 6
+  assert.equal(await nine(), undefined)
+})

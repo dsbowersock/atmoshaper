@@ -34,8 +34,11 @@ import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mai
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningMatchesReplacement, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
+  bookingStatusForApprovalMode,
   capacityAllowsBooking,
   hasRestGapConflict,
+  isPublicBookingProvider,
+  normalizeBookingPolicy,
   normalizePressureLevel,
   providerAppointmentLimitAllows,
 } from "@/lib/booking-policy"
@@ -143,6 +146,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   attendee: BookingAttendee | null
   couplesBooking: boolean
   successiveServices?: SuccessiveServiceChoice[]
+  concurrentServiceVariantIds?: string[]
   waitlistOpeningId: string
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
@@ -309,6 +313,18 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     }).successiveServices
   }
 
+  const concurrentSelection = formData.get("concurrentServiceVariantIds")
+  let concurrentServiceVariantIds: string[] | undefined
+  if (concurrentSelection !== null) {
+    if (typeof concurrentSelection !== "string" || concurrentSelection.length > 2048 || waitlistOpeningId || replacement) {
+      throw new Error("Choose a new office booking for a concurrent package.")
+    }
+    concurrentServiceVariantIds = normalizePublicBookingSequenceDescriptor({
+      primaryServiceVariantId, addOnServiceVariantIds, requestedPressureLevel, preferredProviderId, couplesBooking,
+      successiveServices, mobilePostalCode, concurrentServiceVariantIds: JSON.parse(concurrentSelection),
+    }).concurrentServiceVariantIds
+  }
+
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
     || (fixedLocationId && !boundedPublicBookingIdentifier(fixedLocationId))
@@ -324,13 +340,14 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
       ? !cardReserveAccepted || !/^\[\d+(,\d+)+(,"waitlist-fee-waived")?\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
       : cardReserveTerms !== "" || cardReserveAccepted)
     || cancellationPolicies.length > 65_536
-    || merchantTerms.length > (couplesBooking ? 2 : (successiveServices ?? addOnServiceVariantIds).length + 1)
+    || merchantTerms.length > (couplesBooking ? 2 : (concurrentServiceVariantIds ?? successiveServices ?? addOnServiceVariantIds).length + 1)
     || merchantTerms.some((value) => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
     || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
     throw new Error("Provide a valid public booking request.")
   }
 
   const attendee = parseBookingAttendee(formData)
+  if (attendee && concurrentServiceVariantIds) throw new Error("Book a concurrent package for yourself.")
   if (attendee && (!userId || replacement || waitlistOpeningId || mobileVisitAddress)) {
     throw new Error("Booking for someone else requires a new at-practice appointment and a purchaser account.")
   }
@@ -384,7 +401,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     waitlistOpeningId,
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
       sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
-      attendee, couplesBooking, successiveServices, replacement: replacement?.request },
+      attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -497,8 +514,9 @@ function publicBookingPersistedSelectionMatches(
     || existing.requestedPressureLevel !== selection.requestedPressureLevel
     || Boolean(existing.couplesBooking) !== selection.couplesBooking
     || Boolean(existing.successiveVisitOptionKey) !== Boolean(selection.successiveServices)
+    || Boolean(existing.concurrentPackageOptionKey) !== Boolean(selection.concurrentServiceVariantIds)
     || !Array.isArray(existing.appointments)
-    || existing.appointments.length !== (selection.couplesBooking ? 2 : (selection.successiveServices ?? selection.addOnServiceVariantIds).length + 1)) {
+    || existing.appointments.length !== (selection.couplesBooking ? 2 : (selection.concurrentServiceVariantIds ?? selection.successiveServices ?? selection.addOnServiceVariantIds).length + 1)) {
     return false
   }
 
@@ -522,6 +540,11 @@ function publicBookingPersistedSelectionMatches(
     return false
   }
 
+  if (selection.concurrentServiceVariantIds) {
+    return existing.concurrentPackageOptionKey === selection.sequenceOptionKey
+      && dateValue(appointments[0].startsAt).toISOString() === selection.requestedStartsAt
+      && selection.concurrentServiceVariantIds.every((variantId, index) => appointments[index + 1]?.serviceVariantId === variantId)
+  }
   if (selection.successiveServices) {
     // The frozen key covers the original quote, including phased-room versions.
     // Check each assignment too, so a changed descriptor cannot reuse the key.
@@ -616,16 +639,20 @@ function publicBookingReplayReceipt(
   const first = existing.appointments[0]
   const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
+  // A concurrent itinerary finishes when its longest service ends.
+  const endsAt = existing.concurrentPackageOptionKey
+    ? new Date(Math.max(...existing.appointments.map((appointment) => +appointment.endsAt))) : last.endsAt
   const location = bookedFixedLocation(first)
   const mobileAddress = readMobileVisitAddress(first.mobileVisitAddress)
   return {
-    ...bookingManagementReceipt(first.id, existing, last.endsAt),
+    ...bookingManagementReceipt(first.id, existing, endsAt),
     ...(location ? { location } : {}),
     ...(existing.couplesBooking && { couplesBooking: true as const }),
     ...(existing.successiveVisitOptionKey && { successiveVisit: true as const }),
+    ...(existing.concurrentPackageName && { concurrentPackage: existing.concurrentPackageName }),
     ...(mobileAddress && first.bookingTimezone ? { mobileVisit: { address: mobileAddress, timezone: first.bookingTimezone } } : {}),
     startsAt: first.startsAt.toISOString(),
-    endsAt: last.endsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
     confirmed: existing.appointments.every(({ status }) => status === "CONFIRMED"),
   }
 }
@@ -1027,12 +1054,13 @@ async function createBookingSequenceMutation({
       }
     }
 
-    // A successive visit has explicit assignments, so search only the submitted day and
-    // arrival. This accepts late dates even if earlier availability filled the public grid.
+    // Check the submitted visit even when earlier openings fill the public results.
+    const concurrentServiceVariantIds = publicRequest?.selection.concurrentServiceVariantIds
     const successiveServices = publicRequest?.selection.successiveServices
     const context = await publicBookingSequenceOptions({
       practiceId,
       ...(successiveServices && { successiveServices, successiveStartsAt: startsAt.toISOString() }),
+      ...(concurrentServiceVariantIds && { concurrentServiceVariantIds, concurrentStartsAt: startsAt.toISOString() }),
       primaryServiceVariantId,
       addOnServiceVariantIds,
       requestedPressureLevel,
@@ -1060,6 +1088,7 @@ async function createBookingSequenceMutation({
       && (!publicRequest || (candidate.status === publicRequest.expectedBookingStatus
         && Boolean(candidate.couplesBooking) === publicRequest.selection.couplesBooking
         && Boolean(candidate.successiveVisit) === Boolean(successiveServices)
+        && Boolean(candidate.concurrentPackage) === Boolean(concurrentServiceVariantIds)
         && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
@@ -1079,6 +1108,32 @@ async function createBookingSequenceMutation({
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    const concurrentProviderPolicies = new Map<string, { minRestMinutes: number; dailyAppointmentLimit: number | null; weeklyAppointmentLimit: number | null }>()
+    let schedulingPolicy = context.policy
+    if (option.concurrentPackage) {
+      const providerIds = option.items.map(({ providerUserId }) => providerUserId)
+      // Provider preference edits can also update the policy row. Read their
+      // current limits in that order after the practice and Calendar locks.
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "providerUserId" FROM "ProviderBookingPolicy"
+        WHERE "practiceId" = ${practiceId} AND "providerUserId" IN (${Prisma.join(providerIds)})
+        ORDER BY "providerUserId" FOR SHARE
+      `)
+      const [policy, rows] = await Promise.all([
+        tx.bookingPolicy.findUnique({ where: { practiceId } }),
+        tx.providerBookingPolicy.findMany({ where: { practiceId, providerUserId: { in: providerIds } } }),
+      ])
+      schedulingPolicy = normalizeBookingPolicy(policy)
+      const providerPolicies = new Map(rows.map((row) => [row.providerUserId, row]))
+      if (policy?.enabled !== true || (!userId && policy.requireClientAccount)
+        || (!preferredProviderId && policy.anyProviderEnabled === false)
+        || bookingStatusForApprovalMode(policy?.approvalMode) !== option.status
+        || providerIds.some((id) => !isPublicBookingProvider(schedulingPolicy.publicRosterConfigured, providerPolicies.get(id))
+          || (!userId && providerPolicies.get(id)?.requireClientAccount))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The package booking policy changed. Review the available times.")
+      }
+      for (const [id, row] of providerPolicies) concurrentProviderPolicies.set(id, row)
+    }
     const venue = context.fixedLocation
     const mobileVisit = context.mobileVisit
     let admitsMobileVisit: ReturnType<typeof mobileVisitAvailability> | null = null
@@ -1174,6 +1229,11 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    if (option.concurrentPackage && (scheduledItems.length < 2
+      || new Set(scheduledItems.map(({ therapistId }) => therapistId)).size !== scheduledItems.length
+      || scheduledItems.some(({ item }) => item.startsAt !== requestedStart))) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a time for the whole concurrent package.")
+    }
     if (couplesBooking) {
       const [lead, partner] = scheduledItems
       if (!lead || !partner || scheduledItems.length !== 2 || lead.therapistId === partner.therapistId
@@ -1204,11 +1264,21 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment terms changed. Review the current details.")
       }
     }
-    const expiresAt = requiresPrepayment ? prepaymentDeadline(scheduledItems[0].startsAt) : null
+    // The hold must expire before any provider starts the package, including prep.
+    const firstOccupiedStart = option.concurrentPackage
+      ? new Date(Math.min(...scheduledItems.map(({ startsAt }) => +startsAt))) : scheduledItems[0].startsAt
+    const expiresAt = requiresPrepayment ? prepaymentDeadline(firstOccupiedStart) : null
     if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
     }
     const currentVariants = await lockServiceResourceCatalog(tx, practiceId, [...variantById.keys()])
+    if (option.concurrentPackage) {
+      const lead = currentVariants.find(({ id }) => id === primaryServiceVariantId)
+      if (lead?.concurrentPackageName !== option.concurrentPackage
+        || JSON.stringify(lead.concurrentPackageVariantIds) !== JSON.stringify(concurrentServiceVariantIds)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The package changed. Review the current booking details.")
+      }
+    }
     const requirements = scheduledItems.map(({ variant, startsAt, endsAt, item }) => {
       const current = currentVariants.find(({ id }) => id === variant.id)
       if (!current || +current.updatedAt !== +variant.updatedAt || +current.serviceType.updatedAt !== +variant.serviceType.updatedAt
@@ -1230,7 +1300,7 @@ async function createBookingSequenceMutation({
       (couplesBooking ? scheduledItems.slice(0, 1) : scheduledItems).map(({ startsAt, endsAt }, index) => ({
         startsAt, endsAt, requirements: requirements[index], heldIds: exactOpening?.heldResourceIds?.[index],
         heldWindows: exactOpening?.heldResourceWindows?.[index],
-      })), exactOpening?.heldNoticeId)
+      })), exactOpening?.heldNoticeId, Boolean(option.concurrentPackage))
     const allocatedItems = scheduledItems.map((scheduled, index) => {
       const resourceBookings = allocations[couplesBooking ? 0 : index]
       return { ...scheduled, resourceBookings, resourceIds: resourceBookings.map(({ resourceId }) => resourceId) }
@@ -1276,6 +1346,7 @@ async function createBookingSequenceMutation({
         status: groupStatus,
         ...(couplesBooking && { couplesBooking: true }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
+        ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),
       },
     })
 
@@ -1381,8 +1452,8 @@ async function createBookingSequenceMutation({
       await assertProviderBookingPolicyLimits({
         tx,
         practiceId,
-        provider,
-        policy: context.policy,
+        provider: { ...provider, ...concurrentProviderPolicies.get(item.providerUserId) },
+        policy: schedulingPolicy,
         startsAt: itemStartsAt,
         endsAt: itemEndsAt,
         requestedPressureLevel,
@@ -1450,7 +1521,7 @@ async function createBookingSequenceMutation({
             bookingTimezone: context.practice.timezone,
           } : {}),
           practiceClientId: practiceClient.id,
-          ...(!venue && !mobileAddress && (notice || attending || couplesBooking || option.successiveVisit || replacement)
+          ...(!venue && !mobileAddress && (notice || attending || couplesBooking || option.successiveVisit || option.concurrentPackage || replacement)
             && { bookingLocation: context.practice.publicLocationLabel }),
           ...attending,
           serviceTypeId: variant.serviceTypeId,
@@ -1610,6 +1681,7 @@ async function createBookingSequenceMutation({
         ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
         ...(couplesBooking && { couplesBooking: true as const }),
         ...(option.successiveVisit && { successiveVisit: true as const }),
+        ...(option.concurrentPackage && { concurrentPackage: option.concurrentPackage }),
         ...(venue ? { location: { name: venue.name, timezone: venue.timezone, address: venue.address, weeklyHours: venue.weeklyHours } } : {}),
         ...(mobileAddress ? { mobileVisit: { address: mobileAddress, timezone: context.practice.timezone } } : {}),
         startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",

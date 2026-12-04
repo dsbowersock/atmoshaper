@@ -9,6 +9,7 @@ import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
+import { normalizeBookingPolicy, isPublicBookingProvider, bookingStatusForApprovalMode } from "../lib/booking-policy.js"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
 import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
 import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
@@ -243,11 +244,12 @@ function loadBookingCreateAction({
   delegatePolicy = null,
   providerDelegatePolicies = [],
   couplesBooking = false,
+  concurrentPackage = null,
 } = {}) {
   class FixtureReservationConflict extends Error {}
   const catalogVersion = new Date("2026-08-01T00:00:00.000Z")
   const catalog = [
-    { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
+    { id: "primary-60", ...(concurrentPackage && { concurrentPackageName: concurrentPackage, concurrentPackageVariantIds: ["addon-15"] }), serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
       updatedAt: catalogVersion, clientVisible: true,
       serviceType: { cancellationPolicy: null, updatedAt: catalogVersion, clientVisible: true, couplesBooking },
       resourceRequirements: (timedOffer ? [] : couplesBooking ? ["room"] : ["room", "warmer"]).map((resourceId) => ({ resourceId, resource: { active: true, practiceId: "practice-1" } })),
@@ -361,6 +363,7 @@ function loadBookingCreateAction({
         __staged: staged,
         __startRevision: startRevision,
         async $queryRaw(strings, ...values) {
+          if (concurrentPackage && strings[0].includes('"ProviderBookingPolicy"')) return []
           if (couplesBooking && strings[0].includes('"ServiceType"')) return [{ id: "service-primary" }]
           assert.match(values[0], /^public-booking-v1:/)
           release = await mutex.acquire()
@@ -398,6 +401,8 @@ function loadBookingCreateAction({
               requestedPressureLevel: data.requestedPressureLevel,
               couplesBooking: data.couplesBooking,
               successiveVisitOptionKey: data.successiveVisitOptionKey,
+              concurrentPackageOptionKey: data.concurrentPackageOptionKey,
+              concurrentPackageName: data.concurrentPackageName,
               status: data.status,
               appointments: [],
             }
@@ -639,7 +644,7 @@ function loadBookingCreateAction({
         },
       },
       "next/navigation": { redirect() { throw new Error("unexpected redirect") } },
-      "@prisma/client": { Prisma: {} },
+      "@prisma/client": { Prisma: { sql: (strings) => strings, join: (values) => values } },
       "@/auth": {
         async getCurrentSession() {
           events.push("session")
@@ -659,6 +664,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/booking-policy": {
+        normalizeBookingPolicy, isPublicBookingProvider, bookingStatusForApprovalMode,
         capacityAllowsBooking: () => ({ allowed: true }),
         hasRestGapConflict: () => false,
         normalizePressureLevel(value) {
@@ -996,6 +1002,64 @@ describe("public booking create traffic", () => {
       successiveServices: JSON.stringify([{ serviceVariantId: second.serviceVariantId, providerId: "provider-1" }]),
     }))).status, "CONFLICT")
     assert.equal(available.bookingRows.length, 1)
+  })
+
+  it("reserves one concurrent checkout and rolls back the whole package when a provider conflicts", async () => {
+    const [first, second] = BUFFERED_BOOKING_OPTION.items
+    const option = {
+      ...BUFFERED_BOOKING_OPTION, concurrentPackage: "Recovery pair", status: "CONFIRMED", endsAt: first.endsAt,
+      items: [
+        { ...first, priceCents: 8000, currency: "usd" },
+        { ...second, providerUserId: "provider-2", startsAt: first.startsAt, endsAt: "2026-09-02T14:15:00.000Z",
+          occupiedStartsAt: "2026-09-02T13:40:00.000Z", occupiedEndsAt: "2026-09-02T14:25:00.000Z",
+          priceCents: 2000, currency: "usd" },
+      ],
+    }
+    const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+      originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+    const fixtureOptions = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller, solverOptions: [option],
+      concurrentPackage: option.concurrentPackage, delegatePolicy: { enabled: true, approvalMode: "AUTO_CONFIRM" } }
+    const form = (overrides = {}) => bookingForm({
+      addOnServiceVariantIds: [], expectedBookingStatus: "CONFIRMED", concurrentServiceVariantIds: '["addon-15"]',
+      sequenceOptionKey: sequenceOptionKey(option), prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY,
+      prepaymentTotal: "10000", merchantTerms: [reviewedMerchant, reviewedMerchant], ...overrides,
+    })
+    const request = (fixture, data = form()) => fixture.requestBookingSequence({ status: "IDLE" }, data)
+    const unavailable = loadBookingCreateAction({ ...fixtureOptions, staleOccupiedConflict: "second-provider" })
+    assert.equal((await request(unavailable)).status, "SELECTION_UNAVAILABLE")
+    assert.deepEqual(unavailable.bookingRows, [])
+    assert.deepEqual(unavailable.resourceReservations, [])
+    assert.equal(unavailable.durable.appointments, 0)
+
+    const hiddenProvider = loadBookingCreateAction({ ...fixtureOptions,
+      providerDelegatePolicies: [{ providerUserId: "provider-2", publiclyBookable: false }] })
+    assert.equal((await request(hiddenProvider)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(hiddenProvider.durable.appointments, 0)
+
+    const available = loadBookingCreateAction(fixtureOptions)
+    const stalePackage = { ...option, concurrentPackage: "Old package name" }
+    assert.equal((await request(available, form({ sequenceOptionKey: sequenceOptionKey(stalePackage) }))).status, "SELECTION_UNAVAILABLE")
+    assert.equal(available.bookingRows.length, 0)
+    const result = await request(available)
+    assert.equal(result.status, "SUCCESS")
+    const [booking] = available.bookingRows
+    assert.equal(booking.concurrentPackageName, "Recovery pair")
+    assert.equal(booking.prepayment.amountCents, 10_000)
+    assert.equal(booking.prepayment.itemCount, 2)
+    assert.deepEqual(booking.appointments.map(({ therapistId, startsAt, servicePriceCents }) =>
+      [therapistId, startsAt.toISOString(), servicePriceCents]), [
+      ["provider-1", BOOKING_START, 8000], ["provider-2", BOOKING_START, 2000],
+    ])
+    assert.deepEqual(await request(available), result)
+    assert.equal((await request(available, form({ concurrentServiceVariantIds: '["different"]' }))).status, "CONFLICT")
+    assert.equal(available.bookingRows.length, 1)
+
+    const payAtAppointment = loadBookingCreateAction({ ...fixtureOptions, requiresPrepayment: false, squareMerchant: null })
+    const payAtAppointmentForm = form({ prepaymentPolicyVersion: "", prepaymentTotal: "", merchantTerms: [] })
+    const booked = await request(payAtAppointment, payAtAppointmentForm)
+    assert.equal(booked.status, "SUCCESS")
+    assert.equal(booked.receipt.endsAt, first.endsAt)
+    assert.deepEqual(await request(payAtAppointment, payAtAppointmentForm), booked)
   })
 
   it("keeps one couples checkout and rolls back both appointments when the second therapist is taken", async () => {

@@ -1,7 +1,7 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
-import { allocateCalendarResourceWindows, configuredRoomMove, namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements, serviceResourceWindowRequirements, serviceRoomMoveSelect, timedResourceWindows, type ResourceBookingWindow, type ResourceWindowRequirement } from "@/lib/calendar-resource-allocation.js"
+import { allocateCalendarResourceWindows, allocateConcurrentResourceWindows, configuredRoomMove, namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements, serviceResourceWindowRequirements, serviceRoomMoveSelect, timedResourceWindows, type ResourceBookingWindow, type ResourceWindowRequirement } from "@/lib/calendar-resource-allocation.js"
 import { elapsedBookingPrepaymentWhere } from "@/lib/practice-payments/booking-prepayment.js"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { serviceVariantBookableMinutes } from "@/lib/service-catalog"
@@ -51,9 +51,10 @@ export function readServiceResourceCatalog(tx: Db, practiceId: string, variantId
   return tx.serviceVariant.findMany({
     where: { id: { in: variantIds }, active: true, serviceType: { practiceId, active: true } },
     select: {
-      id: true, updatedAt: true, clientVisible: true, durationMinutes: true, processingMinutes: true,
+      id: true, updatedAt: true, clientVisible: true, concurrentPackageName: true, concurrentPackageVariantIds: true, durationMinutes: true, processingMinutes: true,
       bufferBeforeMinutes: true, bufferAfterMinutes: true,
-      serviceType: { select: { updatedAt: true, clientVisible: true, couplesBooking: true, roomMove: serviceRoomMoveSelect } },
+      serviceType: { select: { updatedAt: true, clientVisible: true, bookingRole: true, eligibleProviderIds: true,
+        couplesBooking: true, roomMove: serviceRoomMoveSelect } },
       resourceRequirements: namedResourceRequirementsSelect,
       resourcePoolRequirements: resourcePoolRequirementsSelect,
     },
@@ -99,10 +100,10 @@ export function staffAppointmentResourceSlots(
 
 /** Allocate actual items only after all contenders have taken the same resource locks. */
 export async function allocateLockedCalendarResourceWindows(
-  tx: Db, practiceId: string, slots: WindowSlot[], excludeWaitlistNoticeId?: string,
+  tx: Db, practiceId: string, slots: WindowSlot[], excludeWaitlistNoticeId?: string, concurrent = false,
 ) {
   await lockCalendarResourceRows(tx, slots.flatMap(({ requirements }) => requirements.flatMap(({ candidates }) => candidates)))
-  return readCalendarResourceWindowAllocations(tx, practiceId, slots, { excludeWaitlistNoticeId })
+  return readCalendarResourceWindowAllocations(tx, practiceId, slots, { excludeWaitlistNoticeId, concurrent })
 }
 
 export async function allocateLockedCalendarResources(tx: Db, practiceId: string, slots: ResourceSlot[]) {
@@ -120,7 +121,7 @@ export async function readCalendarResourceAllocations(
 /** Preview actual room windows against persisted occupancy and earlier ready import rows. */
 export async function readCalendarResourceWindowAllocations(
   tx: Db, practiceId: string, slots: WindowSlot[],
-  { excludeWaitlistNoticeId, planned = [] }: { excludeWaitlistNoticeId?: string; planned?: ResourceOccupancy[] } = {},
+  { excludeWaitlistNoticeId, planned = [], concurrent = false }: { excludeWaitlistNoticeId?: string; planned?: ResourceOccupancy[]; concurrent?: boolean } = {},
 ) {
   const ids = [...new Set(slots.flatMap(({ requirements }) => requirements.flatMap(({ candidates }) => candidates)))]
   if (!ids.length && slots.every(({ requirements, heldIds }) => !requirements.length && !heldIds?.length)) {
@@ -157,11 +158,16 @@ export async function readCalendarResourceWindowAllocations(
     ...bookings,
     ...holds.flatMap(timedResourceWindows),
   ]
+  const isAvailable = ({ resourceId, startsAt, endsAt }: ResourceBookingWindow) =>
+    activeIds.has(resourceId) && !occupied.some((block) =>
+      block.resourceId === resourceId && block.startsAt < endsAt && block.endsAt > startsAt)
+  if (concurrent) {
+    const assigned = allocateConcurrentResourceWindows(slots.map(({ requirements }) => requirements), isAvailable)
+    if (!assigned) throw new CalendarReservationConflictError("A required room or resource is no longer available.")
+    return assigned
+  }
   return slots.map(({ requirements, heldIds, heldWindows }) => {
-    const assigned = allocateCalendarResourceWindows(requirements,
-      ({ resourceId, startsAt, endsAt }) => activeIds.has(resourceId) && !occupied.some((block) =>
-        block.resourceId === resourceId && block.startsAt < endsAt && block.endsAt > startsAt),
-      heldIds, heldWindows)
+    const assigned = allocateCalendarResourceWindows(requirements, isAvailable, heldIds, heldWindows)
     if (!assigned) throw new CalendarReservationConflictError("A required room or resource is no longer available.")
     occupied.push(...assigned)
     return assigned

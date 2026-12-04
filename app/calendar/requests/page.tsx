@@ -82,7 +82,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         event: true,
         practiceClient: true,
         serviceType: true,
-        bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
+        bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true, prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
           replacement: { select: { bookingGroupId: true, originalAppointment: { select: {
             fixedLocationId: true, therapistId: true,
             bookingGroup: { select: { appointments: { select: { fixedLocationId: true, therapistId: true } } } },
@@ -138,7 +138,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     `${variant.serviceType.name} · ${variant.name}`,
   ]))
 
-  const visibleRequests = requests.filter((row) => !(row.bookingGroup?.replacement || row.bookingGroup?.couplesBooking || row.bookingGroup?.successiveVisitOptionKey)
+  const visibleRequests = requests.filter((row) => !(row.bookingGroup?.replacement || row.bookingGroup?.couplesBooking || row.bookingGroup?.successiveVisitOptionKey || row.bookingGroup?.concurrentPackageOptionKey)
     || row.bookingGroupOrder === 0)
   const publishedVenues = locations.filter(({ published }) => published)
   const waitlistPractice = { id: membership.practiceId, publicLocationLabel: membership.practice.publicLocationLabel, fixedLocations: publishedVenues }
@@ -158,7 +158,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             const hold = group?.prepayment
             const replacement = group?.replacement
             const canReview = canChangeCalendarLocation(scope, request.fixedLocationId)
-              && (!(hold || replacement || group?.couplesBooking || group?.successiveVisitOptionKey) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
+              && (!(hold || replacement || group?.couplesBooking || group?.successiveVisitOptionKey || group?.concurrentPackageOptionKey) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
                 && (membership.role !== "THERAPIST" || item.therapistId === session.user.id)))
             const original = replacement?.originalAppointment
             const sourceRows = original ? original.bookingGroup?.appointments ?? [original] : []
@@ -182,9 +182,9 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <li key={index}>{item.serviceName ?? item.serviceType.name} · {formatDateTime(item.startsAt, membership.practice.timezone)}</li>
                     ))}</ul>
                   </div>}
-                  {group?.successiveVisitOptionKey && group.appointments.every((item) => allowsCalendarLocation(scope.view, item.fixedLocationId))
+                  {(group?.successiveVisitOptionKey || group?.concurrentPackageOptionKey) && group.appointments.every((item) => allowsCalendarLocation(scope.view, item.fixedLocationId))
                     && <div className="mt-2 text-sm">
-                      <p className="font-medium">Multi-service visit</p>
+                      <p className="font-medium">{group.concurrentPackageName ?? "Multi-service visit"}</p>
                       <ul>{group.appointments.slice(1).map((item, index) => (
                         <li key={index}>{item.serviceName ?? item.serviceType.name} with {item.therapist.name ?? item.therapist.email}
                           {" · "}{formatDateTime(item.startsAt, request.bookingTimezone ?? membership.practice.timezone)}</li>

@@ -110,6 +110,8 @@ export async function findPublicBookingRequest(
       requestedPressureLevel: true,
       couplesBooking: true,
       successiveVisitOptionKey: true,
+      concurrentPackageOptionKey: true,
+      concurrentPackageName: true,
       practiceClient: { select: { userId: true, email: true } },
       replacement: { select: { originalAppointmentId: true, originalRevision: true } },
       waitlistOpeningClaim: { select: { id: true } },

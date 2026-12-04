@@ -2899,6 +2899,9 @@ model ServiceVariant {
   id                  String        @id @default(cuid())
   serviceTypeId       String
   name                String
+  // A published package uses this lead variant and these ordered companions.
+  concurrentPackageName String?
+  concurrentPackageVariantIds String[] @default([])
   durationMinutes     Int
   processingMinutes   Int           @default(0)
   bufferBeforeMinutes Int           @default(0)
@@ -3510,6 +3513,9 @@ model BookingGroup {
   couplesBooking        Boolean            @default(false)
   // Accepted public itinerary and prices for a successive visit.
   successiveVisitOptionKey String?
+  // Frozen package label and quote remain available after catalog changes.
+  concurrentPackageOptionKey String?
+  concurrentPackageName String?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
