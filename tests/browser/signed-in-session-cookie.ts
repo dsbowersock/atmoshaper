@@ -37,6 +37,7 @@ export async function installSignedInSessionCookie(
   context: BrowserContext,
   baseURL: string,
   identity: SignedInSessionIdentity,
+  maxAgeSeconds = SIGNED_IN_BROWSER_SESSION_MAX_AGE_SECONDS,
 ) {
   const secret = process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim()
   if (!secret) throw new Error("AUTH_SECRET or NEXTAUTH_SECRET is required for signed-in browser QA")
@@ -47,7 +48,7 @@ export async function installSignedInSessionCookie(
     token: signedInSessionToken(identity),
     secret,
     salt: cookieName,
-    maxAge: SIGNED_IN_BROWSER_SESSION_MAX_AGE_SECONDS,
+    maxAge: maxAgeSeconds,
   })
   await context.addCookies([{
     name: cookieName,
