@@ -181,6 +181,7 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await client.goto(openingPath)
     await expect(visiblePage(client).getByText(waivedCopy, { exact: true })).toBeVisible()
     expect(receiptAppointmentId(client)).toBe(appointmentId)
+    await client.context().close()
 
     const appointment = await loadVerifiedReservation(appointmentId)
     await page.goto(feePath(appointmentId))
@@ -206,12 +207,13 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await expect(visiblePage(page).getByRole("button", { name: "Charge $25.00", exact: true })).toBeVisible()
     await reception.goto(feePath(ordinaryAppointmentId))
     await expect(visiblePage(reception).getByRole("button", { name: "Waive fee", exact: true })).toHaveCount(0)
+    await reception.context().close()
     await visiblePage(page).getByRole("button", { name: "Waive fee", exact: true }).press("Enter")
     await expect(visiblePage(page).getByText("Fee waived.", { exact: true })).toBeVisible()
 
     // Persisted evidence remains useful after the waitlist notice is no longer available.
     await prisma.bookingWaitlistOpeningNotice.delete({ where: { id: notice.id } })
-    await page.goto(feePath(appointmentId))
+    await page.goto(feePath(appointmentId), { waitUntil: "domcontentloaded" })
     await expect(visiblePage(page).getByText("Booking source · Waitlist opening")).toBeVisible()
     await expect(visiblePage(page).getByText(waivedCopy, { exact: true })).toBeVisible()
     const audit = await prisma.calendarAuditLog.findFirstOrThrow({
