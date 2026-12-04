@@ -153,6 +153,15 @@ function clientAppointmentProgress(row: Row, now: Date) {
   return progress && { state: progress.state, canCheckIn: !row.attendeeKind && progress.canCheckIn }
 }
 
+/** Export only appointments backed by a confirmed reservation and settled booking state. */
+function canExportClientAppointment(row: Row) {
+  return row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    && row.event.kind === "APPOINTMENT" && row.event.practiceId === row.practiceId
+    && (!row.bookingGroupId || row.bookingGroup?.status === "CONFIRMED")
+    && (!row.bookingGroup?.prepayment || row.bookingGroup.prepayment.state === "CONFIRMED")
+    && row.departures.length === 0 && row.startsAt < row.endsAt
+}
+
 export function bookingModel(rows: Booking, now: Date) {
   const [first] = rows
   const noticeAnchor = bookingNoticeAnchor(rows)
@@ -198,6 +207,7 @@ export function bookingModel(rows: Booking, now: Date) {
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       id: row.id, progress: clientAppointmentProgress(row, now),
+      canAddToCalendar: canExportClientAppointment(row),
       attendeeName: row.attendeeName,
       couplesUpdated: Boolean(row.couplesChangedAt),
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
@@ -225,6 +235,15 @@ export function bookingModel(rows: Booking, now: Date) {
 }
 
 export type ClientBookingModel = ReturnType<typeof bookingModel>
+
+/** Select the requested appointment only within the current account or guest management scope. */
+export async function readClientBookingCalendarAppointment(db: Db, credential: ClientBookingCredential, appointmentId: string) {
+  const rows = await readBooking(db, credential, new Date())
+  const row = rows?.find((item) => item.id === appointmentId)
+  return row && canExportClientAppointment(row)
+    ? { id: row.id, startsAt: row.startsAt, endsAt: row.endsAt, updatedAt: row.updatedAt }
+    : null
+}
 
 export async function getClientBooking(credential: ClientBookingCredential, guard?: ClientBookingActionGuard) {
   if (guard) return prisma.$transaction(async (tx) => {

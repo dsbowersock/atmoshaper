@@ -5,19 +5,21 @@ import { AppSurface } from "@/components/ui/app-surface"
 import type { BookingAttendance } from "@/lib/booking-attendance"
 import { clientBookingDate } from "@/app/calendar/my-bookings/display"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
+import { AppointmentCalendarButton } from "@/app/book/appointment-calendar-button"
 import { openBookingAttendance } from "./actions"
 
 export function BookingAttendanceView() {
-  const [attendance, setAttendance] = useState<BookingAttendance | null>()
+  const [attendance, setAttendance] = useState<(BookingAttendance & { token: string }) | null>()
   useEffect(() => {
     let generation = 0
     function loadAttendance() {
       const current = ++generation
       setAttendance(undefined)
+      const token = window.location.hash.slice(1)
       const credential = new FormData()
-      credential.set("token", window.location.hash.slice(1))
+      credential.set("token", token)
       void openBookingAttendance(credential).then(
-        (model) => { if (current === generation) setAttendance(model) },
+        (model) => { if (current === generation) setAttendance(model ? { ...model, token } : null) },
         () => { if (current === generation) setAttendance(null) },
       )
     }
@@ -42,6 +44,7 @@ export function BookingAttendanceView() {
                 <p className="font-medium">{appointment.name}</p>
                 <p className="text-sm">Arrival {clientBookingDate(appointment.startsAt, attendance.timeZone)}</p>
                 <p className="text-sm">Finish {clientBookingDate(appointment.endsAt, attendance.timeZone)}</p>
+                <AppointmentCalendarButton appointmentId={appointment.id} access="attendance" credential={attendance.token} />
               </li>
             ))}
           </ul>
