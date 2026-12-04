@@ -161,6 +161,18 @@ Cancellation sent the exact opening to two eligible clients and excluded the uns
 
 Desktop and mobile passed both complete journeys with no skips, using disposable PostgreSQL, loopback mail and payment adapters, and an isolated fixture clock. TypeScript, targeted lint, all 162 CI harness checks and their 48 browser project and spec pairs, and all 76 local migrations passed. #228 has no direct dependents. Timed offers (#183) and one-off classes (#203) are active.
 
+### Batch 8 · Timed offers and one-off classes
+
+**Integrated head** `05ff3b9223aeced7fea723842073ffd1b7337f14` · **Tickets** #183 and #203
+
+#183 at `202fa671` holds an exact provider and resource reservation for one verified account per practice. The acceptance window starts at 15 minutes, can be configured, and shortens for imminent appointments. Expiry releases unclaimed capacity. A successful claim transfers the reservation to the ordinary booking or payment flow. Desktop and mobile timed offers passed on the upgraded fixture and the fresh timed and first-come suite passed all four cases. Two hundred focused checks, lint, TypeScript, Prisma validation, and both local migration paths passed.
+
+#203 at `d10dce12` publishes a one-off class with instructor, room, and seat capacity. Staff can record attendance in the roster, and concurrent sign-in enrollment respects capacity. Desktop and mobile checked room and instructor conflicts in both the appointment and class directions, scoped roster access, and attendance readback. The 155-case browser harness, lint, TypeScript, and fresh and upgrade migrations passed.
+
+Runtime and schema changes merged together. The Chromium lane registrations now cover both journeys. Both migrations applied to the disposable combined upgrade fixture. Combined browser verification runs on the merged source.
+
+#184, #185, and #186 can start after #183. #204, #205, and #206 can start after #203. #207 also needs #197, and #223 also needs #222.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
