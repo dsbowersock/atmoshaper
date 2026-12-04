@@ -990,6 +990,16 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
 
+    // Staff authorize the conversion; the current entry identifies the appointment recipient.
+    const staffWaitlistEntry = waitlistEntryId ? await tx.bookingWaitlistEntry.findFirst({
+      where: { id: waitlistEntryId, practiceId, practiceClientId, practiceClient: { practiceId }, ...openWaitlistEntryWhere(new Date()) },
+      select: {
+        practiceClientId: true, practiceClient: { select: { userId: true } },
+        preferredLocationId: true, locationPreference: true,
+      },
+    }) : null
+    if (waitlistEntryId && !staffWaitlistEntry) throw new Error("Choose an open waitlist entry.")
+
     let exactOpening: Parameters<typeof publicBookingSequenceOptions>[0]["exactOpening"]
     if (publicRequest?.waitlistOpeningId) {
       const selection = notice && !notice.claimedBookingGroupId && waitlistOpeningSelection(notice)
@@ -1010,7 +1020,7 @@ async function createBookingSequenceMutation({
     // A successive visit has explicit assignments, so search only the submitted day and
     // arrival. This accepts late dates even if earlier availability filled the public grid.
     const successiveServices = publicRequest?.selection.successiveServices
-    const verifiedPracticeClientId = notice?.entry.practiceClientId ?? (waitlistEntryId ? practiceClientId : undefined)
+    const verifiedPracticeClientId = notice?.entry.practiceClientId ?? staffWaitlistEntry?.practiceClientId
     const context = await publicBookingSequenceOptions({
       practiceId,
       ...(successiveServices && { successiveServices, successiveStartsAt: startsAt.toISOString() }),
@@ -1020,7 +1030,7 @@ async function createBookingSequenceMutation({
       preferredProviderId,
       viewerUserId: userId,
       verifiedPracticeClientId,
-      eligibilityUserId: waitlistEntryId ? null : userId,
+      eligibilityUserId: staffWaitlistEntry ? staffWaitlistEntry.practiceClient.userId : userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       exactOpening,
       fixedLocationId: publicRequest?.selection.fixedLocationId ?? staffFixedLocationId,
@@ -1099,17 +1109,14 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Booking for someone else is unavailable for this appointment.")
       }
     }
-    if (waitlistEntryId && userId) {
+    if (staffWaitlistEntry && userId) {
       const access = await assertCalendarLocationChange(tx, practiceId, userId, venue?.id ?? null)
       if (access.role === "THERAPIST" && option.items.some((item) => item.providerUserId !== userId)) {
         throw new Error("Therapists can only convert waitlist requests to their own schedule.")
       }
-      const entry = await tx.bookingWaitlistEntry.findFirst({
-        where: { id: waitlistEntryId, practiceId, ...openWaitlistEntryWhere(new Date()) },
-        select: { preferredLocationId: true, locationPreference: true },
-      })
-      if (!entry || !allowsCalendarLocation(access.view, entry.preferredLocationId === practiceId ? null : entry.preferredLocationId)
-        || !waitlistLocationChoices(entry, context.practice).includes(venue?.id ?? null)) {
+      const preferredLocationId = staffWaitlistEntry.preferredLocationId === practiceId ? null : staffWaitlistEntry.preferredLocationId
+      if (!allowsCalendarLocation(access.view, preferredLocationId)
+        || !waitlistLocationChoices(staffWaitlistEntry, context.practice).includes(venue?.id ?? null)) {
         throw new Error("Choose an open waitlist entry.")
       }
     }
@@ -1970,19 +1977,27 @@ export async function convertWaitlistEntry(formData: FormData) {
     throw new Error("Therapists can only convert waitlist requests to their own schedule.")
   }
 
-  await createBookingSequenceMutation({
-    userId,
-    practiceId: entry.practiceId,
-    primaryServiceVariantId: entry.primaryServiceVariantId,
-    addOnServiceVariantIds: entry.addOnServiceVariantIds,
-    requestedPressureLevel: entry.requestedPressureLevel,
-    startsAt,
-    preferredProviderId,
-    practiceClientId: entry.practiceClientId,
-    forceStatus: "CONFIRMED",
-    staffFixedLocationId: venue?.id,
-    waitlistEntryId,
-  })
+  const requestsPath = `/calendar/requests?practice=${encodeURIComponent(entry.practiceId)}`
+  try {
+    await createBookingSequenceMutation({
+      userId,
+      practiceId: entry.practiceId,
+      primaryServiceVariantId: entry.primaryServiceVariantId,
+      addOnServiceVariantIds: entry.addOnServiceVariantIds,
+      requestedPressureLevel: entry.requestedPressureLevel,
+      startsAt,
+      preferredProviderId,
+      practiceClientId: entry.practiceClientId,
+      forceStatus: "CONFIRMED",
+      staffFixedLocationId: venue?.id,
+      waitlistEntryId,
+    })
+  } catch (error) {
+    if (error instanceof PublicBookingExpectedUnavailableError && ["SELECTION", "CAPACITY"].includes(error.failureClass)) {
+      redirect(`${requestsPath}&waitlistStatus=conversion-unavailable`)
+    }
+    throw error
+  }
 
-  redirect(`/calendar/requests?practice=${encodeURIComponent(entry.practiceId)}`)
+  redirect(requestsPath)
 }

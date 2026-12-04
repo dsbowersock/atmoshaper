@@ -32,6 +32,7 @@ const waitlistMessages: Record<string, string> = {
   queued: "Waitlist opening queued.",
   withdrawn: "Opening withdrawn. The waitlist entry is still active.",
   unavailable: "This waitlist opening is unavailable. Check the entry, time, and provider.",
+  "conversion-unavailable": "This waitlist entry could not be converted. Review the booking rules, time, and provider.",
   reason: "Enter a brief scheduling reason for this change.",
 }
 
@@ -65,7 +66,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   const scope = calendarAccessForMember(membership)
   const canReviewOpenings = membership.role === "OWNER" || membership.role === "STAFF"
-  const statusMessage = canReviewOpenings && waitlistStatus && Object.hasOwn(waitlistMessages, waitlistStatus)
+  const statusMessage = (canReviewOpenings || waitlistStatus === "conversion-unavailable") && waitlistStatus && Object.hasOwn(waitlistMessages, waitlistStatus)
     ? waitlistMessages[waitlistStatus] : null
   const now = new Date()
   await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })
