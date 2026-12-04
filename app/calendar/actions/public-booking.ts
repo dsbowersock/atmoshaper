@@ -219,7 +219,7 @@ class PublicBookingConflictError extends Error {
 
 class PublicWaitlistWindowError extends Error {}
 
-class PublicBookingExpectedUnavailableError extends Error {
+export class PublicBookingExpectedUnavailableError extends Error {
   constructor(readonly failureClass: PublicBookingExpectedFailureClass, message: string) {
     super(message)
     this.name = "PublicBookingExpectedUnavailableError"
@@ -806,7 +806,7 @@ async function ensureBookingPracticeClient(
  * capacity rules, and practice-local timezone data; this throws when rest-gap,
  * appointment-count, or massage-capacity constraints no longer allow the slot.
  */
-async function assertProviderBookingPolicyLimits({
+export async function assertProviderBookingPolicyLimits({
   tx,
   practiceId,
   provider,
@@ -816,6 +816,7 @@ async function assertProviderBookingPolicyLimits({
   requestedPressureLevel,
   massageCapacityMinutes,
   timeZone,
+  excludeAppointmentId,
 }: {
   tx: Prisma.TransactionClient
   practiceId: string
@@ -831,11 +832,13 @@ async function assertProviderBookingPolicyLimits({
   requestedPressureLevel: number
   massageCapacityMinutes: number
   timeZone: string
+  excludeAppointmentId?: string
 }) {
   const existingAppointments = await tx.appointment.findMany({
     where: {
       practiceId,
       therapistId: provider.userId,
+      ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
       status: { in: ["REQUESTED", "CONFIRMED"] },
       NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } },
     },

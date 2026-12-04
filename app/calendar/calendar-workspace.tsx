@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentType, type CSSProperties } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import timeGridPlugin from "@fullcalendar/timegrid"
@@ -82,6 +83,8 @@ type WorkspaceEvent = {
     providerLabel?: string | null
     clientLabel?: string | null
     couplesBooking?: boolean
+    couplesChangeHref?: string
+    couplesNeedsCoverage?: boolean
     locationLabel?: string | null
     mobileVisit?: { address: MobileVisitAddress; timezone: string; startsAt: string; endsAt: string }
     clientConfirmed?: boolean
@@ -551,7 +554,14 @@ export function CalendarWorkspace({
               {arg.event.extendedProps.clientLabel ? (
                 <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
               ) : null}
-              {arg.event.extendedProps.couplesBooking && <div className="truncate">Couples visit</div>}
+              {arg.event.extendedProps.couplesChangeHref ? (
+                <Link href={arg.event.extendedProps.couplesChangeHref}
+                  aria-label={`Change couples booking for ${arg.event.extendedProps.clientLabel || "attendee"}`}
+                  className="truncate underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
+                  Couples visit
+                </Link>
+              ) : arg.event.extendedProps.couplesBooking && <div className="truncate">Couples visit</div>}
+              {arg.event.extendedProps.couplesNeedsCoverage && <div className="truncate">Coverage needed</div>}
             </div>
           )}
         />

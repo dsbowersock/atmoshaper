@@ -18,7 +18,8 @@ export function listTransferredPracticeCalendarAppointments(
       independentPractice: { independentOwnerId: practitionerId, memberships: { some: { userId: practitionerId, role: "OWNER" } } },
       proposedStartsAt: { lt: windowEnd },
       proposedEndsAt: { gt: windowStart },
-      appointment: { therapistId: practitionerId, status: { in: ["REQUESTED", "CONFIRMED"] } },
+      appointment: { therapistId: practitionerId, status: { in: ["REQUESTED", "CONFIRMED"] },
+        OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false } }] },
     },
     select: {
       id: true, practitionerId: true, serviceName: true, clientName: true, proposedStartsAt: true, proposedEndsAt: true,

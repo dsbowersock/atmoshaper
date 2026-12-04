@@ -7,7 +7,7 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
-import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
+import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent, couplesBookingChangeable } from "@/lib/calendar-workspace"
 import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
 import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
@@ -154,11 +154,19 @@ export default async function CalendarPage({
         && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
         && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
         ? appointmentProgress({ ...appointment, event }, now) : null
+      const canEditCouple = appointment?.bookingGroup?.couplesBooking && canChange
+        && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
+        && (membership.role !== "THERAPIST" || appointment.therapistId === session.user.id)
+        && couplesBookingChangeable(appointment.status, appointment.bookingGroup.prepayment?.state, event.startsAt, now)
       return {
         ...workspaceEvent,
         editable,
         extendedProps: {
           ...workspaceEvent.extendedProps,
+          ...(canEditCouple && {
+            couplesChangeHref: `/calendar/couples/${encodeURIComponent(event.id)}?practice=${encodeURIComponent(practice.id)}`,
+            couplesNeedsCoverage: !providers.some(({ id }) => id === appointment.therapistId),
+          }),
           ...(appointment && address ? {
             locationLabel: MOBILE_VISIT_LABEL,
             mobileVisit: {

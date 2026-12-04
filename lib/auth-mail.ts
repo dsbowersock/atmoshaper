@@ -324,19 +324,20 @@ export async function sendPasswordSetupEmail(email: string, token: string, googl
 }
 
 /** Use identical generic copy across transports. Booking details stay behind the scoped link. */
-export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER", managementUrl: string) {
+export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER" | "COUPLES_UPDATE", managementUrl: string) {
   const intro = kind === "CONFIRMATION" ? "Your booking is confirmed." : "This is a reminder about your booking."
   return `${intro}\n\nOpen your booking or change your message preferences: ${managementUrl}`
 }
 
 export function sendAppointmentNoticeEmail(
-  email: string, kind: "CONFIRMATION" | "REMINDER", url: string, practiceId: string, attendanceOnly = false,
+  email: string, kind: "CONFIRMATION" | "REMINDER" | "COUPLES_UPDATE", url: string, practiceId: string, attendanceOnly = false,
 ) {
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return Promise.resolve({ delivered: false, notAttempted: true as const })
   }
-  const subject = kind === "CONFIRMATION" ? "Booking confirmation" : "Booking reminder"
-  const attendanceMessage = kind === "CONFIRMATION" ? "Your visit is confirmed." : "This is a reminder about your visit."
+  const subject = kind === "COUPLES_UPDATE" ? "Appointment update" : kind === "CONFIRMATION" ? "Booking confirmation" : "Booking reminder"
+  const attendanceMessage = kind === "COUPLES_UPDATE" ? "The practice updated your appointment."
+    : kind === "CONFIRMATION" ? "Your visit is confirmed." : "This is a reminder about your visit."
   return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
     `${PUBLIC_PRODUCT_IDENTITY.name} ${subject.toLowerCase()}`,
     attendanceOnly ? `${attendanceMessage}\n\nOpen your attendance details: ${url}` : appointmentNoticeText(kind, url), practiceId)

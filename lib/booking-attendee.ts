@@ -7,7 +7,7 @@ export type BookingAttendee = {
   attendeeEmail: string | null
 }
 
-type AttendanceOwner = { id: string; practiceId: string; practiceClientId: string; attendeeEmail: string | null }
+type AttendanceOwner = { id: string; practiceId: string; practiceClientId: string; attendeeEmail: string | null; attendeeRevision?: Date | null }
 type AccountPolicy = { requireClientAccount: boolean }
 type AttendeePolicy = AccountPolicy & { allowBookingForOthers: boolean }
 
@@ -39,8 +39,11 @@ export function attendeeBookingAllowed(purchaserId: string | null, practice: Att
 export function createAttendanceToken(owner: AttendanceOwner, expiresAt: Date, secret: string) {
   const expires = +expiresAt
   if (!isClientBookingId(owner.id) || !owner.attendeeEmail || !secret || !Number.isFinite(expires)) return ""
+  // Keep links issued before the first staff attendee change valid.
+  const scope = ["appointment-attendance:v1", owner.id, owner.practiceId, owner.practiceClientId, owner.attendeeEmail, expires]
+  if (owner.attendeeRevision) scope.push(owner.attendeeRevision.toISOString())
   const signature = createHmac("sha256", secret)
-    .update(JSON.stringify(["appointment-attendance:v1", owner.id, owner.practiceId, owner.practiceClientId, owner.attendeeEmail, expires]))
+    .update(JSON.stringify(scope))
     .digest("base64url")
   return `${owner.id}.${expires}.${signature}`
 }

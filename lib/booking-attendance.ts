@@ -28,6 +28,7 @@ export async function readBookingAttendance(token: string) {
       bookingGroup: { status: "CONFIRMED", OR: [{ prepayment: null }, { prepayment: { state: "CONFIRMED" } }] } },
     select: {
       id: true, practiceId: true, practiceClientId: true, bookingGroupId: true, attendeeEmail: true, attendeeName: true,
+      attendeeRevision: true, couplesChangedAt: true,
       fixedLocationId: true, bookingLocation: true, bookingLocationAddress: true, bookingTimezone: true, bookingLocationHours: true,
       event: { select: { practiceId: true, timezone: true } },
       practiceClient: { select: { userId: true, practiceId: true } },
@@ -45,7 +46,7 @@ export async function readBookingAttendance(token: string) {
     where: { ...attendanceScope, practiceId: anchor.practiceId, practiceClientId: anchor.practiceClientId,
       event: { ...attendanceScope.event, practiceId: anchor.practiceId }, bookingGroupId: anchor.bookingGroupId,
       ...(anchor.bookingGroup.couplesBooking && { id: anchor.id }),
-      attendeeEmail: anchor.attendeeEmail, attendeeName: anchor.attendeeName,
+      attendeeEmail: anchor.attendeeEmail, attendeeName: anchor.attendeeName, attendeeRevision: anchor.attendeeRevision,
       bookingGroup: { status: "CONFIRMED", OR: [{ prepayment: null }, { prepayment: { state: "CONFIRMED" } }] } },
     select: { id: true, serviceName: true, serviceType: { select: { name: true } }, startsAt: true, endsAt: true },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
@@ -53,6 +54,7 @@ export async function readBookingAttendance(token: string) {
   if (!appointments.some((item) => item.id === anchor.id) || appointments.every(({ endsAt }) => endsAt <= now)) return null
   return {
     practiceName: anchor.practice.name,
+    updated: Boolean(anchor.couplesChangedAt),
     timeZone: anchor.bookingTimezone ?? anchor.event.timezone,
     location: bookedFixedLocation(anchor),
     locationLabel: anchor.bookingLocation,

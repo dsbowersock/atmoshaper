@@ -345,6 +345,7 @@ enum AppointmentNoticeChannel {
 enum AppointmentNoticeKind {
   CONFIRMATION
   REMINDER
+  COUPLES_UPDATE
 }
 
 enum AppointmentBookingOwnership {
@@ -3032,6 +3033,9 @@ model Appointment {
   attendeeKind BookingAttendeeKind?
   attendeeName String?
   attendeeEmail String?
+  // Earlier attendance links stop working when staff replace the attendee.
+  attendeeRevision DateTime?
+  couplesChangedAt DateTime?
   bookingPrepaymentAnchor BookingPrepayment?
   replacementRequests  BookingReplacement[]
   noShowFee             AppointmentNoShowFee?
