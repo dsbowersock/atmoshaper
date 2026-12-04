@@ -571,6 +571,18 @@ The compiled Requests fixture lacked the deposit policy module in three tests on
 
 #219, #224, and #230 continue independently. #219 remains the last prerequisite for #220.
 
+### Batch 46 · Save and reopen staff Calendar views
+
+**Integrated head** `5b30e93d7d48f45b8c12e81e1314d0ee4223f806` · **Ticket** #224
+
+Staff save private day, week, month, or seven-day agenda views with staff, venue, and resource filters. Reopening uses current Calendar data and the viewer's current permissions. An unavailable saved view remains empty and does not leave the Calendar waiting for an update. The saved-view list and editor use a bounded mobile dialog.
+
+The corrected app and browser fixture match `4652be17`. Both device cases verified refreshed bookings, all filters, membership isolation, stale-save rejection, and navigation after venue access was revoked. The independent pass ran 69 focused tests, both lane checks, lint, TypeScript, and Prisma. A populated migration preserved membership and its existing grant. Browser inventory now covers 55 specs and 110 device assignments. [Saved Calendar view verification](2026-12-04-saved-calendar-views.md)
+
+The full 46-ticket local suite passed 6,366 tests with 10 environment-dependent skips and the three compiled Requests cases that later passed in the isolated nine-case rerun. Published 44-ticket Code quality reported 6,352 passes, 10 skips, and 10 fixture failures. Subsequent work restored browser lane registration and the RSC, departure, and Requests adapters. Hosted desktop and mobile picker suites failed on their missing bundle alias, reproduced locally and addressed in the fixture. [Hosted quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144852193023) · [Hosted desktop browser](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144853738782) · [Hosted mobile browser](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144853738842)
+
+#225 has started independently. #219 is checking expiry of reserved gift credit, and #230 is verifying personal calendar downloads on both devices.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
