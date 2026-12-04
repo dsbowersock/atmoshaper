@@ -216,10 +216,13 @@ test("block removal needs an available room and uses the shorter notice only for
       await expect(claimant.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 500 })
     }).toPass()
     await claimant.getByRole("button", { name: "Continue", exact: true }).click()
-    await claimant.getByRole("button", { name: "Choose time", exact: true }).click()
-    await expect(claimant.locator("main:visible").getByText(
-      "No available time fits these services, pressure preference, provider rules, and current capacity.",
-    )).toBeVisible()
+    const booking = claimant.locator("main:visible")
+    const chooseTime = booking.getByRole("button", { name: "Choose time", exact: true })
+    const noTimes = booking.getByText("No available time fits these services, pressure preference, provider rules, and current capacity.")
+    await expect(async () => {
+      if (await chooseTime.isVisible()) await chooseTime.click()
+      await expect(noTimes).toBeVisible({ timeout: 1000 })
+    }).toPass()
 
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.locator("main:visible").getByText(/Arrival .*4:00 PM/)).toBeVisible()
