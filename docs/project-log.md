@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 staff-led waitlist offers
+
+Integrated #185 at `4bd8b122`. Authorized staff can send an exact alert or timed offer with a private override reason. Withdrawal preserves the entry, releases its specific hold, and queues a generic client notice. Both devices verified control of the hold and simultaneous claim behavior. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 appointment confirmations and reminders
 
 Integrated #214 at `7cc3f228`. Practices set reminder timing and clients choose email or opt-in SMS. Both devices verified consent, retries, scoped links, and opt-out after appointment order changes. Hosted scheduling and delivery remain separately gated. #215 also needs #210. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
