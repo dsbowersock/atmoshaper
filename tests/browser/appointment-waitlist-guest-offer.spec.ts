@@ -31,6 +31,9 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
   const endsAt = new Date(+startsAt + 30 * 60_000)
   const occupiedStart = new Date(+startsAt - 15 * 60_000)
   const practiceName = "Synthetic guest offer practice"
+  const venueId = `guest-offer-venue-${run}`
+  const otherVenueId = `other-guest-offer-venue-${run}`
+  const venueName = "Synthetic guest offer venue"
 
   async function messages() {
     return (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
@@ -53,6 +56,10 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
         id: practiceId, slug: practiceId, name: practiceName, timezone: "UTC",
         bookingPolicy: { create: { approvalMode: "MANUAL", waitlistTimedOffers: true } },
         memberships: { create: { userId: owner.id, role: "OWNER" } },
+        fixedLocations: { create: [[venueId, venueName], [otherVenueId, "Alternative guest offer venue"]].map(([id, name]) => ({
+          id, name, timezone: "UTC", published: true,
+          weeklyHours: [{ dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60 }],
+        })) },
         availabilityRules: { create: {
           therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC",
         } },
@@ -77,6 +84,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await prisma.bookingWaitlistEntry.create({ data: {
       practiceId, practiceClientId: guest.id, primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3,
       preferredProviderId: owner.id, providerPreference: "REQUIRED",
+      preferredLocationId: venueId, locationPreference: "REQUIRED",
       requestWindows: [{ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }],
       expiresAt: endsAt, requestTimeZone: "UTC",
       ...(smsCapture ? { emailNotices: false, smsConsentPhone: guestPhone, smsConsentedAt: new Date() } : {}),
@@ -88,7 +96,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     } })
     const appointment = await prisma.appointment.create({ data: {
       practiceId, therapistId: owner.id, practiceClientId: cancellingClient.id, eventId: event.id, serviceTypeId: service.id,
-      serviceVariantId: service.variants[0].id, startsAt, endsAt, status: "CONFIRMED",
+      serviceVariantId: service.variants[0].id, startsAt, endsAt, status: "CONFIRMED", fixedLocationId: venueId,
     } })
 
     await installSignedInSessionCookie(canceller.context(), baseURL, customer)
@@ -109,9 +117,16 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await forwarded.goto(link!)
     await expect(forwarded.getByRole("button", { name: "Send verification code" })).toBeVisible()
     await expect(forwarded.getByRole("main").getByText(practiceName)).toHaveCount(0)
+    await expect(forwarded.getByText(venueName, { exact: true })).toHaveCount(0)
     await expect(forwarded.getByText(/Reserved for you until/)).toHaveCount(0)
     await expect(forwarded.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     await expect.poll(async () => (await messages()).length).toBe(openingEmailCount)
+    const publicAvailability = await forwarded.request.post(`/api/book/${practiceId}/sequence-options`, {
+      data: { primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3, fixedLocationId: otherVenueId },
+    })
+    expect(publicAvailability.ok()).toBeTruthy()
+    expect((await publicAvailability.json() as { options: Array<{ startsAt: string }> }).options.map(({ startsAt }) => startsAt))
+      .not.toContain(startsAt.toISOString())
 
     await claimant.goto(link!)
     const staleVerification = await claimant.context().newPage()
@@ -171,6 +186,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
       await page.getByLabel("Phone", { exact: true }).fill("202-555-0101")
       await page.getByRole("button", { name: "Review booking", exact: true }).click()
       await expect(page.getByText(/Reserved for you until/)).toBeVisible()
+      await expect(page.getByText(venueName, { exact: true }).first()).toBeVisible()
       await expect(page.getByText(/Contact the practice to arrange cancellation/)).toBeVisible()
       await expect(page.getByRole("button", { name: "Request selected time" })).toBeEnabled()
     }

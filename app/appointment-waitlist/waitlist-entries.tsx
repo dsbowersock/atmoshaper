@@ -25,6 +25,7 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
       preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
       practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
         publicBookingStateSlug: true, publicBookingSlug: true,
+        fixedLocations: { where: { published: true }, select: { id: true, name: true } },
         bookingPolicy: { select: { staffVisibility: true } },
         providerBookingPolicies: { where: { publiclyBookable: true }, select: { providerUserId: true, displayLabel: true } },
         memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: {
@@ -64,6 +65,8 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
         const providerName = practice.bookingPolicy?.staffVisibility === "PUBLIC_LABELS" && providerPolicy
           ? providerPolicy.displayLabel || member?.user.profile?.therapistName || member?.user.name
           : null
+        const locationName = row.preferredLocationId === practice.id ? practice.publicLocationLabel
+          : practice.fixedLocations.find(({ id }) => id === row.preferredLocationId)?.name
         return (
           <AppSurface key={row.id} title={practice.name} description={statusLabels[status]} contentClassName="grid gap-3">
             {row.requestedCategory ? <p>Any service in {row.requestedCategory.parent
@@ -81,7 +84,7 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
               dateStyle: "medium", timeStyle: "short", timeZone: practice.timezone,
             }).format(row.preferredStartsAt)}</p> : null}
             {row.preferredProviderId ? <p className="text-sm">{row.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {providerName || "Selected provider"}</p> : null}
-            {row.preferredLocationId ? <p className="text-sm">{row.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {practice.publicLocationLabel || "Selected practice location"}</p> : null}
+            {row.preferredLocationId ? <p className="text-sm">{row.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {locationName || "Selected practice location"}</p> : null}
             <p className="text-sm">Pressure preference {row.requestedPressureLevel}</p>
             <p className="text-sm">Opening notices {row.smsConsentedAt && !row.smsWithdrawnAt
               ? row.emailNotices ? "Email and SMS" : "SMS"

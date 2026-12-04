@@ -95,7 +95,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         mobileVisitSettings: { select: { published: true, providerIds: true, serviceVariantIds: true } },
         fixedLocations: {
           where: { published: true },
-          select: { id: true, name: true, address: true, timezone: true, weeklyHours: true },
+          select: { id: true, name: true, address: true, timezone: true, weeklyHours: true, updatedAt: true },
           orderBy: [{ name: "asc" }, { id: "asc" }],
         },
         publicLatitude: true,
@@ -225,7 +225,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       const guestReceipt = notice && !viewerUserId ? (await cookies()).get(waitlistOpeningReceiptCookie(notice.id))?.value : null
       const managementHref = viewerUserId ? accountClientBookingHref(first.id)
         : guestReceipt?.startsWith("/book/manage/guest#") ? guestReceipt : null
-      const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: practice.timezone })
+      const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: first.bookingTimezone ?? practice.timezone })
       const confirmed = claim.appointments.every(({ status }) => status === "CONFIRMED")
       const title = claim.replacement
         ? (!activeClaim ? "Replacement no longer active" : confirmed ? "Replacement confirmed" : "Replacement requested")
@@ -236,6 +236,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             <AppSurface title={title}>
               <p>Arrival {formatter.format(first.startsAt)}</p>
               <p>Finish {formatter.format(last.endsAt)}</p>
+              {first.bookingLocation && <p>{first.bookingLocation}</p>}
               {managementHref && <Link prefetch={false} className="text-sm text-primary underline" href={managementHref}>Manage booking</Link>}
             </AppSurface>
           </BookingShellSection>
@@ -244,7 +245,13 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     }
   }
   const exactOption = notice ? await resolveWaitlistOpening(prisma, notice) : null
-  if (notice && !exactOption) return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
+  const openingLocation = exactOption?.fixedLocationId
+    ? practice.fixedLocations.find(({ id, updatedAt }) => id === exactOption.fixedLocationId
+      && updatedAt.toISOString() === exactOption.fixedLocationVersion)
+    : null
+  if (notice && (!exactOption || (exactOption.fixedLocationId && !openingLocation))) {
+    return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
+  }
   const waitlistOpening = notice && exactOption
     ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
       expiresAt: notice.timedOffer?.expiresAt.toISOString(),
@@ -405,8 +412,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     locationLabel: practice.publicLocationLabel,
     ...(mobileProviders.length && mobileServices.length
       ? { mobileVisit: { providers: mobileProviders, services: mobileServices } } : {}),
-    fixedLocations: waitlistOpening ? [] : practice.fixedLocations.map((location) => ({
-      ...location, weeklyHours: fixedLocationHours(location.weeklyHours),
+    fixedLocations: (waitlistOpening ? openingLocation ? [openingLocation] : [] : practice.fixedLocations).map((location) => ({
+      id: location.id, name: location.name, address: location.address, timezone: location.timezone,
+      weeklyHours: fixedLocationHours(location.weeklyHours),
     })),
     merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
       label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
