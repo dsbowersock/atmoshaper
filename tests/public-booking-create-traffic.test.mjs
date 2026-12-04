@@ -1,3 +1,4 @@
+import * as serviceCatalog from "../lib/service-catalog.js"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
@@ -756,6 +757,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
+      "@/lib/service-catalog": serviceCatalog,
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practice-payments/pilot-access": pilotAccess,
       "@/lib/provider-booking-workload": { readProviderBookingWorkload },
@@ -1315,6 +1317,22 @@ describe("public booking create traffic", () => {
     const result = await available.requestBookingSequence({ status: "IDLE" }, bookingForm())
     assert.equal(result.status, "SUCCESS")
     assert.equal(available.bookingRows[0].prepayment, undefined)
+  })
+
+  it("rejects a stale ordinary provider offer price and accepts the freshly reviewed visit", async () => {
+    const quoted = {
+      ...BOOKING_OPTION, providerOffer: true,
+      items: BOOKING_OPTION.items.map((item, index) => ({ ...item, priceCents: index === 0 ? 8000 : 2000, currency: "usd" })),
+    }
+    const previous = { ...quoted, items: [{ ...quoted.items[0], priceCents: 7000 }, quoted.items[1]] }
+    const available = loadBookingCreateAction({ solverOptions: [quoted] })
+    const submit = (option) => available.requestBookingSequence({ status: "IDLE" },
+      bookingForm({ sequenceOptionKey: sequenceOptionKey(option) }))
+
+    assert.equal((await submit(previous)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(available.durable.appointments, 0)
+    assert.equal((await submit(quoted)).status, "SUCCESS")
+    assert.equal(available.durable.appointments, 2)
   })
 
   it("rejects stale merchant authorization after switching the practice default from Stripe to Square", async () => {

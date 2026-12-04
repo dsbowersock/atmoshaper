@@ -2916,6 +2916,8 @@ model ServiceVariant {
   currency            String        @default("USD")
   active              Boolean       @default(true)
   clientVisible       Boolean       @default(true)
+  // Empty inherits the service roster. A selection can only narrow that roster.
+  eligibleProviderIds String[]      @default([])
   sortOrder           Int           @default(0)
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt

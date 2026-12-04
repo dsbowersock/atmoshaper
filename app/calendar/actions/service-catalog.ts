@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma"
 import {
   buildServiceSnapshot,
   composeAppointmentServices,
+  isServiceProviderEligible,
   serviceResourceIds,
   serviceVariantBookableMinutes,
 } from "@/lib/service-catalog"
@@ -43,6 +44,9 @@ export async function getServiceVariantForScheduling({
     where: {
       ...(serviceVariantId ? { id: serviceVariantId } : {}),
       ...(serviceTypeId ? { serviceTypeId } : {}),
+      ...(!serviceVariantId && providerUserId ? {
+        OR: [{ eligibleProviderIds: { isEmpty: true } }, { eligibleProviderIds: { has: providerUserId } }],
+      } : {}),
       active: true,
       ...(clientVisible ? { clientVisible: true } : {}),
       serviceType: {
@@ -66,7 +70,7 @@ export async function getServiceVariantForScheduling({
   if (!variant) {
     throw new Error(classEligible ? "Choose a class-eligible service variant." : "Choose an available service variant.")
   }
-  if (providerUserId && variant.serviceType.eligibleProviderIds.length > 0 && !variant.serviceType.eligibleProviderIds.includes(providerUserId)) {
+  if (providerUserId && !isServiceProviderEligible(providerUserId, variant.serviceType.eligibleProviderIds, variant.eligibleProviderIds)) {
     throw new Error("Choose a provider who is eligible for the selected service.")
   }
 

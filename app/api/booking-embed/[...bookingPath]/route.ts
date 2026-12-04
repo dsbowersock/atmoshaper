@@ -1,5 +1,6 @@
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { consumeOperationalRateLimit } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
@@ -55,7 +56,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
           name: true, cancellationPolicy: true, eligibleProviderIds: true,
           variants: { where: { active: true, clientVisible: true },
             orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }, { id: "asc" }],
-            select: { id: true, name: true, durationMinutes: true, priceCents: true, currency: true } },
+            select: { id: true, name: true, durationMinutes: true, priceCents: true, currency: true, eligibleProviderIds: true } },
         } },
     },
   })
@@ -84,14 +85,17 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
     ? therapistPublicBookingPath(practice.slug, practitioner.slug) : legalPublicBookingPath(practice))
   if (!bookingPath) return bookingEmbedResponse(undefined, 404)
 
+  const visibleProviders = practitioner ? [practitioner] : providers
   const services = practice.serviceTypes.flatMap(({ name, cancellationPolicy, eligibleProviderIds, variants }) =>
-    practitioner && eligibleProviderIds.length && !eligibleProviderIds.includes(practitioner.id) ? []
-      : variants.map((variant) => ({ ...variant, serviceName: name, cancellationPolicy, eligibleProviderIds })))
+    variants.map((variant) => ({
+      id: variant.id, name: variant.name, durationMinutes: variant.durationMinutes,
+      priceCents: variant.priceCents, currency: variant.currency, serviceName: name, cancellationPolicy,
+      providerIds: visibleProviders.filter(({ id }) => isServiceProviderEligible(id, eligibleProviderIds, variant.eligibleProviderIds)).map(({ id }) => id),
+    })).filter(({ providerIds }) => providerIds.length))
   const params = new URL(request.url).searchParams
   const service = services.find(({ id }) => id === params.get("service")) ?? services[0]
   const location = practice.fixedLocations.find(({ id }) => id === params.get("location")) ?? practice.fixedLocations[0]
-  const eligibleProviders = (practitioner ? [practitioner] : providers).filter(({ id }) =>
-    !service?.eligibleProviderIds.length || service.eligibleProviderIds.includes(id))
+  const eligibleProviders = visibleProviders.filter(({ id }) => !service || service.providerIds.includes(id))
   const guestProviders = eligibleProviders.filter(({ accountRequired }) => !accountRequired)
   const paymentRequired = practice.bookingPaymentMode === "FULL_PREPAYMENT" || practice.bookingPaymentMode === "CARD_TO_RESERVE"
   const eligibilityRequirement = bookingClientEligibilityDescription(policy.clientEligibility)

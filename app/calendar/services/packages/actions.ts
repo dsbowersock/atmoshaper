@@ -6,7 +6,7 @@ import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { allocateCalendarResources, allocateConcurrentResourceWindows, serviceResourceWindowRequirements } from "@/lib/calendar-resource-allocation"
 import { prisma } from "@/lib/prisma"
 import { normalizeConcurrentPackageVariants } from "@/lib/public-booking-sequences"
-import { serviceVariantBookableMinutes } from "@/lib/service-catalog"
+import { isServiceProviderEligible, serviceVariantBookableMinutes } from "@/lib/service-catalog"
 import { currentUserId, fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "../../actions/access"
 import { lockServiceResourceCatalog } from "../../actions/resource-allocation"
 
@@ -64,8 +64,8 @@ export async function saveConcurrentPackage(_state: PackageState, data: FormData
         const policies = new Map(practice.providerBookingPolicies.map((policy) => [policy.providerUserId, policy]))
         const providers = practice.memberships.map(({ userId }) => userId).filter((providerId) =>
           isPublicBookingProvider(practice.bookingPolicy?.publicRosterConfigured ?? false, policies.get(providerId)))
-        const eligible = variants.map(({ serviceType }) => providers.filter((id) =>
-          !serviceType.eligibleProviderIds.length || serviceType.eligibleProviderIds.includes(id)))
+        const eligible = variants.map((variant) => providers.filter((id) =>
+          isServiceProviderEligible(id, variant.serviceType.eligibleProviderIds, variant.eligibleProviderIds)))
         if (!allocateCalendarResources(eligible, () => true)) {
           throw new PackageSaveError("Each simultaneous service needs a different eligible public provider.")
         }

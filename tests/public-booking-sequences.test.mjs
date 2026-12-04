@@ -6,6 +6,7 @@ import {
   normalizePublicBookingSequenceDescriptor,
   publicBookingSequenceOptions,
 } from "../lib/public-booking-sequences.js"
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 
 test("normalizePublicBookingSequenceDescriptor requires pressure 1-5 and caps ordered add-ons", () => {
   assert.equal(MAX_PUBLIC_ADD_ONS, 3)
@@ -161,6 +162,58 @@ test("client availability shows a 30-minute appointment and excludes private-tim
   primary.bufferAfterMinutes = 5
   addOn.bufferBeforeMinutes = 0
   assert.deepEqual(await options([addOn.id]), [])
+})
+
+test("provider-specific variants only offer valid assignments and bind the displayed visit price", async () => {
+  const providerIds = ["first", "second", "third"]
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const base = { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: ["first", "second"] }
+  const variants = [
+    { id: "short", name: "Short", durationMinutes: 30, priceCents: 6500, currency: "USD",
+      eligibleProviderIds: ["first", "third"], serviceType: base },
+    { id: "long", name: "Long", durationMinutes: 45, priceCents: 8500, currency: "USD",
+      eligibleProviderIds: ["second"], serviceType: base },
+    { id: "stretch", name: "Stretch", durationMinutes: 15, priceCents: 1200, currency: "USD",
+      eligibleProviderIds: ["second"], serviceType: { name: "Stretch", bookingRole: "ADD_ON", eligibleProviderIds: [] } },
+  ]
+  let teamSequencingEnabled = false
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", bookingPolicy: { enabled: true, maxAdvanceDays: 1, teamSequencingEnabled },
+      memberships: providerIds.map((userId) => ({ userId, user: { name: userId } })),
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: { findMany: async ({ where }) => variants.filter(({ id }) => where.id.in.includes(id)) },
+    therapistAvailabilityRule: query(providerIds.map((therapistId) => ({
+      therapistId, dayOfWeek: 1, startMinute: 540, endMinute: 720,
+    }))),
+    calendarAvailabilitySchedule: query(), calendarAvailabilityOverride: query(), calendarEvent: query(),
+    calendarResourceBooking: query(), bookingWaitlistTimedReservation: query(), providerBookingCapacityRule: query(), appointment: query(),
+  }
+  async function options(primaryServiceVariantId, addOnServiceVariantIds = [], preferredProviderId = "") {
+    return (await publicBookingSequenceOptions({
+      db, practiceId: "practice", primaryServiceVariantId, addOnServiceVariantIds, preferredProviderId,
+      requestedPressureLevel: 3, now: new Date("2026-12-07T00:00:00Z"),
+    })).options
+  }
+
+  assert.deepEqual(await options("short", ["stretch"]), [])
+  assert.deepEqual(await options("short", [], "second"), [])
+  assert.deepEqual(await options("short", [], "third"), [])
+  const [short] = await options("short")
+  assert.equal(short.endsAt, "2026-12-07T09:30:00.000Z")
+  assert.deepEqual(short.items.map(({ providerUserId, priceCents }) => [providerUserId, priceCents]), [["first", 6500]])
+
+  const [long] = await options("long", ["stretch"])
+  assert.equal(long.endsAt, "2026-12-07T10:00:00.000Z")
+  assert.deepEqual(long.items.map(({ providerUserId, priceCents }) => [providerUserId, priceCents]), [["second", 8500], ["second", 1200]])
+  variants[2].priceCents = 1500
+  const [revised] = await options("long", ["stretch"])
+  assert.notEqual(sequenceOptionKey(revised), sequenceOptionKey(long))
+
+  teamSequencingEnabled = true
+  const [team] = await options("short", ["stretch"])
+  assert.deepEqual(team.items.map(({ providerUserId }) => providerUserId), ["first", "second"])
 })
 
 test("offers a contiguous add-on across the autumn clock change", async () => {
@@ -504,6 +557,8 @@ test("a successive visit honors each chosen provider and the later service's buf
   blockingEvents = [{ ownerUserId: "bea", startsAt: at("10:05"), endsAt: at("10:10") }]
   assert.equal(await nine(), undefined)
   assert.equal((await nine("cam"))?.items[1].providerUserId, "cam")
+  stretch.eligibleProviderIds = ["bea"]
+  assert.equal(await nine("cam"), undefined)
 
   teamSequencingEnabled = false
   assert.deepEqual(await options(), [])
@@ -561,6 +616,10 @@ test("a published concurrent package assigns distinct eligible providers and act
     ["massage", "alex", at("09:00").toISOString(), at("08:55").toISOString(), at("09:40").toISOString(), ["b"], 6500],
     ["stretch", "bea", at("09:00").toISOString(), at("08:50").toISOString(), at("09:50").toISOString(), ["a"], 3500],
   ])
+
+  stretch.eligibleProviderIds = ["alex"]
+  assert.equal(await nine(), undefined)
+  stretch.eligibleProviderIds = ["bea"]
 
   resourceBlocks = [{ resourceId: "b", startsAt: at("08:50"), endsAt: at("08:56") }]
   assert.equal(await nine(), undefined)

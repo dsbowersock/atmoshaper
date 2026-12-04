@@ -4,6 +4,7 @@ export type ProviderPreference = {
 }
 
 export type SequenceOptionLike = {
+  providerOffer?: true
   successiveVisit?: true
   concurrentPackage?: string
   fixedLocationId?: string
@@ -12,7 +13,7 @@ export type SequenceOptionLike = {
   startsAt: string
   endsAt?: string
   status?: string
-  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string; roomMoveVersion?: string; priceCents?: number | null; currency?: string }>
+  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string; roomMoveVersion?: string; serviceName?: string; serviceVariantName?: string; priceCents?: number | null; currency?: string }>
 }
 
 export function providerPreferenceModel(providers: ProviderPreference[]): {

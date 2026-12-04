@@ -16,6 +16,7 @@ import {
   STAFF_ROLES,
   assertPracticeAccess,
   currentUserId,
+  lockCalendarOperatorAccess,
   fieldBoolean,
   fieldString,
 } from "./access"
@@ -74,6 +75,23 @@ function parseServiceVariants(formData: FormData) {
     throw new ServiceCatalogSaveError(Object.values(errors)[0] ?? "Add at least one service variant.")
   }
   return variants
+}
+
+/** Only current practitioners can be added to an offer. A saved restriction can be retained or removed after departure. */
+async function assertOfferProviders(
+  tx: Prisma.TransactionClient,
+  practiceId: string,
+  variants: ReturnType<typeof parseServiceVariants>,
+  existingVariants: { id: string; eligibleProviderIds: string[] }[] = [],
+) {
+  const previous = new Map(existingVariants.map(({ id, eligibleProviderIds }) => [id, eligibleProviderIds]))
+  const newIds = [...new Set(variants.flatMap(({ id, eligibleProviderIds }) =>
+    eligibleProviderIds.filter((providerId) => !id || !previous.get(id)?.includes(providerId))))]
+  if (!newIds.length) return
+  const current = await tx.practiceMembership.count({
+    where: { practiceId, role: { in: ["OWNER", "THERAPIST"] }, userId: { in: newIds } },
+  })
+  if (current !== newIds.length) throw new ServiceCatalogSaveError("Choose variant providers in this practice.")
 }
 
 /**
@@ -150,8 +168,10 @@ export async function createService(formData: FormData) {
   }
 
   const service = await prisma.$transaction(async (tx) => {
+    await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
     const resources = await resolveServiceResources(tx, practiceId, formData)
     const category = await resolveServiceCategory(tx, practiceId, formData)
+    await assertOfferProviders(tx, practiceId, variants)
     const createdService = await tx.serviceType.create({
       data: {
         practiceId,
@@ -193,6 +213,7 @@ export async function createService(formData: FormData) {
             currency: variant.currency,
             active: variant.active,
             clientVisible: variant.clientVisible,
+            eligibleProviderIds: variant.eligibleProviderIds,
             sortOrder: variant.sortOrder,
           })),
         },
@@ -204,6 +225,8 @@ export async function createService(formData: FormData) {
     await saveServiceResourcePools(tx, practiceId, formData, createdService.variants, new Set())
     await saveServiceRoomMove(tx, practiceId, createdService.id, formData, variants, { classEligible, couplesBooking })
     await assertServiceResourceRequirements(tx, createdService.id, practiceId, couplesBooking)
+    // Public availability uses the practice revision to fence stale fallback during an outage.
+    await tx.practice.update({ where: { id: practiceId }, data: { updatedAt: new Date() } })
 
     return createdService
   })
@@ -272,6 +295,7 @@ export async function updateService(formData: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
+    await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
     const resources = await resolveServiceResources(tx, practiceId, formData)
     const category = await resolveServiceCategory(tx, practiceId, formData)
     const version = fieldString(formData, "roomMoveEditorVersion")
@@ -323,13 +347,14 @@ export async function updateService(formData: FormData) {
     // the complete set of saved variants. Keep their identities and historical references.
     const existingVariants = await tx.serviceVariant.findMany({
       where: { serviceTypeId: serviceId },
-      select: { id: true },
+      select: { id: true, eligibleProviderIds: true },
     })
     const submittedIds = new Set(variants.flatMap((variant) => variant.id ? [variant.id] : []))
     if (existingVariants.length !== submittedIds.size || existingVariants.some(({ id }) => !submittedIds.has(id))) {
       throw new ServiceCatalogSaveError("Saved variants have changed. Reopen this service before saving.")
     }
 
+    await assertOfferProviders(tx, practiceId, variants, existingVariants)
     const savedVariants = []
     for (const variant of variants) {
       if (variant.id) {
@@ -345,6 +370,7 @@ export async function updateService(formData: FormData) {
             currency: variant.currency,
             active: variant.active,
             clientVisible: variant.clientVisible,
+            eligibleProviderIds: variant.eligibleProviderIds,
             sortOrder: variant.sortOrder,
           },
         }))
@@ -361,6 +387,7 @@ export async function updateService(formData: FormData) {
             currency: variant.currency,
             active: variant.active,
             clientVisible: variant.clientVisible,
+            eligibleProviderIds: variant.eligibleProviderIds,
             sortOrder: variant.sortOrder,
           },
         }))
@@ -372,6 +399,7 @@ export async function updateService(formData: FormData) {
     await saveServiceResourcePools(tx, practiceId, formData, savedVariants, submittedIds)
     await saveServiceRoomMove(tx, practiceId, serviceId, formData, variants, { classEligible, couplesBooking })
     await assertServiceResourceRequirements(tx, serviceId, practiceId, couplesBooking)
+    await tx.practice.update({ where: { id: practiceId }, data: { updatedAt: new Date() } })
   })
 
   revalidatePath("/calendar")

@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { MAX_APPOINTMENT_OCCURRENCES } from "@/lib/appointment-series-schedule"
 import { AppointmentSeriesPreview } from "./appointment-series-preview"
 import { Textarea } from "@/components/ui/textarea"
@@ -39,6 +40,11 @@ type ServiceOption = {
   currency: string
   resourceNames: string[]
   eligibleProviderIds: string[]
+  offerProviderIds: string[]
+}
+
+function providerCanBook(therapistId: string, service: ServiceOption) {
+  return isServiceProviderEligible(therapistId, service.eligibleProviderIds, service.offerProviderIds)
 }
 
 const NEW_CLIENT_VALUE = "__new_client__"
@@ -80,7 +86,10 @@ export function AppointmentComposer({
   const [locationId, setLocationId] = useState(walkIn ? walkIn.fixedLocationId ?? "" : canCreateUnassigned ? "" : locations[0]?.id ?? "")
   const timezone = locations.find(({ id }) => id === locationId)?.timezone ?? practiceTimezone
   const [startsAt, setStartsAt] = useState(timezone === practiceTimezone ? defaultStartsAt : "")
-  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(services[0]?.id ? [services[0].id] : [])
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(() => {
+    const defaultService = services.find((service) => providerCanBook(therapistId, service))
+    return defaultService ? [defaultService.id] : []
+  })
   const [repeat, setRepeat] = useState("")
   const [count, setCount] = useState("4")
   const [draftVersion, setDraftVersion] = useState(0)
@@ -145,7 +154,11 @@ export function AppointmentComposer({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="appointment-therapist">Therapist</Label>
-                <Select name="therapistId" value={therapistId} onValueChange={setTherapistId}>
+                <Select name="therapistId" value={therapistId} onValueChange={(id) => {
+                  setTherapistId(id)
+                  setSelectedServiceIds((selected) => selected.filter((serviceId) =>
+                    services.some((service) => service.id === serviceId && providerCanBook(id, service))))
+                }}>
                   <SelectTrigger id="appointment-therapist"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {therapists.map((therapist) => (
@@ -188,12 +201,13 @@ export function AppointmentComposer({
               <div className="grid gap-2">
                 {services.map((service) => {
                   const selected = selectedServiceIds.includes(service.id)
-                  const eligible = service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapistId)
+                  const eligible = providerCanBook(therapistId, service)
                   return (
                     <button
                       key={service.id}
                       type="button"
-                      onClick={() => eligible && toggleService(service.id)}
+                      disabled={!eligible}
+                      onClick={() => toggleService(service.id)}
                       className={`rounded-md border p-3 text-left transition ${selected ? "border-brand-orange bg-primary/10" : "border-border/80 bg-background/70"} ${eligible ? "hover:border-brand-orange/70" : "cursor-not-allowed opacity-50"}`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">

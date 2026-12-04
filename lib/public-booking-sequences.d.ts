@@ -48,6 +48,7 @@ export type PublicBookingSequenceItem = {
 }
 
 export type PublicBookingSequenceOption = {
+  providerOffer?: true
   successiveVisit?: true
   concurrentPackage?: string
   couplesBooking?: true

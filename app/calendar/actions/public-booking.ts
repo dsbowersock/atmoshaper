@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { after } from "next/server"
 import { Prisma } from "@prisma/client"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
 import { attendeeBookingAllowed, parseBookingAttendee, type BookingAttendee } from "@/lib/booking-attendee"
@@ -1971,9 +1972,9 @@ export async function joinBookingWaitlist(
       }
 
       const preferences = prepared.selection.preferences
-      if (requestedCategoryId && !categoryVariants.some(({ serviceType }) => publicProviders.some(({ userId }) => (
+      if (requestedCategoryId && !categoryVariants.some((variant) => publicProviders.some(({ userId }) => (
         (preferences?.providerPreference !== "REQUIRED" || prepared.preferredProviderId === userId)
-        && (!serviceType.eligibleProviderIds.length || serviceType.eligibleProviderIds.includes(userId))
+        && isServiceProviderEligible(userId, variant.serviceType.eligibleProviderIds, variant.eligibleProviderIds)
       )))) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a category available from an eligible provider.")
       }
