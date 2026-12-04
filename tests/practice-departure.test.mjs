@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -138,7 +139,10 @@ const operatorActionSources = await Promise.all(["access", "booking", "events"].
 )))
 
 /** Expose the preflight snapshot and the later locked view at the real action boundary. */
-function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole = "THERAPIST", therapistCount = 1 } = {}) {
+function revokedOperatorFixture({
+  role = "STAFF", currentRole = null, targetRole = "THERAPIST", therapistCount = 1,
+  calendarAccessOverride, replacement = null, fixedLocationId = null,
+} = {}) {
   const writes = []
   const practice = { id: "practice", slug: "practice", timezone: "UTC" }
   const practiceDelegate = { findUnique: async () => practice, findFirst: async () => null,
@@ -146,8 +150,9 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   const tx = {
     $queryRaw: async () => [{ id: practice.id }],
     practice: practiceDelegate,
+    bookingReplacement: { findUnique: async () => replacement },
     practiceMembership: {
-      findUnique: async () => currentRole && { role: currentRole },
+      findUnique: async () => currentRole && { role: currentRole, calendarAccessOverride },
       findFirst: async () => targetRole && { role: targetRole },
       count: async () => therapistCount,
     },
@@ -156,13 +161,13 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   }
   const db = {
     practice: practiceDelegate,
-    appointment: { findUnique: async () => ({ practiceId: practice.id, status: "REQUESTED", practice,
+    appointment: { findUnique: async () => ({ practiceId: practice.id, status: "REQUESTED", practice, fixedLocationId,
       bookingGroup: { prepayment: { bookingGroupId: "booking" } } }) },
-    practiceMembership: { findUnique: async () => ({ role }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
+    practiceMembership: { findUnique: async () => ({ role, calendarAccessOverride }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
     $transaction: (work) => work(tx),
   }
   const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
-    "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
   const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
@@ -233,6 +238,20 @@ test("a private paid booking can be approved only by the designated Owner while 
     await assert.rejects(() => current.updateAppointmentRequestStatus(form), /redirected/)
     assert.deepEqual(current.writes, ["prepayment review"])
   })
+})
+
+test("a staff grant at the destination alone cannot approve a paid move from another location", async () => {
+  const east = { allLocations: false, locationIds: ["east"], unassigned: false }
+  const staff = revokedOperatorFixture({
+    role: "STAFF", currentRole: "STAFF", fixedLocationId: "east",
+    calendarAccessOverride: { view: east, change: east },
+    replacement: { originalAppointment: { practiceId: "practice", therapistId: "provider", fixedLocationId: "west" } },
+  })
+  const form = new FormData()
+  form.set("appointmentId", "booking-appointment")
+  form.set("status", "CONFIRMED")
+  await assert.rejects(() => staff.updateAppointmentRequestStatus(form), /do not have permission/)
+  assert.deepEqual(staff.writes, [])
 })
 
 test("only the current destination practitioner can approve a transferred request", async () => {

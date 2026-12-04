@@ -5,6 +5,7 @@ import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mai
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
+import { calendarAccessForMember, calendarRequestLocationWhere } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -72,7 +73,7 @@ async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: 
   if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) return null
   const member = await db.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId } },
-    select: { role: true, receptionGrants: { select: { merchantId: true, merchant: { select: { practiceId: true } } } } },
+    select: { role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } }, receptionGrants: { select: { merchantId: true, merchant: { select: { practiceId: true } } } } },
   })
   if (member?.role !== "OWNER" && member?.role !== "STAFF") return null
   // The membership read supplies candidate seller IDs. Each sensitive query must
@@ -91,7 +92,8 @@ async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: 
     originalMerchantPracticeId: practiceId,
     practice: { memberships: { some: { userId, role: "OWNER" } } },
   })
-  return scopes
+  const visibility = calendarRequestLocationWhere(calendarAccessForMember(member).view)
+  return scopes.map((scope) => ({ ...scope, ...visibility }))
 }
 
 export async function loadPaymentAppointment(

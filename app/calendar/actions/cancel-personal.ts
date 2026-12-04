@@ -11,7 +11,7 @@ import { redirect } from "next/navigation"
 import { lockAppointmentSchedulingRows } from "./availability"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
-import { THERAPIST_ROLES, assertPracticeAccess, currentUserId, fieldString } from "./access"
+import { THERAPIST_ROLES, assertCalendarLocationChange, assertPracticeAccess, currentUserId, fieldString } from "./access"
 
 const CANCEL_EVENT_INCLUDE = { practice: { select: { slug: true } }, personalBlock: true } as const
 
@@ -54,7 +54,9 @@ export async function cancelPersonalEvent(formData: FormData) {
     await lockAppointmentSchedulingRows(tx, {
       practiceId: snapshot.practiceId, therapistId: ownerUserId, resourceIds: [],
       startsAt: snapshot.startsAt, endsAt: snapshot.endsAt, eventIds: [snapshot.id],
+      operator: { userId, roles: THERAPIST_ROLES },
     })
+    await assertCalendarLocationChange(tx, snapshot.practiceId, userId, null)
     const event = await tx.calendarEvent.findUnique({ where: { id: eventId }, include: CANCEL_EVENT_INCLUDE })
     const currentMembership = await tx.practiceMembership.findUnique({
       where: { practiceId_userId: { practiceId: snapshot.practiceId, userId } },

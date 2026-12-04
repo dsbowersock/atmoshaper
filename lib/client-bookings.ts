@@ -437,7 +437,10 @@ export async function createClientBookingReplacement(tx: Db, bookingGroupId: str
  * The caller confirms the replacement in this transaction. Return null if the source
  * changed so the caller can leave a paid receipt in the existing reconciliation flow.
  */
-export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: string) {
+export async function confirmClientBookingReplacement(
+  tx: Db, bookingGroupId: string,
+  authorizeSource?: (rows: { fixedLocationId: string | null; therapistId: string }[]) => Promise<void>,
+) {
   const move = await tx.bookingReplacement.findUnique({
     where: { bookingGroupId },
     include: { bookingGroup: { select: { practiceId: true, practiceClientId: true, createdById: true } } },
@@ -449,6 +452,7 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
   if (replacementRevision(proposed) !== move.replacementRevision) return null
   const rows = await lockReplacementSource(tx, { ...move, ...move.bookingGroup })
   if (!rows) return null
+  await authorizeSource?.(rows)
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
   // Copy only the current choice, after locking the original, so a withdrawal

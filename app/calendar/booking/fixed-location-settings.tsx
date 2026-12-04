@@ -9,7 +9,7 @@ function wallTime(minute: number) {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 }
 
-type SettingsLocation = FixedLocation & { published: boolean }
+type SettingsLocation = FixedLocation & { published: boolean; canEdit: boolean }
 
 function FixedLocationForm({ practiceId, defaultTimezone, location }: {
   practiceId: string; defaultTimezone: string; location?: SettingsLocation
@@ -63,15 +63,18 @@ function FixedLocationForm({ practiceId, defaultTimezone, location }: {
   )
 }
 
-export function FixedLocationSettings({ practiceId, timezone, locations, status }: {
-  practiceId: string; timezone: string; locations: SettingsLocation[]; status?: string
+export function FixedLocationSettings({ practiceId, timezone, locations, canAdd, status }: {
+  practiceId: string; timezone: string; locations: SettingsLocation[]; canAdd: boolean; status?: string
 }) {
   return (
     <div className="space-y-4">
       {status === "saved" && <p role="status">Location saved.</p>}
       {status === "invalid" && <p role="alert">Enter a location name, a valid time zone, and complete opening hours for each open day.</p>}
-      {locations.map((location) => <FixedLocationForm key={location.id} practiceId={practiceId} location={location} defaultTimezone={timezone} />)}
-      <FixedLocationForm practiceId={practiceId} defaultTimezone={timezone} />
+      {locations.map((location) => location.canEdit
+        ? <FixedLocationForm key={location.id} practiceId={practiceId} location={location} defaultTimezone={timezone} />
+        : <AppSurface key={location.id} title={location.name} description={location.timezone} />)}
+      {canAdd && <FixedLocationForm practiceId={practiceId} defaultTimezone={timezone} />}
+      {!canAdd && locations.length === 0 && <p>No fixed locations are available to you.</p>}
     </div>
   )
 }

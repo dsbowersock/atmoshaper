@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { canCreateCalendarFlow } from "@/lib/calendar-flows"
+import { calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 
 export const STAFF_ROLES = ["OWNER", "THERAPIST", "STAFF"] as const
 export const PRACTICE_SCHEDULING_ROLES = ["OWNER", "STAFF"] as const
@@ -117,6 +118,26 @@ export async function lockCalendarOperatorAccess(
     throw new Error("You do not have access to this practice calendar.")
   }
   return membership
+}
+
+/** Load current location rights for an exact practice member. */
+export async function getCalendarLocationAccess(db: Prisma.TransactionClient, practiceId: string, userId: string) {
+  const member = await db.practiceMembership.findUnique({
+    where: { practiceId_userId: { practiceId, userId } },
+    select: { role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } } },
+  })
+  return { role: member?.role, ...calendarAccessForMember(member ?? { role: "" }) }
+}
+
+/** Call inside the existing practice lock for writes, and pass every source and destination location. */
+export async function assertCalendarLocationChange(
+  db: Prisma.TransactionClient, practiceId: string, userId: string, ...locationIds: (string | null)[]
+) {
+  const access = await getCalendarLocationAccess(db, practiceId, userId)
+  if (!locationIds.length || !locationIds.every((id) => canChangeCalendarLocation(access, id))) {
+    throw new Error("You do not have permission to change bookings at this location.")
+  }
+  return access
 }
 
 /** Accepts the caller's locked practice transaction for write-time checks. */

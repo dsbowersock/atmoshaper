@@ -7,7 +7,7 @@ import { recordAppointmentProgress, type AppointmentProgressCommand } from "@/li
 import { canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
-import { lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
+import { assertCalendarLocationChange, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
 
 /** Calendar staff must control the current workspace and therapist before accessing visit progress. */
 export async function updateCalendarAppointmentProgress(input: {
@@ -43,6 +43,7 @@ export async function updateCalendarAppointmentProgress(input: {
       })
       if (!appointment || !canManageAppointmentProgress(role, userId, appointment.therapistId)
         || appointment.event.updatedAt.toISOString() !== scheduledRevision) return null
+      await assertCalendarLocationChange(tx, practiceId, userId, appointment.fixedLocationId)
 
       const now = new Date()
       const progress = appointmentProgress(appointment, now)

@@ -63,9 +63,12 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
       } }),
     ])
     const room = await prisma.calendarResource.create({ data: { practiceId, name: "Progress room" } })
+    const studio = await prisma.practiceFixedLocation.create({ data: {
+      practiceId, name: "Progress studio", timezone: "UTC", weeklyHours: [],
+    } })
     const now = Date.now()
     async function visit(title: string, workspace: string, offsetMinutes: number, userId?: string, reserveRoom = false,
-      status: "CONFIRMED" | "REQUESTED" = "CONFIRMED") {
+      status: "CONFIRMED" | "REQUESTED" = "CONFIRMED", fixedLocationId?: string) {
       const startsAt = new Date(now + offsetMinutes * 60_000)
       const endsAt = new Date(+startsAt + 6 * 60_000)
       const reservationStart = new Date(+startsAt - 60_000)
@@ -83,16 +86,17 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
         }, include: { resourceBookings: true } }),
       ])
       const appointment = await prisma.appointment.create({ data: {
-        startsAt, endsAt, status, practiceId: workspace, therapistId: provider.id, serviceName: title,
+        startsAt, endsAt, status, practiceId: workspace, therapistId: provider.id, serviceName: title, fixedLocationId,
         practiceClientId: practiceClient.id, serviceTypeId: serviceType.id, eventId: event.id,
       } })
       return { ...appointment, event }
     }
     const signedInVisit = await visit("Account arrival", practiceId, 1, buyer.id, true)
     const guestVisit = await visit("Guest arrival", practiceId, 9)
-    const staffVisit = await visit("Staff arrival", practiceId, 17)
-    const requestedVisit = await visit("Unapproved arrival", practiceId, 25, buyer.id, false, "REQUESTED")
-    const privateVisit = await visit("Private other-practice arrival", privatePracticeId, 33)
+    const staffVisit = await visit("Staff arrival", practiceId, 17, undefined, false, "CONFIRMED", studio.id)
+    const readOnlyVisit = await visit("Read-only arrival", practiceId, 25, undefined, false, "CONFIRMED", studio.id)
+    const requestedVisit = await visit("Unapproved arrival", practiceId, 33, buyer.id, false, "REQUESTED")
+    const privateVisit = await visit("Private other-practice arrival", privatePracticeId, 41)
     const calendarDate = signedInVisit.event.startsAt.toISOString().slice(0, 10)
     const calendarPath = `/calendar?practice=${practiceId}&date=${calendarDate}`
     const bookingPath = accountClientBookingHref(signedInVisit.id)
@@ -150,6 +154,30 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await expect(staffProgress.getByRole("button", { name: "Start service" })).toHaveCount(0)
     await staffProgress.getByRole("button", { name: "Check in", exact: true }).click()
     await expect(staffProgress.getByRole("button", { name: "Start service" })).toBeVisible()
+
+    const permissionsPage = await outside.newPage()
+    const permissionsPath = `/calendar/team/permissions?practice=${practiceId}`
+    async function allowUnassignedOnly(capability: string, revision: number) {
+      await permissionsPage.goto(permissionsPath)
+      const form = permissionsPage.getByRole("form", { name: frontDesk.name })
+      const section = form.getByRole("group", { name: capability })
+      await section.getByLabel("Access").selectOption("selected")
+      await section.getByLabel("Include items without a fixed location").check()
+      await clickInteractive(form.getByRole("button", { name: "Save permissions" }))
+      await expect(permissionsPage).toHaveURL(new RegExp(`saved=${revision}$`))
+    }
+    // Revoke location changes while the previously authorized dialog is open.
+    await allowUnassignedOnly("Booking changes", 1)
+    await clickInteractive(staffProgress.getByRole("button", { name: "Start service" }))
+    await expect(staffProgress.getByRole("alert")).toHaveText("Appointment progress is unavailable. Refresh Calendar and try again.")
+    await page.reload()
+    const readOnlyProgress = await openAppointment(page, staffVisit.serviceName!)
+    await expect(readOnlyProgress.getByRole("status")).toHaveText("Checked in")
+    await expect(readOnlyProgress.getByRole("button", { name: "Start service" })).toHaveCount(0)
+    await closeAppointment(page)
+    const scheduledProgress = await openAppointment(page, readOnlyVisit.serviceName!)
+    await expect(scheduledProgress.getByRole("status")).toHaveText("Scheduled")
+    await expect(scheduledProgress.getByRole("button", { name: "Check in" })).toHaveCount(0)
     await closeAppointment(page)
     const staffEntry = page.locator(".fc-event").filter({
       has: page.getByRole("button", { name: `Appointment progress for ${staffVisit.serviceName}`, exact: true }),
@@ -158,6 +186,9 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await expect(page.getByText(privateVisit.serviceName!, { exact: true })).toHaveCount(0)
     await expect(page.getByText("Busy", { exact: true }).first()).toBeVisible()
     await expect(page.getByRole("button", { name: `Appointment progress for ${requestedVisit.serviceName}` })).toHaveCount(0)
+    await allowUnassignedOnly("Calendar visibility", 2)
+    await page.reload()
+    await expect(page.getByText(staffVisit.serviceName!, { exact: true })).toHaveCount(0)
 
     await otherProvider.goto(calendarPath)
     await expect(otherProvider.getByText(signedInVisit.serviceName!, { exact: true })).toBeVisible()
@@ -185,6 +216,9 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     expect(await prisma.calendarAuditLog.count({
       where: { eventId: guestVisit.eventId, action: "calendar.appointment.check_in" },
     })).toBe(1)
+    expect(await prisma.calendarAuditLog.count({
+      where: { eventId: staffVisit.eventId, action: "calendar.appointment.start_service" },
+    })).toBe(0)
   } finally {
     await Promise.all(contexts.map((session) => session.close()))
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, privatePracticeId] } } })

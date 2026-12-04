@@ -4,6 +4,7 @@ import { after } from "next/server"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { randomUUID } from "node:crypto"
 import type { AppointmentSquarePayment, Prisma, PracticeSquareMerchant } from "@prisma/client"
+import { calendarAccessForMember, calendarRequestLocationWhere } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { appointmentStripeAmount } from "./appointment-stripe-service"
@@ -56,10 +57,25 @@ function squareAppointmentScope(scope: Scope, config: SquareConfig): Prisma.Appo
   ] }
 }
 
+/** Intersect the merchant's receipt authority with current Calendar visibility for reception reads. */
+async function squareReceptionCalendarScope(db: Prisma.TransactionClient, scope: Scope): Promise<Prisma.AppointmentWhereInput> {
+  if (!scope.practiceId) return {}
+  const member = await db.practiceMembership.findUnique({
+    where: { practiceId_userId: { practiceId: scope.practiceId, userId: scope.userId } },
+    select: { role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } } },
+  })
+  return calendarRequestLocationWhere(calendarAccessForMember(member ?? { role: "" }).view)
+}
+
 export async function loadSquareAppointment(scope: Scope, appointmentId: string, config: SquareConfig, db: Prisma.TransactionClient = prisma) {
   if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return null
+  const receiptScope = squareAppointmentScope(scope, config)
+  // Both receipt and location authorization can require their own conjunction.
+  const where = scope.practiceId
+    ? { id: appointmentId, AND: [receiptScope, await squareReceptionCalendarScope(db, scope)] }
+    : { id: appointmentId, ...receiptScope }
   const current = await db.appointment.findFirst({
-    where: { id: appointmentId, ...squareAppointmentScope(scope, config) },
+    where,
     select: { ...appointmentSelect, originalSquareMerchant: true },
   })
   if (!current) return null
@@ -91,7 +107,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
   if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return { rows: [], hasOlder: false }
   const pageSize = 30
   const rows = await prisma.appointment.findMany({
-    where: { AND: [squareAppointmentScope(scope, config), { OR: [
+    where: { AND: [squareAppointmentScope(scope, config), await squareReceptionCalendarScope(prisma, scope), { OR: [
       { status: { in: scope.practiceId ? ["CONFIRMED", "COMPLETED"] : ["CONFIRMED"] },
         departures: { none: { state: "TRANSFERRED" } },
         OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },

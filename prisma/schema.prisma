@@ -2651,6 +2651,8 @@ model Practice {
   bookingPolicy     BookingPolicy?
   providerBookingPolicies ProviderBookingPolicy[]
   providerBookingCapacityRules ProviderBookingCapacityRule[]
+  calendarRoleDefaults Json?
+  calendarAccessRevision Int @default(0)
   fixedLocations   PracticeFixedLocation[]
   serviceTypes      ServiceType[]
   serviceCategories ServiceCategory[]
@@ -2739,6 +2741,7 @@ model PracticeInvitation {
 }
 
 model PracticeMembership {
+  calendarAccessOverride Json?
   prepaymentPolicyKey String?
   cardReservePolicyKey String?
   id         String       @id @default(cuid())
