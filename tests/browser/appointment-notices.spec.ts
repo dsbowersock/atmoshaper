@@ -126,7 +126,7 @@ test("practice timing and client consent control scoped appointment notices", as
     const guestLink = first[0].data.match(/https?:\/\/\S+\/book\/manage\/guest#[\w.-]+/)?.[0]
     expect(guestLink).toBeTruthy()
     await opened.goto(guestLink!)
-    await expect(opened.getByRole("button", { name: "Reschedule booking" })).toBeVisible()
+    await expect(opened.getByRole("link", { name: "Reschedule booking" })).toBeVisible()
     await opened.getByRole("button", { name: "Confirm attendance" }).click()
     await expect(opened.getByText("Your confirmation was saved.")).toBeVisible()
     await page.goto(calendarPath)
