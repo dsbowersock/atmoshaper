@@ -31,8 +31,7 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
   return db.$queryRaw<DueNotice[]>`
     SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId",
       a."noticeChannel" AS channel, contact.recipient, n.kind, n.occurrence AS "occurrenceAt",
-      COALESCE((SELECT MAX(sibling."endsAt") FROM "Appointment" sibling
-          WHERE sibling."bookingGroupId" = a."bookingGroupId"), a."endsAt") AS "endsAt"
+      COALESCE(bundle."endsAt", a."endsAt") AS "endsAt"
     FROM "Appointment" a
     JOIN "CalendarEvent" e ON e."id" = a."eventId" AND e."practiceId" = a."practiceId"
     JOIN "PracticeClient" c ON c."id" = a."practiceClientId" AND c."practiceId" = a."practiceId"
@@ -40,12 +39,16 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
     LEFT JOIN "User" u ON u."id" = c."userId"
     LEFT JOIN "BookingGroup" g ON g."id" = a."bookingGroupId"
     LEFT JOIN "BookingPrepayment" payment ON payment."bookingGroupId" = g."id"
+    LEFT JOIN LATERAL (
+      SELECT MIN(sibling."startsAt") AS "startsAt", MAX(sibling."endsAt") AS "endsAt"
+      FROM "Appointment" sibling WHERE sibling."bookingGroupId" = g."id"
+    ) bundle ON TRUE
     CROSS JOIN LATERAL (VALUES
       ('CONFIRMATION'::"AppointmentNoticeKind",
         COALESCE(a."noticeConfirmedAt", a."noticePreferenceAt"),
         COALESCE(a."noticeConfirmedAt", a."noticePreferenceAt") + p."confirmationDelayMinutes" * INTERVAL '1 minute'),
-      ('REMINDER'::"AppointmentNoticeKind", a."startsAt",
-        a."startsAt" - p."reminderLeadMinutes" * INTERVAL '1 minute')
+      ('REMINDER'::"AppointmentNoticeKind", COALESCE(bundle."startsAt", a."startsAt"),
+        COALESCE(bundle."startsAt", a."startsAt") - p."reminderLeadMinutes" * INTERVAL '1 minute')
     ) n(kind, occurrence, due)
     CROSS JOIN LATERAL (SELECT CASE a."noticeChannel"
       WHEN 'SMS' THEN a."noticeSmsPhone"

@@ -148,7 +148,25 @@ test("practice timing and client consent control scoped appointment notices", as
     expect(accountLink).toBeTruthy()
     await page.goto(accountLink!)
     await expect(page.getByText("This booking is unavailable")).toBeVisible()
+    // A later item now starts before the original anchor. Calendar still displays
+    // the earlier item first, and withdrawal must apply to the whole booking.
+    const anchor = await prisma.appointment.findFirstOrThrow({
+      where: { practiceId, practiceClient: { userId: buyer.id }, bookingGroupOrder: 0 },
+    })
+    const earlierStart = new Date(+anchor.startsAt - 20 * 60_000)
+    const earlierEnd = new Date(+earlierStart + 10 * 60_000)
+    const event = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Synthetic earlier item",
+      startsAt: earlierStart, endsAt: earlierEnd, timezone: "UTC", status: "CONFIRMED",
+      blocksAvailability: true, visibility: "PRACTICE",
+    } })
+    await prisma.appointment.create({ data: {
+      practiceId, eventId: event.id, therapistId: anchor.therapistId, practiceClientId: anchor.practiceClientId,
+      serviceTypeId: anchor.serviceTypeId, bookingGroupId: anchor.bookingGroupId, bookingGroupOrder: 1,
+      startsAt: earlierStart, endsAt: earlierEnd, status: "CONFIRMED",
+    } })
     await account.goto(accountLink!)
+    await expect(account.getByRole("radio", { name: "Text messages (SMS)" })).toBeChecked()
     await account.getByRole("radio", { name: "No messages" }).check()
     await account.getByRole("button", { name: "Save message preferences" }).click()
     await expect(account.getByText("Your message preferences were saved.")).toBeVisible()

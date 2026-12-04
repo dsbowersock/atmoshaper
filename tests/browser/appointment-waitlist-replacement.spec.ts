@@ -115,7 +115,7 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
         const target = new URL(originalLink, baseURL).href
         if (originalPage.url() === target) await originalPage.reload()
         else await originalPage.goto(target)
-        await expect(originalPage.getByText(status, { exact: true })).toBeVisible()
+        await expect(originalPage.locator("main:visible").getByText(status, { exact: true })).toBeVisible()
         await expect(originalPage.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
       }
       await prisma.bookingWaitlistEntry.create({ data: {
