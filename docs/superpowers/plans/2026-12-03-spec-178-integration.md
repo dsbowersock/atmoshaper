@@ -135,7 +135,7 @@ All six desktop and mobile Chromium cases passed. Fresh local PostgreSQL applied
 
 #212 at `778ecdfa` shows changed replacement terms and holds the original until a replacement confirms. Stale or declined replacements preserve the original. Existing payment activity, a prepayment hold, or saved-card authorization requires practice assistance. Its 32 desktop and mobile cases, 304 focused checks, and 79 synthetic payment adapter checks passed.
 
-The merge preserved both modes and rejects a mixed offer and replacement form. It passed 313 focused checks, TypeScript, targeted lint, Prisma validation, fresh and upgrade migrations, and the integrated diff check. The first combined browser run passed 37 of 40 cases. Both cancellation and replacement paths passed their targeted desktop and mobile retry after restoring the loopback mail fixture and waiting for the reschedule link to settle. A mobile tap on Calendar’s client import link remained intermittent and is being isolated.
+The merge preserved both modes and rejects a mixed offer and replacement form. It passed 313 focused checks, TypeScript, targeted lint, Prisma validation, fresh and upgrade migrations, and the integrated diff check. The first combined browser run passed 37 of 40 cases. Both cancellation and replacement paths passed their targeted desktop and mobile retry after restoring the loopback mail fixture and waiting for the reschedule link to settle. The mobile import navigation passed after giving the Calendar import control its own action and waiting for the touch target to settle. The corresponding desktop case also passed.
 
 #182, #183, #187, #188, and #221 can start after #180. #180, #212, and #227 now satisfy the blockers for #228.
 

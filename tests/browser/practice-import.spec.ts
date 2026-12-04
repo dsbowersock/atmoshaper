@@ -48,8 +48,21 @@ test("staff preview clients and services before importing them to their practice
     const importLink = page.getByRole("link", { name: "Import records", exact: true })
     await expect(importLink).toHaveAttribute("href", `/calendar/import?practice=${practiceId}`)
     if (isMobile) {
-      // Finish loading fonts before tapping the compact, wrapping Calendar navigation.
+      // Wait for layout and the touch target to settle across Calendar hydration.
       await page.evaluate(() => document.fonts.ready.then(() => {}))
+      await importLink.scrollIntoViewIfNeeded()
+      await expect.poll(() => importLink.evaluate(async (link) => {
+        const initial = link.getBoundingClientRect()
+        const x = initial.left + initial.width / 2
+        const y = initial.top + initial.height / 2
+        for (let frame = 0; frame < 4; frame += 1) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+          const current = link.getBoundingClientRect()
+          if (current.left !== initial.left || current.top !== initial.top
+            || !link.contains(document.elementFromPoint(x, y))) return false
+        }
+        return true
+      })).toBe(true)
       await importLink.tap({ timeout: 7000 })
     } else {
       await importLink.click({ timeout: 7000 })
