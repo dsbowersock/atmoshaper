@@ -143,12 +143,12 @@ test("a replacement only releases the original after verified payment confirms t
   }
 })
 
-test("a matching waitlist entry closes after verified payment and stays open on release", async () => {
+test("matching exact and category waitlist entries close after verified payment and stay open on release", async () => {
   for (const outcome of ["PAID", "FAILED"]) {
     const { actions, appointment, hold, tx } = prepaymentServiceFixture()
     Object.assign(appointment, {
       practiceClientId: "client", bookingGroupId: hold.bookingGroupId, source: "CLIENT_REQUEST",
-      serviceVariantId: "massage", serviceItems: [{ serviceVariantId: "massage" }],
+      serviceVariantId: "massage", serviceItems: [{ serviceVariantId: "massage" }], serviceType: { categoryId: "bodywork" },
     })
     tx.appointment.findUnique = async () => appointment
     tx.bookingGroup.findUnique = async () => ({
@@ -161,11 +161,12 @@ test("a matching waitlist entry closes after verified payment and stays open on 
         assert.equal(where.practiceId, appointment.practiceId)
         assert.equal(where.practiceClientId, "client")
         assert.equal(where.createdById, "buyer")
-        return [{ id: "waiting-client", addOnServiceVariantIds: [], requestWindows: null }]
+        assert.deepEqual(where.AND[0].OR, [{ primaryServiceVariantId: "massage" }, { requestedCategoryId: "bodywork" }])
+        return ["waiting-client", "waiting-category"].map((id) => ({ id, addOnServiceVariantIds: [], requestWindows: null }))
       },
       updateMany: async ({ where, data }) => {
         assert.equal(where.AND[0].status, "OPEN")
-        assert.deepEqual(where.AND[1].id.in, ["waiting-client"])
+        assert.deepEqual(where.AND[1].id.in, ["waiting-client", "waiting-category"])
         status = data.status
         return { count: 1 }
       },

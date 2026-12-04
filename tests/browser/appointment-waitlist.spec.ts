@@ -694,13 +694,15 @@ test("category requests offer a concrete eligible service through staff targetin
     const [staff, exactPage, originalPage] = await Promise.all(contexts.map((context) => context.newPage()))
     const settings = `/calendar/booking?practice=${practiceId}`
     const requests = `/calendar/requests?practice=${practiceId}`
-    const categorySetting = staff.getByLabel("Category-only waitlist requests")
+    const staffMain = staff.getByRole("main")
+    const clientMain = page.getByRole("main")
+    const categorySetting = staffMain.getByLabel("Category-only waitlist requests")
     const saveRank = async (rank: "HIGHEST_PRICE" | "LOWEST_PRICE") => {
       await staff.goto(settings)
       await categorySetting.selectOption(rank)
       await Promise.all([
         staff.waitForResponse((response) => response.url().includes("/calendar/booking?") && response.request().method() === "POST"),
-        staff.getByRole("button", { name: "Save booking policy" }).click(),
+        staffMain.getByRole("button", { name: "Save booking policy" }).click(),
       ])
       await staff.reload()
       await expect(categorySetting).toHaveValue(rank)
@@ -726,26 +728,26 @@ test("category requests offer a concrete eligible service through staff targetin
     await page.getByRole("button", { name: "Join waitlist" }).click()
     await expect(page).toHaveURL(/\/appointment-waitlist\//)
     const management = page.url()
-    await expect(page.getByText("Any service in Massage", { exact: true })).toBeVisible()
-    await expect(page.getByText("Required location Studio A", { exact: true })).toBeVisible()
+    await expect(clientMain.getByText("Any service in Massage", { exact: true })).toBeVisible()
+    await expect(clientMain.getByText("Required location Studio A", { exact: true })).toBeVisible()
 
     const messages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { recipient: string; data: string }).filter(({ recipient }) => recipient.includes(run))
     const recipients = async () => (await messages()).map(({ recipient }) => recipient)
     const openingLink = async (index: number) => (await messages())[index].data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
     const expectExpress = async () => {
-      await expect(page.getByText(/Express massage · 15 minutes.*\$90/)).toBeVisible()
-      await expect(page.getByText("Express massage cancellation terms", { exact: true })).toBeVisible()
+      await expect(clientMain.getByText(/Express massage · 15 minutes.*\$90/)).toBeVisible()
+      await expect(clientMain.getByText("Express massage cancellation policy. Express massage cancellation terms", { exact: true })).toBeVisible()
     }
 
     await staff.goto(requests)
-    await expect(staff.getByText("Any service in Massage", { exact: true })).toBeVisible()
-    const target = staff.getByRole("form", { name: `Send opening to ${categoryClient.name}` })
+    await expect(staffMain.getByText("Any service in Massage", { exact: true })).toBeVisible()
+    const target = staffMain.getByRole("form", { name: `Send opening to ${categoryClient.name}` })
     await expect(target.getByLabel("Opening provider").locator("option")).toHaveCount(1)
     await target.getByLabel("Opening start").fill(`${date}T15:00`)
     await target.getByLabel("Selection reason").fill("Synthetic outside requested windows")
     await target.getByRole("button", { name: "Send opening" }).click()
-    await expect(staff.getByText(/This waitlist opening is unavailable/)).toBeVisible()
+    await expect(staffMain.getByText(/This waitlist opening is unavailable/)).toBeVisible()
     expect(await recipients()).toEqual([])
     await target.getByLabel("Opening start").fill(`${date}T16:00`)
     await target.getByLabel("Selection reason").fill("Synthetic matching category alert")
@@ -753,13 +755,13 @@ test("category requests offer a concrete eligible service through staff targetin
     await expect.poll(recipients).toEqual([categoryClient.email])
     await page.goto(await openingLink(0))
     await expectExpress()
-    const withdrawal = staff.getByRole("form", { name: /Withdraw first-come alert/ })
+    const withdrawal = staffMain.getByRole("form", { name: /Withdraw first-come alert/ })
     await expect(withdrawal.getByText("Express massage · 15 minutes")).toBeVisible()
     await withdrawal.getByLabel("Withdrawal reason").fill("Synthetic staff withdrawal")
     await withdrawal.getByRole("button", { name: "Withdraw opening" }).click()
-    await expect(staff.getByText(/Opening withdrawn/)).toBeVisible()
+    await expect(staffMain.getByText(/Opening withdrawn/)).toBeVisible()
     await page.reload()
-    await expect(page.getByText("This waitlist opening is unavailable.")).toBeVisible()
+    await expect(clientMain.getByText("This waitlist opening is unavailable.")).toBeVisible()
     await page.goto(management)
     await expect(waitlistStatus(page, "Active")).toBeVisible()
 
@@ -783,14 +785,14 @@ test("category requests offer a concrete eligible service through staff targetin
     await saveRank("LOWEST_PRICE")
     await page.goto(await latestLink())
     await expectExpress()
-    await expect(page.getByText(/Reserved for you until/)).toBeVisible()
+    await expect(clientMain.getByText(/Reserved for you until/)).toBeVisible()
     await page.getByRole("button", { name: "Request selected time" }).click()
-    await expect(page.getByText("Appointment request sent", { exact: true })).toBeVisible()
+    await expect(clientMain.getByText("Appointment request sent", { exact: true })).toBeVisible()
     await page.goto(management)
     await expect(waitlistStatus(page, "Active")).toBeVisible()
     await staff.goto(requests)
-    await staff.getByRole("button", { name: "Confirm", exact: true }).click()
-    await expect(staff.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
+    await staffMain.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(staffMain.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
     await page.reload()
     await expect(waitlistStatus(page, "Booked")).toBeVisible()
   } finally {
