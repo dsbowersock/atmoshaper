@@ -4,7 +4,7 @@
 
 Codex found that a large calendar history could stall an Outlook export batch. Source `a57945dd` sends independent exports first. An unsuccessful recovery scan preserves and rotates the uncertain mapping. A successful scan can permit replay only at the same locked mapping revision. Three negative controls failed on `3c55f23e` and passed after the fix. The joined test run passed 33 cases, including seven on disposable PostgreSQL. All 121 migrations, TypeScript, and scoped lint passed. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)
 
-The CI-built `3c55f23e` application completed the #228 solo-practice switch on desktop and mobile and both-device timed waitlist advancement. The 12 device cases for signed-in and verified-guest earlier-opening replacements passed. A temporary local database transport issue was resolved in the fixture runner. [Browser build](https://github.com/dsbowersock/atmoshaper/actions/runs/47407546196/job/145302017612) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47407547049)
+The CI-built `3c55f23e` application completed the #228 solo-practice switch on desktop and mobile and both-device timed waitlist advancement. The 12 device cases for signed-in and verified-guest earlier-opening replacements passed. Four staff cases passed after the fixture waited for both action responses, verified the committed winner, and checked both visible outcomes. A temporary local database transport issue was resolved in the fixture runner. [Browser build](https://github.com/dsbowersock/atmoshaper/actions/runs/47407546196/job/145302017612) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47407547049)
 
 ## December 4 fourth scoped CodeRabbit corrections
 
