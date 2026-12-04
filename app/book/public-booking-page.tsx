@@ -250,6 +250,10 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     service.bookingRole === "PRIMARY"
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
+  // Carry only a currently bookable primary variant through the authentication callback.
+  const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
+    ? requestedService : undefined
+  const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
   const guestReschedule = reschedule === "guest"
   if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
@@ -258,7 +262,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           {guestReschedule
             ? <AppSurface title="This replacement cannot be booked online"
                 description="This practice requires an account or online payment. Your original booking remains in place. Contact the practice to move it." />
-            : <AccountRequiredCard bookingPath={currentBookingPath} />}
+            : <AccountRequiredCard bookingPath={rebookReturnPath ?? currentBookingPath} />}
         </BookingShellSection>
       </BookingShell>
     )
@@ -274,7 +278,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
 
   const bookingModel = {
     practiceId: practice.id,
-    initialService: waitlistOpening?.primaryServiceVariantId ?? requestedService,
+    initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
+    rebookReturnPath,
     waitlistOpening,
     practiceSlug: practice.slug,
     practiceName: practice.name,
@@ -377,7 +382,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>
-            <AccountRequiredCard bookingPath={currentBookingPath} />
+            <AccountRequiredCard bookingPath={rebookReturnPath ?? currentBookingPath} />
           </BookingShellSection>
         ) : (
           <BookingShellSection>

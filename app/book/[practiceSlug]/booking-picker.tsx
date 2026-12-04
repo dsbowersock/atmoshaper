@@ -83,6 +83,7 @@ type SequenceOption = {
 export type BookingOptionModel = {
   practiceId: string
   initialService?: string
+  rebookReturnPath?: string
   waitlistOpening?: {
     id: string
     option: SequenceOption
@@ -411,7 +412,7 @@ export function BookingPicker({
     sequenceRetryClockMs || Date.now(),
   )
 
-  const bookingReturnPath = pathname || `/book/${model.practiceSlug}`
+  const bookingReturnPath = model.rebookReturnPath ?? (pathname || `/book/${model.practiceSlug}`)
   const loginHref = `/login?callbackUrl=${encodeURIComponent(bookingReturnPath)}`
   const registerHref = `/register?callbackUrl=${encodeURIComponent(bookingReturnPath)}`
   const needsGuestContact = !model.viewer.isSignedIn && !replacement

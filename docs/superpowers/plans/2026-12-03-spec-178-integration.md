@@ -135,9 +135,21 @@ All six desktop and mobile Chromium cases passed. Fresh local PostgreSQL applied
 
 #212 at `778ecdfa` shows changed replacement terms and holds the original until a replacement confirms. Stale or declined replacements preserve the original. Existing payment activity, a prepayment hold, or saved-card authorization requires practice assistance. Its 32 desktop and mobile cases, 304 focused checks, and 79 synthetic payment adapter checks passed.
 
-The merge preserved both modes and rejects a mixed offer and replacement form. The merge passed booking and Calendar checks, TypeScript, targeted lint, Prisma validation, and the integrated diff check. Combined browser verification is tracked against the integrated source.
+The merge preserved both modes and rejects a mixed offer and replacement form. It passed 313 focused checks, TypeScript, targeted lint, Prisma validation, fresh and upgrade migrations, and the integrated diff check. The first combined browser run passed 37 of 40 cases. Both cancellation and replacement paths passed their targeted desktop and mobile retry after restoring the loopback mail fixture and waiting for the reschedule link to settle. The mobile import navigation passed after giving the Calendar import control its own action and waiting for the touch target to settle. The corresponding desktop case also passed.
 
 #182, #183, #187, #188, and #221 can start after #180. #180, #212, and #227 now satisfy the blockers for #228.
+
+### Batch 6 · Close matching confirmed waitlist entries
+
+**Integrated head** `27e59496df266117c1a0162ca7a3876203d3e11b` · **Ticket** #181
+
+Matching confirmed client and staff bookings close the corresponding appointment waitlist entry. Partial approval, decline, failed payment, and nonmatching bookings leave entries active. Guest matching relies on proof for the specific entry. Existing guest management links can renew that proof in the original browser.
+
+Desktop and mobile guest ownership, wrong-browser refusal, and proof renewal passed on the exact head. The preceding application-identical browser run passed public and staff matching, concurrent claims, and receipt replay. Five focused files, TypeScript, lint, Prisma checks, fresh and upgrade migrations, and integrated diff checks passed.
+
+The Calendar recovery, practice-departure, and session fixtures now register the imported access and waitlist modules. All 56 focused tests passed against the integrated branch.
+
+#181 has no direct dependents. #183 is active from the waitlist cancellation frontier, while #228 continues the first solo-practice switching journey.
 
 ## Review receipts
 
@@ -146,3 +158,7 @@ Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex comple
 Codex completed the broader PR review at `3ecaee90f98d6f9456ba4db9e4ce725e07b668e1` with zero findings. CodeRabbit rate-limited that 55-path range and reported a 48-minute wait for another included review. The selected list from the rate-limited attempt does not establish coverage.
 
 The CodeRabbit CLI authenticated under its dedicated permission profile. Both the committed-range attempt and its bounded retry failed with `con_err: webSocket connection failed`. The requested delta was `db095613..3ecaee90`, with 36 verified changed paths. The CLI attempt provides no review coverage.
+
+The initial review corrections are integrated at `d5a5245d0fc7856608eebf25f2263f277e0f3157`. The six-path correction requires current cancellation terms for fresh client bookings, retains exact replay, preserves the rebooking service through both authentication entry points, and refreshes booking details and retry feedback. #212 had already repaired guest navigation between fragments. The correction adds a regression for changing and returning to the fragment.
+
+The correction worktree passed six desktop and mobile browser cases, 58 focused booking action cases, TypeScript, targeted lint, and migration checks. The exact merged correction paths match the tested worktree. The prior published head `52036321` passed 432 booking and Calendar regression checks with three gated skips when run with standard file isolation. Codex and CodeRabbit follow-up coverage remains pending for the applicable correction delta.

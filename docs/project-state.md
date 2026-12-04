@@ -2,7 +2,7 @@
 
 ## December 3 scheduling and booking integration
 
-Spec #178 is in progress on `codex/spec-178`, starting from verified main commit `dc1b0b30`. Tested integration now includes client booking management (#211), preview and import of clients and service variants (#226), waitlist entry and management (#179), schedule and appointment import (#227), first-come offers (#180), and client rescheduling (#212). PR #237 remains a draft. The tested blockers for the solo-practice switching journey (#228) are integrated, and that journey is in verification. [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) · [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Dependency graph and checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+Spec #178 is in progress on `codex/spec-178`, starting from verified main commit `dc1b0b30`. Tested integration includes client booking management (#211), client and service import (#226), waitlist entry (#179), schedule and appointment import (#227), first-come offers (#180), client rescheduling (#212), and waitlist closure after a matching booking (#181). PR #237 remains a draft. The solo-practice switching journey (#228) is in verification and timed offers (#183) are in development. [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) · [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Dependency graph and checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
 
 Desktop and mobile acceptance uses disposable local PostgreSQL and controlled provider fixtures. GitHub CI runs on the integration branch with Vercel previews disabled for that branch. Provider verification, deployment, and hosted migrations require their applicable approvals.
 

@@ -178,17 +178,21 @@ export default async function CalendarPage({
   return (
     <CalendarShell>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <Button asChild size="sm" variant="outline">
-          <Link href="/calendar?setup=independent">Independent practice setup</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/calendar?setup=independent">Independent practice setup</Link>
+          </Button>
+          {(PRACTICE_SCHEDULING_ROLES as readonly string[]).includes(membership.role) && (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/calendar/import?practice=${encodeURIComponent(practice.id)}`}>Import records</Link>
+            </Button>
+          )}
+        </div>
         <nav aria-label="Selected practice management" className="flex flex-wrap items-center gap-3 text-sm">
           <span>{practice.name} · {membership.role === "OWNER" ? "Owner" : membership.role === "THERAPIST" ? "Therapist" : "Staff"}</span>
           <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
           {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
-          {(PRACTICE_SCHEDULING_ROLES as readonly string[]).includes(membership.role) && (
-            <Link className="whitespace-nowrap underline" href={`/calendar/import?practice=${encodeURIComponent(practice.id)}`}>Import records</Link>
-          )}
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
           <Link className="underline" href="/calendar/my-bookings">My bookings</Link>
