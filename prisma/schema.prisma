@@ -2792,6 +2792,7 @@ model PracticeInvitation {
 
 model PracticeMembership {
   calendarAccessOverride Json?
+  savedCalendarViews Json @default("[]")
   prepaymentPolicyKey String?
   depositPolicyKey String?
   cardReservePolicyKey String?
