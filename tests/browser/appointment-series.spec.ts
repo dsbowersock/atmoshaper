@@ -1,27 +1,30 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { calendarDateParts } from "../../lib/calendar-availability.js"
+import { resolveClassLocalStart } from "../../lib/class-recurrence.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("staff review and save selected appointments while stale room conflicts stay reserved", async ({ page, baseURL, context, browser }, testInfo) => {
+test("staff create, move and cancel selected series occurrences with locked conflict and access checks", async ({ page, baseURL, context, browser }, testInfo) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
   if (!baseURL) throw new Error("Appointment series Browser-QA needs a base URL.")
-  test.setTimeout(150_000)
+  test.setTimeout(200_000)
 
   const run = randomUUID()
   const practiceId = `series-${run}`
   const otherPracticeId = `series-private-${run}`
   const locationId = `venue-${run}`
+  const restrictedLocationId = `alternate-venue-${run}`
   const owner = { id: `owner-${run}`, name: "Synthetic series provider", email: `owner-${run}@example.invalid`, authSessionVersion: 0 }
   const rival = { id: `rival-${run}`, name: "Synthetic rival provider", email: `rival-${run}@example.invalid`, authSessionVersion: 0 }
   const client = { id: `client-${run}`, name: "Synthetic appointment customer", email: `client-${run}@example.invalid` }
+  const staff = { id: `staff-${run}`, name: "Synthetic restricted scheduler", email: `staff-${run}@example.invalid`, authSessionVersion: 0 }
   const timezone = "America/Los_Angeles"
   const first = new Date(Date.now() + 2 * 86_400_000)
   first.setUTCHours(19, 0, 0, 0)
-  const dates = [0, 7, 14, 21, 28].map((days) => new Date(+first + days * 86_400_000).toISOString().slice(0, 10))
+  const dates = Array.from({ length: 8 }, (_, index) => new Date(+first + index * 7 * 86_400_000).toISOString().slice(0, 10))
   const dayOfWeek = first.getUTCDay()
   const roomId = `room-${run}`
   const finishId = `finish-${run}`
@@ -32,7 +35,7 @@ test("staff review and save selected appointments while stale room conflicts sta
   const rivalVariantId = `rival-variant-${run}`
   const serviceName = "Series room move"
 
-  async function occupyRoom(date: string) {
+  async function occupyRoom(date: string, time = "08:55") {
     const other = await context.newPage()
     try {
       await other.goto(`/calendar/new/appointment?practice=${practiceId}`)
@@ -40,7 +43,7 @@ test("staff review and save selected appointments while stale room conflicts sta
       await therapist.click()
       await other.getByRole("option", { name: rival.name }).click()
       await other.getByLabel("Appointment location").selectOption(locationId)
-      await other.getByLabel("Date and time").fill(`${date}T08:55`)
+      await other.getByLabel("Date and time").fill(`${date}T${time}`)
       const booking = other.waitForResponse((response) =>
         response.request().method() === "POST" && response.url().includes("/calendar/new/appointment"),
       )
@@ -63,7 +66,7 @@ test("staff review and save selected appointments while stale room conflicts sta
 
   try {
     await prisma.$transaction(async (tx) => {
-      for (const user of [owner, rival, client]) await tx.user.create({ data: {
+      for (const user of [owner, rival, client, staff]) await tx.user.create({ data: {
         ...user, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
           documentKey: key, documentVersion: version,
@@ -76,7 +79,10 @@ test("staff review and save selected appointments while stale room conflicts sta
       await tx.practice.create({ data: {
         id: practiceId, slug: practiceId, name: "Synthetic series practice", timezone: "UTC",
         bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", enabled: true, maxAdvanceDays: 35 } },
-        memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: rival.id, role: "THERAPIST" }] },
+        memberships: { create: [
+          { userId: owner.id, role: "OWNER" }, { userId: rival.id, role: "THERAPIST" },
+          { userId: staff.id, role: "STAFF" },
+        ] },
         clients: { create: { userId: client.id, displayName: client.name } },
         availabilityRules: { create: [owner, rival].map(({ id }) => ({
           therapistId: id, dayOfWeek, startMinute: 900, endMinute: 1200, timezone: "UTC",
@@ -125,7 +131,7 @@ test("staff review and save selected appointments while stale room conflicts sta
     await page.getByLabel("Appointment location").selectOption(locationId)
     await page.getByLabel("Date and time").fill(`${dates[0]}T09:00`)
     await page.getByLabel("Repeat appointment").selectOption("weekly")
-    await page.getByLabel("Number of appointments").fill("5")
+    await page.getByLabel("Number of appointments").fill("7")
     const review = page.getByRole("button", { name: "Preview series", exact: true })
     const occurrence = (date: string) => page.getByRole("checkbox", { name: new RegExp(date) })
     const save = page.getByRole("button", { name: "Save selected appointments" })
@@ -146,8 +152,8 @@ test("staff review and save selected appointments while stale room conflicts sta
     await review.click()
     await expect(occurrence(dates[3])).toBeDisabled()
     await expect(occurrence(dates[0])).not.toBeChecked()
-    await occurrence(dates[0]).check()
-    await occurrence(dates[4]).check()
+    const selectedIndices = [0, 2, 4, 5, 6]
+    for (const index of selectedIndices) await occurrence(dates[index]).check()
 
     const post = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/calendar/new/appointment"))
     await save.click()
@@ -156,10 +162,10 @@ test("staff review and save selected appointments while stale room conflicts sta
     const seriesUrl = page.url()
     await expect(page.getByRole("heading", { name: "Appointment series" })).toBeVisible()
     const links = page.getByRole("link", { name: "View on Calendar", exact: true })
-    await expect(links).toHaveCount(2)
+    await expect(links).toHaveCount(selectedIndices.length)
     await expect(links.first()).toHaveAttribute("href", new RegExp(dates[0]))
-    await expect(links.last()).toHaveAttribute("href", new RegExp(dates[4]))
-    await expect(page.getByText(/9:00 AM.*9:45 AM/)).toHaveCount(2)
+    await expect(links.last()).toHaveAttribute("href", new RegExp(dates[6]))
+    await expect(page.getByText(/9:00 AM.*9:45 AM/)).toHaveCount(selectedIndices.length)
 
     // Replay the exact hydrated form request using the same signed-in session.
     const sent = await original.allHeaders()
@@ -169,7 +175,7 @@ test("staff review and save selected appointments while stale room conflicts sta
     })
     expect(replay.headers()["x-action-redirect"]).toContain(new URL(seriesUrl).pathname)
     await page.reload()
-    await expect(links).toHaveCount(2)
+    await expect(links).toHaveCount(selectedIndices.length)
 
     const startsAfter = await publicStarts()
     expect(startsAfter.some(({ minute }) => minute === 9 * 60)).toBe(false)
@@ -200,12 +206,140 @@ test("staff review and save selected appointments while stale room conflicts sta
     }
 
     await links.first().click()
-    await expect(page.getByRole("link", { name: "Appointment series" })).toBeVisible()
+    const seriesLink = page.getByRole("link", { name: "Appointment series" })
+    await expect(seriesLink).toBeVisible()
+    await seriesLink.click()
+
+    // Seed historical and settled relationships that the staff form does not create.
+    const ordered = await prisma.appointment.findMany({
+      where: { practiceId, seriesId: { not: null } }, orderBy: { seriesPosition: "asc" },
+    })
+    const [, , settled, alternate, history] = ordered
+    await prisma.$transaction(async (tx) => {
+      await tx.practiceFixedLocation.create({ data: {
+        id: restrictedLocationId, practiceId, name: "Restricted series location", timezone,
+        weeklyHours: [{ dayOfWeek, startMinute: 480, endMinute: 720 }],
+      } })
+      await tx.appointment.update({ where: { id: alternate.id }, data: {
+        fixedLocationId: restrictedLocationId, bookingLocation: "Restricted series location",
+      } })
+      await tx.calendarEvent.update({ where: { id: history.eventId }, data: { status: "COMPLETED", blocksAvailability: false } })
+      await tx.appointment.update({ where: { id: history.id }, data: { status: "COMPLETED" } })
+      await tx.appointment.update({ where: { id: settled.id }, data: { cardReserveOriginalStart: settled.startsAt } })
+      await tx.appointmentStripePayment.create({ data: {
+        appointmentId: settled.id, merchantAccountId: `synthetic-series-merchant-${run}`, currency: "usd",
+        amountCents: 7500, livemode: false, paymentIntentId: `pi_synthetic_series_${run}`, paidAt: new Date(),
+      } })
+      await tx.serviceVariant.update({ where: { id: variantId }, data: { priceCents: 9000 } })
+    })
+
+    const manage = (at: typeof page, date: string) => at.getByText(`Manage appointment on ${date}`, { exact: true })
+    const formFor = (at: typeof page, date: string) => at.locator("details").filter({ has: manage(at, date) })
+    const rowFor = (at: typeof page, date: string) => at.getByRole("listitem").filter({ hasText: date, has: at.getByRole("link", { name: "View on Calendar" }) })
+    const restricted = await browser.newContext({ baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile })
+    try {
+      await installSignedInSessionCookie(restricted, baseURL, staff)
+      const staffPage = await restricted.newPage()
+      await staffPage.goto(seriesUrl)
+      await manage(staffPage, dates[0]).click()
+      const staffForm = formFor(staffPage, dates[0])
+      await staffForm.getByLabel("Apply to").selectOption("series")
+      await staffForm.getByLabel("New date and time", { exact: false }).fill(`${dates[0]}T09:15`)
+      const venueOnly = { allLocations: false, locationIds: [locationId], unassigned: false }
+      await prisma.practiceMembership.update({ where: { practiceId_userId: { practiceId, userId: staff.id } }, data: {
+        calendarAccessOverride: { view: venueOnly, change: venueOnly },
+      } })
+      await staffForm.getByRole("button", { name: "Save change" }).click()
+      await expect(staffPage.getByRole("alert").filter({ hasText: "permission to change every selected appointment" })).toBeVisible()
+      await staffPage.reload()
+      await expect(staffPage.getByText("Restricted series location")).toHaveCount(0)
+      await manage(staffPage, dates[0]).click()
+      await expect(formFor(staffPage, dates[0]).getByLabel("Apply to").locator("option")).toHaveText(["This appointment (1)"])
+    } finally {
+      await restricted.close()
+    }
+
+    async function move(at: typeof page, date: string, scope: string, target: string) {
+      const form = formFor(at, date)
+      if (!(await form.getByLabel("Apply to").isVisible())) await manage(at, date).click()
+      await form.getByLabel("Apply to").selectOption(scope)
+      await form.getByLabel("New date and time", { exact: false }).fill(target)
+      await form.getByRole("button", { name: "Save change" }).click()
+    }
+
+    async function cancel(at: typeof page, date: string, scope: string) {
+      const form = formFor(at, date)
+      await manage(at, date).click()
+      await form.getByLabel("Apply to").selectOption(scope)
+      await form.getByLabel("Change", { exact: true }).selectOption("cancel")
+      await form.getByRole("button", { name: /^Cancel appointments?$/ }).click()
+    }
+
+    await page.reload()
+    const stale = await context.newPage()
+    await stale.goto(seriesUrl)
+    await manage(stale, dates[2]).click()
+    await page.bringToFront()
+    await move(page, dates[0], "one", `${dates[7]}T09:15`)
+    await expect(rowFor(page, dates[7])).toContainText(/9:15 AM.*10:00 AM/)
+    expect((await publicStarts()).some(({ minute }) => minute === 9 * 60)).toBe(true)
+    await stale.bringToFront()
+    await move(stale, dates[2], "series", `${dates[2]}T09:15`)
+    await expect(stale.getByRole("alert").filter({ hasText: "selected appointments changed" })).toBeVisible()
+    await stale.close()
+
+    await occupyRoom(dates[4], "09:25")
+    await move(page, dates[2], "following", `${dates[2]}T09:30`)
+    await expect(page.getByRole("alert").filter({ hasText: /required room or resource/ })).toContainText(dates[4])
+    await expect(rowFor(page, dates[2])).toContainText(/9:00 AM.*9:45 AM/)
+    const busyStart = resolveClassLocalStart(`${dates[5]}T11:40`, timezone)!
+    const busy = await prisma.calendarEvent.create({ data: {
+      practiceId: otherPracticeId, ownerUserId: owner.id, kind: "PERSONAL", status: "CONFIRMED", title: "Another private commitment",
+      startsAt: busyStart, endsAt: new Date(+busyStart + 20 * 60_000),
+    } })
+    await move(page, dates[2], "following", `${dates[2]}T10:50`)
+    await expect(page.getByRole("alert").filter({ hasText: /calendar time is no longer available/ })).toContainText(dates[5])
+    await expect(page.getByText(busy.title, { exact: true })).toHaveCount(0)
+    await expect(rowFor(page, dates[4])).toContainText(/9:00 AM.*9:45 AM/)
+    await move(page, dates[2], "following", `${dates[2]}T10:15`)
+    await expect(rowFor(page, dates[4])).toContainText(/10:15 AM.*11:00 AM/)
+    await expect(rowFor(page, dates[5])).toContainText(/10:15 AM.*11:00 AM/)
+    await expect(rowFor(page, dates[7])).toContainText(/9:15 AM.*10:00 AM/)
+    await expect(rowFor(page, dates[6])).toContainText(/9:00 AM.*9:45 AM.*completed/i)
+
+    await move(page, dates[2], "series", `${dates[2]}T10:30`)
+    await expect(rowFor(page, dates[7])).toContainText(/9:30 AM.*10:15 AM/)
+    await expect(rowFor(page, dates[4])).toContainText(/10:30 AM.*11:15 AM/)
+    await cancel(page, dates[2], "one")
+    await expect(rowFor(page, dates[2])).toContainText("cancelled")
+    await expect(rowFor(page, dates[4])).toContainText("confirmed")
+    await cancel(page, dates[5], "following")
+    await expect(rowFor(page, dates[5])).toContainText("cancelled")
+    await expect(rowFor(page, dates[7])).toContainText("confirmed")
+    await cancel(page, dates[7], "series")
+    await expect(rowFor(page, dates[4])).toContainText("cancelled")
+    await expect(rowFor(page, dates[7])).toContainText("cancelled")
+    await expect(rowFor(page, dates[6])).toContainText("completed")
+
+    const final = await prisma.appointment.findUniqueOrThrow({ where: { id: settled.id }, include: {
+      stripePayment: true, serviceItems: true, event: { include: { resourceBookings: true, notificationIntents: true } },
+    } })
+    expect(final).toMatchObject({
+      status: "CANCELLED", servicePriceCents: 7500, seriesPosition: 5, cardReserveOriginalStart: settled.startsAt,
+      stripePayment: { appointmentId: settled.id, amountCents: 7500, livemode: false, paymentIntentId: `pi_synthetic_series_${run}` },
+      serviceItems: [{ servicePriceCents: 7500 }], event: { blocksAvailability: false, resourceBookings: [] },
+    })
+    expect(final.cardReserveFeeRevokedAt).toBeInstanceOf(Date)
+    expect(final.cardReserveCancelledAt).toBeInstanceOf(Date)
+    expect(final.event.notificationIntents.map(({ action }) => action)).toEqual(expect.arrayContaining([
+      "calendar.event.reschedule", "calendar.appointment.cancel",
+    ]))
   } finally {
+    await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
     await prisma.calendarEvent.deleteMany({ where: { practiceId: { in: [practiceId, otherPracticeId] } } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, rival.id, client.id] } } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, rival.id, client.id, staff.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: [owner.id, rival.id, client.id] } } })
+    await prisma.user.deleteMany({ where: { id: { in: [owner.id, rival.id, client.id, staff.id] } } })
   }
 })

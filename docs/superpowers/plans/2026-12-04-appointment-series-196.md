@@ -1,0 +1,19 @@
+# Staff changes to an appointment series
+
+[Issue #196](https://github.com/dsbowersock/atmoshaper/issues/196) continues the [series composer in #195](2026-12-04-appointment-series-195.md). From a Calendar appointment, staff open **Appointment series** and manage an upcoming occurrence. They can edit its date and time or cancel it. The form shows the count for each permitted scope.
+
+## Scope and timing
+
+**This appointment** selects the chosen occurrence. **This and future appointments** includes that occurrence and later positions in the original schedule, even after an earlier occurrence moves out of date order. **Entire series** includes all upcoming confirmed occurrences where service has yet to start. Completed, cancelled, past and started appointments retain their history. Omitted dates from the original preview remain omitted. A scope is available only when the actor can change every included appointment.
+
+Bulk moves apply the anchor's local date and time change to each selected occurrence's current local time. Each date resolves independently in its booked venue or practice time zone. An ambiguous or skipped local minute fails the change. Client duration, buffers, room assignments and room phases follow the occurrence. Provider hours and personal or imported busy intervals, current venue hours and exact room availability are checked at every target. Conflicts leave the whole scope unsaved.
+
+## Commit and lifecycle
+
+The action rederives the scope on the server using the stored original positions. It checks the rendered revision, current provider and location grants, and the selected schedule under the practitioner, practice, Calendar, room and appointment locks. It validates the complete schedule before updating any selected occurrence. Overlaps within the requested change are checked as well as conflicts with external reservations.
+
+A move retains the appointment identity, booked service and venue snapshots, merchant relationships and payment records, while resetting time-dependent progress and ending any previous card fee authorization for the old time. Cancellation preserves the appointment and its billing records, marks the appointment and Calendar event cancelled, and frees its reservations. A moved or cancelled reservation records normal Calendar audit and notification intents. Waitlist releases and Google Calendar synchronization follow the existing post-commit paths.
+
+## Verification
+
+The focused schedule test covers the original weekly expansion, daylight saving, individual date exceptions and invalid local times. The signed-in desktop and mobile Calendar test exercises sparse selection, a location grant revoked after rendering, stale edits, provider and phased room conflicts, all three move and cancellation scopes, historical occurrence preservation and retained synthetic payment links. The browser test uses a dedicated loopback database and inert provider configuration.
