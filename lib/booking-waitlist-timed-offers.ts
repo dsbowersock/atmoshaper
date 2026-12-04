@@ -46,11 +46,10 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
     await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
     // A serializable contact lookup also fences competing guest offers
     // across disjoint providers and duplicate guest client records.
-    const activeWhere = activeWaitlistTimedOfferWhere(new Date())
     const active = await tx.bookingWaitlistTimedOffer.findFirst({
       where: {
-        practiceId, recipientUserId, ...activeWhere,
-        ...(!recipientUserId && { notice: { ...activeWhere.notice, recipientEmail: notice.recipientEmail } }),
+        practiceId, recipientUserId, ...activeWaitlistTimedOfferWhere(new Date()),
+        ...(!recipientUserId && { AND: [{ notice: { recipientEmail: notice.recipientEmail } }] }),
       },
       select: { noticeId: true },
     })
