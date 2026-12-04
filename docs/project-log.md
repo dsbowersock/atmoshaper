@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 successive multi-service visits
+
+Integrated #200 at `4332662f`. A client can choose a provider for each successive service and review one visit with its accepted times and prices. The whole group shares an approval and, when required, a checkout. Desktop and mobile verified stale-price recovery, approval, the guest receipt, and Calendar room reservations. #201 and #202 can build on the integrated sequence. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 appointment series changes
 
 Integrated #196 at `bc83c06c`. Staff can move or cancel one occurrence, this and following positions, or the applicable series. A move rechecks every selected date and preserves the appointment identity and payment links. Desktop and mobile verified stale reviews, access changes, provider and room conflicts, and an adjacent-week shift. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

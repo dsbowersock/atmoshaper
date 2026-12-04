@@ -455,6 +455,16 @@ Both device cases passed on `2bf1d6b3` with identical integrated app and tests. 
 
 #196 has no direct dependents. #190 has started. The #200 candidate passed both devices and is entering independent review. #229 is rechecking provider availability and sign-in continuity from a third-party origin.
 
+### Batch 37 · Book successive services as one visit
+
+**Integrated head** `4332662fca1e1eb77f2782068b178cfecb607f44` · **Ticket** #200
+
+Clients choose compatible services and eligible providers at one location. The itinerary preserves each service's client time and price while Calendar reserves provider and resource time through prep and cleanup. The booking transaction revalidates the sequence and creates one group, and online payment uses one collecting business.
+
+Independent review checked availability, locking and rollback, frozen prices, replay, approvals, and the replacement guards. The #200 application, schema, and accepted browser spec match `1d88e972` after reconciliation with #196. The two device journeys and disposable PostgreSQL migration replay and upgrade were verified on that application revision. The reconciled candidate passed 125 focused Node tests, two browser lane inventory checks, changed-file lint, TypeScript, Prisma validation, and the diff check. [Successive booking verification](2026-12-04-successive-booking-200.md)
+
+#201 and #202 can start after this checkpoint.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
