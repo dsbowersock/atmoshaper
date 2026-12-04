@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 booking credit restoration
+
+Integrated #220 from `88c7a751`. Owners control whether ordinary cancellation, late cancellation, or no-show returns booking credit. The accepted policy stays with the original redemption, and a restored unit or gift amount returns there once. Desktop and mobile covered the mixed Stripe checkout, a lapsed gift hold, class-seat cancellation, and late-cancellation and no-show decisions across runs. The mixed case preserved the original Stripe receipt. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-51--restore-booking-credit-after-cancellation-or-no-show)
+
 ## December 4 first-party practice discovery
 
 Integrated #235 from `f9adf996`. Owners can opt eligible public practices into discovery. Clients can search public practice names, location labels, and services, then open the matching booking page. Both devices verified the owner control, sign-in return, booking confirmation, the appointment in Calendar, attribution in Booking reports, and removal from discovery. Partner publication still requires eligibility and approved provider access. [Discovery verification](superpowers/plans/2026-12-03-spec-178-integration.md#batch-50--find-bookable-practices-and-services)

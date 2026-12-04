@@ -39,6 +39,7 @@ import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS, MAX_PUBLIC_SUCCESSIVE_SERVICES } from "@/lib/public-booking-constants"
 import { BookingCreditReceiptSummary, BookingCreditSelectionField } from "../booking-credit-choice"
+import type { CreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { availableBookingCredits, bookingCreditValue, giftCreditAmountDue, type AvailableBookingCredit } from "@/lib/practice-payments/booking-credit-terms"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingDepositQuote, bookingDepositTermsKey, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
@@ -104,6 +105,7 @@ type SequenceOption = {
 export type BookingOptionModel = {
   practiceId: string
   credits?: AvailableBookingCredit[]
+  creditCancellationPolicy?: CreditCancellationPolicy | null
   creditMerchants?: Record<string, string | undefined>
   successiveVisit?: { allowsTeam: boolean }
   fixedLocations?: FixedLocation[]
@@ -529,7 +531,7 @@ export function BookingPicker({
     ? availableBookingCredits(model.credits ?? [], {
       target: "APPOINTMENT", serviceVariantId: firstItem.serviceVariantId,
       merchantKey: model.creditMerchants?.[firstItem.providerUserId] ?? null,
-      amountCents: terms[0]?.priceCents, currency: terms[0]?.currency,
+      amountCents: terms[0]?.priceCents, currency: terms[0]?.currency, cancellationPolicy: model.creditCancellationPolicy,
     }) : []
   const creditOptions = requiresPrepayment ? creditChoices.filter((choice) => {
     const due = giftCreditAmountDue(choice)

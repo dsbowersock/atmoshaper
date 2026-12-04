@@ -5,9 +5,10 @@ import { manageOwnClassWaitlist } from "@/app/calendar/actions/class-waitlist"
 import { reserveClassSeat, type ClassActionState } from "@/app/calendar/actions/class-roster"
 import type { BookingCreditChoice, BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
 import { BookingCreditReceiptSummary, BookingCreditSelectionField } from "./booking-credit-choice"
+import { CancelCreditClassSeatForm } from "./cancel-credit-class-seat-form"
 import { Button } from "@/components/ui/button"
 
-export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved, remaining, dropIn = false, waitlist, creditChoices, creditReceipt }: {
+export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved, remaining, dropIn = false, waitlist, creditChoices, creditReceipt, enrollmentId }: {
   practiceId: string
   classId: string
   startsAt: string
@@ -18,8 +19,10 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   waitlist?: { joined: boolean }
   creditChoices?: BookingCreditChoice[]
   creditReceipt?: BookingCreditReceipt
+  enrollmentId?: string
 }) {
   const [creditValue, setCreditValue] = useState("")
+  const [cancellation, setCancellation] = useState("")
   const reserve = reserveClassSeat.bind(null, practiceId, classId, startsAt, endsAt)
   const reserveWithRecovery = async (previous: ClassActionState, form: FormData): Promise<ClassActionState> => {
     // Form reset can clear the native select after a lost response. Retry the reviewed quote.
@@ -33,9 +36,16 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   }
   const [result, submit, pending] = useActionState(creditChoices ? reserveWithRecovery : reserve, { status: "idle" })
 
+  if (cancellation) return <p role="status" className="text-sm">{cancellation}</p>
   if (reserved || result.status === "reserved") {
     const credit = result.credit ?? creditReceipt
-    return <div role="status"><p className="text-sm">Your seat is reserved.</p>{credit && <BookingCreditReceiptSummary credit={credit} />}</div>
+    const seatId = result.enrollmentId ?? enrollmentId
+    return <div className="space-y-2">
+      <div role="status"><p className="text-sm">Your seat is reserved.</p>{credit && <BookingCreditReceiptSummary credit={credit} />}</div>
+      {seatId && credit?.cancellationPolicy && !credit.cancellation && <CancelCreditClassSeatForm
+        practiceId={practiceId} classId={classId} enrollmentId={seatId} startsAt={startsAt} endsAt={endsAt}
+        policy={credit.cancellationPolicy} onCancel={setCancellation} />}
+    </div>
   }
   if (waitlist && (waitlist.joined || remaining === 0 || result.status === "full")) {
     return <ClassWaitlistForm practiceId={practiceId} classId={classId} startsAt={startsAt} endsAt={endsAt}

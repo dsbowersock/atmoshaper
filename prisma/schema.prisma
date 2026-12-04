@@ -3389,6 +3389,7 @@ model BookingPolicy {
   requireClientAccount  Boolean               @default(false)
   allowBookingForOthers Boolean               @default(false)
   clientEligibility     BookingClientEligibility @default(ANY_CLIENT)
+  creditCancellationPolicy Json?
   classWaitlistEnabled  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
@@ -3614,6 +3615,12 @@ model BookingCredit {
   @@index([practiceId, purchaserUserId, target])
 }
 
+enum CreditCancellationOutcome {
+  ORDINARY_CANCELLATION
+  LATE_CANCELLATION
+  NO_SHOW
+}
+
 /// Keep the original commitment identifiers even if Calendar later removes the live row.
 model BookingCreditRedemption {
   id                    String                    @id @default(cuid())
@@ -3634,6 +3641,10 @@ model BookingCreditRedemption {
   remainingCents        Int?
   serviceAmountCents    Int?
   giftState             BookingGiftCreditState?
+  cancellationPolicy    Json?
+  cancellationOutcome   CreditCancellationOutcome?
+  cancellationRecordedAt DateTime?
+  creditRestoredAt      DateTime?
   reviewedPaymentPolicy String                    @default("")
   createdAt             DateTime                  @default(now())
   credit                BookingCredit             @relation(fields: [creditId], references: [id], onDelete: Cascade)

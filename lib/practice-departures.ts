@@ -1,3 +1,4 @@
+import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
 import { Prisma, type PracticeAppointmentDepartureState, type PracticeAppointmentHandoverKind } from "@prisma/client"
 import { departureNoticeTokenId, departureNoticeUnexpired, validDepartureAccessToken } from "./practice-departure-capability"
 import { appointmentHandoffState, ownsDepartureNotice, type AppointmentHandoffTerms } from "./practice-departure-policy"
@@ -237,8 +238,10 @@ const handoffSelect = {
   proposedMerchantPracticeId: true,
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
-    startsAt: true, endsAt: true, bookingLocation: true,
-    bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true, prepayment: { select: { state: true } } } },
+    startsAt: true, endsAt: true, bookingLocation: true, bookingGroupId: true,
+    practiceClient: { select: { userId: true } },
+    bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true,
+      prepayment: { select: { state: true } }, creditRedemption: { select: { cancellationPolicy: true } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
@@ -635,6 +638,15 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     state = "CANCELLED"
   } else {
     throw new RejectedDepartureWrite("handoff-unavailable")
+  }
+
+  // A transferred provider can end the visit but the source booking owns the credit.
+  const appointment = handoff.appointment
+  if (state === "CANCELLED" && calendarEventId && appointment.bookingGroup?.creditRedemption?.cancellationPolicy) {
+    await recordBookingCreditCancellation(tx, {
+      practiceId: appointment.practiceId, purchaserUserId: appointment.practiceClient.userId, startsAt: appointment.startsAt,
+      recordedAt: now, commitment: { appointmentId: appointment.id, bookingGroupId: appointment.bookingGroupId }, reason: "cancel",
+    })
   }
 
   const revision = handoff.revision + 1

@@ -41,8 +41,8 @@ import { ToggleControl } from "@/components/ui/toggle-control"
 import { usePrivateCalendarLayer } from "@/components/wellness/use-private-calendar-layer"
 import { PrivateCalendarRecordDetails } from "@/components/wellness/private-calendar-record-details"
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "@/lib/private-calendar-layer"
-import { appointmentProgressLabel, type AppointmentProgress } from "@/lib/appointment-progress"
-import { AppointmentProgressDialog } from "./appointment-progress-dialog"
+import { appointmentProgressLabel } from "@/lib/appointment-progress"
+import { AppointmentProgressDialog, type CalendarAppointmentProgress } from "./appointment-progress-dialog"
 import { MobileVisitCalendarDetails } from "./mobile-visit-calendar-details"
 import type { MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { CalendarSourceControls } from "./calendar-source-controls"
@@ -99,7 +99,7 @@ type WorkspaceEvent = {
     clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
-    appointmentProgress?: AppointmentProgress & { scheduledRevision: string }
+    appointmentProgress?: CalendarAppointmentProgress
     personalRecordId?: string
   }
 }

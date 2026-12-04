@@ -5,6 +5,7 @@ import type { Prisma, PracticeSquareMerchant, PracticeStripeMerchant } from "@pr
 import { appointmentMerchantTerms, practiceStripeMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { prisma } from "@/lib/prisma"
 import { squareBookingSellerKey } from "./square-booking-policy"
+import { creditCancellationPolicyKey, readCreditCancellationPolicy } from "./booking-credit-cancellation"
 import { bookingCreditCurrency, type BookingCreditReceipt, type BookingCreditSelection, type BookingCreditTarget, type BookingCreditTerms } from "./booking-credit-terms"
 
 type Db = Prisma.TransactionClient
@@ -89,19 +90,25 @@ export function listAvailableBookingCredits(practiceId: string, purchaserUserId:
 export const bookingCreditReceiptSelect = {
   creditId: true, amountCents: true, currency: true, remainingUnits: true, reviewedPaymentPolicy: true,
   remainingCents: true, serviceAmountCents: true, giftState: true,
+  cancellationPolicy: true, cancellationOutcome: true, creditRestoredAt: true,
   credit: { select: { label: true, kind: true } },
 } satisfies Prisma.BookingCreditRedemptionSelect
 
 type Receipt = Prisma.BookingCreditRedemptionGetPayload<{ select: typeof bookingCreditReceiptSelect }>
 
-export function bookingCreditReceipt({ amountCents, currency, remainingUnits, remainingCents, serviceAmountCents, giftState, credit }: Receipt): BookingCreditReceipt {
+export function bookingCreditReceipt(receipt: Receipt): BookingCreditReceipt {
+  const { amountCents, currency, remainingUnits, remainingCents, serviceAmountCents, giftState, credit } = receipt
+  const cancellationPolicy = readCreditCancellationPolicy(receipt.cancellationPolicy)
   return { amountCents, currency, remainingUnits, ...credit,
     ...(giftState && remainingCents != null && serviceAmountCents != null && { remainingCents, serviceAmountCents, giftState }),
+    ...(cancellationPolicy && { cancellationPolicy }),
+    ...(receipt.cancellationOutcome && { cancellation: receipt.creditRestoredAt ? "restored" : "retained" }),
   }
 }
 
 export function matchesBookingCreditSelection(receipt: Receipt, selection: BookingCreditSelection) {
   return receipt.creditId === selection.id && receipt.amountCents === selection.amountCents && receipt.currency === selection.currency
+    && creditCancellationPolicyKey(readCreditCancellationPolicy(receipt.cancellationPolicy)) === selection.cancellationPolicyKey
     && (receipt.serviceAmountCents ?? undefined) === selection.serviceAmountCents
     && (receipt.remainingCents == null ? undefined : receipt.remainingCents + receipt.amountCents) === selection.remainingCents
 }
@@ -130,6 +137,12 @@ export async function redeemBookingCredit(tx: Db, input: {
       || !selection.remainingCents || selection.amountCents !== Math.min(selection.remainingCents, terms.amountCents)))) {
     throw new BookingCreditUnavailableError()
   }
+  // The practice lock serializes the settings writer even when this practice has no policy row yet.
+  await tx.$queryRaw`SELECT id FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE`
+  const policyRow = await tx.bookingPolicy.findUnique({ where: { practiceId }, select: { creditCancellationPolicy: true } })
+  const cancellationPolicy = readCreditCancellationPolicy(policyRow?.creditCancellationPolicy)
+  if (creditCancellationPolicyKey(cancellationPolicy) !== selection.cancellationPolicyKey) throw new BookingCreditUnavailableError()
+
   const [balance] = await tx.bookingCredit.updateManyAndReturn({
     where: { id: selection.id, practiceId, purchaserUserId: userId, target: terms.target,
       merchantKey: merchant.key, merchantProvider: merchant.provider, merchantRef: merchant.ref, currency: selection.currency,
@@ -147,6 +160,7 @@ export async function redeemBookingCredit(tx: Db, input: {
       merchantPracticeId: merchant.practiceId, merchantLabel: merchant.label, merchantKey: merchant.key,
       merchantProvider: merchant.provider, merchantRef: merchant.ref,
       amountCents: selection.amountCents, currency: selection.currency,
+      ...(cancellationPolicy && { cancellationPolicy }),
       ...(gift && "appointmentId" in commitment && {
         remainingCents: balance.remainingCents, serviceAmountCents: selection.serviceAmountCents,
         giftState: commitment.reserveGift ? "RESERVED" : "APPLIED",

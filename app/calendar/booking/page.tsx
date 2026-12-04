@@ -1,3 +1,5 @@
+import { saveBookingCreditCancellationPolicy } from "@/app/calendar/actions/booking-credit-policy"
+import { MAX_CREDIT_CANCELLATION_HOURS, readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { waitlistCategoryRankingLabels } from "@/lib/booking-waitlist-category-ranking"
 import Link from "next/link"
 import { CalendarCog, Clock, MapPin, SlidersHorizontal, UserRound } from "lucide-react"
@@ -56,7 +58,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string; mobileStatus?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string; mobileStatus?: string; creditCancellation?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -112,6 +114,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
   const locationAccess = calendarAccessForMember(membership)
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const creditCancellation = readCreditCancellationPolicy(practice.bookingPolicy?.creditCancellationPolicy)
   const merchant = membership.practitionerMerchant
   const routedSquare = membership.practitionerSquareMerchant
   const collectingBusiness = routedSquare?.sellerName ?? merchant?.practice.name
@@ -230,6 +233,39 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
         </TabsList>
 
         <TabsContent value="booking-rules" className="space-y-4">
+          {membership.role === "OWNER" && <Card className={appSurfaceClassName}>
+            <CardHeader>
+              <CardTitle><h2>Credit after cancellation</h2></CardTitle>
+              <CardDescription>Set when to return a pass, package unit, or gift credit for future bookings.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={saveBookingCreditCancellationPolicy} className="space-y-3">
+                <input type="hidden" name="practiceId" value={practice.id} />
+                <div className="max-w-sm space-y-2">
+                  <Label htmlFor="creditCancellationHours">Notice for ordinary cancellation (hours)</Label>
+                  <Input id="creditCancellationHours" name="cancellationHours" type="number" min="0" max={MAX_CREDIT_CANCELLATION_HOURS}
+                    required defaultValue={creditCancellation?.cancellationHours ?? 24} />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreOrdinary" defaultChecked={creditCancellation?.ordinary ?? false} />
+                    Restore after ordinary cancellation
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreLate" defaultChecked={creditCancellation?.late ?? false} />
+                    Restore after late cancellation
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreNoShow" defaultChecked={creditCancellation?.noShow ?? false} />
+                    Restore after no-show
+                  </label>
+                </div>
+                <Button type="submit">Save credit cancellation policy</Button>
+                {query?.creditCancellation === "saved" && <p role="status">Credit cancellation policy saved.</p>}
+                {query?.creditCancellation === "invalid" && <p role="alert">Enter a whole number from 0 to {MAX_CREDIT_CANCELLATION_HOURS}.</p>}
+              </form>
+            </CardContent>
+          </Card>}
           {(membership.role === "OWNER" || prepaymentPolicyKey) && (
             <Card className={appSurfaceClassName}>
               <CardHeader>
