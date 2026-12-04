@@ -87,7 +87,7 @@ async function buildPublicBookingFixtureBundle() {
   // components and the venue formatter need fixture-local module addresses.
   const sourceDependencies = {
     "../fixed-location-details$": "app/book/fixed-location-details.tsx",
-    "../booking-attendee-fields$": "app/book/booking-attendee-fields.tsx",
+    "@/app/book/booking-attendee-fields$": "app/book/booking-attendee-fields.tsx",
     "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
     "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
     "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
