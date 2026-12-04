@@ -7,6 +7,16 @@
 3. Keep Call and currently unsupported Request services out of online booking options, embeds, discoverable offers, social link choices, and category waitlist matches. A current public service link can display the explicitly published Call contact. A Request link under automatic approval stops before the picker. The shared solver checks all new service items each time it reads availability or accepts a booking. An accepted booking keeps the entry point's `OWNED_ACTION` attribution through the existing signed practice entry token.
 4. Verify the first-party path on disposable PostgreSQL and pinned desktop and mobile Chromium. Exercise the owner form, account gates, stale availability and policy, current terms, the appointment receipt, attribution in Calendar reports, and withdrawal and republication of the public contact. Check the existing hosted browser booking fixture still bundles.
 
+## Local verification
+
+The shared availability test rejected a previously available service after it changed to Call or stopped supporting Request under the current approval policy. The Call-only publication test passed with a current listed practitioner and valid public contact, and rejected missing contacts, ineligible providers, and unlisted providers.
+
+The joined booking, reports, availability, and Outlook tests passed all 173 cases with the disposable database. TypeScript, changed-file lint, Prisma validation, and the hosted booking-picker fixture build passed. PostgreSQL replayed the new service-action migration and applied the inherited Outlook migration to the same disposable database.
+
+Desktop Chromium verified owning-practice publication, a confirmed Book receipt and its Calendar report source, and a Request tied to the signed-in client. The Request used the changed available time and cancellation terms, stayed pending, and stored `OWNED_ACTION`. Switching the practice to automatic approval rejected a stale Request and its direct link. Desktop and mobile Chromium both verified that unpublishing removed the Call-only contact and republication restored it without exposing an online slot.
+
+Mobile Chromium verified the initial Book and Request owner settings. The Call service was absent from online times and the embed. The Book and Request taps reached the intended URLs, and some runs rendered only the application shell. Earlier runs also encountered renderer crashes and a failed development JavaScript chunk. The mobile Book and Request device checks remain open for the exact hosted browser-build artifact. The local device runs used full pinned Chromium with its WebGL fallback and a single renderer during the final checks.
+
 ## Assisted booking verification
 
 The ordinary flow can serve a human helper and still applies the client's own booking rules. Provider-specific acceptance remains open. Identify a supported assisted-booking provider with confirmed service and approval behavior. Obtain an eligible synthetic practice or business account and authorized access to configure and exercise the provider. Acceptance must cover the provider's actual eligibility, current availability, required approval, and cancellation or payment terms before the partner channel can count as complete. No external provider connection, call, payment, or message is enabled by this implementation.
