@@ -559,6 +559,18 @@ The isolated timer-font rerun at `ede63167` passed all six cases. Both Android j
 
 #220 also depends on #219. Gift credit (#219) has started, Square deposits (#217) are reconciling with the redemption guards, and saved Calendar views (#224) are in device verification.
 
+### Batch 45 · Collect Square booking deposits
+
+**Integrated head** `528592d10af075d224c3b08a1110a043a4595777` · **Ticket** #217
+
+Square practices can use the same fixed or percentage policy as Stripe. Availability and checkout preserve the agreed deposit, balance, seller, and payment location. Failure, exact retry, cancellation, and refund authorization use the corresponding original receipt. The merged checkout retains the pass redemption guard that prevents another charge on a prepaid booking.
+
+Both Square deposit and pass redemption passed on each device, with identical integrated application, schema, and browser tests at `6374adc7`. The independent pass recorded 227 focused tests, four post-merge fixture checks, TypeScript, lint, and Prisma checks through 112 fresh local migrations. Browser inventory now covers 54 specs and 108 device assignments, including Stripe, Square, and prepaid credit on both devices. Real Square Sandbox verification requires an approved application, seller and location, OAuth grant, signing and return configuration, and authorization for test payments and refunds. [Square deposit verification](2026-12-04-square-booking-deposits-217.md)
+
+The compiled Requests fixture lacked the deposit policy module in three tests on the 46-ticket suite. The fixture now uses the real dependency. All nine tests passed on the integrated Square head, including the signed-in browser journey. The published 44-ticket CI separately reported a missing payment-domain alias in the isolated booking-picker bundle. The picker fixture now compiles the real credit UI and payment helpers and supplies its provider eligibility model. Its two-device retry is pending.
+
+#219, #224, and #230 continue independently. #219 remains the last prerequisite for #220.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
