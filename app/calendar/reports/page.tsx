@@ -10,6 +10,9 @@ import { CalendarOperatorShell } from "../calendar-operator-shell"
 
 const sourceLabels = {
   client: "Client booking",
+  discovery: "Practice discovery",
+  socialLink: "Social booking link",
+  ownedAction: "Practice booking action",
   staff: "Staff booking",
   waitlist: "Waitlist",
   walkIn: "Walk-in",

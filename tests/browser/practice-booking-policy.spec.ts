@@ -364,7 +364,7 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await main(page).getByRole("button", { name: "List in discovery" }).click()
     await expect(main(page).getByText("Practice discovery enabled.", { exact: true })).toBeVisible()
 
-    await client.reload()
+    await client.goto("/find-a-practice")
     await expect(main(client).getByRole("heading", { name: studio })).toBeVisible()
     await expect(main(client)).not.toContainText(/Private intake|Unstaffed consultation|Internal add-on|Synthetic owner/)
     await main(client).getByLabel("Practice, location, or service").fill("Private intake")
@@ -393,6 +393,10 @@ test("public discovery is an owner opt-in and retains its source through the exi
 
     await page.goto(`/calendar?practice=${practice.id}&view=practice&date=${practice.date}`)
     await expect(main(page).locator(".fc-event").filter({ hasText: practice.newcomer.name })).toBeVisible()
+
+    await page.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
+    const discoverySource = main(page).locator("dl > div").filter({ has: page.getByText("Practice discovery", { exact: true }) })
+    await expect(discoverySource.locator("dd")).toHaveText("1")
 
     await page.goto(settings)
     await main(page).getByRole("button", { name: "Remove from discovery" }).click()
