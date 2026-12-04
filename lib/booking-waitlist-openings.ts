@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
+import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
@@ -16,7 +17,7 @@ import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js
 
 type Db = Prisma.TransactionClient
 type Option = Awaited<ReturnType<typeof publicBookingSequenceOptions>>["options"][number]
-type OpeningIdentity = { userId: string | null; guestEmail?: string }
+export type OpeningIdentity = { userId: string | null; guestEmail?: string; guestBrowserToken?: string }
 type Recipient = {
   email: string | null
   userId: string | null
@@ -30,7 +31,7 @@ const noticeInclude = {
   claimedBookingGroup: { select: {
     status: true,
     prepayment: { select: { anchorAppointmentId: true } },
-    appointments: { select: { id: true, startsAt: true, endsAt: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
+    appointments: { select: { id: true, startsAt: true, endsAt: true, status: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
   } },
 } satisfies Prisma.BookingWaitlistOpeningNoticeInclude
 type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>
@@ -42,7 +43,7 @@ type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipient
   | "emailSelected" | "recipientSmsPhone">
 export type WaitlistTimedCandidate = {
   notice: NoticeDraft
-  recipientUserId: string
+  recipientUserId: string | null
   reservations: WaitlistReservation[]
   price: { cents: number; currency: string } | null
 }
@@ -60,11 +61,12 @@ export function waitlistOpeningReceiptCookie(id: string) {
 }
 
 export function noticeEmail(client: Recipient) {
-  return normalizeEmail(client.userId ? (client.user?.emailVerified ? client.user.email ?? "" : "") : client.email ?? "")
+  const email = normalizeEmail(client.userId ? (client.user?.emailVerified ? client.user.email ?? "" : "") : client.email ?? "")
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : ""
 }
 
-/** The signed-in owner must match the entry. The guest link proves inbox access, and the submitted booking uses that email. */
-export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
+/** Re-read the contact and lifetime for internal delivery and guest verification. */
+export async function readCurrentWaitlistOpening(db: Db, id: string, now = new Date()) {
   if (!validWaitlistOpeningId(id)) return null
   const notice = await db.bookingWaitlistOpeningNotice.findFirst({
     where: {
@@ -73,13 +75,29 @@ export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIde
     },
     include: noticeInclude,
   })
-  if (!notice || noticeEmail(notice.entry.practiceClient) !== notice.recipientEmail
-    || notice.entry.practiceClient.userId !== caller.userId
-    || (notice.entry.createdById && notice.entry.createdById !== caller.userId)
-    || (caller.guestEmail !== undefined && caller.guestEmail !== notice.recipientEmail)) return null
-  if (notice.timedOffer && (notice.timedOffer.recipientUserId !== caller.userId
+  if (!notice || noticeEmail(notice.entry.practiceClient) !== notice.recipientEmail) return null
+  const { userId } = notice.entry.practiceClient
+  if (notice.entry.createdById && notice.entry.createdById !== userId) return null
+  if (notice.timedOffer && (notice.timedOffer.recipientUserId !== userId
     || (!notice.claimedBookingGroupId && (notice.timedOffer.claimedAt || notice.timedOffer.declinedAt
       || notice.timedOffer.expiresAt <= now)))) return null
+  return notice
+}
+
+/** An exclusive guest opening is visible only in a browser that verified the recorded address. */
+export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
+  const notice = await readCurrentWaitlistOpening(db, id, now)
+  if (!notice || notice.entry.practiceClient.userId !== caller.userId
+    || (caller.guestEmail !== undefined && caller.guestEmail !== notice.recipientEmail)) return null
+  if (notice.timedOffer && !caller.userId) {
+    const browserHash = waitlistGuestOpeningBrowserHash(notice, caller.guestBrowserToken)
+    if (!browserHash || notice.timedOffer.expiresAt <= now) return null
+    const verified = await db.bookingWaitlistGuestVerification.findFirst({
+      where: { browserHash, noticeId: notice.id, verifiedAt: { not: null } },
+      select: { browserHash: true },
+    })
+    if (!verified) return null
+  }
   return notice
 }
 
@@ -347,7 +365,7 @@ export async function matchWaitlistCancellationRelease(
     }) : [],
     timed ? tx.bookingWaitlistTimedOffer.findMany({
       where: { practiceId, ...activeWaitlistTimedOfferWhere(now) },
-      select: { recipientUserId: true },
+      select: { recipientUserId: true, notice: { select: { recipientEmail: true } } },
     }) : [],
   ])
   const resourcesByVariant = new Map(variants.map((variant) => [
@@ -362,12 +380,13 @@ export async function matchWaitlistCancellationRelease(
     ...priorNotices.map(({ timedOffer }) => timedOffer?.recipientUserId),
     ...activeOffers.map(({ recipientUserId }) => recipientUserId),
   ])
+  const unavailableGuests = new Set(activeOffers.flatMap((offer) => offer.recipientUserId ? [] : [offer.notice.recipientEmail]))
   const cancelledClients = new Set(released.map((event) => event.practiceClientId))
   for (const entry of entries) {
     const recipientEmail = noticeEmail(entry.practiceClient)
     const recipientUserId = entry.practiceClient.userId
     if (!recipientEmail || recipients.has(recipientEmail) || cancelledClients.has(entry.practiceClientId)
-      || (timed && (!recipientUserId || unavailableUsers.has(recipientUserId)
+      || (timed && ((recipientUserId ? unavailableUsers.has(recipientUserId) : unavailableGuests.has(recipientEmail))
         || (entry.createdById && entry.createdById !== recipientUserId)))) continue
     // SMS is an independent channel; the stored email still identifies the account or guest opening.
     const phone = entry.smsConsentPhone
@@ -380,7 +399,7 @@ export async function matchWaitlistCancellationRelease(
     const notice = { id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
       recipientEmail, emailSelected, recipientSmsPhone, startsAt: new Date(option.startsAt),
       optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId }
-    if (timed && recipientUserId) {
+    if (timed) {
       timedCandidates.push({
         notice,
         recipientUserId,

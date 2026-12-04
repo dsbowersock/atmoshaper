@@ -4,12 +4,12 @@ import type { Prisma } from "@prisma/client"
 import { getSiteUrl } from "@/lib/auth-env"
 import { sendWaitlistOpeningEmail } from "@/lib/auth-mail"
 import { waitlistMessageLeaveUrl } from "@/lib/booking-waitlist-message-leave"
-import { readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
+import { readCurrentWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
 import { acceptsWaitlistSmsNumber, hasWaitlistSmsDelivery, sendWaitlistOpeningSms } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere } from "@/lib/waitlist-timed-occupancy.js"
 
-type OpeningNotice = NonNullable<Awaited<ReturnType<typeof readWaitlistOpening>>>
+type OpeningNotice = NonNullable<Awaited<ReturnType<typeof readCurrentWaitlistOpening>>>
 
 export function pendingWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
   return {
@@ -36,7 +36,7 @@ async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl
     data: { deliveryAttemptedAt: new Date() },
   })
   if (attempted.count !== 1) return
-  const result = await sendWaitlistOpeningEmail(recipientEmail, url, entry.practiceId, timedOffer?.expiresAt, leaveUrl)
+  const result = await sendWaitlistOpeningEmail(recipientEmail, url, entry.practiceId, timedOffer?.expiresAt, !entry.practiceClient.userId, leaveUrl)
   if (result.notAttempted || result.delivered) {
     await prisma.bookingWaitlistOpeningNotice.update({
       where: { id },
@@ -78,11 +78,11 @@ async function deliverWaitlistSms(notice: OpeningNotice, openingUrl: string, lea
 export async function deliverWaitlistOpeningNotices(eventIds: string[]) {
   const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
     where: { releaseEventId: { in: eventIds }, ...pendingWaitlistNoticeWhere(new Date()) },
-    select: { id: true, entry: { select: { practiceClient: { select: { userId: true } } } } },
+    select: { id: true },
   })
   for (let index = 0; index < pending.length; index += 8) {
-    await Promise.allSettled(pending.slice(index, index + 8).map(async ({ id, entry }) => {
-      const notice = await readWaitlistOpening(prisma, id, { userId: entry.practiceClient.userId })
+    await Promise.allSettled(pending.slice(index, index + 8).map(async ({ id }) => {
+      const notice = await readCurrentWaitlistOpening(prisma, id)
       if (!notice || !await resolveWaitlistOpening(prisma, notice)) return
       const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
       const leaveUrl = waitlistMessageLeaveUrl(id)

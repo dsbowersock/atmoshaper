@@ -200,7 +200,7 @@ export function sendCalendarImportEmail(email: string, actorId: string): Promise
 }
 
 /** Opening notices share the practice email budget and omit appointment and recipient details. */
-export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string, expiresAt?: Date, leaveUrl?: string): Promise<MailResult> {
+export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string, expiresAt?: Date, guest = false, leaveUrl?: string): Promise<MailResult> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return Promise.resolve({ delivered: false, notAttempted: true })
   }
@@ -209,12 +209,26 @@ export function sendWaitlistOpeningEmail(email: string, url: string, practiceId:
     { name: "", address: email },
     `An appointment opening from ${PUBLIC_PRODUCT_IDENTITY.name}`,
     [
-      expiresAt
-        ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.`
-        : "A time that fits your waitlist request has opened. View the opening and book if it is still available.",
+      expiresAt && guest
+        ? "An appointment opening is reserved for you. Open this link and verify your email to review it."
+        : expiresAt
+          ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.`
+          : "A time that fits your waitlist request has opened. View the opening and book if it is still available.",
       url,
       ...(leaveUrl ? [`Leave the waitlist: ${leaveUrl}`] : []),
     ].join("\n\n"),
+    practiceId,
+  )
+}
+
+/** Send the browser-bound code without adding appointment or practice details to the email. */
+export function sendWaitlistGuestVerificationEmail(email: string, code: string, practiceId: string): Promise<MailResult> {
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    "Verify your appointment waitlist opening",
+    "Enter this verification code in the browser where you requested it.\n\n" + code
+      + "\n\nIf you did not request a code, you can ignore this email.",
     practiceId,
   )
 }

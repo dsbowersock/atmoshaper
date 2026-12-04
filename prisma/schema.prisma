@@ -3380,15 +3380,29 @@ model BookingWaitlistOpeningNotice {
 model BookingWaitlistTimedOffer {
   noticeId        String   @id
   practiceId      String
-  recipientUserId String
+  recipientUserId String?
+  guestChallengeIssuedAt DateTime?
   expiresAt       DateTime
   claimedAt       DateTime?
   declinedAt      DateTime?
   notice          BookingWaitlistOpeningNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
   practice        Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   reservations    BookingWaitlistTimedReservation[]
+  guestVerifications BookingWaitlistGuestVerification[]
 
   @@index([practiceId, recipientUserId, expiresAt], map: "BookingWaitlistTimedOffer_recipient_expiry_idx")
+}
+
+// The browser hash binds one proof to the notice, entry and recorded guest contact.
+model BookingWaitlistGuestVerification {
+  browserHash String @id
+  noticeId    String
+  codeHash    String?
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  offer       BookingWaitlistTimedOffer @relation(fields: [noticeId], references: [noticeId], onDelete: Cascade)
+
+  @@index([noticeId])
 }
 
 // One row per service item preserves prep, processing, cleanup and the exact rooms the offer reserved.

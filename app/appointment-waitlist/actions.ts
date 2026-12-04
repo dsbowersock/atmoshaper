@@ -1,10 +1,12 @@
 "use server"
 
+import { randomBytes } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { after } from "next/server"
 import { getCurrentSession } from "@/auth"
+import { sendWaitlistGuestVerificationEmail } from "@/lib/auth-mail"
 import { prisma } from "@/lib/prisma"
 import { leaveWaitlistFromMessage } from "@/lib/booking-waitlist-message-leave"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
@@ -12,7 +14,8 @@ import { validWaitlistOpeningId, waitlistOpeningPath } from "@/lib/booking-waitl
 import { declineWaitlistTimedOffer } from "@/lib/booking-waitlist-timed-offers"
 import { leaveManagedWaitlistEntry, managedWaitlistScope, withdrawManagedWaitlistSms } from "@/lib/booking-waitlist-management"
 import { openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, waitlistManagementPath, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
-import { waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
+import { waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { issueWaitlistGuestVerification, verifyWaitlistGuestContact } from "@/lib/booking-waitlist-guest-verification"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 
 /** Existing guest management cookies can renew proof for their own active entry before booking. */
@@ -83,15 +86,47 @@ export async function withdrawWaitlistSmsAction(form: FormData) {
   redirect(entryPath)
 }
 
-/** Decline only the signed-in recipient's timed offer and queue the next recipient after commit. */
+/** Decline only the verified recipient's timed offer and queue the next recipient after commit. */
 export async function declineWaitlistOpeningAction(form: FormData) {
   const openingId = form.get("openingId")
   if (typeof openingId !== "string" || !validWaitlistOpeningId(openingId)) redirect(WAITLIST_MANAGEMENT_PATH)
-  const userId = (await getCurrentSession())?.user?.id
-  if (!userId) redirect(waitlistOpeningPath(openingId))
-  const declined = await declineWaitlistTimedOffer(openingId, userId)
+  const userId = (await getCurrentSession())?.user?.id ?? null
+  const guestBrowserToken = userId ? undefined : (await cookies()).get(waitlistGuestOpeningCookieName(openingId))?.value
+  const declined = await declineWaitlistTimedOffer(openingId, { userId, guestBrowserToken })
   if (!declined) redirect(waitlistOpeningPath(openingId))
 
   after(() => dispatchWaitlistCancellationReleases([declined.releaseId]))
-  redirect(waitlistManagementPath(declined.entryId))
+  redirect(userId ? waitlistManagementPath(declined.entryId) : waitlistOpeningPath(openingId))
+}
+
+/** Return the same acknowledgement for any submitted notice reference. */
+export async function requestWaitlistGuestCodeAction(_previous: string, form: FormData): Promise<string> {
+  const openingId = form.get("openingId")
+  if (typeof openingId === "string" && validWaitlistOpeningId(openingId) && !(await getCurrentSession())?.user?.id) {
+    const browserToken = randomBytes(32).toString("hex")
+    const challenge = await issueWaitlistGuestVerification(openingId, browserToken)
+    if (challenge) {
+      const cookieStore = await cookies()
+      cookieStore.set(waitlistGuestOpeningCookieName(openingId), browserToken, {
+        httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+        path: waitlistOpeningPath(openingId), expires: challenge.offerExpiresAt,
+      })
+      after(async () => {
+        await sendWaitlistGuestVerificationEmail(challenge.email, challenge.code, challenge.practiceId)
+      })
+    }
+  }
+  return "If a guest opening is available, a code will be sent to the email on the entry."
+}
+
+/** Redeem a code in the same browser without exposing its authority in a URL. */
+export async function verifyWaitlistGuestCodeAction(_previous: string, form: FormData): Promise<string> {
+  const openingId = form.get("openingId")
+  const code = form.get("code")
+  if (typeof openingId === "string" && validWaitlistOpeningId(openingId)
+    && typeof code === "string" && !(await getCurrentSession())?.user?.id) {
+    const browserToken = (await cookies()).get(waitlistGuestOpeningCookieName(openingId))?.value
+    if (await verifyWaitlistGuestContact(openingId, browserToken, code.trim())) redirect(waitlistOpeningPath(openingId))
+  }
+  return "This code is invalid or has expired. Request a new code if the offer is still available."
 }

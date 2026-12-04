@@ -538,7 +538,7 @@ test("waitlist notices honor selected channels, replay once, and stop after with
       await continueToBookingDetails(tab)
       await tab.getByRole("button", { name: "Choose time", exact: true }).click()
       await showBookingDate(tab, date)
-      await tab.getByLabel("Window 1 starts").fill(`${date}T13:45`)
+      await tab.getByLabel("Window 1 starts").fill(`${date}T14:00`)
       await tab.getByLabel("Window 1 ends").fill(`${date}T16:45`)
       await tab.getByRole("combobox", { name: "Opening notices" }).selectOption(channel)
       if (phone) {

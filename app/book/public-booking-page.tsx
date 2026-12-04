@@ -6,7 +6,9 @@ import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
+import { waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { readWaitlistOpening, resolveWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
+import { WaitlistGuestVerification } from "@/app/appointment-waitlist/openings/[openingId]/guest-verification"
 import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions"
 import { accountClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
@@ -51,10 +53,16 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   }
 
   const openingPath = lookup.kind === "waitlist-opening" ? waitlistOpeningPath(lookup.openingId) : null
-  const notice = lookup.kind === "waitlist-opening"
-    ? await readWaitlistOpening(prisma, lookup.openingId, { userId: viewerUserId || null })
+  const notice = lookup.kind === "waitlist-opening" && validWaitlistOpeningId(lookup.openingId)
+    ? await readWaitlistOpening(prisma, lookup.openingId, {
+      userId: viewerUserId || null,
+      guestBrowserToken: viewerUserId ? undefined : (await cookies()).get(waitlistGuestOpeningCookieName(lookup.openingId))?.value,
+    })
     : null
-  if (openingPath && !notice) return <UnavailableWaitlistOpening signInPath={viewerUserId ? null : openingPath} />
+  if (lookup.kind === "waitlist-opening" && !notice) {
+    return <UnavailableWaitlistOpening signInPath={viewerUserId ? null : openingPath}
+      guestOpeningId={!viewerUserId && validWaitlistOpeningId(lookup.openingId) ? lookup.openingId : undefined} />
+  }
 
   const practiceWhere = lookup.kind === "waitlist-opening"
     ? { id: notice!.entry.practiceId }
@@ -191,7 +199,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   }
 
   const claim = notice?.claimedBookingGroup
-  if (claim && claim.status !== "CANCELLED") {
+  // Staff can review ordinary booking items independently. Read their current statuses for the receipt.
+  if (claim && claim.status !== "CANCELLED" && claim.appointments.every(({ status }) => status !== "CANCELLED")) {
     const [first] = claim.appointments
     const last = claim.appointments.at(-1)
     if (claim.prepayment) redirect(`${APPOINTMENT_PAYMENT_PATH}?appointment=${encodeURIComponent(claim.prepayment.anchorAppointmentId)}`)
@@ -203,7 +212,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       return (
         <BookingShell practiceName={practice.name}>
           <BookingShellSection>
-            <AppSurface title={claim.status === "CONFIRMED" ? "Appointment confirmed" : "Appointment request sent"}>
+            <AppSurface title={claim.appointments.every(({ status }) => status === "CONFIRMED")
+              ? "Appointment confirmed" : "Appointment request sent"}>
               <p>Arrival {formatter.format(first.startsAt)}</p>
               <p>Finish {formatter.format(last.endsAt)}</p>
               {managementHref && <Link prefetch={false} className="text-sm text-primary underline" href={managementHref}>Manage booking</Link>}
@@ -217,7 +227,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   if (notice && !exactOption) return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
   const waitlistOpening = notice && exactOption
     ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
-      expiresAt: notice.timedOffer?.expiresAt.toISOString() }
+      expiresAt: notice.timedOffer?.expiresAt.toISOString(),
+      verifiedGuestEmail: notice.timedOffer && !viewerUserId ? notice.recipientEmail : undefined }
     : undefined
 
   const bookableServices = practice.serviceTypes
@@ -393,7 +404,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         </BookingShellSection>
       ) : null}
       {classSchedule}
-      {waitlistOpening?.expiresAt && viewerUserId && (
+      {waitlistOpening?.expiresAt && (
         <BookingShellSection>
           <form action={declineWaitlistOpeningAction}>
             <input type="hidden" name="openingId" value={waitlistOpening.id} />
@@ -455,14 +466,19 @@ function BookingShellSection({ children }: { children: React.ReactNode }) {
   )
 }
 
-function UnavailableWaitlistOpening({ signInPath, bookingPath }: { signInPath?: string | null; bookingPath?: string }) {
+function UnavailableWaitlistOpening({ signInPath, bookingPath, guestOpeningId }: {
+  signInPath?: string | null
+  bookingPath?: string
+  guestOpeningId?: string
+}) {
   return (
     <BookingShell practiceName="Appointment waitlist">
       <BookingShellSection>
-        <AppSurface title="This waitlist opening is unavailable.">
+        <AppSurface title={guestOpeningId ? "Open your waitlist notice" : "This waitlist opening is unavailable."}>
           {signInPath && <Link className="text-sm text-primary underline" href={`/login?callbackUrl=${encodeURIComponent(signInPath)}`}>
             Sign in to open an account notice
           </Link>}
+          {guestOpeningId && <WaitlistGuestVerification openingId={guestOpeningId} />}
           {bookingPath && <Link className="text-sm text-primary underline" href={bookingPath}>See other appointment times</Link>}
         </AppSurface>
       </BookingShellSection>
