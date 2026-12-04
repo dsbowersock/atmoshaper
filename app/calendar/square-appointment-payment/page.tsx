@@ -1,3 +1,5 @@
+import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
+import { bookingCreditReceipt } from "@/lib/practice-payments/booking-credits"
 import { AppointmentRefundPanel } from "../appointment-refund-panel"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
@@ -95,6 +97,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     select: { id: true, serviceName: true },
   }) : []
   const receipt = appointment.squarePayment
+  const credit = appointment.bookingGroup?.creditRedemption
   const checkoutPending = receipt?.dispatchStartedAt && !receipt.paidAt && !receipt.orderCanceledAt
   const statusLabel = receipt?.checkoutUrl ? "Check payment status"
     : receipt?.checkoutSearchCursor || receipt?.checkoutSearchOffset ? "Continue looking for the original checkout"
@@ -110,12 +113,13 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       </Link>
       {location && <FixedLocationDetails location={location} />}
       {practiceId && <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>}
+      {credit?.giftState && <BookingCreditReceiptSummary credit={bookingCreditReceipt(credit)} remainderPaid={Boolean(receipt?.paidAt)} />}
       <dl className="space-y-2">
         <div><dt className="font-medium">Collecting business</dt><dd>{receipt?.sellerName ?? appointment.originalMerchantLabel}</dd></div>
         {deposit?.location && <div><dt className="font-medium">Square location</dt><dd>{deposit.location}</dd></div>}
         {deposit && <div><dt className="font-medium">Booking total</dt><dd>{money.format(deposit.totalCents / 100)}</dd></div>}
         {amountCents !== null && <div><dt className="font-medium">{deposit ? receipt?.paidAt ? "Deposit paid" : "Deposit"
-          : receipt?.paidAt ? "Amount paid" : "Appointment amount"}</dt>
+          : receipt?.paidAt ? "Amount paid" : credit?.giftState ? "Payment remainder" : "Appointment amount"}</dt>
           <dd>{money.format(amountCents / 100)}</dd></div>}
         {deposit && <div><dt className="font-medium">{cancelled ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
           <dd>{money.format(deposit.balanceCents / 100)}</dd></div>}
@@ -132,7 +136,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
         && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed."
           : deposit ? "Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
       {deposit && cancelled && <p role="status">This appointment was canceled.</p>}
-      {originalHold && deposit && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
+      {originalHold && (deposit || credit?.giftState) && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
         && <Link className="underline" href={"/calendar/my-bookings?appointment=" + encodeURIComponent(appointment.id)}>Manage booking</Link>}
       {waitlistFeeWaived && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
       {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">

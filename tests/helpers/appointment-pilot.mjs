@@ -1,3 +1,7 @@
+import * as bookingCreditTerms from "../../lib/practice-payments/booking-credit-terms.ts"
+import * as bookingCardReserve from "../../lib/practice-payments/booking-card-reserve.js"
+import * as paymentDomain from "../../lib/practice-payments/domain.js"
+import * as appointmentMerchantOwnership from "../../lib/practice-appointment-ownership.ts"
 import * as bookingPrepayment from "../../lib/practice-payments/booking-prepayment.js"
 import * as appointmentNoticePreferences from "../../lib/appointment-notice-preferences.ts"
 import { readFileSync } from "node:fs"
@@ -10,12 +14,25 @@ export function loadAppointmentPilotAccess() {
   return load(readFileSync(new URL(`../../${pilotPath}`, import.meta.url), "utf8"), pilotPath, { "server-only": {} })
 }
 
+const bookingCreditPath = "lib/practice-payments/booking-credits.ts"
+const squarePolicyPath = "lib/practice-payments/square-booking-policy.ts"
+const squareBookingPolicy = load(readFileSync(new URL(`../../${squarePolicyPath}`, import.meta.url), "utf8"), squarePolicyPath, {
+  "server-only": {}, "./booking-prepayment": bookingPrepayment, "./booking-card-reserve": bookingCardReserve, "./domain": paymentDomain,
+})
+const bookingCredits = load(readFileSync(new URL(`../../${bookingCreditPath}`, import.meta.url), "utf8"), bookingCreditPath, {
+  "server-only": {}, "@/lib/prisma": {}, "@/lib/practice-appointment-ownership": appointmentMerchantOwnership,
+  "./booking-credit-terms": bookingCreditTerms, "./square-booking-policy": squareBookingPolicy,
+})
+
 /** Execute the actual server gate when a test replaces a module's database or provider adapters. */
 export function createAppointmentPilotModuleLoader(parentUrl) {
   const loadModule = createCompiledModuleLoader(parentUrl)
   const pilotAccess = loadAppointmentPilotAccess()
   return (source, fileName, dependencies) => loadModule(source, fileName, {
     "@/lib/practice-payments/pilot-access": pilotAccess,
+    "@/lib/practice-payments/booking-credits": bookingCredits,
+    "./booking-credits": bookingCredits,
+    "@/app/book/booking-credit-choice": {},
     "@/lib/practice-payments/booking-prepayment.js": bookingPrepayment,
     "@/lib/appointment-notice-preferences": appointmentNoticePreferences,
     "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false, hasWaitlistSmsDelivery: () => false },

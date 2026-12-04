@@ -40,7 +40,7 @@ function checkoutResponse(checkout: Checkout) {
   }
 }
 
-async function readCheckout(request: IncomingMessage, accountId: string, deposits?: ReadonlyMap<number, string>) {
+async function readCheckout(request: IncomingMessage, accountId: string, deposits?: ReadonlyMap<number, string>, heldPaymentCents?: number) {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk)
   const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"))
@@ -52,10 +52,11 @@ async function readCheckout(request: IncomingMessage, accountId: string, deposit
   const product = form.get("line_items[0][price_data][product_data][name]")
   const expiry = form.get("expires_at")
   const expiresAt = expiry === null ? null : Number(expiry)
-  const validLine = deposits ? deposits.has(amount) && product === "Appointment deposit" && description === deposits.get(amount)
-    && expiresAt !== null && Number.isSafeInteger(expiresAt) && expiresAt > Date.now() / 1000
+  const held = expiresAt !== null && Number.isSafeInteger(expiresAt) && expiresAt > Date.now() / 1000
     && form.get("payment_method_types[0]") === "card"
-    : amount === 7200 && expiry === null && product === "Appointment payment"
+  const validLine = deposits ? deposits.has(amount) && product === "Appointment deposit" && description === deposits.get(amount) && held
+    : heldPaymentCents === undefined ? amount === 7200 && expiry === null && product === "Appointment payment"
+      : amount === heldPaymentCents && held && product === "Appointment payment" && description === null
   if (form.get("mode") !== "payment" || form.get("metadata[purpose]") !== "appointment_v1"
     || !reference || form.get("metadata[attempt_ref]") !== reference || !successUrl
     || request.headers["idempotency-key"] !== "appointment_checkout_" + reference
@@ -75,7 +76,7 @@ async function readCheckout(request: IncomingMessage, accountId: string, deposit
 }
 
 /** Presents a test-mode seller and reconciles only its own ordinary payment or deposit. */
-export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<number, string>) {
+export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<number, string>, heldPaymentCents?: number) {
   const portValue = process.env.ATMO_SOLO_SWITCH_STRIPE_PORT
   const clock = process.env.ATMO_SOLO_SWITCH_CLOCK ?? ""
   if (!portValue && !clock) return null
@@ -103,7 +104,7 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
       }
       if (request.headers["stripe-account"] !== accountId) throw new Error("The checkout merchant did not match.")
       if (request.method === "POST" && pathname === "/v1/checkout/sessions") {
-        const checkout = await readCheckout(request, accountId, deposits)
+        const checkout = await readCheckout(request, accountId, deposits, heldPaymentCents)
         const earlier = checkouts.get(checkout.id)
         if (earlier && (earlier.amount !== checkout.amount || earlier.expiresAt !== checkout.expiresAt
           || earlier.description !== checkout.description)) throw new Error("Stripe replay changed the original Checkout.")
@@ -143,19 +144,22 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
       lostCreateReplies = 2
     },
     checkoutCount() { return checkouts.size },
-    async routeBuyerDeposit(page: Page, baseURL: string) {
+    async routeBuyerCheckout(page: Page, baseURL: string) {
+      if (!deposits && heldPaymentCents === undefined) throw new Error("Expected a deposit or a held payment.")
       await page.context().route((url) => url.origin === "https://checkout.stripe.com", async (route) => {
         const checkout = checkouts.get(new URL(route.request().url()).pathname.split("/").at(-1) ?? "")
-        if (!checkout || checkout.description === null) return route.abort()
+        if (!checkout) return route.abort()
         if (route.request().method() === "POST") {
           const paid = new URLSearchParams(route.request().postData() ?? "").get("checkout") === "pay"
           if (paid) checkout.paid = true
           return route.fulfill({ status: 303, headers: { location: new URL(paid ? checkout.returnPath : checkout.cancelPath, baseURL).href } })
         }
         const amount = (checkout.amount / 100).toFixed(2)
+        const heading = deposits ? "Synthetic Stripe deposit" : "Synthetic Stripe payment"
+        const pay = deposits ? "Pay deposit" : "Pay"
         return route.fulfill({ contentType: "text/html",
-          body: `<!doctype html><title>Synthetic Stripe deposit</title><p>${checkout.description}</p>
-            <form method="post"><button name="checkout" value="pay">Pay deposit $${amount}</button>
+          body: `<!doctype html><title>${heading}</title><p>${checkout.description ?? ""}</p>
+            <form method="post"><button name="checkout" value="pay">${pay} $${amount}</button>
             <button name="checkout" value="cancel">Return without paying</button></form>`,
         })
       })

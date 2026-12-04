@@ -8,13 +8,11 @@ import Stripe from "stripe"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
-import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import { createAppointmentPilotModuleLoader, loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
-const loadCompiled = createCompiledModuleLoader(import.meta.url)
+const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
 function moduleWith(relative, dependencies) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
-    "@/lib/practice-payments/pilot-access": loadAppointmentPilotAccess(),
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
     "./booking-prepayment": {},

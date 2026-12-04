@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 gift credit at booking
+
+Integrated #219 at `0cb10e99`. Eligible purchasers can apply credit toward one appointment, see the amount due, and use a supported checkout for the remainder. The booking preserves the collecting merchant. Both devices verified that an unapproved payment hold releases reserved credit once when the checkout window closes. #220 can now implement restoration of applied credit under the cancellation policy. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 client appointment calendar downloads
 
 Integrated #230 from verified source `6a203287`. Confirmed clients can download a private calendar event from My bookings, guest booking management, or verified delegated attendance. The file carries the accepted arrival and finish in UTC and uses its persistent appointment revision. Both devices verified a changed venue and time from an already-open page and refused a download after cancellation. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { getCurrentSession } from "@/auth"
 import { fieldString, lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import { appointmentMerchantTerms, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
+import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { bookingCreditCurrency } from "@/lib/practice-payments/booking-credit-terms"
 import { bookingCreditMerchant, classCreditMerchant } from "@/lib/practice-payments/booking-credits"
 import { canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
@@ -23,15 +24,23 @@ export async function recordBookingCreditPurchase(practiceId: string, _previous:
   const reference = fieldString(form, "reference")
   const unitCount = fieldString(form, "units")
   const kind = fieldString(form, "kind")
-  const [target, serviceVariantId, ...extra] = fieldString(form, "coveredService").split(":")
+  const gift = kind === "GIFT"
+  const [target, serviceVariantId, ...extra] = gift ? ["APPOINTMENT", null] : fieldString(form, "coveredService").split(":")
+  let purchasedCents: number | null = null
+  try {
+    if (gift) purchasedCents = parseMoneyCents(fieldString(form, "giftAmount"))
+  } catch {
+    return { status: "error", message: "Enter a gift credit amount in US dollars." }
+  }
   if (!clientId || clientId.length > 191 || !label || label.length > 100 || !reference || reference.length > 100
-    || /[\r\n]/.test(label + reference) || !/^(?:[1-9][0-9]?|100)$/.test(unitCount)
-    || (kind !== "PASS" && kind !== "PACKAGE") || (target !== "APPOINTMENT" && target !== "CLASS")
-    || !serviceVariantId || serviceVariantId.length > 191 || extra.length || form.get("paid") !== "yes") {
-    return { status: "error", message: "Review the client, covered service, units, and completed purchase details." }
+    || /[\r\n]/.test(label + reference) || (kind !== "PASS" && kind !== "PACKAGE" && kind !== "GIFT")
+    || (gift ? !purchasedCents : !/^(?:[1-9][0-9]?|100)$/.test(unitCount)
+      || !serviceVariantId || serviceVariantId.length > 191 || extra.length)
+    || (target !== "APPOINTMENT" && target !== "CLASS") || form.get("paid") !== "yes") {
+    return { status: "error", message: "Review the client, credit amount or covered service, and completed purchase details." }
   }
 
-  const purchasedUnits = Number(unitCount)
+  const purchasedUnits = gift ? 0 : Number(unitCount)
   try {
     const result = await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
@@ -44,16 +53,17 @@ export async function recordBookingCreditPurchase(practiceId: string, _previous:
       if (accepted) {
         return accepted.purchaserUserId === client.userId && accepted.label === label && accepted.kind === kind
           && accepted.target === target && accepted.serviceVariantId === serviceVariantId && accepted.purchasedUnits === purchasedUnits
+          && accepted.purchasedCents === purchasedCents
           ? "saved" : "duplicate"
       }
 
-      const variant = await tx.serviceVariant.findFirst({
+      const variant = serviceVariantId && await tx.serviceVariant.findFirst({
         where: { id: serviceVariantId, active: true, serviceType: { practiceId, active: true,
           ...(target === "CLASS" ? { classEligible: true } : { bookingRole: "PRIMARY", clientVisible: true }),
         }, ...(target === "APPOINTMENT" && { clientVisible: true, priceCents: { gt: 0 } }) },
         select: { currency: true },
       })
-      const currency = bookingCreditCurrency(variant?.currency)
+      const currency = gift ? "USD" : bookingCreditCurrency(variant ? variant.currency : null)
       if (!currency || (target === "CLASS" && currency !== "USD")) {
         return "unavailable"
       }
@@ -70,7 +80,7 @@ export async function recordBookingCreditPurchase(practiceId: string, _previous:
         practiceId, purchaserUserId: client.userId, recordedById: userId, purchaseReference: reference,
         kind, target, label, serviceVariantId, merchantKey: merchant.key,
         merchantProvider: merchant.provider, merchantRef: merchant.ref, currency,
-        purchasedUnits, remainingUnits: purchasedUnits,
+        purchasedUnits, remainingUnits: purchasedUnits, purchasedCents, remainingCents: purchasedCents,
       }, select: { id: true } })
       await tx.calendarAuditLog.create({
         data: { practiceId, actorUserId: userId, action: "calendar.booking_credit.record_purchase", metadata: { creditId: credit.id } },

@@ -178,7 +178,10 @@ export default async function CalendarPage({
           fixedLocationId: appointment?.fixedLocationId ?? null,
           resourceIds: event.resourceBookings?.flatMap(({ resource }) => resource.practiceId === practice.id ? [resource.id] : []),
           ...(appointment?.bookingGroup?.creditRedemption && {
-            bookingCreditApplied: appointment.bookingGroup.creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied",
+            bookingCreditApplied: appointment.bookingGroup.creditRedemption.giftState === "RESERVED" ? "Gift credit reserved"
+              : appointment.bookingGroup.creditRedemption.giftState === "RELEASED" ? "Gift credit returned"
+                : appointment.bookingGroup.creditRedemption.credit.kind === "GIFT" ? "Gift credit applied"
+                  : appointment.bookingGroup.creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied",
           }),
           ...(appointment?.seriesId && { appointmentSeriesHref: appointmentSeriesPath(appointment.seriesId, practice.id) }),
           ...(canEditCouple && {
@@ -394,7 +397,7 @@ async function loadCalendarWorkspaceData(
           include: {
             departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
             bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true,
-              creditRedemption: { select: { credit: { select: { kind: true } } } }, prepayment: { select: { state: true } } } },
+              creditRedemption: { select: { giftState: true, credit: { select: { kind: true } } } }, prepayment: { select: { state: true } } } },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,

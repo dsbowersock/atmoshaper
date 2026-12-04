@@ -1,9 +1,9 @@
 "use client"
 
-import { bookingCreditValue, type BookingCreditChoice, type BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
+import { bookingCreditValue, giftCreditAmountDue, type BookingCreditChoice, type BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
 
-function noServiceCharge(currency: string) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(0)
+function creditMoney(currency: string, amountCents = 0) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amountCents / 100)
 }
 
 function creditUnits(units: number) {
@@ -28,15 +28,33 @@ export function BookingCreditSelectionField({ label, choices, value, onChange, d
           value={value} onChange={(event) => onChange(event.currentTarget.value)} disabled={disabled} required={required}>
           <option value="" disabled={required}>{required ? "Select a pass or package" : "Continue without credit"}</option>
           {choices.map((choice) => <option key={choice.id} value={bookingCreditValue(choice)}>
-            {choice.label} · {creditUnits(choice.remainingUnits)}
+            {choice.label} · {choice.remainingCents === undefined ? creditUnits(choice.remainingUnits)
+              : `${creditMoney(choice.currency, choice.remainingCents)} available`}
           </option>)}
         </select>
       </label>
-      {selection && <p>{noServiceCharge(selection.currency)} due for this service. {creditUnits(selection.remainingUnits - 1)} after booking.</p>}
+      {selection && <p aria-live="polite">
+        {creditMoney(selection.currency, giftCreditAmountDue(selection))} due for this service.{" "}
+        {selection.remainingCents === undefined ? creditUnits(selection.remainingUnits - 1)
+          : `${creditMoney(selection.currency, selection.remainingCents - selection.amountCents)} gift credit remaining`} after booking.
+      </p>}
     </div>
   )
 }
 
-export function BookingCreditReceiptSummary({ credit }: { credit: BookingCreditReceipt }) {
-  return <p className="text-sm">{credit.label} applied. {noServiceCharge(credit.currency)} due for this service. {creditUnits(credit.remainingUnits)} after booking.</p>
+export function BookingCreditReceiptSummary({ credit, remainderPaid }: { credit: BookingCreditReceipt; remainderPaid?: boolean }) {
+  if (credit.giftState === "RELEASED") {
+    return <p className="text-sm">{creditMoney(credit.currency, credit.amountCents)} returned to {credit.label}.</p>
+  }
+  if (credit.remainingCents !== undefined) {
+    const amountDue = giftCreditAmountDue(credit)
+    const applied = credit.giftState === "RESERVED" ? "reserved" : "applied"
+    return <p className="text-sm">
+      {creditMoney(credit.currency, credit.amountCents)} from {credit.label} {applied}.{" "}
+      {remainderPaid && amountDue > 0 ? `${creditMoney(credit.currency, amountDue)} paid.`
+        : `${creditMoney(credit.currency, amountDue)} due for this service.`}{" "}
+      {creditMoney(credit.currency, credit.remainingCents)} gift credit remaining after booking.
+    </p>
+  }
+  return <p className="text-sm">{credit.label} applied. {creditMoney(credit.currency)} due for this service. {creditUnits(credit.remainingUnits)} after booking.</p>
 }
