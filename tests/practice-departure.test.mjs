@@ -166,10 +166,13 @@ function revokedOperatorFixture({ role = "STAFF", currentRole = null, targetRole
   const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
-  const booking = load(operatorActionSources[1], "booking.ts", { ...deps, "@/lib/public-booking-url": publicBookingUrl })
+  const booking = load(operatorActionSources[1], "booking.ts", {
+    ...deps, "@/lib/booking-policy": {}, "@/lib/public-booking-url": publicBookingUrl,
+  })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
     "@/lib/booking-waitlist-openings": {}, "@/lib/booking-waitlist-mail": {},
     "@/lib/booking-waitlist-resolution": {}, "@/lib/client-bookings": {},
+    "@/lib/class-booking": {},
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
     "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practitioner-calendar-lock": {},

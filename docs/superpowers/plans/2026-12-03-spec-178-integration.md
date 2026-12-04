@@ -169,7 +169,7 @@ Desktop and mobile passed both complete journeys with no skips, using disposable
 
 #203 at `d10dce12` publishes a one-off class with instructor, room, and seat capacity. Staff can record attendance in the roster, and concurrent sign-in enrollment respects capacity. Desktop and mobile checked room and instructor conflicts in both the appointment and class directions, scoped roster access, and attendance readback. The 155-case browser harness, lint, TypeScript, and fresh and upgrade migrations passed.
 
-Runtime and schema changes merged together. The Chromium lane registrations now cover both journeys. Both migrations applied to the disposable combined upgrade fixture. Combined browser verification runs on the merged source.
+Runtime and schema changes merged together. Both migrations applied to the disposable combined upgrade fixture. The Chromium lanes cover both journeys across 52 project and spec pairs. All 162 CI harness cases, 11 focused test files, TypeScript, and targeted lint passed on the merge. After registering the policy and class modules in the existing authorization fixture, its 15 checks passed. Combined browser verification runs on the merged source.
 
 #184, #185, and #186 can start after #183. #204, #205, and #206 can start after #203. #207 also needs #197, and #223 also needs #222.
 
