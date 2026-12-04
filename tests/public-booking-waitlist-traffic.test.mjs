@@ -157,6 +157,7 @@ function loadWaitlistAction({
   existingRows = [],
   allowGuestBooking = true,
   hasBookableOption = false,
+  fixedLocations = [],
   failFirstTransaction = false,
   failFirstRevalidation = false,
   failLimiterPersistence = false,
@@ -504,6 +505,7 @@ function loadWaitlistAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
               publicLocationLabel: "Main studio",
+              fixedLocations,
             },
             policy: {},
             providers: [{ userId: "provider-1", publiclyBookable: true }],
@@ -866,6 +868,25 @@ describe("public booking waitlist traffic", () => {
     assert.equal(action.durable.entries, 0)
     assert.equal(action.durable.contactWrites, 0)
     assert.equal(action.durable.quotaCharges, 0)
+  })
+
+  it("accepts a published fixed venue and fences a different or removed venue before creating another entry", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const fixedLocations = [{ id: "studio-east" }, { id: "studio-west" }]
+    const action = loadWaitlistAction({ sessionUserId: "account-1", fixedLocations })
+    const selection = {
+      preferredStartsAt: "", preferredProviderId: "", windowTimeZone: "America/New_York",
+      windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+      preferredLocationId: "studio-east", locationPreference: "REQUIRED",
+    }
+    const submit = (overrides = {}) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({ ...selection, ...overrides }))
+    const first = await submit()
+    assert.equal(first.status, "SUCCESS")
+    assert.equal((await submit({ preferredLocationId: "studio-west" })).status, "CONFLICT")
+    fixedLocations.shift()
+    assert.deepEqual(await submit(), first)
+    assert.equal((await submit({ requestId: "c89148a7-cae4-4f8d-a7b2-fdc922f13767" })).status, "UNAVAILABLE")
+    assert.equal(action.durable.entries, 1)
   })
 
   it("locks and rechecks before contact and explicit waitlist owner creation", async () => {

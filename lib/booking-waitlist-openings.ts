@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
 import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
-import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection } from "@/lib/booking-waitlist"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -33,16 +33,16 @@ const noticeInclude = {
     status: true,
     replacement: { select: { bookingGroupId: true } },
     prepayment: { select: { anchorAppointmentId: true } },
-    appointments: { select: { id: true, startsAt: true, endsAt: true, status: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
+    appointments: { select: { id: true, startsAt: true, endsAt: true, status: true, bookingLocation: true, bookingTimezone: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
   } },
 } satisfies Prisma.BookingWaitlistOpeningNoticeInclude
 type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>
 export type WaitlistEntry = Notice["entry"]
-type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId" | "primaryServiceVariantId"> & {
+type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId" | "primaryServiceVariantId" | "fixedLocationId"> & {
   timedOffer?: Pick<NonNullable<Notice["timedOffer"]>, "expiresAt" | "reservations"> | null
 }
 export type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId"
-  | "emailSelected" | "recipientSmsPhone"> & { primaryServiceVariantId: string }
+  | "emailSelected" | "recipientSmsPhone" | "fixedLocationId"> & { primaryServiceVariantId: string }
 export type WaitlistTimedCandidate = {
   notice: NoticeDraft
   recipientUserId: string | null
@@ -116,7 +116,7 @@ export function waitlistOpeningMatchesReplacement(notice: Notice | null, source:
 function fitsEntry(entry: WaitlistEntry, option: Option, practice: { id: string; publicLocationLabel?: string | null }) {
   return appointmentMatchesWaitlistRequirements(entry, {
     startsAt: option.startsAt, endsAt: option.endsAt, providerId: option.items[0].providerUserId,
-    locationId: practice.publicLocationLabel ? practice.id : "",
+    locationId: option.fixedLocationId ?? (practice.publicLocationLabel ? practice.id : ""),
   })
 }
 
@@ -129,6 +129,7 @@ export function waitlistOpeningSelection(notice: ExactOpening) {
     addOnServiceVariantIds: entry.addOnServiceVariantIds,
     requestedPressureLevel: entry.requestedPressureLevel,
     preferredProviderId: notice.providerUserId,
+    fixedLocationId: notice.fixedLocationId ?? undefined,
     exactOpening: {
       startsAt: notice.startsAt.toISOString(), optionKey: notice.optionKey,
       ...(notice.timedOffer ? { heldNoticeId: notice.id } : {}),
@@ -138,7 +139,7 @@ export function waitlistOpeningSelection(notice: ExactOpening) {
 
 async function evaluateWaitlistOpening(
   db: Db, entry: WaitlistEntry, primaryServiceVariantId: string, providerUserId: string, now: Date,
-  scope: Pick<Parameters<typeof publicBookingSequenceOptions>[0], "exactOpening" | "release">,
+  scope: Pick<Parameters<typeof publicBookingSequenceOptions>[0], "exactOpening" | "release" | "fixedLocationId">,
 ) {
   if (!primaryServiceVariantId) return null
   const userId = entry.practiceClient.userId
@@ -166,16 +167,16 @@ async function evaluateWaitlistOpening(
 
 /** Recheck the exact sequence even when it falls outside the earliest returned options. */
 export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date) {
-  const { exactOpening, primaryServiceVariantId } = waitlistOpeningSelection(opening)
-  const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, { exactOpening })
+  const { exactOpening, primaryServiceVariantId, fixedLocationId } = waitlistOpeningSelection(opening)
+  const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, { exactOpening, fixedLocationId })
   if (result && opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, result.reservations)) return null
   return result
 }
 
-/** Staff supply a practice-local start and primary provider. The booking engine derives the sequence. */
-export async function queryStaffWaitlistOpening(db: Db, entry: WaitlistEntry, providerUserId: string, startsAt: Date, now: Date) {
+/** Staff select a venue, start, and primary provider. The booking engine derives the sequence. */
+export async function queryStaffWaitlistOpening(db: Db, entry: WaitlistEntry, providerUserId: string, startsAt: Date, now: Date, fixedLocationId?: string) {
   const selectedStart = startsAt.toISOString()
-  const scope = { release: { startsAt, endsAt: startsAt, matches: (option: Option) => option.startsAt === selectedStart } }
+  const scope = { fixedLocationId, release: { startsAt, endsAt: startsAt, matches: (option: Option) => option.startsAt === selectedStart } }
   if (entry.primaryServiceVariantId) {
     return evaluateWaitlistOpening(db, entry, entry.primaryServiceVariantId, providerUserId, now, scope)
   }
@@ -304,10 +305,12 @@ function usesReleasedCapacity(option: Option, events: ReleasedCapacity, resource
 function categoryMatch(
   variant: { id: string; durationMinutes: number; priceCents: number | null; currency: string },
   option: Option,
+  legacyLocationId = "",
 ) {
   return {
     variantId: variant.id, durationMinutes: variant.durationMinutes, startsAt: option.startsAt,
     providerId: option.items[0].providerUserId,
+    locationId: option.fixedLocationId ?? legacyLocationId,
     price: variant.priceCents === null ? null : { cents: variant.priceCents, currency: variant.currency.toUpperCase() },
   }
 }
@@ -317,7 +320,7 @@ async function findOpening(
   entry: WaitlistEntry,
   primaryServiceVariantId: string,
   released: ReleasedCapacity,
-  practice: { id: string; publicLocationLabel: string | null; bookingPolicy: { anyProviderEnabled: boolean } | null },
+  practice: { id: string; publicLocationLabel: string | null; fixedLocations: { id: string }[]; bookingPolicy: { anyProviderEnabled: boolean } | null },
   providerIds: string[],
   resourcesByVariant: Map<string, string[]>,
   now: Date,
@@ -333,11 +336,12 @@ async function findOpening(
   const match = (option: Option) => fitsEntry(entry, option, practice)
     && usesReleasedCapacity(option, released, resourcesByVariant)
   const options: Option[] = []
-  for (const preferredProviderId of providerChoices) {
+  const locations = waitlistLocationChoices(entry, practice)
+  for (const [locationId, preferredProviderId] of locations.flatMap((id) => providerChoices.map((provider) => [id, provider] as const))) {
     try {
       const context = await publicBookingSequenceOptions({
         practiceId: practice.id, primaryServiceVariantId, addOnServiceVariantIds: entry.addOnServiceVariantIds,
-        requestedPressureLevel: entry.requestedPressureLevel, preferredProviderId, viewerUserId,
+        requestedPressureLevel: entry.requestedPressureLevel, preferredProviderId, viewerUserId, fixedLocationId: locationId ?? undefined,
         now, maxOptions: Number.MAX_SAFE_INTEGER, db: tx, draftPreview: access === "private",
         release: { startsAt, endsAt, matches: match },
       })
@@ -347,15 +351,19 @@ async function findOpening(
         !paid || prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now)
       )))
     } catch (error) {
-      if (error instanceof PublicBookingCatalogUnavailableError) return null
+      if (error instanceof PublicBookingCatalogUnavailableError) continue
       throw error
     }
   }
-  return options.find((option) => option.items[0].providerUserId === entry.preferredProviderId
-    && option.startsAt === entry.preferredStartsAt?.toISOString())
-    ?? options.find((option) => option.items[0].providerUserId === entry.preferredProviderId)
-    ?? options.find((option) => option.startsAt === entry.preferredStartsAt?.toISOString())
-    ?? options[0] ?? null
+  const locationMatch = (option: Option) => (option.fixedLocationId ?? (practice.publicLocationLabel ? practice.id : "")) === entry.preferredLocationId
+  const providerMatch = (option: Option) => option.items[0].providerUserId === entry.preferredProviderId
+  const startMatch = (option: Option) => option.startsAt === entry.preferredStartsAt?.toISOString()
+  return options.sort((left, right) => (
+    Number(locationMatch(right)) - Number(locationMatch(left))
+    || Number(providerMatch(right)) - Number(providerMatch(left))
+    || Number(startMatch(right)) - Number(startMatch(left))
+    || left.startsAt.localeCompare(right.startsAt)
+  ))[0] ?? null
 }
 
 /** Use the stored Calendar event identity for a cancellation that can happen once. */
@@ -400,6 +408,7 @@ export async function matchWaitlistCancellationRelease(
     where: { id: practiceId },
     select: {
       id: true, publicLocationLabel: true,
+      fixedLocations: { where: { published: true }, select: { id: true }, orderBy: { id: "asc" } },
       bookingPolicy: { select: { anyProviderEnabled: true, waitlistTimedOffers: true, waitlistTimedPriority: true, waitlistCategoryRanking: true } },
       memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true }, orderBy: { userId: "asc" } },
     },
@@ -465,7 +474,7 @@ export async function matchWaitlistCancellationRelease(
       for (const variant of categoryVariants) {
         if (variant.serviceType.categoryId !== entry.requestedCategoryId) continue
         const opening = await findVariantOpening(variant.id)
-        if (opening) eligible.push({ ...categoryMatch(variant, opening), opening })
+        if (opening) eligible.push({ ...categoryMatch(variant, opening, practice.publicLocationLabel ? practice.id : ""), opening })
       }
       option = selectCategoryWaitlistMatch(eligible, categoryRanking, entry)?.opening ?? null
     }
@@ -473,7 +482,8 @@ export async function matchWaitlistCancellationRelease(
     const primaryServiceVariantId = option.items[0].serviceVariantId
     const notice = { id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
       recipientEmail, emailSelected, recipientSmsPhone, startsAt: new Date(option.startsAt),
-      optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId, primaryServiceVariantId }
+      optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId, primaryServiceVariantId,
+      fixedLocationId: option.fixedLocationId ?? null }
     if (timed) {
       timedCandidates.push({
         notice,

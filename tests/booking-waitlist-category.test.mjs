@@ -36,3 +36,11 @@ test("incomparable prices and metric ties honor preferred provider, then earlier
   const sameTime = { ...sameDuration, startsAt: classic.startsAt }
   assert.equal(selectCategoryWaitlistMatch([sameTime, classic], "SHORTEST_DURATION", noPreference), classic)
 })
+
+test("when the ranked service terms tie, a preferred venue wins before the earlier alternative", () => {
+  const east = { ...classic, locationId: "east" }
+  const west = { ...classic, locationId: "west", startsAt: express.startsAt }
+  assert.equal(selectCategoryWaitlistMatch([west, east], "SHORTEST_DURATION", {
+    ...preference, preferredLocationId: "east",
+  }), east)
+})

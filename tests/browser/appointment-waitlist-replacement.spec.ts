@@ -30,6 +30,8 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
     openingTime.setUTCHours(10, 0, 0, 0)
     const slotMinutes = 30
     const practiceName = "Synthetic waitlist move practice"
+    const newVenueId = `new-location-${run}`
+    const originalVenueId = `old-location-${run}`
 
     async function messages() {
       return (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
@@ -54,6 +56,10 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
           id: practiceId, slug: practiceId, name: practiceName, timezone: "UTC", publicLocationLabel: "New studio",
           bookingPolicy: { create: { approvalMode: "MANUAL", waitlistTimedOffers: true, staffVisibility: "PUBLIC_LABELS" } },
           memberships: { create: { userId: owner.id, role: "OWNER" } },
+          fixedLocations: { create: [[newVenueId, "New studio"], [originalVenueId, "Old studio"]].map(([id, name]) => ({
+            id, name, timezone: "UTC", published: true,
+            weeklyHours: [{ dayOfWeek: openingTime.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60 }],
+          })) },
           availabilityRules: { create: {
             therapistId: owner.id, dayOfWeek: openingTime.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC",
           } },
@@ -92,7 +98,8 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
           practiceId, therapistId: owner.id, practiceClientId, eventId: event.id,
           serviceTypeId: service.id, serviceVariantId: hour === 10 ? variantId : originalVariant.id,
           startsAt, endsAt, status: "CONFIRMED", serviceName: label, servicePriceCents: 5500, serviceCurrency: "USD",
-          bookingLocation: "Old studio", serviceCancellationPolicy: "Old cancellation terms.",
+          fixedLocationId: hour === 10 ? newVenueId : originalVenueId,
+          bookingLocation: hour === 10 ? "New studio" : "Old studio", bookingTimezone: "UTC", serviceCancellationPolicy: "Old cancellation terms.",
         } })
       }
       const [released, original, otherOriginal, earlier, staffManaged] = await Promise.all([
@@ -122,6 +129,7 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
       await prisma.bookingWaitlistEntry.create({ data: {
         practiceId, practiceClientId: client.id, primaryServiceVariantId: variantId, requestedPressureLevel: 3,
         preferredProviderId: owner.id, providerPreference: "REQUIRED",
+        preferredLocationId: newVenueId, locationPreference: "REQUIRED",
         requestWindows: [{ startsAt: openingTime.toISOString(), endsAt: released.endsAt.toISOString() }],
         expiresAt: released.endsAt, requestTimeZone: "UTC",
       } })

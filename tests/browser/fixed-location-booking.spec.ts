@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
+import { sequenceOptionKey } from "../../lib/public-booking-picker.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
@@ -234,6 +236,198 @@ test("staff enter a venue-local time and check the provider's practice-local hou
   } finally {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: owner.id } })
+  }
+})
+
+test("an individual waitlist keeps required venues and offers a bookable alternative for a preferred venue", async ({ page, browser, baseURL }) => {
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires disposable PostgreSQL and loopback SMTP.")
+  if (!baseURL || !mailbox) throw new Error("Fixed venue waitlist browser QA needs a base URL and mailbox.")
+  test.setTimeout(120_000)
+
+  const run = randomUUID()
+  const practiceId = `waitlist-venues-${run}`
+  const eastId = `east-${run}`
+  const westId = `west-${run}`
+  const owner = { id: `venue-provider-${run}`, name: "Synthetic waitlist provider", email: `venue-provider-${run}@example.invalid`, authSessionVersion: 0 }
+  const guest = (role: string) => ({ name: `Waitlist ${role}`, email: `venue-${role}-${run}@example.invalid` })
+  const strictGuest = guest("required")
+  const flexibleGuest = guest("flexible")
+  const preferredGuest = guest("preferred")
+  const early = new Date(Date.now() + 2 * 86_400_000)
+  early.setUTCHours(14, 0, 0, 0)
+  const finish = new Date(+early + 30 * 60_000)
+  const date = early.toISOString().slice(0, 10)
+  const dayOfWeek = early.getUTCDay()
+  const strictContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US" })
+  const flexibleContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US" })
+  const [strictPage, flexiblePage] = await Promise.all([strictContext.newPage(), flexibleContext.newPage()])
+
+  const openingMessages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+    .map((line) => JSON.parse(line) as { recipient: string; data: string })
+    .filter(({ recipient, data }) => recipient.includes(run) && data.includes("/appointment-waitlist/openings/"))
+  const linkFrom = (message: string) => message.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
+
+  async function join(target: Page, who: { name: string; email: string }, preference: "REQUIRED" | "PREFERRED") {
+    await target.goto(`/book/${practiceId}`)
+    const detailsButton = target.getByRole("button", { name: "Choose time", exact: true })
+    await expect(async () => {
+      if (!(await detailsButton.isVisible())) await target.getByRole("button", { name: "Continue", exact: true }).click()
+      await expect(detailsButton).toBeVisible({ timeout: 600 })
+    }).toPass()
+    await target.getByLabel("Name", { exact: true }).fill(who.name)
+    await target.getByLabel("Email", { exact: true }).fill(who.email)
+    await target.getByLabel("Phone", { exact: true }).fill("202-555-0101")
+    await detailsButton.click()
+    await target.getByLabel("Window 1 starts").fill(`${date}T14:00`)
+    await target.getByLabel("Window 1 ends").fill(`${date}T14:30`)
+    await target.getByLabel("Waitlist location").selectOption(eastId)
+    await target.getByLabel("Location preference").selectOption(preference)
+    await target.getByRole("button", { name: "Join waitlist" }).click()
+    await expect(target.getByText(`${preference === "REQUIRED" ? "Required" : "Preferred"} location East studio`)).toBeVisible()
+  }
+
+  async function reviewGuestClaim(target: Page, who: { name: string; email: string }) {
+    await target.getByLabel("Name", { exact: true }).fill(who.name)
+    await target.getByLabel("Email", { exact: true }).fill(who.email)
+    await target.getByLabel("Phone", { exact: true }).fill("202-555-0101")
+    await target.getByRole("button", { name: "Review booking", exact: true }).click()
+    await expect(target.getByRole("button", { name: "Book selected time" })).toBeEnabled()
+  }
+
+  async function cancelBooking(appointmentId: string) {
+    await page.goto(`/calendar/my-bookings?appointment=${appointmentId}`)
+    const confirmCancel = page.getByRole("button", { name: "Yes, cancel booking" })
+    await expect(async () => {
+      if (!(await confirmCancel.isVisible())) await page.getByRole("button", { name: "Cancel booking", exact: true }).click()
+      await expect(confirmCancel).toBeVisible({ timeout: 600 })
+    }).toPass()
+    await confirmCancel.click()
+    await expect(page.getByText("Your booking was cancelled.")).toBeVisible()
+  }
+
+  try {
+    await prisma.user.create({ data: { ...owner, emailVerified: new Date(),
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+        documentKey: key, documentVersion: version,
+      })) },
+    } })
+    await prisma.membershipSubscription.create({ data: {
+      userId: owner.id, stripeSubscriptionId: `venue-subscription-${run}`, stripeCustomerId: `venue-customer-${run}`,
+      membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
+    } })
+    await prisma.practice.create({ data: {
+      id: practiceId, slug: practiceId, name: "Synthetic venue waitlist practice", timezone: "UTC", publicLocationLabel: "Original studio",
+      bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", enabled: true } },
+      memberships: { create: { userId: owner.id, role: "OWNER" } },
+      availabilityRules: { create: { therapistId: owner.id, dayOfWeek, startMinute: 840, endMinute: 1080, timezone: "UTC" } },
+      fixedLocations: { create: [
+        { id: eastId, name: "East studio", address: "10 East Street", timezone: "UTC", published: true,
+          weeklyHours: [{ dayOfWeek, startMinute: 900, endMinute: 1080 }] },
+        { id: westId, name: "West studio", address: "20 West Street", timezone: "UTC", published: true,
+          weeklyHours: [{ dayOfWeek, startMinute: 840, endMinute: 1080 }] },
+      ] },
+    } })
+    const service = await prisma.serviceType.create({
+      data: { practiceId, name: "Synthetic venue massage", durationMinutes: 30,
+        variants: { create: { name: "Standard", durationMinutes: 30 } } },
+      include: { variants: true },
+    })
+    const [variant] = service.variants
+    const ownerClient = await prisma.practiceClient.create({ data: { practiceId, userId: owner.id } })
+    const blockedBooking = (startsAt: Date, endsAt: Date, fixedLocationId: string) => prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", status: "CONFIRMED", title: "Synthetic existing appointment",
+      startsAt, endsAt, blocksAvailability: true, timezone: "UTC",
+      appointment: { create: { practiceId, therapistId: owner.id, practiceClientId: ownerClient.id, serviceTypeId: service.id,
+        serviceVariantId: variant.id, fixedLocationId, startsAt, endsAt, status: "CONFIRMED" } },
+    }, include: { appointment: true } })
+    const cancelled = await blockedBooking(early, finish, westId)
+
+    await join(strictPage, strictGuest, "REQUIRED")
+    await join(flexiblePage, flexibleGuest, "PREFERRED")
+    const strictManagement = strictPage.url()
+    const flexibleManagement = flexiblePage.url()
+
+    await installSignedInSessionCookie(page.context(), baseURL, owner)
+    await cancelBooking(cancelled.appointment!.id)
+    await expect.poll(async () => {
+      const notices = await prisma.bookingWaitlistOpeningNotice.findMany({
+        where: { entry: { practiceId }, startsAt: early },
+        select: { recipientEmail: true, fixedLocationId: true },
+      })
+      return notices
+    }).toEqual([{ recipientEmail: flexibleGuest.email, fixedLocationId: westId }])
+    await expect.poll(async () => (await openingMessages()).map(({ recipient }) => recipient)).toEqual([flexibleGuest.email])
+
+    const opening = linkFrom((await openingMessages())[0].data)
+    expect(opening).toBeTruthy()
+    await flexiblePage.goto(opening!)
+    await reviewGuestClaim(flexiblePage, flexibleGuest)
+    await expect(flexiblePage.getByText("20 West Street", { exact: true }).first()).toBeVisible()
+    await expect(flexiblePage.getByText("10 East Street", { exact: true })).toHaveCount(0)
+    await flexiblePage.locator('input[name="fixedLocationId"]').evaluate((input: HTMLInputElement, venueId) => {
+      input.value = venueId
+    }, eastId)
+    await flexiblePage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(flexiblePage.getByText(/The selected appointment is no longer available/)).toBeVisible()
+    await flexiblePage.goto(opening!)
+    await reviewGuestClaim(flexiblePage, flexibleGuest)
+    await flexiblePage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(flexiblePage.locator("main:visible").getByText("Appointment confirmed", { exact: true })).toBeVisible()
+    await expect(flexiblePage.locator("main:visible").getByText("West studio", { exact: true })).toBeVisible()
+
+    await flexiblePage.goto(flexibleManagement)
+    await expect(flexiblePage.getByText("Booked", { exact: true })).toBeVisible()
+    await strictPage.goto(strictManagement)
+    await expect(strictPage.getByText("Active", { exact: true })).toBeVisible()
+
+    // Both venues now fit. The requested venue wins even though East sorts first
+    // and the released provider was previously scheduled there.
+    const laterStart = new Date(`${date}T15:00:00Z`)
+    const laterEnd = new Date(`${date}T15:30:00Z`)
+    const earlierBooking = await blockedBooking(laterStart, laterEnd, eastId)
+    const preferredClient = await prisma.practiceClient.create({ data: { practiceId, email: preferredGuest.email } })
+    await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: preferredClient.id, requestedPressureLevel: 3, primaryServiceVariantId: variant.id,
+      preferredLocationId: westId, locationPreference: "PREFERRED",
+      requestWindows: [{ startsAt: laterStart.toISOString(), endsAt: laterEnd.toISOString() }], expiresAt: laterEnd,
+    } })
+    await cancelBooking(earlierBooking.appointment!.id)
+    const findPreferredMessage = async () => (await openingMessages()).find(({ recipient }) => recipient === preferredGuest.email)
+    await expect.poll(findPreferredMessage).toBeTruthy()
+    await flexiblePage.goto(linkFrom((await findPreferredMessage())!.data)!)
+    await reviewGuestClaim(flexiblePage, preferredGuest)
+    await expect(flexiblePage.getByText("20 West Street", { exact: true }).first()).toBeVisible()
+
+    // Pre-migration keys have no venue suffix, even when a practice later publishes fixed venues.
+    const legacyStart = new Date(`${date}T16:00:00Z`)
+    const legacyEnd = new Date(`${date}T16:30:00Z`)
+    const legacyGuest = guest("legacy")
+    const legacyClient = await prisma.practiceClient.create({ data: { practiceId, email: legacyGuest.email } })
+    const legacyEntry = await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: legacyClient.id, requestedPressureLevel: 3, primaryServiceVariantId: variant.id,
+      preferredLocationId: practiceId, locationPreference: "REQUIRED",
+    } })
+    const legacyNotice = await prisma.bookingWaitlistOpeningNotice.create({ data: {
+      releaseEventId: `legacy-${run}`, entryId: legacyEntry.id, recipientEmail: legacyGuest.email,
+      startsAt: legacyStart, providerUserId: owner.id,
+      optionKey: sequenceOptionKey({ startsAt: legacyStart.toISOString(), items: [{
+        providerUserId: owner.id, serviceVariantId: variant.id, startsAt: legacyStart.toISOString(), endsAt: legacyEnd.toISOString(),
+      }] }),
+    } })
+    await flexiblePage.goto(`/appointment-waitlist/openings/${legacyNotice.id}`)
+    await reviewGuestClaim(flexiblePage, legacyGuest)
+    await expect(flexiblePage.getByText(/East Street|West Street/)).toHaveCount(0)
+    await flexiblePage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(flexiblePage.locator("main:visible").getByText("Appointment confirmed", { exact: true })).toBeVisible()
+    await expect(flexiblePage.locator("main:visible").getByText("Original studio", { exact: true })).toBeVisible()
+  } finally {
+    await Promise.all([strictContext.close(), flexibleContext.close()])
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })
