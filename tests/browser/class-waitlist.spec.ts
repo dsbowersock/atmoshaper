@@ -128,8 +128,8 @@ test("a full class waitlist admits participants after a real release", async ({ 
     await expect(waitlist.getByRole("button", { name: "Place in available seat" })).toHaveCount(0)
 
     // The capacity exception satisfies this participant's waitlist entry while the other client continues waiting.
-    await roster.getByLabel("Participant", { exact: true }).selectOption({ label: first.name })
-    await roster.getByLabel("Override reason").selectOption("room-setup-verified")
+    await roster.getByRole("combobox", { name: "Participant", exact: true }).selectOption({ label: first.name })
+    await roster.getByRole("combobox", { name: "Override reason", exact: true }).selectOption("room-setup-verified")
     await submit(roster.getByRole("button", { name: "Reserve additional seat" }), roster.getByText("Additional seat reserved.", { exact: true }))
     await expect(roster.getByText("2 reserved · published capacity 1", { exact: true })).toBeVisible()
     await expect(waitlist.getByText(first.name, { exact: true })).toHaveCount(0)
