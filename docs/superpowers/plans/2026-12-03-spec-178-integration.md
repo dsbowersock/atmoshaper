@@ -353,6 +353,16 @@ Six final Chromium cases passed across desktop and mobile on `52a839b3`, includi
 
 This completes an acceptance item in the parent specification. The count remains 28 tested sub-issues. #199 and #208 continue, and #191 can start independently.
 
+### Batch 27 · Separate payments for class attendees
+
+**Integrated head** `ccf7174a341e144d8afac60472ba0ed8e714a5fe` · **Ticket** #208
+
+Practices can enable one Stripe checkout per named attendee. The organizer shares individual invitations and sees confirmed and pending commitments. A verified attendee can act on their own invitation and receipt. All choices share the class seat lock. Initial invitations hold seats for up to 30 minutes, and unknown dispatched attempts retain their individual seats until verified recovery or expiry.
+
+Both exact attendee-paid Chromium journeys passed, including two independent receipts, access denial, wrong-seller and wrong-amount rejection, a lost response, verified expiry and reallocation, and concurrent retries. The six ordinary, recurring, and one-payer device regressions also passed across the recorded runs. The ordinary mobile capacity override passed an isolated retry after timing out in the combined run. App, schema, and fixture blobs match the tested candidate. Focused and harness checks, the 14 Calendar scoping checks, TypeScript, lint, Prisma, and fresh and populated upgrades passed. Independent checks repeated 21 focused cases and 155 browser harness checks. Payment was exercised through inert Stripe fixtures.
+
+#208 has no direct dependents. #199 and #191 are active. Course enrollment and the on-site walk-in queue are eligible.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -414,3 +424,5 @@ The full local CI unit suite on `da6498af` passed 6,321 tests with 10 environmen
 Hosted Code quality and Browser QA lanes 1–3 also passed at `da6498af`. Lane 4 had spent more than 19 minutes installing Chromium when the next tested batch was prepared. The workflow run and its next exact-head retry remain the evidence for that lane. [Browser lane 4](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254980/job/144779219255)
 
 The combined local unit run at `b730a331` exposed an unresolved class-group payment dependency in the Calendar role-denial fixture. The fixture now records class seller and booking-policy reads and still asserts a denied request reads only its membership. All 14 cases in the affected file passed on retry. The correction changes only the compiled fixture and this receipt.
+
+Published `e1833f21133d2cf457e1136a940ed899d148fc59` added #198, #207, the fixed-venue acceptance, and the fixture correction. Review and hosted checks were requested on that exact head. The predecessor lane 4 Chromium installation was superseded when the new CI started. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47257781466) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47257782513)
