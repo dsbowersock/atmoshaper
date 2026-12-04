@@ -73,7 +73,7 @@ export type PublicBookingSequenceContext = {
     timezone: string
     publicLocationLabel?: string | null
     fixedLocations?: Array<Pick<FixedLocation, "id">>
-    bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | "CARD_TO_RESERVE" | null
+    bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | "CARD_TO_RESERVE" | "DEPOSIT" | null
   }
   fixedLocation?: FixedLocation & { updatedAt: Date }
   mobileVisit?: MobileVisitSettings | null

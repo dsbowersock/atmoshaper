@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import { rename, writeFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { expect, type Page } from "@playwright/test"
@@ -15,7 +15,11 @@ type Checkout = {
   amount: number
   currency: string
   returnPath: string
+  cancelPath: string
+  expiresAt: number | null
+  description: string | null
   paid: boolean
+  failed: boolean
 }
 
 function json(response: ServerResponse, status: number, data: unknown) {
@@ -27,14 +31,16 @@ function checkoutResponse(checkout: Checkout) {
     id: checkout.id, object: "checkout.session", mode: "payment", livemode: false, currency: checkout.currency,
     amount_total: checkout.amount, client_reference_id: checkout.reference, url: checkoutPath + checkout.id,
     metadata: { purpose: "appointment_v1", attempt_ref: checkout.reference },
-    status: checkout.paid ? "complete" : "open", payment_status: checkout.paid ? "paid" : "unpaid",
-    payment_intent: checkout.paid ? {
-      id: "pi_" + checkout.id.slice(8), amount_received: checkout.amount, currency: checkout.currency, livemode: false, status: "succeeded",
+    status: checkout.paid || checkout.failed ? "complete" : "open", payment_status: checkout.paid ? "paid" : "unpaid",
+    ...(checkout.expiresAt && { expires_at: checkout.expiresAt }),
+    payment_intent: checkout.paid || checkout.failed ? {
+      id: "pi_" + checkout.id.slice(8), amount_received: checkout.paid ? checkout.amount : 0,
+      currency: checkout.currency, livemode: false, status: checkout.paid ? "succeeded" : "requires_payment_method",
     } : null,
   }
 }
 
-async function readCheckout(request: IncomingMessage, accountId: string) {
+async function readCheckout(request: IncomingMessage, accountId: string, deposits?: ReadonlyMap<number, string>) {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk)
   const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"))
@@ -42,23 +48,34 @@ async function readCheckout(request: IncomingMessage, accountId: string) {
   const successUrl = form.get("success_url")
   const amount = Number(form.get("line_items[0][price_data][unit_amount]"))
   const currency = form.get("line_items[0][price_data][currency]")
+  const description = form.get("line_items[0][price_data][product_data][description]")
+  const product = form.get("line_items[0][price_data][product_data][name]")
+  const expiry = form.get("expires_at")
+  const expiresAt = expiry === null ? null : Number(expiry)
+  const validLine = deposits ? deposits.has(amount) && product === "Appointment deposit" && description === deposits.get(amount)
+    && expiresAt !== null && Number.isSafeInteger(expiresAt) && expiresAt > Date.now() / 1000
+    && form.get("payment_method_types[0]") === "card"
+    : amount === 7200 && expiry === null && product === "Appointment payment"
   if (form.get("mode") !== "payment" || form.get("metadata[purpose]") !== "appointment_v1"
     || !reference || form.get("metadata[attempt_ref]") !== reference || !successUrl
     || request.headers["idempotency-key"] !== "appointment_checkout_" + reference
-    || form.get("expires_at") !== null || amount !== 7200 || currency !== "usd") {
-    throw new Error("Expected the imported price in an ordinary appointment Checkout request.")
+    || !validLine || currency !== "usd") {
+    throw new Error("Unexpected amount, collecting scope, or terms in the appointment Checkout request.")
   }
   const id = "cs_test_" + reference.replaceAll("-", "")
   const success = new URL(successUrl.replace("{CHECKOUT_SESSION_ID}", id))
+  const cancel = new URL(form.get("cancel_url") ?? "")
   if (success.origin !== fixtureOrigin || success.pathname !== "/calendar/appointment-payments"
-    || success.searchParams.get("attempt") !== reference || success.searchParams.get("session_id") !== id) {
+    || success.searchParams.get("attempt") !== reference || success.searchParams.get("session_id") !== id
+    || cancel.origin !== fixtureOrigin || cancel.pathname !== success.pathname || cancel.searchParams.get("checkout") !== reference) {
     throw new Error("Unexpected appointment receipt return.")
   }
-  return { id, accountId, reference, amount, currency, returnPath: success.pathname + success.search, paid: false }
+  return { id, accountId, reference, amount, currency, returnPath: success.pathname + success.search,
+    cancelPath: cancel.pathname + cancel.search, paid: false, failed: false, expiresAt, description }
 }
 
-/** Presents a test-mode seller and reconciles only its own ordinary appointment checkout. */
-export async function startSoloPracticePaymentFixture() {
+/** Presents a test-mode seller and reconciles only its own ordinary payment or deposit. */
+export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<number, string>) {
   const portValue = process.env.ATMO_SOLO_SWITCH_STRIPE_PORT
   const clock = process.env.ATMO_SOLO_SWITCH_CLOCK ?? ""
   if (!portValue && !clock) return null
@@ -71,6 +88,7 @@ export async function startSoloPracticePaymentFixture() {
   const sellerIdentityKey = createHash("sha256").update(JSON.stringify([accountId, sellerName, statementDescriptor])).digest("hex")
   const checkouts = new Map<string, Checkout>()
   let requestFailure: unknown
+  let lostCreateReplies = 0
   const server = createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1")
@@ -85,8 +103,15 @@ export async function startSoloPracticePaymentFixture() {
       }
       if (request.headers["stripe-account"] !== accountId) throw new Error("The checkout merchant did not match.")
       if (request.method === "POST" && pathname === "/v1/checkout/sessions") {
-        const checkout = await readCheckout(request, accountId)
-        if (!checkouts.has(checkout.id)) checkouts.set(checkout.id, checkout)
+        const checkout = await readCheckout(request, accountId, deposits)
+        const earlier = checkouts.get(checkout.id)
+        if (earlier && (earlier.amount !== checkout.amount || earlier.expiresAt !== checkout.expiresAt
+          || earlier.description !== checkout.description)) throw new Error("Stripe replay changed the original Checkout.")
+        if (!earlier) checkouts.set(checkout.id, checkout)
+        if (lostCreateReplies > 0) {
+          lostCreateReplies -= 1
+          return response.destroy()
+        }
         return json(response, 200, checkoutResponse(checkouts.get(checkout.id)!))
       }
       const checkout = checkouts.get(pathname.replace(/^\/v1\/checkout\/sessions\//, ""))
@@ -113,6 +138,48 @@ export async function startSoloPracticePaymentFixture() {
   return {
     accountId,
     sellerIdentityKey,
+    loseNextCreateResponse() {
+      // Stripe's SDK retries a closed connection once, regardless of its retry setting.
+      lostCreateReplies = 2
+    },
+    checkoutCount() { return checkouts.size },
+    async routeBuyerDeposit(page: Page, baseURL: string) {
+      await page.context().route((url) => url.origin === "https://checkout.stripe.com", async (route) => {
+        const checkout = checkouts.get(new URL(route.request().url()).pathname.split("/").at(-1) ?? "")
+        if (!checkout || checkout.description === null) return route.abort()
+        if (route.request().method() === "POST") {
+          const paid = new URLSearchParams(route.request().postData() ?? "").get("checkout") === "pay"
+          if (paid) checkout.paid = true
+          return route.fulfill({ status: 303, headers: { location: new URL(paid ? checkout.returnPath : checkout.cancelPath, baseURL).href } })
+        }
+        const amount = (checkout.amount / 100).toFixed(2)
+        return route.fulfill({ contentType: "text/html",
+          body: `<!doctype html><title>Synthetic Stripe deposit</title><p>${checkout.description}</p>
+            <form method="post"><button name="checkout" value="pay">Pay deposit $${amount}</button>
+            <button name="checkout" value="cancel">Return without paying</button></form>`,
+        })
+      })
+    },
+    /** Sign the same Connect payload shape as Stripe and post only to the owned loopback app. */
+    async notifyCheckout(page: Page, sessionUrl: string, type: "paid" | "failed", correctMerchant = true) {
+      const checkout = checkouts.get(new URL(sessionUrl).pathname.split("/").at(-1) ?? "")
+      if (!checkout) throw new Error("No checkout for the synthetic notification.")
+      if (type === "failed") checkout.failed = true
+      else checkout.paid = true
+      const payload = JSON.stringify({
+        account: correctMerchant ? accountId : "acct_syntheticdifferentmerchant",
+        livemode: false,
+        type: type === "paid" ? "checkout.session.completed" : "checkout.session.async_payment_failed",
+        data: { object: checkoutResponse(checkout) },
+      })
+      const timestamp = Math.floor(Date.now() / 1000)
+      const signature = createHmac("sha256", "whsec_solo_switch_browser_qa").update(timestamp + "." + payload).digest("hex")
+      const result = await page.request.post("/api/appointments/stripe/webhook", {
+        headers: { "stripe-signature": `t=${timestamp},v1=${signature}`, "content-type": "application/json" },
+        data: payload,
+      })
+      expect(result.status()).toBe(204)
+    },
     async moveClockTo(target: Date) {
       await setClockOffset(+target - Date.now())
     },

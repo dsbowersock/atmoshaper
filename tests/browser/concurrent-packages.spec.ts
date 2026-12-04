@@ -131,11 +131,13 @@ test("staff publish a compatible package and one client books both simultaneous 
     if (!management) throw new Error("Expected one management link for the visit.")
 
     await page.goto(`/calendar/requests?practice=${practiceId}`)
-    const visit = page.getByText("Recovery pair", { exact: true })
+    const requests = page.locator("main:visible")
+    const visit = requests.getByText("Recovery pair", { exact: true })
+    const confirm = requests.getByRole("button", { name: "Confirm", exact: true })
     await expect(visit).toBeVisible()
-    await expect(page.getByText(/Stretch with Stretch provider/)).toBeVisible()
-    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(1)
-    await page.getByRole("button", { name: "Confirm", exact: true }).press("Enter")
+    await expect(requests.getByText(/Stretch with Stretch provider/)).toBeVisible()
+    await expect(confirm).toHaveCount(1)
+    await confirm.press("Enter")
     await expect(visit).toHaveCount(0)
 
     await bookingPage.goto(management)

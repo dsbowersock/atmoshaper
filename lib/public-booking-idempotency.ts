@@ -116,7 +116,7 @@ export async function findPublicBookingRequest(
       practiceClient: { select: { userId: true, email: true } },
       replacement: { select: { originalAppointmentId: true, originalRevision: true } },
       waitlistOpeningClaim: { select: { id: true } },
-      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true,
+      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true, depositTermsKey: true,
         cardConsent: { select: { termsKey: true } } } },
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },

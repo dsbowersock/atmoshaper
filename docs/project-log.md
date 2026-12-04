@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 Stripe booking deposits
+
+Integrated #216 at `6fd0db21`. A practice can require a fixed Stripe deposit or a percentage of the visit. Booking shows the remaining balance and freezes its deposit terms. Both devices verified the quote, exact checkout retry, failure and release, confirmation, cancellation, and original-merchant refund authorization using a loopback Stripe fixture. #217 can use the same deposit policy for Square. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 concurrent service packages
 
 Integrated #202 locally. Staff can publish a named package of simultaneous services, and one client books the visit with distinct eligible providers and the required rooms and equipment. Desktop and mobile verified publication, stale prices, approval, Calendar reservations, and retention of the accepted itinerary after withdrawal. A competing provider reservation or exhausted workload limit leaves the whole package unbooked. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
