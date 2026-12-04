@@ -12,3 +12,11 @@
 ## Verification
 
 Use signed-in desktop and mobile booking and staff Calendar. Cover remaining units, retries, contention, ineligible purchases and the original class capacity and payment boundaries. Use a disposable loopback database and inert payment configuration. Verify fresh and populated schema upgrades locally.
+
+## Local verification receipt
+
+The implementation reconciles with the concurrent-services integration at `ede63167ad6ae8ea7887b6db287f5edb6e832951`. The purchase and redemption retain the payment provider, immutable merchant reference, seller identity digest, and the exact Calendar commitment. The amount due is zero for an eligible single appointment or individual priced class seat. The recorded service price remains available for reconciliation.
+
+The focused run passed 217 tests across booking, scheduling, class capacity, Stripe, Square, account ownership, and the request-scoped session boundary. TypeScript, changed-file ESLint, Prisma generation and validation, and the browser lane inventory passed. Fresh PostgreSQL applied 110 migrations. A populated upgrade preserved the existing practice and Calendar event and opened empty credit and redemption ledgers.
+
+Pinned desktop and mobile Chromium both passed on the concurrent-services base. The journey recorded purchases from the owner form, replayed the same receipt reference, refused a different purchaser's selection, and raced two distinct appointment openings for the last unit. It recovered a class reply lost after commit, returned the same seat receipt on retry, and verified the staff roster and zero remaining balances.

@@ -103,11 +103,11 @@ test("prepaid appointment packages and class passes settle once and remain visib
     const [first, second, outsider] = await Promise.all([buyerContext.newPage(), buyerContext.newPage(), visitorContext.newPage()])
 
     async function record(kind: "PASS" | "PACKAGE", scope: string, label: string, reference: string) {
-      await page.goto(creditsPath, { waitUntil: "networkidle" })
-      const clientChoice = page.getByLabel("Client", { exact: true })
+      await page.goto(creditsPath)
+      const clientChoice = page.getByRole("combobox", { name: "Client", exact: true })
       await clientChoice.selectOption(buyerClientId)
-      await page.getByLabel("Covered service").selectOption(scope)
-      await page.getByLabel("Purchase type").selectOption(kind)
+      await page.getByRole("combobox", { name: "Covered service", exact: true }).selectOption(scope)
+      await page.getByRole("combobox", { name: "Purchase type", exact: true }).selectOption(kind)
       await page.getByLabel("Units purchased").fill("1")
       await page.getByLabel("Purchase name").fill(label)
       await page.getByLabel("Purchase reference").fill(reference)
@@ -128,14 +128,14 @@ test("prepaid appointment packages and class passes settle once and remain visib
 
     await Promise.all([reviewAppointment(first, bookPath, date, 9), reviewAppointment(second, bookPath, date, 10)])
     for (const tab of [first, second]) {
-      const choice = tab.getByLabel("Pass or package")
+      const choice = tab.getByRole("combobox", { name: "Appointment pass or package", exact: true })
       await choice.selectOption({ label: "Recovery package · 1 unit remaining" })
       await expect(tab.getByText("$0.00 due for this service. 0 units remaining after booking.", { exact: true })).toBeVisible()
     }
 
     await reviewAppointment(outsider, bookPath, date, 11)
-    await expect(outsider.getByLabel("Pass or package")).toHaveCount(0)
-    const ownedQuote = await first.getByLabel("Pass or package").inputValue()
+    await expect(outsider.getByRole("combobox", { name: "Appointment pass or package", exact: true })).toHaveCount(0)
+    const ownedQuote = await first.getByRole("combobox", { name: "Appointment pass or package", exact: true }).inputValue()
     const payment = outsider.getByRole("button", { name: "Continue to payment" })
     await payment.evaluate((button, quote) => {
       const form = button.closest("form")!
@@ -165,7 +165,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     // The class form retries the same seat if the server commits but the client loses the response.
     await first.goto(bookPath)
     const card = first.getByRole("listitem").filter({ has: first.getByRole("heading", { name: classTitle }) })
-    await card.getByLabel("Pass or package").selectOption({ label: "Movement pass · 1 unit remaining" })
+    await card.getByRole("combobox", { name: "Class pass or package", exact: true }).selectOption({ label: "Movement pass · 1 unit remaining" })
     let lostReply = false
     await first.route(`**${bookPath}`, async (route) => {
       if (!lostReply && route.request().method() === "POST" && route.request().headers()["next-action"]) {

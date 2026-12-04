@@ -96,6 +96,10 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
                   <Link className="text-sm text-primary underline" href={`/book/class-group/${ownOrder.id}`}>
                     {ownOrder.status === "PAID" ? "View class receipt" : "View group checkout"}
                   </Link>
+                ) : !viewerUserId && !groupOpen && remaining > 0 && offersBookingCreditSeat(session) ? (
+                  <Link className="text-sm text-primary underline" href={`/login?callbackUrl=${encodeURIComponent(bookingPath)}`}>
+                    Sign in to use a pass or package
+                  </Link>
                 ) : groupSeatPriceCents !== null && (!groupOpen || remaining === 0) ? (
                   <p className="text-sm">{remaining === 0 ? "This class is full." : "Online checkout is closed."}</p>
                 ) : viewerUserId && groupSeatPriceCents !== null ? (

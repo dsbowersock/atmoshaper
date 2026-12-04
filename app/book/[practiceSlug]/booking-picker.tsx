@@ -1273,7 +1273,7 @@ export function BookingPicker({
                     {(couplesBooking ? cancellationTerms?.slice(0, 1) : cancellationTerms)?.map(({ serviceVariantId, serviceName, policy }) => policy && (
                       <p key={serviceVariantId} className="whitespace-pre-line text-sm">{serviceName} cancellation policy. {policy}</p>
                     ))}
-                    <BookingCreditSelectionField choices={creditChoices} value={reviewedCredit ? creditSelection.value : ""}
+                    <BookingCreditSelectionField label="Appointment pass or package" choices={creditChoices} value={reviewedCredit ? creditSelection.value : ""}
                       disabled={bookingPending} onChange={(value) => {
                         setCreditSelection({ sequenceKey: reviewedSequenceKey, value })
                         startNewBookingRequest()

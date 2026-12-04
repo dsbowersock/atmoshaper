@@ -44,7 +44,7 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   return (
     <form action={submit} className="space-y-2">
       <p className="text-sm">{remaining} {remaining === 1 ? "seat available" : "seats available"}</p>
-      {creditChoices && <BookingCreditSelectionField choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} required />}
+      {creditChoices && <BookingCreditSelectionField label="Class pass or package" choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} required />}
       <Button type="submit" size="sm" disabled={pending || Boolean(creditChoices && !creditValue)}>
         {pending ? "Reserving…" : creditChoices ? "Reserve with credit" : dropIn ? "Reserve a drop-in seat" : "Reserve a seat"}
       </Button>
