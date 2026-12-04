@@ -93,6 +93,7 @@ test("a full class waitlist admits participants after a real release", async ({ 
 
     await Promise.all([holder, ada, lin].map((target) => target.goto(bookingPath)))
     await submit(classCard(holder).getByRole("button", { name: "Reserve a seat", exact: true }), reserved(holder))
+    await holder.close()
     await ada.reload()
     await expect(classCard(ada).getByText("This class is full.")).toBeVisible()
     await expect(join(ada)).toHaveCount(0)
@@ -129,6 +130,7 @@ test("a full class waitlist admits participants after a real release", async ({ 
     await outsider.goto(bookingPath)
     await expect(classCard(outsider).getByRole("button", { name: "Reserve a seat", exact: true })).toBeVisible()
     await expect(join(outsider)).toHaveCount(0)
+    await outsider.close()
 
     await Promise.all([ada, lin].map((target) => target.reload()))
     // Hold the browser POSTs until both waiters have submitted for the same last seat.
