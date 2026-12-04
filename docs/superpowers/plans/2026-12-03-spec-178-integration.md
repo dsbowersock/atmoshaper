@@ -651,6 +651,12 @@ The queue correction at `6aae570d60b88094ab255fe74b347fc1c1ea6ca8` advances a qu
 
 Keep #231 open until an approved Entra test application, authorized synthetic Outlook mailbox, and isolated writable non-default calendar verify actual consent, selected busy reads, generic export creation and later updates or cancellation, and disconnect. The integrated acceptance count remains 53. [Outlook implementation and acceptance plan](2026-12-04-outlook-calendar-231.md)
 
+### Appointment waitlist and class capacity review corrections
+
+The reviewed local application head is `a30edb572b8a7b3b4448466ceb199a7a57e04995` on base `cfd39b7578f3154bb843c5c08d9e61f7fc182a6d`. The correction adds the staff-led release choice, anchors timed advancement to the original opening, allows account and signed-guest first-come moves, dispatches committed releases from card-review cancellation and verified SMS cancellation, and counts active paid seat commitments for named class overrides. The bounded Codex correction handles definitive no-attempt transport results under the practice lock so switching to staff-led release cannot strand an unused automatic hold.
+
+All 177 focused Node checks, TypeScript, and targeted lint passed. Fresh and seeded migrations passed on disposable PostgreSQL. Application action regressions verified account payment and signed-guest approval with the original kept until confirmation. Disposable PostgreSQL verified both channel settlements, staff delivery eligibility, the class override and settlement of existing holds. Browser QA for staff-led settings and action, exact expiry and decline advancement, and first-come account and guest moves remains pending across desktop and mobile. Merge to main still requires completed CodeRabbit coverage of these changes. The accepted ticket count remains 53. [Implementation and acceptance limits](2026-12-04-spec-178-waitlist-review.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

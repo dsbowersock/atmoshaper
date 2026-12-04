@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 appointment waitlist and class capacity review corrections
+
+Integrated local application source `a30edb572b8a7b3b4448466ceb199a7a57e04995`. Owners can select staff-led release, timed offers advance the exact held provider and resource footprint, and verified account clients and signed guests can move through a first-come opening while approval or payment protects the original. Card-reserve fee review and verified SMS cancellation each dispatch the committed capacity release. Named class overrides use enrolled seats and active payment holds.
+
+Independent review fixed a mode-change race. Both email and SMS proved that a definitive no-attempt after a switch to staff-led release frees an unused automatic timed hold. Attempted, delivered, claimed, and staff notices survive as applicable. All 177 focused Node checks, TypeScript, targeted lint, and disposable PostgreSQL verification passed. Desktop and mobile completion for the adjusted release, timed advancement, and first-come move journeys remains pending after shared-host browser failures. The accepted ticket count remains 53. [Correction verification](superpowers/plans/2026-12-04-spec-178-waitlist-review.md)
+
 ## December 4 Outlook export queue correction
 
 Integrated `6aae570d60b88094ab255fe74b347fc1c1ea6ca8` locally. Fifteen unresolved retired exports had occupied the entire batch on every sync. Unresolved retirements now move behind waiting appointments and keep their original identities for later recovery. Independent verification passed 70 focused Outlook and Google checks, TypeScript, targeted lint, and all 117 migrations on disposable PostgreSQL. Provider acceptance for #231 remains open, and the integrated acceptance count is 53. [Outlook verification](superpowers/plans/2026-12-04-outlook-calendar-231.md#export-queue-correction)
