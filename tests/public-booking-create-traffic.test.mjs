@@ -4,6 +4,7 @@ import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-ter
 import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import { localDateTimeToUtc } from "../lib/calendar.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { normalizePublicBookingSequenceDescriptor, PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
@@ -262,8 +263,16 @@ function loadBookingCreateAction({
   existingProviderAppointments = [],
   couplesBooking = false,
   concurrentPackage = null,
+  staffConversionRoomHeld = false,
 } = {}) {
   class FixtureReservationConflict extends Error {}
+  const staffWaitlist = staffConversionRoomHeld ? {
+    id: "staff-entry", practiceId: "practice-1", status: "OPEN", expiresAt: null,
+    practice: { id: "practice-1", fixedLocations: [], timezone: "UTC" },
+    practiceClientId: "buyer-client", practiceClient: { userId: "buyer" },
+    preferredLocationId: null, locationPreference: null, primaryServiceVariantId: "primary-60",
+    addOnServiceVariantIds: ["addon-15"], requestedPressureLevel: 3,
+  } : null
   const catalogVersion = new Date("2026-08-01T00:00:00.000Z")
   const catalog = [
     { id: "primary-60", ...(concurrentPackage && { concurrentPackageName: concurrentPackage, concurrentPackageVariantIds: ["addon-15"] }), serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
@@ -313,6 +322,7 @@ function loadBookingCreateAction({
   }
 
   const prisma = {
+    bookingWaitlistEntry: { findUnique: async ({ where }) => where.id === staffWaitlist?.id ? staffWaitlist : null },
     bookingGroup: {
       async findFirst(query) {
         return findRow(query, "replay-preflight")
@@ -506,6 +516,7 @@ function loadBookingCreateAction({
           },
         },
         bookingWaitlistEntry: {
+          findFirst: async ({ where }) => where.id === staffWaitlist?.id ? staffWaitlist : null,
           async updateMany() {
             throw new Error("waitlist conversion is outside this harness")
           },
@@ -672,7 +683,7 @@ function loadBookingCreateAction({
           return new Headers({ "x-forwarded-for": "198.51.100.8" })
         },
       },
-      "next/navigation": { redirect() { throw new Error("unexpected redirect") } },
+      "next/navigation": { redirect(destination) { throw new Error(staffWaitlist ? destination : "unexpected redirect") } },
       "@prisma/client": { Prisma: { sql: (strings) => strings, join: (values) => values } },
       "@/auth": {
         async getCurrentSession() {
@@ -708,7 +719,7 @@ function loadBookingCreateAction({
           if (!Number.isFinite(date.getTime())) throw new Error("invalid date")
           return date
         },
-        localDateTimeToUtc: () => null,
+        localDateTimeToUtc,
       },
       "@/lib/calendar-readiness": {
         async assertCalendarDatabaseReady() {
@@ -850,6 +861,7 @@ function loadBookingCreateAction({
       "./access": {
         STAFF_ROLES: ["OWNER", "THERAPIST", "STAFF"],
         assertPracticeAccess: async () => ({ role: "OWNER" }),
+        assertCalendarLocationChange: async () => ({ role: "OWNER", ...calendarPermissions.calendarAccessForMember({ role: "OWNER" }) }),
         currentUserId: async () => "account-1",
         fieldString(formData, key) {
           const value = formData.get(key)
@@ -858,8 +870,14 @@ function loadBookingCreateAction({
       },
       "./resource-allocation": {
         lockServiceResourceCatalog: async () => catalog,
-        allocateLockedCalendarResourceWindows: async (_tx, _practiceId, slots) => slots.map(({ requirements, heldIds, heldWindows }) =>
-          resourceAllocation.allocateCalendarResourceWindows(requirements, () => true, heldIds, heldWindows)),
+        async allocateLockedCalendarResourceWindows(_tx, _practiceId, slots) {
+          if (staffConversionRoomHeld) {
+            events.push("locked-resource-conflict")
+            throw new FixtureReservationConflict("A required room or resource is no longer available.")
+          }
+          return slots.map(({ requirements, heldIds, heldWindows }) =>
+            resourceAllocation.allocateCalendarResourceWindows(requirements, () => true, heldIds, heldWindows))
+        },
       },
       "@/lib/calendar-resource-allocation.js": resourceAllocation,
       "./availability": {
@@ -1874,6 +1892,21 @@ describe("public booking create traffic", () => {
     const replay = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY }))
     assert.deepEqual(replay.receipt, receipt)
     assert.equal(action.durable.calendarEvents, 2)
+  })
+
+  it("returns staff to the waitlist when locked allocation finds the room is taken", async () => {
+    const action = loadBookingCreateAction({ staffConversionRoomHeld: true })
+    const form = new FormData()
+    form.set("waitlistEntryId", "staff-entry")
+    form.set("startsAt", "2026-09-02T14:00")
+    form.set("preferredProviderId", "provider-1")
+
+    await assert.rejects(action.convertWaitlistEntry(form), {
+      message: "/calendar/requests?practice=practice-1&waitlistStatus=conversion-unavailable",
+    })
+    assert.ok(action.events.includes("locked-resource-conflict"))
+    assert.equal(action.durable.appointments, 0)
+    assert.equal(action.durable.notifications, 0)
   })
 
   it("rejects a selected sequence if a provider or either required resource loses its private interval", async () => {

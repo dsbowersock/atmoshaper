@@ -2190,7 +2190,9 @@ export async function convertWaitlistEntry(formData: FormData) {
       waitlistEntryId,
     })
   } catch (error) {
-    if (error instanceof PublicBookingExpectedUnavailableError && ["SELECTION", "CAPACITY"].includes(error.failureClass)) {
+    // A room can be claimed after matching, while the scheduling rows are being locked.
+    if (error instanceof CalendarReservationConflictError
+      || (error instanceof PublicBookingExpectedUnavailableError && ["SELECTION", "CAPACITY"].includes(error.failureClass))) {
       redirect(`${requestsPath}&waitlistStatus=conversion-unavailable`)
     }
     throw error
