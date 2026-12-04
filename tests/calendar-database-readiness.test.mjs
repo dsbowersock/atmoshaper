@@ -46,7 +46,7 @@ test("Calendar readiness includes the walk-in table in the schema probe", async 
   assert.ok(probedTables.includes("PracticeWalkIn"))
 })
 
-test("Calendar readiness rejects missing location permissions and names the exact missing schema objects", options, async (t) => {
+test("Calendar readiness reports missing saved view, location permission, and walk-in schema objects", options, async (t) => {
   const { prisma } = await import("../lib/prisma.ts")
   const warn = t.mock.method(console, "warn", () => {})
   const previous = process.env.NODE_ENV
@@ -55,6 +55,11 @@ test("Calendar readiness rejects missing location permissions and names the exac
   try {
     assert.equal(await readinessFor(prisma), true)
     await assert.rejects(prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`ALTER TABLE "PracticeMembership" RENAME COLUMN "savedCalendarViews" TO "fixtureSavedCalendarViews"`
+      assert.equal(await readinessFor(tx), false)
+      assert.deepEqual(warn.mock.calls.at(-1).arguments[1].missingColumns, ["PracticeMembership.savedCalendarViews"])
+      await tx.$executeRaw`ALTER TABLE "PracticeMembership" RENAME COLUMN "fixtureSavedCalendarViews" TO "savedCalendarViews"`
+
       await tx.$executeRaw`ALTER TABLE "Practice" RENAME COLUMN "calendarRoleDefaults" TO "fixtureCalendarRoleDefaults"`
       await tx.$executeRaw`ALTER TABLE "Practice" RENAME COLUMN "calendarAccessRevision" TO "fixtureCalendarAccessRevision"`
       await tx.$executeRaw`ALTER TABLE "PracticeMembership" RENAME COLUMN "calendarAccessOverride" TO "fixtureCalendarAccessOverride"`

@@ -50,7 +50,7 @@ test("reception can record an arrival, recover its countdown, and mark it left",
   if (!baseURL) throw new Error("Walk-in browser QA requires a base URL.")
   test.setTimeout(90_000)
   const fixture = await createPractice()
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await installSignedInSessionCookie(page.context(), baseURL, fixture.staff)
     await page.clock.install()
     await page.goto(`/calendar?practice=${fixture.practiceId}`)
@@ -71,7 +71,7 @@ test("reception can record an arrival, recover its countdown, and mark it left",
     await expect(form.getByLabel("Countdown (minutes)")).toHaveValue("241")
     await form.evaluate((element) => { (element as HTMLFormElement).noValidate = false })
 
-    const row = await addWalkIn(page, "Synthetic arriving client", "15")
+    const row = await addWalkIn(page, "Synthetic arriving client", "15.0")
     await expect(form.getByLabel("Client name")).toHaveValue("")
     await expect(form.getByLabel("Countdown (minutes)")).toHaveValue("")
     await expect(row.getByText("Waiting", { exact: true })).toBeVisible()
@@ -89,22 +89,22 @@ test("reception can record an arrival, recover its countdown, and mark it left",
     await expect(row.getByText("Waiting", { exact: true })).toBeVisible()
     await page.clock.setSystemTime(Date.now())
 
-    await row.getByLabel("Update countdown (minutes)").fill("25")
+    await row.getByLabel("Update countdown (minutes)").fill("25.0")
     await row.getByRole("button", { name: "Set countdown" }).click()
     await expect(countdown).toHaveText(/(?:25:00|24:[0-5]\d) remaining/)
     await row.getByLabel("Update countdown (minutes)").fill("")
     await row.getByRole("button", { name: "Clear countdown" }).click()
     await expect(countdown).toHaveCount(0)
 
-    await addWalkIn(page, "Synthetic arrival without a timer")
-    await row.getByRole("button", { name: "Mark left" }).click()
-    await expect(row.getByText("Left", { exact: true })).toBeVisible()
+    const secondArrival = await addWalkIn(page, "Synthetic arrival without a timer")
+    await expect(secondArrival.getByRole("timer")).toHaveCount(0)
+    await secondArrival.getByRole("button", { name: "Mark left" }).click()
+    await expect(secondArrival.getByText("Left", { exact: true })).toBeVisible()
     await page.reload()
-    await expect(row.getByText("Left", { exact: true })).toBeVisible()
-    await expect(row.getByRole("link", { name: "Book appointment" })).toHaveCount(0)
-  } finally {
-    await fixture.cleanUp()
-  }
+    await expect(secondArrival.getByText("Left", { exact: true })).toBeVisible()
+    await expect(secondArrival.getByRole("link", { name: "Book appointment" })).toHaveCount(0)
+    await expect(row.getByText("Waiting", { exact: true })).toBeVisible()
+  }, () => [], fixture.cleanUp)
 })
 
 test("private walk-in booking checks the opening and a repeated submission creates one appointment", async ({ page, browser, baseURL }) => {

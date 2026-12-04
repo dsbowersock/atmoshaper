@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { createCompiledModuleLoader, createElement, elementText, findElement } from "./helpers/compiled-module.mjs"
+import { createCompiledModuleLoader, createElement, elementText, findElement, findElements } from "./helpers/compiled-module.mjs"
 
 const path = "../app/calendar/walk-ins/queue-controls.tsx"
 const source = await readFile(new URL(path, import.meta.url), "utf8")
@@ -19,12 +19,26 @@ function mount(hooks, addWalkIn = async () => ({})) {
   })
 }
 
-test("staff can correct a rejected walk-in without re-entering the other details", async () => {
+test("staff can correct a rejected walk-in without re-entering the other details", async (t) => {
   const slots = []
   let cursor
   let previousActionState
   let pending = false
   let effect
+  let withinTransition = false
+  let submission
+  const NativeFormData = globalThis.FormData
+  // Node's FormData has no HTML form constructor, so serialize the rendered controls here.
+  t.mock.method(globalThis, "FormData", class extends NativeFormData {
+    constructor(form) {
+      super()
+      assert.equal(form.type, "form")
+      assert.equal(pending, false, "Capture the enabled controls before dispatching.")
+      for (const { props } of findElements(form, (node) => node.props.name)) {
+        this.set(props.name, props.value)
+      }
+    }
+  })
   function useState(initial) {
     const slot = cursor++
     if (!(slot in slots)) slots[slot] = initial
@@ -33,15 +47,22 @@ test("staff can correct a rejected walk-in without re-entering the other details
   const attempted = []
   const { AddWalkInForm } = mount({
     useState,
+    startTransition(callback) {
+      withinTransition = true
+      try {
+        callback()
+      } finally {
+        withinTransition = false
+      }
+    },
     useActionState(action, initial) {
       const [state, setState] = useState(initial)
-      return [state, async (values) => {
+      return [state, (values) => {
+        assert.equal(withinTransition, true, "Dispatch inside the React transition.")
         pending = true
-        try {
-          setState(await action(state, values))
-        } finally {
+        submission = action(state, values).then(setState).finally(() => {
           pending = false
-        }
+        })
       }, pending]
     },
     useEffect(callback, [actionState]) {
@@ -67,10 +88,13 @@ test("staff can correct a rejected walk-in without re-entering the other details
   }
   const field = (form, name) => findElement(form, (node) => node.props.name === name)
   const fill = (form, name, value) => field(form, name).props.onChange({ target: { value } })
-  const submit = async (form) => {
-    const fields = new FormData()
-    for (const name of ["clientName", "fixedLocationId", "countdownMinutes"]) fields.set(name, field(form, name).props.value)
-    await form.props.action(fields)
+  const submit = (form) => {
+    submission = undefined
+    let defaultPrevented = false
+    form.props.onSubmit({ currentTarget: form, preventDefault() { defaultPrevented = true } })
+    assert.equal(defaultPrevented, true)
+    assert.ok(submission, "The submit handler dispatched the action.")
+    return submission
   }
 
   const initial = render()
@@ -86,15 +110,15 @@ test("staff can correct a rejected walk-in without re-entering the other details
   assert.equal(field(failed, "countdownMinutes").props.value, "241")
 
   fill(failed, "countdownMinutes", "12")
-  const submission = submit(render())
+  const correctedSubmission = submit(render())
   const pendingForm = render()
   const lockedFields = findElement(pendingForm, (node) => node.type === "fieldset" && node.props.disabled)
   assert.ok(lockedFields, "The submitted draft stays locked until the response arrives.")
   for (const name of ["clientName", "fixedLocationId", "countdownMinutes"]) assert.ok(field(lockedFields, name))
-  await submission
+  await correctedSubmission
   assert.deepEqual(attempted, [
-    { clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "241" },
-    { clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "12" },
+    { practiceId: "practice", clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "241" },
+    { practiceId: "practice", clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "12" },
   ])
   const saved = render()
   assert.equal(field(saved, "clientName").props.value, "")

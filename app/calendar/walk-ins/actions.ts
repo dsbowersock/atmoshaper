@@ -9,12 +9,14 @@ import { getWalkInForChange, WalkInQueueError } from "./queue"
 
 type WalkInActionState = { error?: string; added?: true }
 
+/** Number inputs can submit equivalent whole-minute values such as 10.0. */
 function countdownEnd(minutes: string) {
   if (!minutes) return null
-  if (!/^\d{1,3}$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > 240) {
+  const amount = Number(minutes)
+  if (!Number.isInteger(amount) || amount < 1 || amount > 240) {
     throw new WalkInQueueError("Choose a countdown from 1 to 240 minutes.")
   }
-  return new Date(Date.now() + Number(minutes) * 60_000)
+  return new Date(Date.now() + amount * 60_000)
 }
 
 /** Every queue write uses the same practice lock as permission changes and booking. */

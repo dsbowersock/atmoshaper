@@ -144,6 +144,7 @@ async function loadCalendarDatabaseReadiness() {
           ('PracticeMembership', 'practitionerSquareMerchantId'),
           ('PracticeMembership', 'practitionerSquareOffer'),
           ('PracticeMembership', 'calendarAccessOverride'),
+          ('PracticeMembership', 'savedCalendarViews'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'seriesId'),
           ('Appointment', 'seriesPosition'),
