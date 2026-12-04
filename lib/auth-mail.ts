@@ -204,19 +204,18 @@ export function sendWaitlistOpeningEmail(email: string, url: string, practiceId:
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return Promise.resolve({ delivered: false, notAttempted: true })
   }
+  const opening = expiresAt && guest
+    ? "An appointment opening is reserved for you. Open this link and verify your email to review it."
+    : expiresAt
+      ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.`
+      : "A time that fits your waitlist request has opened. View the opening and book if it is still available."
+  const paragraphs = [opening, url]
+  if (leaveUrl) paragraphs.push(`Leave the waitlist: ${leaveUrl}`)
   return sendMail(
     "WAITLIST_OPENING",
     { name: "", address: email },
     `An appointment opening from ${PUBLIC_PRODUCT_IDENTITY.name}`,
-    [
-      expiresAt && guest
-        ? "An appointment opening is reserved for you. Open this link and verify your email to review it."
-        : expiresAt
-          ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.`
-          : "A time that fits your waitlist request has opened. View the opening and book if it is still available.",
-      url,
-      ...(leaveUrl ? [`Leave the waitlist: ${leaveUrl}`] : []),
-    ].join("\n\n"),
+    paragraphs.join("\n\n"),
     practiceId,
   )
 }
@@ -226,13 +225,13 @@ export function sendWaitlistWithdrawalEmail(email: string, practiceId: string, l
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return Promise.resolve({ delivered: false, notAttempted: true })
   }
+  const paragraphs = ["The appointment opening is no longer available. Your waitlist entry remains active."]
+  if (leaveUrl) paragraphs.push(`Leave the waitlist: ${leaveUrl}`)
   return sendMail(
     "WAITLIST_OPENING",
     { name: "", address: email },
     `Waitlist update from ${PUBLIC_PRODUCT_IDENTITY.name}`,
-    ["The appointment opening is no longer available. Your waitlist entry remains active.",
-      ...(leaveUrl ? [`Leave the waitlist: ${leaveUrl}`] : []),
-    ].join("\n\n"),
+    paragraphs.join("\n\n"),
     practiceId,
   )
 }
