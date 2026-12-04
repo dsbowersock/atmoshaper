@@ -1556,7 +1556,7 @@ function WeeklyAvailabilityPicker({
               </div>
 
               {visibleDays.map((day) => (
-                <div key={day.dateKey} className="relative border-r border-border/80 last:border-r-0" style={{ height: gridHeight }}>
+                <div key={day.dateKey} data-public-booking-times={day.dateKey} className="relative border-r border-border/80 last:border-r-0" style={{ height: gridHeight }}>
                   <div className="pointer-events-none absolute inset-0">
                     {grid.hourTicks.slice(0, -1).map((tick) => (
                       <div

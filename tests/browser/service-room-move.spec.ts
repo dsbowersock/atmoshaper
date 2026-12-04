@@ -16,18 +16,18 @@ test("staff choose whether to release a room and public times respect both rooms
   const dateTime = (date: string, time: string) => new Date(`${date}T${time}:00Z`)
   const roomIds = [`start-${run}`, `finish-${run}`]
   const providerIds = ["phased", "first", "second"].map((role) => `${role}-provider-${run}`)
-  const services = ["Move and release", "Move and retain", "First room visit", "Second room visit", "Therapist visit"].map((name, index) => ({
+  const services = ["Move and release", "Move and retain", "First room visit", "Second room visit", "Therapist visit", "Rival room visit"].map((name, index) => ({
     id: `room-move-service-${index}-${run}`, variantId: `room-move-variant-${index}-${run}`, name,
   }))
-  const providerFor = [0, 0, 1, 2, 0]
+  const providerFor = [0, 0, 1, 2, 0, 2]
   const isMobile = testInfo.project.name === "mobile-chromium"
-  const guests = await Promise.all(days.map((_, index) => browser.newContext({
+  const guests = await Promise.all([0, 1, 2, 3].map((index) => browser.newContext({
     baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
     extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 30}` },
   })))
   const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
 
-  async function chooseTime(visitor: Page, index: number) {
+  async function chooseTime(visitor: Page, index: number, date: string, slot: RegExp) {
     await visitor.goto(`/book/${practiceId}`)
     await visitor.getByRole("button", { name: new RegExp(services[index].name) }).click()
     await visitor.getByRole("button", { name: "Continue", exact: true }).click()
@@ -35,13 +35,13 @@ test("staff choose whether to release a room and public times respect both rooms
     await visitor.getByLabel("Email", { exact: true }).fill(`room-move-client-${index}-${run}@example.invalid`)
     await visitor.getByLabel("Phone", { exact: true }).fill("202-555-0100")
     await visitor.getByRole("button", { name: "Choose time", exact: true }).click()
-    const column = visitor.locator(`[data-public-booking-day="${days[index]}"]`)
+    const column = visitor.locator(`[data-public-booking-day="${date}"]`)
     await expect(visitor.getByRole("button", { name: "Choose availability date" })).toBeVisible()
     if (!(await column.isVisible())) {
       await visitor.getByRole("button", { name: "Choose availability date" }).click()
-      await visitor.locator(`[role="gridcell"][data-day="${days[index]}"] button`).click()
+      await visitor.locator(`[role="gridcell"][data-day="${date}"] button`).click()
     }
-    await column.getByRole("button", { name: /^3:00\sPM–3:45\sPM$/ }).click()
+    await visitor.locator(`[data-public-booking-times="${date}"]`).getByRole("button", { name: slot }).click()
   }
 
   async function times(index: number) {
@@ -83,7 +83,7 @@ test("staff choose whether to release a room and public times respect both rooms
           variants: { create: { id: service.variantId, name: index < 2 ? "45 minutes" : "15 minutes",
             durationMinutes: index < 2 ? 45 : 15,
             ...(index < 2 ? { bufferBeforeMinutes: 5, bufferAfterMinutes: 5, processingMinutes: 10 } : {}),
-            ...((index === 2 || index === 3) && { resourceRequirements: { create: { resourceId: roomIds[index - 2] } } }),
+            ...([2, 3, 5].includes(index) && { resourceRequirements: { create: { resourceId: roomIds[index === 3 ? 1 : 0] } } }),
           } },
         } })
       }
@@ -116,13 +116,14 @@ test("staff choose whether to release a room and public times respect both rooms
     }
 
     await prisma.serviceType.updateMany({ where: { practiceId, active: false }, data: { active: true } })
-    for (const [index, visitor] of visitors.entries()) await chooseTime(visitor, index)
-    const released = visitors[0]
-    await released.getByRole("button", { name: "Book selected time" }).click()
-    await expect(released.getByRole("status").filter({ hasText: "Appointment confirmed" })).toBeVisible()
-    const retained = visitors[1]
-    await retained.getByRole("button", { name: "Book selected time" }).click()
-    await expect(retained.getByRole("status").filter({ hasText: "Appointment confirmed" })).toBeVisible()
+    const book = (visitor: Page) => visitor.getByRole("button", { name: "Book selected time" }).click()
+    const receipt = (visitor: Page) => visitor.getByRole("status").filter({ hasText: "Appointment confirmed" })
+    for (const [index, date] of days.entries()) {
+      const visitor = visitors[index]
+      await chooseTime(visitor, index, date, /^3:00\sPM–3:45\sPM$/)
+      await book(visitor)
+      await expect(receipt(visitor)).toBeVisible()
+    }
 
     const firstRoomTimes = await times(2)
     expect(firstRoomTimes).not.toContain(dateTime(days[0], "15:00").toISOString())
@@ -144,6 +145,16 @@ test("staff choose whether to release a room and public times respect both rooms
     const event = page.locator(".fc-event").filter({ hasText: services[0].name })
     await expect(event).toContainText("Finishing room")
     await expect(event).toContainText("Starting room")
+
+    // Both therapists are free, but only one visitor can claim the released room.
+    const contenders = visitors.slice(2)
+    for (const [index, visitor] of contenders.entries()) {
+      await chooseTime(visitor, index === 0 ? 2 : 5, days[0], /^3:15\sPM–3:30\sPM$/)
+    }
+    await Promise.all(contenders.map(book))
+    await expect.poll(async () => (await Promise.all(contenders.map((visitor) => receipt(visitor).isVisible()))).filter(Boolean).length).toBe(1)
+    const loser = await receipt(contenders[0]).isVisible() ? contenders[1] : contenders[0]
+    await expect(loser.getByText(/appointment is no longer available/).first()).toBeVisible()
   } finally {
     await Promise.all(guests.map((guest) => guest.close()))
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
