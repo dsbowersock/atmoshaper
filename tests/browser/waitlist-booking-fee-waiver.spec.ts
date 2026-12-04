@@ -40,10 +40,11 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await visiblePage(page).getByLabel("Maximum fee in US dollars").fill(fee)
     const checkbox = visiblePage(page).getByRole("checkbox", { name: /Waive late cancellation and no-show fees/ })
     await checkbox.setChecked(waive)
-    await Promise.all([
+    const [saved] = await Promise.all([
       page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST"),
-      visiblePage(page).getByRole("button", { name: "Save payment policy" }).click(),
+      visiblePage(page).getByRole("button", { name: "Save payment policy" }).press("Enter"),
     ])
+    expect(await saved.finished()).toBeNull()
     await page.reload()
     if (waive) await expect(checkbox).toBeChecked()
     else await expect(checkbox).not.toBeChecked()
@@ -185,7 +186,7 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await page.goto(feePath(appointmentId))
     await expect(visiblePage(page).getByText("Booking source · Waitlist opening")).toBeVisible()
     await expect(visiblePage(page).getByText(waivedCopy, { exact: true })).toBeVisible()
-    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).click()
+    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).press("Enter")
     await expect(visiblePage(page).getByText("Appointment outcome recorded.", { exact: true })).toBeVisible()
     await expect(visiblePage(page).getByText("Recorded outcome · Client cancellation")).toBeVisible()
     await expect(visiblePage(page).getByRole("button", { name: /Charge|Waive fee/ })).toHaveCount(0)
@@ -201,11 +202,11 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     const cancellationTime = new Date(Math.ceil(Date.now() / 1000) * 1000)
     await expect.poll(Date.now).toBeGreaterThanOrEqual(+cancellationTime)
     await visiblePage(page).getByLabel(/When the client canceled/).fill(cancellationTime.toISOString().slice(0, 19))
-    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).click()
+    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).press("Enter")
     await expect(visiblePage(page).getByRole("button", { name: "Charge $25.00", exact: true })).toBeVisible()
     await reception.goto(feePath(ordinaryAppointmentId))
     await expect(visiblePage(reception).getByRole("button", { name: "Waive fee", exact: true })).toHaveCount(0)
-    await visiblePage(page).getByRole("button", { name: "Waive fee", exact: true }).click()
+    await visiblePage(page).getByRole("button", { name: "Waive fee", exact: true }).press("Enter")
     await expect(visiblePage(page).getByText("Fee waived.", { exact: true })).toBeVisible()
 
     // Persisted evidence remains useful after the waitlist notice is no longer available.
