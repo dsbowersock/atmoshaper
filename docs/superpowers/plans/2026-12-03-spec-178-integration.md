@@ -631,6 +631,14 @@ Desktop and mobile Chromium passed class-seat cancellation, lapsed gift reservat
 
 Independent Codex review covered the exact base `7780a72d` through all 32 changed paths. TypeScript and nine focused test files passed. The test-only correction at `88c7a751` adds the cancellation terms dependency to the existing public-booking browser bundle. Its local Webpack compilation reproduced the missing import and passed with the corrected fixture. The device acceptance and compilation checks used local fixtures. [Credit restoration verification](2026-12-04-booking-credit-cancellation-220.md)
 
+### Batch 52 · First-party social booking links
+
+**Integrated candidate** `4333ad1b8263aa1434f9e4f50b9c26f853560b41` · **Partial ticket** #234
+
+Owners and staff with full Calendar view and change scope can copy a tagged practice link or an eligible primary appointment offer from the published page settings. The ordinary booking page carries the selection and source through sign-in, rechecks current availability and terms, and records the tagged source for Calendar reports. The copied address follows current publication and offer eligibility.
+
+Desktop Chromium passed at `ab1a9b1d`. Reconciled mobile Chromium passed at `ecb3ec17`, with TypeScript, targeted lint, Prisma validation, and 116 migrations on disposable PostgreSQL. Independent Codex review found no issues across the five changed paths from `a5fe0e1d` to `4333ad1b`. An independent run passed all 59 cases across five focused test files. The final candidate changes only the verification plan after the reconciled mobile pass. #234 remains open for partner acceptance, and the integrated acceptance count remains 53. [Social link implementation and verification](2026-12-04-social-booking-links-234.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -640,7 +648,7 @@ Local adapters and owned-link behavior can progress independently. The following
 | #231 Outlook provider Calendar | An approved Microsoft Entra test application, synthetic Outlook mailbox, and isolated target calendar for delegated busy reads and generic writes. [Microsoft Graph free/busy](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0) · [Event creation](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) |
 | #232 Apple provider Calendar | An authorized synthetic iCloud account, revocable app-specific test credential, and isolated target calendar for busy reads and generic writes. [Apple Calendar app access](https://support.apple.com/en-us/102654) |
 | #233 Reserve with Google | Actions Center partner approval for an eligible integration, Partner Portal Sandbox access, and a qualifying synthetic listing for partner bookings. [Platform policies](https://developers.google.com/actions-center/verticals/appointments/redirect/policies/platform-policies) · [Sandbox setup](https://developers.google.com/actions-center/verticals/appointments/redirect/integration-steps/setup) |
-| #234 Social channels | An eligible test Page or business profile and authorization to configure and exercise a partner booking action, alongside owned-link attribution checks. [Meta booking action buttons](https://en-gb.facebook.com/business/news/instagram/making-it-easier-to-do-business-on-instagram/) |
+| #234 Social channels | An eligible synthetic Meta Page or Instagram business profile, a supported partner, and approved partner test or Sandbox access to configure and exercise the booking action. First-party link attribution passed locally. [Meta booking action buttons](https://en-gb.facebook.com/business/news/instagram/making-it-easier-to-do-business-on-instagram/) |
 | #236 Assisted booking | Approved test access for the supported assisted provider. Owned book, request, and call actions can be exercised locally. |
 
 ## Review receipts

@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 first-party social booking links
+
+Integrated the first-party portion of #234 from `4333ad1b`. Owners and staff with full Calendar view and change access can copy links for a published practice or an eligible appointment offer. Desktop and mobile confirmed normal sign-in, current availability and terms, withdrawal, and Calendar report attribution. Provider verification remains open and the integrated acceptance count is 53. [Social link checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-52--first-party-social-booking-links)
+
 ## December 4 booking credit restoration
 
 Integrated #220 from `88c7a751`. Owners control whether ordinary cancellation, late cancellation, or no-show returns booking credit. The accepted policy stays with the original redemption, and a restored unit or gift amount returns there once. Desktop and mobile covered the mixed Stripe checkout, a lapsed gift hold, class-seat cancellation, and late-cancellation and no-show decisions across runs. The mixed case preserved the original Stripe receipt. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-51--restore-booking-credit-after-cancellation-or-no-show)
