@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 timed waitlist advancement
+
+Integrated #184 at `f48ceb75`. Expiry or decline advances to the next eligible entry after rechecking the same opening. Staff can choose service-price priority with a deterministic fallback to longest waiting. The desktop, mobile, and worker contention checks passed. Hosted scheduling needs separate approval. Published batch 8 as `8d72bcc5` for fresh CI and review. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 timed waitlist and class scheduling
 
 Integrated #183 and #203 at `05ff3b92`. Verified clients can claim a timed offer while Calendar reserves the opening, and signed-in class attendees compete for places under the practice's seat limit. Staff manage the private class roster and attendance. Both tickets passed desktop and mobile acceptance and their combined database upgrade. At `5197b97d`, the two booking sign-in paths retain replacement intent for a client whose session expired. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
