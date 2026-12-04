@@ -173,6 +173,12 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await page.goto(calendarPath)
     const appointmentLabel = new RegExp(`Appointment (progress|details) for ${booking.event.title}`)
     const mobileEvent = `[data-calendar-appointment="${booking.eventId}"]`
+    if (isMobile) {
+      // The agenda exposes the appointment button without the time grid's sticky overlays.
+      await page.getByRole("button", { name: /^Range / }).click()
+      await page.getByRole("menuitem", { name: "Agenda", exact: true }).click()
+      await expect(page.getByRole("list", { name: "Calendar agenda" })).toBeVisible()
+    }
     await page.getByRole("button", { name: appointmentLabel }).and(page.locator(mobileEvent)).click()
     const details = page.getByRole("dialog")
     await expect(details.getByRole("heading", { name: "Mobile visit" })).toBeVisible()
