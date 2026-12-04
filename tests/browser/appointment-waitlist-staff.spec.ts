@@ -424,7 +424,13 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     const location = sendForm().getByLabel("Opening location")
     const occurrence = sendForm().getByLabel("Repeated opening time")
     await location.selectOption(westId)
-    await sendForm().getByLabel("Opening start").fill(`${repeated.date}T01:30`)
+    const startTime = sendForm().getByLabel("Opening start")
+    await startTime.fill(repeated.timezone === "America/New_York" ? "2027-03-14T02:30" : "2027-03-28T01:30")
+    await expect(startTime).toHaveAccessibleDescription(/This time does not occur in the selected time zone/)
+    await expect(startTime).toHaveJSProperty("validationMessage", "This time does not occur in the selected time zone. Choose another start time.")
+    await expect(occurrence).toHaveCount(0)
+    await startTime.fill(`${repeated.date}T01:30`)
+    await expect(startTime).toHaveJSProperty("validationMessage", "")
     await expect(occurrence.locator("option")).toHaveText([
       "Choose which occurrence", /First occurrence \(GMT/, /Second occurrence \(GMT/,
     ])

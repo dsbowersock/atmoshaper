@@ -16,6 +16,9 @@ export function StaffWaitlistOpeningTimeFields({ entryId, venues, defaultVenue }
   const [localStart, setLocalStart] = useState("")
   const venue = venues.find(({ id }) => id === venueId) ?? defaultVenue
   const starts = staffWaitlistOpeningStarts(localStart, venue.timezone, Boolean(venue.id))
+  const error = localStart && starts.length === 0 ? "This time does not occur in the selected time zone. Choose another start time." : ""
+  const zoneId = `opening-zone-${entryId}`
+  const errorId = `opening-time-error-${entryId}`
   const offsetLabel = starts.length > 1 ? new Intl.DateTimeFormat(undefined, {
     timeZone: venue.timezone, timeZoneName: "shortOffset",
   }) : null
@@ -32,11 +35,13 @@ export function StaffWaitlistOpeningTimeFields({ entryId, venues, defaultVenue }
     <div className="grid min-w-0 gap-2">
       <Label htmlFor={`opening-start-${entryId}`}>Opening start</Label>
       <Input id={`opening-start-${entryId}`} name="startsAt" type="datetime-local" value={localStart}
-        aria-describedby={`opening-zone-${entryId}`} onChange={(event) => setLocalStart(event.target.value)} required />
-      <p id={`opening-zone-${entryId}`} className="text-xs text-muted-foreground">
+        ref={(input) => input?.setCustomValidity(error)} aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${zoneId} ${errorId}` : zoneId} onChange={(event) => setLocalStart(event.target.value)} required />
+      <p id={zoneId} className="text-xs text-muted-foreground">
         {venues.length > 1 ? "Enter the start time in the selected location’s time zone."
           : `Enter the start time in ${defaultVenue.timezone}${defaultVenue.id ? ` at ${defaultVenue.name}` : ""}.`}
       </p>
+      {error && <p id={errorId} role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
     {offsetLabel && <div className="grid gap-2" key={`${venue.id}:${venue.timezone}:${localStart}`}>
       <Label htmlFor={`opening-instant-${entryId}`}>Repeated opening time</Label>

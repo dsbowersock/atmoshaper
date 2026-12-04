@@ -8,7 +8,7 @@ import { getCalendarLocationAccess, lockCalendarOperatorAccess, PRACTICE_SCHEDUL
 import { waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
 import { allowsCalendarLocation, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import {
-  noticeEmail, queryStaffWaitlistOpening, queryWaitlistOpening, recipientSelect, type NoticeDraft,
+  noticeEmail, queryStaffWaitlistOpening, queryWaitlistOpening, recipientSelect, type NoticeDraft, type WaitlistEntry,
 } from "@/lib/booking-waitlist-openings"
 import { sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistRecipientWhere, exactWaitlistOfferExpiry, lockWaitlistSchedulingRows } from "@/lib/booking-waitlist-timed-offers"
@@ -50,34 +50,37 @@ async function lockStaffWaitlistAccess(tx: Prisma.TransactionClient, { practiceI
   return getCalendarLocationAccess(tx, practiceId, actorUserId)
 }
 
+/** Accept only the current opt-in for a number the configured SMS channel can reach. */
+function staffOpeningSmsPhone({ smsConsentPhone: phone, smsConsentedAt, smsWithdrawnAt }: WaitlistEntry) {
+  return phone && smsConsentedAt && !smsWithdrawnAt && acceptsWaitlistSmsNumber(phone) ? phone : null
+}
+
 /** Commit a staff selection and its audit together. The notice ID also fences retries of the same form. */
 export async function createStaffWaitlistOpening(input: StaffRelease) {
   const { id, practiceId, actorUserId, entryId, providerUserId, fixedLocationId, mode, reason } = input
   const releaseEventId = `${staffWaitlistReleasePrefix}${id}`
   return runCommerceTransaction(prisma, async (tx) => {
     const now = new Date()
-    const entry = await tx.bookingWaitlistEntry.findFirst({
+    const proposedEntry = await tx.bookingWaitlistEntry.findFirst({
       where: { ...openWaitlistEntryWhere(now), id: entryId, practiceId, AND: [waitlistHasServiceSelection] },
       include: { practiceClient: { select: recipientSelect }, practice: { select: {
         id: true, timezone: true, publicLocationLabel: true,
         fixedLocations: { where: { published: true }, select: { id: true, timezone: true } },
       } } },
     })
-    if (!entry) return null
-    const requestedLocationId = entry.preferredLocationId === practiceId ? null : entry.preferredLocationId
-    if (!waitlistLocationChoices(entry, entry.practice).includes(fixedLocationId)) return null
-    const venue = entry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)
+    if (!proposedEntry) return null
+    const requestedLocationId = proposedEntry.preferredLocationId === practiceId ? null : proposedEntry.preferredLocationId
+    if (!waitlistLocationChoices(proposedEntry, proposedEntry.practice).includes(fixedLocationId)) return null
+    const venue = proposedEntry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)
     const startsAt = resolveStaffWaitlistOpeningStart(
-      input.localStart, venue?.timezone ?? entry.practice.timezone, Boolean(venue), input.openingInstant,
+      input.localStart, venue?.timezone ?? proposedEntry.practice.timezone, Boolean(venue), input.openingInstant,
     )
     if (!startsAt || startsAt <= now) return null
 
-    const recipientUserId = entry.practiceClient.userId
-    const recipientEmail = noticeEmail(entry.practiceClient)
-    if (!recipientEmail || (entry.createdById && entry.createdById !== recipientUserId)) return null
-    const phone = entry.smsConsentPhone
-    const recipientSmsPhone = phone && entry.smsConsentedAt && !entry.smsWithdrawnAt && acceptsWaitlistSmsNumber(phone) ? phone : null
-    if (!entry.emailNotices && !recipientSmsPhone) return null
+    const recipientUserId = proposedEntry.practiceClient.userId
+    const recipientEmail = noticeEmail(proposedEntry.practiceClient)
+    if (!recipientEmail || (proposedEntry.createdById && proposedEntry.createdById !== recipientUserId)) return null
+    if (!proposedEntry.emailNotices && !staffOpeningSmsPhone(proposedEntry)) return null
 
     // Read an existing operation before checking availability, which may now include its own hold.
     const replay = await tx.bookingWaitlistOpeningNotice.findUnique({
@@ -93,7 +96,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
       return access && allowsCalendarLocation(access.view, requestedLocationId) && canChangeCalendarLocation(access, fixedLocationId) ? releaseEventId : null
     }
 
-    const proposed = await queryStaffWaitlistOpening(tx, entry, providerUserId, startsAt, now, fixedLocationId ?? undefined)
+    const proposed = await queryStaffWaitlistOpening(tx, proposedEntry, providerUserId, startsAt, now, fixedLocationId ?? undefined)
     if (!proposed) return null
     await lockPractitionerCalendar(tx, [
       ...proposed.reservations.map(({ ownerUserId }) => ownerUserId),
@@ -104,13 +107,27 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
       || !await hasPracticeClientScheduling(tx, practiceId)) return null
     await lockWaitlistSchedulingRows(tx, practiceId, proposed.reservations)
 
+    // A concurrent consent withdrawal or leave must serialize before the final entry read or after the hold.
+    await tx.$queryRaw`SELECT id FROM "BookingWaitlistEntry" WHERE id = ${entryId} FOR UPDATE`
+    const validatedAt = new Date()
+    const entry = await tx.bookingWaitlistEntry.findFirst({
+      where: { ...openWaitlistEntryWhere(validatedAt), id: entryId, practiceId,
+        practiceClientId: proposedEntry.practiceClientId, practiceClient: { userId: recipientUserId }, AND: [waitlistHasServiceSelection] },
+      include: { practiceClient: { select: recipientSelect } },
+    })
+    if (!entry || (entry.createdById && entry.createdById !== recipientUserId)
+      || noticeEmail(entry.practiceClient) !== recipientEmail) return null
+    const recipientSmsPhone = staffOpeningSmsPhone(entry)
+    if (!entry.emailNotices && !recipientSmsPhone) return null
+    const currentRequestedLocationId = entry.preferredLocationId === practiceId ? null : entry.preferredLocationId
+    if (!allowsCalendarLocation(access.view, currentRequestedLocationId)
+      || !waitlistLocationChoices(entry, proposedEntry.practice).includes(fixedLocationId)) return null
+
     const notice: NoticeDraft = {
       id, releaseEventId, entryId, recipientEmail, emailSelected: entry.emailNotices, recipientSmsPhone,
       startsAt, optionKey: sequenceOptionKey(proposed.option), providerUserId, fixedLocationId,
       primaryServiceVariantId: proposed.option.items[0].serviceVariantId,
     }
-    const validatedAt = new Date()
-    if (entry.expiresAt && entry.expiresAt <= validatedAt) return null
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, validatedAt, proposed.reservations)
     if (!opening || !sameWaitlistReservations(proposed.reservations, opening.reservations)) return null
 
@@ -120,11 +137,14 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     })
     if (existing) return null
 
-    const expiresAt = mode === "TIMED" ? exactWaitlistOfferExpiry(opening, validatedAt) : null
-    if (mode === "TIMED" && (!expiresAt || await tx.bookingWaitlistTimedOffer.findFirst({
-      where: activeWaitlistRecipientWhere(practiceId, recipientUserId, recipientEmail, validatedAt),
+    if (mode === "TIMED" && await tx.bookingWaitlistTimedOffer.findFirst({
+      where: activeWaitlistRecipientWhere(practiceId, recipientUserId, recipientEmail, new Date()),
       select: { noticeId: true },
-    }))) return null
+    })) return null
+
+    const reservedAt = new Date()
+    const expiresAt = mode === "TIMED" ? exactWaitlistOfferExpiry(opening, reservedAt) : null
+    if (startsAt <= reservedAt || (entry.expiresAt && entry.expiresAt <= reservedAt) || (mode === "TIMED" && !expiresAt)) return null
 
     await tx.bookingWaitlistOpeningNotice.create({
       data: { ...notice, ...(expiresAt && { timedOffer: { create: {

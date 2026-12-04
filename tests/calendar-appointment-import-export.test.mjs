@@ -250,9 +250,11 @@ test("staff schedule imports offer new working hours once after the dated shifts
 
   await applyAndFinishResponse("schedules", rows, review.token)
   assert.equal(committedOverrides.length, 2)
-  assert.deepEqual([...committedReleases.values()].flatMap(({ reservations }) => reservations.map(({ previousHours }) => previousHours)),
+  assert.equal(committedReleases.size, 1)
+  const [[releaseId, release]] = committedReleases
+  assert.deepEqual(release.reservations.map(({ previousHours }) => previousHours),
     dates.map((date) => ({ date, timeZone: "UTC", intervals: [] })))
-  assert.deepEqual(dispatches, [[...committedReleases.keys()].map((id) => ({ id, committed: true }))])
+  assert.deepEqual(dispatches, [[{ id: releaseId, committed: true }]])
   await applyAndFinishResponse("schedules", rows, review.token)
   assert.deepEqual([committedOverrides.length, dispatches.length], [2, 1])
 })

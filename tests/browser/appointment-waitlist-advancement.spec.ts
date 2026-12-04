@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { cleanUpWaitlistFixtures } from "./waitlist-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("timed waitlist advances after decline and expiry, and staff can prioritize service price", async ({ page, browser, baseURL }) => {
@@ -162,10 +163,11 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
       where: { id: appointments[1].eventId }, select: { nextAttemptAt: true, currentOfferNoticeId: true },
     })).toEqual({ nextAttemptAt: null, currentOfferNoticeId: null })
   } finally {
-    await Promise.all(contexts.map((context) => context.close()))
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    await cleanUpWaitlistFixtures(contexts, async () => {
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    })
   }
 })

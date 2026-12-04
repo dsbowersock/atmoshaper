@@ -21,16 +21,23 @@ import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistTimedOff
 type ReleaseAttempt = Pick<BookingWaitlistCancellationRelease, "id" | "practiceId" | "processedAt" | "nextAttemptAt" | "currentOfferNoticeId">
 type TimedOfferReservation = "RESERVED" | "RECIPIENT_BUSY" | "UNAVAILABLE"
 
+/** Unprocessed releases may have a deferral before their first successful match. */
+export function dueWaitlistReleaseWhere(now: Date): Prisma.BookingWaitlistCancellationReleaseWhereInput {
+  return {
+    expiresAt: { gt: now },
+    OR: [{ processedAt: null, nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+  }
+}
+
 /** Claim only the due release state the matcher saw before acquiring scheduling locks. */
 export function waitlistReleaseAttemptWhere(release: ReleaseAttempt, now: Date): Prisma.BookingWaitlistCancellationReleaseWhereInput {
   return {
+    ...dueWaitlistReleaseWhere(now),
     id: release.id,
     practiceId: release.practiceId,
     processedAt: release.processedAt,
     nextAttemptAt: release.nextAttemptAt,
     currentOfferNoticeId: release.currentOfferNoticeId,
-    expiresAt: { gt: now },
-    OR: [{ processedAt: null }, { nextAttemptAt: { lte: now } }],
   }
 }
 

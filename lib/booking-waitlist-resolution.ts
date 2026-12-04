@@ -29,7 +29,6 @@ export async function closeConfirmedBookingWaitlistEntries(
   let verifiedGuestEntryIds: string[] = []
   let couplesBooking = false
   let claimedEntryId: string | undefined
-  let replacementEntryId: string | undefined
   if (anchor.bookingGroupId) {
     // Different providers may confirm different parts of a sequence concurrently.
     // Serialize the complete-group read without taking locks on other appointments.
@@ -38,7 +37,6 @@ export async function closeConfirmedBookingWaitlistEntries(
       where: { id: anchor.bookingGroupId },
       select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true, couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true,
         waitlistOpeningClaim: { select: { entryId: true } },
-        replacement: { select: { bookingGroupId: true } },
         appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
       },
     })
@@ -48,11 +46,11 @@ export async function closeConfirmedBookingWaitlistEntries(
     appointments = group.appointments
     couplesBooking = group.couplesBooking
     creator = group.createdById
-    // A successfully linked first-come notice already proved ownership of its exact entry.
-    verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
-    claimedEntryId = group.waitlistOpeningClaim?.entryId
-    if (claimedEntryId) verifiedGuestEntryIds.push(claimedEntryId)
-    if (group.replacement) replacementEntryId = group.waitlistOpeningClaim?.entryId
+    verifiedGuestEntryIds = group.verifiedGuestWaitlistEntryIds
+    const linkedEntryId = group.waitlistOpeningClaim?.entryId
+    // An account claim still requires the same practice client. Guest proof
+    // stays in the verified entry list recorded by the booking transaction.
+    if (linkedEntryId && (creator || verifiedGuestEntryIds.includes(linkedEntryId))) claimedEntryId = linkedEntryId
   }
 
   const primary = appointments[0]
@@ -77,9 +75,9 @@ export async function closeConfirmedBookingWaitlistEntries(
     ? {
       practiceClient: { userId: creator },
       // Staff can create an entry on the account's behalf. The verified claim
-      // supplies authority to close that exact entry after the move confirms.
-      ...(replacementEntryId
-        ? { OR: [{ createdById: creator }, { id: replacementEntryId, createdById: null }] }
+      // supplies authority to close that exact entry after the booking confirms.
+      ...(claimedEntryId
+        ? { OR: [{ createdById: creator }, { id: claimedEntryId, createdById: null }] }
         : { createdById: creator }),
     }
     : { id: { in: verifiedGuestEntryIds }, createdById: null, practiceClient: { userId: null } }

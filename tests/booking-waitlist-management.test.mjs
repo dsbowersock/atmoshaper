@@ -145,10 +145,10 @@ test("account management retains controls for an older active entry alongside re
   ])
 })
 
-function confirmedWaitlistFixture({ replacement = false, fixedLocationId = null, publicLocationLabel = null, bookingLocation = null } = {}) {
+function confirmedWaitlistFixture({ replacement = false, claim = replacement, guest = false, guestProof = false, fixedLocationId = null, publicLocationLabel = null, bookingLocation = null } = {}) {
   const appointment = {
     id: "appointment", practiceId: "practice", practiceClientId: "client", createdById: "client-1",
-    bookingGroupId: replacement ? "group" : null, source: "CLIENT_REQUEST", status: "CONFIRMED",
+    bookingGroupId: claim ? "group" : null, source: "CLIENT_REQUEST", status: "CONFIRMED",
     serviceVariantId: "primary", event: { status: "CONFIRMED" }, serviceType: { categoryId: null }, serviceItems: [],
     therapistId: "provider", startsAt: new Date("2026-12-04T15:00:00Z"), endsAt: new Date("2026-12-04T16:00:00Z"),
     fixedLocationId, bookingLocation, practice: { id: "practice", publicLocationLabel },
@@ -162,8 +162,10 @@ function confirmedWaitlistFixture({ replacement = false, fixedLocationId = null,
     appointment: { findUnique: async () => appointment },
     $queryRaw: async () => [],
     bookingGroup: { findUnique: async () => ({
-      practiceId: "practice", practiceClientId: "client", createdById: "client-1", verifiedGuestWaitlistEntryIds: [],
-      waitlistOpeningClaim: { entryId: "claimed" }, replacement: { bookingGroupId: "group" }, appointments: [appointment],
+      practiceId: "practice", practiceClientId: "client", createdById: guest ? null : "client-1",
+      verifiedGuestWaitlistEntryIds: guestProof ? ["claimed"] : [],
+      waitlistOpeningClaim: claim ? { entryId: "claimed" } : null,
+      replacement: replacement ? { bookingGroupId: "group" } : null, appointments: [appointment],
     }) },
     bookingWaitlistEntry: {
       findMany: async ({ where }) => rows.filter((row) => matchesWaitlistWhere(row, where)),
@@ -186,6 +188,26 @@ test("a confirmed replacement closes the claimed staff entry and excludes expire
   )
   await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
   assert.deepEqual(rows.map(({ status }) => status), ["BOOKED", "BOOKED", "OPEN", "OPEN"])
+})
+
+test("a verified new opening claim closes exactly the staff entry for its practice client", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  for (const [fixture, expected] of [
+    [{ claim: true }, "BOOKED"],
+    [{ claim: true, guest: true, guestProof: true }, "BOOKED"],
+    [{ claim: true, guest: true }, "OPEN"],
+    [{ claim: true, guest: true, guestProof: true, otherClient: true }, "OPEN"],
+    [{ claim: true, otherClient: true }, "OPEN"],
+  ]) {
+    const { appointment, entry, rows, tx } = confirmedWaitlistFixture(fixture)
+    const practiceClient = { userId: fixture.guest ? null : "client-1" }
+    rows.push(
+      { ...entry, id: "claimed", createdById: null, practiceClient, practiceClientId: fixture.otherClient ? "other-client" : entry.practiceClientId },
+      { ...entry, id: "other-staff-entry", createdById: null, practiceClient },
+    )
+    await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+    assert.deepEqual(rows.map(({ status }) => status), [expected, "OPEN"])
+  }
 })
 
 test("confirmation resolves a required practice venue from its saved or current label", async (t) => {

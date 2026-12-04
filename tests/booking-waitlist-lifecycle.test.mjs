@@ -16,6 +16,50 @@ async function loadWaitlistSource(name, dependencies) {
   return createCompiledModuleLoader(import.meta.url)(source, path, { "server-only": {}, ...dependencies })
 }
 
+const releasePredicates = await loadWaitlistSource("timed-offers", {
+  "@/app/calendar/actions/availability": {}, "@/lib/booking-waitlist-openings": {},
+  "@/lib/booking-waitlist-release-policy": {}, "@/lib/booking-waitlist-reservations": {}, "@/lib/booking-waitlist-sms": {},
+  "@/lib/commerce/transactions": {}, "@/lib/practitioner-calendar-lock": {}, "@/lib/practice-scheduling-access": {},
+  "@/lib/prisma": {}, "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistTimedOfferDeadline },
+})
+
+/** Apply the scheduler's actual selection and compare-and-set predicates to synthetic rows. */
+function matchesQueueWhere(row, where) {
+  return Object.entries(where).every(([key, value]) => {
+    if (key === "OR") return value.some((condition) => matchesQueueWhere(row, condition))
+    if (key === "AND") return value.every((condition) => matchesQueueWhere(row, condition))
+    const current = row[key]
+    if (value && typeof value === "object") {
+      if ("in" in value) return value.in.includes(current)
+      if ("gt" in value) return current != null && current > value.gt
+      if ("lte" in value) return current != null && current <= value.lte
+      return current != null && +current === +value
+    }
+    return current === value
+  })
+}
+
+function selectQueueRows(rows, { where, take, orderBy = [] }) {
+  return rows.filter((row) => matchesQueueWhere(row, where)).sort((left, right) => {
+    for (const [key] of orderBy.map(Object.keys)) {
+      if (left[key] < right[key]) return -1
+      if (left[key] > right[key]) return 1
+    }
+    return 0
+  }).slice(0, take).map((row) => ({ ...row }))
+}
+
+function releaseQueue(rows) {
+  return {
+    findMany: async (query) => selectQueueRows(rows, query),
+    updateMany: async ({ where, data }) => {
+      const matches = rows.filter((row) => matchesQueueWhere(row, where))
+      for (const row of matches) Object.assign(row, data)
+      return { count: matches.length }
+    },
+  }
+}
+
 test("timed reservation rechecks selected channels and distinguishes a busy recipient from a lost opening", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
   const release = { id: "release", practiceId: "practice", expiresAt: afterMinutes(90) }
@@ -81,7 +125,7 @@ function mailDependencies(db, match, reserve, deliver, withdraw = async () => []
   return {
     "@/lib/booking-waitlist-release-policy": { lockWaitlistReleaseMode: async () => db.mode },
     "@/lib/booking-waitlist-openings": { matchWaitlistCancellationRelease: match },
-    "@/lib/booking-waitlist-timed-offers": { reserveCancellationTimedOffer: reserve, waitlistReleaseAttemptWhere: (release) => ({ id: release.id }) },
+    "@/lib/booking-waitlist-timed-offers": { ...releasePredicates, reserveCancellationTimedOffer: reserve },
     "@/lib/prisma": { prisma: db },
     "@/lib/booking-waitlist-notice-delivery": { deliverWaitlistOpeningNotices: deliver, deliverWaitlistOpeningNotice: deliver, dueWaitlistNoticeWhere: () => ({ pending: true }) },
     "@/lib/booking-waitlist-withdrawal-delivery": { deliverWaitlistWithdrawals: withdraw, pendingWaitlistWithdrawalWhere: () => ({ withdrawn: true }) },
@@ -90,23 +134,26 @@ function mailDependencies(db, match, reserve, deliver, withdraw = async () => []
 
 test("timed advancement keeps the exact prior offer for a bounded retry and tries the other eligible recipients", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
-  const release = { id: "release", practiceId: "practice", expiresAt: afterMinutes(3), currentOfferNoticeId: "prior", nextAttemptAt: now }
+  const prior = { practiceId: "practice", currentOfferNoticeId: "prior", processedAt: afterMinutes(-10), nextAttemptAt: now }
+  const release = { ...prior, id: "release", expiresAt: afterMinutes(3) }
+  const recoverable = { ...prior, id: "recoverable", expiresAt: afterMinutes(8) }
+  const exhausted = { ...prior, id: "exhausted", expiresAt: afterMinutes(8) }
   const attempts = []
   const db = {
     mode: "TIMED",
     $transaction: async (run) => run(db),
-    bookingWaitlistCancellationRelease: {
-      findMany: async () => [release],
-      updateMany: async ({ data }) => { Object.assign(release, data); return { count: 1 } },
-    },
+    bookingWaitlistCancellationRelease: releaseQueue([release, recoverable, exhausted]),
   }
   let candidates = ["busy"]
   let busy = true
   const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
-    db, async () => ({ mode: "TIMED", timedCandidates: candidates, notices: [] }), async (_release, candidate) => {
+    db, async () => ({ mode: "TIMED", timedCandidates: candidates, notices: [] }), async (attempted, candidate) => {
       attempts.push(candidate)
       if (candidate === "busy" && busy) return "RECIPIENT_BUSY"
-      release.currentOfferNoticeId = candidate
+      await db.bookingWaitlistCancellationRelease.updateMany({
+        where: releasePredicates.waitlistReleaseAttemptWhere(attempted, new Date()),
+        data: { currentOfferNoticeId: candidate, processedAt: new Date(), nextAttemptAt: afterMinutes(2) },
+      })
       return "RESERVED"
     }, async () => {},
   ))
@@ -127,17 +174,20 @@ test("timed advancement keeps the exact prior offer for a bounded retry and trie
   await dispatchWaitlistCancellationReleases([release.id])
   assert.equal(release.nextAttemptAt, null, "the retry cannot run at or beyond release expiry")
 
-  release.currentOfferNoticeId = "prior"
-  release.expiresAt = afterMinutes(8)
   candidates = ["busy"]
+  await dispatchWaitlistCancellationReleases([recoverable.id])
+  assert.deepEqual(recoverable.nextAttemptAt, afterMinutes(3))
   busy = false
-  await dispatchWaitlistCancellationReleases([release.id])
-  assert.equal(release.currentOfferNoticeId, "busy", "the previously busy recipient can accept after the other offer ends")
+  await dispatchWaitlistCancellationReleases([recoverable.id])
+  assert.equal(recoverable.currentOfferNoticeId, "prior", "even freed recipients wait until the scheduled retry")
+  t.mock.timers.tick(minute)
+  await dispatchWaitlistCancellationReleases([recoverable.id])
+  assert.equal(recoverable.currentOfferNoticeId, "busy", "the previously busy recipient can accept after the other offer ends")
 
   candidates = []
-  await dispatchWaitlistCancellationReleases([release.id])
-  assert.equal(release.currentOfferNoticeId, null, "an unavailable exact opening completes the release")
-  assert.equal(release.nextAttemptAt, null)
+  await dispatchWaitlistCancellationReleases([exhausted.id])
+  assert.equal(exhausted.currentOfferNoticeId, null, "an unavailable exact opening completes the release")
+  assert.equal(exhausted.nextAttemptAt, null)
 })
 
 test("one sweep shares a notice budget between the backlog and newly committed notices", async () => {
@@ -148,12 +198,12 @@ test("one sweep shares a notice budget between the backlog and newly committed n
     mode: "FIRST_COME",
     $transaction: async (run) => run(db),
     bookingWaitlistCancellationRelease: {
-      findMany: async () => due ? [{ id: "release", practiceId: "practice" }] : [],
+      findMany: async ({ where }) => due && where.nextAttemptAt === null ? [{ id: "release", practiceId: "practice" }] : [],
       updateMany: async () => { due = false; return { count: 1 } },
     },
     bookingWaitlistOpeningNotice: {
       createMany: async ({ data }) => pending.push(...data),
-      findMany: async ({ where, take }) => where.withdrawn ? [] : pending.slice(0, take).map((id) => ({ id, releaseEventId: "release" })),
+      findMany: async ({ where, take }) => where.withdrawn || where.deliveryRetryAt !== null ? [] : pending.slice(0, take).map((id) => ({ id, releaseEventId: "release" })),
     },
   }
   const newlyQueued = Array.from({ length: 12 }, (_, index) => `new-${index}`)
@@ -255,4 +305,200 @@ test("opening delivery finishes independent attempts and retry writes before rep
   })
   assert.deepEqual(new Set(deferrals), new Set(notices))
   assert.deepEqual(new Set(sent), new Set(["claim-error", "success"]))
+})
+
+test("failed matches yield to fresh releases and due advancements without deferring successful competing work", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const releases = Array.from({ length: 9 }, (_, index) => ({
+    id: `release-${index}`, practiceId: "practice", expiresAt: afterMinutes(index + 10),
+    currentOfferNoticeId: null, processedAt: null, nextAttemptAt: null,
+  }))
+  const advanced = { ...releases[0], id: "advanced", processedAt: afterMinutes(-1), nextAttemptAt: now, currentOfferNoticeId: "prior" }
+  const advancing = { ...advanced, id: "advancing" }
+  const attempts = []
+  const failure = new Error("match failed")
+  const db = {
+    mode: "TIMED",
+    $transaction: async (run) => run(db),
+    bookingWaitlistCancellationRelease: releaseQueue(releases),
+    bookingWaitlistOpeningNotice: { findMany: async () => [] },
+  }
+  const { sweepDueWaitlistOffers, dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
+    db, async (_db, { id }) => {
+      attempts.push(id)
+      if (id === "advanced") Object.assign(advanced, { nextAttemptAt: afterMinutes(9), currentOfferNoticeId: "new" })
+      if (id !== "release-8") throw failure
+      return { mode: "TIMED", timedCandidates: [], notices: [] }
+    }, async () => {}, async () => {},
+  ))
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 8, failed: 8 })
+  assert.ok(releases.slice(0, 8).every(({ nextAttemptAt, processedAt }) => +nextAttemptAt === +afterMinutes(1) && processedAt === null))
+  await dispatchWaitlistCancellationReleases([releases[0].id])
+  assert.equal(attempts.length, 8, "direct dispatch also honors the first-match deferral")
+
+  releases.push(advanced, advancing)
+  t.mock.timers.tick(2 * minute)
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 8, failed: 7 })
+  assert.deepEqual(attempts.slice(8, 11), ["release-8", "advanced", "advancing"])
+  assert.equal(+releases[8].processedAt, +afterMinutes(2))
+  assert.deepEqual([advanced.currentOfferNoticeId, advanced.nextAttemptAt], ["new", afterMinutes(9)])
+  assert.deepEqual([advancing.currentOfferNoticeId, advancing.nextAttemptAt], ["prior", afterMinutes(3)])
+})
+
+test("due notice retries and fresh notices each receive a turn under sustained backlog", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const rows = Array.from({ length: 8 }, (_, index) => [
+    { id: `fresh-${index}`, startsAt: afterMinutes(index + 10), pending: true, deliveryRetryAt: null },
+    { id: `retry-${index}`, startsAt: afterMinutes(index + 20), pending: true, deliveryRetryAt: afterMinutes(index - 8) },
+  ]).flat()
+  rows.push({ id: "deferred", startsAt: afterMinutes(9), pending: true, deliveryRetryAt: afterMinutes(1) })
+  const delivered = []
+  const db = {
+    bookingWaitlistCancellationRelease: releaseQueue([]),
+    bookingWaitlistOpeningNotice: { findMany: async (query) => selectQueueRows(rows, query) },
+  }
+  const { sweepDueWaitlistOffers } = await loadWaitlistSource("mail", mailDependencies(
+    db, async () => {}, async () => {}, async (id) => {
+      delivered.push(id)
+      rows.find((row) => row.id === id).pending = false
+    },
+  ))
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 8, failed: 0 })
+  assert.deepEqual(delivered, ["fresh-0", "fresh-1", "fresh-2", "fresh-3", "retry-0", "retry-1", "retry-2", "retry-3"])
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 8, failed: 0 })
+  assert.deepEqual(delivered.slice(8), ["fresh-4", "fresh-5", "fresh-6", "fresh-7", "retry-4", "retry-5", "retry-6", "retry-7"])
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 0, failed: 0 })
+  t.mock.timers.tick(minute)
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 1, failed: 0 })
+  assert.equal(delivered.at(-1), "deferred")
+})
+
+test("a stale worker cannot claim either channel until a delivery deferral is due", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const notice = { id: "notice", entryId: "entry", recipientEmail: email, recipientSmsPhone: phone,
+    emailSelected: true, deliveryRetryAt: afterMinutes(1), deliveryAttemptedAt: null, smsDeliveryAttemptedAt: null,
+    entry: { practiceId: "practice", practiceClient: {} } }
+  const attempted = []
+  const db = {
+    $transaction: async (run) => run(db), $queryRaw: async () => [],
+    bookingWaitlistOpeningNotice: {
+      // The notice was selected before another worker wrote its deferral.
+      updateMany: async ({ where, data }) => {
+        const retryPredicate = where.AND.find((part) => part.OR?.some((condition) => Object.hasOwn(condition, "deliveryRetryAt")))
+        if (retryPredicate && !matchesQueueWhere(notice, retryPredicate)) return { count: 0 }
+        if (data.deliveryRetryAt && notice.deliveryAttemptedAt && notice.smsDeliveryAttemptedAt) return { count: 0 }
+        Object.assign(notice, data)
+        return { count: 1 }
+      },
+      update: async () => {},
+    },
+  }
+  const { deliverWaitlistOpeningNotice } = await loadWaitlistSource("notice-delivery", {
+    "@/lib/auth-env": { getSiteUrl: () => "http://127.0.0.1:3000" },
+    "@/lib/auth-mail": { sendWaitlistOpeningEmail: async () => { attempted.push("email"); return { delivered: true } } },
+    "@/lib/booking-waitlist-message-leave": { waitlistMessageLeaveUrl: () => "http://127.0.0.1:3000/leave" },
+    "@/lib/booking-waitlist-openings": {
+      readCurrentWaitlistOpening: async () => ({ ...notice }), resolveWaitlistOpening: async () => true, waitlistOpeningPath: () => "/opening",
+    },
+    "@/lib/booking-waitlist-release-policy": { hasAutomaticWaitlistRelease: () => false },
+    "@/lib/booking-waitlist-sms": {
+      acceptsWaitlistSmsNumber: () => true, hasWaitlistSmsDelivery: () => true,
+      sendWaitlistOpeningSms: async () => { attempted.push("sms"); return "DELIVERED" },
+    },
+    "@/lib/prisma": { prisma: db },
+    "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere },
+  })
+
+  await deliverWaitlistOpeningNotice(notice.id)
+  assert.deepEqual(attempted, [])
+  t.mock.timers.tick(minute)
+  await deliverWaitlistOpeningNotice(notice.id)
+  assert.deepEqual(attempted.sort(), ["email", "sms"])
+})
+
+test("staff recheck consent under the entry lock and write timed holds only before the claim and entry deadlines", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const startsAt = afterMinutes(45)
+  const claimDeadline = afterMinutes(30)
+  const reservations = [{ startsAt, ownerUserId: "provider", resourceIds: [] }]
+  const opening = { reservations, paid: false, option: { startsAt: startsAt.toISOString(), status: "REQUESTED",
+    items: [{ serviceVariantId: "variant" }] }, policy: { waitlistOfferMinutes: 15, minNoticeMinutes: 0 } }
+  const initial = {
+    practiceClientId: "client", preferredLocationId: null, primaryServiceVariantId: "variant", createdById: null,
+    practiceClient: { userId: null, email }, practice: { timezone: "UTC", fixedLocations: [] },
+    emailNotices: false, smsConsentPhone: phone, smsConsentedAt: now, smsWithdrawnAt: null, expiresAt: afterMinutes(60),
+  }
+  let current = initial
+  let schedulingLocked = false
+  let entryLocked = false
+  let elapsedDuringLookup = 0
+  const creates = []
+  const audits = []
+  const db = {
+    $queryRaw: async () => {
+      assert.ok(schedulingLocked)
+      entryLocked = true
+    },
+    bookingWaitlistEntry: { findFirst: async ({ where }) => {
+      if (entryLocked) {
+        assert.equal(where.practiceClientId, "client")
+        return current
+      }
+      return initial
+    } },
+    bookingWaitlistOpeningNotice: {
+      findUnique: async () => null, findFirst: async () => null,
+      create: async ({ data }) => creates.push(data),
+    },
+    bookingWaitlistTimedOffer: { findFirst: async () => {
+      t.mock.timers.tick(elapsedDuringLookup)
+      return null
+    } },
+    calendarAuditLog: { create: async ({ data }) => audits.push(data) },
+  }
+  const { createStaffWaitlistOpening } = await loadWaitlistSource("staff", {
+    "@/app/calendar/actions/access": { getCalendarLocationAccess: async () => ({ view: {} }), lockCalendarOperatorAccess: async () => {} },
+    "@/lib/booking-waitlist": { waitlistHasServiceSelection: {}, waitlistLocationChoices: () => [null] },
+    "@/lib/booking-waitlist-release-policy": { staffWaitlistReleasePrefix: "staff-waitlist:" },
+    "@/lib/calendar-location-permissions": { allowsCalendarLocation: () => true, canChangeCalendarLocation: () => true },
+    "@/lib/booking-waitlist-openings": {
+      noticeEmail: (client) => client.email, recipientSelect: {}, queryStaffWaitlistOpening: async () => opening,
+      queryWaitlistOpening: async () => opening,
+    },
+    "@/lib/booking-waitlist-reservations": { sameWaitlistReservations: Object.is, waitlistReservationCreateData: (rows) => rows },
+    "@/lib/booking-waitlist-timed-offers": { ...releasePredicates, lockWaitlistSchedulingRows: async () => { schedulingLocked = true } },
+    "@/lib/commerce/transactions": { runCommerceTransaction: async (_db, callback) => {
+      schedulingLocked = entryLocked = false
+      return callback(db)
+    } },
+    "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
+    "@/lib/practice-payments/pilot-access": { isAppointmentPilotPractice: () => false },
+    "@/lib/prisma": { prisma: {} },
+    "@/lib/public-booking-picker": { sequenceOptionKey: () => "exact" },
+    "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere },
+    "./booking-waitlist-sms": { acceptsWaitlistSmsNumber: (number) => number === phone },
+    "./booking-waitlist-staff-opening-time": { resolveStaffWaitlistOpeningStart: () => startsAt },
+  })
+  const input = { id: "opening", entryId: "entry", practiceId: "practice", actorUserId: "staff", providerUserId: "provider",
+    fixedLocationId: null, mode: "TIMED", reason: "Exact opening" }
+  current = { ...initial, smsWithdrawnAt: now }
+  assert.equal(await createStaffWaitlistOpening(input), null)
+
+  // Crossing the entry deadline inside the recipient lookup cannot create a hold.
+  current = { ...current, emailNotices: true, expiresAt: afterMinutes(1) }
+  elapsedDuringLookup = minute
+  assert.equal(await createStaffWaitlistOpening(input), null)
+
+  // Until the claim deadline, the remaining email channel can carry the offer.
+  current = { ...current, expiresAt: afterMinutes(60) }
+  elapsedDuringLookup = 29 * minute - 1
+  assert.equal(await createStaffWaitlistOpening(input), "staff-waitlist:opening")
+  assert.deepEqual([creates[0].emailSelected, creates[0].recipientSmsPhone, creates[0].timedOffer.create.expiresAt],
+    [true, null, claimDeadline])
+
+  elapsedDuringLookup = 1
+  assert.equal(await createStaffWaitlistOpening(input), null)
+  assert.equal(creates.length, 1)
+  assert.equal(audits.length, 1)
 })

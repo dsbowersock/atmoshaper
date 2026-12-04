@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { cleanUpWaitlistFixtures } from "./waitlist-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
@@ -48,10 +49,13 @@ test("clients manage private waitlist entries and matching public and staff book
   const account = { id: `waitlist-client-${run}`, name: "Synthetic Waitlist Client", email: `waitlist-client-${run}@example.invalid`, authSessionVersion: 0 }
   const practiceId = `waitlist-${run}`
   const windowDate = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
-  const staff = await browser.newContext({ viewport: page.viewportSize() })
-  const client = await browser.newContext({ viewport: page.viewportSize() })
+  const contexts: BrowserContext[] = []
 
   try {
+    const staff = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(staff)
+    const client = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(client)
     await prisma.$transaction([
       ...[owner, account].map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -185,11 +189,12 @@ test("clients manage private waitlist entries and matching public and staff book
     await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
     await expect(waitlistStatus(clientPage, "Active")).toBeVisible()
   } finally {
-    await Promise.all([staff.close(), client.close()])
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
+    await cleanUpWaitlistFixtures(contexts, async () => {
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
+    })
   }
 })
 
@@ -204,8 +209,7 @@ test("guest booking approval requires proof from the joining browser before reso
   const practiceId = `manual-waitlist-${run}`
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const path = `/book/${practiceId}`
-  const staff = await browser.newContext({ viewport: page.viewportSize() })
-  const elsewhere = await browser.newContext({ viewport: page.viewportSize() })
+  const contexts: BrowserContext[] = []
 
   async function openBooking(target: Page) {
     await target.goto(path)
@@ -225,6 +229,10 @@ test("guest booking approval requires proof from the joining browser before reso
   }
 
   try {
+    const staff = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(staff)
+    const elsewhere = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(elsewhere)
     await prisma.user.create({ data: { ...owner, emailVerified: new Date(),
       legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
         documentKey: key, documentVersion: version,
@@ -284,11 +292,12 @@ test("guest booking approval requires proof from the joining browser before reso
     await page.goto(guestLink)
     await expect(waitlistStatus(page, "Booked")).toBeVisible()
   } finally {
-    await Promise.all([staff.close(), elsewhere.close()])
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: owner.id } })
+    await cleanUpWaitlistFixtures(contexts, async () => {
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: owner.id } })
+    })
   }
 })
 
@@ -308,13 +317,14 @@ test("a cancellation sends exact openings to category and exact entries and conc
   const startsAt = new Date(Date.now() + 2 * 86_400_000)
   startsAt.setUTCHours(14, 0, 0, 0)
   const endsAt = new Date(+startsAt + 45 * 60_000)
-  const contexts = await Promise.all([customer, first, second].map(async (user) => {
-    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-    await installSignedInSessionCookie(context, baseURL, user)
-    return context
-  }))
+  const contexts: BrowserContext[] = []
 
   try {
+    for (const user of [customer, first, second]) {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      contexts.push(context)
+      await installSignedInSessionCookie(context, baseURL, user)
+    }
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -447,12 +457,13 @@ test("a cancellation sends exact openings to category and exact entries and conc
     await expect(winner.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     expect(await readMessages()).toHaveLength(2)
   } finally {
-    await Promise.all(contexts.map((context) => context.close()))
-    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    await cleanUpWaitlistFixtures(contexts, async () => {
+      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    })
   }
 })
 
@@ -631,12 +642,13 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await staff.reload()
     await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
   } finally {
-    await Promise.all([smsCapture?.close(), ...contexts.map((context) => context.close())])
-    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    await cleanUpWaitlistFixtures([smsCapture, ...contexts], async () => {
+      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    })
   }
 })
 
@@ -655,13 +667,14 @@ test("category requests offer a concrete eligible service through staff targetin
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const startsAt = new Date(`${date}T14:00:00Z`)
   const endsAt = new Date(`${date}T14:30:00Z`)
-  const contexts = await Promise.all([owner, exactClient, originalClient].map(async (user) => {
-    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-    await installSignedInSessionCookie(context, baseURL, user)
-    return context
-  }))
+  const contexts: BrowserContext[] = []
 
   try {
+    for (const user of [owner, exactClient, originalClient]) {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      contexts.push(context)
+      await installSignedInSessionCookie(context, baseURL, user)
+    }
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -822,11 +835,12 @@ test("category requests offer a concrete eligible service through staff targetin
     await page.reload()
     await expect(waitlistStatus(page, "Booked")).toBeVisible()
   } finally {
-    await Promise.all(contexts.map((context) => context.close()))
-    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    await cleanUpWaitlistFixtures(contexts, async () => {
+      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    })
   }
 })

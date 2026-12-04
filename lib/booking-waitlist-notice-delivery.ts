@@ -62,7 +62,7 @@ async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl
     if (hasAutomaticWaitlistRelease(notice.releaseEventId) && await lockWaitlistReleaseMode(tx, entry.practiceId) === "STAFF_ONLY") return false
     const now = new Date()
     const result = await tx.bookingWaitlistOpeningNotice.updateMany({
-      where: { id, emailSelected: true, deliveryAttemptedAt: null, ...pendingWaitlistNoticeWhere(now) },
+      where: { id, emailSelected: true, deliveryAttemptedAt: null, ...dueWaitlistNoticeWhere(now) },
       data: { deliveryAttemptedAt: now },
     })
     return result.count === 1
@@ -86,7 +86,7 @@ async function claimWaitlistSmsAttempt(notice: OpeningNotice, phone: string) {
     const now = new Date()
     const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
       where: {
-        ...pendingWaitlistNoticeWhere(now), id, recipientSmsPhone: phone, smsDeliveryAttemptedAt: null,
+        ...dueWaitlistNoticeWhere(now), id, recipientSmsPhone: phone, smsDeliveryAttemptedAt: null,
         entry: { ...openWaitlistEntryWhere(now), smsConsentPhone: phone, smsConsentedAt: { not: null }, smsWithdrawnAt: null },
       },
       data: { smsDeliveryAttemptedAt: now },

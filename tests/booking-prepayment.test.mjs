@@ -257,11 +257,13 @@ test("the write sweep releases only a hold still undispatched after taking its l
   assert.equal(uncertain.hold.state, "RELEASED")
 })
 
-test("concurrent sweeps release a mixed gift once when approval can no longer open checkout", async () => {
+test("concurrent sweeps release a mixed gift once when approval can no longer open checkout", async (t) => {
+  const now = Date.parse("2026-12-04T14:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
   const { actions, appointment, hold, operations, tx } = prepaymentServiceFixture()
   hold.state = "AWAITING_APPROVAL"
   hold.expiresAt = null
-  appointment.event.startsAt = new Date(Date.now() + 35 * 60_000)
+  appointment.event.startsAt = new Date(now + 35 * 60_000)
   let giftState = "RESERVED"
   let returnedCents = 0
   let snapshots = 0
@@ -315,13 +317,13 @@ test("concurrent sweeps release a mixed gift once when approval can no longer op
   giftState = null
   await sweep()
   giftState = "RESERVED"
-  appointment.event.startsAt = new Date(Date.now() + 37 * 60_000)
+  appointment.event.startsAt = new Date(now + 37 * 60_000)
   await sweep()
   assert.equal(snapshots, 0)
   assert.equal(hold.state, "AWAITING_APPROVAL")
   assert.equal(returnedCents, 0)
 
-  appointment.event.startsAt = new Date(Date.now() + 35 * 60_000)
+  appointment.event.startsAt = new Date(now + 35 * 60_000)
   await Promise.all([sweep(), sweep()])
   assert.equal(snapshots, 2)
   assert.equal(hold.state, "RELEASED")
