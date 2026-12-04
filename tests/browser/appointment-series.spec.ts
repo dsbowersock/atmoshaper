@@ -6,7 +6,7 @@ import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("staff review and save selected appointments while stale room conflicts stay reserved", async ({ page, baseURL, context, browser }) => {
+test("staff review and save selected appointments while stale room conflicts stay reserved", async ({ page, baseURL, context, browser }, testInfo) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
   if (!baseURL) throw new Error("Appointment series Browser-QA needs a base URL.")
   test.setTimeout(150_000)
@@ -174,7 +174,10 @@ test("staff review and save selected appointments while stale room conflicts sta
     const startsAfter = await publicStarts()
     expect(startsAfter.some(({ minute }) => minute === 9 * 60)).toBe(false)
     expect(startsAfter.some(({ minute }) => minute === 9 * 60 + 15)).toBe(true)
-    const guest = await browser.newContext({ baseURL, viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    const isMobile = testInfo.project.name === "mobile-chromium"
+    const guest = await browser.newContext({
+      baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
+    })
     try {
       const publicPage = await guest.newPage()
       await publicPage.goto(`/book/${practiceId}`)
