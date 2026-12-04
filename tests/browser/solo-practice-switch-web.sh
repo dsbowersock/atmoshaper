@@ -21,5 +21,7 @@ export ATMO_APPOINTMENT_STRIPE_WEBHOOK_SECRET=whsec_solo_switch_browser_qa
 export ATMO_APPOINTMENT_STRIPE_ORIGIN=https://bookings.example.invalid
 export ATMO_APPOINTMENT_SQUARE_ENABLED=0
 unset ATMO_APPOINTMENT_PILOT_WORKSPACE_ID ATMO_APPOINTMENT_PILOT_OWNER_USER_ID ATMO_APPOINTMENT_PILOT_BUYER_USER_ID
-export NODE_OPTIONS="--import=$PWD/tests/browser/solo-practice-stripe-preload.mjs"
+preload=${PWD//\\/\\\\}
+preload=${preload//\"/\\\"}
+export NODE_OPTIONS="--import=\"$preload/tests/browser/solo-practice-stripe-preload.mjs\""
 exec npm run dev -- --hostname 127.0.0.1 --port "$test_port"

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { registerHooks } from "node:module"
 import test from "node:test"
+import { setTimeout as delay } from "node:timers/promises"
 import * as importNotices from "../lib/calendar-import-notices.ts"
 import { isBrowserQaDatabaseTargetAuthorized } from "../scripts/assert-browser-qa-database-target.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
@@ -207,6 +208,7 @@ test("fresh and due retry notices share the first delivery batch before a slow s
 
 test("PostgreSQL checks the start after waiting for locked reservation rows", {
   skip: !isBrowserQaDatabaseTargetAuthorized() && "Requires an authorized disposable PostgreSQL database.",
+  timeout: 10_000,
 }, async () => {
   const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export%20%7B%7D", shortCircuit: true }
@@ -215,6 +217,7 @@ test("PostgreSQL checks the start after waiting for locked reservation rows", {
   const { prisma } = await import("../lib/prisma.ts")
   const actorId = `import-notice-${randomUUID()}`
   let practiceId
+  let pending
   try {
     const email = "import-notice@example.invalid"
     await prisma.user.create({ data: { id: actorId, email: `${actorId}@example.invalid` } })
@@ -240,21 +243,39 @@ test("PostgreSQL checks the start after waiting for locked reservation rows", {
     await prisma.calendarImportNotice.create({ data: {
       eventId: event.id, importAuditId: audit.id, recipientDigest: importNotices.importNoticeRecipient(secret, event.id, email),
     } })
-    const claimStarted = Promise.withResolvers()
-    let pending
     let smtpCalls = 0
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${event.id} FOR UPDATE`
       pending = importNotices.deliverCalendarImportNotice(prisma, event.id, {
         secret, async send(_email, _actorId, beforeDispatch) {
-          const claiming = beforeDispatch()
-          claimStarted.resolve()
-          if (!await claiming) return "not-attempted"
+          if (!await beforeDispatch()) return "not-attempted"
           smtpCalls++
           return true
         },
       })
-      await claimStarted.promise
+      let deliveryFinished = false
+      void pending.then(
+        () => { deliveryFinished = true },
+        () => { deliveryFinished = true },
+      )
+      // Confirm PostgreSQL actually queued the notice claim behind this writer's event lock.
+      const deadline = performance.now() + 3_000
+      let blocked = false
+      do {
+        if (deliveryFinished) assert.fail(`Delivery returned ${await pending} before reaching the event lock.`)
+        await tx.$queryRaw`SELECT pg_stat_clear_snapshot()::text`
+        const [activity] = await tx.$queryRaw`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity AS session
+            WHERE session.datname = current_database() AND session.wait_event_type = 'Lock'
+              AND session.query LIKE '%FOR UPDATE OF e, a, c, n%'
+              AND pg_backend_pid() = ANY(pg_blocking_pids(session.pid))
+          ) AS blocked
+        `
+        blocked = activity.blocked
+        if (!blocked) await delay(15)
+      } while (!blocked && performance.now() < deadline)
+      assert.equal(blocked, true, "Expected the notice claim to wait for the writer's row lock.")
       // Make the event start after the read, and keep the lock until that time has passed.
       await tx.$executeRaw`UPDATE "CalendarEvent" SET "startsAt" = (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '200 milliseconds' WHERE id = ${event.id}`
       await tx.$queryRaw`SELECT pg_sleep(0.3)::text`
@@ -275,6 +296,7 @@ test("PostgreSQL checks the start after waiting for locked reservation rows", {
     assert.deepEqual(results.sort(), ["deferred", "delivered"])
     assert.equal(smtpCalls, 1)
   } finally {
+    await pending?.catch(() => {})
     if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
     await prisma.user.deleteMany({ where: { id: actorId } })
     await prisma.$disconnect()

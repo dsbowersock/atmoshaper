@@ -21,6 +21,36 @@ import {
   resolveCiBrowserQaLaneProjects,
 } from "./browser/ci-lanes.mjs"
 import { isHeldRouteTeardownCancellation } from "./browser/held-route-teardown.ts"
+import { withBrowserFixtureCleanup } from "./browser/browser-fixture-cleanup.ts"
+
+test("browser fixture cleanup retains the test failure and attempts every teardown step", async () => {
+  const primary = new Error("journey assertion failed")
+  const contextError = new Error("browser context failed to close")
+  const databaseError = new Error("database fixture could not be removed")
+  const observed = []
+
+  await assert.rejects(withBrowserFixtureCleanup(async () => {
+    observed.push("journey")
+    throw primary
+  }, () => [
+    { async close() { observed.push("context"); throw contextError } },
+    { async close() { observed.push("provider") } },
+  ], async () => {
+    observed.push("database")
+    throw databaseError
+  }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [primary, contextError, databaseError])
+    return true
+  })
+  assert.deepEqual(observed, ["journey", "context", "provider", "database"])
+  for (const expected of [primary, contextError]) {
+    await assert.rejects(withBrowserFixtureCleanup(async () => {
+      if (expected === primary) throw primary
+    }, () => [{ async close() { if (expected === contextError) throw contextError } }], async () => {}),
+    (error) => error === expected)
+  }
+})
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8")

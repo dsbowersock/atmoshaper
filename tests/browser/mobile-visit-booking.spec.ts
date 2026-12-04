@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("mobile booking reserves travel around private commitments and keeps the address in authorized views", async ({ page, context, browser, baseURL }, testInfo) => {
@@ -67,7 +68,7 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await visitor.getByLabel("State abbreviation").fill("OH")
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction(async (tx) => {
       for (const person of [owner, staff]) await tx.user.create({ data: { ...person, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -208,11 +209,10 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await expect(staffPage.locator(".fc-event").filter({ hasText: officeTitle })).toBeVisible()
     await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
     expect(await staffPage.content()).not.toContain(destination)
-  } finally {
-    await Promise.all([...guests, restricted].map((guest) => guest.close()))
+  }, () => [...guests, restricted], async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, staff.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, staff.id] } } })
-  }
+  })
 })

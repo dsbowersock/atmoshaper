@@ -3,6 +3,7 @@ import { devices, expect, test, type Locator, type Page, type Route } from "@pla
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { classSeller, startClassGroupPaymentFixture } from "./class-group-payment-fixture"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
@@ -31,7 +32,7 @@ test("staff publish a class and concurrent client bookings fill only the availab
   const accounts = await Promise.all([ada, lin, visitor, owner].map(() =>
     browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })))
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction([
       ...identities.map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -263,13 +264,12 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await outside.goto(bookingPath)
     await expect(outside.getByText("This class is full.", { exact: true }).filter({ visible: true })).toBeVisible()
     await expect(outside.getByText("Room setup verified", { exact: true })).toHaveCount(0)
-  } finally {
-    await Promise.all(accounts.map((account) => account.close()))
+  }, () => accounts, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
-  }
+  })
 })
 
 test("staff publish a recurring class and manage each occurrence independently", async ({ page, browser, context, baseURL }) => {
@@ -295,7 +295,7 @@ test("staff publish a recurring class and manage each occurrence independently",
   const clientContexts = await Promise.all([guest, otherGuest].map(() =>
     browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })))
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction([
       ...accounts.map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -416,13 +416,12 @@ test("staff publish a recurring class and manage each occurrence independently",
     await seriesNav.getByRole("link", { name: /^Session 1 ·/ }).click()
     await expect(main.locator("dl").getByText(/11:00.*11:30/)).toBeVisible()
     await expect(main.getByLabel("Attendance")).toHaveValue("ATTENDED")
-  } finally {
-    await Promise.all(clientContexts.map((account) => account.close()))
+  }, () => clientContexts, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: accounts.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: accounts.map(({ id }) => id) } } })
-  }
+  })
 })
 
 test("class checkout reserves and settles the whole named group through one original-seller payment", async ({ page, browser, context, baseURL, isMobile }) => {
@@ -449,7 +448,7 @@ test("class checkout reserves and settles the whole named group through one orig
   const customerContexts = await Promise.all(buyers.map(() => browser.newContext(profile)))
   const payments = await startClassGroupPaymentFixture()
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction([
       ...users.map((actor) => prisma.user.create({ data: {
         ...actor, emailVerified: new Date(),
@@ -620,23 +619,15 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(firstAttendance.getByText("Attendance saved.", { exact: true })).toBeVisible()
     await page.reload()
     await expect(attendance).toHaveValue("ATTENDED")
-  } finally {
-    // A failed browser close must still allow payment and database teardown.
-    const teardown = await Promise.allSettled([...customerContexts.map((account) => account.close()), payments.close()])
-    const errors = teardown.flatMap((result) => result.status === "rejected" ? [result.reason] : [])
-    try {
-      await prisma.calendarClassGroupOrder.deleteMany({ where: { calendarClass: { event: { practiceId } } } })
-      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      const userIds = users.map(({ id }) => id)
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    } catch (error) {
-      errors.push(error)
-    }
-    if (errors.length) throw new AggregateError(errors, "Class group fixture cleanup failed.")
-  }
+  }, () => [...customerContexts, payments], async () => {
+    await prisma.calendarClassGroupOrder.deleteMany({ where: { calendarClass: { event: { practiceId } } } })
+    await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    const userIds = users.map(({ id }) => id)
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+  })
 })
 
 test("course enrollment reserves a place in each session and gives staff a separate roster for each date", async ({ page, browser, context, baseURL, isMobile }) => {
@@ -661,7 +652,7 @@ test("course enrollment reserves a place in each session and gives staff a separ
   const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], timezoneId: "UTC", locale: "en-US" }
   const accounts = await Promise.all([participant, dropIn, other].map(() => browser.newContext(profile)))
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction([
       ...identities.map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -834,11 +825,10 @@ test("course enrollment reserves a place in each session and gives staff a separ
     await sessionLink(3).click()
     await expect(seatCount("1 of 1 seats reserved")).toBeVisible()
     await expect(participantRow(courseWon ? participant.name : other.name)).toBeVisible()
-  } finally {
-    await Promise.all(accounts.map((account) => account.close()))
+  }, () => accounts, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
-  }
+  })
 })

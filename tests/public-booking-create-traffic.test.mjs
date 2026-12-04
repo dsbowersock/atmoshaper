@@ -421,7 +421,9 @@ function loadBookingCreateAction({
         practiceStripeMerchant: { findUnique: async ({ where }) => where.practiceId === "practice-1" ? stripeMerchant : practitionerMerchant },
         bookingPrepayment: { create: async ({ data }) => {
           const group = staged.bookingRows.find((row) => row.id === data.bookingGroupId)
-          group.prepayment = data
+          // Store the card consent relation as Prisma returns it on replay.
+          const { cardConsent, ...prepayment } = data
+          group.prepayment = { ...prepayment, cardConsent: cardConsent?.create ?? null }
         } },
         bookingGroup: {
           async findFirst(query) {
@@ -1508,7 +1510,16 @@ describe("public booking create traffic", () => {
         assert.equal(proposed.practiceClientId, "buyer-client")
         assert.equal(originalGroup.status, "CONFIRMED")
       }
-      if (card) assert.equal(proposed.prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
+      if (card) {
+        const replay = await available.requestBookingSequence({ status: "IDLE" }, bookingForm(input))
+        assert.deepEqual(replay, accepted)
+        assert.equal(proposed.prepayment.cardConsent.termsKey, input.cardReserveTerms)
+        const changed = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({
+          ...input, cardReserveTerms: "[1000,24,15,1000,500]",
+        }))
+        assert.equal(changed.status, "CONFLICT")
+        assert.equal(available.bookingRows.length, 1)
+      }
       assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-hold-transferred").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-advance-cleared").length, 1)

@@ -3,6 +3,7 @@ import { devices, expect, test, type BrowserContext, type Page, type Request } f
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startSoloPracticePaymentFixture } from "./solo-practice-switch-payment"
 
@@ -79,7 +80,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
   const buyerContext = await browser.newContext(browserOptions)
   const visitorContext = await browser.newContext(browserOptions)
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     await prisma.$transaction([
       ...[owner, buyer, visitor].map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -244,14 +245,13 @@ test("prepaid appointment packages and class passes settle once and remain visib
     expect(cancelledSeat.classEnrollmentId).toBeNull()
     expect(cancelledSeat.cancellationOutcome).toBe("ORDINARY_CANCELLATION")
     expect(cancelledSeat.creditRestoredAt).toBeTruthy()
-  } finally {
-    await Promise.all([buyerContext.close(), visitorContext.close()])
+  }, () => [buyerContext, visitorContext], async () => {
     await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const users = [owner.id, buyer.id, visitor.id]
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users } } })
     await prisma.user.deleteMany({ where: { id: { in: users } } })
-  }
+  })
 })
 
 function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL", calendarOutcomes = false) {
@@ -275,7 +275,7 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
     const date = startsAt.toISOString().slice(0, 10)
     const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC" }
     const contexts: BrowserContext[] = []
-    try {
+    await withBrowserFixtureCleanup(async () => {
       const customer = await browser.newContext(profile)
       contexts.push(customer)
       const outsider = approvalMode === "AUTO_CONFIRM" && !calendarOutcomes ? await browser.newContext(profile) : null
@@ -528,22 +528,15 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
       await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(1)
 
       expect(payment.checkoutCount()).toBe(2)
-    } finally {
-      const closed = await Promise.allSettled(contexts.map((browserContext) => browserContext.close()))
-      try {
-        await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
-        await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
-        await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId } } })
-        await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
-        await prisma.practice.deleteMany({ where: { id: practiceId } })
-        await prisma.legalAcceptance.deleteMany({ where: { userId: { in: actors.map(({ id }) => id) } } })
-        await prisma.user.deleteMany({ where: { id: { in: actors.map(({ id }) => id) } } })
-      } finally {
-        await payment.close()
-      }
-      const closeFailure = closed.find((result) => result.status === "rejected")
-      if (closeFailure) throw closeFailure.reason
-    }
+    }, () => [...contexts, payment], async () => {
+      await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
+      await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
+      await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId } } })
+      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: actors.map(({ id }) => id) } } })
+      await prisma.user.deleteMany({ where: { id: { in: actors.map(({ id }) => id) } } })
+    })
   })
 }
 

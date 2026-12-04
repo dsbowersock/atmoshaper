@@ -5,6 +5,7 @@ import { calendarDateParts, dateAtMinute } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startSoloPracticePaymentFixture } from "./solo-practice-switch-payment"
 
@@ -139,7 +140,7 @@ test("an independent practice switches its scheduling and booking to a practice-
   let paymentFixture: Awaited<ReturnType<typeof startSoloPracticePaymentFixture>> = null
   let practiceId: string | null = null
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     const payments = await startSoloPracticePaymentFixture()
     paymentFixture = payments
     if (requireFull && !payments) throw new Error("The complete solo practice switch requires the Stripe fixture.")
@@ -433,26 +434,18 @@ test("an independent practice switches its scheduling and booking to a practice-
     } else {
       await test.step.skip("Email only matching waitlist clients and let simultaneous claims secure one exact opening", () => {})
     }
-  } finally {
-    // The fixture can report a saved Stripe error after closing. Always remove synthetic rows.
-    const teardown = await Promise.allSettled([customer.close(), ...waiterContexts.map((waiter) => waiter.close()), paymentFixture?.close()])
-    const errors = teardown.flatMap((result) => result.status === "rejected" ? [result.reason] : [])
-    try {
-      const ownedPractice = practiceId ?? (await prisma.practice.findFirst({ where: { createdById: owner.id }, select: { id: true } }))?.id
-      if (ownedPractice) {
-        await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: ownedPractice } } } })
-        await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: ownedPractice } } })
-        await prisma.calendarEvent.deleteMany({ where: { practiceId: ownedPractice } })
-        await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: ownedPractice } })
-        await prisma.practice.delete({ where: { id: ownedPractice } })
-      }
-      const userIds = users.map(({ id }) => id)
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    } catch (error) {
-      errors.push(error)
+  }, () => [customer, ...waiterContexts, ...(paymentFixture ? [paymentFixture] : [])], async () => {
+    const ownedPractice = practiceId ?? (await prisma.practice.findFirst({ where: { createdById: owner.id }, select: { id: true } }))?.id
+    if (ownedPractice) {
+      await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: ownedPractice } } } })
+      await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: ownedPractice } } })
+      await prisma.calendarEvent.deleteMany({ where: { practiceId: ownedPractice } })
+      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: ownedPractice } })
+      await prisma.practice.delete({ where: { id: ownedPractice } })
     }
-    if (errors.length) throw new AggregateError(errors, "Solo practice fixture cleanup failed.")
-  }
+    const userIds = users.map(({ id }) => id)
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+  })
 })
