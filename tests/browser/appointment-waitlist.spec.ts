@@ -292,7 +292,7 @@ test("guest booking approval requires proof from the joining browser before reso
   }
 })
 
-test("a cancellation emails the exact opening once and concurrent claims create one approval request", async ({ page, browser, baseURL }) => {
+test("a cancellation sends exact openings to category and exact entries and concurrent claims create one approval request", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires a disposable database and the loopback SMTP fixture.")
   if (!baseURL || !mailbox) throw new Error("Waitlist browser QA needs a base URL and fixture mailbox.")
@@ -324,7 +324,7 @@ test("a cancellation emails the exact opening once and concurrent claims create 
       } })),
       prisma.practice.create({ data: {
         id: practiceId, slug: practiceId, name: "Synthetic cancellation practice", timezone: "UTC", publicLocationLabel: "Studio A",
-        bookingPolicy: { create: { minNoticeMinutes: 30, approvalMode: "MANUAL", publicRosterConfigured: true } },
+        bookingPolicy: { create: { minNoticeMinutes: 30, approvalMode: "MANUAL", publicRosterConfigured: true, waitlistCategoryRanking: "HIGHEST_PRICE" } },
         memberships: { create: { userId: owner.id, role: "OWNER" } },
         availabilityRules: { create: { therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(),
           startMinute: 9 * 60, endMinute: 15 * 60, timezone: "UTC" } },
@@ -335,13 +335,20 @@ test("a cancellation emails the exact opening once and concurrent claims create 
         membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
       } }),
     ])
+    const category = await prisma.serviceCategory.create({ data: {
+      practiceId, name: "Massage", nameKey: createHash("sha256").update("massage").digest("hex"),
+    } })
     const [primary, addOn] = await Promise.all([
-      prisma.serviceType.create({ data: { practiceId, name: "Synthetic massage", durationMinutes: 30,
+      prisma.serviceType.create({ data: { practiceId, categoryId: category.id, name: "Synthetic massage", durationMinutes: 30,
         cancellationPolicy: "Contact the practice before changing your appointment.",
-        variants: { create: { name: "Restorative", durationMinutes: 30, bufferBeforeMinutes: 15 } } }, include: { variants: true } }),
+        variants: { create: [
+          { name: "Restorative", durationMinutes: 30, bufferBeforeMinutes: 15, priceCents: 6000 },
+          { name: "Premium", durationMinutes: 30, bufferBeforeMinutes: 15, priceCents: 9000 },
+        ] } }, include: { variants: true } }),
       prisma.serviceType.create({ data: { practiceId, name: "Synthetic stretch", durationMinutes: 15, bookingRole: "ADD_ON",
         variants: { create: { name: "Stretch", durationMinutes: 15 } } }, include: { variants: true } }),
     ])
+    const standard = primary.variants.find(({ name }) => name === "Restorative")!
     const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: customer.id } })
     const event = await prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, title: "Synthetic massage", startsAt: new Date(+startsAt - 15 * 60_000), endsAt,
@@ -349,7 +356,7 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     } })
     const appointment = await prisma.appointment.create({ data: {
       practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: event.id, serviceTypeId: primary.id,
-      serviceVariantId: primary.variants[0].id, startsAt, endsAt, status: "CONFIRMED",
+      serviceVariantId: standard.id, startsAt, endsAt, status: "CONFIRMED",
     } })
     for (const user of [first, second, excluded]) {
       const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id } })
@@ -357,7 +364,8 @@ test("a cancellation emails the exact opening once and concurrent claims create 
         ? { startsAt: new Date(+startsAt - 90 * 60_000), endsAt: new Date(+startsAt - 45 * 60_000) }
         : { startsAt, endsAt }
       await prisma.bookingWaitlistEntry.createMany({ data: Array.from({ length: user === first ? 2 : 1 }, () => ({
-        practiceId, practiceClientId: client.id, createdById: user.id, primaryServiceVariantId: primary.variants[0].id,
+        practiceId, practiceClientId: client.id, createdById: user.id,
+        ...(user === first ? { requestedCategoryId: category.id } : { primaryServiceVariantId: standard.id }),
         addOnServiceVariantIds: [addOn.variants[0].id], requestedPressureLevel: 3,
         preferredProviderId: owner.id, providerPreference: user === first ? "REQUIRED" : "PREFERRED",
         preferredLocationId: practiceId, locationPreference: "REQUIRED",
@@ -398,6 +406,8 @@ test("a cancellation emails the exact opening once and concurrent claims create 
     await claimantTwo.goto(opening(first.email)!)
     await expect(claimantTwo.getByText("This waitlist opening is unavailable.")).toBeVisible()
     await Promise.all([claimantOne.goto(opening(first.email)!), claimantTwo.goto(opening(second.email)!)])
+    await expect(claimantOne.getByRole("main").getByText(/Synthetic massage · Premium/)).toBeVisible()
+    await expect(claimantTwo.getByRole("main").getByText(/Synthetic massage · Restorative/)).toBeVisible()
     for (const claimant of [claimantOne, claimantTwo]) {
       await expect(claimant.getByText(/2:00 PM/).first()).toBeVisible()
       await expect(claimant.getByText("Synthetic stretch", { exact: false }).first()).toBeVisible()
