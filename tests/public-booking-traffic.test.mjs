@@ -1,3 +1,4 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
@@ -316,6 +317,7 @@ function loadAvailabilityRoute({
       },
     },
     "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => hasSchedulingAccess },
   })

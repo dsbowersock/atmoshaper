@@ -13,11 +13,13 @@ import {
 import {
   cachedPublicBookingSequenceOptions,
   MAX_PUBLIC_ADD_ONS,
+  MobileVisitOutsideServiceAreaError,
   normalizePublicBookingSequenceDescriptor,
   publicBookingSequenceOptions,
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
   PublicBookingCatalogUnavailableError,
 } from "@/lib/public-booking-sequences"
+import { mobilePostalCode } from "@/lib/mobile-practice-visits"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { appointmentPilotBookingAccess, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
@@ -103,6 +105,27 @@ export async function POST(
       return NextResponse.json({ options: projectPublicBookingOptions(options) }, { headers })
     } catch {
       return NextResponse.json({ error: "Unable to load booking options." }, { status: 400, headers })
+    }
+  }
+
+  if (descriptor.mobilePostalCode) {
+    const headers = { "Cache-Control": "private, no-store" }
+    if (!limiterDecision.allowed) {
+      return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503, headers })
+    }
+    try {
+      const { options, allowGuestBooking } = await publicBookingSequenceOptions({
+        practiceId: publicPractice.id, ...descriptor, viewerUserId,
+        maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, requireFixedLocation: true,
+      })
+      if (!allowGuestBooking) {
+        return NextResponse.json({ error: "Sign in to load mobile appointment times." }, { status: 401, headers })
+      }
+      return NextResponse.json({ options: projectPublicBookingOptions(options) }, { headers })
+    } catch (error) {
+      const copy = error instanceof MobileVisitOutsideServiceAreaError
+        ? "Mobile visits are unavailable in this service area." : "Unable to load mobile appointment times."
+      return NextResponse.json({ error: copy }, { status: 400, headers })
     }
   }
 
@@ -263,6 +286,8 @@ function publicAvailabilityDescriptorIsBounded(body: Record<string, unknown>): b
     if (addOnIds.some((value) => !publicBookingIdentifierIsBounded(value, false))) return false
   }
 
+  if (body.mobilePostalCode !== undefined && (typeof body.mobilePostalCode !== "string"
+    || body.mobilePostalCode.length !== 5 || !mobilePostalCode(body.mobilePostalCode))) return false
   if (body.fixedLocationId !== undefined && !publicBookingIdentifierIsBounded(body.fixedLocationId, true)) return false
   return body.preferredProviderId === undefined
     || body.preferredProviderId === null

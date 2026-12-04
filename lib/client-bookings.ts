@@ -9,6 +9,7 @@ import type { appointmentSmsReplyScope } from "@/lib/appointment-sms-reply-scope
 import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
+import { readMobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import { getAuthSecret } from "@/lib/auth-env"
 import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
@@ -76,7 +77,7 @@ function canReplaceBooking(rows: Booking, now: Date) {
   return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
     row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment
-    && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart)
+    && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
 
 /** Bind submissions to the appointment and Calendar state shown before the client acted. */
@@ -128,6 +129,7 @@ function bookingModel(rows: Booking, now: Date) {
     initialService: first.serviceVariantId,
     timeZone: first.bookingTimezone ?? first.event.timezone,
     fixedLocation: bookedFixedLocation(first),
+    mobileVisitAddress: readMobileVisitAddress(first.mobileVisitAddress),
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       id: row.id, progress: clientAppointmentProgress(row, now),

@@ -1,3 +1,4 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import assert from "node:assert/strict"
@@ -65,6 +66,7 @@ function fixture(options = {}) {
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/appointment-progress": appointmentProgress,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },

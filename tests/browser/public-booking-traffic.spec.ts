@@ -90,6 +90,7 @@ async function buildPublicBookingFixtureBundle() {
     "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
     "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
     "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
+    "@/lib/mobile-practice-visits$": "lib/mobile-practice-visits.ts",
   }
   const pickerDependencies = Object.fromEntries(Object.entries(sourceDependencies).map(([specifier, source]) => {
     const compiledPath = path.join(bundleRoot, `${path.basename(source, path.extname(source))}.js`)

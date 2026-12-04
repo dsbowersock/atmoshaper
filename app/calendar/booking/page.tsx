@@ -38,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
 import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { fixedLocationHours } from "@/lib/fixed-practice-locations"
+import { MobileVisitSettings } from "./mobile-visit-settings"
 import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
 
@@ -52,7 +53,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string; mobileStatus?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -81,6 +82,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     where: { id: membership.practiceId },
     include: {
       bookingPolicy: true,
+      mobileVisitSettings: membership.role === "OWNER",
       fixedLocations: membership.role !== "THERAPIST" ? { orderBy: { name: "asc" } } : false,
       squareMerchant: true,
       providerBookingPolicies: true,
@@ -95,7 +97,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
       },
       serviceTypes: {
         where: { active: true },
-        include: { variants: { where: { active: true }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
+        include: { variants: { where: { active: true }, include: { _count: { select: { resourceRequirements: true } } }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
         orderBy: { name: "asc" },
       },
     },
@@ -410,11 +412,17 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           )}
         </TabsContent>
 
-        {canManagePracticePolicy && <TabsContent value="locations">
+        {canManagePracticePolicy && <TabsContent value="locations" className="space-y-4">
           <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
             canAdd={locationAccess.view.allLocations && locationAccess.change.allLocations}
             locations={(practice.fixedLocations ?? []).filter(({ id }) => allowsCalendarLocation(locationAccess.view, id))
               .map((row) => ({ ...row, weeklyHours: fixedLocationHours(row.weeklyHours), canEdit: canChangeCalendarLocation(locationAccess, row.id) }))} />
+          {membership.role === "OWNER" && <MobileVisitSettings practiceId={practice.id} timezone={practice.timezone}
+            settings={practice.mobileVisitSettings} status={query?.mobileStatus}
+            providers={practice.memberships.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Provider" }))}
+            services={practice.serviceTypes.filter(({ clientVisible, bookingRole }) => clientVisible && bookingRole === "PRIMARY")
+              .flatMap(({ name, variants }) => variants.filter(({ clientVisible, _count }) => clientVisible && !_count.resourceRequirements)
+                .map((variant) => ({ id: variant.id, label: `${name} · ${variant.name}` })))} />}
         </TabsContent>}
 
         <TabsContent value="public-page" className="space-y-4">

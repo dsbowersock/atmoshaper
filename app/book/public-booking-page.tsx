@@ -92,6 +92,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         name: true,
         timezone: true,
         publicLocationLabel: true,
+        mobileVisitSettings: { select: { published: true, providerIds: true, serviceVariantIds: true } },
         fixedLocations: {
           where: { published: true },
           select: { id: true, name: true, address: true, timezone: true, weeklyHours: true },
@@ -333,6 +334,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       return [[id, { id, label: parent ? `${parent.name} / ${name}` : name }]] as const
     })).values()].sort((left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id))
     : []
+  const mobileSettings = practice.mobileVisitSettings
+  const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule
+    ? guestEligibleProviders.filter(({ userId }) => (!therapist || therapist.userId === userId) && mobileSettings.providerIds.includes(userId)).map(({ userId }) => userId) : []
+  const mobileServices = primaryServices.flatMap(({ variants }) => variants)
+    .filter(({ id }) => mobileSettings?.serviceVariantIds.includes(id)).map(({ id }) => id)
   const bookingModel = {
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
@@ -386,6 +392,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     })),
     providers: providerPreferences,
     locationLabel: practice.publicLocationLabel,
+    ...(mobileProviders.length && mobileServices.length
+      ? { mobileVisit: { providers: mobileProviders, services: mobileServices } } : {}),
     fixedLocations: waitlistOpening ? [] : practice.fixedLocations.map((location) => ({
       ...location, weeklyHours: fixedLocationHours(location.weeklyHours),
     })),

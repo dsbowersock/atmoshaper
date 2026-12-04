@@ -1,3 +1,4 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
@@ -720,6 +721,7 @@ function loadBookingCreateAction({
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/fixed-practice-locations": fixedPracticeLocations,
+      "@/lib/mobile-practice-visits": mobilePracticeVisits,
       "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
       "@/lib/public-booking-sequences": {

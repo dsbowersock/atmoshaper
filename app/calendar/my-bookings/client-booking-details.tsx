@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
 import { AppointmentNoticeFields } from "@/app/book/appointment-notice-fields"
+import { mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
 import { appointmentProgressLabel } from "@/lib/appointment-progress"
 import { submitAppointmentNoticePreferences, submitClientBookingAction, submitClientBookingCheckIn } from "./actions"
 import { clientBookingDate, clientBookingStatus } from "./display"
@@ -64,6 +65,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   return (
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
+      {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
       <ul className="space-y-3">
         {model.appointments.map((item) => (
           <li key={item.id}>
@@ -83,7 +85,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
         <p>Online cancellation deadline {date(model.cancelBy)}.</p>
         {model.cardNoticeHours !== null && <p>The accepted card policy requires {model.cardNoticeHours} hours of notice to avoid a late cancellation fee.</p>}
         {model.hasPayment && <p>Contact the practice about refunds for this booking.</p>}
-        {(model.contactPractice || (!model.canCancel && model.appointments.some(({ status }) => status === "REQUESTED" || status === "CONFIRMED")))
+        {(model.mobileVisitAddress || model.contactPractice || (!model.canCancel && model.appointments.some(({ status }) => status === "REQUESTED" || status === "CONFIRMED")))
           && <p>Contact the practice if you need to change this booking.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
