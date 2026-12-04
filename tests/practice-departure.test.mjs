@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import * as waitlistCategoryRanking from "../lib/booking-waitlist-category-ranking.ts"
 import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
 import * as capability from "../lib/practice-departure-capability.ts"
@@ -167,6 +168,7 @@ function revokedOperatorFixture({
     $transaction: (work) => work(tx),
   }
   const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
+    "@/lib/booking-waitlist-category-ranking": waitlistCategoryRanking,
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
   const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
