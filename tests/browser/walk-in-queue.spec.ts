@@ -51,6 +51,7 @@ test("reception can record an arrival, recover its countdown, and mark it left",
   const fixture = await createPractice()
   try {
     await installSignedInSessionCookie(page.context(), baseURL, fixture.staff)
+    await page.clock.install()
     await page.goto(`/calendar?practice=${fixture.practiceId}`)
     const link = page.locator("main:visible").getByRole("link", { name: "Walk-in queue" })
     await expect(link).toHaveAttribute("href", fixture.path)
@@ -67,10 +68,13 @@ test("reception can record an arrival, recover its countdown, and mark it left",
     await expect(countdown).not.toHaveText(first ?? "")
     await page.reload()
     await expect(countdown).toHaveText(/14:[0-5]\d remaining/)
-    await page.clock.setFixedTime(Date.now() + 16 * 60_000)
+    await page.clock.setSystemTime(Date.now() + 16 * 60_000)
+    await page.clock.runFor(1_000)
+    await expect(countdown).toHaveText(/14:[0-5]\d remaining/)
+    await page.clock.fastForward(16 * 60_000)
     await expect(countdown).toHaveText("Countdown ended")
     await expect(row.getByText("Waiting", { exact: true })).toBeVisible()
-    await page.clock.setFixedTime(Date.now())
+    await page.clock.setSystemTime(Date.now())
 
     await row.getByLabel("Update countdown (minutes)").fill("25")
     await row.getByRole("button", { name: "Set countdown" }).click()
