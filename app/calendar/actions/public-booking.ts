@@ -21,7 +21,7 @@ import {
   waitlistManagementPath,
   waitlistPreferencesFromForm,
 } from "@/lib/booking-waitlist"
-import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
+import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
@@ -123,6 +123,7 @@ type WaitlistSelection = PublicWaitlistRequestSelection & {
 }
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   replacement?: BookingReplacementRequest
+  waitlistOpeningId: string
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
   prepaymentTotal: string
@@ -321,7 +322,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     prepaymentTotal,
     cardReserveTerms,
     waitlistOpeningId,
-    selection: { ...selection, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
+    selection: { ...selection, waitlistOpeningId, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
       replacement: replacement?.request },
     owner,
     limiterOwner: userId
@@ -424,7 +425,8 @@ function publicBookingPersistedSelectionMatches(
     || existing.replacement.originalRevision !== replacement.originalRevision
     || existing.practiceClientId !== replacement.practiceClientId : Boolean(existing.replacement)) return false
 
-  if ((existing.prepayment?.policyVersion ?? "") !== selection.prepaymentPolicyVersion
+  if ((existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
+    || (existing.prepayment?.policyVersion ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
     || existing.requestedPressureLevel !== selection.requestedPressureLevel
@@ -648,7 +650,12 @@ function publicBookingClientIdentity(formData: FormData, userId: string | null):
  * Resolves the canonical practice client for public booking writes without
  * requiring anonymous guests to create account records.
  */
-async function ensureBookingPracticeClient(tx: Prisma.TransactionClient, practiceId: string, identity: BookingClientIdentity) {
+async function ensureBookingPracticeClient(
+  tx: Prisma.TransactionClient,
+  practiceId: string,
+  identity: BookingClientIdentity,
+  verifiedGuestClientId?: string,
+) {
   if (identity.practiceClientId) {
     const existing = await tx.practiceClient.findFirst({
       where: { id: identity.practiceClientId, practiceId },
@@ -665,10 +672,13 @@ async function ensureBookingPracticeClient(tx: Prisma.TransactionClient, practic
       where: {
         practiceId,
         userId: null,
-        email: identity.guestEmail,
+        ...(verifiedGuestClientId ? { id: verifiedGuestClientId } : { email: identity.guestEmail }),
       },
       orderBy: { updatedAt: "desc" },
     })
+    if (verifiedGuestClientId && !existingGuest) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+    }
     if (existingGuest) {
       return tx.practiceClient.update({
         where: { id: existingGuest.id },
@@ -827,6 +837,7 @@ async function createBookingSequenceMutation({
   forceStatus,
   waitlistEntryId,
   guestWaitlistProofs,
+  guestOpeningToken,
   publicRequest,
   networkIdentifier,
 }: {
@@ -842,6 +853,7 @@ async function createBookingSequenceMutation({
   forceStatus?: "CONFIRMED"
   waitlistEntryId?: string
   guestWaitlistProofs?: ReadonlyMap<string, string>
+  guestOpeningToken?: string
   publicRequest?: PreparedPublicBookingRequest
   networkIdentifier?: string
 }) {
@@ -850,8 +862,15 @@ async function createBookingSequenceMutation({
     const access = publicRequest ? await appointmentPilotBookingAccess(tx, practiceId, userId)
       : privateConversion ? "private" : "public"
     if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
+    if (publicRequest) await acquirePublicRequestLock(tx, publicRequest.owner)
+    const openingId = publicRequest?.waitlistOpeningId
+    const notice = openingId ? await readWaitlistOpening(tx, openingId, {
+      userId, guestEmail: clientIdentity?.guestEmail, guestBrowserToken: guestOpeningToken,
+    }) : null
+    if (openingId && !notice) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+    }
     if (publicRequest) {
-      await acquirePublicRequestLock(tx, publicRequest.owner)
       const existing = await findPublicBookingRequest(tx, publicRequest.owner)
       const replayDecision = publicRequestReplayDecision(
         existing,
@@ -885,9 +904,6 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
 
-    const notice = publicRequest?.waitlistOpeningId ? await readWaitlistOpening(tx, publicRequest.waitlistOpeningId, {
-      userId, guestEmail: clientIdentity?.guestEmail,
-    }) : null
     let exactOpening
     if (publicRequest?.waitlistOpeningId) {
       const selection = notice && !notice.claimedBookingGroupId && waitlistOpeningSelection(notice)
@@ -1016,8 +1032,14 @@ async function createBookingSequenceMutation({
       sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
     let squareConsentSeller: string | undefined
 
-    const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId })
+    // Exclusive guest claims bind to the entry's exact client even when another local client shares the email.
+    const verifiedGuestOpening = notice?.timedOffer && !userId ? notice : null
+    const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId },
+      verifiedGuestOpening?.entry.practiceClientId)
     const verifiedGuestWaitlistEntryIds = await verifiedGuestBookingWaitlistEntries(tx, practiceId, practiceClient.id, guestWaitlistProofs)
+    if (verifiedGuestOpening && !verifiedGuestWaitlistEntryIds.includes(verifiedGuestOpening.entryId)) {
+      verifiedGuestWaitlistEntryIds.push(verifiedGuestOpening.entryId)
+    }
     const bookingGroup = await tx.bookingGroup.create({
       data: {
         ...(publicRequest ? { id: publicRequest.owner.id } : {}),
@@ -1394,6 +1416,13 @@ export async function requestBookingSequence(
   try {
     if (await appointmentPilotBookingAccess(prisma, prepared.practiceId, userId) === "denied") return publicBookingUnavailable()
     const networkIdentifier = authRequestNetworkIdentifier({ headers: requestHeaders })
+    const guestCookies = userId ? null : await cookies()
+    const guestOpeningToken = guestCookies && prepared.waitlistOpeningId
+      ? guestCookies.get(waitlistGuestOpeningCookieName(prepared.waitlistOpeningId))?.value : undefined
+    // Receipt replay uses the same guest authorization as the original claim.
+    if (guestCookies && prepared.waitlistOpeningId && !await readWaitlistOpening(prisma, prepared.waitlistOpeningId, {
+      userId: null, guestEmail: prepared.clientIdentity.guestEmail, guestBrowserToken: guestOpeningToken,
+    })) return publicBookingSelectionUnavailable()
     const replay = await publicBookingReplayIfPresent(prepared)
     if (replay) {
       return replay.prepaymentAppointmentId
@@ -1411,7 +1440,8 @@ export async function requestBookingSequence(
       requestedPressureLevel: prepared.requestedPressureLevel,
       startsAt: prepared.startsAt,
       preferredProviderId: prepared.preferredProviderId,
-      guestWaitlistProofs: userId ? undefined : readWaitlistGuestBookingProofs((await cookies()).getAll()),
+      guestWaitlistProofs: guestCookies ? readWaitlistGuestBookingProofs(guestCookies.getAll()) : undefined,
+      guestOpeningToken,
       publicRequest: prepared,
       networkIdentifier,
     })

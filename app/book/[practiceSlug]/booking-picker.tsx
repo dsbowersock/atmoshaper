@@ -88,6 +88,7 @@ export type BookingOptionModel = {
     id: string
     option: SequenceOption
     expiresAt?: string
+    verifiedGuestEmail?: string
     addOnServiceVariantIds: string[]
     requestedPressureLevel: number
     preferredProviderId: string
@@ -352,7 +353,7 @@ export function BookingPicker({
   const [selectedWeekStartKey, setSelectedWeekStartKey] = useState("")
   const [selectedSequenceKey, setSelectedSequenceKey] = useState("")
   const [guestName, setGuestName] = useState("")
-  const [guestEmail, setGuestEmail] = useState("")
+  const [guestEmail, setGuestEmail] = useState(opening?.verifiedGuestEmail ?? "")
   const [guestPhone, setGuestPhone] = useState("")
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
@@ -794,7 +795,9 @@ export function BookingPicker({
         <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 sm:px-6 lg:px-8 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
           {opening ? <AppSurface title="Waitlist opening">
             <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
-            <p>Enter the email address that received this opening.</p>
+            <p>{opening.verifiedGuestEmail
+              ? "Your email is verified. Enter your name and phone to continue."
+              : "Enter the email address that received this opening."}</p>
             <Button disabled={!canContinueToTime} onClick={() => setActiveStep("time")}>Review booking</Button>
           </AppSurface> : <Card className="border-border/80 bg-card/95 shadow-lg shadow-black/15 backdrop-blur">
             <CardHeader>
@@ -871,6 +874,7 @@ export function BookingPicker({
               guestName={guestName}
               guestEmail={guestEmail}
               guestPhone={guestPhone}
+              verifiedGuestEmail={Boolean(opening?.verifiedGuestEmail)}
               loginHref={loginHref}
               registerHref={registerHref}
               onGuestNameChange={setGuestName}
@@ -1504,6 +1508,7 @@ function AccountBenefitsCard({
   guestName,
   guestEmail,
   guestPhone,
+  verifiedGuestEmail,
   loginHref,
   registerHref,
   onGuestNameChange,
@@ -1513,6 +1518,7 @@ function AccountBenefitsCard({
   guestName: string
   guestEmail: string
   guestPhone: string
+  verifiedGuestEmail: boolean
   loginHref: string
   registerHref: string
   onGuestNameChange: (value: string) => void
@@ -1528,11 +1534,11 @@ function AccountBenefitsCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Your contact information</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
+            {!verifiedGuestEmail && <p className="mt-2 text-sm text-muted-foreground">
               You can book as a guest. A free account can save these details and make request status easier to track later.
-            </p>
+            </p>}
           </div>
-          <Dialog>
+          {!verifiedGuestEmail && <Dialog>
             <DialogTrigger asChild>
               <Button type="button" variant="outline" size="sm">
                 <UserPlus data-icon="inline-start" />
@@ -1568,7 +1574,7 @@ function AccountBenefitsCard({
                 </DialogClose>
               </DialogFooter>
             </DialogContent>
-          </Dialog>
+          </Dialog>}
         </div>
       </div>
         <div className="space-y-2">
@@ -1577,7 +1583,7 @@ function AccountBenefitsCard({
         </div>
         <div className="space-y-2">
           <Label htmlFor="guestEmail">Email</Label>
-          <Input id="guestEmail" name="guestEmail" type="email" value={guestEmail} onChange={(event) => onGuestEmailChange(event.target.value)} autoComplete="email" required />
+          <Input id="guestEmail" name="guestEmail" type="email" value={guestEmail} readOnly={verifiedGuestEmail} onChange={(event) => onGuestEmailChange(event.target.value)} autoComplete="email" required />
         </div>
         <div className="space-y-2">
           <Label htmlFor="guestPhone">Phone</Label>

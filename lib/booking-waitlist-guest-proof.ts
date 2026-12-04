@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { validWaitlistEntryId, waitlistGuestTokenHash } from "./booking-waitlist.ts"
 
@@ -47,4 +47,22 @@ export async function verifiedGuestBookingWaitlistEntries(
     const expected = bookingProof(guestManagementTokenHash, id)
     return timingSafeEqual(Buffer.from(claimed, "hex"), Buffer.from(expected, "hex")) ? [id] : []
   })
+}
+
+export function waitlistGuestOpeningCookieName(noticeId: string) {
+  return "atmo-waitlist-proof-" + noticeId
+}
+
+/** Bind the browser secret to the exact offer and current guest entry ownership. */
+export function waitlistGuestOpeningBrowserHash(notice: {
+  id: string
+  entryId: string
+  recipientEmail: string
+  entry: { practiceClientId: string }
+}, browserToken: string | undefined) {
+  const tokenHash = waitlistGuestTokenHash(browserToken)
+  if (!tokenHash) return null
+  return createHash("sha256").update(JSON.stringify([
+    notice.id, notice.entryId, notice.entry.practiceClientId, notice.recipientEmail, tokenHash,
+  ])).digest("hex")
 }
