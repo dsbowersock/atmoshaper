@@ -1,0 +1,7 @@
+# Advance timed waitlist offers
+
+[Issue #184](https://github.com/dsbowersock/atmoshaper/issues/184) extends the exact cancellation release and exclusive reservation from #183. Booking settings default to longest waiting. Practices can choose highest published primary service variant price when all eligible candidates have a quoted price in the same currency. Equal prices and unavailable or mixed-currency prices defer to longest waiting, with entry ID as the final tie-breaker.
+
+Record each release’s current offer and next processing time with the reservation. Successful booking clears the schedule in the claim transaction. A verified recipient’s decline retires the hold, schedules advancement in the same transaction, and leaves their waitlist entry active for other openings. Each release skips recipients it already offered. The dispatcher matches and locks the current provider and room capacity again before reserving and notifying the next recipient. Exhausting the release clears the next processing time and ordinary booking sees any available time.
+
+A bounded server endpoint accepts an authenticated scheduler POST at `/api/appointments/waitlist/advance-offers`. Use the server-only `ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET` for its dedicated bearer credential. A hosted scheduler and credential require separate authorization. Local acceptance runs the endpoint against a disposable database and loopback mail and covers advance on decline and expiry, concurrent sweep calls, an exhausted release, and staff preference changes on desktop and mobile.

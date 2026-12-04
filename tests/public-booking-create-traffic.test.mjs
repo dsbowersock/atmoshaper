@@ -69,6 +69,7 @@ const publicBookingStateModule = loadCompiledModule(
 )
 
 const WAITLIST_OPENING_ID = "123e4567-e89b-42d3-a456-426614174001"
+const WAITLIST_RELEASE_ID = "prior-cancelled-appointment-event"
 const BOOKING_REQUEST_ID = "123e4567-e89b-42d3-a456-426614174000"
 const BOOKING_START = "2026-09-02T14:00:00.000Z"
 const ADD_ON_START = "2026-09-02T15:00:00.000Z"
@@ -425,6 +426,16 @@ function loadBookingCreateAction({
             return { count: 1 }
           },
         },
+        bookingWaitlistCancellationRelease: {
+          async updateMany({ where, data }) {
+            assert.equal(where.id, WAITLIST_RELEASE_ID)
+            assert.equal(where.currentOfferNoticeId, WAITLIST_OPENING_ID)
+            assert.deepEqual(data, { currentOfferNoticeId: null, nextAttemptAt: null })
+            assert.equal(events.at(-1), "timed-hold-transferred")
+            events.push("timed-advance-cleared")
+            return { count: 1 }
+          },
+        },
         bookingWaitlistOpeningNotice: {
           async updateMany({ where, data }) {
             assert.equal(where.id, WAITLIST_OPENING_ID)
@@ -544,7 +555,9 @@ function loadBookingCreateAction({
       "@/lib/booking-waitlist-openings": {
         validWaitlistOpeningId: (id) => id === WAITLIST_OPENING_ID,
         readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
-          && caller.userId === sessionUserId ? { id: WAITLIST_OPENING_ID, claimedBookingGroupId: null, timedOffer } : null,
+          && caller.userId === sessionUserId ? {
+            id: WAITLIST_OPENING_ID, releaseEventId: WAITLIST_RELEASE_ID, claimedBookingGroupId: null, timedOffer,
+          } : null,
         waitlistOpeningSelection: () => waitlistSelection,
       },
       "server-only": {},
@@ -907,6 +920,7 @@ describe("public booking create traffic", () => {
       if (card) assert.equal(available.bookingRows[0].prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
       assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-hold-transferred").length, 1)
+      assert.equal(available.events.filter((event) => event === "timed-advance-cleared").length, 1)
       assert.deepEqual(available.bookingRows[0].prepayment.expiresAt, bookingPaymentExpiresAt)
       assert.ok(available.bookingRows[0].prepayment.expiresAt > timedOffer.expiresAt)
       assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")

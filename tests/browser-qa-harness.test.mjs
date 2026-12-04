@@ -379,6 +379,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "admin-user-operations.spec.ts",
     "anatomime-traffic.spec.ts",
     "app-shell.spec.ts",
+    "appointment-waitlist-advancement.spec.ts",
     "appointment-waitlist-schedule.spec.ts",
     "appointment-waitlist-timed-offer.spec.ts",
     "appointment-waitlist.spec.ts",
@@ -427,8 +428,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 27)
-  assert.equal(expectedPairs.size, 54)
+  assert.equal(expectedSpecs.length, 28)
+  assert.equal(expectedPairs.size, 56)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -482,6 +483,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
           "**/appointment-waitlist.spec.ts",
+          "**/appointment-waitlist-advancement.spec.ts",
           "**/appointment-waitlist-timed-offer.spec.ts",
           "**/appointment-waitlist-schedule.spec.ts",
           "**/class-roster.spec.ts",
@@ -519,6 +521,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
           "**/appointment-waitlist.spec.ts",
+          "**/appointment-waitlist-advancement.spec.ts",
           "**/appointment-waitlist-timed-offer.spec.ts",
           "**/appointment-waitlist-schedule.spec.ts",
           "**/class-roster.spec.ts",

@@ -1250,6 +1250,10 @@ async function createBookingSequenceMutation({
         data: { claimedAt: now },
       })
       if (transferred.count !== 1) throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+      await tx.bookingWaitlistCancellationRelease.updateMany({
+        where: { id: notice.releaseEventId, practiceId, currentOfferNoticeId: notice.id },
+        data: { currentOfferNoticeId: null, nextAttemptAt: null },
+      })
     }
     if (publicRequest?.waitlistOpeningId) {
       // Retain the receipt across the refresh after the booking removes the opening.
