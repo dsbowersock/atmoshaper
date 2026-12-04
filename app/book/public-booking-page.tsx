@@ -389,7 +389,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
         {serviceEntryLinks.map((link) => "phone" in link
           ? <ServiceCallLink key={link.id} name={link.name} phone={link.phone} />
           : <Button key={link.id} asChild variant="outline" className="h-auto whitespace-normal text-left">
-            <Link prefetch={false} href={link.path}>{link.action} {link.name}</Link>
+            {/* Start a fresh picker when changing services from a public action. */}
+            <a href={link.path}>{link.action} {link.name}</a>
           </Button>)}
       </AppSurface>
     </BookingShellSection>
@@ -404,6 +405,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()}
       waitlistsEnabled={practice.bookingPolicy?.classWaitlistEnabled === true} creditCancellationPolicy={creditCancellationPolicy} />
   ) : null
+  if (primaryServices.length === 0 && serviceEntryActions) {
+    return <BookingShell practiceName={pageName}>{serviceEntryActions}{classSchedule}</BookingShell>
+  }
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath
   // The replacement action checks account and practice ownership after sign-in.
@@ -675,7 +679,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
         <BookingReplacementPicker key={reschedule} model={bookingModel} original={reschedule} />
       ) : (
         <BookingPicker
-          key={source === "owned-action" ? `owned-action:${rebookService}` : waitlistOpening?.id ?? therapist?.userId ?? practice.id}
+          key={waitlistOpening?.id ?? therapist?.userId ?? practice.id}
           model={bookingModel}
           waitlistSmsEnabled={hasWaitlistSmsDelivery()}
           previewOptionsAction={preview ? previewBookingSequenceOptions.bind(null, practice.id) : undefined}

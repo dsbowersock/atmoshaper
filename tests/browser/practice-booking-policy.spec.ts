@@ -584,48 +584,41 @@ test("published social links carry the selected service and current booking term
   }
 })
 
-test("published service actions route Book, Request, and Call through the current public policy", async ({ page, browser, baseURL }, testInfo) => {
+async function publishServiceAction(page: Page, settingsPath: string, service: string, action: "Book" | "Request" | "Call", phone?: string) {
+  const controls = main(page).getByRole("form", { name: `Public action for ${service}`, exact: true })
+  const choice = controls.getByRole("combobox", { name: "Public action", exact: true })
+  await choice.selectOption({ label: action })
+  if (phone !== undefined) await controls.getByLabel("Public phone number for Call").fill(phone)
+  const saved = page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST")
+  await controls.getByRole("button", { name: "Save public action" }).click()
+  expect(await (await saved).finished()).toBeNull()
+  await expect(main(page).getByText("Public service action saved.", { exact: true })).toBeVisible()
+  await expect(choice.locator("option:checked")).toHaveText(action)
+}
+
+function serviceActionAvailability(page: Page, practiceId: string, serviceId: string) {
+  return page.request.post(`/api/book/${practiceId}/sequence-options`, {
+    data: { primaryServiceVariantId: serviceId, requestedPressureLevel: 3 },
+  })
+}
+
+async function expectOwnedActionAttribution(page: Page, baseURL: string, practice: Awaited<ReturnType<typeof bookingPolicyPractice>>) {
+  await page.context().clearCookies()
+  await installSignedInSessionCookie(page.context(), baseURL, practice.owner)
+  await page.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
+  const source = main(page).locator("dl > div").filter({ has: page.getByText("Practice booking action", { exact: true }) })
+  await expect(source.locator("dd")).toHaveText("1")
+}
+
+test("published service actions let clients Book and show Call as a direct public contact", async ({ page, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
   if (!baseURL) throw new Error("Public service action Browser QA needs a base URL.")
-  test.setTimeout(150_000)
+  test.setTimeout(95_000)
   const practice = await bookingPolicyPractice(page, baseURL)
-  const device = {
-    ...(testInfo.project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-  }
-  let context = page.context()
   const bookPath = `/book/${practice.id}`
   const settingsPath = `${practice.settingsPath}&tab=public-page`
-  const requestId = `${practice.id}-request`
   const callId = `${practice.id}-call`
-  const phone = "+12025550102"
-
-  async function switchActor() {
-    await context.close()
-    context = await browser.newContext(device)
-    return context.newPage()
-  }
-
-  async function publishAction(owner: Page, service: string, action: "Book" | "Request" | "Call", number?: string) {
-    const controls = main(owner).getByRole("form", { name: `Public action for ${service}`, exact: true })
-    await controls.getByRole("combobox", { name: "Public action", exact: true }).selectOption({ label: action })
-    if (number !== undefined) await controls.getByLabel("Public phone number for Call").fill(number)
-    await controls.getByRole("button", { name: "Save public action" }).click()
-    await expect(main(owner).getByText("Public service action saved.", { exact: true })).toBeVisible()
-    await expect(controls.getByRole("combobox", { name: "Public action", exact: true }).locator("option:checked")).toHaveText(action)
-  }
-
-  async function probeAvailability(buyer: Page, service: string) {
-    return buyer.request.post(`/api/book/${practice.id}/sequence-options`, {
-      data: { primaryServiceVariantId: service, requestedPressureLevel: 3 },
-    })
-  }
-
   try {
-    const requestService = await prisma.serviceType.create({ data: {
-      practiceId: practice.id, name: "Restorative massage", durationMinutes: 30, cancellationPolicy: "Original terms.",
-      variants: { create: { id: requestId, name: "Standard", durationMinutes: 30, priceCents: 5800 } },
-    } })
     await prisma.serviceType.create({ data: {
       practiceId: practice.id, name: "Phone consultation", durationMinutes: 30,
       variants: { create: { id: callId, name: "Standard", durationMinutes: 30 } },
@@ -637,101 +630,138 @@ test("published service actions route Book, Request, and Call through the curren
 
     await page.goto(settingsPath)
     await expect(main(page).getByRole("form", { name: "Public action for Private consultation" })).toHaveCount(0)
-    const requestForm = main(page).getByRole("form", { name: "Public action for Restorative massage" })
-    await expect(requestForm.getByRole("combobox", { name: "Public action", exact: true }).locator('option[value="REQUEST"]')).toBeDisabled()
-    await publishAction(page, "Policy massage", "Book")
-    await publishAction(page, "Phone consultation", "Call", "+1 (202) 555-0102")
+    const bookSettings = main(page).getByRole("form", { name: "Public action for Policy massage" })
+    await expect(bookSettings.getByRole("combobox", { name: "Public action", exact: true }).locator('option[value="REQUEST"]'))
+      .toHaveAttribute("disabled", "")
+    await publishServiceAction(page, settingsPath, "Policy massage", "Book")
+    await publishServiceAction(page, settingsPath, "Phone consultation", "Call", "+1 (202) 555-0102")
 
-    const buyer = await switchActor()
-    await installSignedInSessionCookie(context, baseURL, practice.newcomer)
-    await buyer.goto(bookPath)
-    await expect(main(buyer).getByRole("link", { name: "Call about Phone consultation" })).toHaveAttribute("href", `tel:${phone}`)
-    await expect(main(buyer).getByRole("button", { name: /Phone consultation/ })).toHaveCount(0)
-    await buyer.goto(`${bookPath}?service=${callId}&source=owned-action`)
-    await expect(main(buyer).getByRole("link", { name: "Call about Phone consultation" })).toHaveAttribute("href", `tel:${phone}`)
-    await expect(main(buyer).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
-    expect((await probeAvailability(buyer, callId)).status()).toBe(400)
-    const embed = await buyer.request.get(`/api/booking-embed/${practice.id}?service=${callId}`)
+    await page.context().clearCookies()
+    await installSignedInSessionCookie(page.context(), baseURL, practice.newcomer)
+    await page.goto(`${bookPath}?service=${callId}&source=owned-action`)
+    await expect(main(page).getByRole("link", { name: "Call about Phone consultation" })).toHaveAttribute("href", "tel:+12025550102")
+    await expect(main(page).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
+    expect((await serviceActionAvailability(page, practice.id, callId)).status()).toBe(400)
+    const embed = await page.request.get(`/api/booking-embed/${practice.id}?service=${callId}`)
     expect(embed.ok()).toBeTruthy()
     expect(await embed.text()).not.toContain("Phone consultation")
 
-    await buyer.goto(bookPath)
-    const book = main(buyer).getByRole("link", { name: /Book Policy massage/ })
+    await page.goto(bookPath)
+    const book = main(page).getByRole("link", { name: /Book Policy massage/ })
     await expect(book).toHaveAttribute("href", `${bookPath}?service=${practice.variantId}&source=owned-action`)
     await book.click()
-    await expect(buyer).toHaveURL(/source=owned-action$/)
-    await chooseFirstTimeOnCurrentPage(buyer, practice.date)
-    await main(buyer).getByRole("button", { name: "Book selected time" }).click()
-    await expect(main(buyer).getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+    await expect(page).toHaveURL(/source=owned-action$/)
+    await expect(main(page).getByRole("button", { name: /Policy massage/ })).toHaveAttribute("aria-pressed", "true")
+    await chooseFirstTimeOnCurrentPage(page, practice.date)
+    await main(page).getByRole("button", { name: "Book selected time" }).click()
+    await expect(page).toHaveURL(/booking=requested$/)
+    await expect(main(page).getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+    await expectOwnedActionAttribution(page, baseURL, practice)
+  } finally {
+    await practice.cleanup()
+  }
+})
 
+test("published service actions send Request through sign-in, current terms, and manual approval", async ({ page, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Public service action Browser QA needs a base URL.")
+  test.setTimeout(95_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const bookPath = `/book/${practice.id}`
+  const settingsPath = `${practice.settingsPath}&tab=public-page`
+  const requestId = `${practice.id}-request`
+  const requestPath = `${bookPath}?service=${requestId}&source=owned-action`
+  const password = `synthetic-${randomUUID()}!`
+  try {
     await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { approvalMode: "MANUAL", requireClientAccount: true } })
-    const owner = await switchActor()
-    await installSignedInSessionCookie(context, baseURL, practice.owner)
-    await owner.goto(settingsPath)
-    await publishAction(owner, "Restorative massage", "Request")
-
-    const password = `synthetic-${randomUUID()}!`
-    await prisma.user.update({ where: { id: practice.returning.id }, data: {
+    const service = await prisma.serviceType.create({ data: {
+      practiceId: practice.id, name: "Restorative massage", durationMinutes: 30, cancellationPolicy: "Original terms.",
+      variants: { create: { id: requestId, name: "Standard", durationMinutes: 30, priceCents: 5800 } },
+    } })
+    await prisma.user.update({ where: { id: practice.newcomer.id }, data: {
       passwordCredential: { create: { passwordHash: await hashPassword(password) } },
     } })
-    const guest = await switchActor()
-    await guest.goto(bookPath)
-    const request = main(guest).getByRole("link", { name: /Request Restorative massage/ })
-    const requestPath = `${bookPath}?service=${requestId}&source=owned-action`
+    await page.goto(settingsPath)
+    await publishServiceAction(page, settingsPath, "Restorative massage", "Request")
+
+    await page.context().clearCookies()
+    await page.goto(bookPath)
+    const request = main(page).getByRole("link", { name: /Request Restorative massage/ })
     await expect(request).toHaveAttribute("href", requestPath)
     await request.click()
-    const signIn = main(guest).getByRole("link", { name: "Sign in", exact: true })
+    const signIn = main(page).getByRole("link", { name: "Sign in", exact: true })
     await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(requestPath)}`)
+    // These edits occur after the client follows the link and before the ordinary picker loads.
+    await prisma.$transaction([
+      prisma.serviceType.update({ where: { id: service.id }, data: { cancellationPolicy: "Give 24 hours’ notice." } }),
+      prisma.therapistAvailabilityRule.updateMany({
+        where: { practiceId: practice.id }, data: { startMinute: 645, endMinute: 720 },
+      }),
+    ])
     await signIn.click()
-    const submit = guest.getByRole("button", { name: "Sign in with email" })
+    const submit = page.getByRole("button", { name: "Sign in with email" })
     await expect.poll(() => submit.evaluate((node) =>
       Object.keys(node).some((property) => property.startsWith("__reactProps")),
     )).toBe(true)
-    await guest.getByLabel("Email", { exact: true }).fill(practice.returning.email)
-    await guest.getByLabel("Password", { exact: true }).fill(password)
+    await page.getByLabel("Email", { exact: true }).fill(practice.newcomer.email)
+    await page.getByLabel("Password", { exact: true }).fill(password)
     await submit.click()
-    await expect(guest).toHaveURL(`${baseURL}${requestPath}`)
-    await expect(main(guest).getByRole("button", { name: /Restorative massage/ })).toHaveAttribute("aria-pressed", "true")
+    await expect(page).toHaveURL(`${baseURL}${requestPath}`)
+    await expect(main(page).getByRole("button", { name: /Restorative massage/ })).toHaveAttribute("aria-pressed", "true")
+    await showTimesOnCurrentPage(page, practice.date)
+    await expect(main(page).getByRole("button", { name: /^10:00\sAM–10:30\sAM$/ })).toHaveCount(0)
+    await main(page).getByRole("button", { name: /^10:45\sAM–11:15\sAM$/ }).click()
+    await expect(main(page).getByText(/Restorative massage cancellation policy\. Give 24 hours’ notice\./)).toBeVisible()
+    await main(page).getByRole("button", { name: "Request selected time" }).click()
+    await expect(page).toHaveURL(/booking=requested$/)
+    await expect(main(page).getByRole("heading", { name: "Appointment request sent" })).toBeVisible()
+    await main(page).getByRole("link", { name: "Manage booking" }).click()
+    await expect(main(page).getByText(/Arrival.*10:45\sAM/)).toBeVisible()
 
-    // A visible stale request cannot switch to automatic confirmation.
-    await showTimesOnCurrentPage(guest, practice.date)
-    await main(guest).getByRole("button", { name: /^10:30\sAM–11:00\sAM$/ }).click()
+    await page.goto(requestPath)
+    await showTimesOnCurrentPage(page, practice.date)
+    await main(page).getByRole("button", { name: /^11:15\sAM–11:45\sAM$/ }).click()
     await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { approvalMode: "AUTO_CONFIRM" } })
-    await main(guest).getByRole("button", { name: "Request selected time" }).click()
-    await expect(main(guest).getByRole("button", { name: "Refresh times" })).toBeVisible()
-    expect((await probeAvailability(guest, requestId)).status()).toBe(400)
-    await guest.goto(requestPath)
-    await expect(main(guest).getByText("This service is currently unavailable for online booking.")).toBeVisible()
-    await expect(main(guest).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
-
-    await prisma.$transaction([
-      prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { approvalMode: "MANUAL" } }),
-      prisma.serviceType.update({ where: { id: requestService.id }, data: { cancellationPolicy: "Give 24 hours’ notice." } }),
-      prisma.therapistAvailabilityRule.updateMany({ where: { practiceId: practice.id }, data: { startMinute: 645 } }),
-    ])
-    await guest.goto(requestPath)
-    await showTimesOnCurrentPage(guest, practice.date)
-    await expect(main(guest).getByRole("button", { name: /^10:30\sAM–11:00\sAM$/ })).toHaveCount(0)
-    await main(guest).getByRole("button", { name: /^10:45\sAM–11:15\sAM$/ }).click()
-    await expect(main(guest).getByText(/Restorative massage cancellation policy\. Give 24 hours’ notice\./)).toBeVisible()
-    await main(guest).getByRole("button", { name: "Request selected time" }).click()
-    await expect(main(guest).getByRole("heading", { name: "Appointment request sent" })).toBeVisible()
-    await main(guest).getByRole("link", { name: "Manage booking" }).click()
-    await expect(main(guest).getByText(/Arrival.*10:45\sAM/)).toBeVisible()
-
-    const staffView = await switchActor()
-    await installSignedInSessionCookie(context, baseURL, practice.owner)
-    await staffView.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
-    const ownedSource = main(staffView).locator("dl > div").filter({ has: staffView.getByText("Practice booking action", { exact: true }) })
-    await expect(ownedSource.locator("dd")).toHaveText("2")
-
-    await staffView.goto(settingsPath)
-    await main(staffView).getByRole("button", { name: "Unpublish booking page" }).click()
-    await expect(main(staffView).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
-    await staffView.goto(`${bookPath}?service=${callId}`)
-    await expect(main(staffView).getByRole("link", { name: "Call about Phone consultation" })).toHaveCount(0)
+    await main(page).getByRole("button", { name: "Request selected time" }).click()
+    await expect(main(page).getByRole("button", { name: "Refresh times" })).toBeVisible()
+    expect((await serviceActionAvailability(page, practice.id, requestId)).status()).toBe(400)
+    await page.goto(requestPath)
+    await expect(main(page).getByText("This service is currently unavailable for online booking.")).toBeVisible()
+    await expect(main(page).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
+    await expectOwnedActionAttribution(page, baseURL, practice)
   } finally {
-    await context.close()
+    await practice.cleanup()
+  }
+})
+
+test("published service actions can withdraw and republish a Call-only page", async ({ page, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Public service action Browser QA needs a base URL.")
+  test.setTimeout(65_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const bookPath = `/book/${practice.id}`
+  const settingsPath = `${practice.settingsPath}&tab=public-page`
+  try {
+    await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { requireClientAccount: true } })
+    await page.goto(settingsPath)
+    await main(page).getByRole("button", { name: "Save public page settings" }).click()
+    await expect(main(page).getByText("Public page settings saved.", { exact: true })).toBeVisible()
+    await publishServiceAction(page, settingsPath, "Policy massage", "Call", "+1 202 555 0103")
+    await main(page).getByRole("button", { name: "Unpublish booking page" }).click()
+    await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
+    await page.goto(bookPath)
+    await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveCount(0)
+
+    await page.goto(settingsPath)
+    await main(page).getByRole("button", { name: "Publish booking page", exact: true }).press("Enter")
+    await expect(main(page).getByText("Booking page published.", { exact: true })).toBeVisible()
+    expect((await serviceActionAvailability(page, practice.id, practice.variantId)).status()).toBe(400)
+    await page.context().clearCookies()
+    await page.goto(bookPath)
+    await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveAttribute("href", "tel:+12025550103")
+    await expect(main(page).getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0)
+    await expect(main(page).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
+  } finally {
     await practice.cleanup()
   }
 })

@@ -196,7 +196,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     published: "Booking page published.",
     draft: "Booking page returned to draft.",
     "needs-service": "Add an active, client-visible primary service and duration before publishing.",
-    "needs-time": "Make an appointment time available for a listed practitioner before publishing.",
+    "needs-time": "A listed practitioner needs an available appointment time or an eligible Call service before you can publish.",
     "needs-roster": "Save the public roster before publishing.",
     "scheduling-unavailable": "This practice needs active client scheduling access before publishing.",
     "discovery-enabled": "Practice discovery enabled.",
@@ -587,7 +587,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           {membership.role === "OWNER" ? (
             <AppSurface
               title={privatePilot ? "Private booking pilot" : published ? "Booking page is published" : "Booking page draft"}
-              description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish once a listed practitioner has a time available for a primary service."}
+              description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish when a listed practitioner has an available appointment time or an eligible Call service."}
               contentClassName="gap-4"
             >
               <form action={savePublicBookingRoster} className="grid gap-4">

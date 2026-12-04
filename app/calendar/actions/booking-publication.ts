@@ -44,6 +44,17 @@ async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: strin
   return practice
 }
 
+/** Read only the current roster members who can appear on the public page. */
+async function publicPracticeProviderIds(tx: Prisma.TransactionClient, practiceId: string, rosterConfigured: boolean) {
+  const [members, providerPolicies] = await Promise.all([
+    tx.practiceMembership.findMany({ where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } }),
+    tx.providerBookingPolicy.findMany({ where: { practiceId }, select: { providerUserId: true, publiclyBookable: true, practitionerSlug: true } }),
+  ])
+  const policiesByProvider = new Map(providerPolicies.map((row) => [row.providerUserId, row]))
+  return members.map(({ userId }) => userId)
+    .filter((userId) => isPublicBookingProvider(rosterConfigured, policiesByProvider.get(userId)))
+}
+
 function finishPublication(practice: Awaited<ReturnType<typeof lockOwnedPractice>>, status: string) {
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
   redirect(`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=public-page&publication=${status}`)
@@ -111,7 +122,7 @@ export async function savePublicBookingRoster(formData: FormData) {
   finishPublication(practice, "saved")
 }
 
-/** Require an immediately bookable primary service using real Calendar availability. */
+/** Publish a page with a currently eligible public contact or real Calendar availability. */
 export async function setPublicBookingPublication(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -131,7 +142,10 @@ export async function setPublicBookingPublication(formData: FormData) {
           clientVisible: true,
           serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
         },
-        select: { id: true, serviceType: { select: { publicEntryAction: true } } },
+        select: {
+          id: true, eligibleProviderIds: true,
+          serviceType: { select: { publicEntryAction: true, publicCallPhone: true, eligibleProviderIds: true } },
+        },
       })
       if (variants.length === 0) return { practice, status: "needs-service" }
       // Legacy live pages keep their roster fallback. New publications require
@@ -140,26 +154,36 @@ export async function setPublicBookingPublication(formData: FormData) {
         return { practice, status: "needs-roster" }
       }
 
-      const approvalMode = normalizeBookingPolicy(practice.bookingPolicy).approvalMode
-      const venues = await tx.practiceFixedLocation.findMany({
-        where: { practiceId, published: true }, select: { id: true },
-      })
-      let hasAvailableTime = false
-      for (const fixedLocationId of venues.length ? venues.map(({ id }) => id) : [undefined]) {
-        for (const { id, serviceType } of variants) {
-          if (!publicServiceCanSchedule(serviceType.publicEntryAction, approvalMode)) continue
-          const { options } = await publicBookingSequenceOptions({
-            practiceId, fixedLocationId, primaryServiceVariantId: id, requestedPressureLevel: 3,
-            viewerUserId: userId, maxOptions: 1, draftPreview: true, publicationCheck: true, db: tx,
-          })
-          if (options.length > 0) {
-            hasAvailableTime = true
-            break
+      const policy = normalizeBookingPolicy(practice.bookingPolicy)
+      const callOffers = variants.filter(({ serviceType }) =>
+        serviceType.publicEntryAction === "CALL" && publicServiceCallPhone(serviceType.publicCallPhone))
+      // A Call-only page can be republished with a valid contact and a current
+      // listed practitioner. Call never creates synthetic online availability.
+      const callProviders = callOffers.length
+        ? await publicPracticeProviderIds(tx, practiceId, policy.publicRosterConfigured) : []
+      const canOfferCall = callOffers.some((offer) => callProviders.some((id) =>
+        isServiceProviderEligible(id, offer.serviceType.eligibleProviderIds, offer.eligibleProviderIds)))
+      if (!canOfferCall) {
+        const venues = await tx.practiceFixedLocation.findMany({
+          where: { practiceId, published: true }, select: { id: true },
+        })
+        let hasAvailableTime = false
+        for (const fixedLocationId of venues.length ? venues.map(({ id }) => id) : [undefined]) {
+          for (const { id, serviceType } of variants) {
+            if (!publicServiceCanSchedule(serviceType.publicEntryAction, policy.approvalMode)) continue
+            const { options } = await publicBookingSequenceOptions({
+              practiceId, fixedLocationId, primaryServiceVariantId: id, requestedPressureLevel: 3,
+              viewerUserId: userId, maxOptions: 1, draftPreview: true, publicationCheck: true, db: tx,
+            })
+            if (options.length > 0) {
+              hasAvailableTime = true
+              break
+            }
           }
+          if (hasAvailableTime) break
         }
-        if (hasAvailableTime) break
+        if (!hasAvailableTime) return { practice, status: "needs-time" }
       }
-      if (!hasAvailableTime) return { practice, status: "needs-time" }
     }
 
     await tx.bookingPolicy.upsert({
@@ -201,14 +225,10 @@ export async function savePublicServiceEntryAction(formData: FormData) {
     })
     if (!service) notFound()
     if (publicEntryAction) {
-      const [members, providerPolicies] = await Promise.all([
-        tx.practiceMembership.findMany({ where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } }),
-        tx.providerBookingPolicy.findMany({ where: { practiceId }, select: { providerUserId: true, publiclyBookable: true } }),
-      ])
-      const policiesByProvider = new Map(providerPolicies.map((row) => [row.providerUserId, row]))
+      const providerIds = await publicPracticeProviderIds(tx, practiceId, policy.publicRosterConfigured)
       const eligible = service.active && service.clientVisible && service.bookingRole === "PRIMARY"
-        && members.some(({ userId }) => isPublicBookingProvider(policy.publicRosterConfigured, policiesByProvider.get(userId))
-          && service.variants.some((variant) => isServiceProviderEligible(userId, service.eligibleProviderIds, variant.eligibleProviderIds)))
+        && providerIds.some((id) => service.variants.some((variant) =>
+          isServiceProviderEligible(id, service.eligibleProviderIds, variant.eligibleProviderIds)))
       if (!eligible) return { practice, status: "service-action-unavailable" }
     }
 
