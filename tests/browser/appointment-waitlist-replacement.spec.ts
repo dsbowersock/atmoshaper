@@ -115,8 +115,9 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
         const target = new URL(originalLink, baseURL).href
         if (originalPage.url() === target) await originalPage.reload()
         else await originalPage.goto(target)
-        await expect(originalPage.locator("main:visible").getByText(status, { exact: true })).toBeVisible()
-        await expect(originalPage.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
+        const receipt = originalPage.locator("main:visible")
+        await expect(receipt.getByText(status, { exact: true })).toBeVisible()
+        await expect(receipt.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
       }
       await prisma.bookingWaitlistEntry.create({ data: {
         practiceId, practiceClientId: client.id, primaryServiceVariantId: variantId, requestedPressureLevel: 3,
@@ -171,7 +172,7 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
           await target.getByLabel("Original booking link").fill(guestLink(original))
           await clickInteractive(target.getByRole("button", { name: "Review replacement" }))
         }
-        await expect(target.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
+        await expect(target.locator("main:visible").getByText("Old cancellation terms.", { exact: true })).toBeVisible()
         await expect(target.getByText("New studio", { exact: true }).first()).toBeVisible()
         await expect(target.getByText(/Synthetic massage cancellation policy. New cancellation terms./)).toBeVisible()
         await expect(target.getByText(/\$75\.00/).first()).toBeVisible()
@@ -207,8 +208,8 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
         await expect(page.getByText("No open waitlist entries.", { exact: true })).toBeVisible()
         await expect(visibleOpening.getByText("Replacement confirmed", { exact: true })).toBeVisible()
         await visibleOpening.getByRole("link", { name: "Manage booking" }).click()
-        await expect(winner.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
-        await expect(winner.getByText("New cancellation terms.", { exact: true })).toBeVisible()
+        await expect(visibleOpening.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
+        await expect(visibleOpening.getByText("New cancellation terms.", { exact: true })).toBeVisible()
         await page.goto(`/calendar?practice=${practiceId}&date=${openingTime.toISOString().slice(0, 10)}`)
         await expect(page.getByText("Cancelled", { exact: true }).first()).toBeVisible()
       } else {

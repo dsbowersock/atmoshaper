@@ -147,7 +147,7 @@ test("practice timing and client consent control scoped appointment notices", as
     const accountLink = sms.texts[0].message.match(/https?:\/\/\S+\/calendar\/my-bookings\?appointment=[\w-]+/)?.[0]
     expect(accountLink).toBeTruthy()
     await page.goto(accountLink!)
-    await expect(page.getByText("This booking is unavailable")).toBeVisible()
+    await expect(page.locator("main:visible").getByText("This booking is unavailable")).toBeVisible()
     // A later item now starts before the original anchor. Calendar still displays
     // the earlier item first, and withdrawal must apply to the whole booking.
     const anchor = await prisma.appointment.findFirstOrThrow({
