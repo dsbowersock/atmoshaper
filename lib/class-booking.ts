@@ -21,7 +21,7 @@ export function publicClassWhere(practiceId: string, now: Date): Prisma.Calendar
     clientVisible: true,
     enrollmentStatus: "OPEN",
     room: { practiceId, active: true },
-    event: { practiceId, kind: "CLASS", status: "ACTIVE", blocksAvailability: true, visibility: "CLIENT_VISIBLE", endsAt: { gt: now } },
+    event: { practiceId, kind: "CLASS", status: "CONFIRMED", blocksAvailability: true, visibility: "CLIENT_VISIBLE", endsAt: { gt: now } },
     instructor: { practiceMemberships: { some: { practiceId, role: { in: ["OWNER", "THERAPIST"] } } } },
   }
 }

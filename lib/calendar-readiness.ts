@@ -152,7 +152,7 @@ async function loadCalendarDatabaseReadiness() {
           'Appointment',
           'AppointmentServiceItem',
           'CalendarClass',
-        'CalendarClassEnrollment',
+          'CalendarClassEnrollment',
           'CalendarReminder',
           'CalendarAuditLog',
           'CalendarNotificationIntent',
