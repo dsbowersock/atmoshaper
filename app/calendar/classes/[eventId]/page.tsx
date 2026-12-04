@@ -180,7 +180,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
                   {canChange && cancellationPolicy && !creditRedemption?.cancellationOutcome && attendance === "RESERVED" && startsAt > now &&
                     <CancelCreditClassSeatForm practiceId={event.practiceId} classId={calendarClass.id} enrollmentId={id}
                       startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()} staffEventId={eventId} policy={cancellationPolicy} />}
-                  {canChange && waitlistOpen && attendance === "RESERVED" && practiceClient && !courseEnrollment && !groupOrderId && !attendeeShareId && (
+                  {canChange && waitlistOpen && !cancellationPolicy && attendance === "RESERVED" && practiceClient && !courseEnrollment && !groupOrderId && !attendeeShareId && (
                     <ClassWaitlistControl submitAction={manageStaffClassWaitlist.bind(null, ...waitlistParams, "release", id)} label="Release seat" />
                   )}
                 </div>

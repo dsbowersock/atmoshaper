@@ -244,7 +244,9 @@ export async function recordClassAttendance(
       const candidate = await tx.calendarClass.findFirst({ where, select: { id: true } })
       if (!candidate) return false
       await lockClassEnrollment(tx, candidate.id, practiceId)
-      const calendarClass = await tx.calendarClass.findFirst({ where: { ...where, id: candidate.id }, select: reservationSessionSelect })
+      const calendarClass = await tx.calendarClass.findFirst({ where: { ...where, id: candidate.id }, select: {
+        ...reservationSessionSelect, event: { select: { startsAt: true, endsAt: true, status: true, blocksAvailability: true } },
+      } })
       if (!calendarClass) return false
 
       const seat = await tx.calendarClassEnrollment.findFirst({
@@ -259,7 +261,8 @@ export async function recordClassAttendance(
       if (readCreditCancellationPolicy(seat.creditRedemption?.cancellationPolicy)) {
         if (seat.creditRedemption?.cancellationOutcome) return seat.attendance === attendance
         if (attendance === "NO_SHOW") {
-          if (seat.attendance !== "RESERVED" || now < startsAt) return false
+          if (seat.attendance !== "RESERVED" || now < startsAt
+            || calendarClass.event.status !== "CONFIRMED" || !calendarClass.event.blocksAvailability) return false
           const recorded = await recordBookingCreditCancellation(tx, {
             practiceId, purchaserUserId: seat.practiceClient?.userId ?? null, startsAt, recordedAt: now,
             commitment: { classId: calendarClass.id, classEnrollmentId: seat.id }, reason: "no-show",

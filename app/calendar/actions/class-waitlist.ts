@@ -1,7 +1,7 @@
 "use server"
 
 import { refresh, revalidatePath } from "next/cache"
-import type { Prisma } from "@prisma/client"
+import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import {
   classAttendanceWindow, classReservationPolicy, classRosterPath, countClassSeatCommitments, isPublicClassInstructor,
@@ -144,6 +144,8 @@ export async function manageStaffClassWaitlist(
           where: {
             id: targetId, classId: session.id, attendance: "RESERVED", practiceClient: { practiceId },
             groupOrderId: null, attendeeShareId: null, courseEnrollment: false,
+            // The credit cancellation controls record the accepted outcome before releasing a paid seat.
+            OR: [{ creditRedemption: null }, { creditRedemption: { cancellationPolicy: { equals: Prisma.DbNull } } }],
           },
         })
         if (!count) return unavailable
