@@ -32,12 +32,22 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
   const title = practitioner ? `${name} booking page` : "Public booking page"
   const qrImage = qr?.url === activeUrl ? qr.image : undefined
 
-  async function copy(text: string, confirmation: string) {
+  async function copyActiveLink() {
     try {
-      await navigator.clipboard.writeText(text)
-      setMessage(confirmation)
+      await navigator.clipboard.writeText(activeUrl)
+      setMessage("Link copied.")
     } catch (error) {
-      setMessage(`Unable to copy. ${linkActionErrorMessage(error)}`)
+      console.error("Failed to copy public booking link", error)
+      setMessage(`Unable to copy link. ${linkActionErrorMessage(error)}`)
+    }
+  }
+
+  async function copyEmbedCode() {
+    try {
+      await navigator.clipboard.writeText(embedCode)
+      setMessage("Embed code copied.")
+    } catch {
+      setMessage("Unable to copy embed code. Select and copy it from the text area.")
     }
   }
 
@@ -47,12 +57,13 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
         await navigator.share({ title: "Book an appointment", url: activeUrl })
         setMessage("Share sheet opened.")
       } catch (error) {
+        console.error("Failed to share public booking link", error)
         setMessage(`Unable to share link. ${linkActionErrorMessage(error)}`)
       }
       return
     }
 
-    await copy(activeUrl, "Link copied.")
+    await copyActiveLink()
   }
 
   async function showQr() {
@@ -88,7 +99,7 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" disabled={!origin} onClick={() => copy(activeUrl, "Link copied.")}>
+          <Button type="button" variant="outline" disabled={!origin} onClick={copyActiveLink}>
             <Copy className="size-4" />
             Copy
           </Button>
@@ -112,7 +123,7 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
                 rows={4} value={embedCode} readOnly />
             </label>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={!embedCode} onClick={() => copy(embedCode, "Embed code copied.")}>
+              <Button type="button" variant="outline" disabled={!embedCode} onClick={copyEmbedCode}>
                 <Copy className="size-4" />
                 Copy embed code
               </Button>

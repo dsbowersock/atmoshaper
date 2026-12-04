@@ -141,6 +141,20 @@ test("published practice and practitioner embeds and QR codes follow current pub
       await guest.goto(scanned ?? `${baseURL}${share.target}`)
       await expect(guest.getByRole("heading", { name: share.name, exact: true })).toBeVisible()
       await expect(guest.getByText("A Published massage", { exact: true })).toBeVisible()
+      await guest.getByRole("button", { name: "Continue", exact: true }).click()
+      await guest.getByLabel("Name", { exact: true }).fill("Synthetic visitor")
+      await guest.getByLabel("Email", { exact: true }).fill("synthetic-visitor@example.invalid")
+      await guest.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+      await guest.getByRole("button", { name: "Choose time", exact: true }).click()
+      const datePicker = guest.getByRole("button", { name: "Choose availability date" })
+      await expect(datePicker).toBeVisible()
+      if (!await guest.locator(`[data-public-booking-day="${date}"]`).isVisible()) {
+        await datePicker.click()
+        await guest.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+      }
+      await guest.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ }).click()
+      await expect(guest.getByText("Give 48 hours’ notice.", { exact: false })).toBeVisible()
+      await expect(guest.getByRole("button", { name: "Book selected time" })).toBeEnabled()
 
       const hostPath = `/synthetic-booking-host/${index}`
       websitePages.set(hostPath, code)

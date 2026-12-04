@@ -504,7 +504,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           ) : null}
-          {canShareBooking && <PublicBookingLinkCard name={practice.name} legalPath={legalBookingPath} activePath={activeBookingPath} />}
+          {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath} activePath={activeBookingPath} />}
           {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>
