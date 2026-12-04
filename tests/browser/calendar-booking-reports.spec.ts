@@ -6,11 +6,12 @@ import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "../../lib/calendar-import-no
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
-import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { installSignedInSessionCookie, type SignedInSessionIdentity } from "./signed-in-session-cookie"
 
-test("staff Calendar reports reconcile visible appointments, reserved time, outcomes, and booking sources", async ({ page, context, baseURL }) => {
+test("staff Calendar reports reconcile visible appointments, reserved time, outcomes, and booking sources", async ({ page, context, browser, baseURL, isMobile, hasTouch }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an approved disposable Browser-QA database.")
   if (!baseURL) throw new Error("Booking report QA needs a base URL.")
+  const origin = baseURL
   test.setTimeout(150_000)
 
   const run = randomUUID()
@@ -40,6 +41,15 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
   const calendarPath = `/calendar?practice=${practiceId}&date=${future}`
   const scopedView = (id: string) => ({ allLocations: false, unassigned: false, locationIds: [id] })
   const noLocations = { allLocations: false, unassigned: false, locationIds: [] }
+
+  async function openForRole(identity: SignedInSessionIdentity, path: string) {
+    // Isolate each role's session cookies and let the Playwright browser own context teardown.
+    const rolePage = await browser.newPage({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch })
+    await installSignedInSessionCookie(rolePage.context(), origin, identity)
+    await rolePage.goto(path)
+    return rolePage
+  }
+
   try {
     for (const identity of identities) await prisma.user.create({ data: {
       ...identity, emailVerified: new Date(), legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
@@ -151,28 +161,25 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
     await expect(page.locator("main:visible").getByRole("alert")).toContainText("Choose a valid range")
     await expect(page.getByRole("heading", { name: "Appointment outcomes" })).toHaveCount(0)
 
-    await installSignedInSessionCookie(context, baseURL, staff)
-    await page.goto(calendarPath)
-    await expect(page.getByRole("link", { name: "Booking reports" })).toBeVisible()
-    await page.goto(reportPath)
-    await expectTotals(page, { "Total appointments": 7, "Future bookings": 4, Rebookings: 1, "Reserved minutes": 220, "Staff booking": 1 })
-    await expect(page.getByText("Scheduled minutes", { exact: true })).toHaveCount(0)
-    await expect(page.getByText("Hidden west report venue")).toHaveCount(0)
-    await expect(page.getByRole("list", { name: "Upcoming appointments" }).getByRole("listitem")).toHaveCount(4)
+    const staffPage = await openForRole(staff, calendarPath)
+    await expect(staffPage.getByRole("link", { name: "Booking reports" })).toBeVisible()
+    await staffPage.goto(reportPath)
+    await expectTotals(staffPage, { "Total appointments": 7, "Future bookings": 4, Rebookings: 1, "Reserved minutes": 220, "Staff booking": 1 })
+    await expect(staffPage.getByText("Scheduled minutes", { exact: true })).toHaveCount(0)
+    await expect(staffPage.getByText("Hidden west report venue")).toHaveCount(0)
+    await expect(staffPage.getByRole("list", { name: "Upcoming appointments" }).getByRole("listitem")).toHaveCount(4)
 
     await prisma.practiceMembership.update({ where: { practiceId_userId: { practiceId, userId: staff.id } },
       data: { calendarAccessOverride: { view: noLocations } } })
-    await page.reload()
-    await expect(page.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
-    await expect(page.getByText("Total appointments")).toHaveCount(0)
+    await staffPage.reload()
+    await expect(staffPage.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
+    await expect(staffPage.getByText("Total appointments")).toHaveCount(0)
 
-    await installSignedInSessionCookie(context, baseURL, therapist)
-    await page.goto(reportPath)
-    await expectTotals(page, { "Total appointments": 1, "Future bookings": 1, Rebookings: 0, "Reserved minutes": 40 })
-    await installSignedInSessionCookie(context, baseURL, outsider)
-    await page.goto(reportPath)
-    await expect(page.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
-    await expect(page.getByText("Synthetic report practice")).toHaveCount(0)
+    const therapistPage = await openForRole(therapist, reportPath)
+    await expectTotals(therapistPage, { "Total appointments": 1, "Future bookings": 1, Rebookings: 0, "Reserved minutes": 40 })
+    const outsiderPage = await openForRole(outsider, reportPath)
+    await expect(outsiderPage.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
+    await expect(outsiderPage.getByText("Synthetic report practice")).toHaveCount(0)
   } finally {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, foreign] } } })
