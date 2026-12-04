@@ -590,10 +590,18 @@ async function publishServiceAction(page: Page, settingsPath: string, service: s
   await choice.selectOption({ label: action })
   if (phone !== undefined) await controls.getByLabel("Public phone number for Call").fill(phone)
   const saved = page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST")
-  await controls.getByRole("button", { name: "Save public action" }).click()
+  await controls.getByRole("button", { name: "Save public action" }).press("Enter")
   expect(await (await saved).finished()).toBeNull()
   await expect(main(page).getByText("Public service action saved.", { exact: true })).toBeVisible()
   await expect(choice.locator("option:checked")).toHaveText(action)
+}
+
+async function openServiceAction(page: Page, action: Locator) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await action.scrollIntoViewIfNeeded()
+  await expect(action).toBeInViewport({ ratio: 1 })
+  if (test.info().project.use.hasTouch) await action.tap()
+  else await action.click()
 }
 
 function serviceActionAvailability(page: Page, practiceId: string, serviceId: string) {
@@ -649,7 +657,7 @@ test("published service actions let clients Book and show Call as a direct publi
     await page.goto(bookPath)
     const book = main(page).getByRole("link", { name: /Book Policy massage/ })
     await expect(book).toHaveAttribute("href", `${bookPath}?service=${practice.variantId}&source=owned-action`)
-    await book.click()
+    await openServiceAction(page, book)
     await expect(page).toHaveURL(/source=owned-action$/)
     await expect(main(page).getByRole("button", { name: /Policy massage/ })).toHaveAttribute("aria-pressed", "true")
     await chooseFirstTimeOnCurrentPage(page, practice.date)
@@ -688,7 +696,7 @@ test("published service actions send Request through sign-in, current terms, and
     await page.goto(bookPath)
     const request = main(page).getByRole("link", { name: /Request Restorative massage/ })
     await expect(request).toHaveAttribute("href", requestPath)
-    await request.click()
+    await openServiceAction(page, request)
     const signIn = main(page).getByRole("link", { name: "Sign in", exact: true })
     await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(requestPath)}`)
     // These edits occur after the client follows the link and before the ordinary picker loads.
@@ -728,7 +736,10 @@ test("published service actions send Request through sign-in, current terms, and
     await page.goto(requestPath)
     await expect(main(page).getByText("This service is currently unavailable for online booking.")).toBeVisible()
     await expect(main(page).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
-    await expectOwnedActionAttribution(page, baseURL, practice)
+    await expect(prisma.bookingGroup.findMany({
+      where: { practiceId: practice.id },
+      select: { createdById: true, entryChannel: true, status: true },
+    })).resolves.toEqual([{ createdById: practice.newcomer.id, entryChannel: "OWNED_ACTION", status: "REQUESTED" }])
   } finally {
     await practice.cleanup()
   }
@@ -744,10 +755,10 @@ test("published service actions can withdraw and republish a Call-only page", as
   try {
     await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { requireClientAccount: true } })
     await page.goto(settingsPath)
-    await main(page).getByRole("button", { name: "Save public page settings" }).click()
+    await main(page).getByRole("button", { name: "Save public page settings" }).press("Enter")
     await expect(main(page).getByText("Public page settings saved.", { exact: true })).toBeVisible()
     await publishServiceAction(page, settingsPath, "Policy massage", "Call", "+1 202 555 0103")
-    await main(page).getByRole("button", { name: "Unpublish booking page" }).click()
+    await main(page).getByRole("button", { name: "Unpublish booking page" }).press("Enter")
     await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
     await page.goto(bookPath)
     await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveCount(0)
