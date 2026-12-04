@@ -1,3 +1,4 @@
+import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
@@ -548,6 +549,7 @@ function loadBookingCreateAction({
     {
       "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
       "@/lib/booking-waitlist-mail": {},
+      "@/lib/appointment-notice-preferences": appointmentNoticePreferences,
       "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false },
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,

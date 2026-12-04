@@ -1,11 +1,12 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useActionState, useState, useTransition } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
-import { submitClientBookingAction } from "./actions"
+import { AppointmentNoticeFields } from "@/app/book/appointment-notice-fields"
+import { submitAppointmentNoticePreferences, submitClientBookingAction } from "./actions"
 import { clientBookingDate, clientBookingStatus } from "./display"
 
 export function ClientBookingDetails({ booking, appointmentId, token }: {
@@ -81,6 +82,28 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
         </div>
       )}
       <p role="status" className="text-sm">{message}</p>
+      {model.appointmentNotices && <BookingNoticePreferences
+        settings={model.appointmentNotices} appointmentId={appointmentId} token={token} />}
     </AppSurface>
+  )
+}
+
+function BookingNoticePreferences({ settings, appointmentId, token }: {
+  settings: NonNullable<ClientBookingModel["appointmentNotices"]>
+  appointmentId?: string
+  token?: string
+}) {
+  const [message, savePreferences, pending] = useActionState(async (_previous: string, data: FormData) => {
+    return await submitAppointmentNoticePreferences({ appointmentId, token }, data)
+      ? "Your message preferences were saved."
+      : "These message preferences could not be saved. Check your selection and try again."
+  }, "")
+
+  return (
+    <form action={savePreferences} className="space-y-3 border-t pt-3">
+      <AppointmentNoticeFields initial={settings.choice} smsEnabled={settings.smsEnabled} />
+      <Button disabled={pending} type="submit" variant="outline">Save message preferences</Button>
+      <p role="status" className="text-sm">{message}</p>
+    </form>
   )
 }

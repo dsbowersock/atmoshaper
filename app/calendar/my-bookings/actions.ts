@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { getCurrentSession } from "@/auth"
-import { getBookingReplacementSource, getClientBooking, updateClientBooking } from "@/lib/client-bookings"
+import { getBookingReplacementSource, getClientBooking, setClientAppointmentNoticeChoice, updateClientBooking } from "@/lib/client-bookings"
+import { appointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
+import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
 
@@ -49,6 +51,24 @@ export async function submitClientBookingAction(input: {
   }
 }
 
+
+/** Save contact choices only after authorizing the same scoped booking as the management page. */
+export async function submitAppointmentNoticePreferences(input: { token?: string; appointmentId?: string }, form: FormData) {
+  if (!input || !(form instanceof FormData)) return false
+  const choice = appointmentNoticeChoice(form.get("appointmentNoticeChannel"), form.get("appointmentNoticePhone"),
+    form.get("appointmentNoticeConsent"), acceptsWaitlistSmsNumber)
+  if (!choice) return false
+  try {
+    const session = input.token === undefined ? await getCurrentSession() : null
+    const userId = session?.user?.id
+    const credential = typeof input.token === "string" && input.token.length <= 138 ? { token: input.token }
+      : userId && typeof input.appointmentId === "string" && input.appointmentId.length <= 80
+        ? { userId, appointmentId: input.appointmentId } : null
+    return credential ? await setClientAppointmentNoticeChoice(credential, choice) : false
+  } catch {
+    return false
+  }
+}
 
 /** Resolve the original through the same access policy as My bookings. */
 export async function openClientBookingReplacement(input: { practiceId: string; appointmentId?: string; token?: string }) {

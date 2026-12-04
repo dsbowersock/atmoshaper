@@ -2,6 +2,8 @@ import "server-only"
 
 import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
+import type { AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
+import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
 import { getAuthSecret } from "@/lib/auth-env"
@@ -17,7 +19,7 @@ import {
 
 const bookingInclude = {
   practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
-    bookingPolicy: { select: { enabled: true } } } },
+    bookingPolicy: { select: { enabled: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
   practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
   event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true } },
@@ -120,6 +122,10 @@ function bookingModel(rows: Booking, now: Date) {
     cardNoticeHours: cancelHours,
     hasPayment,
     contactPractice: requiresPractice || unresolvedPayment,
+    appointmentNotices: rows.some(({ status, startsAt }) => (status === "CONFIRMED" || status === "REQUESTED") && startsAt > now)
+      && (first.noticeChannel || first.practice.bookingPolicy?.confirmationDelayMinutes != null
+        || first.practice.bookingPolicy?.reminderLeadMinutes != null)
+      ? { choice: { channel: first.noticeChannel, phone: first.noticeSmsPhone }, smsEnabled: hasWaitlistSmsDelivery() } : null,
     rebookHref: isPastVisit && publicPath ? first.serviceVariantId
       ? `${publicPath}?service=${encodeURIComponent(first.serviceVariantId)}`
       : publicPath : null,
@@ -174,6 +180,24 @@ async function lockClientBooking(tx: Db, rows: Booking) {
 async function lockBookingEvents(tx: Db, rows: Booking) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "CalendarEvent" WHERE id IN (${Prisma.join(rows.map((row) => row.eventId))}) ORDER BY id FOR UPDATE`)
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Appointment" WHERE id IN (${Prisma.join(rows.map((row) => row.id))}) ORDER BY id FOR UPDATE`)
+}
+
+/** A scoped guest link and an account booking can change the preference for their own booking. */
+export async function setClientAppointmentNoticeChoice(credential: ClientBookingCredential, choice: AppointmentNoticeChoice) {
+  return prisma.$transaction(async (tx) => {
+    const initial = await readBooking(tx, credential, new Date())
+    if (!initial) return false
+    const [anchor] = initial
+    await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${anchor.id} FOR UPDATE`
+    const now = new Date()
+    const rows = await readBooking(tx, credential, now)
+    if (!rows || rows[0].id !== anchor.id || !bookingModel(rows, now).appointmentNotices) return false
+    await tx.appointment.update({
+      where: { id: anchor.id },
+      data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: now, updatedAt: rows[0].updatedAt },
+    })
+    return true
+  })
 }
 
 /** Recheck ownership, payment state, cutoffs and the UI revision under the mutation locks. */
@@ -330,6 +354,19 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
   if (!rows) return null
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
+  // Copy only the current choice, after locking the original, so a withdrawal
+  // during payment or practice approval also applies to the replacement.
+  const [newAnchor] = proposed
+  if (newAnchor && original.noticePreferenceAt) {
+    await tx.appointment.update({
+      where: { id: newAnchor.id },
+      data: {
+        noticeChannel: original.noticeChannel,
+        noticeSmsPhone: original.noticeSmsPhone,
+        noticePreferenceAt: original.noticePreferenceAt,
+      },
+    })
+  }
   // The original remains reserved until this transaction accepts the move.
   const released = await captureWaitlistCancellationRelease(tx, eventIds)
   await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })

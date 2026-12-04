@@ -19,6 +19,7 @@ import {
 import { revalidateCalendarRoutes } from "./revalidation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { appointmentNoticeTiming } from "@/lib/appointment-notice-preferences"
 import { BOOKING_POLICY_DEFAULTS } from "@/lib/booking-policy"
 import {
   normalizePublicBookingSlug,
@@ -70,6 +71,19 @@ export async function saveBookingPolicy(formData: FormData) {
       ? "HIGHEST_SERVICE_PRICE" as const : "LONGEST_WAITING" as const,
   } : {}
 
+  const confirmation = formData.get("confirmationDelayMinutes")
+  const reminder = formData.get("reminderLeadMinutes")
+  const confirmationDelayMinutes = appointmentNoticeTiming(confirmation, 0)
+  const reminderLeadMinutes = appointmentNoticeTiming(reminder, 1)
+  if ((confirmation !== null && confirmationDelayMinutes === undefined)
+    || (reminder !== null && reminderLeadMinutes === undefined)) {
+    throw new Error("Enter appointment message times between 0 and 10,080 minutes. A reminder requires at least one minute of notice.")
+  }
+  const appointmentNotices = {
+    ...(confirmationDelayMinutes !== undefined && { confirmationDelayMinutes }),
+    ...(reminderLeadMinutes !== undefined && { reminderLeadMinutes }),
+  }
+
   await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
     const publicLocationLabel = fieldString(formData, "publicLocationLabel") || null
@@ -111,6 +125,7 @@ export async function saveBookingPolicy(formData: FormData) {
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
+        ...appointmentNotices,
       },
       update: {
         approvalMode,
@@ -127,6 +142,7 @@ export async function saveBookingPolicy(formData: FormData) {
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
+        ...appointmentNotices,
       },
     })
   })

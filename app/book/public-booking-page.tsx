@@ -110,6 +110,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             proximityNoticeEnabled: true,
             proximityRadiusMiles: true,
             requireClientAccount: true,
+            confirmationDelayMinutes: true,
+            reminderLeadMinutes: true,
           },
         },
         providerBookingPolicies: {
@@ -304,6 +306,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     rebookReturnPath,
+    appointmentNotices: practice.bookingPolicy?.confirmationDelayMinutes != null || practice.bookingPolicy?.reminderLeadMinutes != null
+      ? { smsEnabled: hasWaitlistSmsDelivery() } : undefined,
     waitlistOpening,
     practiceSlug: practice.slug,
     practiceName: practice.name,

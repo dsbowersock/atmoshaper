@@ -10,7 +10,7 @@ type MailResult = {
   notAttempted?: true
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF" | "PRACTICE_IMPORT" | "WAITLIST_OPENING"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF" | "PRACTICE_IMPORT" | "WAITLIST_OPENING" | "APPOINTMENT_NOTICE"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -37,7 +37,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF" || value === "PRACTICE_IMPORT" || value === "WAITLIST_OPENING"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF" || value === "PRACTICE_IMPORT" || value === "WAITLIST_OPENING" || value === "APPOINTMENT_NOTICE"
 }
 
 /**
@@ -54,7 +54,7 @@ async function sendMail(
   actorId?: string,
 ): Promise<MailResult> {
   // Durable practice mail claims can be retried only with proof that SMTP never began.
-  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT" || mailClass === "WAITLIST_OPENING"
+  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT" || mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
     ? { delivered: false, notAttempted: true }
     : { delivered: false }
   if (!isMailAttemptClass(mailClass)) {
@@ -69,11 +69,11 @@ async function sendMail(
     PRACTICE_HANDOFF: "EMAIL_PRACTICE_HANDOFF",
     PRACTICE_IMPORT: "EMAIL_PRACTICE_IMPORT",
   } as const
-  const operation = mailClass === "SECURITY" || mailClass === "PUBLIC_AUTH" || mailClass === "WAITLIST_OPENING"
+  const operation = mailClass === "SECURITY" || mailClass === "PUBLIC_AUTH" || mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
     ? null : practiceOperation[mailClass]
   if (operation && !actorId) return unavailable
-  const decision = await consumeOperationalRateLimit(mailClass === "WAITLIST_OPENING"
-    ? { operation: "EMAIL_WAITLIST_OPENING", practiceId: actorId ?? "" }
+  const decision = await consumeOperationalRateLimit(mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
+    ? { operation: mailClass === "WAITLIST_OPENING" ? "EMAIL_WAITLIST_OPENING" : "EMAIL_APPOINTMENT_NOTICE", practiceId: actorId ?? "" }
     : operation ? { operation, actorId: actorId! }
     : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
@@ -306,4 +306,19 @@ export async function sendPasswordSetupEmail(email: string, token: string, googl
   const result = await sendMail("PUBLIC_AUTH", email, copy.subject, copy.text)
 
   return process.env.NODE_ENV === "production" ? result : { ...result, devLink: link }
+}
+
+/** Use identical generic copy across transports. Booking details stay behind the scoped link. */
+export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER", managementUrl: string) {
+  const intro = kind === "CONFIRMATION" ? "Your booking is confirmed." : "This is a reminder about your booking."
+  return `${intro}\n\nOpen your booking or change your message preferences: ${managementUrl}`
+}
+
+export function sendAppointmentNoticeEmail(email: string, kind: "CONFIRMATION" | "REMINDER", url: string, practiceId: string) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return Promise.resolve({ delivered: false, notAttempted: true as const })
+  }
+  const subject = kind === "CONFIRMATION" ? "Booking confirmation" : "Booking reminder"
+  return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
+    `${PUBLIC_PRODUCT_IDENTITY.name} ${subject.toLowerCase()}`, appointmentNoticeText(kind, url), practiceId)
 }

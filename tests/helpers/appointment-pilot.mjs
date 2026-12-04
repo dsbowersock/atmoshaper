@@ -1,3 +1,4 @@
+import * as appointmentNoticePreferences from "../../lib/appointment-notice-preferences.ts"
 import { readFileSync } from "node:fs"
 import { createCompiledModuleLoader } from "./compiled-module.mjs"
 
@@ -14,6 +15,8 @@ export function createAppointmentPilotModuleLoader(parentUrl) {
   const pilotAccess = loadAppointmentPilotAccess()
   return (source, fileName, dependencies) => loadModule(source, fileName, {
     "@/lib/practice-payments/pilot-access": pilotAccess,
+    "@/lib/appointment-notice-preferences": appointmentNoticePreferences,
+    "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false, hasWaitlistSmsDelivery: () => false },
     "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
     ...dependencies,
   })
