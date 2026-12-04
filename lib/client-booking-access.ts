@@ -6,6 +6,9 @@ const bookingIdPattern = /^[a-zA-Z0-9_-]{1,80}$/
 const tokenPattern = /^([a-zA-Z0-9_-]{1,80})\.([0-9]{13})\.([a-zA-Z0-9_-]{43})$/
 const guestLinkGraceMs = 7 * 24 * 60 * 60_000
 
+/** Book again accepts an ended confirmed appointment even if attendance never received a separate outcome. */
+export const PAST_VISIT_STATUSES = ["CONFIRMED", "COMPLETED"] as const
+
 export function isClientBookingId(value: string) {
   return bookingIdPattern.test(value)
 }

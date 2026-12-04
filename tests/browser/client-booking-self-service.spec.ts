@@ -61,11 +61,11 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     const practiceClient = await prisma.practiceClient.create({ data: { practiceId, userId: buyer.id } })
     const pastEvent = await prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Past synthetic massage", startsAt: pastStart, endsAt: pastEnd,
-      status: "COMPLETED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: false,
+      status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
     } })
     await prisma.appointment.create({ data: {
       practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: pastEvent.id, serviceTypeId, serviceVariantId: followupId,
-      startsAt: pastStart, endsAt: pastEnd, status: "COMPLETED", serviceName: "Past synthetic massage", servicePriceCents: 6500,
+      startsAt: pastStart, endsAt: pastEnd, status: "CONFIRMED", serviceName: "Past synthetic massage", servicePriceCents: 6500,
       serviceCancellationPolicy: "Policy for the previous visit.",
     } })
     const upcomingStart = new Date(+bookedDate + 2 * 60 * 60_000)
@@ -89,6 +89,14 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     const bookingPath = `/book/${practiceId}`
     const appointmentTime = /^9:00\sAM–9:30\sAM$/
 
+    async function showBookingDay(target: Page) {
+      const day = target.locator(`[data-public-booking-day="${bookingDate}"]`)
+      const next = target.getByRole("button", { name: "Next available dates" })
+      await expect(next).toBeVisible()
+      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
+      await expect(day).toBeVisible()
+    }
+
     async function openBookingTimes(target: Page, email: string) {
       await target.goto(bookingPath)
       await target.getByRole("button", { name: /Introductory massage/ }).click()
@@ -97,11 +105,7 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
       await target.getByLabel("Email", { exact: true }).fill(email)
       await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
       await target.getByRole("button", { name: "Choose time", exact: true }).click()
-      const day = target.locator(`[data-public-booking-day="${bookingDate}"]`)
-      const next = target.getByRole("button", { name: "Next available dates" })
-      await expect(next).toBeVisible()
-      for (let index = 0; index < 7 && !(await day.isVisible()); index += 1) await next.click()
-      await expect(day).toBeVisible()
+      await showBookingDay(target)
     }
 
     await openBookingTimes(guest, `guest-${run}@example.invalid`)
@@ -158,6 +162,16 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await buyerPage.getByRole("link", { name: "Book again" }).click()
     await expect(buyerPage.getByRole("button", { name: /Follow-up massage.*\$95\.00/ })).toHaveAttribute("aria-pressed", "true")
     await expect(buyerPage.getByRole("button", { name: "Book selected time" })).toHaveCount(0)
+    await buyerPage.getByRole("button", { name: "Continue", exact: true }).click()
+    await buyerPage.getByRole("button", { name: "Choose time", exact: true }).click()
+    await showBookingDay(buyerPage)
+    await buyerPage.getByRole("button", { name: appointmentTime }).click()
+    await buyerPage.getByRole("button", { name: "Book selected time" }).click()
+    await expect(buyerPage.getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+
+    await page.goto(`/calendar/reports?practice=${practiceId}&from=${bookingDate}&through=${bookingDate}`)
+    const repeats = page.locator("main:visible dt").filter({ hasText: /^Rebookings$/ }).locator("..").locator("dd")
+    await expect(repeats).toHaveText("2")
 
     await buyerPage.goto(`/calendar/my-bookings?appointment=${upcoming.id}`)
     await buyerPage.getByRole("button", { name: "Confirm attendance" }).click()

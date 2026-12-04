@@ -30,6 +30,7 @@ const rscSessionConsumers = [
   "app/calendar/new/class/page.tsx",
   "app/calendar/new/personal/page.tsx",
   "app/calendar/new/reminder/page.tsx",
+  "app/calendar/reports/page.tsx",
   "app/calendar/requests/page.tsx",
   "app/calendar/services/page.tsx",
   "app/calendar/services/new/page.tsx",

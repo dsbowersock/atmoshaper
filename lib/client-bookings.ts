@@ -20,7 +20,7 @@ import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayme
 import { CARD_RESERVE_POLICY } from "@/lib/practice-payments/booking-card-reserve"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import {
-  clientBookingActions, clientBookingTokenId, isClientBookingId, verifyClientBookingToken,
+  clientBookingActions, clientBookingTokenId, isClientBookingId, PAST_VISIT_STATUSES, verifyClientBookingToken,
 } from "./client-booking-access"
 
 import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
@@ -183,7 +183,7 @@ export function bookingModel(rows: Booking, now: Date) {
       || (row.squarePayment && !row.squarePayment.paidAt && !row.squarePayment.orderCanceledAt)))
   const creditRedemption = first.bookingGroup?.creditRedemption
   const hasPayment = rows.some((row) => row.stripePayment?.paidAt || row.squarePayment?.paidAt)
-  const isPastVisit = rows.every((row) => row.endsAt <= now && (row.status === "COMPLETED" || row.status === "CONFIRMED"))
+  const isPastVisit = rows.every((row) => row.endsAt <= now && PAST_VISIT_STATUSES.some((status) => status === row.status))
   const canChangeItinerary = Boolean(first.practiceClient.userId && canChangeClientItinerary(rows, now))
   const publicPath = first.practice.bookingPolicy?.enabled === true
     ? publicBookingPathForPractice(first.practice) : ""
