@@ -154,7 +154,8 @@ async function checkMove(tx: Db, practiceId: string, move: Move, previouslyCheck
 async function writeOccurrenceChange(tx: Db, practiceId: string, userId: string, row: Occurrence, now: Date, move?: Move) {
   const event = await tx.calendarEvent.update({
     where: { id: row.eventId },
-    data: move ? { startsAt: move.startsAt, endsAt: move.endsAt } : { status: "CANCELLED", blocksAvailability: false },
+    data: move ? { startsAt: move.startsAt, endsAt: move.endsAt, blocksAvailability: row.event.blocksAvailability }
+      : { status: "CANCELLED", blocksAvailability: false },
     select: { title: true },
   })
   const appointment = await tx.appointment.update({
@@ -255,9 +256,14 @@ async function changeOccurrences(
       }
     }
 
-    const released = await captureWaitlistCancellationRelease(tx, eventIds, now)
+    const released = await captureWaitlistCancellationRelease(tx, eventIds, lockedAt)
+    if (moves.length > 1) {
+      // One new slot may replace another selected event's old slot. Remove the old intervals from the immediate
+      // provider exclusion constraint until their checked replacements are written in this same transaction.
+      await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { blocksAvailability: false } })
+    }
     for (const [index, row] of current.entries()) {
-      await writeOccurrenceChange(tx, practiceId, userId, row, now, moves[index])
+      await writeOccurrenceChange(tx, practiceId, userId, row, lockedAt, moves[index])
     }
     const releaseId = change === "cancel"
       ? await queueWaitlistCancellationRelease(tx, released)

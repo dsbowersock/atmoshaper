@@ -25,6 +25,7 @@ test("staff create, move and cancel selected series occurrences with locked conf
   const first = new Date(Date.now() + 2 * 86_400_000)
   first.setUTCHours(19, 0, 0, 0)
   const dates = Array.from({ length: 8 }, (_, index) => new Date(+first + index * 7 * 86_400_000).toISOString().slice(0, 10))
+  const historicalDate = new Date(+first - 7 * 86_400_000).toISOString().slice(0, 10)
   const dayOfWeek = first.getUTCDay()
   const roomId = `room-${run}`
   const finishId = `finish-${run}`
@@ -223,8 +224,21 @@ test("staff create, move and cancel selected series occurrences with locked conf
       await tx.appointment.update({ where: { id: alternate.id }, data: {
         fixedLocationId: restrictedLocationId, bookingLocation: "Restricted series location",
       } })
-      await tx.calendarEvent.update({ where: { id: history.eventId }, data: { status: "COMPLETED", blocksAvailability: false } })
-      await tx.appointment.update({ where: { id: history.id }, data: { status: "COMPLETED" } })
+      const historyStart = resolveClassLocalStart(`${historicalDate}T09:00`, timezone)!
+      const offset = +historyStart - +history.startsAt
+      const historicalEvent = await tx.calendarEvent.findUniqueOrThrow({ where: { id: history.eventId }, include: { resourceBookings: true } })
+      await tx.calendarEvent.update({ where: { id: history.eventId }, data: {
+        status: "COMPLETED", blocksAvailability: false,
+        startsAt: new Date(+historicalEvent.startsAt + offset), endsAt: new Date(+historicalEvent.endsAt + offset),
+      } })
+      await tx.appointment.update({ where: { id: history.id }, data: {
+        status: "COMPLETED", startsAt: historyStart, endsAt: new Date(+history.endsAt + offset),
+      } })
+      for (const reservation of historicalEvent.resourceBookings) {
+        await tx.calendarResourceBooking.update({ where: { id: reservation.id }, data: {
+          startsAt: new Date(+reservation.startsAt + offset), endsAt: new Date(+reservation.endsAt + offset),
+        } })
+      }
       await tx.appointment.update({ where: { id: settled.id }, data: { cardReserveOriginalStart: settled.startsAt } })
       await tx.appointmentStripePayment.create({ data: {
         appointmentId: settled.id, merchantAccountId: `synthetic-series-merchant-${run}`, currency: "usd",
@@ -271,7 +285,7 @@ test("staff create, move and cancel selected series occurrences with locked conf
       const form = formFor(at, date)
       await manage(at, date).click()
       await form.getByLabel("Apply to").selectOption(scope)
-      await form.getByLabel("Change", { exact: true }).selectOption("cancel")
+      await form.getByRole("combobox", { name: "Change", exact: true }).selectOption("cancel")
       await form.getByRole("button", { name: /^Cancel appointments?$/ }).click()
     }
 
@@ -305,21 +319,28 @@ test("staff create, move and cancel selected series occurrences with locked conf
     await expect(rowFor(page, dates[4])).toContainText(/10:15 AM.*11:00 AM/)
     await expect(rowFor(page, dates[5])).toContainText(/10:15 AM.*11:00 AM/)
     await expect(rowFor(page, dates[7])).toContainText(/9:15 AM.*10:00 AM/)
-    await expect(rowFor(page, dates[6])).toContainText(/9:00 AM.*9:45 AM.*completed/i)
+    await expect(rowFor(page, historicalDate)).toContainText(/9:00 AM.*9:45 AM.*completed/i)
 
     await move(page, dates[2], "series", `${dates[2]}T10:30`)
     await expect(rowFor(page, dates[7])).toContainText(/9:30 AM.*10:15 AM/)
     await expect(rowFor(page, dates[4])).toContainText(/10:30 AM.*11:15 AM/)
+
+    // The earlier move takes the later occurrence's old slot. Only the final slots should block the provider.
+    await move(page, dates[4], "following", `${dates[5]}T10:30`)
+    await expect(rowFor(page, dates[4])).toHaveCount(0)
+    await expect(rowFor(page, dates[5])).toContainText(/10:30 AM.*11:15 AM.*confirmed/i)
+    await expect(rowFor(page, dates[6])).toContainText(/10:30 AM.*11:15 AM.*confirmed/i)
+
     await cancel(page, dates[2], "one")
     await expect(rowFor(page, dates[2])).toContainText("cancelled")
-    await expect(rowFor(page, dates[4])).toContainText("confirmed")
-    await cancel(page, dates[5], "following")
-    await expect(rowFor(page, dates[5])).toContainText("cancelled")
+    await expect(rowFor(page, dates[5])).toContainText("confirmed")
+    await cancel(page, dates[6], "following")
+    await expect(rowFor(page, dates[6])).toContainText("cancelled")
     await expect(rowFor(page, dates[7])).toContainText("confirmed")
     await cancel(page, dates[7], "series")
-    await expect(rowFor(page, dates[4])).toContainText("cancelled")
+    await expect(rowFor(page, dates[5])).toContainText("cancelled")
     await expect(rowFor(page, dates[7])).toContainText("cancelled")
-    await expect(rowFor(page, dates[6])).toContainText("completed")
+    await expect(rowFor(page, historicalDate)).toContainText(/9:00 AM.*9:45 AM.*completed/i)
 
     const final = await prisma.appointment.findUniqueOrThrow({ where: { id: settled.id }, include: {
       stripePayment: true, serviceItems: true, event: { include: { resourceBookings: true, notificationIntents: true } },
