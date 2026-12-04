@@ -10,8 +10,9 @@ import { prisma } from "@/lib/prisma"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere } from "@/lib/waitlist-timed-occupancy.js"
 
 type OpeningNotice = NonNullable<Awaited<ReturnType<typeof readCurrentWaitlistOpening>>>
+const deliveryRetryDelayMs = 60_000
 
-export function pendingWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
+function pendingWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
   return {
     startsAt: { gt: now },
     claimedBookingGroupId: null,
@@ -27,6 +28,13 @@ export function pendingWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpe
         }] : []),
       ] },
     ],
+  }
+}
+
+/** Recovery only selects eligible notices that have reached their next delivery attempt. */
+export function dueWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
+  return {
+    AND: [pendingWaitlistNoticeWhere(now), { OR: [{ deliveryRetryAt: null }, { deliveryRetryAt: { lte: now } }] }],
   }
 }
 
@@ -78,19 +86,29 @@ async function deliverWaitlistSms(notice: OpeningNotice, openingUrl: string, lea
 /** Resolve the same opening once and fence each selected channel independently. */
 export async function deliverWaitlistOpeningNotices(eventIds: string[]) {
   const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
-    where: { releaseEventId: { in: eventIds }, ...pendingWaitlistNoticeWhere(new Date()) },
+    where: { releaseEventId: { in: eventIds }, ...dueWaitlistNoticeWhere(new Date()) },
     select: { id: true },
   })
   for (let index = 0; index < pending.length; index += 8) {
     await Promise.allSettled(pending.slice(index, index + 8).map(async ({ id }) => {
-      const notice = await readCurrentWaitlistOpening(prisma, id)
-      if (!notice || !await resolveWaitlistOpening(prisma, notice)) return
-      const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
-      const leaveUrl = waitlistMessageLeaveUrl(id)
-      await Promise.allSettled([
-        ...(notice.emailSelected && !notice.deliveryAttemptedAt ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
-        ...(notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt ? [deliverWaitlistSms(notice, openingUrl, leaveUrl)] : []),
-      ])
+      try {
+        const notice = await readCurrentWaitlistOpening(prisma, id)
+        if (!notice || !await resolveWaitlistOpening(prisma, notice)) return
+        const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
+        const leaveUrl = waitlistMessageLeaveUrl(id)
+        await Promise.allSettled([
+          ...(notice.emailSelected && !notice.deliveryAttemptedAt ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
+          ...(notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt ? [deliverWaitlistSms(notice, openingUrl, leaveUrl)] : []),
+        ])
+      } finally {
+        // Leave temporarily unavailable openings and channels that never reached transport eligible for a future sweep.
+        // Only still-pending channels justify a retry, and overlapping sweeps cannot extend a new deferral.
+        const now = new Date()
+        await prisma.bookingWaitlistOpeningNotice.updateMany({
+          where: { id, ...dueWaitlistNoticeWhere(now) },
+          data: { deliveryRetryAt: new Date(+now + deliveryRetryDelayMs) },
+        })
+      }
     }))
   }
 }
