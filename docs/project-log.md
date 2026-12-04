@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 waitlist SMS preferences and delivery
+
+Integrated #187 at `db826e67`. Exact-opening notices support opt-in SMS and email choices, individual channel receipts, a scoped leave confirmation, and withdrawal. Both Chromium projects verified delivery and the SMS-only guest's separate inbox proof through staff approval. #214 can now build on the transport. Production SMS setup has a separate gate. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 guest waitlist claims
 
 Integrated #186 at `0a0cc696`. Guests can claim a timed opening after verifying the inbox on their entry. Forwarded links and reused proof cannot claim it. Desktop and mobile cases covered guest claims, ordinary approval, and the existing account and advancement flows. #213 can start from this branch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
