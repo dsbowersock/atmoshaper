@@ -55,16 +55,35 @@ export async function lockClassEnrollment(tx: Prisma.TransactionClient, classId:
   `
 }
 
+/** An undispatched checkout can lapse locally. A dispatched checkout holds all seats until Stripe settles it. */
+export function activeClassGroupHold(now: Date): Prisma.CalendarClassGroupOrderWhereInput {
+  return { status: "PENDING", OR: [{ dispatchStartedAt: { not: null } }, { dispatchBy: { gt: now } }] }
+}
+
+/** Call under the class lock before publishing or consuming a public seat commitment. */
+export async function countClassSeatCommitments(tx: Prisma.TransactionClient, classId: string) {
+  const [enrolled, holds] = await Promise.all([
+    tx.calendarClassEnrollment.count({ where: { classId } }),
+    tx.calendarClassGroupOrder.aggregate({ where: { classId, ...activeClassGroupHold(new Date()) }, _sum: { seatCount: true } }),
+  ])
+  return enrolled + (holds._sum.seatCount ?? 0)
+}
+
 export async function getPublicClasses(practiceId: string, viewerUserId: string, instructorIds: string[]) {
+  const now = new Date()
   return prisma.calendarClass.findMany({
-    where: { ...publicClassWhere(practiceId, new Date()), instructorId: { in: instructorIds } },
+    where: { ...publicClassWhere(practiceId, now), instructorId: { in: instructorIds } },
     orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
     select: {
-      id: true, instructorId: true, capacity: true, roomResource: true,
+      id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true,
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       event: { select: { title: true, startsAt: true, endsAt: true } },
       _count: { select: { enrollments: true } },
       enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true }, take: 1 },
+      groupOrders: {
+        where: { OR: [activeClassGroupHold(now), { purchaserUserId: viewerUserId, status: "PAID" }] },
+        select: { id: true, seatCount: true, status: true, purchaserUserId: true },
+      },
     },
   })
 }

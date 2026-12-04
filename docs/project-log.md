@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## December 3 one-payer class group checkout
+
+Integrated #207 at `24ce91a8`. An organizer can reserve named attendees and pay once in the practice's verified Stripe checkout. Confirmed payment creates the full roster together. Desktop and mobile verified competing requests, retry after a lost response, original merchant checks, and purchaser-only receipt access. #208 can now build separate attendee payments. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 couples bookings
+
+Integrated #198 at `ee0b8be8`. Couples booking reserves two eligible therapists and a shared room at one time. Staff approve or decline the whole visit. The purchaser sees the group receipt, and the guest sees their own attendance through a scoped link. Desktop and mobile verified concurrent contention and the existing fixed-location flow. #199 can now build linked changes. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 Calendar timezone and waitlist release corrections
 
 Integrated the four Code Review corrections at `cce23ba9`. Staff appointment creation and permitted overrides retain the venue and use the provider's practice-local hours. Verified SMS cancellations export generic Calendar updates after commit. Category-only waits participate in releases after availability edits or imported shifts. Both browser projects passed the staff timezone, category-hours, and imported-hours journeys, and the synthetic SMS replay check passed. [Review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

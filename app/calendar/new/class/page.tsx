@@ -3,6 +3,7 @@ import { UsersRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { canPublishClassGroupPayment } from "@/lib/practice-payments/class-group-service"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -37,7 +38,7 @@ export default async function NewClassPage({
     return <ClassShell practiceId={params?.practice}><Notice title="Practice scheduling access required" description="Owners and staff can create class events." /></ClassShell>
   }
 
-  const [instructors, services, rooms] = await Promise.all([
+  const [instructors, services, rooms, groupPolicy, merchantReady] = await Promise.all([
     prisma.practiceMembership.findMany({
       where: { practiceId: membership.practiceId, role: { in: ["OWNER", "THERAPIST"] } },
       include: { user: { select: { name: true, email: true } } },
@@ -58,6 +59,8 @@ export default async function NewClassPage({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, name: true },
     }),
+    prisma.bookingPolicy.findUnique({ where: { practiceId: membership.practiceId }, select: { allowBookingForOthers: true } }),
+    canPublishClassGroupPayment(membership.practiceId),
   ])
   const serviceOptions = services.flatMap((service) => service.variants.map((variant) => ({
     id: variant.id,
@@ -81,7 +84,7 @@ export default async function NewClassPage({
             </p>
           ) : (
             <ClassForm practiceId={membership.practiceId} timezone={membership.practice.timezone} defaultStartsAt={defaultStartsAt}
-              services={serviceOptions}
+              services={serviceOptions} allowGroupPayment={Boolean(groupPolicy?.allowBookingForOthers && merchantReady)}
               instructors={instructors.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Instructor" }))}
               rooms={rooms.map(({ id, name }) => ({ id, label: name }))} />
           )}

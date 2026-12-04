@@ -11,7 +11,7 @@ import { dateValue } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
-import { classAttendanceWindow } from "@/lib/class-booking"
+import { classAttendanceWindow, countClassSeatCommitments, lockClassEnrollment } from "@/lib/class-booking"
 import { resolveClassLocalStart } from "@/lib/class-recurrence"
 import {
   assertNoCalendarEventConflict,
@@ -157,8 +157,11 @@ export async function rescheduleCalendarEvent(
       throw new CalendarRescheduleError("Decline the pending booking before changing its time.")
     }
     // Until class changes have their own participant workflow, retain the booked time.
-    if (currentEvent.class && await tx.calendarClassEnrollment.count({ where: { classId: currentEvent.class.id } }) > 0) {
-      throw new CalendarRescheduleError("This class has enrolled participants. Its booked time cannot be moved here.")
+    if (currentEvent.class) {
+      await lockClassEnrollment(tx, currentEvent.class.id, currentEvent.practiceId)
+      if (await countClassSeatCommitments(tx, currentEvent.class.id) > 0) {
+        throw new CalendarRescheduleError("This class has reserved seats. Its booked time cannot be moved here.")
+      }
     }
     if (currentEvent.appointment?.departures.length) {
       throw new CalendarRescheduleError("Resolve this appointment from Appointment handoffs.")

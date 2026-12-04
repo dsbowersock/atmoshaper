@@ -1,4 +1,5 @@
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import * as classGroupCheckout from "../lib/practice-payments/class-group-checkout.js"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -260,6 +261,7 @@ test("paused Connect ingress accepts a restricted key and signed retries for the
   const signals = []
   const { POST } = moduleWith("../app/api/appointments/stripe/webhook/route.ts", {
     "@/lib/practice-payments/bounded-webhook-body": { boundedWebhookBody },
+    "@/lib/practice-payments/class-group-checkout": classGroupCheckout,
     "@/lib/practice-payments/stripe-appointment-provider": provider,
     "@/lib/practice-payments/stripe-appointment-checkout": checkout,
     "@/lib/practice-payments/appointment-stripe-service": {
