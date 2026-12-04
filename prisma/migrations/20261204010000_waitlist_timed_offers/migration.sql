@@ -22,7 +22,7 @@ CREATE TABLE "BookingWaitlistTimedReservation" (
     CONSTRAINT "BookingWaitlistTimedReservation_interval_check" CHECK ("startsAt" < "endsAt")
 );
 
-CREATE INDEX "BookingWaitlistTimedOffer_practiceId_recipientUserId_expiresAt_idx"
+CREATE INDEX "BookingWaitlistTimedOffer_recipient_expiry_idx"
     ON "BookingWaitlistTimedOffer"("practiceId", "recipientUserId", "expiresAt");
 CREATE INDEX "BookingWaitlistTimedReservation_ownerUserId_startsAt_idx"
     ON "BookingWaitlistTimedReservation"("ownerUserId", "startsAt");

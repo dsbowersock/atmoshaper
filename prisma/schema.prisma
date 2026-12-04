@@ -3358,7 +3358,7 @@ model BookingWaitlistTimedOffer {
   practice        Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   reservations    BookingWaitlistTimedReservation[]
 
-  @@index([practiceId, recipientUserId, expiresAt])
+  @@index([practiceId, recipientUserId, expiresAt], map: "BookingWaitlistTimedOffer_recipient_expiry_idx")
 }
 
 // One row per service item preserves prep, processing, cleanup and the exact rooms the offer reserved.
