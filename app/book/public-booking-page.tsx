@@ -5,6 +5,7 @@ import { cookies } from "next/headers"
 import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { bookingClientIsEligible } from "@/lib/booking-client-eligibility"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
@@ -164,6 +165,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
                 name: true,
                 durationMinutes: true,
                 priceCents: true,
+                eligibleProviderIds: true,
                 currency: true,
                 concurrentPackageName: true,
                 concurrentPackageVariantIds: true,
@@ -283,7 +285,6 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       variants: service.variants.filter((variant) => variant.active && variant.clientVisible),
     }))
     .filter((service) => service.variants.length > 0)
-  const addOnServices = bookableServices.filter((service) => service.bookingRole === "ADD_ON")
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((policyRow) => [policyRow.providerUserId, policyRow]))
   const showStaffLabels = policy.staffVisibility === "PUBLIC_LABELS"
   const providers = practice.memberships.map((therapist) => {
@@ -306,10 +307,17 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   if (lookup.kind === "therapist" && !therapist) notFound()
 
   const pageName = therapist?.label ?? practice.name
-  const primaryServices = bookableServices.filter((service) => (
-    service.bookingRole === "PRIMARY"
-    && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
-  ))
+  function visibleOffers(service: typeof bookableServices[number], providerIds: string[]) {
+    return service.variants.map((variant) => ({
+      ...variant,
+      providerIds: providerIds.filter((id) => isServiceProviderEligible(id, service.eligibleProviderIds, variant.eligibleProviderIds)),
+    })).filter((variant) => variant.providerIds.length)
+  }
+
+  const publicProviderIds = publiclyBookableProviders.map(({ userId }) => userId)
+  const primaryServices = bookableServices.filter(({ bookingRole }) => bookingRole === "PRIMARY").map((service) => ({
+    ...service, variants: visibleOffers(service, therapist ? [therapist.userId] : publicProviderIds),
+  })).filter(({ variants }) => variants.length)
   // Validate shared selections against the current public catalog before preserving them through sign-in.
   const selectedService = !openingPath && requestedService
     ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
@@ -317,9 +325,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const acceptsShareSelections = !preview && !openingPath && !reschedule
   const selectedLocation = acceptsShareSelections && requestedLocation
     ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
-  const eligibleServiceProviders = publiclyBookableProviders.filter(({ userId }) => (
-    !selectedService?.eligibleProviderIds.length || selectedService.eligibleProviderIds.includes(userId)
-  ))
+  const sharedOffer = selectedService?.variants.find(({ id }) => id === rebookService)
+  const eligibleServiceProviders = publiclyBookableProviders.filter(({ userId }) => !sharedOffer || sharedOffer.providerIds.includes(userId))
   const selectedProvider = acceptsShareSelections && !therapist && !policy.anyProviderEnabled && requestedProvider
     ? eligibleServiceProviders.find(({ userId, requireClientAccount }) => (
       userId === requestedProvider && (!requireClientAccount || viewerUserId)
@@ -373,6 +380,15 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const guestEligibleProviders = viewerUserId && !guestReschedule
     ? publiclyBookableProviders
     : publiclyBookableProviders.filter((provider) => !provider.requireClientAccount)
+  const guestProviderIds = guestEligibleProviders.map(({ userId }) => userId)
+  const guestPrimaries = primaryServices.map((service) => ({
+    ...service, variants: service.variants.map((variant) => ({
+      ...variant, providerIds: variant.providerIds.filter((id) => guestProviderIds.includes(id)),
+    })).filter(({ providerIds }) => providerIds.length),
+  })).filter(({ variants }) => variants.length)
+  const addOnServices = bookableServices.filter(({ bookingRole }) => bookingRole === "ADD_ON").map((service) => ({
+    ...service, variants: visibleOffers(service, guestProviderIds),
+  })).filter(({ variants }) => variants.length)
   const providerPreferences = therapist ? [{ id: therapist.userId, label: therapist.label }] : [
     ...(policy.anyProviderEnabled && guestEligibleProviders.length > 0 ? [{ id: "", label: "Any available provider" }] : []),
     ...guestEligibleProviders.map((provider) => ({ id: provider.userId, label: provider.label })),
@@ -380,11 +396,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
 
   // Only categories with a published primary service visible from this booking page are offered.
   const waitlistCategories = practice.bookingPolicy?.waitlistCategoryRanking && !openingPath && !reschedule
-    ? [...new Map(primaryServices.flatMap(({ categoryChoice, eligibleProviderIds }) => {
-      if (!categoryChoice || !guestEligibleProviders.some(({ userId }) => (
-        (!therapist || userId === therapist.userId)
-        && (!eligibleProviderIds.length || eligibleProviderIds.includes(userId))
-      ))) return []
+    ? [...new Map(guestPrimaries.flatMap(({ categoryChoice }) => {
+      if (!categoryChoice) return []
       const { id, name, parent } = categoryChoice
       return [[id, { id, label: parent ? `${parent.name} / ${name}` : name }]] as const
     })).values()].sort((left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id))
@@ -392,10 +405,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const mobileSettings = practice.mobileVisitSettings
   const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule
     ? guestEligibleProviders.filter(({ userId }) => (!therapist || therapist.userId === userId) && mobileSettings.providerIds.includes(userId)).map(({ userId }) => userId) : []
-  const mobileServices = primaryServices.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
+  const mobileServices = guestPrimaries.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
+      && variant.providerIds.some((id) => mobileProviders.includes(id))
       && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
-  const bookablePrimaryIds = new Set(primaryServices.flatMap(({ variants }) => variants.map(({ id }) => id)))
+  const bookablePrimaryIds = new Set(guestPrimaries.flatMap(({ variants }) => variants.map(({ id }) => id)))
   const concurrentPackages = !therapist && !preview && !openingPath && !reschedule && !isAppointmentPilotPractice(practice.id)
   const bookingModel = {
     practiceId: practice.id,
@@ -425,6 +439,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     policy: {
       approvalMode: (policy.approvalMode === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL") as "AUTO_CONFIRM" | "MANUAL",
       anyProviderEnabled: policy.anyProviderEnabled,
+      teamSequencingEnabled: policy.teamSequencingEnabled,
       prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresDeposit ? BOOKING_DEPOSIT_POLICY
         : requiresOnlinePayment ? FULL_PREPAYMENT_POLICY : undefined,
       depositPolicy: requiresDeposit ? bookingDepositPolicy(practice) : null,
@@ -432,23 +447,26 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       waitlistFeeWaived: requiresCardReserve && Boolean(waitlistOpening) && practice.waiveWaitlistBookingFees,
       requireClientAccount: policy.requireClientAccount || restrictedEligibility,
     },
-    primaryServices: primaryServices.map((service) => ({
+    primaryServices: guestPrimaries.map((service) => ({
       id: service.id,
       name: service.name,
       description: service.description,
       cancellationPolicy: service.cancellationPolicy,
-      eligibleProviderIds: service.eligibleProviderIds,
       variants: service.variants.map((variant) => {
         // Keep the public picker aligned with the allocator's one shared item rule.
-        const requirements = service.couplesBooking ? serviceResourceRequirements(variant, practice.id) : []
+        const coupleProviders = service.couplesBooking
+          ? guestProviderIds.filter((id) => isServiceProviderEligible(id, service.eligibleProviderIds, variant.eligibleProviderIds))
+          : []
+        const requirements = coupleProviders.length > 1 ? serviceResourceRequirements(variant, practice.id) : []
         return {
           id: variant.id,
-          serviceId: service.id,
           serviceName: service.name,
           name: variant.name,
           durationMinutes: variant.durationMinutes,
           priceCents: variant.priceCents,
           currency: variant.currency,
+          providerIds: variant.providerIds,
+          providerSpecific: variant.eligibleProviderIds.length > 0,
           couplesBooking: requirements.length === 1 && requirements[0].length > 0,
           ...(concurrentPackages && variant.concurrentPackageName && variant.concurrentPackageVariantIds.length
             && variant.concurrentPackageVariantIds.every((id) => bookablePrimaryIds.has(id))
@@ -463,12 +481,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       cancellationPolicy: service.cancellationPolicy,
       variants: service.variants.map((variant) => ({
         id: variant.id,
-        serviceId: service.id,
         serviceName: service.name,
         name: variant.name,
         durationMinutes: variant.durationMinutes,
         priceCents: variant.priceCents,
         currency: variant.currency,
+        providerIds: variant.providerIds,
       })),
     })),
     providers: providerPreferences,
@@ -562,8 +580,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
           </form>
         </BookingShellSection>
       )}
-      {primaryServices.length === 0 || providerPreferences.length === 0 ? (
-        primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
+      {guestPrimaries.length === 0 || providerPreferences.length === 0 ? (
+        primaryServices.length > 0 && guestPrimaries.length === 0 && !viewerUserId ? (
           <BookingShellSection>
             <AccountRequiredCard bookingPath={accountReturnPath} />
           </BookingShellSection>

@@ -49,6 +49,7 @@ function alternativesWhere(rows: Rows, target: Row): Prisma.ServiceVariantWhereI
   return {
     id: { notIn: rows.flatMap(({ serviceVariantId }) => serviceVariantId ?? []) },
     active: true, clientVisible: true,
+    OR: [{ eligibleProviderIds: { isEmpty: true } }, { eligibleProviderIds: { has: target.therapistId } }],
     serviceType: {
       practiceId: target.practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY",
       OR: [{ eligibleProviderIds: { isEmpty: true } }, { eligibleProviderIds: { has: target.therapistId } }],

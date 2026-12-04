@@ -102,7 +102,8 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
   const successiveVisit = option.successiveVisit === true
   const concurrentPackage = cleanRequiredString(option.concurrentPackage)
   if (concurrentPackage && (successiveVisit || option.couplesBooking === true || mobileVisitKey)) return null
-  const items = option.items.map((item) => cloneItem(item, successiveVisit || Boolean(concurrentPackage)))
+  const providerOffer = option.providerOffer === true
+  const items = option.items.map((item) => cloneItem(item, providerOffer || successiveVisit || Boolean(concurrentPackage)))
   if (items.some((item) => item === null)) return null
 
   return Object.freeze({
@@ -112,6 +113,7 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
     totalMassageCapacityMinutes: option.totalMassageCapacityMinutes,
     ...(successiveVisit && { successiveVisit: true }),
     ...(concurrentPackage && { concurrentPackage }),
+    ...(providerOffer && { providerOffer: true as const }),
     ...(option.couplesBooking === true ? { couplesBooking: true } : {}),
     ...(fixedLocationId && fixedLocationVersion ? { fixedLocationId, fixedLocationVersion } : {}),
     ...(mobileVisitKey ? { mobileVisitKey } : {}),

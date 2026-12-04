@@ -1,3 +1,4 @@
+import * as serviceCatalog from "../lib/service-catalog.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -16,7 +17,7 @@ const load = createCompiledModuleLoader(import.meta.url)
 const loadImportModule = async (name, dependencies) => {
   const file = `app/calendar/import/${name}.ts`
   const source = await readFile(new URL(`../${file}`, import.meta.url), "utf8")
-  return load(source, file, { "server-only": {}, "@/lib/practice-import-input": importInput, ...dependencies })
+  return load(source, file, { "server-only": {}, "@/lib/practice-import-input": importInput, "@/lib/service-catalog": serviceCatalog, ...dependencies })
 }
 
 const practiceId = "synthetic-practice"

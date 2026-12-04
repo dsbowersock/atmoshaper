@@ -69,10 +69,10 @@ export function ServiceForm({
 }) {
   const variants = service?.variants.map(({
     id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
-    priceCents, currency, active, clientVisible, sortOrder,
+    priceCents, currency, active, clientVisible, sortOrder, eligibleProviderIds,
   }) => ({
     id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
-    priceCents, currency, active, clientVisible, sortOrder,
+    priceCents, currency, active, clientVisible, sortOrder, eligibleProviderIds,
   })) ?? []
   const action = service ? updateServiceAction : createServiceAction
   const requiredCounts = new Map<string, number>()
@@ -186,7 +186,9 @@ export function ServiceForm({
         </CardContent>
       </Card>
 
-      <ServiceVariantFields variants={variants} />
+      <ServiceVariantFields variants={variants} providers={providers.map(({ userId, user }) => ({
+        id: userId, label: user.name ?? user.email ?? "Provider",
+      }))} />
       <ServiceRoomMoveFields move={service?.roomMove} version={service?.updatedAt.toISOString()} resources={resources} pools={pools} />
 
       <Card className={appSurfaceClassName}>

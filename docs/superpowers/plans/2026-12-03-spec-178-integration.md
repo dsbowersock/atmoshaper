@@ -521,6 +521,32 @@ The Android Home job on `99e9fe26` stopped before instrumentation when the SDK s
 
 #189 has started. #216 is exercising the Stripe deposit journey against inert checkout fixtures, and #218 is building scoped prepaid pass redemption.
 
+### Batch 42 · Collect Stripe booking deposits
+
+**Integrated head** `6fd0db21171f94a2c2ea8250a136f35ad37416cc` · **Ticket** #216
+
+Practices can require a fixed or percentage deposit through the existing Stripe appointment checkout. The accepted terms freeze the visit total, deposit, balance, and original collecting business. Booking and staff Calendar distinguish deposits from full prepayment. Failure releases the held reservation, and reconciliation and refund authorization remain scoped to the original merchant receipt.
+
+Independent review corrected the public and staff labels that still called a deposit full payment. The exact application `aa47621a` passed all four deposit and adjacent package journeys on desktop and mobile, 177 independently focused tests, lint, TypeScript, and Prisma. Fresh and populated checks reached 110 migrations and preserved old policy, holds, consent, and receipt records. Provider tests used a local Stripe fixture. Authentic Stripe Sandbox coverage requires separate authorization for a test Connect merchant, signing setup, and HTTPS callback. [Stripe deposit verification](2026-12-04-stripe-booking-deposits-216.md)
+
+The published `99e9fe26` head passed 6,356 local unit tests with 10 environment-dependent skips. Hosted Code quality, Browser build, the offline-browser job, and both Android checks passed. Android Home passed after the one job retry. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781487) · [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781449)
+
+#217 has started from the shared Stripe deposit policy. #189 continues its quote replay and provider eligibility corrections, and #218 is checking the pass redemption journey.
+
+Published `00ef106b7b528949becd1e34308c80283bd9899a` with 44 tested sub-issues. The package and Stripe deposit browser cases passed locally. The hosted browser inventory at that head contains 51 specs and 102 device assignments. Both deposit assignments are being added in the next batch. [Published CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681331)
+
+The full local run at `ede63167` passed 6,358 tests with 10 environment-dependent skips and two failures. The concurrent-package staff page uses the request-scoped Server Component session helper, and the fixture now lists the route in its explicit proof inventory. All 10 session proof checks passed on retry. An inherited timer font case also hit a Chromium screenshot interruption. The pinned isolated retry is pending. Browser lanes 1, 3, and 4 passed on the preceding `99e9fe26` head. Lane 2 was cancelled by the newer push.
+
+### Batch 43 · Publish provider-specific service offers
+
+**Integrated head** `a7d409b975ff51cf6330901729a577f769b013ba` · **Ticket** #189
+
+A shared service can publish provider-scoped variants with their own duration, price, visibility, and compatible add-ons. Empty provider restrictions retain the shared service rules. Availability, booking, and waitlist admission enforce the applicable provider choices. The accepted quote and booked timing remain available after a catalog edit.
+
+Independent review reproduced two issues and verified their corrections. Exact retries now recover the original booking receipt or checkout after an offer price changes. Waitlist admission rejects an ineligible required provider while keeping the existing fallback for preferences. Both device cases passed on exact app `80ee716f`, along with 225 focused tests, 10 session-proof tests, TypeScript, lint, and Prisma. Fresh and populated verification reached 111 migrations and preserved the existing variant and appointment snapshots and frozen Stripe deposit. [Provider offer verification](2026-12-04-provider-service-offers-189.md)
+
+Codex completed the published `00ef106b` review with zero findings. That draft head still needs hosted CI and substantive CodeRabbit coverage. #224 has started independently while #217 and #218 continue their booking journeys. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

@@ -102,6 +102,7 @@ export default async function NewAppointmentPage({
     priceCents: variant.priceCents,
     currency: variant.currency,
     eligibleProviderIds: service.eligibleProviderIds,
+    offerProviderIds: variant.eligibleProviderIds,
     resourceNames: variant.resourceRequirements.map((requirement) => requirement.resource.name),
   })))
   const defaultStartsAt = params?.startsAt ?? ""

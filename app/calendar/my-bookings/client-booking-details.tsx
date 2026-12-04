@@ -82,7 +82,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
             {item.couplesUpdated && <p className="text-sm">The practice updated this appointment.</p>}
             <p className="text-sm">Arrival {date(item.startsAt)}</p>
             <p className="text-sm">Finish {date(item.endsAt)}</p>
-            {(model.successiveVisit || model.concurrentPackage) && item.priceCents !== null && item.currency && (
+            {item.priceCents !== null && item.currency && (
               <p className="text-sm">{new Intl.NumberFormat(undefined, { style: "currency", currency: item.currency }).format(item.priceCents / 100)}</p>
             )}
             {item.progress?.canCheckIn && <Button className="mt-2" disabled={pending}
