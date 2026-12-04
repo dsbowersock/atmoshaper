@@ -47,6 +47,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "service-room-move.spec.ts",
   "service-variant-editor.spec.ts",
   "solo-practice-switch.spec.ts",
+  "waitlist-booking-fee-waiver.spec.ts",
   "walk-in-queue.spec.ts",
 ]
 
@@ -88,6 +89,7 @@ export const BROWSER_QA_LANES = {
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
+      "waitlist-booking-fee-waiver.spec.ts",
       "walk-in-queue.spec.ts",
       "public-provider-ingress.spec.ts",
     ],
@@ -133,6 +135,7 @@ export const BROWSER_QA_LANES = {
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
+      "waitlist-booking-fee-waiver.spec.ts",
       "walk-in-queue.spec.ts",
       "public-provider-ingress.spec.ts",
     ],

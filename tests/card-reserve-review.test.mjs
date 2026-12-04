@@ -582,7 +582,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
     "@/lib/class-booking": {},
     "@/lib/class-recurrence": {},
     "./availability": {
-      assertNoCalendarEventConflict: async () => {}, assertNoResourceConflict: async () => {},
+      assertNoCalendarEventConflict: async () => {}, assertNoResourceWindowConflict: async () => {},
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingRows: async () => {},
     },
     "./audit": { writeCalendarAuditAndNotifications: async () => {} },

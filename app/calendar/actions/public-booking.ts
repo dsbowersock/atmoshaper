@@ -1511,7 +1511,7 @@ async function createBookingSequenceMutation({
       const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
         where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null, withdrawnAt: null,
           entry: { ...openWaitlistEntryWhere(new Date()),
-            ...(replacement && { practiceId, practiceClientId: practiceClient.id }) } },
+            ...((replacement || waitlistFeeWaiverOpeningId) && { practiceId, practiceClientId: practiceClient.id }) } },
         data: { claimedBookingGroupId: bookingGroup.id },
       })
       if (claimed.count !== 1) throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
