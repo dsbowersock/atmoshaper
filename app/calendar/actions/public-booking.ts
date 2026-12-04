@@ -157,7 +157,6 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   successiveServices?: SuccessiveServiceChoice[]
   concurrentServiceVariantIds?: string[]
   waitlistOpeningId: string
-  entryChannel: ReturnType<typeof publicBookingEntryChannel>
   sequenceOptionKey: string
   merchantTerms: string[]
   prepaymentPolicyVersion: string
@@ -170,6 +169,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
 type PreparedPublicBookingRequest = {
   userId: string | null
   clientIdentity: BookingClientIdentity
+  entryChannel: ReturnType<typeof publicBookingEntryChannel>
   noticeChoice: AppointmentNoticeChoice | null
   practiceId: string
   primaryServiceVariantId: string
@@ -412,6 +412,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     userId,
     clientIdentity,
     noticeChoice,
+    entryChannel,
     practiceId,
     primaryServiceVariantId,
     addOnServiceVariantIds,
@@ -428,7 +429,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
       sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion,
       prepaymentTotal, depositTerms, cardReserveTerms,
-      attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request, credit, entryChannel },
+      attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request, credit },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -538,8 +539,7 @@ function publicBookingPersistedSelectionMatches(
   if (selection.credit ? !redemption || !matchesBookingCreditSelection(redemption, selection.credit)
     || redemption.reviewedPaymentPolicy !== selection.prepaymentPolicyVersion : Boolean(redemption)) return false
 
-  if ((existing.entryChannel ?? null) !== selection.entryChannel
-    || (existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
+  if ((existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
     || (existing.prepayment?.policyVersion ?? redemption?.reviewedPaymentPolicy ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.depositTermsKey ?? "") !== selection.depositTerms
@@ -1433,7 +1433,7 @@ async function createBookingSequenceMutation({
         requestedPressureLevel,
         status: groupStatus,
         ...(couplesBooking && { couplesBooking: true }),
-        ...(publicRequest?.selection.entryChannel && { entryChannel: publicRequest.selection.entryChannel }),
+        ...(publicRequest?.entryChannel && { entryChannel: publicRequest.entryChannel }),
         ...(publicRequest && option.providerOffer && { providerOfferOptionKey: publicRequest.selection.sequenceOptionKey }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
         ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),

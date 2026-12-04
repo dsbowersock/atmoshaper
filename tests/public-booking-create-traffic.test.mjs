@@ -1602,7 +1602,7 @@ describe("public booking create traffic", () => {
     assert.doesNotMatch(action.events.join(","), /readiness|solver|staff-read|contact-|tx-lock|group-create|event-create|notification-write|google-push|revalidate/)
   })
 
-  it("preserves the accepted first-party channel and rejects a changed-channel replay", async () => {
+  it("returns the original receipt when a tagged link changes without changing the saved channel", async () => {
     const secret = "synthetic-first-party-attribution"
     const action = loadBookingCreateAction({ bookingLinkSecret: secret })
     const entryToken = publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-1", secret)
@@ -1610,8 +1610,7 @@ describe("public booking create traffic", () => {
     assert.equal(result.status, "SUCCESS")
     assert.equal(action.bookingRows[0].entryChannel, "DISCOVERY")
     for (const token of ["", publicBookingEntry.createPublicBookingEntryToken("social", "practice-1", secret)]) {
-      assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken: token })),
-        publicBookingStateModule.publicBookingConflict())
+      assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken: token })), result)
     }
     assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken })), result)
     assert.equal(action.bookingRows.length, 1)

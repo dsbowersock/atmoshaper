@@ -108,7 +108,6 @@ export async function findPublicBookingRequest(
       practiceClientId: true,
       createdById: true,
       requestedPressureLevel: true,
-      entryChannel: true,
       couplesBooking: true,
       providerOfferOptionKey: true,
       successiveVisitOptionKey: true,
