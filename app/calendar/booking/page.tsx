@@ -192,6 +192,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
         </CardHeader>
       </Card>
 
+      {membership.role === "OWNER" && <Link className="w-fit text-sm text-primary underline"
+        href={`/calendar/booking/credits?practice=${encodeURIComponent(practice.id)}`}>Passes and packages</Link>}
       <Tabs defaultValue={query?.tab === "public-page" ? "public-page" : query?.tab === "locations" && canManagePracticePolicy ? "locations" : "booking-rules"} className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="booking-rules">Booking rules</TabsTrigger>

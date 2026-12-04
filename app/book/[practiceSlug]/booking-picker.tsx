@@ -38,6 +38,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS, MAX_PUBLIC_SUCCESSIVE_SERVICES } from "@/lib/public-booking-constants"
+import { BookingCreditReceiptSummary, BookingCreditSelectionField } from "../booking-credit-choice"
+import { availableBookingCredits, bookingCreditValue, type AvailableBookingCredit } from "@/lib/practice-payments/booking-credit-terms"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingDepositQuote, bookingDepositTermsKey, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
@@ -101,6 +103,8 @@ type SequenceOption = {
 
 export type BookingOptionModel = {
   practiceId: string
+  credits?: AvailableBookingCredit[]
+  creditMerchants?: Record<string, string | undefined>
   successiveVisit?: { allowsTeam: boolean }
   fixedLocations?: FixedLocation[]
   mobileVisit?: { providers: string[]; services: string[] }
@@ -270,6 +274,7 @@ function PublicBookingActionStatus({
   retrySeconds: number
 }) {
   const urgent = state.status === "VALIDATION_ERROR" || state.status === "CONFLICT" || state.status === "SELECTION_UNAVAILABLE"
+    || state.status === "CREDIT_UNAVAILABLE"
   return (
     <div className="grid gap-1 text-sm text-muted-foreground">
       <p
@@ -407,6 +412,7 @@ export function BookingPicker({
   const [sequenceRetryClockMs, setSequenceRetryClockMs] = useState(0)
   const [selectedWeekStartKey, setSelectedWeekStartKey] = useState("")
   const [selectedSequenceKey, setSelectedSequenceKey] = useState("")
+  const [creditSelection, setCreditSelection] = useState({ sequenceKey: "", value: "" })
   const [guestName, setGuestName] = useState("")
   const [guestEmail, setGuestEmail] = useState(opening?.verifiedGuestEmail ?? "")
   const [guestPhone, setGuestPhone] = useState("")
@@ -515,13 +521,23 @@ export function BookingPicker({
   }))
   const { cardReserveTerms: reserveTerms, waitlistFeeWaived, depositPolicy } = model.policy
   const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
+  const requiresDeposit = model.policy.prepaymentPolicyVersion === BOOKING_DEPOSIT_POLICY
+  const firstItem = selectedSequenceOption?.items[0]
+  const creditChoices = !opening && !replacement && !reserveTerms && !requiresDeposit && !selectedSequenceOption?.couplesBooking
+    && !selectedSequenceOption?.successiveVisit && !selectedSequenceOption?.concurrentPackage && selectedSequenceOption?.items.length === 1 && firstItem
+    ? availableBookingCredits(model.credits ?? [], {
+      target: "APPOINTMENT", serviceVariantId: firstItem.serviceVariantId,
+      merchantKey: model.creditMerchants?.[firstItem.providerUserId] ?? null,
+      amountCents: terms[0]?.priceCents, currency: terms[0]?.currency,
+    }) : []
+  const reviewedCredit = creditSelection.sequenceKey === reviewedSequenceKey
+    ? creditChoices.find((choice) => bookingCreditValue(choice) === creditSelection.value) : undefined
   const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms, waitlistFeeWaived) : null
   const reserveTermsKey = reserveTerms && cardQuote ? cardReserveTermsKey(reserveTerms, cardQuote, waitlistFeeWaived) : ""
-  const requiresDeposit = model.policy.prepaymentPolicyVersion === BOOKING_DEPOSIT_POLICY
   const depositQuote = requiresDeposit ? bookingDepositQuote(paymentRows, depositPolicy) : null
   const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresDeposit ? depositQuote?.amountCents ?? null
     : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
-  const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
+  const prepaymentUnavailable = !reviewedCredit && requiresPrepayment && selectedSequenceOption && prepaidTotal === null
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
   const sequenceRetrySeconds = publicBookingRemainingRetrySeconds(
@@ -803,6 +819,7 @@ export function BookingPicker({
       {receipt.concurrentPackage && <p className="text-sm">{receipt.concurrentPackage}</p>}
       <p className="text-sm">Arrival {timeLabel(receipt.startsAt, receipt.mobileVisit?.timezone ?? receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location || receipt.mobileVisit))}</p>
       <p className="text-sm">Finish {timeLabel(receipt.endsAt, receipt.mobileVisit?.timezone ?? receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location || receipt.mobileVisit))}</p>
+      {receipt.credit && <BookingCreditReceiptSummary credit={receipt.credit} />}
       {receipt.location && <FixedLocationDetails location={receipt.location} />}
       {receipt.mobileVisit && <p className="text-sm">{MOBILE_VISIT_LABEL} · {mobileVisitAddressLabel(receipt.mobileVisit.address)}</p>}
       {receipt.managementHref && (
@@ -1285,9 +1302,14 @@ export function BookingPicker({
                     {(couplesBooking ? cancellationTerms?.slice(0, 1) : cancellationTerms)?.map(({ serviceVariantId, serviceName, policy }) => policy && (
                       <p key={serviceVariantId} className="whitespace-pre-line text-sm">{serviceName} cancellation policy. {policy}</p>
                     ))}
+                    <BookingCreditSelectionField label="Appointment pass or package" choices={creditChoices} value={reviewedCredit ? creditSelection.value : ""}
+                      disabled={bookingPending} onChange={(value) => {
+                        setCreditSelection({ sequenceKey: reviewedSequenceKey, value })
+                        startNewBookingRequest()
+                      }} />
                     {requiresPrepayment && <>
                       <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
-                      <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
+                      <input type="hidden" name="prepaymentTotal" value={reviewedCredit ? "" : prepaidTotal ?? ""} />
                       {depositQuote && depositPolicy && <>
                         <input type="hidden" name="depositTerms" value={bookingDepositTermsKey(depositPolicy, depositQuote)} />
                         <p>Deposit {formatPaymentMoney(depositQuote.amountCents)}</p>
@@ -1296,7 +1318,7 @@ export function BookingPicker({
                       {prepaymentUnavailable ? <p role="status">{requiresDeposit
                         ? "A deposit requires one collecting business with an online payment processor and a USD deposit of at least $0.50 that is below the booking total."
                         : "Online payment needs services priced in USD from one collecting business with a processor."}</p>
-                        : prepaidTotal !== null && !reserveTerms && !requiresDeposit && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                        : !reviewedCredit && prepaidTotal !== null && !reserveTerms && !requiresDeposit && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
                       {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + reserveTermsKey} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>
                         <input type="hidden" name="cardReserveTerms" value={reserveTermsKey} />
@@ -1327,7 +1349,10 @@ export function BookingPicker({
                       </div>
                     })}
                     <GuestHiddenContactInputs isSignedIn={!needsGuestContact} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
-                    {!replacement && <BookingRecipientFields model={model} option={selectedSequenceOption} />}
+                    {!replacement && (reviewedCredit
+                      ? <div className="my-3 text-sm"><p>Your pass or package reserves this service for you.</p>
+                        {model.appointmentNotices && <AppointmentNoticeFields smsEnabled={model.appointmentNotices.smsEnabled} />}</div>
+                      : <BookingRecipientFields model={model} option={selectedSequenceOption} />)}
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
                       <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
@@ -1349,7 +1374,7 @@ export function BookingPicker({
                         : bookingRetrySeconds > 0
                           ? `Try again in ${bookingRetrySeconds}s`
                           : selectedSequenceOption?.status === "CONFIRMED"
-                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment ? "Continue to payment"
+                            ? (reserveTerms ? "Continue to card setup" : requiresPrepayment && !reviewedCredit ? "Continue to payment"
                               : replacement ? "Confirm replacement" : "Book selected time")
                             : replacement ? "Request replacement" : "Request selected time"}
                     </Button>

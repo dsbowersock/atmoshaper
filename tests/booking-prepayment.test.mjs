@@ -65,6 +65,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     } },
   }
   const clientBookings = loadCompiled(clientBookingSource, "lib/client-bookings.ts", {
+    "@/lib/practice-payments/booking-credits": {},
     "server-only": {},
     "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,

@@ -20,6 +20,7 @@ import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
 import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, FULL_PREPAYMENT_POLICY, requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
@@ -409,9 +410,16 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
       && variant.providerIds.some((id) => mobileProviders.includes(id))
       && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
+  const credits = viewerUserId && !preview && !openingPath && !reschedule && !requiresCardReserve && !requiresDeposit
+    ? await listAvailableBookingCredits(practice.id, viewerUserId, "APPOINTMENT") : []
+  const creditMerchants = credits.length > 0 ? Object.fromEntries(await Promise.all(
+    guestEligibleProviders.map(async ({ userId, merchant }) => [userId, (await bookingCreditMerchant(prisma, merchant))?.key]),
+  )) : undefined
   const bookablePrimaryIds = new Set(guestPrimaries.flatMap(({ variants }) => variants.map(({ id }) => id)))
   const concurrentPackages = !therapist && !preview && !openingPath && !reschedule && !isAppointmentPilotPractice(practice.id)
   const bookingModel = {
+    credits,
+    creditMerchants,
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     initialLocationId: selectedLocation,

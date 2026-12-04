@@ -25,7 +25,7 @@ const appointmentSelect = {
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   practice: { select: { timezone: true } },
   practiceClient: { select: { displayName: true, userId: true } },
-  bookingGroup: { select: { practiceId: true, prepayment: true } },
+  bookingGroup: { select: { practiceId: true, prepayment: true, creditRedemption: { select: { id: true } } } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
     select: { state: true, proposedMerchantPracticeId: true, proposedMerchantLabel: true } },
   stripePayment: { select: { appointmentId: true } },
@@ -112,7 +112,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
     where: { AND: [squareAppointmentScope(scope, config), await squareReceptionCalendarScope(prisma, scope), { OR: [
       { status: { in: scope.practiceId ? ["CONFIRMED", "COMPLETED"] : ["CONFIRMED"] },
         departures: { none: { state: "TRANSFERRED" } },
-        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null }, creditRedemption: { is: null } } },
           { bookingGroup: { prepayment: { paymentProvider: "SQUARE", policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED" } } }] },
       ...(!scope.practiceId ? [{ bookingPrepaymentAnchor: { is: { paymentProvider: "SQUARE" } } }] : []),
       { squarePayment: { isNot: null } },
@@ -126,6 +126,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
 }
 
 export function squareAppointmentQuote(appointment: Appointment, merchant: PracticeSquareMerchant, reception: boolean, allowIssuedCheckout = true) {
+  if (appointment.bookingGroup?.creditRedemption) return null
   const hold = appointment.bookingGroup?.prepayment
   const originalLocation = hold && originalSquareBookingLocation(hold, merchant)
   const squareScope = hold && originalLocation && originalLocation === merchant.locationId && hold.squareLocationName === merchant.locationName
