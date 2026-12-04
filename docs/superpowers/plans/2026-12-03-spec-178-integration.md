@@ -621,6 +621,16 @@ The exact discovery journey passed desktop and mobile Chromium, including owner 
 
 Independent Codex review of the 26 changed paths found no issues. The inherited staff report passed every role on mobile. Desktop verified owner and staff totals, then Chromium's compositor crashed during the staff access-revocation reload. The same host-level compositor failure coincided with earlier desktop therapist timeouts both before and after the discovery change. The inherited #225 report had already passed both devices, and #235 leaves report scope unchanged. #234 can use the verified first-party attribution. External partner listings and social booking actions remain subject to eligibility and authorized provider verification.
 
+### Batch 51 · Restore booking credit after cancellation or no-show
+
+**Verified integration source** `88c7a751ec83b7449b937b4df6c0a754cbaf3029` · **Ticket** #220
+
+Owners set the notice window and three independent credit decisions. The client accepts the terms at redemption, and cancellation or no-show records the outcome against the original credit and commitment. The exact notice cutoff qualifies as ordinary cancellation. A lapsed gift hold releases reserved credit through the payment hold lifecycle. In the settled mixed case, the original $22 Stripe receipt and seller remained on the booking after the $50 gift restoration. Six concurrent PostgreSQL attempts produced one restoration, and incorrect purchaser and booking scopes were refused.
+
+Desktop and mobile Chromium passed class-seat cancellation, lapsed gift reservation, late cancellation, and no-show at `d941a397`. Mobile also passed the mixed Stripe case there. Desktop passed that case independently at `7936f489` after two Chromium compositor failures. The reconciled application passed 267 focused tests, TypeScript, scoped lint, Prisma validation, and all 116 disposable migrations. The populated upgrade preserved prior balances and original payment context.
+
+Independent Codex review covered the exact base `7780a72d` through all 32 changed paths. TypeScript and nine focused test files passed. The test-only correction at `88c7a751` adds the cancellation terms dependency to the existing public-booking browser bundle. Its local Webpack compilation reproduced the missing import and passed with the corrected fixture. The device acceptance and compilation checks used local fixtures. [Credit restoration verification](2026-12-04-booking-credit-cancellation-220.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
