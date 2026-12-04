@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client"
 import { appointmentProgress } from "@/lib/appointment-progress"
 import { recordAppointmentProgress } from "@/lib/appointment-progress-write"
 import type { AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
+import type { appointmentSmsReplyScope } from "@/lib/appointment-sms-reply-scope"
 import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "@/lib/calendar-import-notices"
@@ -40,6 +41,8 @@ export type ClientBookingCredential = { userId: string; appointmentId: string } 
 type Row = Prisma.AppointmentGetPayload<{ include: typeof bookingInclude }>
 type Booking = [Row, ...Row[]]
 type Db = Prisma.TransactionClient
+type BookingSmsContext = Parameters<typeof appointmentSmsReplyScope>
+export type ClientBookingActionGuard = (tx: Db, now: Date, context: BookingSmsContext) => Promise<boolean>
 
 async function readBooking(db: Db, credential: ClientBookingCredential, now: Date): Promise<Booking | null> {
   const id = "token" in credential ? clientBookingTokenId(credential.token) : credential.appointmentId
@@ -154,10 +157,21 @@ function bookingModel(rows: Booking, now: Date) {
 
 export type ClientBookingModel = ReturnType<typeof bookingModel>
 
-export async function getClientBooking(credential: ClientBookingCredential) {
+export async function getClientBooking(credential: ClientBookingCredential, guard?: ClientBookingActionGuard) {
+  if (guard) return prisma.$transaction(async (tx) => {
+    const initial = await readBooking(tx, credential, new Date())
+    const current = initial && await readLockedClientBooking(tx, credential, initial, guard)
+    return current ? bookingModel(current.rows, current.now) : null
+  })
   const now = new Date()
   const rows = await readBooking(prisma, credential, now)
   return rows ? bookingModel(rows, now) : null
+}
+
+/** The delivery claim already holds the practice and anchor locks when capturing this scope. */
+export async function getClientBookingSmsContext(db: Db, credential: ClientBookingCredential, now: Date): Promise<BookingSmsContext | null> {
+  const rows = await readBooking(db, credential, now)
+  return rows && [bookingNoticeAnchor(rows), rows]
 }
 
 /** Query only appointment previews belonging to the current account. */
@@ -221,6 +235,15 @@ async function lockClientBooking(tx: Db, rows: Booking) {
   await tx.$queryRaw`SELECT id FROM "PracticeClient" WHERE id = ${rows[0].practiceClientId} FOR NO KEY UPDATE`
 }
 
+/** Verify channel authorization and record inbound replay protection under the booking locks. */
+async function readLockedClientBooking(tx: Db, credential: ClientBookingCredential, initial: Booking, guard?: ClientBookingActionGuard) {
+  await lockClientBooking(tx, initial)
+  const now = new Date()
+  const rows = await readBooking(tx, credential, now)
+  if (!rows || (guard && !await guard(tx, now, [bookingNoticeAnchor(rows), rows]))) return null
+  return { now, rows }
+}
+
 async function lockBookingEvents(tx: Db, rows: Booking) {
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "CalendarEvent" WHERE id IN (${Prisma.join(rows.map((row) => row.eventId))}) ORDER BY id FOR UPDATE`)
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "Appointment" WHERE id IN (${Prisma.join(rows.map((row) => row.id))}) ORDER BY id FOR UPDATE`)
@@ -237,26 +260,29 @@ export async function setClientAppointmentNoticeChoice(credential: ClientBooking
     const rows = await readBooking(tx, credential, now)
     const anchor = rows && bookingNoticeAnchor(rows)
     if (!rows || anchor?.id !== originalAnchor.id || !bookingModel(rows, now).appointmentNotices) return false
-    // A contact preference change should leave any open booking action revision usable.
+    // Advance the consent generation even within one clock tick, independently of the booking revision.
+    const preferenceAt = new Date(Math.max(+now, Number(anchor.noticePreferenceAt) + 1))
     await tx.appointment.update({
       where: { id: anchor.id },
-      data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: now, updatedAt: anchor.updatedAt },
+      data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: preferenceAt, updatedAt: anchor.updatedAt },
     })
     return true
   })
 }
 
 /** Record arrival using the account or signed guest credential and a current booking revision. */
-export async function checkInClientBooking(credential: ClientBookingCredential, revision: string, appointmentId: string) {
+export async function checkInClientBooking(
+  credential: ClientBookingCredential, revision: string, appointmentId: string, guard?: ClientBookingActionGuard,
+) {
   if (!isClientBookingId(appointmentId)) return null
   return prisma.$transaction(async (tx) => {
     const initial = await readBooking(tx, credential, new Date())
     if (!initial?.some((row) => row.id === appointmentId)) return null
-    await lockClientBooking(tx, initial)
-    const now = new Date()
-    const rows = await readBooking(tx, credential, now)
-    const appointment = rows?.find((row) => row.id === appointmentId)
-    if (!rows || !appointment) return null
+    const current = await readLockedClientBooking(tx, credential, initial, guard)
+    if (!current) return null
+    const { rows, now } = current
+    const appointment = rows.find((row) => row.id === appointmentId)
+    if (!appointment) return null
 
     const model = bookingModel(rows, now)
     const progress = clientAppointmentProgress(appointment, now)
@@ -270,19 +296,20 @@ export async function checkInClientBooking(credential: ClientBookingCredential, 
 }
 
 /** Recheck ownership, payment state, cutoffs and the UI revision under the mutation locks. */
-export async function updateClientBooking(credential: ClientBookingCredential, revision: string, action: "confirm" | "cancel") {
+export async function updateClientBooking(
+  credential: ClientBookingCredential, revision: string, action: "confirm" | "cancel", guard?: ClientBookingActionGuard,
+) {
   return prisma.$transaction(async (tx) => {
     const initial = await readBooking(tx, credential, new Date())
     if (!initial) return null
     const shown = bookingModel(initial, new Date())
-    if (shown.revision !== revision || !(action === "confirm" ? shown.canConfirm : shown.canCancel)) {
+    if (!guard && (shown.revision !== revision || !(action === "confirm" ? shown.canConfirm : shown.canCancel))) {
       return { model: shown, changed: false as const, waitlistReleaseEventId: action === "cancel" && initial.every((row) => row.status === "CANCELLED")
         ? initial.map((row) => row.eventId).sort()[0] : null }
     }
-    await lockClientBooking(tx, initial)
-    const now = new Date()
-    const rows = await readBooking(tx, credential, now)
-    if (!rows) return null
+    const current = await readLockedClientBooking(tx, credential, initial, guard)
+    if (!current) return null
+    const { rows, now } = current
     const model = bookingModel(rows, now)
     const allowed = action === "confirm" ? model.canConfirm : model.canCancel
     if (model.revision !== revision || !allowed) {
