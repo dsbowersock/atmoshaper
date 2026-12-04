@@ -25,8 +25,10 @@ test("public contenders share the last pooled room and staff see the alternate r
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const start = new Date(`${date}T15:00:00Z`)
   const isMobile = testInfo.project.name === "mobile-chromium"
-  const guests = await Promise.all(services.map(() => browser.newContext({
+  const guests = await Promise.all(services.map((_, index) => browser.newContext({
     viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
+    // The local ingress gives these synthetic clients separate network buckets so quota writes do not decide the room race.
+    extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 1}` },
   })))
   const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
   const servicePath = (id: string) => `/calendar/services/${id}?practice=${practiceId}`
@@ -111,6 +113,13 @@ test("public contenders share the last pooled room and staff see the alternate r
     await expect.poll(async () => (await Promise.all(contenders.map((visitor) => receipt(visitor).isVisible()))).filter(Boolean).length).toBe(1)
     const winner = await receipt(visitors[0]).isVisible() ? 0 : 1
     await expect(visitors[1 - winner].getByText(/appointment is no longer available/).first()).toBeVisible()
+    const afterRace = await visitors[1 - winner].request.post(`/api/book/${practiceId}/sequence-options`, {
+      data: { primaryServiceVariantId: services[1 - winner].variantId, requestedPressureLevel: 3, fixedLocationId: officeId },
+    })
+    expect(afterRace.ok()).toBe(true)
+    const publicAvailability = await afterRace.json() as { options: { startsAt: string }[] }
+    expect(publicAvailability.options.map(({ startsAt }) => startsAt)).not.toContain(start.toISOString())
+    expect(JSON.stringify(publicAvailability)).not.toContain("resourceIds")
 
     await chooseTime(visitors[2], 2)
     await submit(visitors[2])
