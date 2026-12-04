@@ -657,6 +657,14 @@ The reviewed local application head is `a30edb572b8a7b3b4448466ceb199a7a57e04995
 
 All 177 focused Node checks, TypeScript, and targeted lint passed. Fresh and seeded migrations passed on disposable PostgreSQL. Application action regressions verified account payment and signed-guest approval with the original kept until confirmation. Disposable PostgreSQL verified both channel settlements, staff delivery eligibility, the class override and settlement of existing holds. Browser QA for staff-led settings and action, exact expiry and decline advancement, and first-come account and guest moves remains pending across desktop and mobile. Merge to main still requires completed CodeRabbit coverage of these changes. The accepted ticket count remains 53. [Implementation and acceptance limits](2026-12-04-spec-178-waitlist-review.md)
 
+### First-party service actions
+
+**Integrated application source** `2959bd89b5778893164465289460d34aaef7dcd9` · **Partial ticket** #236
+
+Owners can prepare eligible actions after saving the public roster, then publish a Call-only page with a designated public phone and without online appointment times. Public booking shows the contact only while published. Book and Request use current rules and record practice booking action attribution. Request requires manual approval, and the availability and write paths refuse a stale service or approval decision. The combined review verified service actions alongside first-come waitlist moves and exact resource allocation. All 236 focused cases passed with zero skips, and a fresh disposable PostgreSQL database replayed all 119 migrations. TypeScript, scoped lint, Prisma generation and validation, and the booking-picker fixture build passed.
+
+Desktop verified Book and Request, and desktop and mobile verified Call-only withdrawal and republication before the draft-save correction. Mobile Book and Request reached their expected URLs, and the local development app failed to render the picker or sign-in consistently. Complete desktop and mobile first publication, and mobile Book and Request, on the exact Browser QA build artifact. #236 remains open for verification with a supported assisted-booking provider and authorized synthetic practice access. The integrated acceptance count remains 53. [Service action plan and verification](2026-12-04-owned-service-actions-236.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

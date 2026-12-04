@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 first-party service actions
+
+Integrated the first-party portion of #236 from `2959bd89b5778893164465289460d34aaef7dcd9`. An Owner with a saved roster and scheduling access can configure eligible Book, Request, and Call actions while the page is in draft. A Call-only page can go live without available online times. Rendered public and direct-service pages hid the phone before publication and after withdrawal. Request uses current availability, terms, and manual approval.
+
+Desktop verified Book, its Calendar report attribution, and Request from sign-in through the pending receipt. Both devices verified Call-only withdrawal and republication before the draft-save correction. The first-publication device checks and full mobile Book and Request remain pending on the exact Browser QA artifact. The combined waitlist and service-action source passed 236 focused checks with zero skips, TypeScript, scoped lint, Prisma generation and validation, the booking-picker fixture build, and a fresh disposable PostgreSQL replay of all 119 migrations. The integrated acceptance count stays 53, and #236 remains open for approved synthetic assisted-provider verification. [Service action verification](superpowers/plans/2026-12-04-owned-service-actions-236.md)
+
 ## December 4 appointment waitlist and class capacity review corrections
 
 Integrated local application source `a30edb572b8a7b3b4448466ceb199a7a57e04995`. Owners can select staff-led release, timed offers advance the exact held provider and resource footprint, and verified account clients and signed guests can move through a first-come opening while approval or payment protects the original. Card-reserve fee review and verified SMS cancellation each dispatch the committed capacity release. Named class overrides use enrolled seats and active payment holds.
