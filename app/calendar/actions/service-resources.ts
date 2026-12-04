@@ -2,6 +2,7 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { ServiceCatalogSaveError } from "@/lib/service-variant-editor"
+import { allocateCalendarResources, namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
 import { resourceNameKey } from "@/lib/calendar-resource-name"
 
 /** Older editors submitted a name list, which cannot identify same-name resources. */
@@ -95,4 +96,52 @@ export async function saveServiceResources(
     resourceId,
   })))
   if (data.length) await tx.serviceVariantResource.createMany({ data, skipDuplicates: true })
+}
+
+/** Apply explicit pool changes to saved variants and the full selection to new variants. */
+export async function saveServiceResourcePools(
+  tx: Prisma.TransactionClient,
+  practiceId: string,
+  formData: FormData,
+  variants: { id: string }[],
+  existingVariantIds: Set<string>,
+) {
+  const added = values(formData, "addRequiredPoolId")
+  const removed = values(formData, "removeRequiredPoolId")
+  const selected = values(formData, "requiredPoolId")
+  const chosen = [...new Set([...selected, ...added, ...removed])]
+  if (!chosen.length) return
+  if (chosen.length > 30 || added.some((id) => !selected.includes(id) || removed.includes(id))) {
+    throw new ServiceCatalogSaveError("Choose valid resource pools.")
+  }
+  const count = await tx.calendarResourcePool.count({ where: { practiceId, id: { in: chosen } } })
+  if (count !== chosen.length) throw new ServiceCatalogSaveError("Choose resource pools from this practice.")
+
+  if (removed.length && existingVariantIds.size) {
+    await tx.serviceVariantResourcePool.deleteMany({
+      where: { serviceVariantId: { in: [...existingVariantIds] }, poolId: { in: removed } },
+    })
+  }
+  const data = variants.flatMap(({ id }) => (existingVariantIds.has(id) ? added : selected)
+    .map((poolId) => ({ serviceVariantId: id, poolId })))
+  if (data.length) await tx.serviceVariantResourcePool.createMany({ data, skipDuplicates: true })
+}
+
+/** A service can only reserve distinct items. Couples still share one physical room. */
+export async function assertServiceResourceRequirements(
+  tx: Prisma.TransactionClient, serviceTypeId: string, practiceId: string, couplesBooking: boolean,
+) {
+  const variants = await tx.serviceVariant.findMany({
+    where: { serviceTypeId, active: true },
+    select: { clientVisible: true, resourceRequirements: namedResourceRequirementsSelect, resourcePoolRequirements: resourcePoolRequirementsSelect },
+  })
+  for (const variant of variants) {
+    const requirements = serviceResourceRequirements(variant, practiceId)
+    if (couplesBooking && variant.clientVisible && (requirements.length !== 1 || !requirements[0]?.length)) {
+      throw new ServiceCatalogSaveError("Choose one active shared room or room pool for each public couples service variant.")
+    }
+    if (variant.resourcePoolRequirements.length && !allocateCalendarResources(requirements, () => true)) {
+      throw new ServiceCatalogSaveError("Each required resource or pool needs a different active item. Change the service requirements or pool members.")
+    }
+  }
 }

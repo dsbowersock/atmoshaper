@@ -2677,6 +2677,7 @@ model Practice {
   serviceTypes      ServiceType[]
   serviceCategories ServiceCategory[]
   calendarResources CalendarResource[]
+  calendarResourcePools CalendarResourcePool[]
   availabilityRules TherapistAvailabilityRule[]
   availabilitySchedules CalendarAvailabilitySchedule[]
   availabilityOverrides CalendarAvailabilityOverride[]
@@ -2902,6 +2903,7 @@ model ServiceVariant {
   updatedAt           DateTime      @updatedAt
   serviceType         ServiceType   @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
   resourceRequirements ServiceVariantResource[]
+  resourcePoolRequirements ServiceVariantResourcePool[]
   appointments        Appointment[]
   appointmentServiceItems AppointmentServiceItem[]
   classes             CalendarClass[]
@@ -2919,6 +2921,7 @@ model CalendarResource {
   updatedAt           DateTime      @updatedAt
   practice            Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   variantRequirements ServiceVariantResource[]
+  poolMemberships     CalendarResourcePoolMember[]
   bookings            CalendarResourceBooking[]
   classes             CalendarClass[]
 
@@ -2935,6 +2938,40 @@ model ServiceVariantResource {
 
   @@unique([serviceVariantId, resourceId])
   @@index([resourceId])
+}
+
+model CalendarResourcePool {
+  id                  String                       @id @default(cuid())
+  practiceId          String
+  name                String
+  nameKey             String
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+  practice            Practice                     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  members             CalendarResourcePoolMember[]
+  variantRequirements ServiceVariantResourcePool[]
+
+  @@unique([practiceId, nameKey])
+}
+
+model CalendarResourcePoolMember {
+  poolId     String
+  resourceId String
+  pool       CalendarResourcePool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  resource   CalendarResource     @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([poolId, resourceId])
+  @@index([resourceId])
+}
+
+model ServiceVariantResourcePool {
+  serviceVariantId String
+  poolId           String
+  serviceVariant   ServiceVariant       @relation(fields: [serviceVariantId], references: [id], onDelete: Cascade)
+  pool             CalendarResourcePool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@id([serviceVariantId, poolId])
+  @@index([poolId])
 }
 
 model TherapistAvailabilityRule {

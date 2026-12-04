@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
+import { ServiceResourcePools } from "./service-resource-pools"
 import { ServiceResourcePicker } from "./service-resource-picker"
 import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
@@ -16,9 +17,8 @@ type ServiceFormService = Prisma.ServiceTypeGetPayload<{
   include: {
     variants: {
       include: {
-        resourceRequirements: {
-          select: { resourceId: true }
-        }
+        resourceRequirements: { select: { resourceId: true } }
+        resourcePoolRequirements: { select: { poolId: true } }
       }
     }
   }
@@ -54,6 +54,7 @@ export function ServiceForm({
   practiceId,
   providers = [],
   resources = [],
+  pools = [],
   service = null,
   categories = [],
 }: {
@@ -61,6 +62,7 @@ export function ServiceForm({
   providers?: ServiceFormProvider[]
   categories?: ServiceCategoryChoice[]
   resources?: { id: string; name: string; active: boolean }[]
+  pools?: { id: string; name: string }[]
   service?: ServiceFormService | null
 }) {
   const variants = service?.variants.map(({
@@ -72,7 +74,11 @@ export function ServiceForm({
   })) ?? []
   const action = service ? updateServiceAction : createServiceAction
   const requiredCounts = new Map<string, number>()
+  const poolCounts = new Map<string, number>()
   for (const variant of service?.variants ?? []) {
+    for (const { poolId } of variant.resourcePoolRequirements) {
+      poolCounts.set(poolId, (poolCounts.get(poolId) ?? 0) + 1)
+    }
     for (const { resourceId } of variant.resourceRequirements) {
       requiredCounts.set(resourceId, (requiredCounts.get(resourceId) ?? 0) + 1)
     }
@@ -112,6 +118,7 @@ export function ServiceForm({
             selectedIds={selectedResourceIds}
             partialIds={partiallySelectedResourceIds}
           />
+          <ServiceResourcePools practiceId={practiceId} pools={pools} assignedCounts={Object.fromEntries(poolCounts)} variantCount={variants.length} />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />
