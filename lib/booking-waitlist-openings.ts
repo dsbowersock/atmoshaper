@@ -6,7 +6,7 @@ import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
 import { waitlistReleaseMode } from "@/lib/booking-policy"
 import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
-import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices, waitlistLocationId } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -116,7 +116,7 @@ export function waitlistOpeningMatchesReplacement(notice: Notice | null, source:
 function fitsEntry(entry: WaitlistEntry, option: Option, practice: { id: string; publicLocationLabel?: string | null }) {
   return appointmentMatchesWaitlistRequirements(entry, {
     startsAt: option.startsAt, endsAt: option.endsAt, providerId: option.items[0].providerUserId,
-    locationId: option.fixedLocationId ?? (practice.publicLocationLabel ? practice.id : ""),
+    locationId: waitlistLocationId(option.fixedLocationId, practice),
   })
 }
 
@@ -358,7 +358,7 @@ async function findOpening(
       throw error
     }
   }
-  const locationMatch = (option: Option) => (option.fixedLocationId ?? (practice.publicLocationLabel ? practice.id : "")) === entry.preferredLocationId
+  const locationMatch = (option: Option) => waitlistLocationId(option.fixedLocationId, practice) === entry.preferredLocationId
   const providerMatch = (option: Option) => option.items[0].providerUserId === entry.preferredProviderId
   const startMatch = (option: Option) => option.startsAt === entry.preferredStartsAt?.toISOString()
   return options.sort((left, right) => (
@@ -505,7 +505,7 @@ export async function matchWaitlistCancellationRelease(
       for (const variant of categoryVariants) {
         if (variant.serviceType.categoryId !== entry.requestedCategoryId) continue
         const opening = await findVariantOpening(variant.id)
-        if (opening) eligible.push({ ...categoryMatch(variant, opening, practice.publicLocationLabel ? practice.id : ""), opening })
+        if (opening) eligible.push({ ...categoryMatch(variant, opening, waitlistLocationId(null, practice)), opening })
       }
       option = selectCategoryWaitlistMatch(eligible, categoryRanking, entry)?.opening ?? null
     }

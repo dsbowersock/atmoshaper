@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { normalizeBookingPolicy, waitlistReleaseMode } from "../lib/booking-policy.js"
+import { waitlistLocationId } from "../lib/booking-waitlist.ts"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "../lib/booking-waitlist-reservations.ts"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import { waitlistTimedOfferDeadline } from "../lib/waitlist-timed-occupancy.js"
@@ -76,7 +77,7 @@ test("timed matching preserves the released or previously held capacity footprin
     "@/lib/booking-policy": { normalizeBookingPolicy, waitlistReleaseMode }, "@/lib/booking-waitlist-category-ranking": {},
     "@/lib/booking-waitlist": {
       appointmentMatchesWaitlistRequirements: () => true, openWaitlistEntryWhere: () => ({}),
-      waitlistHasServiceSelection: {}, waitlistLocationChoices: () => ["original-venue", "other-venue"],
+      waitlistHasServiceSelection: {}, waitlistLocationChoices: () => ["original-venue", "other-venue"], waitlistLocationId,
     },
     "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": {},
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
