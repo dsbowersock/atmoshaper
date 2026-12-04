@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 mobile appointments
+
+Integrated #194 at `c0647d2d`. Practices can publish service areas, weekly hours, eligible services and providers, and a per-leg travel allowance. The shared Calendar reserves the travel and the client retains the agreed service time. Desktop and mobile verified area rejection, travel contention, destination privacy, and adjacent fixed-location and delegated-booking flows. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 delegated booking and Calendar refund permissions
 
 Integrated #223 at `969b0726` for separate refund and class capacity permissions, and #197 at `e55eefcd` for purchaser-managed appointments for a guest or dependent. Desktop and mobile verified the permission gates, purchaser ownership, guest attendance access, and Calendar attendee labels. #198 and #207 are eligible. [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
