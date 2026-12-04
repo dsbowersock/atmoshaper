@@ -63,6 +63,16 @@ decline operate from Calendar, and the guest's synthetic email grants access
 to their appointment until the purchaser cancels. The booking and mail
 fixtures use disposable local PostgreSQL and loopback delivery.
 
+All six Chromium cases passed on `acafad9fd5dbc8cde3064b6176183919f3402d60`.
+The desktop and mobile couples cases verified one winning reservation, the
+same room held against a third therapist, a single staff approval, both
+attendee labels, authorized receipt access, a companion-only attendance link,
+reopening after cancellation, and paired decline. The four fixed-venue cases
+covered concurrent booking and the practice-local availability correction.
+The exact runtime also passed 177 focused checks, TypeScript, and changed-file
+lint. The CI registry passed all 162 harness checks with 40 specs and 80
+device and spec pairs.
+
 A fresh database applied all 94 migrations. A populated database at the
 previous 93-migration baseline retained the ordinary service, booking group,
 purchaser, confirmed appointment, and original timing through the upgrade.
