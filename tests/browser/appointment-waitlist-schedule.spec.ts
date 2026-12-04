@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test, type Browser, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
@@ -49,7 +49,9 @@ async function scheduleFixture(page: Page, browser: Browser, baseURL: string, mi
       } }),
     ])
     const room = await prisma.calendarResource.create({ data: { practiceId, name: "Synthetic treatment room" } })
-    const category = await prisma.serviceCategory.create({ data: { practiceId, name: "Synthetic massage", nameKey: "synthetic massage" } })
+    const category = await prisma.serviceCategory.create({ data: {
+      practiceId, name: "Synthetic massage", nameKey: createHash("sha256").update("synthetic massage").digest("hex"),
+    } })
     const service = await prisma.serviceType.create({ data: {
       practiceId, name: "Synthetic session", durationMinutes: 30, categoryId: category.id,
       variants: { create: { name: "Restorative", durationMinutes: 30, resourceRequirements: { create: { resourceId: room.id } } } },

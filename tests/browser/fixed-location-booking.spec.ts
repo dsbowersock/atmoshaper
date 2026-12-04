@@ -227,7 +227,10 @@ test("staff enter a venue-local time and check the provider's practice-local hou
     await main.getByRole("button", { name: "Create appointment", exact: true }).click()
     await main.getByRole("button", { name: "Create outside availability" }).click()
     await expect(page).toHaveURL(/\/calendar\?practice=/)
-    expect(await prisma.appointment.count({ where: { practiceId, fixedLocationId: venueId } })).toBe(2)
+    const localTime = new Intl.DateTimeFormat("en-GB", { timeZone: venueZone, hour: "2-digit", minute: "2-digit" })
+    await expect.poll(async () => (await prisma.appointment.findMany({ where: { practiceId }, orderBy: { startsAt: "asc" } }))
+      .map(({ startsAt, fixedLocationId }) => [localTime.format(startsAt), fixedLocationId]), { timeout: 5000 })
+      .toEqual([["10:00", venueId], ["16:00", venueId]])
   } finally {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
