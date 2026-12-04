@@ -309,7 +309,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     || !["", FULL_PREPAYMENT_POLICY, CARD_RESERVE_POLICY].includes(prepaymentPolicyVersion)
     || (prepaymentTotal !== "" && !/^\d{1,8}$/.test(prepaymentTotal))
     || (prepaymentPolicyVersion === CARD_RESERVE_POLICY
-      ? !cardReserveAccepted || !/^\[\d+(,\d+)+\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
+      ? !cardReserveAccepted || !/^\[\d+(,\d+)+(,"waitlist-fee-waived")?\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
       : cardReserveTerms !== "" || cardReserveAccepted)
     || cancellationPolicies.length > 65_536
     || merchantTerms.length > (couplesBooking ? 2 : addOnServiceVariantIds.length + 1)
@@ -1116,7 +1116,11 @@ async function createBookingSequenceMutation({
     if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
       throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
     }
-    const cardTerms = requiresCardReserve ? practiceCardReserveTerms(await tx.practice.findUniqueOrThrow({ where: { id: practiceId } })) : null
+    const cardReserveSettings = requiresCardReserve ? await tx.practice.findUniqueOrThrow({ where: { id: practiceId } }) : null
+    const cardTerms = cardReserveSettings && practiceCardReserveTerms(cardReserveSettings)
+    // Only the recipient's validated exact opening qualifies. Ordinary bookings can resolve
+    // matching waitlist entries after confirmation without acquiring a waiver.
+    const waitlistFeeWaiverOpeningId = cardReserveSettings?.waiveWaitlistBookingFees && notice ? notice.id : null
     if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
       || publicRequest.merchantTerms.length !== option.items.length)
       : Boolean(publicRequest?.prepaymentPolicyVersion)) {
@@ -1487,6 +1491,7 @@ async function createBookingSequenceMutation({
           bookingGroupId: bookingGroup.id,
           requestedPressureLevel,
           resourceIds,
+          ...(notice && { waitlistOpeningId: notice.id, waitlistFeeWaived: Boolean(waitlistFeeWaiverOpeningId) }),
         },
       })
     }
@@ -1516,11 +1521,14 @@ async function createBookingSequenceMutation({
     }
     const prepaymentAppointmentId = prepaidRows[0]?.appointmentId
     if (requiresPrepayment) {
-      const cardQuote = cardTerms ? cardReserveQuote(prepaidRows, cardTerms) : null
+      const waitlistFeeWaived = Boolean(waitlistFeeWaiverOpeningId)
+      const cardQuote = cardTerms ? cardReserveQuote(prepaidRows, cardTerms, waitlistFeeWaived) : null
       const amountCents = cardTerms ? cardQuote?.totalCents ?? null : fullPrepaymentAmount(prepaidRows)
-      const termsKey = cardQuote && cardReserveTermsKey(cardTerms, cardQuote)
-      if (!frozenMerchant || !prepaymentAppointmentId || amountCents === null || String(amountCents) !== publicRequest?.prepaymentTotal
-        || (cardTerms && termsKey !== publicRequest?.cardReserveTerms)) {
+      const termsKey = cardQuote && cardReserveTermsKey(cardTerms, cardQuote, waitlistFeeWaived)
+      if (cardTerms && termsKey !== publicRequest?.cardReserveTerms) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment fee terms changed. Review the current booking terms.")
+      }
+      if (!frozenMerchant || !prepaymentAppointmentId || amountCents === null || String(amountCents) !== publicRequest?.prepaymentTotal) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment total changed. Review the current price.")
       }
       await tx.bookingPrepayment.create({ data: {
@@ -1531,6 +1539,7 @@ async function createBookingSequenceMutation({
         ...(cardTerms && termsKey && { cardConsent: { create: {
           termsKey, feeCents: cardTerms.feeCents!, cancelHours: cardTerms.cancelHours!, graceMinutes: cardTerms.graceMinutes!,
           sellerName: squareConsentSeller,
+          waitlistFeeWaiverOpeningId,
         } } }),
       } })
     }

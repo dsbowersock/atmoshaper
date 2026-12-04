@@ -223,6 +223,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <Label htmlFor="card-reserve-grace">No-show grace in minutes</Label>
                     <input className="block rounded-md border bg-background p-2" id="card-reserve-grace" name="cardReserveGraceMinutes" type="number"
                       min="0" max="1440" defaultValue={reserveTerms.graceMinutes ?? ""} />
+                    <label className="flex items-start gap-2">
+                      <input className="mt-1" type="checkbox" name="waiveWaitlistBookingFees" defaultChecked={practice.waiveWaitlistBookingFees} />
+                      <span>Waive late cancellation and no-show fees for bookings claimed through a waitlist opening.</span>
+                    </label>
+                    <p className="text-sm text-muted-foreground">This applies to future waitlist claims. Clients still save a card to confirm.</p>
                   </fieldset>
                   {!prepaymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
                   <Button type="submit">Save payment policy</Button>

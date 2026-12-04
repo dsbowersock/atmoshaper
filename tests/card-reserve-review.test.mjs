@@ -216,6 +216,16 @@ function noShowChargeFixture() {
   return state
 }
 
+test("a Stripe waitlist booking with an accepted waiver cannot reserve a fee", async () => {
+  const { row, consent, stripeFee } = fixture()
+  row.status = "NO_SHOW"
+  consent.waitlistFeeWaiverOpeningId = "claimed-opening"
+  const decide = (decision) => stripeFee.decideAppointmentFee("owner1", "practice1", "appointment1", decision, 2500, null)
+  await assert.rejects(decide("charge"), /Review the current fee/)
+  await assert.rejects(decide("waive"), /Review the current fee/)
+  assert.equal(row.noShowFee, null)
+})
+
 test("a valid no-show fee cannot be reserved while Stripe collection is off", async () => {
   const { row, stripeFee, events } = noShowChargeFixture()
   await assert.rejects(stripeFee.decideAppointmentFee("owner1", "practice1", row.id, "charge", 2500, null),

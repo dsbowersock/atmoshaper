@@ -55,6 +55,8 @@ export default async function NoShowFees({ searchParams }: {
   const stripeScope = await feeMerchantAccess(appointment, userId)
   const squareScope = await squareFeeMerchantAccess(appointment, userId)
   const scope = squareScope ?? stripeScope
+  const waitlistFeeWaived = Boolean(appointment.bookingGroup?.prepayment?.cardConsent?.waitlistFeeWaiverOpeningId)
+  const fromWaitlist = waitlistFeeWaived || Boolean(appointment.bookingGroup?.waitlistOpeningClaim)
   const square = appointment.bookingGroup?.prepayment?.paymentProvider === "SQUARE"
   const processorName = square ? "Square" : "Stripe"
   const review = scope && reviewedAppointmentFee(appointment)
@@ -79,6 +81,7 @@ export default async function NoShowFees({ searchParams }: {
       {status === "invalid-cancellation-time" && <p role="status">Enter a valid past cancellation time in {appointment.practice.timezone}. Leave it blank if the time is unknown.</p>}
       {status === "grace-pending" && !canRecordNoShow && <p role="status">The accepted no-show grace period is still in effect.</p>}
       <p>{appointment.serviceName ?? "Appointment"}</p>
+      {fromWaitlist && <p>Booking source · Waitlist opening</p>}
       {appointment.status === "CONFIRMED" && canChangeCalendarLocation(member.access, appointment.fixedLocationId) && (hasUnresolvedCheckout
         ? <p role="status">Resolve the existing {processorName} Checkout through Appointment payments or Reception payments before recording an outcome.</p>
         : <>
@@ -104,11 +107,13 @@ export default async function NoShowFees({ searchParams }: {
       {!scope && <p>Fee review requires authority for the original collecting business and unchanged booking terms.</p>}
       {scope && <>
         <p>Collecting business {scope.consent.sellerName}.{!square && <> Stripe statement descriptor {scope.consent.statementDescriptor}.</>}</p>
-        <p>Accepted fee up to {money(Math.min(scope.consent.feeCents, scope.priceCents))}.
-          Cancellation notice {scope.consent.cancelHours} hours. No-show grace {scope.consent.graceMinutes} minutes.</p>
+        {waitlistFeeWaived
+          ? <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>
+          : <p>Accepted fee up to {money(Math.min(scope.consent.feeCents, scope.priceCents))}.
+            Cancellation notice {scope.consent.cancelHours} hours. No-show grace {scope.consent.graceMinutes} minutes.</p>}
         {appointment.status === "NO_SHOW" && <p>Recorded outcome · No-show</p>}
         {appointment.status === "CANCELLED" && <p>Recorded outcome · Client cancellation</p>}
-        {appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt && <p>The original cancellation time is unknown. Fee collection is unavailable.</p>}
+        {!waitlistFeeWaived && appointment.status === "CANCELLED" && !appointment.cardReserveCancelledAt && <p>The original cancellation time is unknown. Fee collection is unavailable.</p>}
         {operation?.state === "PAID" && <p role="status">{processorName} verified the fee payment of {money(operation.amountCents)}.</p>}
         {operation?.state === "WAIVED" && <p role="status">Fee waived.</p>}
         {operation?.state === "RESERVED" && <p role="status">{processorName} has yet to verify this fee. {square ? "Wait for Square to reconcile the original charge." : "Rechecking uses the original operation."}</p>}

@@ -347,6 +347,15 @@ test("a simultaneous Square charge and waiver have one terminal decision and at 
   }
 })
 
+test("a Square waitlist booking with an accepted waiver never opens a fee operation", async () => {
+  const { appointment, calls, decide } = feeApplication()
+  appointment.bookingGroup.prepayment.cardConsent.waitlistFeeWaiverOpeningId = "claimed-opening"
+  await assert.rejects(decide("charge"), /original fee/)
+  await assert.rejects(decide("waive"), /original fee/)
+  assert.equal(appointment.noShowFee, null)
+  assert.deepEqual(calls, [])
+})
+
 test("Square fee review without verified consent cannot dispatch or waive", async () => {
   const { appointment, calls, decide } = feeApplication()
   appointment.bookingGroup.prepayment.cardConsent.verifiedAt = null
