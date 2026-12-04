@@ -95,8 +95,9 @@ test("a next page reporting sign-out or another actor clears the previously owne
   }
 })
 
-test("actual calendar hides disabled private sources and prevents their drag callback from scheduling writes", async () => {
+async function workspaceFixture() {
   const host = hooks(), writes = [], routes = [], FullCalendar = passThroughElement("full-calendar"), SourceControls = passThroughElement("sources")
+  const AppointmentProgressDialog = passThroughElement("appointment-progress")
   const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
   const deps = {
     react: host.api, "react/jsx-runtime": { jsx: createElement, jsxs: createElement }, "next/navigation": { useRouter: () => ({ push: (url) => routes.push(url) }) },
@@ -106,7 +107,7 @@ test("actual calendar hides disabled private sources and prevents their drag cal
     "@/components/wellness/use-private-calendar-layer": { usePrivateCalendarLayer: ({ enabled }) => ({ key: "current", data: enabled ? data(["private"]) : null, loading: false, error: null }) },
     "@/components/wellness/private-calendar-record-details": pass, "@/lib/private-calendar-layer": { buildPrivateCalendarEvents, isPrivateCalendarEvent }, "./calendar-source-controls": { CalendarSourceControls: SourceControls },
     "./saved-calendar-views": pass, "@/lib/calendar-saved-views": { matchesCalendarView },
-    "@/lib/appointment-progress": {}, "./appointment-progress-dialog": pass, "./mobile-visit-calendar-details": pass,
+    "@/lib/appointment-progress": {}, "./appointment-progress-dialog": { AppointmentProgressDialog }, "./mobile-visit-calendar-details": pass,
     "@/lib/calendar-display": display, "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
   }
   for (const name of ["badge", "button", "calendar", "card", "dropdown-menu", "input", "label", "popover", "select", "toggle-control"]) deps[`@/components/ui/${name}`] = pass
@@ -117,13 +118,19 @@ test("actual calendar hides disabled private sources and prevents their drag cal
   const calendar = () => findElement(tree, (node) => node.type === FullCalendar).props
   const sources = () => findElement(tree, (node) => node.type === SourceControls).props
   const toolbar = () => findElement(tree, (node) => node.type?.name === "CalendarToolbarControls").props
+  return { props, FullCalendar, AppointmentProgressDialog, writes, routes, render, calendar, sources, toolbar, get tree() { return tree } }
+}
+
+test("actual calendar hides disabled private sources and prevents their drag callback from scheduling writes", async () => {
+  const view = await workspaceFixture()
+  const { FullCalendar, writes, routes, render, calendar, sources, toolbar } = view
   render(); assert.equal(calendar().events.length, 1)
-  assert.equal(findElements(tree,(node)=>node.type===FullCalendar).length,2)
+  assert.equal(findElements(view.tree,(node)=>node.type===FullCalendar).length,2)
   const viewedDate=new Date(2027,0,15,23,0,0)
   calendar().datesSet({start:new Date("2027-01-01"),end:new Date("2027-02-01"),view:{title:"January 2027",calendar:{getDate:()=>viewedDate}}});render()
   sources().changeScope("together"); render()
   assert.equal(calendar().events.length, 2)
-  assert.equal(findElements(tree,(node)=>node.type===FullCalendar).length,1)
+  assert.equal(findElements(view.tree,(node)=>node.type===FullCalendar).length,1)
   assert.equal(calendar().initialDate,viewedDate)
   let reverted = false
   calendar().eventDrop({ event: { id: "private:record:private", start: new Date(start), end: new Date(end) }, revert: () => { reverted = true } })
@@ -144,6 +151,34 @@ test("actual calendar hides disabled private sources and prevents their drag cal
   assert.equal(routes.length,1)
   const target=new URL(routes[0],"https://example.test").searchParams
   assert.equal(target.get("practice"),"practice-b");assert.equal(target.get("view"),"practice");assert.equal(target.get("date"),"2027-01-15")
+})
+
+test("a late appointment outcome leaves the newly opened appointment dialog available", async () => {
+  const view = await workspaceFixture()
+  const events = ["Appointment A", "Appointment B"].map((title, index) => ({
+    id: `appointment-${index}`, start, end, title,
+    extendedProps: { ownerUserId: "owner-a", appointmentProgress: { state: "SCHEDULED" } },
+  }))
+  view.props.events = events
+  view.render()
+  const open = (event) => {
+    const button = findElement(view.calendar().eventContent({ event }), (node) => node.props["aria-label"] === `Appointment progress for ${event.title}`)
+    button.props.onClick({ stopPropagation() {} })
+    view.render()
+  }
+  const dialog = () => findElement(view.tree, (node) => node.type === view.AppointmentProgressDialog)?.props
+
+  open(events[0])
+  const closeFirst = dialog().close
+  closeFirst()
+  view.render()
+  open(events[1])
+  closeFirst()
+  view.render()
+  assert.equal(dialog().eventId, events[1].id)
+  dialog().close()
+  view.render()
+  assert.equal(dialog(), undefined)
 })
 
 test("every creation entry binds a chosen practice to the authenticated actor and existing eligible roles", async () => {

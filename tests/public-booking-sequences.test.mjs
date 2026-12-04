@@ -664,6 +664,14 @@ test("a published concurrent package assigns distinct eligible providers and act
     ["massage", "alex", at("09:00").toISOString(), at("08:55").toISOString(), at("09:40").toISOString(), ["b"], 6500],
     ["stretch", "bea", at("09:00").toISOString(), at("08:50").toISOString(), at("09:50").toISOString(), ["a"], 3500],
   ])
+  await assert.rejects(publicBookingSequenceOptions({
+    ...input, exactOpening: {
+      startsAt: choice.startsAt, optionKey: sequenceOptionKey(choice), heldNoticeId: "timed-offer", heldResourceIds: [["b"], ["a"]],
+    },
+  }), /ordinary public office booking for a concurrent package/)
+  await assert.rejects(publicBookingSequenceOptions({
+    ...input, release: { startsAt: at("08:50"), endsAt: at("09:50"), matches: () => true },
+  }), /ordinary public office booking for a concurrent package/)
 
   stretch.eligibleProviderIds = ["alex"]
   assert.equal(await nine(), undefined)

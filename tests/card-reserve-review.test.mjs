@@ -1,5 +1,6 @@
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as classGroupCheckout from "../lib/practice-payments/class-group-checkout.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -604,12 +605,12 @@ test("a terminal recovery webhook retries until paid or safely expired and leave
   assert.equal(ingress.reads(), 5)
 })
 
-test("changing only the end, then returning to the accepted timing, leaves fee consent revoked", async () => {
-  const { row, db, review } = fixture()
-  const originalEnd = at("2026-12-01T16:00:00Z")
-  row.endsAt = originalEnd
+function rescheduleFixture() {
+  const state = fixture()
+  const { row, db } = state
+  row.endsAt = at("2026-12-01T16:00:00Z")
   const event = { id: "event1", practiceId: row.practiceId, practice: row.practice, ownerUserId: "owner1",
-    resourceBookings: [], status: "CONFIRMED", blocksAvailability: true, kind: "APPOINTMENT", startsAt, endsAt: originalEnd,
+    resourceBookings: [], status: "CONFIRMED", blocksAvailability: true, kind: "APPOINTMENT", startsAt, endsAt: row.endsAt,
     appointment: row }
   db.calendarEvent.findUnique = async () => structuredClone(event)
   db.calendarEvent.update = async ({ data }) => Object.assign(event, data)
@@ -618,6 +619,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
     "next/cache": { revalidatePath: () => {} },
     "@/lib/prisma": { prisma: db },
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },
     "@/lib/booking-waitlist-openings": { captureWaitlistCancellationRelease: async () => [] },
@@ -632,14 +634,44 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
     "./access": { assertCalendarLocationChange: async () => {}, STAFF_ROLES: ["OWNER"], assertPracticeAccess: async () => ({ role: "OWNER" }),
       currentUserId: async () => "owner1", formOrObjectValue: (input, name) => input[name] || "" },
   })
+  return { ...state, event, rescheduleCalendarEvent }
+}
+
+test("changing only the end, then returning to the accepted timing, leaves fee consent revoked", async () => {
+  const { row, review, rescheduleCalendarEvent } = rescheduleFixture()
+  const originalEnd = row.endsAt
+  row.clientConfirmedAt = at("2026-11-30T15:00:00Z")
+  row.checkedInAt = startsAt
+  row.serviceStartedAt = startsAt
+  const originalProgress = [row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt]
   const reschedule = (end) => rescheduleCalendarEvent({ eventId: "event1", startsAt: startsAt.toISOString(), endsAt: end })
   await reschedule(originalEnd.toISOString())
   assert.equal(review.hasOriginalFeeContext(row), true)
+  assert.deepEqual([row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt], originalProgress)
   await reschedule("2026-12-01T16:15:00Z")
+  assert.deepEqual([row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt], [null, null, null])
   const revokedAt = row.cardReserveFeeRevokedAt
   assert.ok(revokedAt)
   await reschedule(originalEnd.toISOString())
   assert.equal(row.cardReserveFeeRevokedAt, revokedAt)
   assert.equal(row.cardReserveOriginalStart, startsAt)
   assert.equal(review.hasOriginalFeeContext(row), false)
+})
+
+test("a fixed-location move must fit current venue hours across midnight in the venue's timezone", async () => {
+  const { row, event, rescheduleCalendarEvent } = rescheduleFixture()
+  event.practice = { timezone: "UTC" }
+  row.fixedLocationId = "venue"
+  row.fixedLocation = { timezone: "America/New_York", weeklyHours: [
+    { dayOfWeek: 1, startMinute: 1380, endMinute: 1440 },
+    { dayOfWeek: 2, startMinute: 30, endMinute: 90 },
+  ] }
+  row.bookingLocationHours = row.fixedLocation.weeklyHours.map((window) => ({ ...window, startMinute: 0 }))
+  const input = { eventId: event.id, startsAt: "2031-01-07T04:30:00Z", endsAt: "2031-01-07T05:30:00Z", allowOutsideAvailability: "true" }
+
+  await assert.rejects(rescheduleCalendarEvent(input), /location is closed during part of this appointment/)
+  assert.equal(event.startsAt, startsAt)
+  row.fixedLocation.weeklyHours[1].startMinute = 0
+  assert.deepEqual(await rescheduleCalendarEvent(input), { ok: true })
+  assert.equal(+event.startsAt, +at(input.startsAt))
 })

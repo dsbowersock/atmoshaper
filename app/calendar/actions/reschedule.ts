@@ -13,6 +13,7 @@ import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service
 import { canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
 import { classAttendanceWindow, countClassSeatCommitments, lockClassEnrollment } from "@/lib/class-booking"
 import { resolveClassLocalStart } from "@/lib/class-recurrence"
+import { fixedLocationAvailability, fixedLocationHours } from "@/lib/fixed-practice-locations"
 import {
   assertNoCalendarEventConflict,
   assertNoResourceWindowConflict,
@@ -38,6 +39,7 @@ const RESCHEDULE_EVENT_INCLUDE = {
   resourceBookings: { select: { id: true, resourceId: true, startsAt: true, endsAt: true } },
   appointment: {
     include: {
+      fixedLocation: { select: { timezone: true, weeklyHours: true } },
       practiceClient: { select: { userId: true } },
       bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, prepayment: { select: { state: true } } } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
@@ -195,6 +197,7 @@ export async function rescheduleCalendarEvent(
     }
 
     const currentOwnerUserId = currentEvent.ownerUserId
+    const changedTime = +currentEvent.startsAt !== +startsAt || +currentEvent.endsAt !== +endsAt
     const movedBy = +startsAt - +currentEvent.startsAt
     const hasPhaseWindows = currentEvent.resourceBookings.some((booking) =>
       booking.startsAt > currentEvent.startsAt || booking.endsAt < currentEvent.endsAt)
@@ -207,6 +210,13 @@ export async function rescheduleCalendarEvent(
       endsAt: hasPhaseWindows ? new Date(+booking.endsAt + movedBy) : endsAt,
     }))
 
+    // A move uses the venue's current hours, including the whole reserved interval.
+    const venue = currentEvent.appointment?.fixedLocation
+    if (changedTime && venue && !fixedLocationAvailability({
+      timezone: venue.timezone, weeklyHours: fixedLocationHours(venue.weeklyHours),
+    })(startsAt, endsAt)) {
+      throw new CalendarRescheduleError("The location is closed during part of this appointment.")
+    }
     if (currentEvent.kind === "APPOINTMENT" || currentEvent.kind === "CLASS") {
       await assertProviderAvailability({
         db: tx,
@@ -242,7 +252,6 @@ export async function rescheduleCalendarEvent(
 
     // A Calendar event can move more than once. Each committed move gets a
     // release of the previously occupied interval, while an unchanged edit gets none.
-    const changedTime = +currentEvent.startsAt !== +startsAt || +currentEvent.endsAt !== +endsAt
     const released = !changedTime ? [] : appointment
       ? await captureWaitlistCancellationRelease(tx, [currentEvent.id])
       : await captureWaitlistCalendarBlockRelease(tx, currentEvent.id)
@@ -260,9 +269,8 @@ export async function rescheduleCalendarEvent(
         where: { id: appointment.id },
         data: {
           ...appointmentTimes,
-          clientConfirmedAt: null,
-          // Arrival belongs to the old reservation. Keep its audit entry and clear active progress on a move.
-          ...(changedTime && { checkedInAt: null, serviceStartedAt: null }),
+          // Confirmation and arrival belong to the old reservation when its time changes.
+          ...(changedTime && { clientConfirmedAt: null, checkedInAt: null, serviceStartedAt: null }),
           ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }),
         },
       })

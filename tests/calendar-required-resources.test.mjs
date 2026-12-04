@@ -183,6 +183,52 @@ test("resource selection keeps legacy identities, reuses normalized names and re
   await assert.rejects(catalog.save({ requiredResourceId: ["outside-resource"] }), /this practice/)
 })
 
+test("a valid pool edit advances the public availability revision in the membership transaction", async () => {
+  const calls = []
+  const tx = {
+    calendarResourcePool: { updateMany: async () => ({ count: 1 }) },
+    calendarResourcePoolMember: {
+      deleteMany: async () => calls.push("remove old members"),
+      createMany: async () => calls.push("add new members"),
+    },
+    serviceType: { findMany: async () => [{ id: "dependent-service", couplesBooking: false }] },
+    practice: { update: async ({ where, data }) => {
+      assert.equal(where.id, practiceId)
+      assert.ok(data.updatedAt instanceof Date)
+      calls.push("advance public revision")
+    } },
+  }
+  const prisma = {}
+  let invalid = true
+  const { saveResourcePool } = production("app/calendar/actions/resource-pools.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/calendar-resource-name": production("lib/calendar-resource-name.ts"),
+    "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true },
+    "@/lib/prisma": { prisma },
+    "@/lib/commerce/transactions": { runCommerceTransaction: (db, work) => { assert.equal(db, prisma); return work(tx) } },
+    "@/lib/service-variant-editor": { ServiceCatalogSaveError },
+    "./access": { currentUserId: async () => "owner", fieldString: (form, field) => form.get(field), lockCalendarOperatorAccess: async () => {}, STAFF_ROLES: ["OWNER"] },
+    "./service-resources": {
+      resolveServiceResources: async () => ({ selected: ["replacement-room"] }),
+      assertServiceResourceRequirements: async () => {
+        calls.push("validate dependent service")
+        if (invalid) throw new ServiceCatalogSaveError("The service needs another resource.")
+      },
+    },
+  })
+  const form = new FormData()
+  form.set("practiceId", practiceId)
+  form.set("poolId", "pool")
+  form.set("name", "Rooms")
+  assert.deepEqual(await saveResourcePool({}, form), { error: "The service needs another resource." })
+  assert.equal(calls.includes("advance public revision"), false)
+
+  calls.length = 0
+  invalid = false
+  assert.deepEqual(await saveResourcePool({}, form), { saved: true })
+  assert.deepEqual(calls, ["remove old members", "add new members", "validate dependent service", "advance public revision"])
+})
+
 test("explicitly applying a partially assigned resource adds only its identity to the other variants", async () => {
   const catalog = fixture()
   await catalog.save({ requiredResourceId: ["room-1"], addRequiredResourceId: ["room-1"] }, true)

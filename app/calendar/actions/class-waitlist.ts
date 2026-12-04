@@ -76,6 +76,8 @@ export async function manageOwnClassWaitlist(
       if (intent === "accept") {
         if (!client || !entry) return unavailable
         if (occupied >= session.capacity) return full
+        // The class lock stabilizes capacity, but eligibility still ends at arrival time.
+        if (window.startsAt <= new Date()) return unavailable
         await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id } })
         await tx.calendarClassWaitlistEntry.delete({ where: { id: entry.id } })
         return { status: "reserved" }
@@ -165,6 +167,7 @@ export async function manageStaffClassWaitlist(
       if (!policy?.classWaitlistEnabled
         || !await isPublicClassInstructor(tx, practiceId, session.instructorId, policy.rosterConfigured)) return unavailable
       if (await countClassSeatCommitments(tx, session.id) >= session.capacity) return full
+      if (window.startsAt <= new Date()) return unavailable
 
       const enrollment = await tx.calendarClassEnrollment.create({
         data: { classId: session.id, practiceClientId: entry.practiceClientId }, select: { id: true },

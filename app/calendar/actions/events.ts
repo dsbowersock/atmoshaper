@@ -339,9 +339,10 @@ async function createAppointmentMutation(formData: FormData) {
     if (arrival) {
       // The current minute is still a valid immediate start from the datetime-local field.
       if (+startsAt < Math.floor(Date.now() / 60_000) * 60_000) throw new WalkInQueueError("Choose a current or future appointment time.")
-      if (venue && !fixedLocationAvailability({ ...venue, weeklyHours: fixedLocationHours(venue.weeklyHours) })(startsAt, endsAt)) {
-        throw new WalkInQueueError("The location is closed during part of this appointment.")
-      }
+    }
+    // The provider override applies only to the provider's availability.
+    if (venue && !fixedLocationAvailability({ ...venue, weeklyHours: fixedLocationHours(venue.weeklyHours) })(startsAt, endsAt)) {
+      throw new CalendarReservationConflictError("The location is closed during part of this appointment.")
     }
     await assertProviderAvailability({
       db: tx,
@@ -1027,6 +1028,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     // A decision on a linked visit applies to all its reservations.
     if (linkedGroupId) {
       await lockPractitionerCalendar(tx, reservations.map(({ therapistId }) => therapistId))
+      // Paid reviews hold the practice lock before touching external calendar sources.
+      await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
       await sweepAppointmentSchedulingPrepayments(tx, reservations)
       await lockAppointmentSchedulingBusySources(tx, reservations.map(({ therapistId }) => therapistId))
     }

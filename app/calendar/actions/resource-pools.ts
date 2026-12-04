@@ -57,6 +57,8 @@ export async function saveResourcePool(_: FormStatus, data: FormData): Promise<F
         select: { id: true, couplesBooking: true },
       })
       for (const service of services) await assertServiceResourceRequirements(tx, service.id, practiceId, service.couplesBooking)
+      // The public availability fallback reads this revision during a rate limiter outage.
+      await tx.practice.update({ where: { id: practiceId }, data: { updatedAt: new Date() } })
     })
   } catch (error) {
     if (error instanceof ServiceCatalogSaveError) return { error: error.message }

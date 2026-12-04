@@ -1,5 +1,6 @@
 import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -149,15 +150,24 @@ const waitlistReleasePolicy = load(waitlistReleasePolicySource, waitlistReleaseP
 /** Expose the preflight snapshot and the later locked view at the real action boundary. */
 function revokedOperatorFixture({
   role = "STAFF", currentRole = null, targetRole = "THERAPIST", therapistCount = 1,
-  calendarAccessOverride, replacement = null, fixedLocationId = null,
+  calendarAccessOverride, replacement = null, fixedLocationId = null, venue = null, linkedAppointment = null,
 } = {}) {
   const writes = []
+  const locks = []
+  const variant = { id: "variant", updatedAt: new Date(0), serviceType: { updatedAt: new Date(0) } }
+  class CalendarReservationConflictError extends Error {}
+  class OutsideProviderAvailabilityError extends Error {}
   const practice = { id: "practice", slug: "practice", timezone: "UTC" }
   const practiceDelegate = { findUnique: async () => practice, findFirst: async () => null,
     update: async ({ data }) => { writes.push(data) } }
+  const practiceFixedLocation = { findFirst: async () => venue }
   const tx = {
-    $queryRaw: async () => [{ id: practice.id }],
+    $queryRaw: async (sql) => {
+      if (sql.join("").includes('FROM "Practice"')) locks.push("practice")
+      return [{ id: practice.id }]
+    },
     practice: practiceDelegate,
+    practiceFixedLocation,
     bookingReplacement: { findUnique: async () => replacement },
     practiceMembership: {
       findUnique: async () => currentRole && { role: currentRole, calendarAccessOverride },
@@ -169,14 +179,18 @@ function revokedOperatorFixture({
   }
   const db = {
     practice: practiceDelegate,
-    appointment: { findUnique: async () => ({ practiceId: practice.id, status: "REQUESTED", practice, fixedLocationId,
-      bookingGroup: { prepayment: { bookingGroupId: "booking" } } }) },
+    practiceFixedLocation,
+    appointment: {
+      findUnique: async () => linkedAppointment ?? { practiceId: practice.id, status: "REQUESTED", practice, fixedLocationId,
+        bookingGroup: { prepayment: { bookingGroupId: "booking" } } },
+      findMany: async () => [linkedAppointment],
+    },
     practiceMembership: { findUnique: async () => ({ role, calendarAccessOverride }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
     $transaction: (work) => work(tx),
   }
   const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
     "@/lib/booking-waitlist-category-ranking": waitlistCategoryRanking,
-    "@/lib/practitioner-calendar-lock": {},
+    "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => locks.push("providers") },
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "@/lib/calendar-flows": flows }
   const access = load(operatorActionSources[0], "access.ts", { ...deps, "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) } })
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
@@ -196,14 +210,26 @@ function revokedOperatorFixture({
     "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
-    "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {}, "./availability": {}, "./service-catalog": {},
-    "@/lib/fixed-practice-locations": {},
+    "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {},
+    "./availability": {
+      CalendarReservationConflictError, OutsideProviderAvailabilityError,
+      lockAppointmentSchedulingRows: async () => { if (linkedAppointment) throw new Error("reservation reached") },
+      sweepAppointmentSchedulingPrepayments: async () => locks.push("sweep"),
+      lockAppointmentSchedulingBusySources: async () => locks.push("busy sources"),
+      assertProviderAvailability: async () => { throw new Error("provider check reached") },
+    },
+    "./service-catalog": {
+      selectedServiceVariantIds: () => [],
+      getServiceVariantForScheduling: async () => variant,
+      serviceCompositionEndTime: (start) => new Date(+start + 30 * 60_000),
+    },
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-resource-allocation.js": {},
     "../walk-ins/queue": {},
-    "./resource-allocation": {},
+    "./resource-allocation": { lockServiceResourceCatalog: async () => [variant], staffAppointmentResourceSlots: () => [] },
     "./audit": { writeCalendarAuditAndNotifications: async () => writes.push("notification") },
   })
-  return { ...booking, ...events, writes }
+  return { ...booking, ...events, writes, locks }
 }
 
 test("a removed Staff member cannot clear or change the public booking link after preflight", async () => {
@@ -253,6 +279,43 @@ test("a private paid booking can be approved only by the designated Owner while 
     await assert.rejects(() => current.updateAppointmentRequestStatus(form), /redirected/)
     assert.deepEqual(current.writes, ["prepayment review"])
   })
+})
+
+test("linked request review acquires practice access before sweeping holds and locking busy sources", async () => {
+  const linkedAppointment = {
+    id: "booking-appointment", practiceId: "practice", therapistId: "provider", status: "REQUESTED",
+    fixedLocationId: null, bookingGroupId: "group", eventId: "event", practice: { slug: "practice", timezone: "UTC" },
+    event: { resourceBookings: [], startsAt: original.startsAt, endsAt: original.endsAt },
+    bookingGroup: { successiveVisitOptionKey: "sequence" },
+  }
+  const form = new FormData()
+  form.set("appointmentId", linkedAppointment.id)
+  form.set("status", "CONFIRMED")
+  const staff = revokedOperatorFixture({ currentRole: "STAFF", linkedAppointment })
+  await assert.rejects(() => staff.updateAppointmentRequestStatus(form), /reservation reached/)
+  assert.deepEqual(staff.locks, ["providers", "practice", "sweep", "busy sources"])
+
+  const removed = revokedOperatorFixture({ linkedAppointment })
+  await assert.rejects(() => removed.updateAppointmentRequestStatus(form), /do not have access/)
+  assert.deepEqual(removed.locks, ["providers", "practice"])
+})
+
+test("a manual appointment cannot book past the venue's closing time with a provider override", async () => {
+  const venue = { id: "venue", timezone: "America/New_York",
+    weeklyHours: [{ dayOfWeek: 1, startMinute: 9 * 60, endMinute: 17 * 60 }] }
+  const staff = revokedOperatorFixture({ currentRole: "STAFF", venue })
+  const form = new FormData()
+  for (const [name, value] of Object.entries({
+    practiceId: "practice", therapistId: "provider", serviceTypeId: "service", fixedLocationId: venue.id,
+    allowOutsideAvailability: "true", startsAt: "2031-01-06T21:45:00Z",
+  })) form.set(name, value)
+
+  assert.deepEqual(await staff.createAppointmentForm({}, form), {
+    status: "error", message: "The location is closed during part of this appointment.",
+  })
+  assert.deepEqual(staff.writes, [])
+  form.set("startsAt", "2031-01-06T21:30:00Z")
+  assert.deepEqual(await staff.createAppointmentForm({}, form), { status: "error", message: "provider check reached" })
 })
 
 test("a staff grant at the destination alone cannot approve a paid move from another location", async () => {

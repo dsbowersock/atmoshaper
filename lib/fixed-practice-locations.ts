@@ -60,7 +60,7 @@ export function availabilityInTimeZone(timezone: string, hoursForDate: (date: st
   }
 }
 
-export function fixedLocationAvailability(location: FixedLocationDisplay) {
+export function fixedLocationAvailability(location: Pick<FixedLocationDisplay, "timezone" | "weeklyHours">) {
   return availabilityInTimeZone(location.timezone, (date) => fixedLocationRulesForDate(location.weeklyHours, date))
 }
 

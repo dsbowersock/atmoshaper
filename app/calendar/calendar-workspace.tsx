@@ -747,7 +747,8 @@ export function CalendarWorkspace({
         </div>
         {openedAppointment && openedProgress && selectedPracticeId && !practiceRangePending && (
           <AppointmentProgressDialog key={openedAppointment.id} eventId={openedAppointment.id} practiceId={selectedPracticeId}
-            title={openedAppointment.title} progress={openedProgress} close={() => setOpenedAppointmentId(null)}
+            title={openedAppointment.title} progress={openedProgress}
+            close={() => setOpenedAppointmentId((current) => current === openedAppointment.id ? null : current)}
             restoreFocus={() => appointmentProgressTrigger.current?.focus()} />
         )}
         <PrivateCalendarRecordDetails entry={privateEntry} close={() => setOpenedPersonal(null)} />
