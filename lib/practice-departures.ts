@@ -238,7 +238,7 @@ const handoffSelect = {
   proposedMerchantPracticeId: true,
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
-    startsAt: true, endsAt: true, bookingLocation: true, bookingGroupId: true,
+    startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true, bookingGroupId: true,
     practiceClient: { select: { userId: true } },
     bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true,
       prepayment: { select: { state: true } }, creditRedemption: { select: { cancellationPolicy: true } } } },

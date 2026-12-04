@@ -14,6 +14,7 @@
 - The authenticated `POST /api/appointments/notices/deliver` endpoint is disabled until its dedicated secret is set. The scheduler receives only delivery counts. A run reads the current practice timing, Calendar and booking state, and consent, then claims bounded work in PostgreSQL before it can enter a transport.
 - Confirmation timing is recorded when an appointment becomes confirmed. Completed, cancelled, withdrawn, or unpaid bookings are ineligible. An occurrence is keyed by booking anchor and confirmation timestamp or reminder arrival time. A retry after proof that transport never started becomes eligible after 15 minutes. An ambiguous attempt stays claimed to prevent duplicate delivery. A consent change that commits before the claim takes effect on that attempt. A transport already in progress may finish.
 - Email uses the existing SMTP boundary and operational delivery budget. SMS uses only the existing loopback capture adapter and reserved synthetic numbers. Hosted scheduling, secret provisioning, deployment, hosted migrations, and any carrier activation each require the applicable approval. Inbound SMS replies and check-in belong to #215 and #210.
+- The same scheduler retries committed import notices left pending after the import response. These generic notices require the operator's per-import opt-in and the existing import email admission. The scheduler retains the reviewed recipient digest and defers a notice for 15 minutes when no transport started, so later notices can advance.
 
 ## Verification
 

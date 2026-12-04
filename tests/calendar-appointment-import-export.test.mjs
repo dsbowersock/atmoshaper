@@ -25,7 +25,10 @@ const providerEmail = "provider@example.invalid"
 const client = { id: "saved-client", email: "client@example.invalid", userId: null }
 const serviceCategory = "synthetic-service-category"
 
-async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) {
+async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false, {
+  timezone = "UTC", existingBookings = [], existingAppointments = [], dynamic = false,
+  snapshotOwnership = async () => ({}),
+} = {}) {
   const targetEventIds = ["calendar-event-one", "calendar-event-two"]
   const receipts = new Map()
   const committedEvents = new Set()
@@ -35,8 +38,9 @@ async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) 
   const committedOverrides = []
   const committedReleases = new Map()
   const dispatches = []
-  const savedOverrides = (rows) => ({ async findMany({ where: { therapistId, date: { gte, lt } } }) {
-    return rows.filter((row) => row.therapistId === therapistId && row.date >= gte && row.date < lt)
+  const savedOverrides = (rows) => ({ async findMany({ where: { therapistId, date, OR } }) {
+    return rows.filter((row) => row.therapistId === therapistId
+      && (OR ?? [{ date }]).some(({ date: { gte, lt } }) => row.date >= gte && row.date < lt))
   } })
 
   // Simulate transaction visibility for appointment rows and waitlist changes.
@@ -104,29 +108,37 @@ async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) 
       return result
     },
     $queryRaw: async () => [client],
-    practice: { findUniqueOrThrow: async () => ({ timezone: "UTC" }) },
+    practice: { findUniqueOrThrow: async () => ({ timezone }) },
     calendarAvailabilityOverride: savedOverrides(committedOverrides),
     calendarAvailabilitySchedule: { findMany: async () => [] },
     therapistAvailabilityRule: { findMany: async () => [] },
-    calendarEvent: { findMany: async () => [] },
+    calendarEvent: { findMany: async ({ where }) => existingBookings.filter(({ startsAt, endsAt }) =>
+      startsAt < where.startsAt.lt && endsAt > where.endsAt.gt) },
     serviceVariant: { findMany: async () => [{
       id: "variant", name: "Standard", serviceTypeId: "service",
       serviceType: { name: "Synthetic service", eligibleProviderIds: [] },
       resourceRequirements: [],
+      ...(dynamic ? { resourcePoolRequirements: [{}] } : {}),
     }] },
-    appointment: { findMany: async () => [] },
+    appointment: { findMany: async () => existingAppointments },
   }
   const providers = { loadImportProviders: async () => new Map([[providerEmail, "provider"]]) }
   const authEnv = { getAuthSecret: () => "synthetic-test-only" }
+  class CalendarReservationConflictError extends Error {}
   const appointmentImport = await loadImportModule("appointment-import", {
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "@/app/calendar/actions/availability": {
       assertNoCalendarEventConflict: async () => {}, assertNoResourceConflict: async () => {},
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingBusySources: async () => {},
-      lockAppointmentSchedulingRows: async () => {},
+      lockAppointmentSchedulingRows: async () => {}, CalendarReservationConflictError,
     },
-    "@/app/calendar/actions/resource-allocation": {},
-    "@/lib/calendar-resource-allocation.js": resourceAllocation,
+    "@/app/calendar/actions/resource-allocation": { async readCalendarResourceWindowAllocations() {
+      throw new CalendarReservationConflictError("The only dynamic room is already occupied.")
+    } },
+    "@/lib/calendar-resource-allocation.js": {
+      ...resourceAllocation,
+      ...(dynamic ? { serviceResourceWindowRequirements: () => [] } : {}),
+    },
     "@/app/calendar/actions/service-catalog": {
       serviceResourceIds: () => [], serviceSnapshotForCreate: () => ({ serviceName: "Synthetic service" }),
     },
@@ -136,7 +148,7 @@ async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) 
     "@/lib/calendar": calendar,
     "@/lib/calendar-flows": { buildCalendarCreationPlan },
     "@/lib/calendar-sync-conflicts": {},
-    "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership: async () => ({}) },
+    "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership: snapshotOwnership },
     "./schedule-scope": providers,
   })
   const workingHoursPath = "lib/booking-waitlist-working-hours.ts"
@@ -189,8 +201,8 @@ async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) 
     for (const work of afterResponse.splice(0)) await work()
   }
 
-  return { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds,
-    committedOverrides, committedReleases, dispatches }
+  return { applyAndFinishResponse, applyPracticeImport, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds,
+    committedEvents, receipts, committedOverrides, committedReleases, dispatches }
 }
 
 test("staff import exports newly committed appointment events once through generic Google sync", async () => {
@@ -257,4 +269,77 @@ test("staff schedule imports offer new working hours once after the dated shifts
   assert.deepEqual(dispatches, [[{ id: releaseId, committed: true }]])
   await applyAndFinishResponse("schedules", rows, review.token)
   assert.deepEqual([committedOverrides.length, dispatches.length], [2, 1])
+})
+
+test("an expired review recovers an authorized receipt but cannot create a new import", async (t) => {
+  const now = +new Date("2099-11-30T08:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const { applyAndFinishResponse, applyPracticeImport, previewPracticeImport, receipts } = await importFixture()
+  const saved = [{ line: 2, cells: ["Saved synthetic client", "saved@example.invalid", ""] }]
+  const unsaved = [{ line: 2, cells: ["Unsaved synthetic client", "unsaved@example.invalid", ""] }]
+  const savedReview = await previewPracticeImport(practiceId, "clients", saved)
+  const unsavedReview = await previewPracticeImport(practiceId, "clients", unsaved)
+  await applyAndFinishResponse("clients", saved, savedReview.token)
+
+  t.mock.timers.setTime(now + 31 * 60_000)
+  await applyAndFinishResponse("clients", saved, savedReview.token)
+  assert.equal((await applyPracticeImport(practiceId, "clients", unsaved, unsavedReview.token)).status, "error")
+  assert.equal(receipts.size, 1)
+
+  t.mock.timers.setTime(now + (24 * 60 + 31) * 60_000)
+  assert.equal((await applyPracticeImport(practiceId, "clients", saved, savedReview.token)).status, "error")
+})
+
+test("appointment import rolls back the receipt and earlier rows if a later reservation starts during apply", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2099-12-01T08:59:59Z") })
+  let snapshots = 0
+  const { applyPracticeImport, appointmentRows, committedEvents, previewPracticeImport, receipts } =
+    await importFixture([], false, { snapshotOwnership: async () => {
+      snapshots++
+      if (snapshots === 2) t.mock.timers.setTime(+new Date("2099-12-01T10:00:00Z"))
+      return {}
+    } })
+  const review = await previewPracticeImport(practiceId, "appointments", appointmentRows)
+
+  assert.equal((await applyPracticeImport(practiceId, "appointments", appointmentRows, review.token)).status, "error")
+  assert.equal(snapshots, 2)
+  assert.equal(committedEvents.size, 0)
+  assert.equal(receipts.size, 0)
+})
+
+test("an exact saved appointment is a duplicate even while its dynamic room is occupied", async () => {
+  const startsAt = new Date("2099-12-01T09:00:00Z")
+  const endsAt = new Date("2099-12-01T09:30:00Z")
+  const { appointmentRows, previewPracticeImport } = await importFixture([], false, {
+    dynamic: true,
+    existingAppointments: [{ therapistId: "provider", serviceVariantId: "variant", startsAt, endsAt, event: { startsAt, endsAt } }],
+  })
+  const review = await previewPracticeImport(practiceId, "appointments", [appointmentRows[0]])
+  assert.deepEqual(review.rows, [{ line: 2, status: "duplicate", message: "Already in this practice." }])
+
+  const unsaved = await importFixture([], false, { dynamic: true })
+  const conflict = await unsaved.previewPracticeImport(practiceId, "appointments", [unsaved.appointmentRows[0]])
+  assert.deepEqual(conflict.rows, [{ line: 2, status: "conflict", message: "The only dynamic room is already occupied." }])
+})
+
+test("schedule import includes late bookings before a skipped midnight and excludes the next civil date", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2027-03-13T12:00:00Z") })
+  const timezone = "America/Havana"
+  const rows = [{ line: 2, cells: [providerEmail, "2027-03-13", "09:00", "17:00"] }]
+  const startsAt = new Date("2027-03-14T04:15:00Z")
+  const endsAt = new Date("2027-03-14T05:00:00Z")
+  const { previewPracticeImport } = await importFixture([], false, { timezone, existingBookings: [{ startsAt, endsAt }] })
+  assert.equal((await previewPracticeImport(practiceId, "schedules", rows)).rows[0].status, "conflict")
+  const nextDay = await importFixture([], false, { timezone, existingBookings: [{
+    startsAt: endsAt, endsAt: new Date("2027-03-14T05:30:00Z"),
+  }] })
+  assert.equal((await nextDay.previewPracticeImport(practiceId, "schedules", rows)).rows[0].status, "ready")
+})
+
+test("schedule import clips overnight occupancy to the date being replaced", async () => {
+  const overnight = { startsAt: new Date("2099-12-01T23:45:00Z"), endsAt: new Date("2099-12-02T00:30:00Z") }
+  const { previewPracticeImport } = await importFixture([], false, { existingBookings: [overnight] })
+  const preview = (end) => previewPracticeImport(practiceId, "schedules", [{ line: 2, cells: [providerEmail, "2099-12-02", "00:00", end] }])
+  assert.equal((await preview("00:30")).rows[0].status, "ready")
+  assert.equal((await preview("00:29")).rows[0].status, "conflict")
 })

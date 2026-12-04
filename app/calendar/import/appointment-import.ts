@@ -41,6 +41,9 @@ type PlannedAppointment = {
 
 const appointmentStatuses = ["REQUESTED", "CONFIRMED"] as const
 
+/** An appointment crossed its reservation start while applying the atomic import. */
+export class AppointmentImportStartedError extends Error {}
+
 async function loadImportClients(db: Prisma.TransactionClient, practiceId: string, input: Input[]) {
   const emails = [...new Set(input.map(({ record }) => record.clientEmail).filter(Boolean))]
   const phones = [...new Set(input.map(({ record }) => importPhoneKey(record.clientPhone)).filter(Boolean))]
@@ -64,14 +67,16 @@ function recordClientMatches(client: Client, record: AppointmentImportRecord) {
   return emailMatch && phoneMatch
 }
 
-function bookingSignature(slot: PlannedAppointment) {
+type AppointmentIdentity = Pick<PlannedAppointment, "therapistId" | "client" | "serviceVariantId" | "startsAt" | "endsAt" | "reservedFrom" | "reservedUntil">
+
+function bookingSignature(slot: AppointmentIdentity) {
   return JSON.stringify([
     slot.therapistId, slot.client.id, slot.serviceVariantId, slot.startsAt, slot.endsAt, slot.reservedFrom, slot.reservedUntil,
   ])
 }
 
 /** Only exact, same-practice snapshots are duplicates. Other overlaps require staff resolution. */
-async function existingAppointmentStatus(db: Prisma.TransactionClient, practiceId: string, slot: PlannedAppointment) {
+async function existingAppointmentStatus(db: Prisma.TransactionClient, practiceId: string, slot: AppointmentIdentity) {
   const existing = await db.appointment.findMany({
     where: {
       practiceId, practiceClientId: slot.client.id, status: { in: [...appointmentStatuses] },
@@ -170,6 +175,23 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       invalid("Keep both room phases and the service buffers inside the imported reservation.")
       continue
     }
+    const [client] = matchedClients
+    const identity = { therapistId, client, serviceVariantId: variant.id, startsAt, endsAt, reservedFrom, reservedUntil }
+    const signature = bookingSignature(identity)
+    if (signatures.has(signature)) {
+      duplicate("Duplicate in this file.")
+      continue
+    }
+    // A saved duplicate may already occupy every room that this service can use.
+    const existing = await existingAppointmentStatus(db, practiceId, identity)
+    if (existing === "duplicate") {
+      duplicate("Already in this practice.")
+      continue
+    }
+    if (existing === "conflict") {
+      conflict("This appointment overlaps another booking for the provider, client, or a required resource.")
+      continue
+    }
     const usesDynamicResources = Boolean(roomMove) || Boolean(variant.resourcePoolRequirements?.length)
     let resourceBookings = resourceIds.map((resourceId) => ({ resourceId, startsAt: reservedFrom, endsAt: reservedUntil }))
     if (usesDynamicResources) {
@@ -187,23 +209,11 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       }
     }
     const snapshot = serviceSnapshotForCreate(variant)
-    const [client] = matchedClients
     const slot = {
-      entry, therapistId, client, serviceTypeId: variant.serviceTypeId, serviceVariantId: variant.id,
-      snapshot, resourceIds, resourceBookings, usesDynamicResources, startsAt, endsAt, reservedFrom, reservedUntil,
+      ...identity, entry, serviceTypeId: variant.serviceTypeId, snapshot, resourceIds, resourceBookings, usesDynamicResources,
       massageCapacityMinutes: variant.serviceType.countsTowardMassageCapacity ? snapshot.serviceDurationMinutes : 0,
     }
-    const signature = bookingSignature(slot)
-    if (signatures.has(signature)) {
-      duplicate("Duplicate in this file.")
-      continue
-    }
-    const existing = await existingAppointmentStatus(db, practiceId, slot)
-    if (existing === "duplicate") {
-      duplicate("Already in this practice.")
-      continue
-    }
-    if (existing === "conflict" || slots.some((ready) => conflictsWithReadyRow(ready, slot))) {
+    if (slots.some((ready) => conflictsWithReadyRow(ready, slot))) {
       conflict("This appointment overlaps another booking for the provider, client, or a required resource.")
       continue
     }
@@ -263,6 +273,7 @@ export async function writeAppointmentImport(
       flow: "APPOINTMENT", practiceId, actorUserId, targetUserId: therapistId, title: snapshot.serviceName,
       startsAt: reservedFrom, endsAt: reservedUntil, timezone: plan.timezone,
     })
+    if (+reservedFrom <= Date.now()) throw new AppointmentImportStartedError()
     const event = await db.calendarEvent.create({
       data: creation.event as Prisma.CalendarEventUncheckedCreateInput,
       select: { id: true },

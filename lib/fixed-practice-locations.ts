@@ -1,4 +1,4 @@
-import { availabilityIntervalBounds, calendarDateParts, formatMinuteLabel } from "./calendar.js"
+import { availabilityIntervalBounds, calendarDateCandidatesInRange, formatMinuteLabel } from "./calendar.js"
 
 export type FixedLocationHour = { dayOfWeek: number; startMinute: number; endMinute: number }
 export type FixedLocationDisplay = { name: string; address: string | null; timezone: string; weeklyHours: FixedLocationHour[] }
@@ -37,24 +37,21 @@ type WallMinutes = Pick<FixedLocationHour, "startMinute" | "endMinute">
 export function availabilityInTimeZone(timezone: string, hoursForDate: (date: string) => WallMinutes[]) {
   const boundsForDate = new Map<string, ReturnType<typeof availabilityIntervalBounds>>()
   return (startsAt: Date, endsAt: Date): boolean => {
-    if (endsAt <= startsAt) return false
-    const startDate = calendarDateParts(startsAt, timezone).date
-    const endDate = calendarDateParts(new Date(+endsAt - 1), timezone).date
-    const cursor = new Date(`${startDate}T00:00:00.000Z`)
-    let coveredUntil = +startsAt
-    for (let date = startDate; date <= endDate; date = cursor.toISOString().slice(0, 10)) {
+    const windows = calendarDateCandidatesInRange(startsAt, endsAt).flatMap((date) => {
       let bounds = boundsForDate.get(date)
       if (!bounds) {
         bounds = hoursForDate(date).flatMap((hours) => availabilityIntervalBounds(date, hours, timezone))
-          .sort((first, second) => +first.startsAt - +second.startsAt)
         boundsForDate.set(date, bounds)
       }
-      for (const bound of bounds) {
-        if (+bound.startsAt > coveredUntil) break
-        coveredUntil = Math.max(coveredUntil, +bound.endsAt)
-        if (coveredUntil >= +endsAt) return true
-      }
-      cursor.setUTCDate(cursor.getUTCDate() + 1)
+      return bounds
+    }).filter((bound) => bound.startsAt < endsAt && bound.endsAt > startsAt)
+    // A repeated date can interleave its hours with those of the neighboring date.
+    windows.sort((first, second) => +first.startsAt - +second.startsAt)
+    let coveredUntil = +startsAt
+    for (const bound of windows) {
+      if (+bound.startsAt > coveredUntil) break
+      coveredUntil = Math.max(coveredUntil, +bound.endsAt)
+      if (coveredUntil >= +endsAt) return true
     }
     return false
   }

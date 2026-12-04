@@ -4104,10 +4104,12 @@ model CalendarImportNotice {
   recipientDigest String
   attemptedAt     DateTime?
   deliveredAt     DateTime?
+  nextAttemptAt   DateTime?
   event           CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   importAudit     CalendarAuditLog @relation(fields: [importAuditId], references: [id], onDelete: Cascade)
 
   @@index([importAuditId])
+  @@index([attemptedAt, nextAttemptAt])
 }
 
 model CalendarNotificationIntent {

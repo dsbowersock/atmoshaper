@@ -13,7 +13,7 @@ import { isImportEmail, readPracticeImportSubmission, type PracticeImportKind, t
 import { PRACTICE_SCHEDULING_ROLES, assertCalendarLocationChange, assertPracticeAccess, currentUserId, lockCalendarOperatorAccess } from "../actions/access"
 import { canDeliverImportEmail, deliverImportEmails } from "./import-notice-delivery"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
-import { lockAppointmentImportSlots } from "./appointment-import"
+import { AppointmentImportStartedError, lockAppointmentImportSlots } from "./appointment-import"
 import { lockImportCatalog, planPracticeImport, writePracticeImport } from "./import-plan"
 import { loadImportProviders } from "./schedule-scope"
 import { importTargetDigest, issueImportReview, verifyImportReview } from "./review-token"
@@ -67,6 +67,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
       select: { metadata: true },
     })
     if (receipt) return { notices: readNoticeCounts(receipt.metadata) }
+    if (review.expiresAt <= Date.now()) return false
 
     if (kind === "services" || kind === "appointments") await lockImportCatalog(tx, practiceId)
     const matchesReview = (plan: Awaited<ReturnType<typeof planPracticeImport>>) =>
@@ -85,6 +86,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
       if (!matchesReview(plan)) return false
     }
     if (plan.kind === "schedules" && plan.groups.some(({ therapistId }) => !providerIds.includes(therapistId))) return false
+    if (review.expiresAt <= Date.now()) return false
     let notices = null
     if (plan.kind === "appointments" && sendNotices) {
       const accountNotices = plan.slots.filter(({ client }) => client.userId).length
@@ -99,7 +101,10 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
     })
     const effects = await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
     return { notices, ...effects }
-  }, { timeout: 15_000 })
+  }, { timeout: 15_000 }).catch((error) => {
+    if (error instanceof AppointmentImportStartedError) return false as const
+    throw error
+  })
   if (!applied) return { status: "error", message: reviewAgain } as const
   const { createdAppointmentEventIds = [], waitlistReleaseIds = [] } = applied
   if (createdAppointmentEventIds.length && hasGoogleCalendarSyncConfig()) {
@@ -113,7 +118,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
     })
   }
   if (applied.notices?.emailNotices && canDeliverImportEmail()) {
-    after(() => deliverImportEmails(review.receiptId).catch(() => {}))
+    after(async () => { await deliverImportEmails(review.receiptId).catch(() => {}) })
   }
   if (waitlistReleaseIds.length) after(() => dispatchWaitlistCancellationReleases(waitlistReleaseIds))
   revalidateCalendarRoutes()

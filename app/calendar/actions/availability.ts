@@ -2,7 +2,7 @@ import "server-only"
 
 import { Prisma } from "@prisma/client"
 import { timedResourceWindows, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
-import { dateAtMinute } from "@/lib/calendar"
+import { availabilityIntervalBounds, calendarDateCandidatesInRange, dateAtMinute } from "@/lib/calendar"
 import {
   availabilityRangeOverrideState,
   calendarDateParts,
@@ -195,13 +195,16 @@ export async function assertProviderAvailability({
   spanLocalDays?: boolean
 }) {
   const { date } = calendarDateParts(startsAt, timezone)
-  const dayStart = dateAtMinute(date, 0, timezone)
-  const overrideEndDate = spanLocalDays ? calendarDateParts(new Date(+endsAt - 1), timezone).date : date
-  const nextDayStart = dateAtMinute(overrideEndDate, 24 * 60, timezone)
-
-  if (endsAt > nextDayStart) {
+  const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
+  if (!spanLocalDays && endsAt > nextDayStart) {
     throw new CalendarReservationConflictError("Calendar events must stay within one local availability day.")
   }
+  const overrideRanges = spanLocalDays
+    ? calendarDateCandidatesInRange(startsAt, endsAt).flatMap((localDate) => {
+        const ranges = availabilityIntervalBounds(localDate, { startMinute: 0, endMinute: 1440 }, timezone)
+        return ranges.some((range) => range.startsAt < endsAt && range.endsAt > startsAt) ? ranges : []
+      })
+    : null
 
   const [weeklyRules, schedules, overrides] = await Promise.all([
     db.therapistAvailabilityRule.findMany({
@@ -217,10 +220,9 @@ export async function assertProviderAvailability({
       where: {
         practiceId,
         therapistId,
-        date: {
-          gte: dayStart,
-          lt: nextDayStart,
-        },
+        ...(overrideRanges
+          ? { OR: overrideRanges.map(({ startsAt, endsAt }) => ({ date: { gte: startsAt, lt: endsAt } })) }
+          : { date: { gte: dateAtMinute(date, 0, timezone), lt: nextDayStart } }),
       },
       include: { intervals: true },
       orderBy: { createdAt: "asc" },

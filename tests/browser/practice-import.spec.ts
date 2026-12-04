@@ -68,6 +68,12 @@ test("staff preview clients and services before importing them to their practice
       await importLink.click({ timeout: 7000 })
     }
     await expect(page).toHaveURL(`/calendar/import?practice=${practiceId}`)
+    const ambiguous = await context.newPage()
+    for (const search of ["practice=", `practice=${practiceId}&practice=${otherPracticeId}`]) {
+      await ambiguous.goto(`/calendar/import?${search}`)
+      await expect(ambiguous.getByRole("heading", { name: "Choose one practice to import records" })).toBeVisible()
+    }
+    await ambiguous.close()
     const csv = page.getByLabel("CSV file")
     await expect(csv).toBeEnabled()
     const importPosts: string[] = []
@@ -228,6 +234,7 @@ test("staff review dated schedule conflicts before importing a provider shift", 
     await prisma.$transaction([
       ...[owner, staff].map((actor) => prisma.user.create({ data: {
         ...actor,
+        email: actor.id === owner.id ? ` ${actor.email.toUpperCase()} ` : actor.email,
         emailVerified: new Date(),
         legalAcceptances: {
           create: requiredLegalDocumentsForEvent("registration").map((document) => ({
@@ -372,6 +379,7 @@ test("staff import upcoming appointments with distinct client and reservation ti
     await expect(review.getByRole("row", { name: /^2 / })).toContainText("Ready")
     await expect(review.getByRole("row", { name: /^2 / })).toContainText("10:15:00")
     await expect(review.getByRole("row", { name: /^2 / })).toContainText("10:55:00")
+    await expect(review.getByRole("row", { name: /^2 / })).toContainText(`Provider ${owner.email}`)
     await expect(review.getByRole("row", { name: /^3 / })).toContainText("Duplicate")
     await expect(review.getByRole("row", { name: /^4 / })).toContainText("Conflict")
     await expect(review.getByRole("row", { name: /^5 / })).toContainText("No unique client in this practice")
@@ -444,7 +452,7 @@ test("staff import upcoming appointments with distinct client and reservation ti
       deliverCalendarImportNotice(prisma, queued[0].eventId, { secret, send }),
       deliverCalendarImportNotice(prisma, queued[0].eventId, { secret, send }),
     ])
-    expect(deliveries.sort()).toEqual([false, true])
+    expect(deliveries.sort()).toEqual(["deferred", "delivered"])
     expect(sent).toEqual(["guest@example.invalid"])
 
     const clientContext = await context.browser()!.newContext()

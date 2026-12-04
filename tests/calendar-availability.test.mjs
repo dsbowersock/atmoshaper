@@ -158,6 +158,24 @@ describe("advanced calendar availability", () => {
     await assertProviderAvailability({ ...overnight, spanLocalDays: true, allowOutsideAvailability: true })
     rules.push({ dayOfWeek: 1, startMinute: 0, endMinute: 30 })
     await assertProviderAvailability({ ...overnight, spanLocalDays: true })
+
+    rules.push({ dayOfWeek: 0, startMinute: 0, endMinute: 1440 }, { dayOfWeek: 6, startMinute: 0, endMinute: 1440 })
+    await assertProviderAvailability({ ...input, timezone: "America/St_Johns", spanLocalDays: true,
+      startsAt: new Date("2009-11-01T02:30:00Z"), endsAt: new Date("2009-11-01T02:31:30Z") })
+  })
+
+  it("joins interleaved venue hours when an offset change turns Sunday back into Saturday", () => {
+    const { fixedLocationAvailability } = fixedPracticeLocations
+    const saturday = { dayOfWeek: 6, startMinute: 0, endMinute: 1440 }
+    const sunday = { dayOfWeek: 0, startMinute: 0, endMinute: 1440 }
+    const timezone = "America/St_Johns"
+    const hours = fixedLocationAvailability({ timezone, weeklyHours: [saturday, sunday] })
+    const saturdayHours = fixedLocationAvailability({ timezone, weeklyHours: [saturday] })
+
+    assert.equal(hours(new Date("2009-11-01T02:30:00Z"), new Date("2009-11-01T02:31:30Z")), true)
+    assert.equal(hours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T03:31:00Z")), true)
+    assert.equal(saturdayHours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T03:31:00Z")), false)
+    assert.equal(saturdayHours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T02:30:00Z")), true)
   })
 
   it("accepts both occurrences of a repeated availability interval while keeping its gap closed", () => {

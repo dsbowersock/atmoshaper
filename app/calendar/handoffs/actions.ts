@@ -48,7 +48,7 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
       }
     },
     async checkReassignment(tx, handoff, therapistId) {
-      const { practiceId, practice, event, eventId } = handoff.appointment
+      const { practiceId, practice, event, eventId, fixedLocationId } = handoff.appointment
       const startsAt = handoff.originalStartsAt
       const endsAt = handoff.originalEndsAt
       // Check the rooms already booked for this appointment. Keep its service and room snapshots intact.
@@ -61,7 +61,8 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
         if (resourceIds.length > 0 && await tx.calendarResource.count({ where: { id: { in: resourceIds }, practiceId, active: true } }) !== new Set(resourceIds).size) {
           throw new RejectedDepartureWrite("reassignment-unavailable")
         }
-        await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
+        await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone,
+          spanLocalDays: Boolean(fixedLocationId) })
         await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: eventId })
         await assertNoResourceWindowConflict({ db: tx, windows: event.resourceBookings, excludeEventId: eventId })
       } catch {

@@ -5,6 +5,7 @@ import { getAuthSecret } from "@/lib/auth-env"
 import type { PracticeImportKind, readPracticeImportSubmission } from "@/lib/practice-import-input"
 
 const reviewLifetime = 30 * 60_000
+const receiptRecoveryLifetime = 24 * 60 * 60_000
 const shaPattern = /^[a-zA-Z0-9_-]{43}$/
 
 type Review = {
@@ -38,8 +39,9 @@ export function verifyImportReview(review: Review, token: string) {
   if (!secret || typeof token !== "string" || token.length > 150) return null
   const [id, expiresAt, targets, signature, extra] = token.split(".")
   if (extra !== undefined || !/^[a-f0-9-]{36}$/.test(id) || !/^\d{13}$/.test(expiresAt)
-    || Date.now() >= Number(expiresAt) || !shaPattern.test(targets) || !shaPattern.test(signature)) return null
+    || Date.now() >= Number(expiresAt) + receiptRecoveryLifetime || !shaPattern.test(targets) || !shaPattern.test(signature)) return null
   const expected = signReview(secret, review, `${id}.${expiresAt}.${targets}`)
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null
-  return { receiptId: `practice-import-${id}`, targets }
+  // Expired previews can still recover an existing receipt after access is rechecked.
+  return { receiptId: `practice-import-${id}`, targets, expiresAt: Number(expiresAt) }
 }

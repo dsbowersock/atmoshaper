@@ -8,15 +8,18 @@ import { PRACTICE_SCHEDULING_ROLES } from "../actions/access"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
 import { PracticeImportForm } from "./practice-import-form"
 
-export default async function PracticeImportPage({ searchParams }: { searchParams?: Promise<{ practice?: string }> }) {
+export default async function PracticeImportPage({ searchParams }: { searchParams?: Promise<{ practice?: string | string[] }> }) {
   const practiceId = (await searchParams)?.practice
   const session = await getCurrentRscSession()
   if (!session?.user?.id) return <Notice title="Sign in to import practice records" />
+  if (practiceId !== undefined && (typeof practiceId !== "string" || !practiceId.trim())) {
+    return <Notice title="Choose one practice to import records" />
+  }
   if (!(await isCalendarDatabaseReady())) return <Notice title="Calendar is temporarily unavailable" />
 
   const membership = await prisma.practiceMembership.findFirst({
     where: {
-      ...(practiceId ? { practiceId } : {}),
+      ...(practiceId === undefined ? {} : { practiceId }),
       userId: session.user.id,
       role: { in: [...PRACTICE_SCHEDULING_ROLES] },
     },

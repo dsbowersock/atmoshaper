@@ -2,14 +2,19 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@/lib/booking-waitlist-working-hours"
-import { availabilityIntervalBounds, calendarDateParts, dateAtMinute, intervalsOverlap } from "@/lib/calendar"
+import { availabilityIntervalBounds, calendarDateParts } from "@/lib/calendar"
 import { availabilityContainsRange } from "@/lib/calendar-availability"
 import type { PracticeImportInputRow, ScheduleImportRecord } from "@/lib/practice-import-input"
 import { loadImportProviders, type ImportReviewRow } from "./schedule-scope"
 
 type Input = PracticeImportInputRow<ScheduleImportRecord>
 type Shift = { startMinute: number; endMinute: number }
-type ShiftGroup = { therapistId: string; date: string; dayStart: Date; dayEnd: Date; entries: Input[] }
+type ShiftGroup = {
+  therapistId: string
+  date: string
+  dayBounds: ReturnType<typeof availabilityIntervalBounds>
+  entries: Input[]
+}
 type PlannedShift = { therapistId: string; date: string; dayStart: Date; intervals: Shift[] }
 
 /** Dated shifts become one OPEN override per provider-day, with disjoint shift windows kept together. */
@@ -40,17 +45,19 @@ export async function planScheduleImport(db: Prisma.TransactionClient, practiceI
     else groups.set(key, {
       therapistId: provider,
       date,
-      dayStart: dateAtMinute(date, 0, timezone),
-      dayEnd: dateAtMinute(date, 1440, timezone),
+      dayBounds: availabilityIntervalBounds(date, { startMinute: 0, endMinute: 1440 }, timezone),
       entries: [entry],
     })
   }
 
   const plannedGroups: PlannedShift[] = []
   const decisions = await Promise.all([...groups.values()].map(async (group) => {
+    const dayStart = group.dayBounds[0].startsAt
+    const dayEnd = group.dayBounds[group.dayBounds.length - 1].endsAt
     const overrides = await db.calendarAvailabilityOverride.findMany({
       where: {
-        practiceId, therapistId: group.therapistId, date: { gte: group.dayStart, lt: group.dayEnd },
+        practiceId, therapistId: group.therapistId,
+        OR: group.dayBounds.map(({ startsAt, endsAt }) => ({ date: { gte: startsAt, lt: endsAt } })),
       },
       select: { kind: true, intervals: { where: { active: true }, select: { startMinute: true, endMinute: true } } },
     })
@@ -82,14 +89,18 @@ export async function planScheduleImport(db: Prisma.TransactionClient, practiceI
       where: {
         practiceId, ownerUserId: group.therapistId,
         status: { in: ["REQUESTED", "CONFIRMED", "ACTIVE"] }, blocksAvailability: true, kind: { in: ["APPOINTMENT", "CLASS"] },
-        startsAt: { lt: group.dayEnd }, endsAt: { gt: group.dayStart },
+        startsAt: { lt: dayEnd }, endsAt: { gt: dayStart },
       },
       select: { startsAt: true, endsAt: true },
     })
-    if (bookings.some(({ startsAt, endsAt }) => intervalsOverlap(startsAt, endsAt, group.dayStart, group.dayEnd)
-      && !availabilityContainsRange({
-        availability: { intervals }, date: group.date, timeZone: timezone, startsAt, endsAt,
-      }))) {
+    // Only require imported hours to cover the parts of existing bookings on this day.
+    if (bookings.some(({ startsAt, endsAt }) => group.dayBounds.some((bounds) => {
+      const overlapStart = startsAt > bounds.startsAt ? startsAt : bounds.startsAt
+      const overlapEnd = endsAt < bounds.endsAt ? endsAt : bounds.endsAt
+      return overlapStart < overlapEnd && !availabilityContainsRange({
+        availability: { intervals }, date: group.date, timeZone: timezone, startsAt: overlapStart, endsAt: overlapEnd,
+      })
+    }))) {
       return {
         group, entries: [],
         review: group.entries.map(({ line }) => ({ line, status: "conflict", message: "These hours would leave an existing booking outside the shift." } as const)),
@@ -101,7 +112,7 @@ export async function planScheduleImport(db: Prisma.TransactionClient, practiceI
   for (const { group, entries, review, intervals } of decisions) {
     rows.push(...review)
     if (!entries.length || !intervals) continue
-    const { therapistId, date, dayStart } = group
+    const { therapistId, date, dayBounds: [{ startsAt: dayStart }] } = group
     plannedGroups.push({ therapistId, date, dayStart, intervals })
     for (const entry of entries) {
       targetByLine.set(entry.line, JSON.stringify([entry.line, therapistId, timezone]))

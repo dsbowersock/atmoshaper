@@ -40,7 +40,7 @@ function describeRow(kind: PracticeImportKind, row: PracticeImportRow) {
     const [, , , , , , start, end, reserveStart, reserveEnd] = row.cells
     return {
       name: `${record.serviceName} · ${record.variantName} · ${record.clientEmail || record.clientName}`,
-      details: `Appointment ${start} to ${end} · Reservation ${reserveStart || start} to ${reserveEnd || end}`,
+      details: `Provider ${record.providerEmail} · Appointment ${start} to ${end} · Reservation ${reserveStart || start} to ${reserveEnd || end}`,
     }
   }
 
