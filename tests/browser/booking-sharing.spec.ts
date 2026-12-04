@@ -215,8 +215,9 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await expect(guest.locator("time")).toHaveCount(0)
     await expect(guest.getByRole("link", { name: "Continue to booking" })).toHaveAttribute("href", accountPath)
     await guest.goto(`${baseURL}${accountPath}`)
-    await expect(guest.getByText("Sign in to request an appointment", { exact: true })).toBeVisible()
-    await expect(guest.getByRole("main").getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+    const bookingContent = guest.getByRole("main")
+    await expect(bookingContent.getByText("Sign in to request an appointment", { exact: true })).toBeVisible()
+    await expect(bookingContent.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
       "href", `/login?callbackUrl=${encodeURIComponent(accountPath)}`,
     )
     await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: false } })
