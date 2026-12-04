@@ -259,6 +259,7 @@ function loadBookingCreateAction({
   timedOffer = null,
   guestOpening = null,
   waitlistMinNoticeMinutes = null,
+  ordinaryMinNoticeMinutes = waitlistMinNoticeMinutes ?? 0,
   bookingPaymentExpiresAt = new Date(BOOKING_START),
   replacementSource = null,
   addOnCancellationPolicy = null,
@@ -871,7 +872,7 @@ function loadBookingCreateAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
             },
-            policy: normalizeBookingPolicy({ minNoticeMinutes: waitlistMinNoticeMinutes ?? 0, waitlistMinNoticeMinutes }),
+            policy: normalizeBookingPolicy({ minNoticeMinutes: ordinaryMinNoticeMinutes, waitlistMinNoticeMinutes }),
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: catalog,
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions.map((option) => ({
@@ -1348,7 +1349,7 @@ describe("public booking create traffic", () => {
       exactOpening: { startsAt: BOOKING_START, optionKey: BOOKING_SEQUENCE_KEY, heldNoticeId: WAITLIST_OPENING_ID } }
     const timedOffer = { recipientUserId: "buyer", expiresAt: new Date(+deadline + 60_000),
       reservations: TIMED_BOOKING_RESERVATIONS }
-    const fixture = { waitlistSelection, timedOffer, waitlistMinNoticeMinutes: 60, sessionUserId: "buyer" }
+    const fixture = { waitlistSelection, timedOffer, waitlistMinNoticeMinutes: 60, ordinaryMinNoticeMinutes: 120, sessionUserId: "buyer" }
     const form = () => bookingForm({ waitlistOpeningId: WAITLIST_OPENING_ID })
     const late = loadBookingCreateAction({ ...fixture, onEventCreate: () => t.mock.timers.setTime(+deadline) })
     assert.equal((await late.requestBookingSequence({ status: "IDLE" }, form())).status, "SELECTION_UNAVAILABLE")
@@ -1931,6 +1932,7 @@ describe("public booking create traffic", () => {
       attendeeName: "Synthetic Attendee",
     }))
     assert.equal(result.status, "VALIDATION_ERROR")
+    assert.equal(action.events.includes("solver"), false)
     assert.equal(action.events.includes("group-create"), false)
   })
 

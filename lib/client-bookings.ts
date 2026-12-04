@@ -266,7 +266,8 @@ export async function getClientBookingSmsContext(db: Db, credential: ClientBooki
 /** Query only appointment previews belonging to the current account. */
 export async function listClientBookings(userId: string) {
   const now = new Date()
-  const where = { practiceClient: { userId }, OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }] }
+  const account = { practiceClient: { userId } }
+  const ongoing = { endsAt: { gt: now } }
   const select = { id: true, startsAt: true, status: true, serviceName: true, bookingTimezone: true, attendeeName: true,
     bookingGroup: { select: { couplesBooking: true } },
     serviceType: { select: { name: true } }, event: { select: {
@@ -278,8 +279,15 @@ export async function listClientBookings(userId: string) {
     } },
     practice: { select: { id: true, name: true } } } satisfies Prisma.AppointmentSelect
   const [upcoming, recent] = await Promise.all([
-    prisma.appointment.findMany({ where: { ...where, endsAt: { gt: now } }, select, orderBy: { startsAt: "asc" }, take: 100 }),
-    prisma.appointment.findMany({ where: { ...where, endsAt: { lte: now } }, select, orderBy: { startsAt: "desc" }, take: 100 }),
+    // The first appointment represents a group in both lists, even while later services are still in progress.
+    prisma.appointment.findMany({ where: { ...account, OR: [
+      { bookingGroupId: null, ...ongoing },
+      { bookingGroupOrder: 0, bookingGroup: { appointments: { some: ongoing } } },
+    ] }, select, orderBy: { startsAt: "asc" }, take: 100 }),
+    prisma.appointment.findMany({ where: { ...account, OR: [
+      { bookingGroupId: null, endsAt: { lte: now } },
+      { bookingGroupOrder: 0, bookingGroup: { appointments: { none: ongoing } } },
+    ] }, select, orderBy: { startsAt: "desc" }, take: 100 }),
   ])
   const access = new Map(await Promise.all([...new Set([...upcoming, ...recent].map(({ practice }) => practice.id))]
     .map(async (id) => [id, await appointmentPilotBookingAccess(prisma, id, userId)] as const)))
@@ -552,11 +560,11 @@ export async function confirmClientBookingReplacement(
   await authorizeSource?.(rows)
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
-  // Copy only the current choice, after locking the original, so a withdrawal
-  // during payment or practice approval also applies to the replacement.
+  // Use the most recent explicit choice on either booking, including withdrawals made while the move was pending.
   const newAnchor = bookingNoticeAnchor(proposed)
   const sourceAnchor = bookingNoticeAnchor(rows)
-  if (newAnchor && sourceAnchor?.noticePreferenceAt) {
+  if (newAnchor && sourceAnchor?.noticePreferenceAt
+    && (!newAnchor.noticePreferenceAt || sourceAnchor.noticePreferenceAt > newAnchor.noticePreferenceAt)) {
     await tx.appointment.update({
       where: { id: newAnchor.id },
       data: {

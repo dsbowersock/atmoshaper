@@ -26,7 +26,7 @@ export function parseWaitlistCategoryRanking(value: string): BookingWaitlistCate
   return Object.hasOwn(waitlistCategoryRankingLabels, value) ? value as BookingWaitlistCategoryRanking : null
 }
 
-/** Rank only eligible variants. For tied metrics or incomparable prices, honor preferences, then time and stable variant/provider IDs. */
+/** Rank only eligible variants. Break ties by venue, provider, requested time and stable variant/provider IDs. */
 export function selectCategoryWaitlistMatch<T extends CategoryMatch>(
   eligible: T[],
   ranking: BookingWaitlistCategoryRanking,
@@ -43,9 +43,9 @@ export function selectCategoryWaitlistMatch<T extends CategoryMatch>(
 
   return [...eligible].sort((left, right) => (
     direction * (score(left) - score(right))
-    || Number(right.providerId === preference.preferredProviderId) - Number(left.providerId === preference.preferredProviderId)
     || (preference.preferredLocationId ? Number(right.locationId === preference.preferredLocationId)
       - Number(left.locationId === preference.preferredLocationId) : 0)
+    || Number(right.providerId === preference.preferredProviderId) - Number(left.providerId === preference.preferredProviderId)
     || Number(right.startsAt === preferredStart) - Number(left.startsAt === preferredStart)
     || left.startsAt.localeCompare(right.startsAt)
     || left.variantId.localeCompare(right.variantId)

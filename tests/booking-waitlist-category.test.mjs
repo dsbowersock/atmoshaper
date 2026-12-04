@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { selectCategoryWaitlistMatch } from "../lib/booking-waitlist-category-ranking.ts"
+import * as reservationChecks from "../lib/booking-waitlist-reservations.ts"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const classic = {
@@ -41,17 +42,22 @@ test("incomparable prices and metric ties honor preferred provider, then earlier
 
 test("when the ranked service terms tie, a preferred venue wins before the earlier alternative", () => {
   const east = { ...classic, locationId: "east" }
-  const west = { ...classic, locationId: "west", startsAt: express.startsAt }
+  const west = { ...classic, providerId: "preferred-provider", locationId: "west", startsAt: express.startsAt }
   assert.equal(selectCategoryWaitlistMatch([west, east], "SHORTEST_DURATION", {
-    ...preference, preferredLocationId: "east",
+    ...preference, preferredLocationId: "east", preferredProviderId: "preferred-provider",
   }), east)
 })
 
 test("draft reservations recheck the current category, while exact entries and issued holds stay scoped", async () => {
   const source = await readFile(new URL("../lib/booking-waitlist-openings.ts", import.meta.url), "utf8")
   const startsAt = new Date("2026-12-10T12:00:00.000Z")
-  const option = { startsAt: startsAt.toISOString(), items: [{ providerUserId: "provider", serviceVariantId: "variant" }] }
-  const reservations = [{ ownerUserId: "provider", startsAt }]
+  const endsAt = new Date("2026-12-10T12:30:00.000Z")
+  const option = { startsAt: startsAt.toISOString(), items: [{ sortOrder: 0,
+    providerUserId: "provider", serviceVariantId: "variant", occupiedStartsAt: startsAt.toISOString(),
+    occupiedEndsAt: endsAt.toISOString(), resourceIds: ["room-a"],
+  }] }
+  const reservation = { sortOrder: 0, ownerUserId: "provider", startsAt, endsAt, resourceIds: ["room-a"] }
+  const reservations = [reservation]
   const { queryWaitlistOpening } = createCompiledModuleLoader(import.meta.url)(source, "booking-waitlist-openings.ts", {
     "server-only": {}, "@/lib/auth-security": {}, "@/lib/calendar": {}, "@/lib/booking-policy": {},
     "@/lib/booking-waitlist-category-ranking": { selectCategoryWaitlistMatch },
@@ -60,9 +66,7 @@ test("draft reservations recheck the current category, while exact entries and i
     "@/lib/practice-payments/booking-prepayment": { requiresOnlineBookingPayment: () => false },
     "@/lib/practice-payments/pilot-access": { appointmentPilotBookingAccess: async () => "public" },
     "@/lib/public-booking-picker": {},
-    "./booking-waitlist-reservations": {
-      heldWaitlistResources: () => ({}), reservationsForWaitlistOption: () => reservations, sameWaitlistReservations: Object.is,
-    },
+    "./booking-waitlist-reservations": reservationChecks,
     "@/lib/public-booking-sequences": { publicBookingSequenceOptions: async () => ({
       options: [option], practice: { id: "practice" }, policy: {},
     }) },
@@ -86,6 +90,9 @@ test("draft reservations recheck the current category, while exact entries and i
   assert.equal(await queryWaitlistOpening(db, notice, now, reservations), null)
   assert.equal(await queryWaitlistOpening(db, { ...notice, entry: { ...entry, requestedCategoryId: null } }, now, reservations), null)
   assert.equal((await queryWaitlistOpening(db, { ...notice, timedOffer: { reservations } }, now))?.option, option)
+  assert.equal(await queryWaitlistOpening(db, {
+    ...notice, timedOffer: { reservations: [{ ...reservation, resourceIds: ["room-b"] }] },
+  }, now), null)
   assert.equal((await queryWaitlistOpening(db, { ...notice, entry: { ...entry, requestedCategoryId: null, primaryServiceVariantId: "variant" } }, now, reservations))?.option, option)
   assert.equal(categoryChecks, 2)
 })

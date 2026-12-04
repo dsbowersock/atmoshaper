@@ -11,7 +11,7 @@ import { isServiceProviderEligible } from "@/lib/service-catalog"
 export const PRACTICE_DISCOVERY_PATH = "/find-a-practice"
 export const PRACTICE_DISCOVERY_QUERY_MAX = 80
 const RESULT_LIMIT = 24
-const CANDIDATE_LIMIT = 100
+const CANDIDATE_PAGE_SIZE = 100
 const OFFER_LIMIT = 12
 
 const visibleVariant = { active: true, clientVisible: true } satisfies Prisma.ServiceVariantWhereInput
@@ -81,28 +81,33 @@ export async function canEnablePublicPracticeDiscovery(db: Prisma.TransactionCli
 export async function readPublicPracticeDiscovery(db: Prisma.TransactionClient, query: string) {
   const term = query.replace(/[\\%_]/g, "\\$&")
   const text = { contains: term, mode: "insensitive" as const }
-  const candidates = await db.practice.findMany({
-    where: {
-      bookingPolicy: { enabled: true, discoveryEnabled: true },
-      serviceTypes: { some: visibleService },
-      ...(query ? { OR: [
+  const where = {
+    bookingPolicy: { enabled: true, discoveryEnabled: true },
+    serviceTypes: { some: visibleService },
+    ...(query ? { OR: [
+      { name: text },
+      { publicLocationLabel: text },
+      { serviceTypes: { some: { ...visibleService, OR: [
         { name: text },
-        { publicLocationLabel: text },
-        { serviceTypes: { some: { ...visibleService, OR: [
-          { name: text },
-          { variants: { some: { ...visibleVariant, name: text } } },
-        ] } } },
-      ] } : {}),
-    },
-    select: discoverySelect,
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    take: CANDIDATE_LIMIT,
-  })
+        { variants: { some: { ...visibleVariant, name: text } } },
+      ] } } },
+    ] } : {}),
+  } satisfies Prisma.PracticeWhereInput
+  const normalizedQuery = query.toLowerCase()
   const results = []
-  for (const practice of candidates) {
-    const listing = publicPracticeListing(practice, query.toLowerCase())
-    if (listing && await hasPracticeClientScheduling(db, practice.id)) results.push(listing)
-    if (results.length === RESULT_LIMIT) break
-  }
+  let cursor: string | undefined
+  // Runtime eligibility can reject an entire page. Apply the result limit after admission.
+  do {
+    const candidates: DiscoveryCandidate[] = await db.practice.findMany({
+      where, select: discoverySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: CANDIDATE_PAGE_SIZE,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+    })
+    for (const practice of candidates) {
+      const listing = publicPracticeListing(practice, normalizedQuery)
+      if (listing && await hasPracticeClientScheduling(db, practice.id)) results.push(listing)
+      if (results.length === RESULT_LIMIT) return { listings: results, limit: RESULT_LIMIT }
+    }
+    cursor = candidates.length === CANDIDATE_PAGE_SIZE ? candidates.at(-1)?.id : undefined
+  } while (cursor)
   return { listings: results, limit: RESULT_LIMIT }
 }

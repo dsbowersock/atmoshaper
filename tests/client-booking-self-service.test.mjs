@@ -14,6 +14,29 @@ const now = new Date("2027-01-01T16:00:00Z")
 const slot = { startsAt, occupiedFrom, status: "CONFIRMED", clientConfirmed: false }
 const booking = { id: "appointment-1", practiceId: "practice-1", practiceClientId: "client-1" }
 
+async function loadClientBookings(prisma) {
+  const source = await readFile(new URL("../lib/client-bookings.ts", import.meta.url), "utf8")
+  return createCompiledModuleLoader(import.meta.url)(source, "client-bookings.ts", {
+    "server-only": {}, "@/lib/prisma": { prisma },
+    "@/lib/appointment-progress": {}, "@/lib/appointment-progress-write": {},
+    "@/lib/booking-waitlist-sms": { hasWaitlistSmsDelivery: () => true },
+    "@/lib/calendar-import-notices": {},
+    "@/lib/mobile-practice-visits": { readMobileVisitAddress: () => null },
+    "@/lib/fixed-practice-locations": { bookedFixedLocation: () => null },
+    "@/lib/auth-env": {}, "@/lib/practitioner-calendar-lock": {},
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCancellationRelease: async () => [], queueWaitlistCancellationRelease: async () => null,
+    },
+    "@/lib/public-booking-url": { publicBookingPathForPractice: () => "/book/synthetic" },
+    "@/lib/practice-payments/pilot-access": { appointmentPilotBookingAccess: async () => "public" },
+    "@/lib/practice-payments/booking-prepayment.js": {},
+    "@/lib/practice-payments/booking-card-reserve": { CARD_RESERVE_POLICY: "card-reserve-v1" },
+    "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
+    "./client-booking-access": { clientBookingActions, isClientBookingId: Boolean, PAST_VISIT_STATUSES: ["CONFIRMED", "COMPLETED"] },
+    "@/lib/practice-payments/booking-credit-cancellation-write": {}, "@/lib/practice-payments/booking-credits": {},
+  })
+}
+
 test("a guest capability grants access to one booking and expires at its deadline", () => {
   const secret = "synthetic-test-secret"
   const token = createClientBookingToken(booking, startsAt, secret)
@@ -45,6 +68,99 @@ test("revoked card terms on one item leave a second item's notice in effect", ()
   })
   assert.equal(actions.cancelBy.toISOString(), "2027-01-01T17:00:00.000Z")
   assert.equal(actions.canCancel, false)
+})
+
+test("My bookings lists a visit once and moves it to Recent only when all appointments end", async (t) => {
+  const firstEnds = new Date("2027-01-02T16:30:00Z")
+  const lastEnds = new Date("2027-01-02T17:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: firstEnds })
+  const practice = { id: "practice-1" }
+  const first = { id: "first", bookingGroupId: "group", bookingGroupOrder: 0, endsAt: firstEnds, practice }
+  const last = { id: "last", bookingGroupId: "group", bookingGroupOrder: 1, endsAt: lastEnds, practice }
+  const standalone = { id: "standalone", bookingGroupId: null, endsAt: firstEnds, practice }
+  const rows = [first, last, standalone]
+  const { listClientBookings } = await loadClientBookings({ appointment: { findMany: async ({ where }) => {
+    assert.deepEqual(where.practiceClient, { userId: "buyer" })
+    const [single, group] = where.OR
+    const matchesEnd = (row, endsAt) => !endsAt || (endsAt.gt ? row.endsAt > endsAt.gt : row.endsAt <= endsAt.lte)
+    return rows.filter((row) => {
+      if (!matchesEnd(row, where.endsAt)) return false
+      if (row.bookingGroupId === null) return matchesEnd(row, single.endsAt)
+      if (row.bookingGroupOrder !== group.bookingGroupOrder) return false
+      const visits = group.bookingGroup?.appointments
+      if (!visits) return true
+      if (visits.some) return [first, last].some((item) => matchesEnd(item, visits.some.endsAt))
+      return [first, last].every((item) => !matchesEnd(item, visits.none.endsAt))
+    })
+  } } })
+
+  assert.deepEqual(await listClientBookings("buyer"), { upcoming: [first], recent: [standalone] })
+  t.mock.timers.setTime(+lastEnds)
+  assert.deepEqual(await listClientBookings("buyer"), { upcoming: [], recent: [first, standalone] })
+})
+
+test("confirmation retains the later SMS withdrawal across a pending replacement", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const practice = { id: booking.practiceId, bookingPolicy: { enabled: true } }
+  const row = { ...booking, startsAt, endsAt: new Date(+startsAt + 30 * 60_000), practice, therapistId: "provider",
+    practiceClient: { practiceId: practice.id, userId: "buyer" }, serviceName: "Service", status: "CONFIRMED", departures: [],
+    event: { startsAt: occupiedFrom, endsAt: new Date(+startsAt + 30 * 60_000), status: "CONFIRMED", blocksAvailability: true, timezone: "UTC" },
+  }
+  const source = { ...row, eventId: "source-event", noticeChannel: "SMS", noticeSmsPhone: "+12025550101", noticePreferenceAt: now }
+  const group = { practiceId: practice.id, practiceClientId: booking.practiceClientId, createdById: "buyer" }
+  const replacement = { ...row, id: "replacement", eventId: "replacement-event", bookingGroupId: "pending", bookingGroupOrder: 0, bookingGroup: group,
+    noticeChannel: "NONE", noticeSmsPhone: null, noticePreferenceAt: new Date(+now + 1000) }
+  const updatedPreferences = []
+  const move = { originalAppointmentId: source.id, bookingGroup: group }
+  const db = {
+    $queryRaw: async () => [], appointment: {
+      findFirst: async ({ where }) => where.id === source.id ? source : replacement,
+      findMany: async () => [replacement], update: async ({ data }) => updatedPreferences.push(data), updateMany: async () => {},
+    },
+    bookingReplacement: { findUnique: async () => move }, calendarEvent: { updateMany: async () => {} },
+    calendarResourceBooking: { deleteMany: async () => {} }, practiceMembership: { findMany: async () => [] },
+  }
+  const { confirmClientBookingReplacement, getBookingReplacementSource } = await loadClientBookings(db)
+  const revision = async (appointmentId) => (await getBookingReplacementSource({ appointmentId, userId: "buyer" })).model.revision
+  move.originalRevision = await revision(source.id)
+  move.replacementRevision = await revision(replacement.id)
+
+  assert.deepEqual(await confirmClientBookingReplacement(db, "pending"), [source.eventId])
+  assert.deepEqual(updatedPreferences, [])
+  Object.assign(source, { noticeChannel: "NONE", noticeSmsPhone: null, noticePreferenceAt: new Date(+now + 2000) })
+  Object.assign(replacement, { noticeChannel: "SMS", noticeSmsPhone: "+12025550101" })
+  assert.deepEqual(await confirmClientBookingReplacement(db, "pending"), [source.eventId])
+  assert.deepEqual(updatedPreferences, [{ noticeChannel: "NONE", noticeSmsPhone: null, noticePreferenceAt: source.noticePreferenceAt }])
+})
+
+test("an accepted itinerary replay returns the current visit events for Calendar synchronization", async () => {
+  const source = await readFile(new URL("../lib/client-itinerary-change.ts", import.meta.url), "utf8")
+  const rows = [
+    { id: "first", eventId: "event-first", practiceId: "practice", therapistId: "provider", practice: { slug: "office" } },
+    { id: "second", eventId: "event-second", practiceId: "practice", therapistId: "provider" },
+  ]
+  const model = { revision: "accepted" }
+  const tx = {
+    $queryRaw: async () => [], calendarAuditLog: { findFirst: async ({ where }) => {
+      assert.equal(where.eventId, "event-first")
+      assert.equal(where.actorUserId, "buyer")
+      assert.deepEqual(where.metadata, { path: ["acceptedVersion"], equals: "accepted" })
+      return { id: "existing-audit" }
+    } },
+  }
+  const { changeClientItinerary } = createCompiledModuleLoader(import.meta.url)(source, "client-itinerary-change.ts", {
+    "server-only": {}, "@/app/calendar/actions/availability": {}, "@/app/calendar/actions/audit": {},
+    "@/app/calendar/actions/resource-allocation": {}, "@/lib/calendar-resource-allocation": {},
+    "@/lib/client-bookings": { readBooking: async () => rows, bookingModel: () => model },
+    "@/lib/booking-waitlist-openings": {}, "@/lib/practice-payments/square-booking-policy": {},
+    "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/practice-appointment-ownership": {}, "@/lib/public-booking-picker": {},
+    "@/lib/public-booking-sequences": {}, "@/lib/service-catalog": {},
+    "@/lib/prisma": { prisma: { $transaction: async (work) => work(tx) } },
+  })
+
+  const result = await changeClientItinerary({ userId: "buyer", appointmentId: "first" }, { targetId: "first", version: "accepted" })
+  assert.deepEqual(result, { model, eventIds: ["event-first", "event-second"], practiceSlug: "office", releaseId: null })
 })
 
 test("a direct My bookings link and the booking lists recover independently", async () => {

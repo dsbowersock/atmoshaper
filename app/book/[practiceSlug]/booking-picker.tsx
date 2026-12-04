@@ -165,8 +165,8 @@ type RejectedSequenceSelection = { descriptorKey: string; optionKey: string; sta
 // Public availability can serve a cached result for up to one minute during an outage.
 const REJECTED_SEQUENCE_CACHE_WINDOW_MS = 60_000
 
-// The opening is rendered before hydration, so server and browser use the same locale.
-const WAITLIST_REVIEW_LOCALE = "en-US"
+// Initial booking reviews render before hydration and need the same locale on server and browser.
+const BOOKING_REVIEW_LOCALE = "en-US"
 
 function moneyLabel(cents: number | null, currency: string, locale?: string) {
   if (cents == null) return null
@@ -879,11 +879,11 @@ export function BookingPicker({
           <h2 className="font-semibold">Reschedule booking</h2>
           <p className="text-sm">Your original appointment stays in place until a replacement is confirmed.</p>
           <h3 className="mt-3 font-medium">Original appointment</h3>
-          <p className="text-sm">{timeLabel(replacement.model.appointments[0].startsAt, replacement.model.timeZone)}</p>
+          <p className="text-sm">{timeLabel(replacement.model.appointments[0].startsAt, replacement.model.timeZone, false, BOOKING_REVIEW_LOCALE)}</p>
           {replacement.model.location && <p className="text-sm">{replacement.model.location}</p>}
           <ul className="space-y-2 text-sm">{replacement.model.appointments.map((item, index) => (
             <li key={index}>
-              <p>{item.name}{item.variant && ` · ${item.variant}`}{item.currency && ` · ${moneyLabel(item.priceCents, item.currency)}`}</p>
+              <p>{item.name}{item.variant && ` · ${item.variant}`}{item.currency && ` · ${moneyLabel(item.priceCents, item.currency, BOOKING_REVIEW_LOCALE)}`}</p>
               {item.cancellationPolicy && <p className="whitespace-pre-line">{item.cancellationPolicy}</p>}
             </li>
           ))}</ul>
@@ -1099,7 +1099,7 @@ export function BookingPicker({
       {activeStep === "details" ? (
         <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 sm:px-6 lg:px-8 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
           {opening ? <AppSurface title="Waitlist opening">
-            <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
+            <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, BOOKING_REVIEW_LOCALE)}</p>
             <p>{opening.verifiedGuestEmail
               ? "Your email is verified. Enter your name and phone to continue."
               : "Enter the email address that received this opening."}</p>
@@ -1288,16 +1288,16 @@ export function BookingPicker({
               <>
                 {opening ? (
                   <div className="space-y-1 px-4 text-sm sm:px-6">
-                    <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
-                    <p>Finish {timeLabel(opening.option.endsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
+                    <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, BOOKING_REVIEW_LOCALE)}</p>
+                    <p>Finish {timeLabel(opening.option.endsAt, timeZone, true, BOOKING_REVIEW_LOCALE)}</p>
                     {opening.expiresAt && <p>Reserved for you until <time dateTime={opening.expiresAt}>
-                      {new Intl.DateTimeFormat(WAITLIST_REVIEW_LOCALE, { timeZone, month: "short", day: "numeric",
+                      {new Intl.DateTimeFormat(BOOKING_REVIEW_LOCALE, { timeZone, month: "short", day: "numeric",
                         hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(opening.expiresAt))}
                     </time>.</p>}
                     {model.locationLabel && <p>{model.locationLabel}</p>}
                     <ul className="list-disc pl-5">{opening.option.items.map((item, index) => {
                       const termsRow = terms[index]
-                      const price = termsRow?.currency ? moneyLabel(termsRow.priceCents ?? null, termsRow.currency, WAITLIST_REVIEW_LOCALE) : null
+                      const price = termsRow?.currency ? moneyLabel(termsRow.priceCents ?? null, termsRow.currency, BOOKING_REVIEW_LOCALE) : null
                       return <li key={item.sortOrder}>
                         {item.serviceName} · {item.serviceVariantName} · {item.providerLabel}{price ? ` · ${price}` : ""}
                       </li>
@@ -1342,7 +1342,7 @@ export function BookingPicker({
                         <h3 className="font-medium">Replacement terms</h3>
                         {(fixedLocation?.name ?? model.proximity.label) && <p>{fixedLocation?.name ?? model.proximity.label}</p>}
                         {terms.map(({ variant, priceCents, currency }, index) => variant && currency && (
-                          <p key={index}>{variant.serviceName} · {moneyLabel(priceCents ?? null, currency, opening ? WAITLIST_REVIEW_LOCALE : undefined)}</p>
+                          <p key={index}>{variant.serviceName} · {moneyLabel(priceCents ?? null, currency, opening ? BOOKING_REVIEW_LOCALE : undefined)}</p>
                         ))}
                         <input type="hidden" name="replacementTerms" value={JSON.stringify([fixedLocation?.name ?? model.proximity.label,
                           terms.map(({ variant, priceCents, currency }) => [variant?.id, priceCents, currency])])} />
@@ -1450,7 +1450,9 @@ export function BookingPicker({
               </div>
             ) : (
               <div className="mx-4 rounded-lg border border-border/80 bg-background/50 p-6 sm:mx-6">
-                <p className="text-sm text-muted-foreground">Loading available times...</p>
+                {awaitsAvailabilityRecheck ? (
+                  <Button type="button" variant="outline" disabled={bookingPending} onClick={() => setActiveStep("details")}>Back</Button>
+                ) : <p className="text-sm text-muted-foreground">Loading available times...</p>}
               </div>
             )}
             {!isMobileVisit && !opening && !replacement && !couplesBooking && !successiveVisit && !concurrentSelection && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (

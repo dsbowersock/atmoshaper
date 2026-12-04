@@ -203,7 +203,10 @@ export async function changeClientItinerary(credential: Credential, input: Selec
         metadata: { path: ["acceptedVersion"], equals: input.version } },
       select: { id: true },
     })
-    if (replay) return { model: bookingModel(locked, now), eventIds: [], practiceSlug: locked[0].practice.slug, releaseId: null }
+    if (replay) {
+      // The transaction may have committed before the Calendar push. Reconcile the current visit on retry.
+      return { model: bookingModel(locked, now), eventIds: locked.map(({ eventId }) => eventId), practiceSlug: locked[0].practice.slug, releaseId: null }
+    }
 
     requireCurrent(locked, input.revision, now)
     await lockServiceResourceCatalog(tx, practiceId, [input.serviceVariantId])
@@ -245,7 +248,9 @@ export async function changeClientItinerary(credential: Credential, input: Selec
     }
 
     const released = await captureWaitlistCancellationRelease(tx, affectedEventIds, checkedAt)
-    const changedAt = new Date(Math.max(+checkedAt, ...current.flatMap((row) => [+row.updatedAt + 1, +row.event.updatedAt + 1])))
+    const writeAt = new Date()
+    if (!canChangeClientItinerary(current, writeAt)) throw new ItineraryChangeError(unavailable)
+    const changedAt = new Date(Math.max(+writeAt, ...current.flatMap((row) => [+row.updatedAt + 1, +row.event.updatedAt + 1])))
     // PostgreSQL checks the provider exclusion constraint on each event write.
     // Temporarily release only the affected intervals until their checked replacements are written.
     await tx.calendarEvent.updateMany({ where: { id: { in: affectedEventIds } }, data: { blocksAvailability: false } })
