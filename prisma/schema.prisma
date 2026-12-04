@@ -2641,6 +2641,7 @@ model Practice {
   bookingPolicy     BookingPolicy?
   providerBookingPolicies ProviderBookingPolicy[]
   providerBookingCapacityRules ProviderBookingCapacityRule[]
+  fixedLocations   PracticeFixedLocation[]
   serviceTypes      ServiceType[]
   serviceCategories ServiceCategory[]
   calendarResources CalendarResource[]
@@ -2661,6 +2662,24 @@ model Practice {
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
+}
+
+// Fixed venues own local weekly hours. Existing practice labels remain available to legacy workflows.
+model PracticeFixedLocation {
+  id          String   @id @default(cuid())
+  practiceId  String
+  name        String
+  address     String?
+  timezone    String
+  weeklyHours Json
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([id, practiceId])
+  @@index([practiceId, published])
 }
 
 enum PracticeHandoverScope {
@@ -2991,6 +3010,12 @@ model Appointment {
   status           AppointmentStatus @default(REQUESTED)
   bookingOwnership AppointmentBookingOwnership @default(PRACTICE)
   bookingLocation String?
+  fixedLocationId String?
+  bookingLocationVersion DateTime?
+  bookingTimezone String?
+  bookingLocationAddress String?
+  bookingLocationHours Json?
+  fixedLocation PracticeFixedLocation? @relation(fields: [fixedLocationId, practiceId], references: [id, practiceId], onDelete: NoAction)
   originalMerchantPracticeId String?
   originalMerchantLabel String?
   originalStripeMerchantId String?

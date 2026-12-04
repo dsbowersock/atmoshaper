@@ -674,6 +674,7 @@ const laterAppointmentSelect = {
 function upcomingForHandover(practiceId: string, now: Date, kind?: PracticeAppointmentHandoverKind) {
   return {
     practiceId, startsAt: { gt: now }, status: { in: [...liveAppointments] },
+    ...(kind === "VENUE" ? { fixedLocationId: null } : {}),
     OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
       { bookingGroup: { prepayment: { state: "CONFIRMED" } } }],
     departures: { none: { state: { notIn: kind === "VENUE" ? ["RESOLVED", "CANCELLED"] : ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] } } },
@@ -713,14 +714,14 @@ export async function listPracticeAppointmentChanges(tx: Db, practiceId: string,
   if (!eligible.length) return []
   const appointments = await tx.appointment.findMany({
     where: { AND: [visible, { OR: eligible }] },
-    select: { id: true, therapistId: true, startsAt: true, bookingLocation: true,
+    select: { id: true, therapistId: true, startsAt: true, bookingLocation: true, fixedLocationId: true,
       departures: { where: { state: "OWNER_RESOLUTION" }, select: { id: true }, take: 1 },
       serviceName: true, serviceType: { select: { name: true } },
       practiceClient: { select: { displayName: true } } },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 100,
   })
   return appointments.map((row) => {
-    const venue = !row.departures.length && venueLabel !== row.bookingLocation ? venueLabel : null
+    const venue = !row.fixedLocationId && !row.departures.length && venueLabel !== row.bookingLocation ? venueLabel : null
     const canTransfer = sharedLapse || unresolved.has(row.therapistId)
     return { id: row.id, startsAt: row.startsAt.toISOString(), timezone: practice.timezone, venue, canTransfer,
       serviceName: row.serviceName ?? row.serviceType.name, clientName: row.practiceClient.displayName }

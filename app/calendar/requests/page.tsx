@@ -125,10 +125,11 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             return <AppInset key={request.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-medium">{formatDateTime(request.startsAt, membership.practice.timezone)}</p>
+                  <p className="font-medium">{formatDateTime(request.startsAt, request.bookingTimezone ?? membership.practice.timezone)}</p>
                   <p className="text-sm text-muted-foreground">
                     {request.serviceType.name} with {request.therapist.name ?? request.therapist.email}
                   </p>
+                  {request.fixedLocationId && <p className="text-sm text-muted-foreground">{request.bookingLocation}</p>}
                   <p className="mt-1 text-sm text-muted-foreground">
                     Client: {request.practiceClient.displayName ?? request.practiceClient.email ?? "Client account"}
                   </p>

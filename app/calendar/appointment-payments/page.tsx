@@ -1,3 +1,5 @@
+import { FixedLocationDetails } from "@/app/book/fixed-location-details"
+import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import { SQUARE_PAYMENT_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { loadSquareAppointment } from "@/lib/practice-payments/square-appointment-service"
 import Link from "next/link"
@@ -90,7 +92,7 @@ export default async function AppointmentPayments({ searchParams }: {
           { stripePayment: { isNot: null } },
         ],
       },
-      select: { id: true, startsAt: true, originalMerchantLabel: true, practice: { select: { name: true, timezone: true } } },
+      select: { id: true, startsAt: true, bookingTimezone: true, originalMerchantLabel: true, practice: { select: { name: true, timezone: true } } },
       orderBy: [{ startsAt: "desc" }, { id: "desc" }], take: 25,
     }).catch(() => null)
     return <AppSurface title="Appointment payments">
@@ -101,7 +103,7 @@ export default async function AppointmentPayments({ searchParams }: {
           : <ul className="space-y-3">{appointments.map((appointment) => (
             <li key={appointment.id}>
               <Link className="underline" href={APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(appointment.id)}>
-                {appointment.originalMerchantLabel || appointment.practice.name} · {dateLabel(appointment.startsAt, appointment.practice.timezone)}
+                {appointment.originalMerchantLabel || appointment.practice.name} · {dateLabel(appointment.startsAt, appointment.bookingTimezone ?? appointment.practice.timezone)}
               </Link>
             </li>
           ))}</ul>}
@@ -127,7 +129,8 @@ export default async function AppointmentPayments({ searchParams }: {
       select: { id: true, serviceName: true },
     }) : []
   const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
-  const summary = dateLabel(appointment.startsAt, appointment.practice.timezone)
+  const location = bookedFixedLocation(appointment)
+  const summary = dateLabel(appointment.startsAt, appointment.bookingTimezone ?? appointment.practice.timezone)
   const waiting = attempt?.state === "PENDING"
   const unresolved = waiting || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt))
   const statusLink = attempt?.sessionId
@@ -138,6 +141,7 @@ export default async function AppointmentPayments({ searchParams }: {
     <AppSurface title={card ? "Card to reserve" : "Appointment payment"} description={summary}>
       <div className="space-y-4">
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
+        {location && <FixedLocationDetails location={location} />}
         {cardHold && <>
           {cardHold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before card setup opens.</p>}
           {cardHold.state === "AWAITING_PAYMENT" && cardHold.expiresAt && <p role="status">

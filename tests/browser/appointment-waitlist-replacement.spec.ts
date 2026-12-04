@@ -111,7 +111,10 @@ for (const [actor, decision] of [["account", "Confirm"], ["guest", "Confirm"], [
       ).href
       const originalLink = actor === "account" ? `/calendar/my-bookings?appointment=${original.id}` : guestLink(original)
       async function originalStatus(status: string) {
-        await originalPage.goto(originalLink)
+        // A repeated hash-based guest link can be a same-document navigation.
+        const target = new URL(originalLink, baseURL).href
+        if (originalPage.url() === target) await originalPage.reload()
+        else await originalPage.goto(target)
         await expect(originalPage.getByText(status, { exact: true })).toBeVisible()
         await expect(originalPage.getByText("Old cancellation terms.", { exact: true })).toBeVisible()
       }

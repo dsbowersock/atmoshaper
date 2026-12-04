@@ -16,6 +16,7 @@ import {
   normalizePublicBookingSequenceDescriptor,
   publicBookingSequenceOptions,
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
+  PublicBookingCatalogUnavailableError,
 } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -44,7 +45,7 @@ export async function POST(
   const { practiceSlug } = await params
   const publicPractice = await prisma.practice.findUnique({
     where: { slug: practiceSlug },
-    select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
+    select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
   })
 
   const privateBooking = Boolean(publicPractice && isAppointmentPilotPractice(publicPractice.id))
@@ -97,7 +98,7 @@ export async function POST(
     try {
       const { options } = await publicBookingSequenceOptions({
         practiceId: publicPractice.id, ...descriptor, viewerUserId,
-        maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, draftPreview: true,
+        maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, draftPreview: true, requireFixedLocation: true,
       })
       return NextResponse.json({ options: projectPublicBookingOptions(options) }, { headers })
     } catch {
@@ -121,6 +122,7 @@ export async function POST(
     calendarRevision = JSON.stringify([
       providers.map(({ userId, user }) => [userId, user.practitionerCalendarRevision?.revision.toString()]),
       timedOccupancy,
+      publicPractice.updatedAt?.toISOString(),
     ])
   } catch {
     return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503 })
@@ -188,7 +190,7 @@ export async function POST(
     const options = writePublicAvailabilityCache(availabilityCacheKey, context.options)
     return NextResponse.json({ options })
   } catch (error) {
-    console.error("Unable to load public booking sequence options", error)
+    if (!(error instanceof PublicBookingCatalogUnavailableError)) console.error("Unable to load public booking sequence options", error)
     return NextResponse.json({ error: "Unable to load booking options." }, { status: 400 })
   }
 }
@@ -261,6 +263,7 @@ function publicAvailabilityDescriptorIsBounded(body: Record<string, unknown>): b
     if (addOnIds.some((value) => !publicBookingIdentifierIsBounded(value, false))) return false
   }
 
+  if (body.fixedLocationId !== undefined && !publicBookingIdentifierIsBounded(body.fixedLocationId, true)) return false
   return body.preferredProviderId === undefined
     || body.preferredProviderId === null
     || publicBookingIdentifierIsBounded(body.preferredProviderId, true)

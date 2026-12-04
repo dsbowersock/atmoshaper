@@ -1,3 +1,4 @@
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -352,6 +353,8 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
   let target
   const redirect = (location) => { throw Object.assign(new Error("redirect"), { location }) }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { redirect },
@@ -392,6 +395,8 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
   const practice = { name: "Practice", timezone: "America/New_York" }
   const appointment = { id: "addon", practice, startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},

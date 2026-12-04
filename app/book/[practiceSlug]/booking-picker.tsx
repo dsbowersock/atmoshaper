@@ -4,6 +4,8 @@ import { useActionState, useCallback, useEffect, useId, useMemo, useRef, useStat
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
+import type { FixedLocation } from "@/lib/fixed-practice-locations"
+import { FixedLocationDetails } from "../fixed-location-details"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
 import { WaitlistNoticeFields } from "./waitlist-notice-fields"
 import { joinBookingWaitlistAction, requestBookingSequenceAction } from "@/app/calendar/actions"
@@ -74,6 +76,8 @@ type SequenceItem = {
 }
 
 type SequenceOption = {
+  fixedLocationId?: string
+  fixedLocationVersion?: string
   startsAt: string
   endsAt: string
   status: string
@@ -83,6 +87,7 @@ type SequenceOption = {
 
 export type BookingOptionModel = {
   practiceId: string
+  fixedLocations?: FixedLocation[]
   initialService?: string
   rebookReturnPath?: string
   waitlistOpening?: {
@@ -137,7 +142,7 @@ function moneyLabel(cents: number | null, currency: string) {
   }).format(cents / 100)
 }
 
-function timeLabel(value: string, timeZone: string) {
+function timeLabel(value: string, timeZone: string, showZone = false) {
   return new Intl.DateTimeFormat(undefined, {
     timeZone,
     weekday: "short",
@@ -145,14 +150,16 @@ function timeLabel(value: string, timeZone: string) {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(showZone ? { timeZoneName: "short" } : {}),
   }).format(new Date(value))
 }
 
-function shortTimeLabel(value: string, timeZone: string) {
+function shortTimeLabel(value: string, timeZone: string, showZone = false) {
   return new Intl.DateTimeFormat(undefined, {
     timeZone,
     hour: "numeric",
     minute: "2-digit",
+    ...(showZone ? { timeZoneName: "short" } : {}),
   }).format(new Date(value))
 }
 
@@ -294,7 +301,7 @@ export function BookingPicker({
       rejectedSequence.current = {
         descriptorKey: JSON.stringify([
           formData.get("practiceId"), formData.get("primaryServiceVariantId"),
-          formData.get("preferredProviderId"), formData.get("requestedPressureLevel"),
+          formData.get("preferredProviderId"), formData.get("requestedPressureLevel"), String(formData.get("fixedLocationId") ?? ""),
           ...formData.getAll("addOnServiceVariantIds"),
         ]),
         optionKey: String(formData.get("sequenceOptionKey") ?? ""),
@@ -339,6 +346,11 @@ export function BookingPicker({
     .find((variant) => variant.id === model.initialService) ?? model.primaryServices[0]?.variants[0]
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const opening = model.waitlistOpening
+  const locationFieldId = useId()
+  const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? "")
+  const fixedLocation = model.fixedLocations?.find(({ id }) => id === chosenLocationId) ?? model.fixedLocations?.[0]
+  const fixedLocationId = fixedLocation?.id ?? ""
+  const timeZone = fixedLocation?.timezone ?? model.timeZone
   const [activeStep, setActiveStep] = useState<BookingStep>(opening
     ? (model.viewer.isSignedIn || replacement ? "time" : "details")
     : "services")
@@ -387,7 +399,7 @@ export function BookingPicker({
   const orderedSelectedAddOnVariantIds = useMemo(() => (
     opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
   ), [opening, addOnVariantOrder, selectedAddOnVariantIds])
-  const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, model.timeZone, selectedWeekStartKey), [model.timeZone, selectedWeekStartKey, sequenceOptions])
+  const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, timeZone, selectedWeekStartKey), [timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
   const cancellationTerms = selectedSequenceOption?.items.map(({ serviceVariantId, serviceName }) => {
@@ -483,7 +495,7 @@ export function BookingPicker({
   useEffect(() => {
     suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [fixedLocationId, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (opening) return
@@ -510,6 +522,7 @@ export function BookingPicker({
           addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
           requestedPressureLevel,
           preferredProviderId,
+          fixedLocationId,
         }
         if (previewOptionsAction) {
           const options = await previewOptionsAction(selection)
@@ -572,7 +585,7 @@ export function BookingPicker({
         }
       }
     })
-  }, [opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [fixedLocationId, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -611,7 +624,7 @@ export function BookingPicker({
     }
     const rejected = rejectedSequence.current
     const descriptorKey = JSON.stringify([
-      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel),
+      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel), fixedLocationId,
       ...orderedSelectedAddOnVariantIds,
     ])
     if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
@@ -676,8 +689,9 @@ export function BookingPicker({
         : receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
       {replacement && <p className="text-sm">{receipt.confirmed
         ? "Your original appointment was released." : "Your original appointment stays in place while the practice reviews your request."}</p>}
-      <p className="text-sm">Arrival {timeLabel(receipt.startsAt, model.timeZone)}</p>
-      <p className="text-sm">Finish {timeLabel(receipt.endsAt, model.timeZone)}</p>
+      <p className="text-sm">Arrival {timeLabel(receipt.startsAt, receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location))}</p>
+      <p className="text-sm">Finish {timeLabel(receipt.endsAt, receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location))}</p>
+      {receipt.location && <FixedLocationDetails location={receipt.location} />}
       {receipt.managementHref && (
         <Link className="text-sm text-primary underline" prefetch={false} href={receipt.managementHref}>Manage booking</Link>
       )}
@@ -716,6 +730,21 @@ export function BookingPicker({
               <CardDescription>Build one continuous booking request. Add-ons are scheduled after the primary service.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
+            {fixedLocation && <div className="grid gap-2">
+              {(model.fixedLocations?.length ?? 0) > 1 && <div className="grid gap-2">
+                <Label htmlFor={locationFieldId}>Booking location</Label>
+                <select id={locationFieldId} value={fixedLocationId} className="w-full rounded-md border border-input bg-background px-3 py-2 sm:max-w-sm"
+                  onChange={(event) => {
+                    setChosenLocationId(event.target.value)
+                    setSelectedSequenceKey("")
+                    setSelectedWeekStartKey("")
+                    startNewBookingRequest()
+                  }}>
+                  {model.fixedLocations?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </div>}
+              <FixedLocationDetails location={fixedLocation} />
+            </div>}
             <div className="grid gap-2">
               <p className="text-sm font-medium">Primary service</p>
               {model.primaryServices.flatMap((service) => service.variants.map((variant) => {
@@ -912,6 +941,7 @@ export function BookingPicker({
             </div>
           </CardHeader>
           <CardContent className="grid gap-4 p-0 pb-6">
+            {fixedLocation && !receipt && <div className="mx-4 sm:mx-6"><FixedLocationDetails location={fixedLocation} /></div>}
             <p role="status" aria-live="polite" aria-atomic="true" className={awaitsAvailabilityRecheck ? "mx-4 text-sm text-muted-foreground sm:mx-6" : "sr-only"}>
               {awaitsAvailabilityRecheck
                 ? "Updated times are still pending."
@@ -976,7 +1006,7 @@ export function BookingPicker({
                   grid={sequenceWeekGrid}
                   selectedOption={selectedSequenceOption}
                   selectedSequenceKey={selectedSequenceKey}
-                  timeZone={model.timeZone}
+                  timeZone={timeZone}
                   onSelectSequence={setSelectedSequenceKey}
                   onSelectWeek={(weekStartKey) => {
                     setSelectedWeekStartKey(weekStartKey)
@@ -991,6 +1021,7 @@ export function BookingPicker({
                     <input type="hidden" name="requestId" value={bookingRequestId} />
                     {opening && <input type="hidden" name="waitlistOpeningId" value={opening.id} />}
                     <input type="hidden" name="practiceId" value={model.practiceId} />
+                    {fixedLocationId && <input type="hidden" name="fixedLocationId" value={fixedLocationId} />}
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
                     {orderedSelectedAddOnVariantIds.map((variantId) => (
                       <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
@@ -1003,11 +1034,11 @@ export function BookingPicker({
                     {replacement && selectedSequenceOption && (
                       <div className="space-y-1 text-sm">
                         <h3 className="font-medium">Replacement terms</h3>
-                        {model.proximity.label && <p>{model.proximity.label}</p>}
+                        {(fixedLocation?.name ?? model.proximity.label) && <p>{fixedLocation?.name ?? model.proximity.label}</p>}
                         {terms.map(({ variant }, index) => variant && (
                           <p key={index}>{variant.serviceName} · {moneyLabel(variant.priceCents, variant.currency)}</p>
                         ))}
-                        <input type="hidden" name="replacementTerms" value={JSON.stringify([model.proximity.label,
+                        <input type="hidden" name="replacementTerms" value={JSON.stringify([fixedLocation?.name ?? model.proximity.label,
                           terms.map(({ variant }) => [variant?.id, variant?.priceCents, variant?.currency])])} />
                       </div>
                     )}
@@ -1188,7 +1219,7 @@ export function BookingPicker({
         </Card>
       ) : null}
 
-      {model.proximity.enabled ? (
+      {model.proximity.enabled && !fixedLocation ? (
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
           <AppSurface
             title="Practice location"
@@ -1440,6 +1471,11 @@ function WeeklyAvailabilityPicker({
                   {day.slots.map((slot) => {
                     const optionKey = sequenceOptionKey(slot.option)
                     const selected = optionKey === selectedSequenceKey
+                    const repeatedTimes = slot.option.fixedLocationId
+                      ? [...new Set(day.slots.filter(({ startMinutes }) => startMinutes === slot.startMinutes)
+                        .map(({ option }) => option.startsAt))] : []
+                    const isRepeated = repeatedTimes.length > 1
+                    const wallTimeIndex = repeatedTimes.indexOf(slot.option.startsAt)
 
                     return (
                       <button
@@ -1448,12 +1484,18 @@ function WeeklyAvailabilityPicker({
                         aria-pressed={selected}
                         onClick={() => onSelectSequence(optionKey)}
                         className={cn(
-                          "absolute left-1 right-1 flex h-7 items-center justify-center rounded border px-1 text-xs font-medium shadow-sm transition hover:border-primary/80 hover:bg-primary/15",
+                          "absolute flex h-7 items-center justify-center rounded border px-1 text-xs font-medium shadow-sm transition hover:border-primary/80 hover:bg-primary/15",
+                          isRepeated ? "text-[10px] leading-none" : "left-1 right-1",
                           selected ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-background/90",
                         )}
-                        style={{ top: percentForMinute(slot.startMinutes) }}
+                        style={{
+                          top: percentForMinute(slot.startMinutes),
+                          ...(isRepeated ? { left: `calc(${wallTimeIndex * 50}% + 2px)`, width: "calc(50% - 4px)" } : {}),
+                        }}
                       >
-                        {shortTimeLabel(slot.option.startsAt, timeZone)}–{shortTimeLabel(slot.option.endsAt, timeZone)}
+                        {isRepeated
+                          ? shortTimeLabel(slot.option.startsAt, timeZone, true)
+                          : `${shortTimeLabel(slot.option.startsAt, timeZone)}–${shortTimeLabel(slot.option.endsAt, timeZone)}`}
                       </button>
                     )
                   })}
@@ -1470,10 +1512,10 @@ function WeeklyAvailabilityPicker({
             <div>
               <p className="flex items-center gap-2 font-medium">
                 <Clock data-icon="inline-start" className="text-brand-orange" />
-                Arrival {timeLabel(selectedOption.startsAt, timeZone)}
+                Arrival {timeLabel(selectedOption.startsAt, timeZone, Boolean(selectedOption.fixedLocationId))}
               </p>
             </div>
-            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone)}</Badge>
+            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone, Boolean(selectedOption.fixedLocationId))}</Badge>
           </div>
           <div className="mt-3 grid gap-2">
             {selectedOption.items.map((item) => (

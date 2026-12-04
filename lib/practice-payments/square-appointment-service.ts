@@ -17,6 +17,7 @@ import { readSquareEvent, squareCheckoutRequest, squareOrderMatches, squarePayme
 import { deleteSquarePaymentLink, SQUARE_PAYMENT_PATH, SquareInvalidCursorError, squareHostedUrl, squareRequest, type SquareConfig } from "./square-appointment-provider"
 
 const appointmentSelect = {
+  fixedLocationId: true, bookingLocation: true, bookingTimezone: true, bookingLocationAddress: true, bookingLocationHours: true,
   id: true, practiceId: true, status: true, startsAt: true, serviceName: true,
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalSquareMerchantId: true, originalStripeMerchantId: true,
   servicePriceCents: true, serviceCurrency: true, bookingGroupId: true,
@@ -98,7 +99,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
       ...(!scope.practiceId ? [{ bookingPrepaymentAnchor: { is: { paymentProvider: "SQUARE" } } }] : []),
       { squarePayment: { isNot: null } },
     ] }] },
-    select: { id: true, startsAt: true, originalMerchantLabel: true, serviceName: true,
+    select: { id: true, startsAt: true, bookingTimezone: true, originalMerchantLabel: true, serviceName: true,
       practiceClient: { select: { displayName: true } }, practice: { select: { timezone: true } },
       squarePayment: { select: { paidAt: true, orderCanceledAt: true } } },
     orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize + 1,

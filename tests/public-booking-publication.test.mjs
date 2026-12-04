@@ -15,6 +15,7 @@ function publicationAction(bookingPolicy) {
         return { id: "practice-1", slug: "practice-1", bookingPolicy }
       },
     },
+    practiceFixedLocation: { findMany: async () => [] },
     serviceVariant: { findMany: async () => [{ id: "primary" }] },
     bookingPolicy: {
       async upsert({ update }) { enabled = update.enabled },

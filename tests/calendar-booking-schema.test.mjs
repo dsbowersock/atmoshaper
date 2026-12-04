@@ -61,8 +61,9 @@ describe("calendar booking settings schema and route surface", () => {
   })
 
   it("organizes booking settings into tabs and exposes public booking links", () => {
-    assert.match(bookingSettingsPage, /Tabs defaultValue=\{query\?\.tab === "public-page" \? "public-page" : "booking-rules"\}/)
+    assert.match(bookingSettingsPage, /Tabs defaultValue=\{query\?\.tab === "public-page"[\s\S]*?"booking-rules"\}/)
     assert.match(bookingSettingsPage, /TabsTrigger value="public-page"/)
+    assert.match(bookingSettingsPage, /TabsTrigger value="locations"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="providers"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="capacity"/)
     assert.match(bookingSettingsPage, /PublicBookingLinkCard/)

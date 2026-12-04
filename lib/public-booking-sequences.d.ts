@@ -1,3 +1,5 @@
+import type { FixedLocation } from "./fixed-practice-locations.ts"
+
 export const MAX_PUBLIC_ADD_ONS: 3
 export const PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 240
 export class PublicBookingCatalogUnavailableError extends Error {}
@@ -7,6 +9,7 @@ export type PublicBookingSequenceDescriptor = {
   addOnServiceVariantIds: string[]
   requestedPressureLevel: number
   preferredProviderId: string
+  fixedLocationId?: string
 }
 
 export type PublicBookingSequenceProvider = {
@@ -32,6 +35,8 @@ export type PublicBookingSequenceItem = {
 }
 
 export type PublicBookingSequenceOption = {
+  fixedLocationId?: string
+  fixedLocationVersion?: string
   startsAt: string
   endsAt: string
   status: string
@@ -51,6 +56,7 @@ export type PublicBookingSequenceContext = {
     publicLocationLabel?: string | null
     bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | "CARD_TO_RESERVE" | null
   }
+  fixedLocation?: FixedLocation & { updatedAt: Date }
   policy: {
     enabled: boolean
     publicRosterConfigured: boolean
@@ -77,6 +83,7 @@ export function buildPublicBookingSequenceCacheKey(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
   requestedPressureLevel: number
+  fixedLocationId?: string
   preferredProviderId?: string | null
   maxOptions?: number
   accountMode?: string
@@ -91,6 +98,7 @@ export function publicBookingSequenceOptions(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
   requestedPressureLevel: number
+  fixedLocationId?: string
   preferredProviderId?: string
   viewerUserId?: string | null
   now?: Date
@@ -98,6 +106,7 @@ export function publicBookingSequenceOptions(input: {
   draftPreview?: boolean
   publicationCheck?: boolean
   catalogOnly?: boolean
+  requireFixedLocation?: boolean
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
@@ -108,6 +117,7 @@ export function cachedPublicBookingSequenceOptions(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
   requestedPressureLevel: number
+  fixedLocationId?: string
   preferredProviderId?: string
   viewerUserId?: string | null
   maxOptions?: number

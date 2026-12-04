@@ -319,3 +319,83 @@ test("by-time selection respects a practice's existing staff visibility policy",
   assert.equal(option?.items[0].providerLabel, "Available provider")
   assert.doesNotMatch(JSON.stringify(option), /Listed Therapist|Hidden Provider/)
 })
+
+test("fixed-location availability uses its local hours and both repeated clock times without exposing private events", async () => {
+  const venue = {
+    id: "west", name: "West studio", address: "Example address", timezone: "America/Los_Angeles",
+    weeklyHours: [{ dayOfWeek: 0, startMinute: 60, endMinute: 120 }],
+  }
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", fixedLocations: [venue],
+      bookingPolicy: { enabled: true, maxAdvanceDays: 1 },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }],
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([{ id: "primary", durationMinutes: 30,
+      serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] } }]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 0, startMinute: 480, endMinute: 660 }]),
+    calendarAvailabilitySchedule: query(),
+    calendarAvailabilityOverride: query(),
+    calendarEvent: query([{ ownerUserId: "provider", startsAt: new Date("2026-11-01T08:00:00Z"),
+      endsAt: new Date("2026-11-01T08:15:00Z"), title: "Another practice private appointment" }]),
+    externalCalendarBusyBlock: query(),
+    calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(),
+    providerBookingCapacityRule: query(),
+    appointment: query(),
+  }
+  const input = { db, practiceId: "practice", primaryServiceVariantId: "primary",
+    fixedLocationId: "west", requestedPressureLevel: 3, now: new Date("2026-11-01T07:00:00Z"), maxOptions: 240 }
+  const { options } = await publicBookingSequenceOptions(input)
+  assert.deepEqual(options.map(({ startsAt }) => startsAt), [
+    "2026-11-01T08:15:00.000Z", "2026-11-01T08:30:00.000Z", "2026-11-01T08:45:00.000Z",
+    "2026-11-01T09:00:00.000Z", "2026-11-01T09:15:00.000Z", "2026-11-01T09:30:00.000Z",
+  ])
+  assert.ok(options.every((option) => option.fixedLocationId === "west"))
+  assert.doesNotMatch(JSON.stringify(options), /Another practice private appointment/)
+  await assert.rejects(publicBookingSequenceOptions({ ...input, fixedLocationId: "another-workspace-location" }), /available booking location/)
+})
+
+test("fixed venues honor midnight across time zones and skip spring-forward wall times", async () => {
+  const venue = { id: "west", name: "West studio", address: null, timezone: "America/Los_Angeles",
+    weeklyHours: [
+      { dayOfWeek: 6, startMinute: 23 * 60 + 45, endMinute: 1440 },
+      { dayOfWeek: 0, startMinute: 0, endMinute: 60 },
+      { dayOfWeek: 0, startMinute: 120, endMinute: 210 },
+    ] }
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", fixedLocations: [venue], bookingPolicy: { enabled: true, maxAdvanceDays: 2 },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }],
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([{ id: "primary", durationMinutes: 30,
+      serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] } }]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 0, startMinute: 240, endMinute: 780 }]),
+    calendarAvailabilitySchedule: query(),
+    calendarAvailabilityOverride: query(),
+    calendarEvent: query(),
+    externalCalendarBusyBlock: query(),
+    calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(),
+    providerBookingCapacityRule: query(),
+    appointment: query(),
+  }
+  const input = { db, practiceId: "practice", primaryServiceVariantId: "primary",
+    fixedLocationId: "west", requestedPressureLevel: 3, now: new Date("2026-03-08T07:00:00Z"), maxOptions: 240 }
+  const { options } = await publicBookingSequenceOptions(input)
+  assert.deepEqual(options.map(({ startsAt, endsAt }) => [startsAt, endsAt]), [
+    ["2026-03-08T07:45:00.000Z", "2026-03-08T08:15:00.000Z"],
+    ["2026-03-08T08:00:00.000Z", "2026-03-08T08:30:00.000Z"],
+    ["2026-03-08T08:15:00.000Z", "2026-03-08T08:45:00.000Z"],
+    ["2026-03-08T08:30:00.000Z", "2026-03-08T09:00:00.000Z"],
+    ["2026-03-08T10:00:00.000Z", "2026-03-08T10:30:00.000Z"],
+  ])
+
+  venue.weeklyHours[1].startMinute = 15
+  const afterGap = await publicBookingSequenceOptions(input)
+  assert.equal(afterGap.options[0].startsAt, "2026-03-08T08:15:00.000Z")
+})
