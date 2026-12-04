@@ -170,7 +170,7 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await expect(buyerPage.getByText("Your confirmation was saved.")).toHaveCount(0)
 
     const rebookPath = `${bookingPath}?service=${followupId}`
-    const unrelatedQuery = "callbackUrl=https%3A%2F%2Fexample.invalid&reschedule=unrelated"
+    const unrelatedQuery = "callbackUrl=https%3A%2F%2Fexample.invalid&reschedule=invalid%2Fid"
     async function expectBookingCallbacks(expectedPath: string) {
       await expect(guest.getByRole("link", { name: "Sign in", exact: true }))
         .toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(expectedPath)}`)
