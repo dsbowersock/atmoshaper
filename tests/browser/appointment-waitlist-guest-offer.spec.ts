@@ -198,8 +198,9 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await page.getByRole("button", { name: "Confirm", exact: true }).click()
     await expect(page.getByRole("main").getByText("No open waitlist entries.", { exact: true })).toBeVisible()
     await winner.goto(link!)
-    await expect(winner.getByText("Appointment confirmed", { exact: true })).toBeVisible()
-    await winner.getByRole("link", { name: "Manage booking" }).click()
+    const receipt = winner.getByRole("main")
+    await expect(receipt.getByText("Appointment confirmed", { exact: true })).toBeVisible()
+    await receipt.getByRole("link", { name: "Manage booking" }).click()
     await expect(winner.getByRole("main").getByText("Confirmed by the practice", { exact: true })).toBeVisible()
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
