@@ -942,7 +942,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       practiceClient: { select: { userId: true } },
       bookingGroup: { select: {
         prepayment: { select: { bookingGroupId: true } }, replacement: { select: { bookingGroupId: true } },
-        couplesBooking: true,
+        couplesBooking: true, successiveVisitOptionKey: true,
       } },
       serviceType: { select: { name: true } },
     },
@@ -996,7 +996,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const notificationAction = nextStatus === "CONFIRMED" ? "APPOINTMENT_CONFIRMED" : "APPOINTMENT_DECLINED"
   const replacement = appointment.bookingGroup?.replacement
   const couplesBooking = appointment.bookingGroup?.couplesBooking === true
-  const linkedGroupId = replacement?.bookingGroupId ?? (couplesBooking ? appointment.bookingGroupId : null)
+  const successiveVisit = Boolean(appointment.bookingGroup?.successiveVisitOptionKey)
+  const linkedGroupId = replacement?.bookingGroupId ?? (couplesBooking || successiveVisit ? appointment.bookingGroupId : null)
   const rows = linkedGroupId ? await prisma.appointment.findMany({
     where: { bookingGroupId: linkedGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
     include: { event: { include: { resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
@@ -1019,7 +1020,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
 
   const requestEventIds = rows.map(({ eventId }) => eventId)
   const { releasedOriginalEvents, waitlistReleaseId } = await prisma.$transaction(async (tx) => {
-    // An approval for a replacement or a couples visit applies to the entire linked reservation.
+    // A decision on a linked visit applies to all its reservations.
     if (linkedGroupId) {
       await lockPractitionerCalendar(tx, reservations.map(({ therapistId }) => therapistId))
       await sweepAppointmentSchedulingPrepayments(tx, reservations)
@@ -1095,11 +1096,11 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         eventId: row.eventId,
         actorUserId: userId,
         action: auditAction,
-        recipientUserIds: [(!couplesBooking || row.bookingGroupOrder === 0) && row.practiceClient.userId,
+        recipientUserIds: [(!(couplesBooking || successiveVisit) || row.bookingGroupOrder === 0) && row.practiceClient.userId,
           row.therapistId].filter((id): id is string => Boolean(id)),
         payload: {
           action: notificationAction,
-          title: couplesBooking ? "Couples visit" : row.serviceName ?? row.serviceType.name,
+          title: couplesBooking ? "Couples visit" : successiveVisit ? "Multi-service visit" : row.serviceName ?? row.serviceType.name,
           appointmentId: row.id,
           startsAt: row.startsAt.toISOString(),
           endsAt: row.endsAt.toISOString(),
@@ -1128,7 +1129,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
           data: { status: "CONFIRMED" },
         })
       }
-      await closeConfirmedBookingWaitlistEntries(tx, couplesBooking ? rows[0].id : appointment.id)
+      await closeConfirmedBookingWaitlistEntries(tx, couplesBooking || successiveVisit ? rows[0].id : appointment.id)
     }
     const waitlistReleaseId = await queueWaitlistCancellationRelease(tx, cancelledReservations)
     return { releasedOriginalEvents, waitlistReleaseId }

@@ -50,6 +50,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "service-room-move.spec.ts",
   "service-variant-editor.spec.ts",
   "solo-practice-switch.spec.ts",
+  "successive-booking.spec.ts",
   "waitlist-booking-fee-waiver.spec.ts",
   "walk-in-queue.spec.ts",
 ]
@@ -92,6 +93,7 @@ export const BROWSER_QA_LANES = {
       "mobile-visit-booking.spec.ts",
       "resource-pool-booking.spec.ts",
       "service-room-move.spec.ts",
+      "successive-booking.spec.ts",
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
@@ -141,6 +143,7 @@ export const BROWSER_QA_LANES = {
       "mobile-visit-booking.spec.ts",
       "resource-pool-booking.spec.ts",
       "service-room-move.spec.ts",
+      "successive-booking.spec.ts",
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",

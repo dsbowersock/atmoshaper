@@ -389,6 +389,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       ? { smsEnabled: hasWaitlistSmsDelivery() } : undefined,
     waitlistOpening,
     waitlistCategories,
+    // Practitioner entry points stay anchored to the selected practitioner.
+    ...(!therapist && !preview && !openingPath && !reschedule && !isAppointmentPilotPractice(practice.id)
+      && { successiveVisit: { allowsTeam: policy.teamSequencingEnabled } }),
     practiceSlug: practice.slug,
     practiceName: practice.name,
     timeZone: practice.timezone,
@@ -408,6 +411,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       name: service.name,
       description: service.description,
       cancellationPolicy: service.cancellationPolicy,
+      eligibleProviderIds: service.eligibleProviderIds,
       variants: service.variants.map((variant) => {
         // Keep the public picker aligned with the allocator's one shared item rule.
         const requirements = service.couplesBooking ? serviceResourceRequirements(variant, practice.id) : []

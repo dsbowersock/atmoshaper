@@ -3,21 +3,25 @@ import { notFound } from "next/navigation"
 import { AppSurface, appInsetClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { appointmentOccurrenceTime } from "@/lib/appointment-series-display"
+import { appointmentSeriesLocalStart } from "@/lib/appointment-series-schedule"
 import { calendarDateParts } from "@/lib/calendar"
 import { calendarLocationWhere } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { getCalendarLocationAccess, STAFF_ROLES } from "../../actions/access"
+import { appointmentSeriesChangeOptions } from "../../actions/appointment-series-management"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
+import { changeAppointmentSeriesAction } from "./actions"
+import { AppointmentSeriesChangeForm } from "./appointment-series-change-form"
 
 export default async function AppointmentSeriesPage({
   params, searchParams,
 }: {
   params: Promise<{ seriesId: string }>
-  searchParams: Promise<{ practice?: string }>
+  searchParams: Promise<{ practice?: string; change?: string }>
 }) {
-  const [{ seriesId }, { practice: practiceId }, session] = await Promise.all([params, searchParams, getCurrentRscSession()])
+  const [{ seriesId }, { practice: practiceId, change }, session] = await Promise.all([params, searchParams, getCurrentRscSession()])
   if (!practiceId || !session?.user?.id || !await isCalendarDatabaseReady()) notFound()
   const access = await getCalendarLocationAccess(prisma, practiceId, session.user.id)
   if (!STAFF_ROLES.some((role) => role === access.role)) notFound()
@@ -33,6 +37,7 @@ export default async function AppointmentSeriesPage({
     orderBy: { startsAt: "asc" },
   })
   if (!appointments.length) notFound()
+  const changeOptions = await appointmentSeriesChangeOptions(practiceId, seriesId, session.user.id, access)
 
   const calendarUrl = `/calendar?practice=${encodeURIComponent(practiceId)}`
   return (
@@ -41,11 +46,15 @@ export default async function AppointmentSeriesPage({
         <Button asChild variant="outline"><Link href={calendarUrl}>Back to Calendar</Link></Button>
       </div>
       <AppSurface title={<h1>Appointment series</h1>}>
+        {(change === "move" || change === "cancel") && (
+          <p role="status" className="mb-3 text-sm">{change === "move" ? "Appointment times updated." : "Selected appointments cancelled."}</p>
+        )}
         <ul className="space-y-2">
           {appointments.map(({ id, event, practice, startsAt, endsAt, status, bookingTimezone, bookingLocation }) => {
             const timezone = bookingTimezone ?? event.timezone
             const date = calendarDateParts(startsAt, timezone).date
             const calendarDate = calendarDateParts(startsAt, practice.timezone).date
+            const options = changeOptions.get(id)
             return (
               <li key={id} className={`${appInsetClassName} flex flex-wrap items-center justify-between gap-3 p-3`}>
                 <div>
@@ -58,6 +67,9 @@ export default async function AppointmentSeriesPage({
                 <Button variant="outline" asChild>
                   <Link href={`${calendarUrl}&date=${calendarDate}`}>View on Calendar</Link>
                 </Button>
+                {options && <AppointmentSeriesChangeForm key={options[0].revision}
+                  action={changeAppointmentSeriesAction.bind(null, practiceId, seriesId, id)}
+                  date={date} timezone={timezone} startsAt={appointmentSeriesLocalStart(startsAt, timezone)} options={options} />}
               </li>
             )
           })}

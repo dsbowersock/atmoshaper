@@ -9,6 +9,7 @@ export type PublicBookingReceipt = {
   location?: FixedLocationDisplay
   mobileVisit?: { address: MobileVisitAddress; timezone: string }
   couplesBooking?: true
+  successiveVisit?: true
 }
 
 export type PublicBookingActionState =

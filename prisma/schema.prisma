@@ -3508,6 +3508,8 @@ model BookingGroup {
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?
   couplesBooking        Boolean            @default(false)
+  // Accepted public itinerary and prices for a successive visit.
+  successiveVisitOptionKey String?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String

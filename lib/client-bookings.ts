@@ -33,7 +33,7 @@ const bookingInclude = {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
   } } },
   squarePayment: { select: { paidAt: true, orderCanceledAt: true } },
-  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, prepayment: {
+  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, successiveVisitOptionKey: true, prepayment: {
     select: { state: true, policyVersion: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
   } } },
 } satisfies Prisma.AppointmentInclude
@@ -75,7 +75,7 @@ async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
 /** Paid or authorized source appointments need staff handling to preserve refund and fee decisions. */
 function canReplaceBooking(rows: Booking, now: Date) {
   return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
-    !row.attendeeKind && !row.bookingGroup?.couplesBooking && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    !row.attendeeKind && !row.bookingGroup?.couplesBooking && !row.bookingGroup?.successiveVisitOptionKey && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment
     && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
@@ -126,9 +126,10 @@ function bookingModel(rows: Booking, now: Date) {
     revision: bookingRevision(rows),
     practiceName: first.practice.name,
     couplesBooking: first.bookingGroup?.couplesBooking === true,
+    successiveVisit: Boolean(first.bookingGroup?.successiveVisitOptionKey),
     attendeeName: first.attendeeName ?? null,
     contactForMove: first.startsAt > now && Boolean(
-      ((first.attendeeKind || first.bookingGroup?.couplesBooking) && first.status === "CONFIRMED")
+      ((first.attendeeKind || first.bookingGroup?.couplesBooking || first.bookingGroup?.successiveVisitOptionKey) && first.status === "CONFIRMED")
       || (first.mobileVisitAddress && (first.status === "CONFIRMED" || first.status === "REQUESTED")),
     ),
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
