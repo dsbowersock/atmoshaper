@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 timed waitlist and class scheduling
+
+Integrated #183 and #203 at `05ff3b92`. Verified clients can claim a timed offer while Calendar reserves the opening, and signed-in class attendees compete for places under the practice's seat limit. Staff manage the private class roster and attendance. Both tickets passed desktop and mobile acceptance and their combined database upgrade. At `5197b97d`, the two booking sign-in paths retain replacement intent for a client whose session expired. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 solo-practice switch acceptance
 
 Integrated #181 at `27e59496` and #228 at `88f76c05`. The synthetic solo practice previewed and imported its setup, published a link, accepted a booking, confirmed and moved it, settled a reception payment through a loopback adapter, and booked again from the paid visit. Both Chromium projects verified exact cancellation emails and a single persisted winner across simultaneous claims. [Acceptance and fixtures](superpowers/plans/2026-12-03-solo-practice-switch.md) · [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
