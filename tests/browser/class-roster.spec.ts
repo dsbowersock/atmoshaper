@@ -581,13 +581,13 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(other.getByText("$30.00 USD", { exact: true }).filter({ visible: true })).toBeVisible()
     await page.goto(rosterUrl)
     await expect(page.getByText("2 of 3 seats reserved", { exact: true })).toBeVisible()
-    await expect(page.getByLabel("Attendance", { exact: true })).toHaveCount(2)
+    await expect(page.getByRole("combobox", { name: "Attendance", exact: true })).toHaveCount(2)
     for (const attendee of names[1 - winner]) await expect(page.getByText(attendee, { exact: true })).toBeVisible()
     for (const attendee of organizerNames) await expect(page.getByText(attendee, { exact: true })).toHaveCount(0)
     for (const buyer of buyers) await expect(page.getByText(buyer.name, { exact: true })).toHaveCount(0)
     await expect(page.getByText("$30.00 USD", { exact: true })).toHaveCount(0)
     const firstAttendance = page.getByRole("listitem").filter({ hasText: names[1 - winner][0] })
-    const attendance = firstAttendance.getByLabel("Attendance")
+    const attendance = firstAttendance.getByRole("combobox", { name: "Attendance", exact: true })
     await expect(async () => {
       await attendance.selectOption("ATTENDED")
       await expect(attendance).toHaveValue("ATTENDED", { timeout: 500 })
@@ -595,7 +595,7 @@ test("class checkout reserves and settles the whole named group through one orig
     await firstAttendance.getByRole("button", { name: "Save attendance" }).click()
     await expect(firstAttendance.getByText("Attendance saved.", { exact: true })).toBeVisible()
     await page.reload()
-    await expect(firstAttendance.getByLabel("Attendance")).toHaveValue("ATTENDED")
+    await expect(attendance).toHaveValue("ATTENDED")
   } finally {
     await Promise.all(customerContexts.map((account) => account.close()))
     try {
