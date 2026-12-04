@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 completed eighth scoped review and corrections
+
+CodeRabbit finished both numbered publications and verified 80 paths at `9c3678b0`. Complete-publication coverage left 89 outstanding paths on that head. Codex, required `qa`, all four hosted browser lanes, and both Android jobs passed. The verified build also passed 42 targeted desktop and mobile cases in isolated local fixtures. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198064703) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47437116934)
+
+Combined source `eed489b6` keeps contended waitlist releases eligible for retry, selects fitting staff offer sequences, protects the original booking when a paid replacement expires, and preserves current Outlook consent and first-export scope. The joined suite passed 234 checks. Separate disposable PostgreSQL runs passed the 19 gated Outlook and readiness cases. The revised waitlist, solo-practice, and first-party booking tests passed on the preceding verified browser artifact. The combined source awaits its hosted artifact and exact reviews. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#eighth-scoped-coderabbit-review)
+
+PR #237 remains draft pending the required review coverage and the five provider acceptance tests. The owner can use their personal Microsoft account for Outlook consent after an approved Microsoft app registration is available. Apple recovery and Google, Meta, and assisted-booking test access are still pending. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 completed bounded review and booking corrections
 
 CodeRabbit completed 54 paths, including every application and test correction from the preceding batch, on `e58aef46`. The two numbered review submissions passed exact-range verification. After excluding the earlier failed publication, 141 paths still awaited verified coverage on that head. Codex, hosted CI, all four Browser QA lanes, both Android jobs, and the independent full local Node suite passed at `e58aef46`. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197475291) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197486824) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47427262743)
