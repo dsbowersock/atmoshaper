@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 waitlist booking fee terms
+
+Integrated #221 at `8e0283eb`. A practice can publish a late-cancellation and no-show fee waiver for verified waitlist claims. The buyer accepts the waiver and still completes card setup. The accepted fee and claim reference remain auditable. Desktop and mobile verified exact-claim terms, staff authorization, and manual review of earlier signed terms. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 ordinary approval confirmations
 
 Integrated the review correction at `f1b3d90f`. Staff approval confirms an ordinary booking group after every appointment and Calendar reservation is confirmed. The migration repairs matching legacy groups, which restores their scoped attendance links and eligible notices. Desktop and mobile verified new approvals, historical recovery, and delivery replay. [Review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

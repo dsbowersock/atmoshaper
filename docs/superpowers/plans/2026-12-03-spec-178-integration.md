@@ -413,6 +413,16 @@ The exact ticket candidate passed both device journeys and 208 focused tests. Th
 
 #192 has no direct dependents. #206 and #221 are in progress. The ordinary approval correction is reconciling with this tested head.
 
+### Batch 33 · Waitlist booking fee terms
+
+**Integrated head** `8e0283eb80c2e367006e8327c54df3e15929912f` · **Ticket** #221
+
+Owners can waive late-cancellation and no-show fees on verified exact waitlist claims. The buyer sees the $0 fee before accepting and completes the practice's existing card setup. Server acceptance binds the waiver to the verified opening. The stored terms and source remain available after a policy change or notice removal. Authorized staff review and settle other fees using the signed terms and the original seller scope.
+
+Both exact device cases passed, covering verified claims, forged or stale submissions, buyer receipts, staff access, and a manual review that used the earlier accepted fee. The source passed 225 focused tests, 155 harness checks, lint, TypeScript, Prisma, all 104 fresh migrations, and a populated upgrade preserving the earlier paid fee, consent, claim, and timed reservation. The independent fast-forward retained the exact tested app and repeated 96 focused tests. Calendar form activation used the keyboard in the final fixture after pointer instability. Payment verification used inert Stripe and Square adapters.
+
+#221 has no direct dependents. #206 is reconciling practice Booking settings and test registration, #195 remains active, and #229 has started.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -496,3 +506,5 @@ The exact Codex review of `62841744` found that ordinary pay-at-appointment requ
 Integrated the three-path correction at `f1b3d90f58cb71c21ebb45b6cc8c6ddc35de8e05`. Staff approval promotes ordinary booking groups only after all appointments and Calendar events are confirmed. A narrow migration repairs equivalent historical rows and keeps existing payment and delivery records. The exact combined source passed four desktop and mobile cases for live and legacy guest and dependent approvals, 69 focused tests, lint, TypeScript, and fresh and populated checks through 103 migrations. The existing auto-confirm notice workflow also passed both devices. A separate desktop couples probe cleared approval and guest delivery before timing out at the Team action. The mobile probe passed, and both combined couples device cases had already passed in #191. Independent integration checked the lock order, exact SQL predicates, existing capability scope, and 28 focused cases. Follow-up review is pending.
 
 All four hosted browser lanes passed on `62841744`, alongside Browser build, the isolated offline-browser job, and the Android retry. The later full local run at `dd290764` passed 6,332 tests with 10 environment-dependent skips, five compiled departure fixture errors repaired in #192, and one existing Chimer viewport timeout. The standalone Chimer retry on the same source passed. [Hosted browsers](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790)
+
+Published `43c767f494d6a8f46d9ca8c8aec2de6a9a6abfd7` added #192, #205, #209, and the ordinary approval correction. Codex completed the exact review with zero findings, the verified approval thread was resolved, and the trusted check still reports incomplete CodeRabbit coverage. The full exact local run passed 6,340 tests with 10 environment-dependent skips and a single older fee-consent fixture failure. The #221 fixture now provides the adapter for the shared resource-window check and the precise regression passed. [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47265929227) · [Published CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47265239052)
