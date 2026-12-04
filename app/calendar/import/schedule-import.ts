@@ -1,6 +1,7 @@
 import "server-only"
 
 import type { Prisma } from "@prisma/client"
+import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@/lib/booking-waitlist-working-hours"
 import { availabilityIntervalBounds, calendarDateParts, dateAtMinute, intervalsOverlap } from "@/lib/calendar"
 import { availabilityContainsRange } from "@/lib/calendar-availability"
 import type { PracticeImportInputRow, ScheduleImportRecord } from "@/lib/practice-import-input"
@@ -9,7 +10,7 @@ import { loadImportProviders, type ImportReviewRow } from "./schedule-scope"
 type Input = PracticeImportInputRow<ScheduleImportRecord>
 type Shift = { startMinute: number; endMinute: number }
 type ShiftGroup = { therapistId: string; date: string; dayStart: Date; dayEnd: Date; entries: Input[] }
-type PlannedShift = { therapistId: string; dayStart: Date; intervals: Shift[] }
+type PlannedShift = { therapistId: string; date: string; dayStart: Date; intervals: Shift[] }
 
 /** Dated shifts become one OPEN override per provider-day, with disjoint shift windows kept together. */
 export async function planScheduleImport(db: Prisma.TransactionClient, practiceId: string, input: Input[]) {
@@ -100,8 +101,8 @@ export async function planScheduleImport(db: Prisma.TransactionClient, practiceI
   for (const { group, entries, review, intervals } of decisions) {
     rows.push(...review)
     if (!entries.length || !intervals) continue
-    const { therapistId, dayStart } = group
-    plannedGroups.push({ therapistId, dayStart, intervals })
+    const { therapistId, date, dayStart } = group
+    plannedGroups.push({ therapistId, date, dayStart, intervals })
     for (const entry of entries) {
       targetByLine.set(entry.line, JSON.stringify([entry.line, therapistId, timezone]))
       rows.push({ line: entry.line, status: "ready", message: `Set dated availability in ${timezone}.` })
@@ -126,16 +127,34 @@ function continuousShifts(entries: Input[]) {
   return intervals
 }
 
-/** The transaction already holds the same practitioner lock as Calendar bookings and availability edits. */
+/** Capture the imported days under the practitioner lock and persist the waitlist releases with the shifts. */
 export async function writeScheduleImport(
   db: Prisma.TransactionClient, practiceId: string, actorUserId: string, plan: Awaited<ReturnType<typeof planScheduleImport>>,
 ) {
-  for (const { therapistId, dayStart, intervals } of plan.groups) {
-    await db.calendarAvailabilityOverride.create({
-      data: {
-        practiceId, therapistId, date: dayStart, timezone: plan.timezone, kind: "OPEN", createdById: actorUserId,
-        intervals: { create: intervals },
-      },
-    })
+  const groupsByProvider = new Map<string, PlannedShift[]>()
+  for (const group of plan.groups) {
+    const shifts = groupsByProvider.get(group.therapistId)
+    if (shifts) shifts.push(group)
+    else groupsByProvider.set(group.therapistId, [group])
   }
+  const now = new Date()
+  const releaseIds: string[] = []
+  for (const [therapistId, shifts] of groupsByProvider) {
+    const previous = await captureWaitlistWorkingHours(db, { practiceId, therapistId }, { dates: shifts.map(({ date }) => date) }, now)
+    let sourceId: string | undefined
+    for (const { dayStart, intervals } of shifts) {
+      const saved = await db.calendarAvailabilityOverride.create({
+        data: {
+          practiceId, therapistId, date: dayStart, timezone: plan.timezone, kind: "OPEN", createdById: actorUserId,
+          intervals: { create: intervals },
+        },
+        select: { id: true },
+      })
+      // One release covers this provider's changed days, keyed by the first committed override in the import.
+      sourceId ??= `hours:${saved.id}`
+    }
+    const releaseId = sourceId && await queueWaitlistWorkingHoursRelease(db, sourceId, previous)
+    if (releaseId) releaseIds.push(releaseId)
+  }
+  return releaseIds
 }
