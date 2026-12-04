@@ -1,8 +1,10 @@
+import type { MobileVisitSettings } from "./mobile-practice-visits.ts"
 import type { FixedLocation } from "./fixed-practice-locations.ts"
 
 export const MAX_PUBLIC_ADD_ONS: 3
 export const PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 240
 export class PublicBookingCatalogUnavailableError extends Error {}
+export class MobileVisitOutsideServiceAreaError extends PublicBookingCatalogUnavailableError {}
 
 export type PublicBookingSequenceDescriptor = {
   primaryServiceVariantId: string
@@ -10,6 +12,7 @@ export type PublicBookingSequenceDescriptor = {
   requestedPressureLevel: number
   preferredProviderId: string
   fixedLocationId?: string
+  mobilePostalCode?: string
 }
 
 export type PublicBookingSequenceProvider = {
@@ -36,6 +39,7 @@ export type PublicBookingSequenceItem = {
 
 export type PublicBookingSequenceOption = {
   fixedLocationId?: string
+  mobileVisitKey?: string
   fixedLocationVersion?: string
   startsAt: string
   endsAt: string
@@ -57,6 +61,7 @@ export type PublicBookingSequenceContext = {
     bookingPaymentMode?: "PAY_AT_APPOINTMENT" | "FULL_PREPAYMENT" | "CARD_TO_RESERVE" | null
   }
   fixedLocation?: FixedLocation & { updatedAt: Date }
+  mobileVisit?: MobileVisitSettings | null
   policy: {
     enabled: boolean
     publicRosterConfigured: boolean
@@ -99,6 +104,7 @@ export function publicBookingSequenceOptions(input: {
   addOnServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
+  mobilePostalCode?: string
   preferredProviderId?: string
   viewerUserId?: string | null
   now?: Date

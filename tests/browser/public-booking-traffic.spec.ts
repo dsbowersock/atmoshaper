@@ -87,9 +87,11 @@ async function buildPublicBookingFixtureBundle() {
   // components and the venue formatter need fixture-local module addresses.
   const sourceDependencies = {
     "../fixed-location-details$": "app/book/fixed-location-details.tsx",
+    "@/app/book/booking-attendee-fields$": "app/book/booking-attendee-fields.tsx",
     "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
     "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
     "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
+    "@/lib/mobile-practice-visits$": "lib/mobile-practice-visits.ts",
   }
   const pickerDependencies = Object.fromEntries(Object.entries(sourceDependencies).map(([specifier, source]) => {
     const compiledPath = path.join(bundleRoot, `${path.basename(source, path.extname(source))}.js`)
@@ -241,6 +243,7 @@ async function buildPublicBookingFixtureBundle() {
         extensions: [".js"],
         alias: {
           ...pickerDependencies,
+          "./fixed-practice-locations.ts$": pickerDependencies["@/lib/fixed-practice-locations$"],
           "./calendar.js$": path.join(projectRoot, "lib/calendar.js"),
           "@/app/calendar/actions$": actionsPath,
           "@/app/calendar/actions/public-booking-state$": statePath,

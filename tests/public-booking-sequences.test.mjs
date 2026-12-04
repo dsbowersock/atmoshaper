@@ -399,3 +399,52 @@ test("fixed venues honor midnight across time zones and skip spring-forward wall
   const afterGap = await publicBookingSequenceOptions(input)
   assert.equal(afterGap.options[0].startsAt, "2026-03-08T08:15:00.000Z")
 })
+
+test("mobile openings fit configured ZIPs and hours with travel on both sides of service", async () => {
+  const at = (time) => new Date(`2026-12-07T${time}:00.000Z`)
+  const weeklyHours = [{ dayOfWeek: 1, startMinute: 540, endMinute: 720 }]
+  const rows = (result = []) => ({ findMany: async () => result })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC",
+      bookingPolicy: { enabled: true, maxAdvanceDays: 1 },
+      fixedLocations: [{ id: "office", timezone: "UTC", weeklyHours, updatedAt: at("07:00") }],
+      mobileVisitSettings: {
+        published: true, weeklyHours, postalCodes: ["44101"], providerIds: ["provider"],
+        serviceVariantIds: ["service"], travelMinutes: 30, updatedAt: at("07:00"),
+      },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }],
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: rows([{
+      id: "service", durationMinutes: 30, bufferBeforeMinutes: 15, bufferAfterMinutes: 15,
+      serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] },
+    }]),
+    therapistAvailabilityRule: rows([{ therapistId: "provider", dayOfWeek: 1, startMinute: 480, endMinute: 780 }]),
+    calendarAvailabilitySchedule: rows(),
+    calendarAvailabilityOverride: rows(),
+    calendarEvent: rows([
+      { ownerUserId: "provider", startsAt: at("09:00"), endsAt: at("09:15") },
+      { ownerUserId: "provider", startsAt: at("11:15"), endsAt: at("11:30") },
+    ]),
+    externalCalendarBusyBlock: rows(),
+    calendarResourceBooking: rows(),
+    providerBookingCapacityRule: rows(),
+    appointment: rows(),
+    bookingWaitlistTimedReservation: rows(),
+  }
+  const input = {
+    db, practiceId: "practice", primaryServiceVariantId: "service", requestedPressureLevel: 3,
+    now: at("08:00"), requireFixedLocation: true, maxOptions: 100,
+  }
+  const { options } = await publicBookingSequenceOptions({ ...input, mobilePostalCode: "44101" })
+  assert.deepEqual(options.map(({ startsAt, endsAt }) => [startsAt, endsAt]), [
+    [at("10:00").toISOString(), at("10:30").toISOString()],
+  ])
+  assert.equal(options[0].items[0].occupiedStartsAt, at("09:15").toISOString())
+  assert.equal(options[0].items[0].occupiedEndsAt, at("11:15").toISOString())
+  await assert.rejects(publicBookingSequenceOptions({ ...input, mobilePostalCode: "99999" }), /service area/i)
+  const office = await publicBookingSequenceOptions({ ...input, fixedLocationId: "office" })
+  assert.equal(office.options[0].startsAt, at("09:30").toISOString())
+  assert.equal(office.options[0].items[0].occupiedEndsAt, at("10:15").toISOString())
+})

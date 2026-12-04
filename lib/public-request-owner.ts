@@ -32,6 +32,7 @@ export type PublicBookingSelectionLabel =
   | "pressure"
   | "requestedStart"
   | "fixedLocationId"
+  | "mobileVisit"
   | "preferredProviderId"
 
 export type PublicWaitlistSelectionLabel =
@@ -155,13 +156,13 @@ function assertCanonicalSelectionComponents(
     index += 1
   }
 
-  const hasFixedLocation = namespace === "public-booking-v1"
-    && components[index + 3]?.label === "fixedLocationId"
-    && Boolean(components[index + 3].value)
+  const place = components[index + 3]
+  const hasBookingPlace = namespace === "public-booking-v1"
+    && ((place?.label === "fixedLocationId" && Boolean(place.value)) || (place?.label === "mobileVisit" && place.value === "yes"))
   if (components[index]?.label !== "pressure"
     || components[index + 1]?.label !== startLabel
     || components[index + 2]?.label !== "preferredProviderId"
-    || index + (hasFixedLocation ? 4 : 3) !== components.length) {
+    || index + (hasBookingPlace ? 4 : 3) !== components.length) {
     throw new Error("Provide canonical public request selection components.")
   }
 }

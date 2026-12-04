@@ -1,3 +1,4 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
@@ -70,6 +71,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     "@/lib/appointment-progress": {},
     "@/lib/appointment-progress-write": {},
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/auth-env": {},
     "@/lib/booking-waitlist-openings": {
       captureWaitlistCancellationRelease: async () => [],
