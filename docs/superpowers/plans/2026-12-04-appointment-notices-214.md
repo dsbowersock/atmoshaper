@@ -18,3 +18,7 @@
 ## Verification
 
 Use the approved disposable PostgreSQL fixture and browser lanes on desktop and mobile. Exercise the practice timing controls, no early delivery, guest email and opted-in account SMS, scoped booking actions, concurrent scheduler attempts, and withdrawal before a reminder. Keep raw contact details and message bodies in the disposable fixtures. Apply the migration both from a clean database and from the integration baseline.
+
+The exact desktop and mobile retry passed all four notice and account waitlist-move cases on source `0fbccf98eba15e7942336fa0cc8f689c3e962852`. The reordered booking fixture first reproduced the missing SMS selection. With the stable booking anchor, the saved SMS selection remained visible after reordering, the client withdrew it, and the scheduler sent no SMS reminder. The earlier combined browser run passed nine cases and failed the desktop waitlist-move assertion because it matched a hidden duplicate status. The exact retry scoped that assertion to the visible receipt and passed on both devices.
+
+The adjacent browser cases also passed on both devices, including guest waitlist approval and decline, client self-service, and ordinary guest and account rescheduling. The focused Node suite passed 114 checks and the browser CI harness passed 155 checks with 64 project/spec assignments. TypeScript, lint, Prisma validation, and both fresh and upgrade migrations passed on the disposable fixtures.
