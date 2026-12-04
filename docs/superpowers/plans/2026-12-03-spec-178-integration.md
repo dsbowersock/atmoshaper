@@ -403,6 +403,16 @@ The combined course and walk-in Chromium cases passed on both devices. Eight ear
 
 #205 has no direct dependents. #192 is verifying the combined course and phase workflow, and #221 has started independently.
 
+### Batch 32 · Release a vacated room between phases
+
+**Integrated head** `f2b0180958250169ddb715228ec5ee235e7deb3a` · **Ticket** #192
+
+An office service can use a timed move between two named rooms or pools. Staff choose whether the first room releases at that minute or remains held through cleanup. The second room is reserved from the move through cleanup. The provider remains reserved for the full service, and an exact timed offer retains each room and its interval.
+
+The exact ticket candidate passed both device journeys and 208 focused tests. The source-identical combined integration passed four desktop and mobile course and room-phase cases, including the released-room race. A serialized rerun recovered the Chromium interruption. All 215 independently focused and 162 CI harness checks passed, with 44 browser specs and 88 device assignments, plus lint, TypeScript, and Prisma. Fresh and populated local migration checks reached 102 and preserved prior named occupancy, attendance, and a legacy timed hold. The combined branch also repairs a compiled departure fixture for the new venue, walk-in, and allocator imports. All 17 departure cases passed.
+
+#192 has no direct dependents. #206 and #221 are in progress. The ordinary approval correction is reconciling with this tested head.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -479,4 +489,10 @@ That run finished with 6,330 passes, eight failures, and 10 environment-dependen
 
 Hosted Code quality at `62841744` reproduced the same eight fixture failures and identical test totals as the full local run. The corrected files passed the 23 affected cases locally. New hosted CI is required on the repaired integration. [Hosted Code quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790/job/144802122735)
 
+Both Android jobs on `62841744` passed after one rerun of the failed emulator job. [Hosted Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552866)
+
 The exact Codex review of `62841744` found that ordinary pay-at-appointment requests can leave the booking group requested after all staff approvals. This prevents confirmation and reminder delivery and rejects the delegated guest attendance link. The supported correction will preserve payment and sibling-approval checks and verify existing records. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794983671) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47262044402)
+
+Integrated the three-path correction at `f1b3d90f58cb71c21ebb45b6cc8c6ddc35de8e05`. Staff approval promotes ordinary booking groups only after all appointments and Calendar events are confirmed. A narrow migration repairs equivalent historical rows and keeps existing payment and delivery records. The exact combined source passed four desktop and mobile cases for live and legacy guest and dependent approvals, 69 focused tests, lint, TypeScript, and fresh and populated checks through 103 migrations. The existing auto-confirm notice workflow also passed both devices. A separate desktop couples probe cleared approval and guest delivery before timing out at the Team action. The mobile probe passed, and both combined couples device cases had already passed in #191. Independent integration checked the lock order, exact SQL predicates, existing capability scope, and 28 focused cases. Follow-up review is pending.
+
+All four hosted browser lanes passed on `62841744`, alongside Browser build, the isolated offline-browser job, and the Android retry. The later full local run at `dd290764` passed 6,332 tests with 10 environment-dependent skips, five compiled departure fixture errors repaired in #192, and one existing Chimer viewport timeout. The standalone Chimer retry on the same source passed. [Hosted browsers](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790)
