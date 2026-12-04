@@ -515,6 +515,12 @@ Desktop and mobile passed publication, alternative resource allocation, stale-pr
 
 #202 has no direct dependents. #216 and #218 proceed independently.
 
+Published `99e9fe26797fc93f784b5d0e7f919e7f735562a5` with 42 sub-issues, including #190 and #201, the series checkout correction, and the two fixture repairs. Codex completed the exact review with zero findings. The tested series thread is resolved. The trusted check now reports incomplete CodeRabbit coverage. Authentication succeeded in the dedicated profile, and the independent 43-path committed review from `a2d45d29` again ended at the WebSocket connection error before a completed receipt. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781487) · [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Resolved series finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4795624776) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47274134606)
+
+The Android Home job on `99e9fe26` stopped before instrumentation when the SDK system image failed to unpack. The sibling installed-tools job was running when the targeted retry was first requested. The Home job can be retried after that attempt finishes. [Android run](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781449)
+
+#189 has started. #216 is exercising the Stripe deposit journey against inert checkout fixtures, and #218 is building scoped prepaid pass redemption.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
