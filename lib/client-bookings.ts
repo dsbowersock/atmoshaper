@@ -92,7 +92,8 @@ function bookingNoticeAnchor(rows: readonly Row[]) {
 /** Check-in applies to one active reservation within the already authorized booking. */
 function clientAppointmentProgress(row: Row, now: Date) {
   if (row.event.practiceId !== row.practiceId || row.event.kind !== "APPOINTMENT") return null
-  return appointmentProgress(row, now)
+  const progress = appointmentProgress(row, now)
+  return progress && { state: progress.state, canCheckIn: progress.canCheckIn }
 }
 
 function bookingModel(rows: Booking, now: Date) {
