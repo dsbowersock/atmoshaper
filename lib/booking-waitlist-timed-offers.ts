@@ -16,10 +16,22 @@ import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
-import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistTimedOfferDeadline } from "@/lib/waitlist-timed-occupancy.js"
+import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistClaimDeadline, waitlistTimedOfferDeadline } from "@/lib/waitlist-timed-occupancy.js"
 
 type ReleaseAttempt = Pick<BookingWaitlistCancellationRelease, "id" | "practiceId" | "processedAt" | "nextAttemptAt" | "currentOfferNoticeId">
-type TimedOfferReservation = "RESERVED" | "RECIPIENT_BUSY" | "UNAVAILABLE"
+type TimedOfferReservation = { outcome: "RESERVED" | "UNAVAILABLE" }
+  | { outcome: "RECIPIENT_BUSY"; availableAt: number; claimDeadline: number }
+
+type ExactOpening = NonNullable<Awaited<ReturnType<typeof queryWaitlistOpening>>>
+
+function exactClaimTerms(opening: ExactOpening) {
+  return {
+    startsAt: new Date(opening.option.startsAt),
+    occupiedStart: new Date(Math.min(...opening.reservations.map(({ startsAt }) => +startsAt))),
+    paid: opening.paid, manualApproval: opening.option.status === "REQUESTED",
+    noticeMinutes: opening.policy.waitlistMinNoticeMinutes ?? opening.policy.minNoticeMinutes,
+  }
+}
 
 /** Unprocessed releases may have a deferral before their first successful match. */
 export function dueWaitlistReleaseWhere(now: Date): Prisma.BookingWaitlistCancellationReleaseWhereInput {
@@ -65,14 +77,8 @@ export function activeWaitlistRecipientWhere(practiceId: string, recipientUserId
 }
 
 /** Keep approval and checkout time available after an imminent timed offer ends. */
-export function exactWaitlistOfferExpiry(opening: NonNullable<Awaited<ReturnType<typeof queryWaitlistOpening>>>, now: Date) {
-  return waitlistTimedOfferDeadline({
-    now, startsAt: new Date(opening.option.startsAt),
-    occupiedStart: new Date(Math.min(...opening.reservations.map(({ startsAt }) => +startsAt))),
-    paid: opening.paid, manualApproval: opening.option.status === "REQUESTED",
-    offerMinutes: opening.policy.waitlistOfferMinutes,
-    noticeMinutes: opening.policy.waitlistMinNoticeMinutes ?? opening.policy.minNoticeMinutes,
-  })
+export function exactWaitlistOfferExpiry(opening: ExactOpening, now: Date) {
+  return waitlistTimedOfferDeadline({ ...exactClaimTerms(opening), now, offerMinutes: opening.policy.waitlistOfferMinutes })
 }
 
 /**
@@ -86,7 +92,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
   return runCommerceTransaction(prisma, async (tx) => {
     await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
     if (await lockWaitlistReleaseMode(tx, practiceId) !== "TIMED"
-      || !await hasPracticeClientScheduling(tx, practiceId)) return "UNAVAILABLE"
+      || !await hasPracticeClientScheduling(tx, practiceId)) return { outcome: "UNAVAILABLE" }
 
     await lockWaitlistSchedulingRows(tx, practiceId, reservations)
     // Order the channel recheck with preference and consent writes on the entry.
@@ -97,33 +103,39 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
       include: { practiceClient: { select: recipientSelect } },
     })
     if (!entry || (entry.createdById && entry.createdById !== recipientUserId)
-      || noticeEmail(entry.practiceClient) !== notice.recipientEmail) return "UNAVAILABLE"
+      || noticeEmail(entry.practiceClient) !== notice.recipientEmail) return { outcome: "UNAVAILABLE" }
 
     const emailSelected = entry.emailNotices
     const phone = notice.recipientSmsPhone
     const recipientSmsPhone = phone && entry.smsConsentPhone === phone && entry.smsConsentedAt
       && !entry.smsWithdrawnAt && acceptsWaitlistSmsNumber(phone) ? phone : null
-    if (!emailSelected && !recipientSmsPhone) return "UNAVAILABLE"
+    if (!emailSelected && !recipientSmsPhone) return { outcome: "UNAVAILABLE" }
 
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now, reservations)
-    if (!opening || !sameWaitlistReservations(reservations, opening.reservations)) return "UNAVAILABLE"
+    if (!opening || !sameWaitlistReservations(reservations, opening.reservations)) return { outcome: "UNAVAILABLE" }
 
     // Retry a busy recipient only when the exact opening is still bookable.
     // The serializable contact lookup fences competing guest offers across providers.
-    const active = await tx.bookingWaitlistTimedOffer.findFirst({
+    const competingOffers = await tx.bookingWaitlistTimedOffer.findMany({
       where: activeWaitlistRecipientWhere(practiceId, recipientUserId, notice.recipientEmail, new Date()),
-      select: { noticeId: true },
+      select: { expiresAt: true, notice: { select: { entry: { select: { expiresAt: true } } } } },
     })
     const reservedAt = new Date()
     const expiresAt = exactWaitlistOfferExpiry(opening, reservedAt)
-    if (!expiresAt) return "UNAVAILABLE"
-    if (active) return "RECIPIENT_BUSY"
+    if (!expiresAt) return { outcome: "UNAVAILABLE" }
+    // Entry expiry can end a competing hold before its offer deadline.
+    const availableAt = Math.max(+reservedAt, ...competingOffers.map((offer) => (
+      Math.min(+offer.expiresAt, +(offer.notice.entry.expiresAt ?? offer.expiresAt))
+    )))
+    if (availableAt > +reservedAt) {
+      return { outcome: "RECIPIENT_BUSY", availableAt, claimDeadline: +waitlistClaimDeadline(exactClaimTerms(opening)) }
+    }
 
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
       where: waitlistReleaseAttemptWhere(release, reservedAt),
       data: { processedAt: reservedAt, currentOfferNoticeId: notice.id, nextAttemptAt: expiresAt },
     })
-    if (completed.count !== 1) return "UNAVAILABLE"
+    if (completed.count !== 1) return { outcome: "UNAVAILABLE" }
 
     await tx.bookingWaitlistOpeningNotice.create({
       data: {
@@ -136,7 +148,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
         } },
       },
     })
-    return "RESERVED"
+    return { outcome: "RESERVED" }
   })
 }
 

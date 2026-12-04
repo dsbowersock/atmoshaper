@@ -20,19 +20,25 @@ function shareSweepBatch<T>(fresh: T[], scheduled: T[]) {
 /** Commit matching notices separately from transport so recovery can select a bounded batch. */
 async function processWaitlistCancellationRelease(release: BookingWaitlistCancellationRelease) {
   const { mode: matchedMode, notices, timedCandidates } = await matchWaitlistCancellationRelease(prisma, release)
-  let contended = false
+
+  const contended: Array<{ availableAt: number; claimDeadline: number }> = []
   for (const candidate of timedCandidates) {
-    const outcome = await reserveCancellationTimedOffer(release, candidate)
-    if (outcome === "RESERVED") return
-    if (outcome === "RECIPIENT_BUSY") contended = true
+    const attempt = await reserveCancellationTimedOffer(release, candidate)
+    if (attempt.outcome === "RESERVED") return
+    if (attempt.outcome === "RECIPIENT_BUSY") contended.push(attempt)
   }
   await prisma.$transaction(async (tx) => {
     const mode = await lockWaitlistReleaseMode(tx, release.practiceId)
     // Leave the release for a new match when an owner changes modes during this attempt.
     if (mode !== matchedMode) return
     const now = new Date()
-    const retry = new Date(+now + releaseRetryDelayMs)
-    const nextAttemptAt = contended && retry < release.expiresAt ? retry : null
+    // The other offer may be declined early. Poll at the ordinary cadence, or
+    // sooner when it naturally expires in time to claim this exact opening.
+    const retryAt = Math.min(...contended.map(({ availableAt, claimDeadline }) => {
+      const next = Math.max(+now, Math.min(+now + releaseRetryDelayMs, availableAt))
+      return next < claimDeadline && next < +release.expiresAt ? next : Infinity
+    }))
+    const nextAttemptAt = Number.isFinite(retryAt) ? new Date(retryAt) : null
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
       where: waitlistReleaseAttemptWhere(release, now),
       // Keep the prior offer's exact footprint and recipient exclusions through a contention retry.
@@ -69,8 +75,20 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
   const releases = await prisma.bookingWaitlistCancellationRelease.findMany({
     where: { id: { in: eventIds }, ...dueWaitlistReleaseWhere(new Date()) },
   })
-  for (const release of releases) await processWaitlistReleaseWithDeferral(release)
-  await deliverWaitlistOpeningNotices(eventIds)
+  const failures: unknown[] = []
+  for (const release of releases) {
+    try {
+      await processWaitlistReleaseWithDeferral(release)
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  try {
+    await deliverWaitlistOpeningNotices(eventIds)
+  } catch (error) {
+    failures.push(error)
+  }
+  if (failures.length) throw new AggregateError(failures, "Waitlist cancellation release dispatch failed.")
 }
 
 /**
@@ -80,7 +98,12 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
  */
 export async function sweepDueWaitlistOffers() {
   const now = new Date()
-  const [freshReleases, scheduledReleases, withdrawals] = await Promise.all([
+  const withdrawalWhere = pendingWaitlistWithdrawalWhere(now)
+  const untouchedWithdrawal = { withdrawalEmailRetryAt: null, withdrawalSmsRetryAt: null }
+  const withdrawalSelection = {
+    select: { id: true }, orderBy: [{ withdrawnAt: "asc" as const }, { id: "asc" as const }], take: sweepBatchSize,
+  }
+  const [freshReleases, scheduledReleases, freshWithdrawals, retryWithdrawals] = await Promise.all([
     prisma.bookingWaitlistCancellationRelease.findMany({
       where: { ...dueWaitlistReleaseWhere(now), nextAttemptAt: null },
       orderBy: [{ expiresAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
@@ -90,10 +113,14 @@ export async function sweepDueWaitlistOffers() {
       orderBy: [{ nextAttemptAt: "asc" }, { expiresAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
     }),
     prisma.bookingWaitlistOpeningNotice.findMany({
-      where: pendingWaitlistWithdrawalWhere(now),
-      select: { id: true }, orderBy: [{ withdrawnAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
+      ...withdrawalSelection, where: { ...withdrawalWhere, ...untouchedWithdrawal },
+    }),
+    prisma.bookingWaitlistOpeningNotice.findMany({
+      // A slow scheduler still gives fresh withdrawals a turn when old deferrals are already due again.
+      ...withdrawalSelection, where: { ...withdrawalWhere, NOT: untouchedWithdrawal },
     }),
   ])
+  const withdrawals = shareSweepBatch(freshWithdrawals, retryWithdrawals)
   const withdrawalResults = Promise.allSettled(withdrawals.map(async ({ id }) => {
     const delivery = await deliverWaitlistWithdrawals([id])
     if (delivery.some(({ status }) => status === "rejected")) throw new Error("Waitlist withdrawal delivery failed.")

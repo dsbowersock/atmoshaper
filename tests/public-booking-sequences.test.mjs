@@ -458,6 +458,37 @@ test("fixed-location availability uses its local hours and both repeated clock t
   await assert.rejects(publicBookingSequenceOptions({ ...input, fixedLocationId: "another-workspace-location" }), /available booking location/)
 })
 
+test("staff waitlist selection and exact rechecks use the later repeated practice-wide start", async () => {
+  const first = new Date("2027-11-07T05:30:00.000Z")
+  const second = new Date("2027-11-07T06:30:00.000Z")
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "America/New_York", publicLocationLabel: "Practice studio", fixedLocations: [],
+      bookingPolicy: { enabled: true, maxAdvanceDays: 1, minNoticeMinutes: 0 },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }], providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([{ id: "primary", durationMinutes: 30,
+      serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] } }]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 0, startMinute: 0, endMinute: 180 }]),
+    calendarAvailabilitySchedule: query(), calendarAvailabilityOverride: query(),
+    calendarEvent: query([{ ownerUserId: "provider", startsAt: first, endsAt: new Date(+first + 30 * 60_000) }]),
+    externalCalendarBusyBlock: query(), calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(), providerBookingCapacityRule: query(), appointment: query(),
+  }
+  const input = { db, practiceId: "practice", primaryServiceVariantId: "primary", preferredProviderId: "provider",
+    requestedPressureLevel: 3, now: new Date("2027-11-07T04:00:00.000Z"), maxOptions: 1 }
+  const select = (start) => publicBookingSequenceOptions({
+    ...input, release: { startsAt: start, endsAt: start, matches: (option) => option.startsAt === start.toISOString() },
+  })
+  assert.deepEqual((await select(first)).options, [])
+  const [offered] = (await select(second)).options
+  assert.equal(offered?.startsAt, second.toISOString())
+  assert.equal(offered.fixedLocationId, undefined)
+  const exactOpening = { startsAt: second.toISOString(), optionKey: sequenceOptionKey(offered) }
+  assert.deepEqual((await publicBookingSequenceOptions({ ...input, exactOpening })).options, [offered])
+})
+
 test("fixed venues honor midnight across time zones and skip spring-forward wall times", async () => {
   const venue = { id: "west", name: "West studio", address: null, timezone: "America/Los_Angeles",
     weeklyHours: [

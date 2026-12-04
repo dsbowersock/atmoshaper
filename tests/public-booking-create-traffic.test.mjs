@@ -264,6 +264,8 @@ function loadBookingCreateAction({
   couplesBooking = false,
   concurrentPackage = null,
   staffConversionRoomHeld = false,
+  onEventCreate = () => {},
+  onOpeningClaim = () => {},
 } = {}) {
   class FixtureReservationConflict extends Error {}
   const staffWaitlist = staffConversionRoomHeld ? {
@@ -433,6 +435,7 @@ function loadBookingCreateAction({
               couplesBooking: data.couplesBooking,
               entryChannel: data.entryChannel,
               providerOfferOptionKey: data.providerOfferOptionKey,
+              roomMoveOptionKey: data.roomMoveOptionKey,
               successiveVisitOptionKey: data.successiveVisitOptionKey,
               concurrentPackageOptionKey: data.concurrentPackageOptionKey,
               concurrentPackageName: data.concurrentPackageName,
@@ -512,6 +515,7 @@ function loadBookingCreateAction({
             assert.equal(where.claimedBookingGroupId, null)
             assert.ok(staged.bookingRows.some((row) => row.id === data.claimedBookingGroupId))
             events.push("opening-claimed")
+            onOpeningClaim()
             return { count: 1 }
           },
         },
@@ -562,6 +566,7 @@ function loadBookingCreateAction({
         calendarEvent: {
           async create({ data }) {
             events.push("event-create")
+            onEventCreate()
             if (shouldFailTransaction) {
               shouldFailTransaction = false
               throw new Error("injected transaction failure")
@@ -1275,6 +1280,31 @@ describe("public booking create traffic", () => {
     }
   })
 
+  it("rolls back a first-come booking that reaches its claim deadline while writing", async (t) => {
+    const claimDeadline = new Date("2026-09-02T13:30:00.000Z")
+    t.mock.timers.enable({ apis: ["Date"], now: +claimDeadline - 1 })
+    const waitlistSelection = { practiceId: "practice-1", primaryServiceVariantId: "primary-60",
+      addOnServiceVariantIds: ["addon-15"], requestedPressureLevel: 3, preferredProviderId: "provider-1",
+      exactOpening: { startsAt: BOOKING_START, optionKey: BUFFERED_BOOKING_SEQUENCE_KEY } }
+    const fixture = { waitlistSelection, solverOptions: [BUFFERED_BOOKING_OPTION], sessionUserId: "buyer" }
+    const form = () => bookingForm({ waitlistOpeningId: WAITLIST_OPENING_ID, sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY })
+    for (const stage of ["onEventCreate", "onOpeningClaim"]) {
+      t.mock.timers.setTime(+claimDeadline - 1)
+      const action = loadBookingCreateAction({ ...fixture, [stage]: () => t.mock.timers.setTime(+claimDeadline) })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, form())
+      assert.equal(result.status, "SELECTION_UNAVAILABLE")
+      assert.equal(action.bookingRows.length, 0)
+      assert.ok(Object.values(action.durable).every((count) => count === 0))
+      assert.equal(action.events.includes("opening-claimed"), stage === "onOpeningClaim")
+    }
+
+    t.mock.timers.setTime(+claimDeadline - 1)
+    const beforeDeadline = loadBookingCreateAction(fixture)
+    assert.equal((await beforeDeadline.requestBookingSequence({ status: "IDLE" }, form())).status, "SUCCESS")
+    assert.equal(beforeDeadline.bookingRows.length, 1)
+    assert.ok(beforeDeadline.events.includes("opening-claimed"))
+  })
+
   for (const kind of ["account payment", "signed guest approval"]) {
     it(`keeps the original booked when a first-come replacement awaits ${kind}`, async (t) => {
       t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-02T12:00:00Z") })
@@ -1415,6 +1445,26 @@ describe("public booking create traffic", () => {
     const result = await available.requestBookingSequence({ status: "IDLE" }, bookingForm())
     assert.equal(result.status, "SUCCESS")
     assert.equal(available.bookingRows[0].prepayment, undefined)
+  })
+
+  it("replays an ordinary room-move booking against its accepted key after the room plan changes", async () => {
+    const withRoomMove = (roomMoveVersion) => ({ ...BOOKING_OPTION,
+      items: [{ ...BOOKING_OPTION.items[0], roomMoveVersion }, BOOKING_OPTION.items[1]] })
+    const accepted = withRoomMove("2026-08-01T00:00:00.000Z")
+    const changed = withRoomMove("2026-08-02T00:00:00.000Z")
+    const acceptedKey = sequenceOptionKey(accepted)
+    const submit = (action, key) => action.requestBookingSequence({ status: "IDLE" }, bookingForm({ sequenceOptionKey: key }))
+    const initial = loadBookingCreateAction({ solverOptions: [accepted], sessionUserId: "buyer" })
+    const booked = await submit(initial, acceptedKey)
+    assert.equal(booked.status, "SUCCESS")
+    assert.equal(initial.bookingRows[0].roomMoveOptionKey, acceptedKey)
+
+    const retry = loadBookingCreateAction({ solverOptions: [changed], existingRows: initial.bookingRows, sessionUserId: "buyer" })
+    assert.deepEqual(await submit(retry, acceptedKey), booked)
+    assert.equal((await submit(retry, sequenceOptionKey(changed))).status, "CONFLICT")
+    assert.equal((await submit(retry, BOOKING_SEQUENCE_KEY)).status, "CONFLICT")
+    assert.equal(retry.bookingRows.length, 1)
+    assert.ok(Object.values(retry.durable).every((count) => count === 0))
   })
 
   it("rejects a stale ordinary provider offer price and accepts the freshly reviewed visit", async () => {

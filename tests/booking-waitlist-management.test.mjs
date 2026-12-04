@@ -98,6 +98,7 @@ function matchesWaitlistWhere(row, where) {
     if (value && typeof value === "object") {
       if ("gt" in value) return row[key] > value.gt
       if ("in" in value) return value.in.includes(row[key])
+      if ("not" in value) return row[key] != null && row[key] !== value.not
       return matchesWaitlistWhere(row[key], value)
     }
     return row[key] === value
@@ -208,6 +209,15 @@ test("a verified new opening claim closes exactly the staff entry for its practi
     await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
     assert.deepEqual(rows.map(({ status }) => status), [expected, "OPEN"])
   }
+})
+
+test("confirmation closes a verified category claim after the selected variant leaves its category", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const { appointment, entry, rows, tx } = confirmedWaitlistFixture({ claim: true })
+  const category = { ...entry, primaryServiceVariantId: null, requestedCategoryId: "original-category" }
+  rows.push({ ...category, id: "claimed" }, { ...category, id: "unclaimed-category" })
+  await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+  assert.deepEqual(rows.map(({ status }) => status), ["BOOKED", "OPEN"])
 })
 
 test("confirmation resolves a required practice venue from its saved or current label", async (t) => {

@@ -3553,6 +3553,8 @@ model BookingGroup {
   couplesBooking        Boolean            @default(false)
   // Accepted provider offer and add-on quote for exact public request replay.
   providerOfferOptionKey String?
+  // Accepted ordinary sequence with room-move versions for exact public request replay.
+  roomMoveOptionKey      String?
   // Accepted public itinerary and prices for a successive visit.
   successiveVisitOptionKey String?
   // Frozen package label and quote remain available after catalog changes.
@@ -3753,8 +3755,10 @@ model BookingWaitlistOpeningNotice {
   withdrawnAt         DateTime?
   withdrawalEmailAttemptedAt DateTime?
   withdrawalEmailDeliveredAt DateTime?
+  withdrawalEmailRetryAt DateTime?
   withdrawalSmsAttemptedAt DateTime?
   withdrawalSmsDeliveredAt DateTime?
+  withdrawalSmsRetryAt DateTime?
   createdAt           DateTime @default(now())
   entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)

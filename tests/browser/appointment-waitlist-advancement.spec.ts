@@ -83,10 +83,19 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     const openingLink = async (index: number) => (await messages())[index].data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
     const expireOffer = async (index: number, link: string) => {
       const noticeId = new URL(link).pathname.split("/").at(-1)!
+      const releaseId = appointments[index].eventId
+      const [offer, release] = await prisma.$transaction([
+        prisma.bookingWaitlistTimedOffer.findUniqueOrThrow({ where: { noticeId }, select: { expiresAt: true } }),
+        prisma.bookingWaitlistCancellationRelease.findUniqueOrThrow({
+          where: { id: releaseId }, select: { currentOfferNoticeId: true, nextAttemptAt: true },
+        }),
+      ])
+      expect(release.currentOfferNoticeId).toBe(noticeId)
+      expect(release.nextAttemptAt).toEqual(offer.expiresAt)
       const past = new Date(Date.now() - minute)
       await prisma.$transaction([
         prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: past } }),
-        prisma.bookingWaitlistCancellationRelease.update({ where: { id: appointments[index].eventId }, data: { nextAttemptAt: past } }),
+        prisma.bookingWaitlistCancellationRelease.update({ where: { id: releaseId }, data: { nextAttemptAt: past } }),
       ])
     }
     const cancel = async (index: number) => {

@@ -185,7 +185,10 @@ test("a definitive no-attempt after switching to staff-only frees only the unuse
         bookingWaitlistOpeningNotice: {
           findMany: async () => eligibleForDelivery() ? [{ id: notice.id }] : [],
           updateMany: async ({ data }) => {
-            if (!notice || (data.deliveryRetryAt && !eligibleForDelivery())) return { count: 0 }
+            if (!notice || (data.deliveryRetryAt && !Object.hasOwn(data, attemptedAt) && !eligibleForDelivery())) return { count: 0 }
+            if (data[attemptedAt] === null) {
+              assert.ok(data.deliveryRetryAt > new Date(), "the same write clears the attempt and defers its retry")
+            }
             if (!scenario.manual && Object.hasOwn(data, attemptedAt)) assert.ok(practiceLocked)
             Object.assign(notice, data)
             return { count: 1 }

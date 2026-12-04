@@ -51,14 +51,17 @@ async function resetWaitlistDeliveryAttempt(notice: OpeningNotice, field: "deliv
     const { id, entry: { practiceId } } = notice
     const staffOnly = hasAutomaticWaitlistRelease(notice.releaseEventId)
       && await lockWaitlistReleaseMode(tx, practiceId) === "STAFF_ONLY"
-    await tx.bookingWaitlistOpeningNotice.updateMany({ where: { id }, data: { [field]: null } })
+    // Keep the retry deadline and removal of the transport fence atomic.
+    await tx.bookingWaitlistOpeningNotice.updateMany({
+      where: { id }, data: { [field]: null, deliveryRetryAt: new Date(Date.now() + deliveryRetryDelayMs) },
+    })
     if (staffOnly && notice.timedOffer) await retireUnattemptedAutomaticWaitlistOffer(tx, practiceId, id)
   })
 }
 
-async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl?: string) {
-  const { id, recipientEmail, entry, timedOffer } = notice
-  const attempted = await prisma.$transaction(async (tx) => {
+async function claimWaitlistEmailAttempt(notice: OpeningNotice) {
+  const { id, entry } = notice
+  return prisma.$transaction(async (tx) => {
     if (hasAutomaticWaitlistRelease(notice.releaseEventId) && await lockWaitlistReleaseMode(tx, entry.practiceId) === "STAFF_ONLY") return false
     const now = new Date()
     const result = await tx.bookingWaitlistOpeningNotice.updateMany({
@@ -67,7 +70,10 @@ async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl
     })
     return result.count === 1
   })
-  if (!attempted) return
+}
+
+async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl?: string) {
+  const { id, recipientEmail, entry, timedOffer } = notice
   const result = await sendWaitlistOpeningEmail(recipientEmail, url, entry.practiceId, timedOffer?.expiresAt, !entry.practiceClient.userId, leaveUrl)
   if (result.delivered) {
     await prisma.bookingWaitlistOpeningNotice.update({ where: { id }, data: { deliveredAt: new Date() } })
@@ -95,9 +101,8 @@ async function claimWaitlistSmsAttempt(notice: OpeningNotice, phone: string) {
   })
 }
 
-async function deliverWaitlistSms(notice: OpeningNotice, openingUrl: string, leaveUrl?: string) {
-  const { id, recipientSmsPhone: phone, timedOffer } = notice
-  if (!phone || !leaveUrl || !acceptsWaitlistSmsNumber(phone) || !await claimWaitlistSmsAttempt(notice, phone)) return
+async function deliverWaitlistSms(notice: OpeningNotice, phone: string, openingUrl: string, leaveUrl: string) {
+  const { id, timedOffer } = notice
   const result = await sendWaitlistOpeningSms({ noticeId: id, phone, openingUrl, leaveUrl, timed: Boolean(timedOffer) })
   if (result === "DELIVERED") {
     await prisma.bookingWaitlistOpeningNotice.update({ where: { id }, data: { smsDeliveredAt: new Date() } })
@@ -111,10 +116,20 @@ async function deliverWaitlistNoticeChannels(id: string) {
   if (!notice || !await resolveWaitlistOpening(prisma, notice)) return []
   const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
   const leaveUrl = waitlistMessageLeaveUrl(id)
-  return Promise.allSettled([
-    ...(notice.emailSelected && !notice.deliveryAttemptedAt ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
-    ...(notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt ? [deliverWaitlistSms(notice, openingUrl, leaveUrl)] : []),
+  const phone = notice.recipientSmsPhone
+  const sms = phone && leaveUrl && !notice.smsDeliveryAttemptedAt && acceptsWaitlistSmsNumber(phone)
+    ? { phone, leaveUrl } : null
+  // Claim both channels before transport so a fast no-attempt on either channel
+  // cannot push back the other channel's initial delivery.
+  const [emailClaim, smsClaim] = await Promise.allSettled([
+    notice.emailSelected && !notice.deliveryAttemptedAt && claimWaitlistEmailAttempt(notice),
+    sms && claimWaitlistSmsAttempt(notice, sms.phone),
   ])
+  const deliveries = await Promise.allSettled([
+    ...(emailClaim.status === "fulfilled" && emailClaim.value ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
+    ...(smsClaim.status === "fulfilled" && smsClaim.value && sms ? [deliverWaitlistSms(notice, sms.phone, openingUrl, sms.leaveUrl)] : []),
+  ])
+  return [...deliveries, ...[emailClaim, smsClaim].filter((claim) => claim.status === "rejected")]
 }
 
 /** Resolve one committed opening and finish both channel attempts and retry bookkeeping before reporting failures. */

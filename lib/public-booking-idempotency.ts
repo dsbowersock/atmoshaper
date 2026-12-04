@@ -110,6 +110,7 @@ export async function findPublicBookingRequest(
       requestedPressureLevel: true,
       couplesBooking: true,
       providerOfferOptionKey: true,
+      roomMoveOptionKey: true,
       successiveVisitOptionKey: true,
       concurrentPackageOptionKey: true,
       concurrentPackageName: true,

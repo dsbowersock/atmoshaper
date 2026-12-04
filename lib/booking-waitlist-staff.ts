@@ -73,7 +73,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     if (!waitlistLocationChoices(proposedEntry, proposedEntry.practice).includes(fixedLocationId)) return null
     const venue = proposedEntry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)
     const startsAt = resolveStaffWaitlistOpeningStart(
-      input.localStart, venue?.timezone ?? proposedEntry.practice.timezone, Boolean(venue), input.openingInstant,
+      input.localStart, venue?.timezone ?? proposedEntry.practice.timezone, input.openingInstant,
     )
     if (!startsAt || startsAt <= now) return null
 

@@ -592,8 +592,10 @@ function publicBookingPersistedSelectionMatches(
     if (dateValue(appointments[0].startsAt).toISOString() !== selection.requestedStartsAt) {
       return false
     }
-    // Older forms can still replay their committed request using the original selection.
-    if (!existing.providerOfferOptionKey && selection.sequenceOptionKey && sequenceOptionKey({
+    // Room-move versions belong to the accepted sequence, regardless of later catalog edits.
+    if (existing.roomMoveOptionKey && existing.roomMoveOptionKey !== selection.sequenceOptionKey) return false
+    // Older forms without a saved quote still use the original appointment snapshots.
+    if (!existing.providerOfferOptionKey && !existing.roomMoveOptionKey && selection.sequenceOptionKey && sequenceOptionKey({
       startsAt: selection.requestedStartsAt,
       fixedLocationId: appointments[0].fixedLocationId ?? undefined,
       fixedLocationVersion: appointments[0].bookingLocationVersion?.toISOString(),
@@ -1328,11 +1330,12 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available couples visit.")
       }
     }
-    if (notice && new Date() >= waitlistClaimDeadline({
+    const claimDeadline = notice ? waitlistClaimDeadline({
       startsAt, occupiedStart: scheduledItems[0].startsAt, paid: requiresPrepayment,
       noticeMinutes: context.policy.waitlistMinNoticeMinutes ?? context.policy.minNoticeMinutes,
       manualApproval: option.status === "REQUESTED",
-    })) {
+    }) : null
+    if (claimDeadline && new Date() >= claimDeadline) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
@@ -1435,6 +1438,9 @@ async function createBookingSequenceMutation({
         ...(couplesBooking && { couplesBooking: true }),
         ...(publicRequest?.entryChannel && { entryChannel: publicRequest.entryChannel }),
         ...(publicRequest && option.providerOffer && { providerOfferOptionKey: publicRequest.selection.sequenceOptionKey }),
+        ...(publicRequest && !option.providerOffer && !option.successiveVisit && !option.concurrentPackage
+          && option.items.some(({ roomMoveVersion }) => roomMoveVersion)
+          && { roomMoveOptionKey: publicRequest.selection.sequenceOptionKey }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
         ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),
       },
@@ -1712,10 +1718,15 @@ async function createBookingSequenceMutation({
       })
     }
     if (publicRequest?.waitlistOpeningId) {
+      const now = new Date()
+      // First-come openings have no timed reservation to fence a claim that has become too late.
+      if (!notice?.timedOffer && claimDeadline && now >= claimDeadline) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+      }
       // Retain the receipt across the refresh after the booking removes the opening.
       const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
         where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null, withdrawnAt: null,
-          entry: { ...openWaitlistEntryWhere(new Date()),
+          entry: { ...openWaitlistEntryWhere(now),
             ...((replacement || waitlistFeeWaiverOpeningId) && { practiceId, practiceClientId: practiceClient.id }) } },
         data: { claimedBookingGroupId: bookingGroup.id },
       })
@@ -1783,6 +1794,10 @@ async function createBookingSequenceMutation({
         }
       }
       await closeConfirmedBookingWaitlistEntries(tx, receiptAppointmentId, { staffBooking: Boolean(waitlistEntryId) })
+    }
+    // Prepayment, replacement, and confirmation writes must also finish before a first-come claim closes.
+    if (claimDeadline && !notice?.timedOffer && new Date() >= claimDeadline) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     return {
       prepaymentAppointmentId,

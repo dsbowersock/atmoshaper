@@ -15,7 +15,7 @@ export function StaffWaitlistOpeningTimeFields({ entryId, venues, defaultVenue }
   const [venueId, setVenueId] = useState(defaultVenue.id)
   const [localStart, setLocalStart] = useState("")
   const venue = venues.find(({ id }) => id === venueId) ?? defaultVenue
-  const starts = staffWaitlistOpeningStarts(localStart, venue.timezone, Boolean(venue.id))
+  const starts = staffWaitlistOpeningStarts(localStart, venue.timezone)
   const error = localStart && starts.length === 0 ? "This time does not occur in the selected time zone. Choose another start time." : ""
   const zoneId = `opening-zone-${entryId}`
   const errorId = `opening-time-error-${entryId}`
