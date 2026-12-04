@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 individual fixed-venue waitlist acceptance
+
+Integrated the fixed-venue acceptance for #178 at `5c92c586`. Clients can require a specific published venue or prefer one and accept an eligible alternative. First-come and timed offers keep the exact venue while staff actions recheck current location grants. Desktop and mobile verified first-come and timed claims, staff actions, and guest proof. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 one-payer class group checkout
 
 Integrated #207 at `24ce91a8`. An organizer can reserve named attendees and pay once in the practice's verified Stripe checkout. Confirmed payment creates the full roster together. Desktop and mobile verified competing requests, retry after a lost response, original merchant checks, and purchaser-only receipt access. #208 can now build separate attendee payments. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
