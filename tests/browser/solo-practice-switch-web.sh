@@ -4,6 +4,10 @@ set -euo pipefail
 # Playwright launches this process with its inert provider environment.
 test_port=${PLAYWRIGHT_PORT:?Expected a dedicated browser test port}
 mail_port=${ATMO_SOLO_SWITCH_SMTP_PORT:?Expected a loopback SMTP fixture port}
+# The payment preload is also shared by focused checkout specs without a mailbox.
+if [[ "${ATMO_SOLO_SWITCH_REQUIRE_FULL:-0}" == "1" ]]; then
+  : "${ATMO_WAITLIST_QA_MAILBOX:?Expected a synthetic SMTP mailbox for the complete solo practice switch}"
+fi
 [[ "$test_port" =~ ^[0-9]+$ && "$mail_port" =~ ^[0-9]+$ ]]
 [[ "$PLAYWRIGHT_BASE_URL" == "http://127.0.0.1:$test_port" && "$test_port" != "3000" ]]
 node scripts/assert-browser-qa-database-target.mjs \

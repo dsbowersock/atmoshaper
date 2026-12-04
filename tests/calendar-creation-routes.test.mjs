@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
+import { renderToStaticMarkup } from "react-dom/server"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const requiredCalendarRoutes = [
   "app/calendar/new/page.tsx",
@@ -38,6 +40,46 @@ describe("calendar creation route wiring", () => {
     assert.equal(combined.includes("FullCalendar"), true)
     assert.equal(combined.includes("CalendarOperatorShell"), true)
     assert.equal(combined.includes("AppointmentComposer"), true)
+  })
+
+  it("renders unpaid class creation when merchant readiness cannot be read", async () => {
+    const path = "app/calendar/new/class/page.tsx"
+    const source = await readFile(path, "utf8")
+    const load = createCompiledModuleLoader(import.meta.url)
+    const unwrap = ({ children }) => children
+    const readiness = []
+    let merchantFailed = true
+    const { default: NewClassPage } = load(source, path, {
+      "next/link": unwrap, "lucide-react": { UsersRound: () => null },
+      "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "operator" } }) },
+      "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+      "@/lib/prisma": { prisma: {
+        practiceMembership: {
+          findFirst: async () => ({ practiceId: "practice", practice: { timezone: "UTC" } }),
+          findMany: async () => [{ userId: "operator", user: { name: "Operator" } }],
+        },
+        serviceType: { findMany: async () => [{ name: "Class", variants: [{ id: "variant", name: "Class", durationMinutes: 30 }] }] },
+        calendarResource: { findMany: async () => [{ id: "room", name: "Room" }] },
+        bookingPolicy: { findUnique: async () => ({ allowBookingForOthers: true }) },
+      } },
+      "@/lib/practice-payments/class-group-service": { canPublishClassGroupPayment: async () => {
+        if (merchantFailed) throw new Error("Payment readiness unavailable")
+        return true
+      } },
+      "@/components/ui/app-surface": { AppSurface: unwrap },
+      "@/components/ui/button": { Button: unwrap },
+      "@/components/ui/card": { Card: unwrap, CardContent: unwrap, CardDescription: unwrap, CardHeader: unwrap, CardTitle: unwrap },
+      "../../calendar-operator-shell": { CalendarOperatorShell: unwrap },
+      "./class-form": { ClassForm: ({ allowGroupPayment }) => {
+        readiness.push(allowGroupPayment)
+        return "Create class"
+      } },
+    })
+    const render = async () => renderToStaticMarkup(await NewClassPage({}))
+    assert.match(await render(), /Create class/)
+    merchantFailed = false
+    assert.match(await render(), /Create class/)
+    assert.deepEqual(readiness, [false, true])
   })
 
   it("exposes server actions for creation, rescheduling, preferences, availability, and request review", async () => {

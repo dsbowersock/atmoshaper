@@ -221,9 +221,15 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
       }
     },
     async close() {
-      await setClockOffset(0)
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
-      if (requestFailure) throw requestFailure
+      // A broken clock file must still release the port for the next worker.
+      const teardown = await Promise.allSettled([
+        setClockOffset(0),
+        new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
+      ])
+      const errors = teardown.flatMap((result) => result.status === "rejected" ? [result.reason] : [])
+      if (requestFailure) errors.push(requestFailure)
+      if (errors.length === 1) throw errors[0]
+      if (errors.length) throw new AggregateError(errors, "Solo practice payment fixture cleanup failed.")
     },
   }
 }

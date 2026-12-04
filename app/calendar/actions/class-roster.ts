@@ -309,7 +309,6 @@ export async function cancelCreditClassSeat(
       })
       if (!calendarClass) return null
       const window = classAttendanceWindow(calendarClass)
-      const now = new Date()
       const seat = await tx.calendarClassEnrollment.findFirst({
         where: { id: enrollmentId, classId, attendance: "RESERVED", courseEnrollment: false, attendeeShareId: null, groupOrderId: null,
           practiceClient: { practiceId, ...(!staffEventId && { userId }) } },
@@ -325,6 +324,7 @@ export async function cancelCreditClassSeat(
         })
         return prior && { eventId: calendarClass.eventId, restored: Boolean(prior.creditRestoredAt) }
       }
+      const now = new Date()
       if (now >= window.startsAt || window.startsAt.toISOString() !== startsAt || window.endsAt.toISOString() !== endsAt
         || !readCreditCancellationPolicy(seat.creditRedemption?.cancellationPolicy)) return null
       const recorded = await recordBookingCreditCancellation(tx, {

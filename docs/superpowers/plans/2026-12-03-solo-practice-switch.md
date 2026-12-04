@@ -11,6 +11,6 @@ Use a credential-free checkout and an authorized disposable loopback Browser QA 
 - Set `ATMO_SOLO_SWITCH_CLOCK` to a unique temporary file under `/tmp` containing `0`. The fixture advances and resets its own clock during each browser case.
 - Set `ATMO_SOLO_SWITCH_STRIPE_PORT` to a free port for the loopback Stripe adapter.
 - Start a loopback SMTP sink that accepts only synthetic `@example.invalid` addresses. Set `ATMO_SOLO_SWITCH_SMTP_PORT` to its listen port and `ATMO_WAITLIST_QA_MAILBOX` to its newline-delimited JSON mailbox. Each line contains `recipient` and decoded plain-text `data`.
-- Set `PLAYWRIGHT_START_COMMAND='bash tests/browser/solo-practice-switch-web.sh'` and run `npm run test:browser -- --project=desktop-chromium --project=mobile-chromium tests/browser/solo-practice-switch.spec.ts`.
+- Set `ATMO_SOLO_SWITCH_REQUIRE_FULL=1` and `PLAYWRIGHT_START_COMMAND='bash tests/browser/solo-practice-switch-web.sh'`. Run `npm run test:browser -- --project=desktop-chromium --project=mobile-chromium tests/browser/solo-practice-switch.spec.ts`. The complete run fails if a required fixture input is missing.
 
 The standard Chromium CI lanes cover the import, publishing, booking, confirmation, and rescheduling steps. The complete run uses the two loopback provider adapters. External merchant onboarding, live provider acceptance, and cash recording require their own verification.

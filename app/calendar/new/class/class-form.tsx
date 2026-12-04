@@ -30,6 +30,8 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
   const [sessionCount, setSessionCount] = useState("4")
   const [course, setCourse] = useState(false)
   const [dropIns, setDropIns] = useState(false)
+  // Keep the choice through validation responses and while course enrollment hides payment.
+  const [payment, setPayment] = useState<"none" | "organizer" | "attendee">("none")
   const recurring = repeat !== "none"
   const courseOffered = recurring && published && course
   const count = Number(sessionCount)
@@ -99,15 +101,15 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
         <fieldset className="space-y-2 text-sm">
           <legend className="mb-2 font-medium">Class payments</legend>
           <label className="flex items-start gap-2">
-            <input className="mt-1" type="radio" name="classPayment" value="none" defaultChecked />
+            <input className="mt-1" type="radio" name="classPayment" value="none" checked={payment === "none"} onChange={() => setPayment("none")} />
             Reserve seats without online payment.
           </label>
           <label className="flex items-start gap-2">
-            <input className="mt-1" type="radio" name="classPayment" value="organizer" />
+            <input className="mt-1" type="radio" name="classPayment" value="organizer" checked={payment === "organizer"} onChange={() => setPayment("organizer")} />
             Collect the service price per seat through one Stripe checkout for each group.
           </label>
           <label className="flex items-start gap-2">
-            <input className="mt-1" type="radio" name="classPayment" value="attendee" />
+            <input className="mt-1" type="radio" name="classPayment" value="attendee" checked={payment === "attendee"} onChange={() => setPayment("attendee")} />
             Let each named attendee pay for their own seat.
           </label>
         </fieldset>

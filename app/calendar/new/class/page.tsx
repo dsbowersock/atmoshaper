@@ -60,7 +60,8 @@ export default async function NewClassPage({
       select: { id: true, name: true },
     }),
     prisma.bookingPolicy.findUnique({ where: { practiceId: membership.practiceId }, select: { allowBookingForOthers: true } }),
-    canPublishClassGroupPayment(membership.practiceId),
+    // Merchant readiness only gates paid classes. Scheduling reads still need to succeed.
+    canPublishClassGroupPayment(membership.practiceId).catch(() => false),
   ])
   const serviceOptions = services.flatMap((service) => service.variants.map((variant) => ({
     id: variant.id,

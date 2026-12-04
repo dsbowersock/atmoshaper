@@ -153,13 +153,13 @@ test("staff publish a class and concurrent client bookings fill only the availab
       await expect(reserve(client)).toBeVisible()
     }
     // Hold both browser POSTs at the boundary, then release them together.
-    let submitted = 0
+    const submitted = new Set<Page>()
     let release: () => void = () => {}
     const bothSubmitted = new Promise<void>((resolve) => { release = resolve })
     await Promise.all([first, second].map((client) => client.route(`**${bookingPath}`, async (route) => {
       if (route.request().method() === "POST") {
-        submitted += 1
-        if (submitted === 2) release()
+        submitted.add(client)
+        if (submitted.size === 2) release()
         await bothSubmitted
       }
       await route.continue()
@@ -482,10 +482,23 @@ test("class checkout reserves and settles the whole named group through one orig
     await page.goto(`/calendar/new/class?practice=${practiceId}&startsAt=${date}T09:00`)
     await page.getByLabel("Class title").fill(classTitle)
     await page.getByLabel("Room or resource").selectOption(roomId)
-    await page.getByLabel("Capacity").fill("3")
     await page.getByLabel("Client-facing class").check()
-    await page.getByLabel("Collect the service price per seat through one Stripe checkout for each group.").check()
-    await page.getByRole("button", { name: "Create class" }).click()
+    const organizerPayment = page.getByRole("radio", { name: "Collect the service price per seat through one Stripe checkout for each group." })
+    await organizerPayment.check()
+    await page.getByLabel("Repeat", { exact: true }).selectOption("weekly")
+    const courseEnrollment = page.getByLabel("Offer enrollment for the full course")
+    await courseEnrollment.check()
+    await expect(organizerPayment).toHaveCount(0)
+    await courseEnrollment.uncheck()
+    await expect(organizerPayment).toBeChecked()
+    await page.getByLabel("Repeat", { exact: true }).selectOption("none")
+    const create = page.getByRole("button", { name: "Create class" })
+    await page.getByLabel("Capacity").fill("2147483648")
+    await create.click()
+    await expect(page.getByRole("alert").filter({ hasText: "Enter a valid seat capacity." })).toBeVisible()
+    await expect(organizerPayment).toBeChecked()
+    await page.getByLabel("Capacity").fill("3")
+    await create.click()
     await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible()
     const rosterUrl = page.url()
 
@@ -568,8 +581,12 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(other.getByRole("heading", { name: "Pay $30.00" })).toBeVisible()
     expect(payments.checkouts.size).toBe(2)
     const current = [...payments.checkouts.values()][1]
-    expect((await payments.deliver(page, current, "checkout.session.completed", "acct_AnotherMerchant")).status()).toBe(204)
     current.status = "paid"
+    current.amountReceived = 3000
+    expect((await payments.deliver(page, current, "checkout.session.completed", "acct_AnotherMerchant")).status()).toBe(204)
+    await page.reload()
+    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+
     current.amountReceived = 1500
     expect((await payments.deliver(page, current, "checkout.session.completed")).status()).toBe(503)
     expect((await payments.deliver(page, firstCheckout, "checkout.session.completed")).status()).toBe(204)
@@ -604,7 +621,9 @@ test("class checkout reserves and settles the whole named group through one orig
     await page.reload()
     await expect(attendance).toHaveValue("ATTENDED")
   } finally {
-    await Promise.all(customerContexts.map((account) => account.close()))
+    // A failed browser close must still allow payment and database teardown.
+    const teardown = await Promise.allSettled([...customerContexts.map((account) => account.close()), payments.close()])
+    const errors = teardown.flatMap((result) => result.status === "rejected" ? [result.reason] : [])
     try {
       await prisma.calendarClassGroupOrder.deleteMany({ where: { calendarClass: { event: { practiceId } } } })
       await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
@@ -613,9 +632,10 @@ test("class checkout reserves and settles the whole named group through one orig
       await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
       await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
       await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    } finally {
-      await payments.close()
+    } catch (error) {
+      errors.push(error)
     }
+    if (errors.length) throw new AggregateError(errors, "Class group fixture cleanup failed.")
   }
 })
 

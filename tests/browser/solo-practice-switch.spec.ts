@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { devices, expect, test, type Locator, type Page } from "@playwright/test"
-import { dateAtMinute } from "../../lib/calendar.js"
+import { devices, expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
+import { calendarDateParts, dateAtMinute } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -88,7 +88,25 @@ async function expectCalendarReservation(page: Page, event: Locator, startsAt: s
 }
 
 test("an independent practice switches its scheduling and booking to a practice-owned link", async ({ page, context, browser, baseURL, isMobile }) => {
-  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  const authorized = isBrowserQaDatabaseTargetAuthorized()
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX?.trim()
+  // Running this spec with either payment input opts into the complete local journey.
+  const requireFull = process.env.ATMO_SOLO_SWITCH_REQUIRE_FULL === "1"
+    || Boolean(process.env.ATMO_SOLO_SWITCH_STRIPE_PORT || process.env.ATMO_SOLO_SWITCH_CLOCK)
+  if (requireFull) {
+    const web = baseURL && new URL(baseURL)
+    if (!authorized || !web || web.protocol !== "http:" || web.hostname !== "127.0.0.1"
+      || new URL(process.env.DATABASE_URL!).hostname !== "127.0.0.1"
+      || new URL(process.env.DIRECT_URL!).hostname !== "127.0.0.1") {
+      throw new Error("The complete solo practice switch requires authorized loopback Browser QA.")
+    }
+    if (!mailbox || !process.env.ATMO_SOLO_SWITCH_STRIPE_PORT || !process.env.ATMO_SOLO_SWITCH_CLOCK) {
+      throw new Error("The complete solo practice switch requires the SMTP mailbox, Stripe fixture port, and fixture clock.")
+    }
+  } else {
+    test.skip(!authorized, "Requires an explicitly approved disposable Browser-QA database.")
+    test.info().annotations.push({ type: "coverage", description: "Partial solo practice switch without synthetic reception payment." })
+  }
   if (!baseURL) throw new Error("Solo practice switch QA needs a base URL.")
   test.setTimeout(240_000)
 
@@ -102,8 +120,13 @@ test("an independent practice switches its scheduling and booking to a practice-
   }))
   const users = [owner, buyer, ...waiters]
   const legacyEmail = `legacy-${run}@example.invalid`
-  const date = (offset: number) => new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short" })
-    .format(new Date(Date.now() + offset * 86_400_000))
+  // Anchor to the practice date, then advance calendar days across DST changes.
+  const today = new Date(`${calendarDateParts(new Date(), timeZone).date}T00:00:00.000Z`)
+  const date = (offset: number) => {
+    const day = new Date(today)
+    day.setUTCDate(day.getUTCDate() + offset)
+    return day.toISOString().slice(0, 10)
+  }
   const firstDay = date(2)
   const movedDay = date(3)
   const rebookDay = date(5)
@@ -112,14 +135,16 @@ test("an independent practice switches its scheduling and booking to a practice-
     ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], viewport: page.viewportSize(), locale: "en-US", timezoneId: timeZone,
   }
   const customer = await browser.newContext(profile)
-  const waiterContexts = await Promise.all(waiters.map(() => browser.newContext(profile)))
-  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
-  const payments = await startSoloPracticePaymentFixture()
-  const sessionAge = payments ? 7 * 24 * 60 * 60 : undefined
-  const client = await customer.newPage()
+  const waiterContexts: BrowserContext[] = []
+  let paymentFixture: Awaited<ReturnType<typeof startSoloPracticePaymentFixture>> = null
   let practiceId: string | null = null
 
   try {
+    const payments = await startSoloPracticePaymentFixture()
+    paymentFixture = payments
+    if (requireFull && !payments) throw new Error("The complete solo practice switch requires the Stripe fixture.")
+    const sessionAge = payments ? 7 * 24 * 60 * 60 : undefined
+    const client = await customer.newPage()
     await prisma.$transaction([
       ...users.map((actor) => prisma.user.create({ data: {
         ...actor, emailVerified: new Date(),
@@ -336,8 +361,10 @@ test("an independent practice switches its scheduling and booking to a practice-
         const windowEnd = payments ? "11:45" : "10:45"
         const timeLabel = payments ? "11:15" : "10:15"
         const registered: Page[] = []
-        for (const [index, waiter] of waiterContexts.entries()) {
-          await installSignedInSessionCookie(waiter, baseURL, waiters[index], sessionAge)
+        for (const [index, actor] of waiters.entries()) {
+          const waiter = await browser.newContext(profile)
+          waiterContexts.push(waiter)
+          await installSignedInSessionCookie(waiter, baseURL, actor, sessionAge)
           const claimant = await waiter.newPage()
           if (payments) await claimant.clock.setFixedTime(new Date(iso(movedDay, 11 * 60 + 1)))
           await claimant.goto(published)
@@ -407,18 +434,25 @@ test("an independent practice switches its scheduling and booking to a practice-
       await test.step.skip("Email only matching waitlist clients and let simultaneous claims secure one exact opening", () => {})
     }
   } finally {
-    await Promise.all([customer.close(), ...waiterContexts.map((waiter) => waiter.close()), payments?.close()])
-    const ownedPractice = practiceId ?? (await prisma.practice.findFirst({ where: { createdById: owner.id }, select: { id: true } }))?.id
-    if (ownedPractice) {
-      await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: ownedPractice } } } })
-      await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: ownedPractice } } })
-      await prisma.calendarEvent.deleteMany({ where: { practiceId: ownedPractice } })
-      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: ownedPractice } })
-      await prisma.practice.delete({ where: { id: ownedPractice } })
+    // The fixture can report a saved Stripe error after closing. Always remove synthetic rows.
+    const teardown = await Promise.allSettled([customer.close(), ...waiterContexts.map((waiter) => waiter.close()), paymentFixture?.close()])
+    const errors = teardown.flatMap((result) => result.status === "rejected" ? [result.reason] : [])
+    try {
+      const ownedPractice = practiceId ?? (await prisma.practice.findFirst({ where: { createdById: owner.id }, select: { id: true } }))?.id
+      if (ownedPractice) {
+        await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: ownedPractice } } } })
+        await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: ownedPractice } } })
+        await prisma.calendarEvent.deleteMany({ where: { practiceId: ownedPractice } })
+        await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: ownedPractice } })
+        await prisma.practice.delete({ where: { id: ownedPractice } })
+      }
+      const userIds = users.map(({ id }) => id)
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+    } catch (error) {
+      errors.push(error)
     }
-    const userIds = users.map(({ id }) => id)
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+    if (errors.length) throw new AggregateError(errors, "Solo practice fixture cleanup failed.")
   }
 })

@@ -72,3 +72,45 @@ for (const intent of ["accept", "place", "join"]) {
     }
   })
 }
+
+test("staff can release an unpaid seat but cannot detach a credit redemption from the roster", async () => {
+  const startsAt = new Date("2100-01-02T12:00:00Z")
+  const endsAt = new Date("2100-01-02T13:00:00Z")
+  const session = { id: "class", waitlistEnabled: true, event: { practice: { bookingPolicy: { classWaitlistEnabled: true } } } }
+  const seats = new Map([
+    ["legacy-pass", { cancellationPolicy: null }],
+    ["active-pass", { cancellationPolicy: { ordinary: true } }],
+    ["unpaid", null],
+  ])
+  const audits = []
+  const tx = {
+    calendarClass: { findFirst: async () => session },
+    calendarClassEnrollment: { deleteMany: async ({ where }) => {
+      assert.equal(where.classId, session.id)
+      assert.equal(where.attendance, "RESERVED")
+      assert.deepEqual(where.practiceClient, { practiceId: "practice" })
+      const redemption = seats.get(where.id)
+      if (!seats.has(where.id) || (where.creditRedemption === null && redemption !== null)) return { count: 0 }
+      return { count: Number(seats.delete(where.id)) }
+    } },
+    calendarAuditLog: { create: async ({ data }) => audits.push(data) },
+  }
+  const { manageStaffClassWaitlist } = load(source, path, {
+    "next/cache": { revalidatePath() {} },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "operator" } }) },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/prisma": { prisma: { $transaction: (work) => work(tx) } },
+    "@/lib/class-booking": {
+      classAttendanceWindow: () => ({ startsAt, endsAt }),
+      classRosterPath: () => "/calendar/classes/event", lockClassEnrollment: async () => {},
+      offersUnpaidIndividualClassSeats: () => true, publicClassWhere: () => ({}), staffClassScope: () => ({}),
+    },
+    "./access": { assertCalendarLocationChange: async () => {}, lockCalendarOperatorAccess: async () => {}, STAFF_ROLES: ["OWNER"] },
+  })
+  const release = (id) => manageStaffClassWaitlist("practice", "event", startsAt.toISOString(), endsAt.toISOString(), "release", id)
+  assert.equal((await release("legacy-pass")).status, "error")
+  assert.equal((await release("active-pass")).status, "error")
+  assert.equal((await release("unpaid")).status, "saved")
+  assert.deepEqual([...seats.keys()], ["legacy-pass", "active-pass"])
+  assert.deepEqual(audits.map(({ metadata }) => metadata.enrollmentId), ["unpaid"])
+})

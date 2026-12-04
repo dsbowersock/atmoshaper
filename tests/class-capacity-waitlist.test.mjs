@@ -34,8 +34,14 @@ test("a capacity override adds one named seat when payment holds fill the publis
         return enrollment
       },
     },
-    calendarClassGroupOrder: { aggregate: async () => ({ _sum: { seatCount: groupHold.seatCount } }) },
-    calendarClassAttendeeShare: { count: async () => Number(attendeeHold.status === "PENDING") },
+    calendarClassGroupOrder: { aggregate: async ({ where }) => {
+      assert.equal(where.classId, session.id)
+      return { _sum: { seatCount: where.status === groupHold.status ? groupHold.seatCount : 0 } }
+    } },
+    calendarClassAttendeeShare: { count: async ({ where }) => {
+      assert.equal(where.classId, session.id)
+      return Number(where.OR?.some((condition) => condition.attempts?.some?.status === attendeeHold.status))
+    } },
     calendarClassWaitlistEntry: {
       deleteMany: async ({ where }) => {
         waitlist = waitlist.filter((entry) => !matches(entry, where))
