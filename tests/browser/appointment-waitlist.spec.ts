@@ -581,7 +581,12 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await bothPage.goto(bothEntry)
     await bothPage.getByRole("button", { name: "Turn off SMS notices" }).click()
     await expect(bothPage.getByText("Opening notices Email", { exact: true })).toBeVisible()
-    await page.goto(text.message.match(leave)![0])
+    const leaveUrl = text.message.match(leave)![0]
+    const alteredLeaveUrl = leaveUrl.slice(0, -1) + (leaveUrl.endsWith("0") ? "1" : "0")
+    await page.goto(alteredLeaveUrl)
+    await page.getByRole("button", { name: "Leave waitlist", exact: true }).click()
+    await expect(page.getByText("If the entry was active, it is now closed and will stop receiving notices.")).toBeVisible()
+    await page.goto(leaveUrl)
     await expect(page.getByRole("heading", { name: "Leave appointment waitlist" })).toBeVisible()
     await expect(page.getByText("Synthetic SMS practice")).toHaveCount(0)
     await smsPage.goto(smsEntry)
