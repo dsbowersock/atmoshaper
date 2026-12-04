@@ -4426,11 +4426,13 @@ test("theme switcher uses the compact toggle below desktop widths", async ({ pag
 
 test("homepage launcher labels remain contained on narrow and tablet screens", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
+  // Measure the exposed region while the fallback and streamed dashboard can both be in the DOM.
+  const launcher = page.getByRole("region", { name: "Start here", exact: true }).getByTestId("home-launcher")
   for (const viewport of [{width:320,height:640},{width:390,height:844},{width:768,height:1024}]) {
     await page.setViewportSize(viewport)
     await page.goto("/", { waitUntil: "domcontentloaded" })
-    await expect(page.getByTestId("home-launcher")).toBeVisible()
-    const metrics = await page.getByTestId("home-launcher").locator(":scope > *").evaluateAll((elements) => elements.map((element) => ({client:element.clientWidth,scroll:element.scrollWidth})))
+    await expect(launcher).toBeVisible()
+    const metrics = await launcher.locator(":scope > *").evaluateAll((elements) => elements.map((element) => ({client:element.clientWidth,scroll:element.scrollWidth})))
     expect(metrics).toHaveLength(6)
     for (const metric of metrics) expect(metric.scroll).toBeLessThanOrEqual(metric.client+1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
