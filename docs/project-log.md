@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 SMS booking actions and category waitlist
+
+Integrated #215 at `97ef2466` for scoped booking actions from verified SMS replies and #188 at `102dbaf6` for category requests and immutable service selection. Both passed desktop and mobile. At `da82de14`, unavailable earlier notices no longer occupy every delivery recovery batch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 Calendar permissions by role and location
 
 Integrated #222 at `96ef90e3` after correcting two Square visibility and current-role checks. Owners can assign visibility and change rights by location, and stale actions recheck active grants. Desktop and mobile verified revoked access for staff offers and appointment progress. #223 can now use the same authorization. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
