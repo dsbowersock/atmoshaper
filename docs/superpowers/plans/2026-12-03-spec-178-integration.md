@@ -583,6 +583,18 @@ The full 46-ticket local suite passed 6,366 tests with 10 environment-dependent 
 
 #225 has started independently. #219 is checking expiry of reserved gift credit, and #230 is verifying personal calendar downloads on both devices.
 
+The follow-up picker rerun passed both stale-selection and missing-processor cases on each device at `f0d3f9f7`. That exact 48-ticket head was pushed to draft PR #237, with 48 issue close references and zero deployments. Codex completed with zero findings. Browser build and offline Browser QA passed. The trusted coverage job still reports incomplete CodeRabbit coverage. The dedicated CLI confirmed the first missing range `db095613..52036321` and its 80 paths, then failed before review with `con_err: webSocket connection failed`. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47280485283) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47280485408) · [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47281097791)
+
+### Batch 47 · Download a client appointment calendar event
+
+**Integrated source** `6a2032879429d629cab14fd98f7fd480e02bde53` · **Ticket** #230
+
+A confirmed client can download one generic `.ics` event per appointment through the signed-in booking, guest management, or verified delegated attendance flow. The same database snapshot checks current access and confirmation. The accepted client times carry through timezone changes, and the stable UID and persisted appointment revision follow a changed reservation.
+
+Both devices passed existing booking self-service and the corrected calendar download. The new case checked the three booking access paths, daylight-saving fallback, changed venue and time from an already-open page, private-field exclusion, and loss of access after cancellation. Forty focused cases, TypeScript, lint, Prisma, and the browser lane inventory passed. The independent timestamp regression failed against the earlier serializer and passed after the persisted-revision correction. A supplemental broad harness was interrupted for the next browser run. Third-party calendar app import remains unverified. [Calendar download evidence](2026-12-04-client-appointment-calendar.md)
+
+#230 has no native dependents. #219 and #225 continue, and independent discovery work (#235) can start.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
