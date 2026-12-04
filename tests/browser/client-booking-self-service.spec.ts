@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page, type Route } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
-import { createClientBookingToken } from "../../lib/client-booking-access"
+import { createAttendanceToken } from "../../lib/booking-attendee"
+import { accountClientBookingHref, createClientBookingToken } from "../../lib/client-booking-access"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
@@ -202,5 +204,140 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, buyer.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, buyer.id] } } })
+  }
+})
+
+function calendarButton(page: Page) {
+  return page.getByRole("button", { name: "Add to calendar", exact: true })
+}
+
+/** A visible SSR button can precede the action handler during a cold navigation. */
+async function readyCalendarButton(button: Locator) {
+  await expect(button).toBeVisible()
+  await expect.poll(() => button.evaluate((node) =>
+    Object.keys(node).some((property) => property.startsWith("__reactProps")),
+  )).toBe(true)
+}
+
+async function downloadAppointment(page: Page) {
+  const button = calendarButton(page)
+  await readyCalendarButton(button)
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()])
+  expect(download.suggestedFilename()).toBe("appointment.ics")
+  return (await readFile(await download.path(), "utf8")).replaceAll("\r\n ", "")
+}
+
+test("confirmed buyers and verified guests can save the accepted appointment, with access checked again before export", async ({ browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Appointment calendar Browser QA needs a base URL.")
+  test.setTimeout(150_000)
+
+  const run = randomUUID()
+  const practiceId = `calendar-export-${run}`
+  const person = (role: string) => ({ id: `${role}-${run}`, name: `Synthetic ${role}`, email: `${role}-${run}@example.invalid`, authSessionVersion: 0 })
+  const buyer = person("buyer")
+  const owner = person("owner")
+  const expires = new Date(Date.now() + 60 * 60_000)
+  const startsAt = new Date("2030-11-03T05:30:00.000Z")
+  const endsAt = new Date("2030-11-03T06:30:00.000Z")
+  const timezone = "America/New_York"
+  const serviceName = "Synthetic sensitive service"
+  const practiceName = "Synthetic private practice"
+  const attendeeEmail = `guest-${run}@example.invalid`
+  const secret = process.env.AUTH_SECRET ?? ""
+  const accountContext = await browser.newContext({ timezoneId: "America/Los_Angeles" })
+  const guestContext = await browser.newContext()
+  const staffContext = await browser.newContext()
+  try {
+    await prisma.$transaction([
+      ...[buyer, owner].map((user) => prisma.user.create({ data: { ...user, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+          documentKey: key, documentVersion: version,
+        })) },
+      } })),
+      prisma.practice.create({ data: { id: practiceId, slug: practiceId, name: practiceName, timezone,
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+      } }),
+    ])
+    const [service, accountClient, guestClient] = await prisma.$transaction([
+      prisma.serviceType.create({ data: { practiceId, name: serviceName, durationMinutes: 60 } }),
+      prisma.practiceClient.create({ data: { practiceId, userId: buyer.id, displayName: buyer.name } }),
+      prisma.practiceClient.create({ data: { practiceId, email: attendeeEmail, displayName: "Synthetic guest" } }),
+    ])
+    const group = await prisma.bookingGroup.create({ data: {
+      practiceId, practiceClientId: accountClient.id, requestedPressureLevel: 1, status: "CONFIRMED",
+    } })
+
+    async function createVisit(practiceClientId: string, status: "CONFIRMED" | "REQUESTED", attendee = false) {
+      const event = await prisma.calendarEvent.create({ data: {
+        practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", status, title: serviceName, timezone,
+        startsAt: new Date("2030-11-03T05:10:00.000Z"), endsAt: new Date("2030-11-03T06:45:00.000Z"),
+      } })
+      return prisma.appointment.create({ data: {
+        practiceId, practiceClientId, therapistId: owner.id, serviceTypeId: service.id, eventId: event.id,
+        startsAt, endsAt, bookingTimezone: timezone, status, notes: "Synthetic private visit notes",
+        servicePriceCents: 17235, serviceCurrency: "USD", bookingLocation: "Synthetic private location",
+        ...(attendee && { attendeeKind: "GUEST", attendeeName: "Synthetic named attendee", attendeeEmail,
+          bookingGroupId: group.id, bookingGroupOrder: 0 }),
+      } })
+    }
+
+    const confirmed = await createVisit(accountClient.id, "CONFIRMED", true)
+    const requested = await createVisit(accountClient.id, "REQUESTED")
+    const guest = await createVisit(guestClient.id, "CONFIRMED")
+    const confirmedPath = accountClientBookingHref(confirmed.id)
+    await installSignedInSessionCookie(accountContext, baseURL, buyer)
+    const page = await accountContext.newPage()
+    await installSignedInSessionCookie(staffContext, baseURL, owner)
+    const guestPage = await guestContext.newPage()
+    const staffPage = await staffContext.newPage()
+
+    await page.goto(confirmedPath)
+    await expect(page.getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
+    await expect(page.getByText(/Finish .*1:30 AM EST/)).toBeVisible()
+    const file = await downloadAppointment(page)
+    expect(file).toContain("DTSTART:20301103T053000Z\r\nDTEND:20301103T063000Z\r\n")
+    expect(file).toContain("SUMMARY:Appointment\r\n")
+    expect(file).not.toMatch(/Synthetic|17235|172\.35|example\.invalid|20301103T051000Z|20301103T064500Z/)
+
+    const guestToken = createClientBookingToken(guest, expires, secret)
+    await guestPage.goto(`/book/manage/guest#${guestToken}`)
+    expect(await downloadAppointment(guestPage)).toContain("DTSTART:20301103T053000Z\r\n")
+
+    const attendanceToken = createAttendanceToken(confirmed, expires, secret)
+    await guestPage.goto(`/book/attendance#${attendanceToken}`)
+    const attendeeFile = await downloadAppointment(guestPage)
+    const uid = /\r\nUID:[^\r\n]+/
+    expect(attendeeFile.match(uid)?.[0]).toBe(file.match(uid)?.[0])
+
+    const expired = createClientBookingToken(guest, new Date(Date.now() - 1000), secret)
+    await guestPage.goto(`/book/manage/guest#${expired}`)
+    await expect(guestPage.getByText("This booking link is unavailable")).toBeVisible()
+    await expect(calendarButton(guestPage)).toHaveCount(0)
+
+    await staffPage.goto(confirmedPath)
+    await expect(staffPage.getByText("This booking is unavailable")).toBeVisible()
+    await expect(calendarButton(staffPage)).toHaveCount(0)
+
+    await page.goto(accountClientBookingHref(requested.id))
+    await expect(page.getByText("Awaiting approval or booking setup").first()).toBeVisible()
+    await expect(calendarButton(page)).toHaveCount(0)
+
+    await page.goto(confirmedPath)
+    await readyCalendarButton(calendarButton(page))
+    await prisma.$transaction([
+      prisma.appointment.update({ where: { id: confirmed.id }, data: { status: "CANCELLED" } }),
+      prisma.calendarEvent.update({ where: { id: confirmed.eventId }, data: { status: "CANCELLED", blocksAvailability: false } }),
+    ])
+    await calendarButton(page).click()
+    await expect(page.getByText("Calendar download is unavailable. Reopen your booking to review its status.")).toBeVisible()
+    await page.reload()
+    await expect(calendarButton(page)).toHaveCount(0)
+  } finally {
+    await Promise.all([accountContext.close(), guestContext.close(), staffContext.close()])
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [buyer.id, owner.id] } } })
+    await prisma.user.deleteMany({ where: { id: { in: [buyer.id, owner.id] } } })
   }
 })

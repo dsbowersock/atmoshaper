@@ -16,11 +16,11 @@ const attendanceScope = {
 } satisfies Prisma.AppointmentWhereInput
 
 /** Project only this guest's confirmed itinerary. Group siblings may have separate attendees. */
-export async function readBookingAttendance(token: string) {
+export async function readBookingAttendance(token: string, db: Prisma.TransactionClient = prisma) {
   const id = clientBookingTokenId(token)
   if (!id) return null
   const now = new Date()
-  const anchor = await prisma.appointment.findFirst({
+  const anchor = await db.appointment.findFirst({
     where: { id, ...attendanceScope, OR: [
       { bookingGroupOrder: 0 },
       { bookingGroupOrder: 1, bookingGroup: { couplesBooking: true } },
@@ -40,9 +40,9 @@ export async function readBookingAttendance(token: string) {
     || anchor.practiceClient.practiceId !== anchor.practiceId || anchor.event.practiceId !== anchor.practiceId
     || anchor.bookingGroup?.practiceId !== anchor.practiceId || anchor.bookingGroup.practiceClientId !== anchor.practiceClientId
     || !verifyAttendanceToken(token, anchor, getAuthSecret(), now)
-    || await appointmentPilotBookingAccess(prisma, anchor.practiceId, anchor.practiceClient.userId) !== "public") return null
+    || await appointmentPilotBookingAccess(db, anchor.practiceId, anchor.practiceClient.userId) !== "public") return null
 
-  const appointments = await prisma.appointment.findMany({
+  const appointments = await db.appointment.findMany({
     where: { ...attendanceScope, practiceId: anchor.practiceId, practiceClientId: anchor.practiceClientId,
       event: { ...attendanceScope.event, practiceId: anchor.practiceId }, bookingGroupId: anchor.bookingGroupId,
       ...(anchor.bookingGroup.couplesBooking && { id: anchor.id }),
