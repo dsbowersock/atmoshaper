@@ -119,7 +119,7 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     for (const response of await Promise.all([sweep(), sweep()])) expect(response.ok()).toBeTruthy()
     await expect.poll(recipients).toEqual([oldest.email, higherPrice.email, higherPriceLater.email])
     await secondRecipient.reload()
-    await expect(secondRecipient.getByText("This waitlist opening is unavailable.")).toBeVisible()
+    await expect(secondRecipient.getByRole("main").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
 
     await thirdRecipient.goto(await openingLink(2))
     await thirdRecipient.getByRole("button", { name: "Decline this offer" }).click()
