@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 scoped CodeRabbit waitlist corrections
+
+CodeRabbit completed the 55-path waitlist scope at `1fcea729` and posted 16 findings. The integrated source `97a48de6` addresses 15 supported findings. The remaining proposed offer deadline change was refuted by the exact-released-capacity matcher and a regression. The correction also preserves accepted generic venue snapshots after the owner removes the current public label. Combined verification passed 191 focused checks with zero skips, TypeScript, scoped lint, and Prisma generation and validation. Browser evidence includes both devices for staff venue permissions, repeated time and synthetic notification channels, plus desktop timed advancement. The hosted build will verify mobile timed advancement. The 93-path next review awaits included quota. [CodeRabbit receipt](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192013824)
+
 ## December 4 first-party service actions
 
 Integrated the first-party portion of #236 from `2959bd89b5778893164465289460d34aaef7dcd9`. An Owner with a saved roster and scheduling access can configure eligible Book, Request, and Call actions while the page is in draft. A Call-only page can go live without available online times. Rendered public and direct-service pages hid the phone before publication and after withdrawal. Request uses current availability, terms, and manual approval.
