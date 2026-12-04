@@ -6,6 +6,7 @@ import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { getCurrentSession } from "@/auth"
+import { publicBookingEntryChannel } from "@/lib/public-booking-entry-channel"
 import { getAuthSecret } from "@/lib/auth-env"
 import { attendeeBookingAllowed, parseBookingAttendee, type BookingAttendee } from "@/lib/booking-attendee"
 import { appointmentNoticeChoice, type AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
@@ -156,6 +157,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   successiveServices?: SuccessiveServiceChoice[]
   concurrentServiceVariantIds?: string[]
   waitlistOpeningId: string
+  entryChannel: ReturnType<typeof publicBookingEntryChannel>
   sequenceOptionKey: string
   merchantTerms: string[]
   prepaymentPolicyVersion: string
@@ -400,6 +402,9 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     ...(fixedLocationId ? { fixedLocationId } : {}),
     ...(mobileVisitAddress ? { mobilePostalCode: mobileVisitAddress.postalCode } : {}),
   }
+  // Entry metadata never participates in booking authority or creates a second request identity.
+  const entryChannel = replacement || waitlistOpeningId || isAppointmentPilotPractice(practiceId) ? null
+    : publicBookingEntryChannel(formData.get("entryToken"), practiceId, getAuthSecret())
   const owner = publicBookingRequestOwner(selection)
   return {
     userId,
@@ -421,7 +426,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
       sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion,
       prepaymentTotal, depositTerms, cardReserveTerms,
-      attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request, credit },
+      attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request, credit, entryChannel },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -531,7 +536,8 @@ function publicBookingPersistedSelectionMatches(
   if (selection.credit ? !redemption || !matchesBookingCreditSelection(redemption, selection.credit)
     || redemption.reviewedPaymentPolicy !== selection.prepaymentPolicyVersion : Boolean(redemption)) return false
 
-  if ((existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
+  if ((existing.entryChannel ?? null) !== selection.entryChannel
+    || (existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
     || (existing.prepayment?.policyVersion ?? redemption?.reviewedPaymentPolicy ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.depositTermsKey ?? "") !== selection.depositTerms
@@ -1425,6 +1431,7 @@ async function createBookingSequenceMutation({
         requestedPressureLevel,
         status: groupStatus,
         ...(couplesBooking && { couplesBooking: true }),
+        ...(publicRequest?.selection.entryChannel && { entryChannel: publicRequest.selection.entryChannel }),
         ...(publicRequest && option.providerOffer && { providerOfferOptionKey: publicRequest.selection.sequenceOptionKey }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
         ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),

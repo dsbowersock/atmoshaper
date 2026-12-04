@@ -3,6 +3,8 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { LockKeyhole } from "lucide-react"
+import { getAuthSecret } from "@/lib/auth-env"
+import { createPublicBookingEntryToken } from "@/lib/public-booking-entry-channel"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
@@ -19,7 +21,7 @@ import { accountClientBookingHref, isClientBookingId } from "@/lib/client-bookin
 import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingLinkSource, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
 import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, FULL_PREPAYMENT_POLICY, requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
@@ -40,8 +42,8 @@ type PublicBookingLookup =
   | { kind: "preview"; practiceId: string }
   | { kind: "waitlist-opening"; openingId: string }
 
-export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, requestedProvider, reschedule }: {
-  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; requestedProvider?: string; reschedule?: string
+export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, requestedProvider, reschedule, requestedSource }: {
+  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; requestedProvider?: string; reschedule?: string; requestedSource?: unknown
 }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
@@ -87,6 +89,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   let practice
   let bookingAvailable = false
   let privateAccessDenied = false
+  let privateBooking = false
 
   try {
     practice = await prisma.practice.findFirst({
@@ -116,6 +119,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
           select: {
             enabled: true,
             publicRosterConfigured: true,
+            discoveryEnabled: true,
             classWaitlistEnabled: true,
             approvalMode: true,
             minNoticeMinutes: true,
@@ -192,6 +196,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     if (practice && !preview) {
       const access = await appointmentPilotBookingAccess(prisma, practice.id, viewerUserId)
       privateAccessDenied = access === "denied"
+      privateBooking = access === "private"
       bookingAvailable = !privateAccessDenied && (access === "private" || practice.bookingPolicy?.enabled === true)
         && await hasPracticeClientScheduling(prisma, practice.id)
     }
@@ -332,8 +337,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     ? eligibleServiceProviders.find(({ userId, requireClientAccount }) => (
       userId === requestedProvider && (!requireClientAccount || viewerUserId)
     ))?.userId : undefined
-  const rebookReturnPath = rebookService || selectedLocation || selectedProvider
-    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider })
+  const linkSource = acceptsShareSelections && !privateBooking ? publicBookingLinkSource(requestedSource) : undefined
+  const source = linkSource === "discovery" && !practice.bookingPolicy?.discoveryEnabled ? undefined : linkSource
+  const entryToken = source ? createPublicBookingEntryToken(source, practice.id, getAuthSecret()) : undefined
+  const rebookReturnPath = rebookService || selectedLocation || selectedProvider || source
+    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider, source })
     : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
@@ -422,6 +430,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     creditMerchants,
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
+    entryToken,
     initialLocationId: selectedLocation,
     initialProviderId: selectedProvider,
     rebookReturnPath,
@@ -545,7 +554,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       ) : null}
       {therapist ? (
         <BookingShellSection>
-          <Link className="text-sm text-primary underline" href={legalPublicBookingPath(practice)}>Book with {practice.name}</Link>
+          <Link className="text-sm text-primary underline" href={publicBookingSelectionPath(legalPublicBookingPath(practice), { source })}>Book with {practice.name}</Link>
         </BookingShellSection>
       ) : listedProviders.length > 0 ? (
         <BookingShellSection>
@@ -553,7 +562,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
             {listedProviders.map((provider) => (
               preview || !provider.practitionerSlug
                 ? <span className="text-sm" key={provider.userId}>{provider.label}</span>
-                : <Link className="text-sm text-primary underline" key={provider.userId} href={therapistPublicBookingPath(practice.slug, provider.practitionerSlug)}>{provider.label}</Link>
+                : <Link className="text-sm text-primary underline" key={provider.userId} href={publicBookingSelectionPath(therapistPublicBookingPath(practice.slug, provider.practitionerSlug), { source })}>{provider.label}</Link>
             ))}
           </nav>
         </BookingShellSection>

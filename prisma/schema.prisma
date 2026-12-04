@@ -3375,6 +3375,7 @@ model BookingPolicy {
   practiceId            String                @unique
   enabled               Boolean               @default(true)
   publicRosterConfigured Boolean              @default(false)
+  discoveryEnabled      Boolean               @default(false)
   approvalMode          BookingApprovalMode   @default(MANUAL)
   minNoticeMinutes      Int                   @default(0)
   maxAdvanceDays        Int                   @default(7)
@@ -3526,7 +3527,15 @@ model AppointmentNoShowFee {
   appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
 }
 
+enum BookingEntryChannel {
+  DISCOVERY
+  SOCIAL_LINK
+  OWNED_ACTION
+}
+
 model BookingGroup {
+  // First-party link attribution accepted with the original booking.
+  entryChannel          BookingEntryChannel?
   creditRedemption      BookingCreditRedemption?
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?

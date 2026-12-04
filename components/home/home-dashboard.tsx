@@ -106,6 +106,8 @@ export function HomeDashboard({signedIn,shortcuts,groups,setupReminder}: {
         <div className="flex flex-wrap items-center justify-center gap-x-3">
           <Button variant="link" disabled={!hydrated} className="min-h-11 px-1 text-foreground" onClick={(event) => openPanel("about",event.currentTarget)}>About AtmoShaper</Button>
           <span aria-hidden="true" className="text-muted-foreground">·</span>
+          <Button asChild variant="link" className="min-h-11 px-1 text-foreground"><Link href="/find-a-practice" prefetch={false}>Find a practice</Link></Button>
+          <span aria-hidden="true" className="text-muted-foreground">·</span>
           <Button asChild variant="link" className="min-h-11 px-1 text-foreground"><Link href={signedIn ? "/account?tab=app-settings" : "/register"}>{signedIn ? "Account settings" : "Create an account"}</Link></Button>
         </div>
         {!returning && <><p className="text-center text-xs text-muted-foreground">Use public tools without an account.</p><Button variant="link" disabled={!hydrated} className="min-h-11 text-muted-foreground" onClick={() => {dismissIntroduction();toolsHeading.current?.focus()}}>Use dashboard</Button></>}
