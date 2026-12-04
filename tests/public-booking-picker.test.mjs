@@ -31,6 +31,21 @@ function loadPickerTrafficHelpers() {
 }
 
 describe("public booking picker helpers", () => {
+  it("indexes distinct repeated start instants once per day for fixed and mobile bookings", () => {
+    const first = { startsAt: "2026-11-01T05:30:00.000Z", endsAt: "2026-11-01T05:45:00.000Z" }
+    const second = { startsAt: "2026-11-01T06:30:00.000Z", endsAt: "2026-11-01T06:45:00.000Z" }
+    const later = { startsAt: "2026-11-01T07:30:00.000Z", endsAt: "2026-11-01T07:45:00.000Z" }
+    const grid = buildSequenceWeekGrid([
+      { ...second, mobileVisitKey: "mobile" },
+      { ...later, fixedLocationId: "studio" },
+      { ...first, fixedLocationId: "studio" },
+      { ...first, fixedLocationId: "duplicate-studio" },
+      first,
+    ], "America/New_York")
+    const day = grid.days.find(({ dateKey }) => dateKey === "2026-11-01")
+    assert.deepEqual(day.slots.map(({ repeatedStartIndex }) => repeatedStartIndex), [0, 0, undefined, 1, undefined])
+  })
+
   it("debounce starts availability at 350ms and aborts a superseded in-flight request", async () => {
     const { schedulePublicAvailabilityRequest } = loadPickerTrafficHelpers()
     assert.equal(typeof schedulePublicAvailabilityRequest, "function")

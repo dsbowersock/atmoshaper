@@ -200,6 +200,16 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
       metadata: { noticeId: new URL(alertLink).pathname.split("/").at(-1), entryId: entries[1].id, mode: "ALERT", reason: "Client requested a callback from reception" },
     }])
 
+    await installSignedInSessionCookie(clientContext, baseURL, oldest)
+    const availableStarts = async () => {
+      const response = await clientPage.request.post(`/api/book/${practiceId}/sequence-options`, { data: {
+        primaryServiceVariantId: variant.id, requestedPressureLevel: 3, preferredProviderId: owner.id,
+      } })
+      expect(response.ok()).toBeTruthy()
+      return (await response.json() as { options: { startsAt: string }[] }).options.map(({ startsAt }) => startsAt)
+    }
+    expect(await availableStarts()).toEqual(expect.arrayContaining([start.toISOString(), second.toISOString()]))
+
     await queue(oldest.name, start, "TIMED")
     await queue(oldest.name, second, "TIMED", false)
     await queue(other.name, second, "TIMED")
@@ -210,18 +220,10 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     const firstNoticeId = new URL(firstLink).pathname.split("/").at(-1)!
     const secondLink = linkFrom(offers.find(({ recipient }) => recipient === other.email)!.data)
     const secondNoticeId = new URL(secondLink).pathname.split("/").at(-1)!
-    await installSignedInSessionCookie(clientContext, baseURL, oldest)
     await clientPage.goto(firstLink)
     await expect(clientPage.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
     await outsiderPage.goto(secondLink)
     await expect(outsiderPage.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
-    const availableStarts = async () => {
-      const response = await clientPage.request.post(`/api/book/${practiceId}/sequence-options`, { data: {
-        primaryServiceVariantId: variant.id, requestedPressureLevel: 3, preferredProviderId: owner.id,
-      } })
-      expect(response.ok()).toBeTruthy()
-      return (await response.json() as { options: { startsAt: string }[] }).options.map(({ startsAt }) => startsAt)
-    }
     const whileHeld = await availableStarts()
     expect(whileHeld).not.toContain(start.toISOString())
     expect(whileHeld).not.toContain(second.toISOString())

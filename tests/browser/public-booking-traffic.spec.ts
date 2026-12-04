@@ -211,6 +211,10 @@ async function buildPublicBookingFixtureBundle() {
       practiceSlug: "browser-qa",
       practiceName: "Browser QA Practice",
       timeZone: "UTC",
+      fixedLocations: params.get("fixedLocations") === "1" ? [
+        { id: "studio-east", name: "East studio", address: null, timezone: "UTC", weeklyHours: [] },
+        { id: "studio-west", name: "West studio", address: null, timezone: "UTC", weeklyHours: [] },
+      ] : undefined,
       policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false, teamSequencingEnabled: true,
         prepaymentPolicyVersion: params.get("prepayment") === "1" ? "full-prepayment-v1" : undefined },
       viewer: { isSignedIn: signedIn },
@@ -317,6 +321,7 @@ async function openFixture({
   anyProvider = false,
   merchant,
   prepayment = false,
+  fixedLocations = false,
   availability,
 }: {
   page: Page
@@ -325,6 +330,7 @@ async function openFixture({
   anyProvider?: boolean
   merchant?: keyof typeof merchantFixtures
   prepayment?: boolean
+  fixedLocations?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -354,6 +360,7 @@ async function openFixture({
 
   const params = new URLSearchParams({ signedIn: signedIn ? "1" : "0", preview: preview ? "1" : "0",
     anyProvider: anyProvider ? "1" : "0", prepayment: prepayment ? "1" : "0" })
+  if (fixedLocations) params.set("fixedLocations", "1")
   if (merchant) params.set("merchant", merchant)
   await page.goto(`${fixturePath}?${params}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
@@ -562,6 +569,40 @@ test("availability honors Retry-After and 503 without automatic replay", async (
   releaseFinal()
   await expect(page.getByText("Weekly availability", { exact: true })).toBeVisible()
   expect(fixture.unexpectedRequests).toEqual([])
+})
+
+test("a pending booking keeps the submitted venue and receipt if the client tries to go back", async ({ page }) => {
+  await pauseClock(page)
+  const slot = option("2026-09-02T10:00:00.000Z")
+  await openFixture({ page, signedIn: true, fixedLocations: true,
+    availability: (route) => fulfillJson(route, 200, { options: [{ ...slot, fixedLocationId: "studio-east" }] }) })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
+  await setActionResponses(page, "booking", [{
+    delayMs: 1_000,
+    state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success",
+      receipt: { startsAt: slot.startsAt, endsAt: slot.endsAt, confirmed: true,
+        location: { name: "East studio", address: null, timezone: "UTC", weeklyHours: [] } } },
+  }])
+  const bookingForm = page.locator('form:has(input[name="startsAt"])')
+  const requestId = await bookingForm.locator('input[name="requestId"]').inputValue()
+  await bookingForm.getByRole("button", { name: "Book selected time" }).click()
+  await expect(bookingForm).toHaveAttribute("aria-busy", "true")
+
+  const back = bookingForm.locator("..").getByRole("button", { name: "Back", exact: true })
+  if (await back.isEnabled()) {
+    await back.click()
+    await page.getByRole("button", { name: "Back", exact: true }).click()
+    await page.getByLabel("Booking location").selectOption("studio-west")
+  }
+
+  await page.clock.runFor(1_000)
+  await expect(page.getByRole("status").filter({ hasText: "Appointment confirmed" })).toContainText("East studio")
+  const { calls, pushes } = await actionSnapshot(page)
+  expect(calls).toHaveLength(1)
+  expect(calls[0].fields).toMatchObject({ requestId, fixedLocationId: "studio-east" })
+  expect(pushes).toEqual(["/book/browser-qa/success"])
 })
 
 test("guest booking keeps one request identity through pending and recovery, then rotates deliberately", async ({ page }) => {

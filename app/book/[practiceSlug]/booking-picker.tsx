@@ -772,11 +772,14 @@ export function BookingPicker({
   }
 
   function startNewBookingRequest() {
+    // The current request ID must survive until its submitted result can be presented.
+    if (bookingPending) return
     setBookingRequestId(createBrowserPublicBookingRequestId())
   }
 
   /** Refreshes after a rejected submit and scopes suppression to that exact selection. */
   function refreshRejectedSequence() {
+    if (bookingPending) return
     if (replacement) {
       window.location.reload()
       return
@@ -902,7 +905,7 @@ export function BookingPicker({
             <CardContent className="grid gap-4">
             {(canChooseMobile || (model.fixedLocations?.length ?? 0) > 1) && <div className="grid gap-2">
               <Label htmlFor={locationFieldId}>Booking location</Label>
-              <select id={locationFieldId} value={isMobileVisit ? "mobile-visit" : fixedLocationId}
+              <select id={locationFieldId} value={isMobileVisit ? "mobile-visit" : fixedLocationId} disabled={bookingPending}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 sm:max-w-sm"
                 onChange={(event) => {
                   const visit = event.target.value === "mobile-visit"
@@ -1176,7 +1179,7 @@ export function BookingPicker({
               ) : null}
 
               <div className="flex flex-wrap justify-between gap-2">
-                <Button type="button" variant="outline" onClick={() => setActiveStep("services")}>Back</Button>
+                <Button type="button" variant="outline" disabled={bookingPending} onClick={() => setActiveStep("services")}>Back</Button>
                 <div className="grid gap-2 justify-items-end">
                   <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={!canContinueToTime} onClick={() => setActiveStep("time")}>
                     Choose time
@@ -1278,8 +1281,8 @@ export function BookingPicker({
                 >
                   {sequenceRetrySeconds > 0 ? `Try again in ${sequenceRetrySeconds}s` : "Try again"}
                 </Button>
-                {(!opening || needsGuestContact) && <Button type="button" variant="outline" className="mt-4 ml-2" onClick={() => setActiveStep("details")}>Back</Button>}
-                {isMobileVisit && <Button type="button" variant="outline" className="mt-4 ml-2" onClick={() => setActiveStep("services")}>Change ZIP code</Button>}
+                {(!opening || needsGuestContact) && <Button type="button" variant="outline" className="mt-4 ml-2" disabled={bookingPending} onClick={() => setActiveStep("details")}>Back</Button>}
+                {isMobileVisit && <Button type="button" variant="outline" className="mt-4 ml-2" disabled={bookingPending} onClick={() => setActiveStep("services")}>Change ZIP code</Button>}
               </div>
             ) : opening || sequenceWeekGrid.weeks.length > 0 ? (
               <>
@@ -1313,7 +1316,7 @@ export function BookingPicker({
                 />}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-                  {(!opening || needsGuestContact) && <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>}
+                  {(!opening || needsGuestContact) && <Button type="button" variant="outline" disabled={bookingPending} onClick={() => setActiveStep("details")}>Back</Button>}
                   {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
                   <form action={bookingFormAction} aria-busy={bookingPending} className={isMobileVisit ? "grid w-full gap-3" : undefined}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
@@ -1404,12 +1407,12 @@ export function BookingPicker({
                       : <BookingRecipientFields model={model} option={selectedSequenceOption} />)}
                     <PublicBookingActionStatus state={visibleBookingActionState} retrySeconds={bookingRetrySeconds} />
                     {visibleBookingActionState.status === "SELECTION_UNAVAILABLE" ? (
-                      <Button type="button" variant="outline" className="mt-2" onClick={refreshRejectedSequence}>
+                      <Button type="button" variant="outline" className="mt-2" disabled={bookingPending} onClick={refreshRejectedSequence}>
                         Refresh times
                       </Button>
                     ) : null}
                     {visibleBookingActionState.status === "CREDIT_UNAVAILABLE" && reviewedCredit?.kind === "GIFT" && (
-                      <Button type="button" variant="outline" className="mt-2" onClick={() => {
+                      <Button type="button" variant="outline" className="mt-2" disabled={bookingPending} onClick={() => {
                         setCreditSelection({ sequenceKey: "", value: "" })
                         startNewBookingRequest()
                         router.refresh()
@@ -1442,7 +1445,7 @@ export function BookingPicker({
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
                 {isMobileVisit || replacement || couplesBooking || previewOptionsAction || successiveVisit || concurrentSelection ? (
-                  <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
+                  <Button type="button" variant="outline" className="mt-4" disabled={bookingPending} onClick={() => setActiveStep("details")}>Back</Button>
                 ) : null}
               </div>
             ) : (
@@ -1565,7 +1568,7 @@ export function BookingPicker({
                     </Button>
                   ) : null}
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>
+                    <Button type="button" variant="outline" disabled={bookingPending} onClick={() => setActiveStep("details")}>Back</Button>
                     <Button
                       type="submit"
                       variant="outline"
@@ -1848,11 +1851,8 @@ function WeeklyAvailabilityPicker({
                   {day.slots.map((slot) => {
                     const optionKey = sequenceOptionKey(slot.option)
                     const selected = optionKey === selectedSequenceKey
-                    const repeatedTimes = slot.option.fixedLocationId || slot.option.mobileVisitKey
-                      ? [...new Set(day.slots.filter(({ startMinutes }) => startMinutes === slot.startMinutes)
-                        .map(({ option }) => option.startsAt))] : []
-                    const isRepeated = repeatedTimes.length > 1
-                    const wallTimeIndex = repeatedTimes.indexOf(slot.option.startsAt)
+                    const wallTimeIndex = slot.repeatedStartIndex
+                    const isRepeated = wallTimeIndex !== undefined
 
                     return (
                       <button

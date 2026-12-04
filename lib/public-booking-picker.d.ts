@@ -46,6 +46,7 @@ export type SequenceWeekSlot<T extends SequenceOptionLike> = {
   weekStartKey: string
   startMinutes: number
   endMinutes: number
+  repeatedStartIndex?: number
 }
 
 export function buildSequenceWeekGrid<T extends SequenceOptionLike>(options: T[], timeZone: string, requestedWeekStartKey?: string): {

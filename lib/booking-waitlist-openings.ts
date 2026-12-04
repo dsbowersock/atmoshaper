@@ -180,6 +180,25 @@ async function evaluateWaitlistOpening(
 /** Recheck the exact sequence even when it falls outside the earliest returned options. */
 export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date, proposed?: WaitlistReservation[]) {
   const { exactOpening, primaryServiceVariantId, fixedLocationId } = waitlistOpeningSelection(opening)
+  if (proposed) {
+    const { practiceId, primaryServiceVariantId: exactVariantId, requestedCategoryId } = opening.entry
+    if (exactVariantId) {
+      if (primaryServiceVariantId !== exactVariantId) return null
+    } else {
+      if (!requestedCategoryId) return null
+      // A draft must still match the current category. Lock the service against
+      // category edits through the hold write and retain already issued offers.
+      const categoryMatches = await db.$queryRaw<Array<{ id: string }>>`
+        SELECT service.id
+        FROM "ServiceType" service
+        JOIN "ServiceVariant" variant ON variant."serviceTypeId" = service.id
+        WHERE variant.id = ${primaryServiceVariantId} AND service."practiceId" = ${practiceId}
+          AND service."categoryId" = ${requestedCategoryId}
+        FOR SHARE OF service
+      `
+      if (!categoryMatches.length) return null
+    }
+  }
   const held = opening.timedOffer?.reservations ?? proposed
   const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, {
     exactOpening: { ...exactOpening, ...heldWaitlistResources(held) }, fixedLocationId,

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { PRACTICE_DISCOVERY_PATH, PRACTICE_DISCOVERY_QUERY_MAX, readPublicPracticeDiscovery } from "@/lib/public-practice-discovery"
+import { safeErrorCode } from "@/lib/safe-error-code"
 import { createNoindexPageMetadata } from "@/lib/seo"
 
 export const dynamic = "force-dynamic"
@@ -21,7 +22,10 @@ export default async function FindAPracticePage({ searchParams }: {
   const { q } = await searchParams
   const query = typeof q === "string" ? q.trim().slice(0, PRACTICE_DISCOVERY_QUERY_MAX) : ""
   const result = await isCalendarDatabaseReady()
-    ? await readPublicPracticeDiscovery(prisma, query).catch(() => null)
+    ? await readPublicPracticeDiscovery(prisma, query).catch((error: unknown) => {
+      console.error("Public practice discovery read failed.", { code: safeErrorCode(error) })
+      return null
+    })
     : null
 
   return (
