@@ -454,9 +454,16 @@ test("published social links carry the selected service and current booking term
     return actorContext.newPage()
   }
 
-  function openSocialDetails(card: Locator) {
+  async function openSocialDetails(card: Locator) {
     const disclosure = card.getByText("Social booking link", { exact: true })
-    return mobile ? disclosure.tap() : disclosure.click()
+    // Hydration and font loading can move the two adjacent disclosures on narrow screens.
+    await expect(card.getByRole("button", { name: "Copy", exact: true })).toBeEnabled()
+    await card.page().evaluate(() => document.fonts.ready.then(() => undefined))
+    await disclosure.scrollIntoViewIfNeeded()
+    await expect(disclosure).toBeInViewport({ ratio: 1 })
+    if (mobile) await disclosure.tap()
+    else await disclosure.click()
+    await expect(card.getByLabel(destinationLabel)).toBeVisible()
   }
 
   try {
