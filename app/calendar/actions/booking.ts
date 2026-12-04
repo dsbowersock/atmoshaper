@@ -1,5 +1,7 @@
 import "server-only"
 
+import { parseWaitlistCategoryRanking } from "@/lib/booking-waitlist-category-ranking"
+
 import { redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import {
@@ -79,6 +81,13 @@ export async function saveBookingPolicy(formData: FormData) {
     || (reminder !== null && reminderLeadMinutes === undefined)) {
     throw new Error("Enter appointment message times between 0 and 10,080 minutes. A reminder requires at least one minute of notice.")
   }
+  const categoryRanking = fieldString(formData, "waitlistCategoryRanking")
+  const waitlistCategory = formData.has("waitlistCategoryRanking") ? {
+    waitlistCategoryRanking: parseWaitlistCategoryRanking(categoryRanking),
+  } : {}
+  if (categoryRanking && !waitlistCategory.waitlistCategoryRanking) {
+    throw new Error("Choose an available category waitlist ranking.")
+  }
   const appointmentNotices = {
     ...(confirmationDelayMinutes !== undefined && { confirmationDelayMinutes }),
     ...(reminderLeadMinutes !== undefined && { reminderLeadMinutes }),
@@ -125,6 +134,7 @@ export async function saveBookingPolicy(formData: FormData) {
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
+        ...waitlistCategory,
         ...appointmentNotices,
       },
       update: {
@@ -142,6 +152,7 @@ export async function saveBookingPolicy(formData: FormData) {
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
+        ...waitlistCategory,
         ...appointmentNotices,
       },
     })

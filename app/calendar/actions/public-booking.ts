@@ -15,6 +15,7 @@ import {
   appointmentMatchesWaitlistRequirements,
   canonicalWaitlistWindows,
   openWaitlistEntryWhere,
+  publishedCategoryWaitlistVariants,
   readWaitlistWindows,
   resolveWaitlistWindows,
   waitlistGuestCookieName,
@@ -358,6 +359,7 @@ function preparePublicWaitlistRequest(
   const requestId = normalizePublicRequestId(formData.get("requestId"))
   const practiceId = fieldString(formData, "practiceId")
   const primaryServiceVariantId = fieldString(formData, "primaryServiceVariantId")
+  const requestedCategoryId = fieldString(formData, "requestedCategoryId")
   const addOnServiceVariantIds = selectedAddOnVariantIds(formData)
   const requestedPressureLevel = normalizePressureLevel(fieldString(formData, "requestedPressureLevel"))
   const preferredProviderId = fieldString(formData, "preferredProviderId")
@@ -387,6 +389,7 @@ function preparePublicWaitlistRequest(
   const selection: PublicWaitlistRequestSelection = {
     requestId,
     primaryServiceVariantId,
+    ...(requestedCategoryId && { requestedCategoryId }),
     addOnServiceVariantIds,
     requestedPressureLevel,
     preferredStartsAt: preferredStartsAtValue,
@@ -397,7 +400,8 @@ function preparePublicWaitlistRequest(
   const notices = waitlistNoticeSelection(formData)
   const guestManagementToken = !userId && preferences ? fieldString(formData, "guestManagementToken") : null
   const guestManagementTokenHash = waitlistGuestTokenHash(guestManagementToken)
-  if ((notices.smsConsentPhone && !preferences) || (preferences && (preferredStartsAt || (!userId && !guestManagementTokenHash)))) {
+  if (((notices.smsConsentPhone || requestedCategoryId) && !preferences)
+    || (preferences && (preferredStartsAt || (!userId && !guestManagementTokenHash)))) {
     throw new Error("Provide valid waitlist preferences and a private guest request.")
   }
   return {
@@ -588,7 +592,8 @@ function publicWaitlistPersistedSelectionMatches(
   if (existing.requestedPressureLevel !== selection.requestedPressureLevel
     || (existing.emailNotices ?? true) !== selection.notices.emailNotices
     || (existing.smsConsentPhone ?? null) !== selection.notices.smsConsentPhone
-    || existing.primaryServiceVariantId !== selection.primaryServiceVariantId
+    || existing.primaryServiceVariantId !== (selection.primaryServiceVariantId || null)
+    || (existing.requestedCategoryId ?? null) !== (selection.requestedCategoryId ?? null)
     || (existing.preferredProviderId ?? "") !== selection.preferredProviderId) {
     return false
   }
@@ -973,6 +978,12 @@ async function createBookingSequenceMutation({
         && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
+    }
+    if (notice && !appointmentMatchesWaitlistRequirements(notice.entry, {
+      startsAt: option.startsAt, endsAt: option.endsAt, providerId: option.items[0].providerUserId,
+      locationId: option.fixedLocationId ?? (context.practice.publicLocationLabel ? practiceId : ""),
+    })) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     if (notice?.timedOffer && !sameWaitlistReservations(
       notice.timedOffer.reservations, reservationsForWaitlistOption(option, waitlistReservationRooms(context.variants)),
@@ -1613,9 +1624,24 @@ export async function joinBookingWaitlist(
         throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
       }
 
+      const requestedCategoryId = prepared.selection.requestedCategoryId
+      const categoryVariants = requestedCategoryId
+        ? await publishedCategoryWaitlistVariants(tx, prepared.practiceId, [requestedCategoryId]) : []
+      let catalogVariantId = prepared.primaryServiceVariantId
+      if (requestedCategoryId) {
+        const categoryPolicy = await tx.bookingPolicy.findUnique({
+          where: { practiceId: prepared.practiceId }, select: { waitlistCategoryRanking: true },
+        })
+        if (!categoryPolicy?.waitlistCategoryRanking || !categoryVariants[0]) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a published waitlist category.")
+        }
+        // A representative validates the published catalog and the exact add-ons. It is never saved as the requested service.
+        catalogVariantId = categoryVariants[0].id
+      }
+
       const context = await publicBookingSequenceOptions({
         practiceId: prepared.practiceId,
-        primaryServiceVariantId: prepared.primaryServiceVariantId,
+        primaryServiceVariantId: catalogVariantId,
         addOnServiceVariantIds: prepared.addOnServiceVariantIds,
         requestedPressureLevel: prepared.requestedPressureLevel,
         preferredProviderId: prepared.preferredProviderId,
@@ -1640,6 +1666,12 @@ export async function joinBookingWaitlist(
       }
 
       const preferences = prepared.selection.preferences
+      if (requestedCategoryId && !categoryVariants.some(({ serviceType }) => publicProviders.some(({ userId }) => (
+        (preferences?.providerPreference !== "REQUIRED" || prepared.preferredProviderId === userId)
+        && (!serviceType.eligibleProviderIds.length || serviceType.eligibleProviderIds.includes(userId))
+      )))) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a category available from an eligible provider.")
+      }
       if (preferences?.preferredLocationId
         && (preferences.preferredLocationId !== context.practice.id || !context.practice.publicLocationLabel)) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose the published practice location.")
@@ -1665,7 +1697,8 @@ export async function joinBookingWaitlist(
           practiceClientId: practiceClient.id,
           createdById: prepared.userId,
           requestedPressureLevel: prepared.requestedPressureLevel,
-          primaryServiceVariantId: prepared.primaryServiceVariantId,
+          primaryServiceVariantId: prepared.primaryServiceVariantId || null,
+          requestedCategoryId,
           addOnServiceVariantIds: prepared.addOnServiceVariantIds,
           preferredProviderId: prepared.preferredProviderId || null,
           preferredStartsAt: prepared.preferredStartsAt,

@@ -2,6 +2,7 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "@/app/calendar/actions/access"
+import { waitlistHasServiceSelection } from "@/lib/booking-waitlist"
 import { calendarDateParts, localDateTimeToUtc } from "@/lib/calendar"
 import {
   noticeEmail, queryStaffWaitlistOpening, queryWaitlistOpening, recipientSelect, type NoticeDraft,
@@ -49,7 +50,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
   return runCommerceTransaction(prisma, async (tx) => {
     const now = new Date()
     const entry = await tx.bookingWaitlistEntry.findFirst({
-      where: { ...openWaitlistEntryWhere(now), id: entryId, practiceId, primaryServiceVariantId: { not: null } },
+      where: { ...openWaitlistEntryWhere(now), id: entryId, practiceId, AND: [waitlistHasServiceSelection] },
       include: { practiceClient: { select: recipientSelect }, practice: { select: { timezone: true } } },
     })
     if (!entry) return null
@@ -91,6 +92,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     const notice: NoticeDraft = {
       id, releaseEventId, entryId, recipientEmail, emailSelected: entry.emailNotices, recipientSmsPhone,
       startsAt, optionKey: sequenceOptionKey(proposed.option), providerUserId,
+      primaryServiceVariantId: proposed.option.items[0].serviceVariantId,
     }
     const validatedAt = new Date()
     if (entry.expiresAt && entry.expiresAt <= validatedAt) return null

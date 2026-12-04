@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
@@ -605,6 +605,195 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
   } finally {
     await smsCapture.close()
+    await Promise.all(contexts.map((context) => context.close()))
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  }
+})
+
+test("category requests offer a concrete eligible service through staff targeting and timed advancement", async ({ page, browser, baseURL }) => {
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires a disposable database and the loopback SMTP fixture.")
+  if (!baseURL || !mailbox) throw new Error("Waitlist category fixture is incomplete.")
+  test.setTimeout(150_000)
+
+  const run = randomUUID()
+  const [owner, therapist, categoryClient, exactClient, originalClient] = ["owner", "therapist", "category", "exact", "original"].map((name) => ({
+    id: `category-${name}-${run}`, name: `Category ${name}`, email: `category-${name}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const users = [owner, therapist, categoryClient, exactClient, originalClient]
+  const practiceId = `category-${run}`
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const startsAt = new Date(`${date}T14:00:00Z`)
+  const endsAt = new Date(`${date}T14:30:00Z`)
+  const contexts = await Promise.all([owner, exactClient, originalClient].map(async (user) => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    await installSignedInSessionCookie(context, baseURL, user)
+    return context
+  }))
+
+  try {
+    await prisma.$transaction([
+      ...users.map((user) => prisma.user.create({ data: {
+        ...user, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic category practice", timezone: "UTC", publicLocationLabel: "Studio A",
+        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true, waitlistTimedOffers: true } },
+        memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: therapist.id, role: "THERAPIST" }] },
+        providerBookingPolicies: { create: [owner, therapist].map(({ id, name }) => ({
+          providerUserId: id, displayLabel: name, practitionerSlug: id,
+        })) },
+        availabilityRules: { create: [owner, therapist].map(({ id }) => ({
+          therapistId: id, dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC",
+        })) },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    const category = await prisma.serviceCategory.create({ data: {
+      practiceId, name: "Massage", nameKey: createHash("sha256").update("massage").digest("hex"),
+    } })
+    const createService = (name: string, durationMinutes: number, priceCents: number, eligibleProviderIds: string[] = [], clientVisible = true) =>
+      prisma.serviceType.create({ data: {
+        practiceId, categoryId: category.id, name, durationMinutes, eligibleProviderIds, clientVisible,
+        cancellationPolicy: `${name} cancellation terms`,
+        variants: { create: { name: `${durationMinutes} minutes`, durationMinutes, priceCents } },
+      }, include: { variants: true } })
+    const [standard] = await Promise.all([
+      createService("Standard massage", 30, 7000),
+      createService("Express massage", 15, 9000, [owner.id]),
+      createService("Long massage", 45, 25000),
+      createService("Other provider massage", 15, 30000, [therapist.id]),
+      createService("Internal massage", 15, 40000, [], false),
+    ])
+    const variant = standard.variants[0]
+    const [exact, original] = await Promise.all([exactClient, originalClient].map(({ id }) =>
+      prisma.practiceClient.create({ data: { practiceId, userId: id } })))
+    await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: exact.id, createdById: exactClient.id, primaryServiceVariantId: variant.id, requestedPressureLevel: 3,
+      requestWindows: [{ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }], expiresAt: endsAt, requestTimeZone: "UTC",
+      createdAt: new Date(Date.now() - 60_000),
+    } })
+    const event = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, title: standard.name, kind: "APPOINTMENT", status: "CONFIRMED",
+      blocksAvailability: true, startsAt, endsAt, timezone: "UTC",
+    } })
+    const appointment = await prisma.appointment.create({ data: {
+      practiceId, therapistId: owner.id, practiceClientId: original.id, eventId: event.id, serviceTypeId: standard.id,
+      serviceVariantId: variant.id, startsAt, endsAt, status: "CONFIRMED",
+    } })
+
+    await installSignedInSessionCookie(page.context(), baseURL, categoryClient)
+    const [staff, exactPage, originalPage] = await Promise.all(contexts.map((context) => context.newPage()))
+    const settings = `/calendar/booking?practice=${practiceId}`
+    const requests = `/calendar/requests?practice=${practiceId}`
+    const categorySetting = staff.getByLabel("Category-only waitlist requests")
+    const saveRank = async (rank: "HIGHEST_PRICE" | "LOWEST_PRICE") => {
+      await staff.goto(settings)
+      await categorySetting.selectOption(rank)
+      await Promise.all([
+        staff.waitForResponse((response) => response.url().includes("/calendar/booking?") && response.request().method() === "POST"),
+        staff.getByRole("button", { name: "Save booking policy" }).click(),
+      ])
+      await staff.reload()
+      await expect(categorySetting).toHaveValue(rank)
+    }
+    await staff.goto(settings)
+    await expect(categorySetting).toHaveValue("")
+    await saveRank("HIGHEST_PRICE")
+
+    await page.goto(`/book/${practiceId}`)
+    await continueToBookingDetails(page)
+    await page.getByRole("button", { name: "Choose time", exact: true }).click()
+    const categoryPicker = page.getByLabel("Waitlist service")
+    await expect(categoryPicker).toBeVisible()
+    await categoryPicker.selectOption({ label: "Any service in Massage" })
+    await page.getByLabel("Window 1 starts").fill(`${date}T14:00`)
+    await page.getByLabel("Window 1 ends").fill(`${date}T14:30`)
+    await page.getByRole("button", { name: "Add a window" }).click()
+    await page.getByLabel("Window 2 starts").fill(`${date}T16:00`)
+    await page.getByLabel("Window 2 ends").fill(`${date}T16:30`)
+    await page.getByLabel("Waitlist provider").selectOption(owner.id)
+    await page.getByLabel("Provider preference", { exact: true }).selectOption("REQUIRED")
+    await page.getByLabel("Location preference").selectOption("REQUIRED")
+    await page.getByRole("button", { name: "Join waitlist" }).click()
+    await expect(page).toHaveURL(/\/appointment-waitlist\//)
+    const management = page.url()
+    await expect(page.getByText("Any service in Massage", { exact: true })).toBeVisible()
+    await expect(page.getByText("Required location Studio A", { exact: true })).toBeVisible()
+
+    const messages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as { recipient: string; data: string }).filter(({ recipient }) => recipient.includes(run))
+    const recipients = async () => (await messages()).map(({ recipient }) => recipient)
+    const openingLink = async (index: number) => (await messages())[index].data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
+    const expectExpress = async () => {
+      await expect(page.getByText(/Express massage · 15 minutes.*\$90/)).toBeVisible()
+      await expect(page.getByText("Express massage cancellation terms", { exact: true })).toBeVisible()
+    }
+
+    await staff.goto(requests)
+    await expect(staff.getByText("Any service in Massage", { exact: true })).toBeVisible()
+    const target = staff.getByRole("form", { name: `Send opening to ${categoryClient.name}` })
+    await expect(target.getByLabel("Opening provider").locator("option")).toHaveCount(1)
+    await target.getByLabel("Opening start").fill(`${date}T15:00`)
+    await target.getByLabel("Selection reason").fill("Synthetic outside requested windows")
+    await target.getByRole("button", { name: "Send opening" }).click()
+    await expect(staff.getByText(/This waitlist opening is unavailable/)).toBeVisible()
+    expect(await recipients()).toEqual([])
+    await target.getByLabel("Opening start").fill(`${date}T16:00`)
+    await target.getByLabel("Selection reason").fill("Synthetic matching category alert")
+    await target.getByRole("button", { name: "Send opening" }).click()
+    await expect.poll(recipients).toEqual([categoryClient.email])
+    await page.goto(await openingLink(0))
+    await expectExpress()
+    const withdrawal = staff.getByRole("form", { name: /Withdraw first-come alert/ })
+    await expect(withdrawal.getByText("Express massage · 15 minutes")).toBeVisible()
+    await withdrawal.getByLabel("Withdrawal reason").fill("Synthetic staff withdrawal")
+    await withdrawal.getByRole("button", { name: "Withdraw opening" }).click()
+    await expect(staff.getByText(/Opening withdrawn/)).toBeVisible()
+    await page.reload()
+    await expect(page.getByText("This waitlist opening is unavailable.")).toBeVisible()
+    await page.goto(management)
+    await expect(waitlistStatus(page, "Active")).toBeVisible()
+
+    await originalPage.goto(`/calendar/my-bookings?appointment=${appointment.id}`)
+    const confirmCancel = originalPage.getByRole("button", { name: "Yes, cancel booking" })
+    await expect(async () => {
+      if (!await confirmCancel.isVisible()) await originalPage.getByRole("button", { name: "Cancel booking", exact: true }).click()
+      await expect(confirmCancel).toBeVisible({ timeout: 500 })
+    }).toPass()
+    await confirmCancel.click()
+    await expect(originalPage.getByText("Your booking was cancelled.")).toBeVisible()
+    // The withdrawal is a separate notice; it carries no claim link.
+    const releases = async () => (await messages()).filter(({ data }) => /\/appointment-waitlist\/openings\//.test(data))
+    await expect.poll(async () => (await releases()).map(({ recipient }) => recipient)).toEqual([categoryClient.email, exactClient.email])
+    const latestLink = async () => (await releases()).at(-1)!.data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
+    await exactPage.goto(await latestLink())
+    await expect(exactPage.getByText(/Standard massage · 30 minutes/)).toBeVisible()
+    await exactPage.getByRole("button", { name: "Decline this offer" }).click()
+    await expect.poll(async () => (await releases()).map(({ recipient }) => recipient)).toEqual([categoryClient.email, exactClient.email, categoryClient.email])
+
+    await saveRank("LOWEST_PRICE")
+    await page.goto(await latestLink())
+    await expectExpress()
+    await expect(page.getByText(/Reserved for you until/)).toBeVisible()
+    await page.getByRole("button", { name: "Request selected time" }).click()
+    await expect(page.getByText("Appointment request sent", { exact: true })).toBeVisible()
+    await page.goto(management)
+    await expect(waitlistStatus(page, "Active")).toBeVisible()
+    await staff.goto(requests)
+    await staff.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(staff.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
+    await page.reload()
+    await expect(waitlistStatus(page, "Booked")).toBeVisible()
+  } finally {
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
