@@ -96,8 +96,12 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
     expect(JSON.stringify(blocks)).not.toMatch(/Synthetic private Outlook|synthetic-attendee/)
 
     await buyer.goto(`/book/${practiceId}`)
-    await buyer.getByRole("button", { name: "Continue", exact: true }).click()
-    await buyer.getByLabel("Name", { exact: true }).fill("Synthetic private customer")
+    const contactName = buyer.getByLabel("Name", { exact: true })
+    await expect(async () => {
+      if (!(await contactName.isVisible())) await buyer.getByRole("button", { name: "Continue", exact: true }).click()
+      await expect(contactName).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout: 12_000 })
+    await contactName.fill("Synthetic private customer")
     await buyer.getByLabel("Email", { exact: true }).fill(`buyer-${run}@example.invalid`)
     await buyer.getByLabel("Phone", { exact: true }).fill("202-555-0100")
     await buyer.getByRole("button", { name: "Choose time", exact: true }).click()
@@ -131,11 +135,15 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
     await buyer.getByRole("button", { name: "Cancel booking", exact: true }).click()
     await buyer.getByRole("button", { name: "Yes, cancel booking" }).click()
     await expect(buyer.getByText("Your booking was cancelled.")).toBeVisible()
-    await page.getByRole("button", { name: "Sync Outlook" }).click()
+    // The same status is visible from the prior sync until this server action returns.
+    await Promise.all([
+      page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/calendar/sync"),
+      page.getByRole("button", { name: "Sync Outlook" }).click(),
+    ])
     await expect(page.getByRole("status").filter({ hasText: "Outlook Calendar is up to date." })).toBeVisible()
-    const deletes = (await trace()).slice(traceBefore).filter(({ method }) => method === "DELETE")
-    expect(deletes).toHaveLength(1)
-    expect(deletes[0].pathname).toBe(firstExports[1].pathname)
+    await expect.poll(async () => (await trace()).slice(traceBefore)
+      .filter(({ method }) => method === "DELETE").map(({ pathname }) => pathname))
+      .toEqual([firstExports[1].pathname])
 
     const disconnect = page.getByRole("button", { name: "Disconnect Outlook Calendar" })
     const disconnectForm = page.locator("form").filter({ has: disconnect })
