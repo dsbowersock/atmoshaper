@@ -280,13 +280,13 @@ export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.Transacti
   } } } })
 }
 
-/** Match prepayment review and Google sync by locking selected busy sources before event rows. */
+/** Match prepayment review and external calendar sync by locking selected busy sources before event rows. */
 export async function lockAppointmentSchedulingBusySources(tx: Prisma.TransactionClient, therapistIds: string[]) {
   const owners = [...new Set(therapistIds)]
   if (owners.length === 0) return
   await tx.$queryRaw(Prisma.sql`
     SELECT id FROM "CalendarConnection"
-    WHERE "userId" IN (${Prisma.join(owners)}) AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'
+    WHERE "userId" IN (${Prisma.join(owners)}) AND "status" = 'ACTIVE'
     ORDER BY id FOR UPDATE
   `)
 }

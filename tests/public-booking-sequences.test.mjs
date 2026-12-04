@@ -107,6 +107,7 @@ test("client availability shows a 30-minute appointment and excludes private-tim
     calendarAvailabilitySchedule: query(),
     calendarAvailabilityOverride: query(),
     calendarEvent: { findMany: async () => providerBlocks },
+    externalCalendarBusyBlock: query(),
     calendarResourceBooking: { findMany: async () => resourceBlocks },
     bookingWaitlistTimedReservation: { findMany: async () => [] },
     providerBookingCapacityRule: query(),
@@ -200,6 +201,7 @@ test("provider-specific variants only offer valid assignments and bind the displ
       therapistId, dayOfWeek: 1, startMinute: 540, endMinute: 720,
     }))),
     calendarAvailabilitySchedule: query(), calendarAvailabilityOverride: query(), calendarEvent: query(),
+    externalCalendarBusyBlock: query(),
     calendarResourceBooking: query(), bookingWaitlistTimedReservation: query(), providerBookingCapacityRule: query(), appointment: query(),
   }
   async function options(primaryServiceVariantId, addOnServiceVariantIds = [], preferredProviderId = "") {
@@ -245,6 +247,7 @@ test("offers a contiguous add-on across the autumn clock change", async () => {
     calendarAvailabilitySchedule: query(),
     calendarAvailabilityOverride: query(),
     calendarEvent: query(),
+    externalCalendarBusyBlock: query(),
     calendarResourceBooking: query(),
     bookingWaitlistTimedReservation: query(),
     providerBookingCapacityRule: query(),
@@ -303,6 +306,7 @@ function bookingFixture({ enabled, approvalMode, blocks = [], staffVisibility })
       calendarAvailabilitySchedule: delegate([]),
       calendarAvailabilityOverride: delegate([]),
       calendarEvent: delegate(blocks),
+      externalCalendarBusyBlock: delegate([]),
       calendarResourceBooking: delegate([]),
       bookingWaitlistTimedReservation: delegate([]),
       providerBookingCapacityRule: delegate([]),
@@ -338,6 +342,37 @@ test("practice and therapist selections respect the public roster and acceptance
     }
     const hidden = await publicBookingSequenceOptions({ ...published, preferredProviderId: "hidden" })
     assert.deepEqual(hidden.options, [])
+  }
+})
+
+test("ordinary public availability omits selected external busy time while keeping adjacent and other providers' slots", async () => {
+  const fixture = bookingFixture({ enabled: true, approvalMode: "AUTO_CONFIRM" })
+  const readPractice = fixture.db.practice.findUnique
+  fixture.db.practice.findUnique = async () => {
+    const practice = await readPractice()
+    return {
+      ...practice,
+      providerBookingPolicies: [...practice.providerBookingPolicies, { providerUserId: "hidden", publiclyBookable: true, practitionerSlug: "other-therapist" }],
+    }
+  }
+  fixture.db.therapistAvailabilityRule.findMany = async () => ["listed", "hidden"].map((therapistId) => ({
+    therapistId, dayOfWeek: 2, startMinute: 540, endMinute: 720, active: true,
+  }))
+  const at = (hours) => new Date(`2026-12-01T${hours}:00:00Z`)
+  for (const provider of ["GOOGLE", "OUTLOOK"]) {
+    fixture.db.externalCalendarBusyBlock = { findMany: async ({ where, select }) => {
+      assert.deepEqual(where.connection, { status: "ACTIVE" })
+      assert.deepEqual(where.source, { selectedForBusySync: true })
+      assert.deepEqual(where.status, { in: ["BUSY"] })
+      assert.deepEqual(select, { ownerUserId: true, startsAt: true, endsAt: true })
+      return [{ ownerUserId: "listed", startsAt: at("09"), endsAt: at("10"), provider }]
+    } }
+    const busyProvider = await publicBookingSequenceOptions({ ...fixture, preferredProviderId: "listed" })
+    const otherProvider = await publicBookingSequenceOptions({ ...fixture, preferredProviderId: "hidden" })
+    assert.equal(busyProvider.options[0]?.startsAt, at("10").toISOString())
+    assert.equal(busyProvider.options[0]?.items[0].providerUserId, "listed")
+    assert.equal(otherProvider.options[0]?.startsAt, at("09").toISOString())
+    assert.equal(otherProvider.options[0]?.items[0].providerUserId, "hidden")
   }
 })
 
@@ -545,6 +580,7 @@ test("a successive visit honors each chosen provider and the later service's buf
     calendarAvailabilitySchedule: rows(),
     calendarAvailabilityOverride: rows(),
     calendarEvent: { findMany: async () => blockingEvents },
+    externalCalendarBusyBlock: rows(),
     calendarResourceBooking: { findMany: async () => blockingResources },
     bookingWaitlistTimedReservation: rows(),
     providerBookingCapacityRule: rows(),

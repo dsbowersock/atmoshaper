@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getGoogleCalendarSyncAccess } from "@/lib/calendar-sync-access"
 import { hasGoogleCalendarSyncConfig } from "@/lib/calendar-sync-env"
 import { prisma } from "@/lib/prisma"
+import { OutlookCalendarCard } from "./outlook-calendar-card"
 import {
   connectGoogleCalendarAction,
   disconnectGoogleCalendarAction,
@@ -36,7 +37,7 @@ const GOOGLE_SYNC_STATUS_MESSAGES = {
 export default async function CalendarSyncPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ google?: string }>
+  searchParams?: Promise<{ google?: string; outlook?: string }>
 }) {
   const session = await getCurrentSession()
 
@@ -68,7 +69,7 @@ export default async function CalendarSyncPage({
     <CalendarOperatorShell width="full">
       <AppSurface
         title="Calendar sync"
-        description="Choose which Google calendars should make you unavailable in AtmoShaper. You can come back here anytime to change these selections."
+        description="Choose which connected calendars should make you unavailable in AtmoShaper."
       >
         <Card className={appSurfaceClassName}>
           <CardHeader>
@@ -201,6 +202,7 @@ export default async function CalendarSyncPage({
             )}
           </CardContent>
         </Card>
+        <OutlookCalendarCard userId={session.user.id} allowed={access.allowed} status={params?.outlook} />
       </AppSurface>
     </CalendarOperatorShell>
   )

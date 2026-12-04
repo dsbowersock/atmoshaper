@@ -3,7 +3,7 @@ import "server-only"
 import { FEATURE_KEYS, getUserEntitlementState } from "./membership.js"
 import { prisma } from "./prisma.ts"
 
-const GOOGLE_CALENDAR_SYNC_PROVIDER_ROLES = ["OWNER", "THERAPIST"] as const
+const CALENDAR_SYNC_PROVIDER_ROLES = ["OWNER", "THERAPIST"] as const
 
 export type GoogleCalendarSyncAccess = {
   allowed: boolean
@@ -16,12 +16,12 @@ export type GoogleCalendarSyncAccess = {
  * feature entitlement. Disconnect authorization is separate from entitlement;
  * its action preserves unresolved creation intents until scoped reconciliation.
  */
-export async function getGoogleCalendarSyncAccess(userId: string): Promise<GoogleCalendarSyncAccess> {
+export async function getExternalCalendarSyncAccess(userId: string): Promise<GoogleCalendarSyncAccess> {
   const [providerMembership, entitlements] = await Promise.all([
     prisma.practiceMembership.findFirst({
       where: {
         userId,
-        role: { in: [...GOOGLE_CALENDAR_SYNC_PROVIDER_ROLES] },
+        role: { in: [...CALENDAR_SYNC_PROVIDER_ROLES] },
       },
       select: { id: true },
     }),
@@ -37,6 +37,8 @@ export async function getGoogleCalendarSyncAccess(userId: string): Promise<Googl
 
   return { allowed: true, reason: null }
 }
+
+export const getGoogleCalendarSyncAccess = getExternalCalendarSyncAccess
 
 export async function assertGoogleCalendarSyncAccess(userId: string) {
   const access = await getGoogleCalendarSyncAccess(userId)
