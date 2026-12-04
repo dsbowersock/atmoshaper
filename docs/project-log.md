@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 booking embeds and QR links
+
+Integrated #229 at `d3b5aea0`. Calendar publishes booking embeds and scannable QR codes for practices and practitioners. The embed shows current bookable services and carries a selected public service, venue, and provider into booking. Desktop and mobile scanned the codes, opened the cross-origin embed, and exercised venue, provider, publication, and sign-in checks. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 successive multi-service visits
 
 Integrated #200 at `4332662f`. A client can choose a provider for each successive service and review one visit with its accepted times and prices. The whole group shares an approval and, when required, a checkout. Desktop and mobile verified stale-price recovery, approval, the guest receipt, and Calendar room reservations. #201 and #202 can build on the integrated sequence. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
