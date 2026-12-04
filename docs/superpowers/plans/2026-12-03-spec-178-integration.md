@@ -423,6 +423,16 @@ Both exact device cases passed, covering verified claims, forged or stale submis
 
 #221 has no direct dependents. #206 is reconciling practice Booking settings and test registration, #195 remains active, and #229 has started.
 
+### Batch 34 · Preview and reserve an appointment series
+
+**Integrated head** `4c6a18219e98a985010a7903ee81157d9095985e` · **Ticket** #195
+
+Staff can preview a weekly or alternate-week series, choose available dates, and open its individually timed appointments from Calendar. The commit rechecks authorized practice, provider, room, and venue availability. A newly conflicting date rolls back the selected set, and a replay returns the original series.
+
+Desktop and mobile exercised masked private busy time, exact venue-local display, a competing room reservation between preview and save, subset selection, replay, and matching public availability. The candidate passed 102 scheduling tests, 41 route and session tests, 10 lane and Calendar fixture checks, TypeScript, lint, Prisma validation, and fresh and populated checks through 105 migrations. The independent integration matched the tested application, schema, and browser fixtures and passed 87 focused checks plus advisory-lock, lane-registration, and TypeScript checks. The populated fixture retained appointment terms, booking-group links, and payment holds. [Series implementation](2026-12-04-appointment-series-195.md)
+
+#196 can start now. #206 is verifying the class capacity override cleanup, and #229 is verifying the booking embed from a separate origin.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
