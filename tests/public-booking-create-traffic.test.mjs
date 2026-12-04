@@ -565,7 +565,11 @@ function loadBookingCreateAction({
           && caller.userId === sessionUserId ? {
             id: WAITLIST_OPENING_ID, releaseEventId: WAITLIST_RELEASE_ID, claimedBookingGroupId: null, timedOffer,
             startsAt: new Date(waitlistSelection.exactOpening.startsAt),
-            entry: { practiceId: waitlistSelection.practiceId, practiceClientId: "buyer-client" },
+            entry: {
+              practiceId: waitlistSelection.practiceId, practiceClientId: "buyer-client",
+              providerPreference: "REQUIRED", preferredProviderId: waitlistSelection.preferredProviderId,
+              locationPreference: null, preferredLocationId: null, requestWindows: null,
+            },
           } : null,
         waitlistOpeningSelection: () => waitlistSelection,
         waitlistOpeningMatchesReplacement: (notice, source) => Boolean(notice?.timedOffer
