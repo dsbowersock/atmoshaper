@@ -15,6 +15,7 @@ import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const pilotAccess = loadAppointmentPilotAccess()
@@ -56,6 +57,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   const repository = (data) => ({
     ...readEntitlements,
     $queryRaw: async () => [],
+    bookingWaitlistTimedReservation: { findMany: async () => [] },
     practiceMembership: {
       findMany: async ({ where }) => matches(data.memberships, where).map((row) => ({
         ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
@@ -233,6 +235,7 @@ function fixturePage(app) {
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-flows": flows,
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
     "@/lib/independent-practice-setup": selection,
     "./actions/access": app.access,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
