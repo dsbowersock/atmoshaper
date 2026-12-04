@@ -495,6 +495,7 @@ export function CalendarWorkspace({
         <div className="flex min-w-0 items-baseline gap-1">
           {interactive && event.extendedProps.appointmentProgress ? (
             <button type="button" aria-label={`Appointment progress for ${event.title}`}
+              data-calendar-appointment={event.id}
               className="min-w-0 flex-1 truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
               onClick={(click) => {
                 click.stopPropagation()
@@ -655,6 +656,7 @@ export function CalendarWorkspace({
               el.setAttribute("role", "button")
               el.setAttribute("aria-label", label)
               el.setAttribute("aria-haspopup", "dialog")
+              el.setAttribute("data-calendar-appointment", event.id)
             }
           }}
           // FullCalendar owns the grid event anchor. Put its controls in the event dialog.
@@ -777,8 +779,17 @@ export function CalendarWorkspace({
             close={() => setOpenedAppointmentId((current) => current === openedAppointment.id ? null : current)}
             restoreFocus={(cancelled) => {
               const trigger = appointmentProgressTrigger.current
-              if (trigger?.isConnected && (!cancelled || showCancelledEvents)) trigger.focus()
-              else calendarTodayButton.current?.focus()
+              if (!cancelled || showCancelledEvents) {
+                // FullCalendar can replace the anchor while closing the dialog.
+                const target = trigger?.isConnected ? trigger : surfaceRef.current?.querySelector<HTMLElement>(
+                  `[data-calendar-appointment="${CSS.escape(openedAppointment.id)}"]`,
+                )
+                if (target) {
+                  target.focus()
+                  return
+                }
+              }
+              calendarTodayButton.current?.focus()
             }} />
         )}
         <PrivateCalendarRecordDetails entry={privateEntry} close={() => setOpenedPersonal(null)} />

@@ -13,7 +13,6 @@ test("real calendar phone and desktop source selection stays private and contain
     for(const [name,width,height] of [["phone",390,844],["desktop",1280,900]]){
       const context=await browser.newContext({viewport:{width,height},locale:"en-US",timezoneId:"America/New_York"}),page=await context.newPage(),errors=[],external=[]
       page.on("pageerror",(error)=>errors.push(error.message))
-      await page.clock.install({ time: new Date("2026-11-20T12:59:00Z") })
       await page.route("**/*",(route)=>route.request().url().startsWith(server.origin)?route.continue():(external.push(route.request().url()),route.abort()))
       await page.goto(server.origin)
       await expect(page.getByRole("button",{name:"Together",exact:true})).toHaveAttribute("aria-pressed","true")
@@ -24,10 +23,6 @@ test("real calendar phone and desktop source selection stays private and contain
       if (name === "phone") await appointment.click()
       else await appointment.press("Enter")
       const appointmentDialog = page.getByRole("dialog", { name: "Appointment progress" })
-      const recordNoShow = appointmentDialog.getByRole("button", { name: "Record no-show" })
-      await expect(recordNoShow).toHaveCount(0)
-      await page.clock.fastForward(60_001)
-      await expect(recordNoShow).toBeVisible()
       await expect(appointmentDialog.getByRole("link", { name: "Appointment series" })).toHaveAttribute("href", "/calendar/appointment-series/example")
       await expect(appointmentDialog.getByRole("link", { name: "Change couples booking for Example client" })).toHaveAttribute("href", "/calendar/couples/example")
       await page.keyboard.press("Escape")

@@ -197,6 +197,38 @@ test("a late appointment outcome leaves the newly opened appointment dialog avai
   assert.equal(dialog(), undefined)
 })
 
+test("an open appointment dialog offers no-show recording when the scheduled start arrives", async () => {
+  const host = hooks()
+  const button = passThroughElement("button")
+  const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
+  const noShowFrom = "2027-03-09T17:00:00.000Z"
+  let now = Date.parse(noShowFrom) - 1_000
+  let timer
+  const { AppointmentProgressDialog } = compile(await readFile(new URL("../app/calendar/appointment-progress-dialog.tsx", import.meta.url), "utf8"), "appointment-progress-dialog.tsx", {
+    react: host.api, "react/jsx-runtime": { jsx: createElement, jsxs: createElement },
+    "next/link": { __esModule: true, default: passThroughElement("a") },
+    "@/components/ui/button": { Button: button }, "@/components/ui/dialog": pass,
+    "@/lib/appointment-progress": { appointmentProgressLabel: () => "Scheduled" },
+    "./actions/appointment-progress": {}, "@/app/book/booking-credit-choice": pass, "./mobile-visit-calendar-details": pass,
+  }, { Date: { now: () => now, parse: Date.parse }, window: {
+    setTimeout(callback, delay) { timer = { callback, delay }; return 1 }, clearTimeout() {},
+  } })
+  const render = () => {
+    host.begin()
+    const tree = AppointmentProgressDialog({
+      progress: { state: "SCHEDULED", noShowFrom, creditCancellation: { cancellationHours: 12, ordinary: true, late: false, noShow: false } },
+      title: "Exact credit booking", eventId: "appointment", practiceId: "practice", close() {}, restoreFocus() {},
+    })
+    host.commit()
+    return findElement(tree, (node) => node.type === button && node.props.children === "Record no-show")
+  }
+  assert.equal(render(), null)
+  assert.equal(timer.delay, 1_000)
+  now += timer.delay
+  timer.callback()
+  assert.ok(render())
+})
+
 test("every creation entry binds a chosen practice to the authenticated actor and existing eligible roles", async () => {
   const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
   for (const route of ["", "appointment/", "personal/", "class/", "reminder/"]) {
