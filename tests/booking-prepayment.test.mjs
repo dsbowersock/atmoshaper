@@ -67,6 +67,8 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     "server-only": {},
     "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,
+    "@/lib/appointment-progress": {},
+    "@/lib/appointment-progress-write": {},
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/auth-env": {},
     "@/lib/booking-waitlist-openings": {

@@ -248,7 +248,13 @@ export async function rescheduleCalendarEvent(
         && (+appointment.startsAt !== +appointmentTimes.startsAt || +appointment.endsAt !== +appointmentTimes.endsAt)
       await tx.appointment.update({
         where: { id: appointment.id },
-        data: { ...appointmentTimes, clientConfirmedAt: null, ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }) },
+        data: {
+          ...appointmentTimes,
+          clientConfirmedAt: null,
+          // Arrival belongs to the old reservation. Keep its audit entry and clear active progress on a move.
+          ...(changedTime && { checkedInAt: null, serviceStartedAt: null }),
+          ...(changedAcceptedTime && { cardReserveFeeRevokedAt: new Date() }),
+        },
       })
     }
 

@@ -1,5 +1,5 @@
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
-import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -9,6 +9,7 @@ import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
 import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
 import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
+import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
 import { listTransferredPracticeCalendarAppointments } from "@/lib/practice-departure-calendar"
@@ -138,13 +139,31 @@ export default async function CalendarPage({
     id: therapist.userId,
     label: therapist.user.name ?? therapist.user.email ?? "Provider",
   }))
+  const now = new Date()
   const workspaceEvents = [
     ...events.map((event) => {
       const workspaceEvent = buildCalendarWorkspaceEvent(event, preferences)
-      const editable = workspaceEvent.editable && !event.appointment?.departures?.length
-        && canChangeCalendarLocation(access, event.appointment?.fixedLocationId ?? null)
+      const appointment = event.appointment
+      const canChange = canChangeCalendarLocation(access, appointment?.fixedLocationId ?? null)
+      const editable = workspaceEvent.editable && !appointment?.departures?.length && canChange
         && canRescheduleCalendarEvent({ role: membership.role, actorUserId: session.user.id, event })
-      return { ...workspaceEvent, editable }
+      const progress = appointment && event.kind === "APPOINTMENT" && appointment.practiceId === practice.id
+        && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
+        && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
+        ? appointmentProgress({ ...appointment, event }, now) : null
+      return {
+        ...workspaceEvent,
+        editable,
+        extendedProps: {
+          ...workspaceEvent.extendedProps,
+          ...(progress && { appointmentProgress: {
+            ...progress,
+            canCheckIn: canChange && progress.canCheckIn,
+            canStartService: canChange && progress.canStartService,
+            scheduledRevision: event.updatedAt.toISOString(),
+          } }),
+        },
+      }
     }),
     ...transferredAppointments.map((handoff) => ({
       ...buildCalendarWorkspaceEvent({
@@ -327,6 +346,7 @@ async function loadCalendarWorkspaceData(
         appointment: {
           include: {
             departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
+            bookingGroup: { select: { prepayment: { select: { state: true } } } },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,

@@ -2,6 +2,8 @@ import "server-only"
 
 import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
+import { appointmentProgress } from "@/lib/appointment-progress"
+import { recordAppointmentProgress } from "@/lib/appointment-progress-write"
 import type { AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
 import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
@@ -23,7 +25,7 @@ const bookingInclude = {
     bookingPolicy: { select: { enabled: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
   practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
-  event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true } },
+  event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true, practiceId: true, kind: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
   stripePayment: { select: { paidAt: true, attempts: {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
@@ -87,6 +89,13 @@ function bookingNoticeAnchor(rows: readonly Row[]) {
   return first?.bookingGroupId ? rows.find(({ bookingGroupOrder }) => bookingGroupOrder === 0) : first
 }
 
+/** Check-in applies to one active reservation within the already authorized booking. */
+function clientAppointmentProgress(row: Row, now: Date) {
+  if (row.event.practiceId !== row.practiceId || row.event.kind !== "APPOINTMENT") return null
+  const progress = appointmentProgress(row, now)
+  return progress && { state: progress.state, canCheckIn: progress.canCheckIn }
+}
+
 function bookingModel(rows: Booking, now: Date) {
   const [first] = rows
   const noticeAnchor = bookingNoticeAnchor(rows)
@@ -118,6 +127,7 @@ function bookingModel(rows: Booking, now: Date) {
     fixedLocation: bookedFixedLocation(first),
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
+      id: row.id, progress: clientAppointmentProgress(row, now),
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
       startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(), status: row.status,
       cancellationPolicy: row.serviceCancellationPolicy,
@@ -233,6 +243,29 @@ export async function setClientAppointmentNoticeChoice(credential: ClientBooking
       data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: now, updatedAt: anchor.updatedAt },
     })
     return true
+  })
+}
+
+/** Record arrival using the account or signed guest credential and a current booking revision. */
+export async function checkInClientBooking(credential: ClientBookingCredential, revision: string, appointmentId: string) {
+  if (!isClientBookingId(appointmentId)) return null
+  return prisma.$transaction(async (tx) => {
+    const initial = await readBooking(tx, credential, new Date())
+    if (!initial?.some((row) => row.id === appointmentId)) return null
+    await lockClientBooking(tx, initial)
+    const now = new Date()
+    const rows = await readBooking(tx, credential, now)
+    const appointment = rows?.find((row) => row.id === appointmentId)
+    if (!rows || !appointment) return null
+
+    const model = bookingModel(rows, now)
+    const progress = clientAppointmentProgress(appointment, now)
+    if (progress && appointment.checkedInAt) return { model, changed: false, checkedIn: true }
+    if (model.revision !== revision || !progress?.canCheckIn) return { model, changed: false, checkedIn: false }
+
+    await recordAppointmentProgress(tx, appointment, "check-in", now, "userId" in credential ? credential.userId : null)
+    const updated = await readBooking(tx, credential, now)
+    return { model: updated ? bookingModel(updated, now) : null, changed: true, checkedIn: true }
   })
 }
 

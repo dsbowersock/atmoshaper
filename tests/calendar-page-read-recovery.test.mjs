@@ -8,6 +8,7 @@ import { createCompiledModuleLoader, createElement, elementText, findElement, re
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
 import { selectIndependentSetupPractice } from "../lib/independent-practice-setup.ts"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
+import * as appointmentProgress from "../lib/appointment-progress.js"
 import { CALENDAR_BLOCKING_STATUSES } from "../lib/calendar-flows.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 const { calendarWorkspaceOwnerKey } = calendarWorkspace
@@ -64,6 +65,7 @@ function fixture(options = {}) {
     "@/lib/independent-practice-setup": { selectIndependentSetupPractice },
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/appointment-progress": appointmentProgress,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
