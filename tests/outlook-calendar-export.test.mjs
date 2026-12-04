@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { registerHooks } from "node:module"
 import test from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
+import { calendarSyncWindow } from "../lib/calendar-sync-constants.ts"
 import { isBrowserQaDatabaseTargetAuthorized } from "../scripts/assert-browser-qa-database-target.mjs"
 
 const fixtureOptions = {
@@ -550,6 +551,61 @@ test("Outlook retires only safe intents and updates existing exports beyond the 
     ])
   }))
 
+test("Outlook rechecks the window under the export claim while retaining prior receipt recovery", fixtureOptions,
+  () => withOutlookExportFixture(async ({
+    prisma, connection, providerCalendarId, now, newAppointment, sync, outlookEventTransactionId,
+  }) => {
+    const [known, future, expired, uncertain, ordinary] = await Promise.all(
+      Array.from({ length: 5 }, (_, index) => newAppointment(index)),
+    )
+    const common = { connectionId: connection.id, provider: "OUTLOOK", providerCalendarId }
+    await prisma.externalCalendarEventLink.create({ data: {
+      ...common, calendarEventId: known.id, providerEventId: "known-event", updatedAt: new Date(+now - 120_000),
+    } })
+    const lost = await prisma.externalCalendarEventLink.create({ data: {
+      ...common, calendarEventId: uncertain.id, lastErrorCode: "CREATE_UNCERTAIN", updatedAt: new Date(+now - 60_000),
+    } })
+    const move = ({ id }, startsAt, endsAt) => prisma.calendarEvent.update({ where: { id }, data: {
+      startsAt, endsAt, appointment: { update: { startsAt, endsAt } },
+    } })
+    const duration = 30 * 60_000
+    const boundary = calendarSyncWindow(now).endsAt
+    const recoveredStart = new Date(+boundary + 2 * duration)
+    const transaction = outlookEventTransactionId(connection.id, providerCalendarId, lost.id)
+    const updates = []
+    const creates = []
+    const createEvent = async ({ startsAt }) => {
+      creates.push(startsAt)
+      return "new-event-" + creates.length
+    }
+    assert.deepEqual(await sync({
+      updateEvent: async ({ eventId, startsAt }) => {
+        updates.push([eventId, startsAt])
+        if (eventId === "known-event") {
+          await move(future, boundary, new Date(+boundary + duration))
+          await move(expired, new Date(+now - duration), now)
+          await move(uncertain, recoveredStart, new Date(+recoveredStart + duration))
+        }
+      },
+      findExportIds: async ({ transactionIds }) => {
+        assert.deepEqual([...transactionIds], [transaction])
+        return completeLookup([[transaction, "recovered-event"]])
+      },
+      createEvent,
+    }), done)
+    assert.deepEqual(updates, [["known-event", known.startsAt], ["recovered-event", recoveredStart]])
+    assert.deepEqual(creates, [ordinary.startsAt])
+    const firstCreates = await prisma.externalCalendarEventLink.findMany({
+      where: { connectionId: connection.id, calendarEventId: { in: [future.id, expired.id] } },
+      select: { providerEventId: true, lastErrorCode: true },
+    })
+    assert.deepEqual(firstCreates, Array.from({ length: 2 }, () => ({ providerEventId: null, lastErrorCode: null })))
+
+    await move(future, future.startsAt, future.endsAt)
+    assert.deepEqual(await sync({ createEvent }), done)
+    assert.deepEqual(creates, [ordinary.startsAt, future.startsAt])
+  }))
+
 test("Outlook rotates a full batch of unresolved retirements and later deletes an exact recovered event", fixtureOptions,
   () => withOutlookExportFixture(async ({
     prisma, connection, otherOwnerId, providerCalendarId, now, newAppointment, cancel, mutations, sync, outlookEventTransactionId,
@@ -732,13 +788,19 @@ test("an Outlook recovery timeout leaves another calendar able to recover its ex
     const timeout = AbortSignal.timeout
     t.mock.method(AbortSignal, "timeout", (ms) => timeout(ms <= 10_000 ? 35 : ms))
     const attempted = []
+    const slowAborts = []
     const runSync = () => sync({
       listCalendars: async () => [providerCalendarId, healthyCalendarId, waitingCalendarId].map((id) => ({ id, canExport: true })),
       findExportIds: async ({ calendarId, signal, transactionIds }) => {
         signal.throwIfAborted()
         attempted.push(calendarId)
         if (calendarId === providerCalendarId) {
-          await delay(500, undefined, { signal })
+          try {
+            await delay(500, undefined, { signal })
+          } catch (error) {
+            slowAborts.push(signal.aborted)
+            throw error
+          }
           throw new Error("The slow Outlook lookup should have timed out.")
         }
         const transactionId = knownTransactions.get(calendarId)
@@ -747,6 +809,7 @@ test("an Outlook recovery timeout leaves another calendar able to recover its ex
       },
     })
     assert.deepEqual(await runSync(), { ...retry, more: true })
+    assert.deepEqual(slowAborts, [true])
     assert.deepEqual(attempted, [providerCalendarId, healthyCalendarId])
     assert.deepEqual(mutations, [["delete", healthyCalendarId, healthyCalendarId + "-recovered"]])
     assert.equal(await links(healthy), 0)
@@ -758,6 +821,7 @@ test("an Outlook recovery timeout leaves another calendar able to recover its ex
     assert.ok(pending.updatedAt > forEvent(slow[0]).updatedAt)
 
     assert.deepEqual(await runSync(), retry)
+    assert.deepEqual(slowAborts, [true, true])
     assert.deepEqual(attempted.slice(2), [waitingCalendarId, providerCalendarId])
     assert.deepEqual(mutations.slice(1), [["delete", waitingCalendarId, waitingCalendarId + "-recovered"]])
     assert.equal(await links(waiting), 0)

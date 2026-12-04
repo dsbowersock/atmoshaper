@@ -1,11 +1,76 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
+import { NextRequest, NextResponse } from "next/server.js"
+import { createOutlookCalendarState, OUTLOOK_STATE_COOKIE, OUTLOOK_STATE_COOKIE_PATH, readOutlookCalendarState } from "../lib/outlook-calendar-state.ts"
 import { createCompiledModuleLoader, createElement, findElement } from "./helpers/compiled-module.mjs"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const [actionSource, cardSource] = await Promise.all(["outlook-actions.ts", "outlook-calendar-card.tsx"].map((file) =>
   readFile(new URL(`../app/calendar/sync/${file}`, import.meta.url), "utf8")))
+
+test("an older Outlook callback cannot consume the newer consent cookie", async () => {
+  const path = "app/api/calendar/outlook/callback/route.ts"
+  const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
+  const userId = "fixture-owner"
+  const origin = "https://calendar.example.invalid"
+  const redirectUri = `${origin}${OUTLOOK_STATE_COOKIE_PATH}`
+  const exchanges = []
+  const connections = []
+  const adapter = { exchangeCode: async (_config, code, verifier) => {
+    exchanges.push([code, verifier])
+    return "synthetic-token"
+  } }
+  const { GET } = load(source, path, {
+    "next/server": { NextResponse },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: userId } }) },
+    "@/lib/auth-env": { getSiteUrl: () => origin },
+    "@/lib/calendar-sync-access": { getExternalCalendarSyncAccess: async () => ({ allowed: true }) },
+    "@/lib/outlook-calendar-adapter": { createOutlookCalendarAdapter: () => adapter },
+    "@/lib/outlook-calendar-config": { getOutlookCalendarConfig: () => ({ redirectUri }) },
+    "@/lib/outlook-calendar-connection": { connectOutlookCalendar: async (connection) => { connections.push(connection) } },
+    "@/lib/outlook-calendar-state": { OUTLOOK_STATE_COOKIE, OUTLOOK_STATE_COOKIE_PATH, readOutlookCalendarState },
+  })
+
+  const previousKey = process.env.CALENDAR_SYNC_ENCRYPTION_KEY
+  process.env.CALENDAR_SYNC_ENCRYPTION_KEY = Buffer.alloc(32, 27).toString("base64")
+  try {
+    const earlier = createOutlookCalendarState(userId)
+    const newer = createOutlookCalendarState(userId)
+    let browserCookie = newer.cookie
+    const callback = async (params) => {
+      const url = new URL(redirectUri)
+      url.search = new URLSearchParams(params).toString()
+      const response = await GET(new NextRequest(url, { headers: { cookie: `${OUTLOOK_STATE_COOKIE}=${browserCookie}` } }))
+      const change = response.cookies.get(OUTLOOK_STATE_COOKIE)
+      if (change) browserCookie = change.value
+      assert.equal(response.headers.get("referrer-policy"), "no-referrer")
+      return response
+    }
+
+    const stale = await callback({ code: "old-code", state: earlier.state })
+    assert.equal(stale.headers.get("location"), `${origin}/calendar/sync?outlook=expired`)
+    assert.equal(stale.headers.get("set-cookie"), null)
+    assert.deepEqual(exchanges, [])
+
+    const connected = await callback({ code: "new-code", state: newer.state })
+    assert.equal(connected.headers.get("location"), `${origin}/calendar/sync?outlook=connected`)
+    assert.equal(connected.cookies.get(OUTLOOK_STATE_COOKIE).path, OUTLOOK_STATE_COOKIE_PATH)
+    assert.equal(connected.cookies.get(OUTLOOK_STATE_COOKIE).maxAge, 0)
+    assert.deepEqual(exchanges, [["new-code", newer.verifier]])
+    assert.deepEqual(connections, [{ userId, token: "synthetic-token", adapter }])
+
+    const declined = createOutlookCalendarState(userId)
+    browserCookie = declined.cookie
+    const denied = await callback({ error: "access_denied", state: declined.state })
+    assert.equal(denied.headers.get("location"), `${origin}/calendar/sync?outlook=expired`)
+    assert.equal(denied.cookies.get(OUTLOOK_STATE_COOKIE).maxAge, 0)
+    assert.equal(exchanges.length, 1)
+  } finally {
+    if (previousKey === undefined) delete process.env.CALENDAR_SYNC_ENCRYPTION_KEY
+    else process.env.CALENDAR_SYNC_ENCRYPTION_KEY = previousKey
+  }
+})
 
 test("an Outlook busy refresh failure does not prevent owned appointment exports", async () => {
   const calls = []

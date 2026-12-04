@@ -168,6 +168,8 @@ async function loadCalendarDatabaseReadiness() {
           ('BookingPolicy', 'classWaitlistEnabled'),
           ('BookingPolicy', 'discoveryEnabled'),
           ('BookingGroup', 'entryChannel'),
+          ('BookingGroup', 'couplesBooking'),
+          ('ServiceType', 'couplesBooking'),
           ('CalendarClassSeries', 'courseEnrollmentEnabled'),
           ('CalendarClassSeries', 'courseDropInAllowed'),
           ('CalendarClassEnrollment', 'courseEnrollment'),

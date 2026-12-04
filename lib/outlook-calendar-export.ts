@@ -15,12 +15,14 @@ const RECOVERY_LOOKUP_BUDGET_MS = 10_000
 const CREATE_UNCERTAIN = "CREATE_UNCERTAIN"
 const CREATE_RECONCILIATION = "CREATE_RECONCILIATION_REQUIRED"
 
+type FirstExportWindow = { startsAt: Date; endsAt: Date }
+
 function canHaveUnacknowledgedCreate(lastErrorCode: string | null) {
   return lastErrorCode === CREATE_STARTING || lastErrorCode === CREATE_UNCERTAIN || lastErrorCode === CREATE_RECONCILIATION
 }
 
 /** Reserve one durable mapping per appointment before a Graph POST can be sent. */
-async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: string, writableCalendarIds: string[], now: Date) {
+async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: string, writableCalendarIds: string[], firstExportWindow: FirstExportWindow) {
   return prisma.$transaction(async (tx) => {
     const connection = await lockOutlookConnection(tx, key)
     if (connection.dedicatedCalendarId !== pinnedCalendarId) throw new Error("The Outlook export calendar changed.")
@@ -45,7 +47,7 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
           e."ownerUserId" = ${key.userId} AND a."therapistId" = ${key.userId}
           AND e.status = 'CONFIRMED' AND a.status = 'CONFIRMED'
           AND (l."providerEventId" IS NOT NULL OR l."lastErrorCode" IN (${CREATE_STARTING}, ${CREATE_UNCERTAIN}, ${CREATE_RECONCILIATION}, ${RECREATE_MISSING})
-            OR (e."endsAt" > ${now} AND e."startsAt" < ${calendarSyncWindow(now).endsAt}))
+            OR (e."endsAt" > ${firstExportWindow.startsAt} AND e."startsAt" < ${firstExportWindow.endsAt}))
           AND (l."lastPushedAt" IS NULL OR l."lastPushedAt" < e."updatedAt")
         ) OR (
           l.id IS NOT NULL AND (e.status = 'CANCELLED' OR a.status = 'CANCELLED'
@@ -103,7 +105,8 @@ export async function exportOutlookAppointments({
   if (!writableCalendarIds.length) {
     throw new Error("The chosen Outlook export calendar is no longer writable.")
   }
-  const { batch, more, blocked, unselectedReconciliation } = await reserveExportBatch(key, pinnedCalendarId, writableCalendarIds, now)
+  const firstExportWindow = { startsAt: now, endsAt: calendarSyncWindow(now).endsAt }
+  const { batch, more, blocked, unselectedReconciliation } = await reserveExportBatch(key, pinnedCalendarId, writableCalendarIds, firstExportWindow)
   const transactionFor = ({ calendarId, mappingId }: (typeof batch)[number]) => outlookEventTransactionId(connection.id, calendarId, mappingId)
   const needsLookup = ({ providerEventId, lastErrorCode }: (typeof batch)[number]) => !providerEventId && canHaveUnacknowledgedCreate(lastErrorCode)
   const uncertain = batch.filter(needsLookup)
@@ -121,7 +124,7 @@ export async function exportOutlookAppointments({
       const transactionId = transactionFor(candidate)
       const scope = {
         key, pinnedCalendarId, calendarId, eventId: candidate.id, mappingId: candidate.mappingId, request: { ...request, calendarId }, adapter,
-        transactionId, recoveredEventId: recovered?.matches.get(transactionId),
+        transactionId, firstExportWindow, recoveredEventId: recovered?.matches.get(transactionId),
         checkedRevision: recovered?.complete ? candidate.linkUpdatedAt : null,
       }
       const exported = await syncExport(scope)
@@ -167,6 +170,7 @@ type ExportScope = {
   request: { accessToken: string; calendarId: string; signal: AbortSignal }
   adapter: OutlookCalendarAdapter
   transactionId: string
+  firstExportWindow: FirstExportWindow
   recoveredEventId?: string
   checkedRevision: Date | null
 }
@@ -198,7 +202,7 @@ async function syncExport(scope: ExportScope) {
 
 /** Freeze one owned write and its exact appointment revision before contacting Graph. */
 async function claimExport({
-  key, pinnedCalendarId, calendarId, eventId, mappingId, recoveredEventId, checkedRevision,
+  key, pinnedCalendarId, calendarId, eventId, mappingId, firstExportWindow, recoveredEventId, checkedRevision,
 }: ExportScope): Promise<boolean | "reconciliation" | ExportClaim> {
   return prisma.$transaction(async (tx) => {
     const connection = await lockOutlookConnection(tx, key)
@@ -242,6 +246,12 @@ async function claimExport({
     if (!retired && (event.status !== "CONFIRMED" || event.appointment.status !== "CONFIRMED"
       || (link.lastPushedAt && link.lastPushedAt >= event.updatedAt))) return true
 
+    // A move can cross the first-export boundary after reservation. Previously
+    // exported or possibly dispatched events still need exact reconciliation.
+    const recreateMissing = link.lastErrorCode === RECREATE_MISSING
+    if (!providerEventId && !mayHaveDispatched && !recreateMissing
+      && (event.endsAt <= firstExportWindow.startsAt || event.startsAt >= firstExportWindow.endsAt)) return true
+
     const times = { startsAt: event.startsAt, endsAt: event.endsAt, eventRevision: event.updatedAt }
     await tx.externalCalendarEventLink.update({
       where: { id: link.id },
@@ -252,7 +262,7 @@ async function claimExport({
     })
     if (retired && providerEventId) return { operation: "delete", providerEventId, claimedAt }
     if (providerEventId) return { operation: "update", providerEventId, ...times, claimedAt }
-    return { operation: "create", mayHaveDispatched, recreateMissing: link.lastErrorCode === RECREATE_MISSING, ...times, claimedAt }
+    return { operation: "create", mayHaveDispatched, recreateMissing, ...times, claimedAt }
   })
 }
 

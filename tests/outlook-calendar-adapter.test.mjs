@@ -111,6 +111,11 @@ test("Outlook stays off without explicit complete settings and OAuth state is en
   assert.equal(getOutlookCalendarConfig({ ...env, OUTLOOK_CALENDAR_ENABLED: "true", CALENDAR_SYNC_ENCRYPTION_KEY: "" }), null)
   assert.equal(getOutlookCalendarConfig({ ...env, OUTLOOK_CALENDAR_ENABLED: "true", OUTLOOK_CALENDAR_REDIRECT_URI: "http://calendar.example.invalid/api/calendar/outlook/callback" }), null)
   assert.ok(getOutlookCalendarConfig({ ...env, OUTLOOK_CALENDAR_ENABLED: "true" }))
+  assert.ok(getOutlookCalendarConfig({ ...env, OUTLOOK_CALENDAR_ENABLED: "true", OUTLOOK_CALENDAR_REDIRECT_URI: "http://localhost:3000/api/calendar/outlook/callback" }))
+  for (const suffix of ["?", "#", "?fixture=1", "#fixture"]) {
+    const redirectUri = `${env.OUTLOOK_CALENDAR_REDIRECT_URI}${suffix}`
+    assert.equal(getOutlookCalendarConfig({ ...env, OUTLOOK_CALENDAR_ENABLED: "true", OUTLOOK_CALENDAR_REDIRECT_URI: redirectUri }), null, redirectUri)
+  }
   const previousKey = process.env.CALENDAR_SYNC_ENCRYPTION_KEY
   process.env.CALENDAR_SYNC_ENCRYPTION_KEY = env.CALENDAR_SYNC_ENCRYPTION_KEY
   try {
