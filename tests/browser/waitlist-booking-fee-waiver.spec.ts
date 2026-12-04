@@ -8,6 +8,9 @@ import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 const waivedCopy = "Late cancellation and no-show fees are waived for this waitlist booking ($0.00)."
 
+// The app retains hidden page content during navigation.
+const visiblePage = (target: Page) => target.locator("main:visible")
+
 test("the accepted waiver belongs to a verified waitlist claim and survives payment policy edits", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || process.env.ATMO_WAITLIST_FEE_WAIVER_QA !== "1",
     "Requires disposable PostgreSQL and an inert Stripe configuration.")
@@ -34,38 +37,38 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
 
   async function savePolicy(waive: boolean, fee = "25.00") {
     await page.goto(settingsPath)
-    await page.getByLabel("Maximum fee in US dollars").fill(fee)
-    const checkbox = page.getByRole("checkbox", { name: /Waive late cancellation and no-show fees/ })
+    await visiblePage(page).getByLabel("Maximum fee in US dollars").fill(fee)
+    const checkbox = visiblePage(page).getByRole("checkbox", { name: /Waive late cancellation and no-show fees/ })
     await checkbox.setChecked(waive)
     await Promise.all([
       page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST"),
-      page.getByRole("button", { name: "Save payment policy" }).click(),
+      visiblePage(page).getByRole("button", { name: "Save payment policy" }).click(),
     ])
     await page.reload()
     if (waive) await expect(checkbox).toBeChecked()
     else await expect(checkbox).not.toBeChecked()
-    await expect(page.getByLabel("Maximum fee in US dollars")).toHaveValue(fee)
+    await expect(visiblePage(page).getByLabel("Maximum fee in US dollars")).toHaveValue(fee)
   }
 
   async function submitReservation(target: Page) {
-    await target.locator('input[name="cardReserveAccepted"]').check()
-    await target.getByRole("button", { name: "Request selected time", exact: true }).click()
+    await visiblePage(target).locator('input[name="cardReserveAccepted"]').check()
+    await visiblePage(target).getByRole("button", { name: "Request selected time", exact: true }).click()
   }
 
   async function chooseOrdinaryTime(time: RegExp) {
     await ordinary.goto(`/book/${practiceId}`)
-    const chooseTime = ordinary.getByRole("button", { name: "Choose time", exact: true })
+    const chooseTime = visiblePage(ordinary).getByRole("button", { name: "Choose time", exact: true })
     await expect(async () => {
-      if (!await chooseTime.isVisible()) await ordinary.getByRole("button", { name: "Continue", exact: true }).click()
+      if (!await chooseTime.isVisible()) await visiblePage(ordinary).getByRole("button", { name: "Continue", exact: true }).click()
       await expect(chooseTime).toBeVisible({ timeout: 800 })
     }).toPass()
     await chooseTime.click()
-    const day = ordinary.locator(`[data-public-booking-day="${bookingDate}"]`)
+    const day = visiblePage(ordinary).locator(`[data-public-booking-day="${bookingDate}"]`)
     if (!await day.isVisible()) {
-      await ordinary.getByRole("button", { name: "Choose availability date" }).click()
+      await visiblePage(ordinary).getByRole("button", { name: "Choose availability date" }).click()
       await ordinary.locator(`[role="gridcell"][data-day="${bookingDate}"] button`).click()
     }
-    await ordinary.locator(`[data-public-booking-times="${bookingDate}"]`).getByRole("button", { name: time }).first().click()
+    await visiblePage(ordinary).locator(`[data-public-booking-times="${bookingDate}"]`).getByRole("button", { name: time }).first().click()
   }
 
   function receiptAppointmentId(target: Page) {
@@ -144,72 +147,72 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await savePolicy(true)
 
     await reception.goto(openingPath)
-    await expect(reception.getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
+    await expect(visiblePage(reception).getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
     await client.goto(openingPath)
-    await expect(client.getByText(waivedCopy, { exact: true })).toBeVisible()
-    await expect(client.getByLabel(/accept the waitlist booking terms/)).toBeVisible()
-    const waivedTerms = await client.locator('input[name="cardReserveTerms"]').inputValue()
+    await expect(visiblePage(client).getByText(waivedCopy, { exact: true })).toBeVisible()
+    await expect(visiblePage(client).getByLabel(/accept the waitlist booking terms/)).toBeVisible()
+    const waivedTerms = await visiblePage(client).locator('input[name="cardReserveTerms"]').inputValue()
     await savePolicy(false)
     await submitReservation(client)
-    await expect(client.getByRole("button", { name: "Refresh times" })).toBeVisible()
+    await expect(visiblePage(client).getByRole("button", { name: "Refresh times" })).toBeVisible()
 
     // Reject waiver terms copied to an ordinary booking, even when that buyer has a valid open waitlist entry.
     await savePolicy(true)
     await chooseOrdinaryTime(/10:00 AM.*10:30 AM/)
-    await expect(ordinary.getByText(/Fee up to \$25\.00/)).toBeVisible()
-    const termsInput = ordinary.locator('input[name="cardReserveTerms"]')
+    await expect(visiblePage(ordinary).getByText(/Fee up to \$25\.00/)).toBeVisible()
+    const termsInput = visiblePage(ordinary).locator('input[name="cardReserveTerms"]')
     await termsInput.evaluate((input: HTMLInputElement, terms) => { input.value = terms }, waivedTerms)
     await submitReservation(ordinary)
-    await expect(ordinary.getByRole("button", { name: "Refresh times" })).toBeVisible()
+    await expect(visiblePage(ordinary).getByRole("button", { name: "Refresh times" })).toBeVisible()
 
     await client.goto(openingPath)
     await submitReservation(client)
-    await expect(client.getByText("The practice needs to approve your request before card setup opens.")).toBeVisible()
-    await expect(client.getByText(waivedCopy, { exact: true })).toBeVisible()
+    await expect(visiblePage(client).getByText("The practice needs to approve your request before card setup opens.")).toBeVisible()
+    await expect(visiblePage(client).getByText(waivedCopy, { exact: true })).toBeVisible()
     const appointmentId = receiptAppointmentId(client)
     await chooseOrdinaryTime(/11:00 AM.*11:30 AM/)
-    await expect(ordinary.getByText(/Fee up to \$25\.00/)).toBeVisible()
+    await expect(visiblePage(ordinary).getByText(/Fee up to \$25\.00/)).toBeVisible()
     await submitReservation(ordinary)
-    await expect(ordinary.getByText("The practice needs to approve your request before card setup opens.")).toBeVisible()
-    await expect(ordinary.getByText(waivedCopy, { exact: true })).toHaveCount(0)
+    await expect(visiblePage(ordinary).getByText("The practice needs to approve your request before card setup opens.")).toBeVisible()
+    await expect(visiblePage(ordinary).getByText(waivedCopy, { exact: true })).toHaveCount(0)
     const ordinaryAppointmentId = receiptAppointmentId(ordinary)
     await savePolicy(false, "40.00")
     await client.goto(openingPath)
-    await expect(client.getByText(waivedCopy, { exact: true })).toBeVisible()
+    await expect(visiblePage(client).getByText(waivedCopy, { exact: true })).toBeVisible()
     expect(receiptAppointmentId(client)).toBe(appointmentId)
 
     const appointment = await loadVerifiedReservation(appointmentId)
     await page.goto(feePath(appointmentId))
-    await expect(page.getByText("Booking source · Waitlist opening")).toBeVisible()
-    await expect(page.getByText(waivedCopy, { exact: true })).toBeVisible()
-    await page.getByRole("button", { name: "Record client cancellation" }).click()
-    await expect(page.getByText("Appointment outcome recorded.", { exact: true })).toBeVisible()
-    await expect(page.getByText("Recorded outcome · Client cancellation")).toBeVisible()
-    await expect(page.getByRole("button", { name: /Charge|Waive fee/ })).toHaveCount(0)
+    await expect(visiblePage(page).getByText("Booking source · Waitlist opening")).toBeVisible()
+    await expect(visiblePage(page).getByText(waivedCopy, { exact: true })).toBeVisible()
+    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).click()
+    await expect(visiblePage(page).getByText("Appointment outcome recorded.", { exact: true })).toBeVisible()
+    await expect(visiblePage(page).getByText("Recorded outcome · Client cancellation")).toBeVisible()
+    await expect(visiblePage(page).getByRole("button", { name: /Charge|Waive fee/ })).toHaveCount(0)
     await reception.goto(feePath(appointmentId))
-    await expect(reception.getByText("Fee review requires authority for the original collecting business and unchanged booking terms.")).toBeVisible()
-    await expect(reception.getByRole("button", { name: /Charge|Waive fee/ })).toHaveCount(0)
+    await expect(visiblePage(reception).getByText("Fee review requires authority for the original collecting business and unchanged booking terms.")).toBeVisible()
+    await expect(visiblePage(reception).getByRole("button", { name: /Charge|Waive fee/ })).toHaveCount(0)
 
     await loadVerifiedReservation(ordinaryAppointmentId)
     await page.goto(feePath(ordinaryAppointmentId))
-    await expect(page.getByText(/Accepted fee up to \$25\.00/)).toBeVisible()
-    await expect(page.getByText("Booking source · Waitlist opening")).toHaveCount(0)
+    await expect(visiblePage(page).getByText(/Accepted fee up to \$25\.00/)).toBeVisible()
+    await expect(visiblePage(page).getByText("Booking source · Waitlist opening")).toHaveCount(0)
     // The staff input records whole seconds, so use an occurrence after the verified consent.
     const cancellationTime = new Date(Math.ceil(Date.now() / 1000) * 1000)
     await expect.poll(Date.now).toBeGreaterThanOrEqual(+cancellationTime)
-    await page.getByLabel(/When the client canceled/).fill(cancellationTime.toISOString().slice(0, 19))
-    await page.getByRole("button", { name: "Record client cancellation" }).click()
-    await expect(page.getByRole("button", { name: "Charge $25.00", exact: true })).toBeVisible()
+    await visiblePage(page).getByLabel(/When the client canceled/).fill(cancellationTime.toISOString().slice(0, 19))
+    await visiblePage(page).getByRole("button", { name: "Record client cancellation" }).click()
+    await expect(visiblePage(page).getByRole("button", { name: "Charge $25.00", exact: true })).toBeVisible()
     await reception.goto(feePath(ordinaryAppointmentId))
-    await expect(reception.getByRole("button", { name: "Waive fee", exact: true })).toHaveCount(0)
-    await page.getByRole("button", { name: "Waive fee", exact: true }).click()
-    await expect(page.getByText("Fee waived.", { exact: true })).toBeVisible()
+    await expect(visiblePage(reception).getByRole("button", { name: "Waive fee", exact: true })).toHaveCount(0)
+    await visiblePage(page).getByRole("button", { name: "Waive fee", exact: true }).click()
+    await expect(visiblePage(page).getByText("Fee waived.", { exact: true })).toBeVisible()
 
     // Persisted evidence remains useful after the waitlist notice is no longer available.
     await prisma.bookingWaitlistOpeningNotice.delete({ where: { id: notice.id } })
     await page.goto(feePath(appointmentId))
-    await expect(page.getByText("Booking source · Waitlist opening")).toBeVisible()
-    await expect(page.getByText(waivedCopy, { exact: true })).toBeVisible()
+    await expect(visiblePage(page).getByText("Booking source · Waitlist opening")).toBeVisible()
+    await expect(visiblePage(page).getByText(waivedCopy, { exact: true })).toBeVisible()
     const audit = await prisma.calendarAuditLog.findFirstOrThrow({
       where: { practiceId, eventId: appointment.eventId, metadata: { path: ["waitlistOpeningId"], equals: notice.id } },
     })
