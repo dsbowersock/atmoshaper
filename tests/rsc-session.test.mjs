@@ -50,6 +50,7 @@ const rscSessionConsumers = [
   "app/calendar/team/page.tsx",
   "app/calendar/team/permissions/page.tsx",
   "app/calendar/sync/page.tsx",
+  "app/calendar/walk-ins/page.tsx",
   "app/education/flashcards/page.tsx",
   "app/education/flashcards/decks/page.tsx",
   "app/education/flashcards/decks/[slug]/page.tsx",

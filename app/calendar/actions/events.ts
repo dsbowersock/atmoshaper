@@ -1,4 +1,5 @@
 import { after } from "next/server"
+import { revalidatePath } from "next/cache"
 import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import "server-only"
@@ -17,6 +18,7 @@ import { classRosterPath } from "@/lib/class-booking"
 import { buildRecurringClassSchedule, ClassScheduleError } from "@/lib/class-recurrence"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { fixedLocationAvailability, fixedLocationHours } from "@/lib/fixed-practice-locations"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { lockedBookingPaymentMode, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
@@ -64,6 +66,7 @@ import {
   serviceSnapshotForCreate,
 } from "./service-catalog"
 import type { AppointmentActionState } from "./types"
+import { getWalkInForChange, walkInQueuePath, WalkInQueueError } from "../walk-ins/queue"
 
 const NEW_APPOINTMENT_CLIENT_VALUE = "__new_client__"
 
@@ -156,6 +159,7 @@ async function createAppointmentMutation(formData: FormData) {
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
   const therapistId = fieldString(formData, "therapistId")
+  const walkInId = fieldString(formData, "walkInId")
   const practiceClientId = fieldString(formData, "practiceClientId")
   const newClientName = fieldString(formData, "newClientName")
   const newClientEmail = fieldString(formData, "newClientEmail")
@@ -163,7 +167,7 @@ async function createAppointmentMutation(formData: FormData) {
   const serviceTypeId = fieldString(formData, "serviceTypeId")
   const serviceVariantIds = selectedServiceVariantIds(formData)
   const fixedLocationId = fieldString(formData, "fixedLocationId") || null
-  const allowOutsideAvailability = fieldBoolean(formData, "allowOutsideAvailability")
+  const allowOutsideAvailability = !walkInId && fieldBoolean(formData, "allowOutsideAvailability")
   const practice = await getPracticeOrThrow(practiceId)
   await assertCalendarFlowAccess({ flow: "APPOINTMENT", practiceId, userId, targetUserId: therapistId })
   await assertCalendarLocationChange(prisma, practiceId, userId, fixedLocationId)
@@ -171,7 +175,7 @@ async function createAppointmentMutation(formData: FormData) {
   if (fixedLocationId && !venue) throw new Error("Choose a valid appointment location.")
   const appointmentTimezone = venue?.timezone ?? practice.timezone
   const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), appointmentTimezone)
-  const notes = operationalCalendarNote(formData)
+  const notes = walkInId ? null : operationalCalendarNote(formData)
 
   await assertPracticeTherapist(practiceId, therapistId)
 
@@ -207,6 +211,13 @@ async function createAppointmentMutation(formData: FormData) {
   await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [therapistId])
     await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    // The practice lock serializes booking retries with status changes at reception.
+    const arrival = walkInId ? await getWalkInForChange(tx, practiceId, userId, walkInId) : null
+    if (arrival) {
+      if (arrival.fixedLocationId !== fixedLocationId) throw new WalkInQueueError("Book this walk-in at its arrival location.")
+      if (arrival.status === "BOOKED") return
+      if (arrival.status !== "WAITING") throw new WalkInQueueError("This walk-in is no longer waiting.")
+    }
     const variants = await lockServiceResourceCatalog(tx, practiceId, serviceVariants.map(({ id }) => id))
     const originals = new Map(serviceVariants.map((variant) => [variant.id, variant]))
     if (variants.length !== serviceVariants.length || variants.some((current) => {
@@ -227,6 +238,13 @@ async function createAppointmentMutation(formData: FormData) {
       })
       if (!current) throw new Error("The location changed. Reload the appointment form and try again.")
     }
+    if (arrival) {
+      // The current minute is still a valid immediate start from the datetime-local field.
+      if (+startsAt < Math.floor(Date.now() / 60_000) * 60_000) throw new WalkInQueueError("Choose a current or future appointment time.")
+      if (venue && !fixedLocationAvailability({ ...venue, weeklyHours: fixedLocationHours(venue.weeklyHours) })(startsAt, endsAt)) {
+        throw new WalkInQueueError("The location is closed during part of this appointment.")
+      }
+    }
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     await assertProviderAvailability({
       db: tx,
@@ -242,7 +260,11 @@ async function createAppointmentMutation(formData: FormData) {
     const [resourceIds] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
-    const practiceClient = await ensureAppointmentPracticeClient(tx, {
+    // A name-only arrival needs a practice client record for the appointment, without an account.
+    const practiceClient = arrival ? await tx.practiceClient.create({
+      data: { practiceId, displayName: arrival.clientName },
+      select: { id: true, userId: true },
+    }) : await ensureAppointmentPracticeClient(tx, {
       practiceId,
       practiceClientId,
       displayName: newClientName,
@@ -318,7 +340,14 @@ async function createAppointmentMutation(formData: FormData) {
       recipientUserIds: [practiceClient.userId, therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
       payload: { title, serviceCount: composition.items.length, therapistId, practiceClientId: practiceClient.id, resourceIds },
     })
-    await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+    if (arrival) {
+      await tx.practiceWalkIn.update({
+        where: { id: arrival.id },
+        data: { status: "BOOKED", appointmentId: appointment.id },
+      })
+    } else {
+      await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+    }
   })
 
   if (createdEventId) {
@@ -326,6 +355,10 @@ async function createAppointmentMutation(formData: FormData) {
   }
 
   revalidateCalendarRoutes(practice.slug)
+  if (walkInId) {
+    revalidatePath("/calendar/walk-ins")
+    return walkInQueuePath(practiceId)
+  }
   // Return to the authorized workspace that received the new item.
   return `/calendar?practice=${encodeURIComponent(practiceId)}`
 }
@@ -344,7 +377,7 @@ export async function createAppointmentForm(
   try {
     redirectTo = await createAppointmentMutation(formData)
   } catch (error) {
-    if (error instanceof OutsideProviderAvailabilityError) {
+    if (error instanceof OutsideProviderAvailabilityError && !fieldString(formData, "walkInId")) {
       return {
         status: "outside-availability",
         message: error.message,
