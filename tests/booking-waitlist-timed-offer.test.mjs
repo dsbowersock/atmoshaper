@@ -4,7 +4,7 @@ import test from "node:test"
 import { normalizeBookingPolicy, waitlistReleaseMode } from "../lib/booking-policy.js"
 import * as calendar from "../lib/calendar.js"
 import { availabilityInTimeZone } from "../lib/fixed-practice-locations.ts"
-import { waitlistLocationId } from "../lib/booking-waitlist.ts"
+import { appointmentMatchesWaitlistRequirements, waitlistLocationId } from "../lib/booking-waitlist.ts"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "../lib/booking-waitlist-reservations.ts"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import { waitlistTimedOfferDeadline } from "../lib/waitlist-timed-occupancy.js"
@@ -52,6 +52,47 @@ test("waitlist deadlines honor the optional shortcut and leave sequential approv
   assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: false, occupiedStart: at("14:15") }), null)
   assert.deepEqual(waitlistTimedOfferDeadline({ ...offer, paid: true }), at("14:06"))
   assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: true, occupiedStart: at("14:51") }), null)
+})
+
+test("staff offers choose a fitting same-start sequence before the one-option limit", async () => {
+  const startsAt = at("15:00")
+  const windowEnd = at("16:00").toISOString()
+  const practice = { id: "practice", publicLocationLabel: "Studio" }
+  const entry = {
+    practice, practiceId: practice.id, primaryServiceVariantId: "primary", addOnServiceVariantIds: ["stretch"],
+    practiceClient: { userId: "recipient" }, practiceClientId: "client",
+    requestWindows: [{ startsAt: startsAt.toISOString(), endsAt: windowEnd }],
+    providerPreference: "REQUIRED", preferredProviderId: "provider",
+    locationPreference: "REQUIRED", preferredLocationId: practice.id,
+  }
+  const primary = { sortOrder: 0, providerUserId: "provider", occupiedStartsAt: startsAt.toISOString(), occupiedEndsAt: at("15:30").toISOString() }
+  function sequence(addOnProvider, endsAt) {
+    return { startsAt: startsAt.toISOString(), endsAt, items: [primary, {
+      sortOrder: 1, providerUserId: addOnProvider, occupiedStartsAt: primary.occupiedEndsAt, occupiedEndsAt: endsAt,
+    }] }
+  }
+  const wrongDuration = sequence("long-add-on-provider", at("16:15").toISOString())
+  const fitting = sequence("short-add-on-provider", windowEnd)
+  const wrongVenue = { ...fitting, fixedLocationId: "other-venue" }
+  const source = await readFile(new URL("../lib/booking-waitlist-openings.ts", import.meta.url), "utf8")
+  let options = [wrongDuration, wrongVenue, fitting]
+  const { queryStaffWaitlistOpening } = createCompiledModuleLoader(import.meta.url)(source, "lib/booking-waitlist-openings.ts", {
+    "server-only": {}, "@/lib/auth-security": {}, "@/lib/calendar": {}, "@/lib/fixed-practice-locations": {},
+    "@/lib/booking-policy": {}, "@/lib/booking-waitlist-category-ranking": {}, "@/lib/booking-waitlist": {
+      appointmentMatchesWaitlistRequirements, waitlistLocationId,
+    },
+    "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": {}, "@/lib/practice-scheduling-access": {},
+    "@/lib/practice-payments/booking-prepayment": { requiresOnlineBookingPayment: () => false },
+    "@/lib/practice-payments/pilot-access": { appointmentPilotBookingAccess: async () => "public" },
+    "@/lib/public-booking-picker": {}, "./booking-waitlist-reservations": { reservationsForWaitlistOption },
+    "@/lib/public-booking-sequences": { publicBookingSequenceOptions: async ({ release, maxOptions }) => ({
+      practice, options: options.filter(release.matches).slice(0, maxOptions), policy: {},
+    }) },
+  })
+
+  assert.equal((await queryStaffWaitlistOpening({}, entry, "provider", startsAt, now))?.option, fitting)
+  options = [wrongDuration, wrongVenue]
+  assert.equal(await queryStaffWaitlistOpening({}, entry, "provider", startsAt, now), null)
 })
 
 test("timed matching preserves the released or previously held capacity footprint", async (t) => {

@@ -162,11 +162,12 @@ test("timed advancement keeps the exact prior offer for a bounded retry and trie
   const release = { ...prior, id: "release", expiresAt: afterMinutes(3) }
   const recoverable = { ...prior, id: "recoverable", expiresAt: afterMinutes(8) }
   const exhausted = { ...prior, id: "exhausted", expiresAt: afterMinutes(8) }
+  const shortWindow = { ...prior, id: "short-window", expiresAt: afterMinutes(12) }
   const attempts = []
   const db = {
     mode: "TIMED",
     $transaction: async (run) => run(db),
-    bookingWaitlistCancellationRelease: releaseQueue([release, recoverable, exhausted]),
+    bookingWaitlistCancellationRelease: releaseQueue([release, recoverable, exhausted, shortWindow]),
   }
   let candidates = ["busy"]
   let busy = true
@@ -176,9 +177,11 @@ test("timed advancement keeps the exact prior offer for a bounded retry and trie
     db, async () => ({ mode: "TIMED", timedCandidates: candidates, notices: [] }), async (attempted, candidate) => {
       attempts.push(candidate)
       if (candidate === "busy" && busy) return { outcome: "RECIPIENT_BUSY", availableAt, claimDeadline }
+      const reservedAt = new Date()
+      const expiresAt = new Date(Math.min(+reservedAt + minute / 2, +attempted.expiresAt, claimDeadline))
       await db.bookingWaitlistCancellationRelease.updateMany({
-        where: releasePredicates.waitlistReleaseAttemptWhere(attempted, new Date()),
-        data: { currentOfferNoticeId: candidate, processedAt: new Date(), nextAttemptAt: afterMinutes(2) },
+        where: releasePredicates.waitlistReleaseAttemptWhere(attempted, reservedAt),
+        data: { currentOfferNoticeId: candidate, processedAt: reservedAt, nextAttemptAt: expiresAt },
       })
       return { outcome: "RESERVED" }
     }, async () => {},
@@ -195,20 +198,32 @@ test("timed advancement keeps the exact prior offer for a bounded retry and trie
   assert.equal(release.currentOfferNoticeId, "available")
   assert.deepEqual(attempts, ["busy", "busy", "available"])
 
-  t.mock.timers.tick(minute)
+  t.mock.timers.tick(minute / 2 - 1)
   candidates = ["busy"]
   await dispatchWaitlistCancellationReleases([release.id])
-  assert.equal(release.nextAttemptAt, null, "the retry cannot run at or beyond release expiry")
+  assert.equal(release.currentOfferNoticeId, "available", "a valid active hold prevents advancement")
+  assert.deepEqual(attempts, ["busy", "busy", "available"])
 
-  candidates = ["busy"]
+  t.mock.timers.tick(1)
+  await dispatchWaitlistCancellationReleases([release.id])
+  assert.deepEqual(attempts, ["busy", "busy", "available", "busy"])
+  assert.deepEqual(release.nextAttemptAt, afterMinutes(2.5))
+
+  t.mock.timers.tick(minute / 2)
   await dispatchWaitlistCancellationReleases([recoverable.id])
   assert.deepEqual(recoverable.nextAttemptAt, afterMinutes(3))
   busy = false
   await dispatchWaitlistCancellationReleases([recoverable.id])
   assert.equal(recoverable.currentOfferNoticeId, "prior", "even freed recipients wait until the scheduled retry")
-  t.mock.timers.tick(minute)
-  await dispatchWaitlistCancellationReleases([recoverable.id])
+  t.mock.timers.tick(minute / 2)
+  busy = true
+  await dispatchWaitlistCancellationReleases([release.id])
+  assert.deepEqual(release.nextAttemptAt, afterMinutes(2.75), "release expiry can be earlier than the claim deadline")
+  t.mock.timers.tick(minute / 2)
+  busy = false
+  await dispatchWaitlistCancellationReleases([recoverable.id, release.id])
   assert.equal(recoverable.currentOfferNoticeId, "busy", "the previously busy recipient can accept after the other offer ends")
+  assert.equal(release.currentOfferNoticeId, "available", "the expired release does not reserve another opening")
 
   // Here the competing hold ends 20 seconds from now and the opening closes
   // at 40 seconds. An ordinary 60-second contention retry would miss it.
@@ -227,6 +242,20 @@ test("timed advancement keeps the exact prior offer for a bounded retry and trie
   await dispatchWaitlistCancellationReleases([exhausted.id])
   assert.equal(exhausted.currentOfferNoticeId, null, "an unavailable exact opening completes the release")
   assert.equal(exhausted.nextAttemptAt, null)
+
+  // A newly freed recipient can still claim if the competing hold outlasts the
+  // claim cutoff and the recipient declines it before the bounded retry.
+  candidates = ["busy"]
+  busy = true
+  availableAt = +new Date() + 90_000
+  claimDeadline = +new Date() + 40_000
+  await dispatchWaitlistCancellationReleases([shortWindow.id])
+  assert.equal(shortWindow.currentOfferNoticeId, "prior")
+  assert.equal(+shortWindow.nextAttemptAt, +new Date() + 20_000)
+  t.mock.timers.tick(20_000)
+  busy = false
+  await dispatchWaitlistCancellationReleases([shortWindow.id])
+  assert.equal(shortWindow.currentOfferNoticeId, "busy")
 })
 
 test("direct dispatch defers one failed match and still matches and delivers the remaining committed releases", async (t) => {

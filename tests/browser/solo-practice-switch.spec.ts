@@ -8,6 +8,7 @@ import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browse
 import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startSoloPracticePaymentFixture } from "./solo-practice-switch-payment"
+import { submitOverlappingWaitlistClaims } from "./waitlist-claim-race"
 
 const timeZone = "America/New_York"
 const service = "Synthetic recovery massage"
@@ -409,7 +410,9 @@ test("an independent practice switches its scheduling and booking to a practice-
           await expect(claimant.getByText(new RegExp(timeLabel + " AM")).first()).toBeVisible()
           await expect(claimant.getByText(policy, { exact: false }).first()).toBeVisible()
         }))
-        await Promise.all(claimants.map((claimant) => claimant.getByRole("button", { name: "Book selected time" }).click()))
+        await submitOverlappingWaitlistClaims(owner.id, claimants.map((claimant) => (
+          claimant.getByRole("button", { name: "Book selected time" })
+        )))
         for (const message of ["Appointment confirmed", "The selected appointment is no longer available"]) {
           await expect.poll(async () => (await Promise.all(claimants.map((claimant) =>
             claimant.getByText(message, { exact: false }).first().isVisible(),

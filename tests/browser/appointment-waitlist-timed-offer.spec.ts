@@ -6,6 +6,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { submitOverlappingWaitlistClaims } from "./waitlist-claim-race"
 
 async function cancelBooking(page: Page, appointmentId: string) {
   await page.goto(`/calendar/my-bookings?appointment=${appointmentId}`)
@@ -138,7 +139,6 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
         .map((line) => JSON.parse(line) as { recipient: string; data: string })
         .filter(({ recipient: address }) => address.includes(run))
     }
-    const cancelledAround = Date.now()
     await cancelBooking(canceller, appointments[0].id)
     await expect.poll(async () => (await messages()).map(({ recipient: address }) => address),
       { timeout: 10_000 }).toEqual([recipient.email])
@@ -146,6 +146,12 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     expect(link).toBeTruthy()
 
     await cancelBooking(canceller, appointments[1].id)
+    await expect.poll(() => prisma.bookingWaitlistCancellationRelease.count({
+      where: { id: appointments[1].eventId, practiceId, processedAt: { not: null } },
+    })).toBe(1)
+    expect(await prisma.bookingWaitlistTimedOffer.count({
+      where: { practiceId, recipientUserId: recipient.id, notice: { releaseEventId: appointments[1].eventId } },
+    })).toBe(0)
     expect(await messages()).toHaveLength(1)
     await outsider.goto(link!)
     await expect(outsider.getByRole("main").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
@@ -182,8 +188,12 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     const persisted = await prisma.bookingWaitlistTimedOffer.findFirstOrThrow({
       where: { notice: { entryId: recipientEntries[0].id } },
     })
-    expect(+persisted.expiresAt - cancelledAround).toBeGreaterThanOrEqual(12 * minute)
-    expect(+persisted.expiresAt - Date.now()).toBeLessThanOrEqual(12 * minute)
+    const issuance = await prisma.bookingWaitlistCancellationRelease.findUniqueOrThrow({
+      where: { id: appointments[0].eventId, practiceId, currentOfferNoticeId: persisted.noticeId },
+      select: { processedAt: true },
+    })
+    expect(issuance.processedAt).not.toBeNull()
+    expect(+persisted.expiresAt - +issuance.processedAt!).toBe(12 * minute)
     await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId: persisted.noticeId }, data: { expiresAt: new Date(Date.now() - minute) } })
     await claimant.reload()
     await expect(claimant.getByRole("main").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
@@ -203,7 +213,7 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
       await tab.goto(lastLink!)
       await expect(tab.getByRole("button", { name: "Request selected time" })).toBeEnabled()
     }))
-    await Promise.all(claimants.map((tab) => tab.getByRole("button", { name: "Request selected time" }).click()))
+    await submitOverlappingWaitlistClaims(owner.id, claimants.map((tab) => tab.getByRole("button", { name: "Request selected time" })))
     const receipts = claimants.map((tab) => tab.getByText("Appointment request sent", { exact: true }))
     await expect.poll(async () => (await Promise.all(receipts.map((receipt) => receipt.isVisible()))).filter(Boolean).length).toBe(1)
     const declined = (await receipts[0].isVisible()) ? duplicate : claimant

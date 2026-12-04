@@ -32,11 +32,14 @@ async function processWaitlistCancellationRelease(release: BookingWaitlistCancel
     // Leave the release for a new match when an owner changes modes during this attempt.
     if (mode !== matchedMode) return
     const now = new Date()
-    // The other offer may be declined early. Poll at the ordinary cadence, or
-    // sooner when it naturally expires in time to claim this exact opening.
+    // The other offer may be declined early. Preserve a retry before the last
+    // valid claim even when the ordinary cadence would outlast this opening.
     const retryAt = Math.min(...contended.map(({ availableAt, claimDeadline }) => {
+      const cutoff = Math.min(claimDeadline, +release.expiresAt)
+      const remaining = cutoff - +now
+      if (remaining <= 1) return Infinity
       const next = Math.max(+now, Math.min(+now + releaseRetryDelayMs, availableAt))
-      return next < claimDeadline && next < +release.expiresAt ? next : Infinity
+      return next < cutoff ? next : +now + Math.floor(remaining / 2)
     }))
     const nextAttemptAt = Number.isFinite(retryAt) ? new Date(retryAt) : null
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({

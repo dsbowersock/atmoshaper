@@ -6,6 +6,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { submitOverlappingWaitlistClaims } from "./waitlist-claim-race"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
 async function continueToBookingDetails(page: Page) {
@@ -420,7 +421,9 @@ test("a cancellation sends exact openings to category and exact entries and conc
       await expect(claimant.getByText(/Contact the practice before changing/)).toBeVisible()
       await expect(claimant.getByRole("button", { name: "Request selected time" })).toBeEnabled()
     }
-    await Promise.all([claimantOne, claimantTwo].map((claimant) => claimant.getByRole("button", { name: "Request selected time" }).click()))
+    await submitOverlappingWaitlistClaims(owner.id, [claimantOne, claimantTwo].map((claimant) => (
+      claimant.getByRole("button", { name: "Request selected time" })
+    )))
     const claimants = [claimantOne, claimantTwo]
     const requested = claimants.map((claimant) => claimant.getByText("Appointment request sent", { exact: true }))
     const unavailable = claimants.map((claimant) => claimant.getByText(/The selected appointment is no longer available/))

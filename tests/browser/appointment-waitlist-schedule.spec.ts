@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Browser, type Page } from "@playwright/test"
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -10,79 +10,91 @@ import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
 const minute = 60_000
 
-async function scheduleFixture(page: Page, browser: Browser, baseURL: string, minNoticeMinutes = 0) {
+async function withScheduleFixture(
+  page: Page, browser: Browser, baseURL: string,
+  runTest: (fixture: Awaited<ReturnType<typeof prepareScheduleFixture>>) => Promise<void>, minNoticeMinutes = 0,
+) {
   const run = randomUUID()
   const practiceId = `hours-${run}`
   const [owner, recipient] = ["owner", "recipient"].map((name) => ({
     id: `hours-${name}-${run}`, name: `Synthetic ${name}`, email: `hours-${name}-${run}@example.invalid`, authSessionVersion: 0,
   }))
-  const startsAt = new Date(Date.now() + 2 * 86_400_000)
-  startsAt.setUTCHours(14, 0, 0, 0)
-  if (startsAt.getUTCDay() === 1) startsAt.setUTCDate(startsAt.getUTCDate() + 1)
-  const date = startsAt.toISOString().slice(0, 10)
-  const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  const contexts: BrowserContext[] = []
 
-  async function cleanup() {
-    await context.close()
+  await withBrowserFixtureCleanup(async () => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    contexts.push(context)
+    const fixture = await prepareScheduleFixture(page, context, baseURL, { run, practiceId, owner, recipient, minNoticeMinutes })
+    await runTest(fixture)
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, recipient.id] } } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, recipient.id] } } })
-  }
+  })
+}
 
-  try {
-    await prisma.$transaction([
-      ...[owner, recipient].map((user) => prisma.user.create({ data: {
-        ...user, emailVerified: new Date(),
-        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
-          documentKey: key, documentVersion: version,
-        })) },
-      } })),
-      prisma.practice.create({ data: {
-        id: practiceId, slug: practiceId, name: "Synthetic hours practice", timezone: "UTC",
-        bookingPolicy: { create: { minNoticeMinutes, approvalMode: "AUTO_CONFIRM", publicRosterConfigured: true,
-          waitlistCategoryRanking: "SHORTEST_DURATION" } },
-        memberships: { create: { userId: owner.id, role: "OWNER" } },
-        providerBookingPolicies: { create: { providerUserId: owner.id, practitionerSlug: "synthetic-owner" } },
-      } }),
-      prisma.membershipSubscription.create({ data: {
-        userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
-        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
-      } }),
-    ])
-    const room = await prisma.calendarResource.create({ data: { practiceId, name: "Synthetic treatment room" } })
-    const category = await prisma.serviceCategory.create({ data: {
-      practiceId, name: "Synthetic massage", nameKey: createHash("sha256").update("synthetic massage").digest("hex"),
-    } })
-    const service = await prisma.serviceType.create({ data: {
-      practiceId, name: "Synthetic session", durationMinutes: 30, categoryId: category.id,
-      variants: { create: { name: "Restorative", durationMinutes: 30, resourceRequirements: { create: { resourceId: room.id } } } },
-    }, include: { variants: true } })
-    const recipientClient = await prisma.practiceClient.create({ data: { practiceId, userId: recipient.id } })
-    await installSignedInSessionCookie(page.context(), baseURL, owner)
-    await installSignedInSessionCookie(context, baseURL, recipient)
-    return {
-      startsAt, date, practiceId, owner, recipient, room, context, cleanup,
-      async waitForWindow(start: Date, selection: "variant" | "category" = "variant") {
-        const end = new Date(+start + 30 * minute)
-        return prisma.bookingWaitlistEntry.create({ data: {
-          practiceId, practiceClientId: recipientClient.id, createdById: recipient.id,
-          ...(selection === "category" ? { requestedCategoryId: category.id } : { primaryServiceVariantId: service.variants[0].id }),
-          requestedPressureLevel: 3,
-          preferredProviderId: owner.id, providerPreference: "REQUIRED",
-          requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }],
-          expiresAt: end, requestTimeZone: "UTC",
-        } })
-      },
-      async messages() {
-        return (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
-          .map((line) => JSON.parse(line) as { recipient: string; data: string })
-          .filter((message) => message.recipient === recipient.email)
-      },
-    }
-  } catch (error) {
-    await cleanup()
-    throw error
+async function prepareScheduleFixture(page: Page, context: BrowserContext, baseURL: string, {
+  run, practiceId, owner, recipient, minNoticeMinutes,
+}: {
+  run: string
+  practiceId: string
+  owner: { id: string; name: string; email: string; authSessionVersion: number }
+  recipient: { id: string; name: string; email: string; authSessionVersion: number }
+  minNoticeMinutes: number
+}) {
+  const startsAt = new Date(Date.now() + 2 * 86_400_000)
+  startsAt.setUTCHours(14, 0, 0, 0)
+  if (startsAt.getUTCDay() === 1) startsAt.setUTCDate(startsAt.getUTCDate() + 1)
+  const date = startsAt.toISOString().slice(0, 10)
+  await prisma.$transaction([
+    ...[owner, recipient].map((user) => prisma.user.create({ data: {
+      ...user, emailVerified: new Date(),
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+        documentKey: key, documentVersion: version,
+      })) },
+    } })),
+    prisma.practice.create({ data: {
+      id: practiceId, slug: practiceId, name: "Synthetic hours practice", timezone: "UTC",
+      bookingPolicy: { create: { minNoticeMinutes, approvalMode: "AUTO_CONFIRM", publicRosterConfigured: true,
+        waitlistCategoryRanking: "SHORTEST_DURATION" } },
+      memberships: { create: { userId: owner.id, role: "OWNER" } },
+      providerBookingPolicies: { create: { providerUserId: owner.id, practitionerSlug: "synthetic-owner" } },
+    } }),
+    prisma.membershipSubscription.create({ data: {
+      userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${run}`, stripeCustomerId: `synthetic-customer-${run}`,
+      membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
+    } }),
+  ])
+  const room = await prisma.calendarResource.create({ data: { practiceId, name: "Synthetic treatment room" } })
+  const category = await prisma.serviceCategory.create({ data: {
+    practiceId, name: "Synthetic massage", nameKey: createHash("sha256").update("synthetic massage").digest("hex"),
+  } })
+  const service = await prisma.serviceType.create({ data: {
+    practiceId, name: "Synthetic session", durationMinutes: 30, categoryId: category.id,
+    variants: { create: { name: "Restorative", durationMinutes: 30, resourceRequirements: { create: { resourceId: room.id } } } },
+  }, include: { variants: true } })
+  const recipientClient = await prisma.practiceClient.create({ data: { practiceId, userId: recipient.id } })
+  await installSignedInSessionCookie(page.context(), baseURL, owner)
+  await installSignedInSessionCookie(context, baseURL, recipient)
+  return {
+    startsAt, date, practiceId, owner, recipient, room, context,
+    async waitForWindow(start: Date, selection: "variant" | "category" = "variant") {
+      const end = new Date(+start + 30 * minute)
+      return prisma.bookingWaitlistEntry.create({ data: {
+        practiceId, practiceClientId: recipientClient.id, createdById: recipient.id,
+        ...(selection === "category" ? { requestedCategoryId: category.id } : { primaryServiceVariantId: service.variants[0].id }),
+        requestedPressureLevel: 3,
+        preferredProviderId: owner.id, providerPreference: "REQUIRED",
+        requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }],
+        expiresAt: end, requestTimeZone: "UTC",
+      } })
+    },
+    async messages() {
+      return (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as { recipient: string; data: string })
+        .filter((message) => message.recipient === recipient.email)
+    },
   }
 }
 
@@ -104,9 +116,7 @@ test("added hours release an exact opening for a practice with only a category r
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL)
-
-  try {
+  await withScheduleFixture(page, browser, baseURL, async (fixture) => {
     const entry = await fixture.waitForWindow(fixture.startsAt, "category")
     await page.goto(`/calendar/availability?practice=${fixture.practiceId}`)
     await selectTab(page, "Overrides")
@@ -124,19 +134,15 @@ test("added hours release an exact opening for a practice with only a category r
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.locator("main:visible").getByText(/Arrival .*2:00 PM/)).toBeVisible()
     await expect(claimant.getByRole("button", { name: "Book selected time" })).toBeEnabled()
-  } finally {
-    await fixture.cleanup()
-  }
+  })
 })
 
 test("imported working hours trigger one exact waitlist opening", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL)
-  const { practiceId, owner, date, startsAt } = fixture
-
-  try {
+  await withScheduleFixture(page, browser, baseURL, async (fixture) => {
+    const { practiceId, owner, date, startsAt } = fixture
     const entry = await fixture.waitForWindow(startsAt, "category")
     await page.goto(`/calendar/import?practice=${practiceId}`)
     await page.getByLabel("Record type").selectOption("schedules")
@@ -162,20 +168,16 @@ test("imported working hours trigger one exact waitlist opening", async ({ page,
     await expect(page.getByText("Already in this practice's dated schedule.")).toBeVisible()
     await expect(page.getByRole("button", { name: "Import ready rows" })).toHaveCount(0)
     expect(await prisma.bookingWaitlistCancellationRelease.count({ where: { practiceId } })).toBe(1)
-  } finally {
-    await fixture.cleanup()
-  }
+  })
 })
 
 test("a named schedule can reveal bookable weekly hours on a different weekday", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL)
-  const { practiceId, owner, startsAt } = fixture
-  const dayOfWeek = startsAt.getUTCDay()
-
-  try {
+  await withScheduleFixture(page, browser, baseURL, async (fixture) => {
+    const { practiceId, owner, startsAt } = fixture
+    const dayOfWeek = startsAt.getUTCDay()
     await fixture.waitForWindow(startsAt)
     await prisma.$transaction([
       prisma.therapistAvailabilityRule.create({ data: {
@@ -195,9 +197,7 @@ test("a named schedule can reveal bookable weekly hours on a different weekday",
     const claimant = await fixture.context.newPage()
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.locator("main:visible").getByText(/Arrival .*2:00 PM/)).toBeVisible()
-  } finally {
-    await fixture.cleanup()
-  }
+  })
 })
 
 test("overlapping working-hours releases offer only the new fixed venue slot", async ({ page, browser, baseURL }) => {
@@ -206,16 +206,14 @@ test("overlapping working-hours releases offer only the new fixed venue slot", a
     "Requires the disposable database, loopback SMTP, and the synthetic sweep secret.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL)
-  const { practiceId, owner, date, startsAt } = fixture
-  const dayOfWeek = startsAt.getUTCDay()
-  const existing = new Date(`${date}T14:05:00Z`)
-  const opening = new Date(`${date}T14:50:00Z`)
-  const window = (start: Date) => ({
-    startsAt: start.toISOString(), endsAt: new Date(+start + 30 * minute).toISOString(),
-  })
-
-  await withBrowserFixtureCleanup(async () => {
+  await withScheduleFixture(page, browser, baseURL, async (fixture) => {
+    const { practiceId, owner, date, startsAt } = fixture
+    const dayOfWeek = startsAt.getUTCDay()
+    const existing = new Date(`${date}T14:05:00Z`)
+    const opening = new Date(`${date}T14:50:00Z`)
+    const window = (start: Date) => ({
+      startsAt: start.toISOString(), endsAt: new Date(+start + 30 * minute).toISOString(),
+    })
     const venue = await prisma.practiceFixedLocation.create({ data: {
       practiceId, name: "Synthetic fixed venue", timezone: "UTC", published: true,
       weeklyHours: [{ dayOfWeek, startMinute: 14 * 60 + 5, endMinute: 16 * 60 }],
@@ -251,29 +249,29 @@ test("overlapping working-hours releases offer only the new fixed venue slot", a
     const claimant = await fixture.context.newPage()
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.locator("main:visible").getByText(/Arrival .*2:50 PM/)).toBeVisible()
-  }, () => [], fixture.cleanup)
+  })
 })
 
 test("block removal needs an available room and uses the shorter notice only for waitlist claims", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL, 4 * 1440)
-  const { practiceId, owner, room, startsAt } = fixture
-
-  try {
+  await withScheduleFixture(page, browser, baseURL, async (fixture) => {
+    const { practiceId, owner, room, startsAt } = fixture
     await prisma.therapistAvailabilityRule.create({ data: {
       practiceId, therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(), startMinute: 14 * 60, endMinute: 17 * 60,
     } })
+    const blockIds = new Map<string, string>()
     for (const [index, reason] of ["Normal notice", "Occupied room", "Short waitlist notice"].entries()) {
       const start = new Date(+startsAt + index * 60 * minute)
       const end = new Date(+start + 30 * minute)
       await fixture.waitForWindow(start)
-      await prisma.calendarEvent.create({ data: {
+      const block = await prisma.calendarEvent.create({ data: {
         practiceId, ownerUserId: owner.id, title: reason, kind: "PERSONAL",
         timezone: "UTC", status: "ACTIVE", startsAt: start, endsAt: end, blocksAvailability: true,
         personalBlock: { create: { practiceId, therapistId: owner.id, startsAt: start, endsAt: end, reason } },
       } })
+      blockIds.set(reason, block.id)
       if (index === 1) await prisma.calendarEvent.create({ data: {
         practiceId, title: "Synthetic competing room reservation", kind: "PERSONAL", timezone: "UTC",
         status: "ACTIVE", startsAt: start, endsAt: end, blocksAvailability: true,
@@ -282,12 +280,17 @@ test("block removal needs an available room and uses the shorter notice only for
     }
 
     async function removeBlock(reason: string) {
+      const releaseId = blockIds.get(reason)
+      if (!releaseId) throw new Error(`No fixture block for ${reason}.`)
       await page.goto(`/calendar/availability?practice=${practiceId}`)
       await selectTab(page, "Blocked time")
       const block = page.locator("form").filter({ has: page.getByRole("button", { name: "Cancel block", exact: true }) })
         .locator("..").filter({ hasText: reason })
       await block.getByRole("button", { name: "Cancel block", exact: true }).click()
       await expect(page.getByText("Blocked time cancelled.", { exact: true })).toBeVisible()
+      await expect.poll(() => prisma.bookingWaitlistCancellationRelease.count({
+        where: { id: releaseId, practiceId, processedAt: { not: null } },
+      })).toBe(1)
     }
 
     await page.goto(`/calendar/booking?practice=${practiceId}`)
@@ -331,7 +334,5 @@ test("block removal needs an available room and uses the shorter notice only for
     await claimant.getByRole("button", { name: "Book selected time" }).click()
     await expect(claimant.getByRole("link", { name: "Manage booking" })).toBeVisible()
     expect(await fixture.messages()).toHaveLength(1)
-  } finally {
-    await fixture.cleanup()
-  }
+  }, 4 * 1440)
 })

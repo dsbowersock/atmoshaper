@@ -208,10 +208,17 @@ export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: D
   return result
 }
 
-/** Staff select a venue, start, and primary provider. The booking engine derives the sequence. */
-export async function queryStaffWaitlistOpening(db: Db, entry: WaitlistEntry, providerUserId: string, startsAt: Date, now: Date, fixedLocationId?: string) {
+/** Staff select a venue, start, and primary provider. Only fitting sequences compete for that start. */
+export async function queryStaffWaitlistOpening(
+  db: Db, entry: WaitlistEntry & { practice: { id: string; publicLocationLabel: string | null } },
+  providerUserId: string, startsAt: Date, now: Date, fixedLocationId?: string,
+) {
   const selectedStart = startsAt.toISOString()
-  const scope = { fixedLocationId, release: { startsAt, endsAt: startsAt, matches: (option: Option) => option.startsAt === selectedStart } }
+  const scope = {
+    fixedLocationId,
+    release: { startsAt, endsAt: startsAt, matches: (option: Option) =>
+      option.startsAt === selectedStart && fitsEntry(entry, option, entry.practice) },
+  }
   if (entry.primaryServiceVariantId) {
     return evaluateWaitlistOpening(db, entry, entry.primaryServiceVariantId, providerUserId, now, scope)
   }
