@@ -59,12 +59,19 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await main(page).getByLabel("Payment required when booking").selectOption("DEPOSIT")
     await main(page).getByLabel("Deposit type").selectOption(kind)
     await main(page).getByLabel("Deposit value").fill(value)
-    const response = page.waitForResponse((result) => result.url().includes(settingsPath) && result.request().method() === "POST")
     await main(page).getByRole("button", { name: "Save payment policy" }).press("Enter")
-    expect(await (await response).finished()).toBeNull()
-    await page.reload()
-    await expect(main(page).getByLabel("Payment required when booking")).toHaveValue("DEPOSIT")
-    await expect(main(page).getByLabel("Deposit value")).toHaveValue(value)
+    // Read the saved policy independently of the owner tab's streamed form response.
+    const saved = await page.context().newPage()
+    try {
+      await expect(async () => {
+        await saved.goto(settingsPath, { waitUntil: "domcontentloaded" })
+        await expect(main(saved).getByLabel("Payment required when booking")).toHaveValue("DEPOSIT", { timeout: 800 })
+        await expect(main(saved).getByLabel("Deposit type")).toHaveValue(kind, { timeout: 800 })
+        await expect(main(saved).getByLabel("Deposit value")).toHaveValue(value, { timeout: 800 })
+      }).toPass({ timeout: 15_000 })
+    } finally {
+      await saved.close()
+    }
   }
 
   async function openStripe(button = "Pay deposit with Stripe") {
@@ -148,7 +155,9 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
     const percentagePaymentPath = client.url()
     expect(percentagePaymentPath).not.toBe(fixedPaymentPath)
-    expect((await stale.request.get(percentagePaymentPath)).status()).toBe(404)
+    await stale.goto(percentagePaymentPath)
+    await expect(stale.getByText("This page could not be found.", { exact: true })).toBeVisible()
+    await expect(main(stale).getByRole("button", { name: "Pay deposit with Stripe" })).toHaveCount(0)
     const secondCheckout = await openStripe()
     await expect(client.getByText(remainingAtVisit + " $48.00")).toBeVisible()
     await payments.notifyCheckout(client, secondCheckout, "paid", false)

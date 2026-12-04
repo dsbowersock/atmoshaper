@@ -88,7 +88,7 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
   const sellerIdentityKey = createHash("sha256").update(JSON.stringify([accountId, sellerName, statementDescriptor])).digest("hex")
   const checkouts = new Map<string, Checkout>()
   let requestFailure: unknown
-  let loseNextCreateResponse = false
+  let lostCreateReplies = 0
   const server = createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1")
@@ -108,8 +108,8 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
         if (earlier && (earlier.amount !== checkout.amount || earlier.expiresAt !== checkout.expiresAt
           || earlier.description !== checkout.description)) throw new Error("Stripe replay changed the original Checkout.")
         if (!earlier) checkouts.set(checkout.id, checkout)
-        if (loseNextCreateResponse) {
-          loseNextCreateResponse = false
+        if (lostCreateReplies > 0) {
+          lostCreateReplies -= 1
           return response.destroy()
         }
         return json(response, 200, checkoutResponse(checkouts.get(checkout.id)!))
@@ -138,7 +138,10 @@ export async function startSoloPracticePaymentFixture(deposits?: ReadonlyMap<num
   return {
     accountId,
     sellerIdentityKey,
-    loseNextCreateResponse() { loseNextCreateResponse = true },
+    loseNextCreateResponse() {
+      // Stripe's SDK retries a closed connection once, regardless of its retry setting.
+      lostCreateReplies = 2
+    },
     checkoutCount() { return checkouts.size },
     async routeBuyerDeposit(page: Page, baseURL: string) {
       await page.context().route((url) => url.origin === "https://checkout.stripe.com", async (route) => {
