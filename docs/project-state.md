@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 fourth scoped CodeRabbit corrections
+
+CodeRabbit completed all 98 selected paths on `93ffdb9d`, including all 70 paths from the preceding correction. The trusted check found 196 paths still awaiting coverage at that head. Codex reported zero findings, and hosted CI and Android passed. [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47403274356) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47400286495)
+
+Combined correction source `a37a3c88` covers waitlist claim and withdrawal recovery, class seats held by booking credit, booking picker state, Calendar cutoffs and focus, and safe Outlook export recovery. All 271 focused checks passed across the regular and disposable database runs. The Calendar browser fixture passed on phone and desktop. The full #228 practice switch also passed on both devices using the prior application build with the updated fixture. The next CodeRabbit scope must cover the correction paths and can include older outstanding paths.
+
+The integrated count remains 53. #231 has approval for a separate Outlook test calendar, and Microsoft connection setup and access through the test browser remain pending. #232 awaits Apple account recovery and a revocable test credential. #233, #234, and #236 still require partner test access. All five tickets stay open and #237 stays draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 third scoped CodeRabbit corrections
 
 CodeRabbit completed all 81 selected paths on `85c0cb11`, including the preceding booking, Calendar, and waitlist correction batch. The trusted check reported 241 paths still awaiting CodeRabbit coverage at that head. All hosted CI and Android jobs passed, and Codex reported zero findings. [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47392390772)

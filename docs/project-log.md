@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 fourth scoped CodeRabbit corrections
+
+CodeRabbit completed 98 paths on `93ffdb9d` across two recorded review batches and reported 45 findings. Combined correction `a37a3c88` addresses 43 findings and moves the import-notice delivery claim closer to the SMTP call. An interruption after that claim still needs delivery reconciliation before retry. Reassigning an existing concurrent package during staff departure requires a separate policy decision about preserving every appointment and resource in the package. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194977221) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194996641) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47403274356)
+
+The joined source passed 271 focused cases, with five requiring a disposable PostgreSQL retry after all 121 migrations. TypeScript, targeted lint, Prisma validation, desktop and phone Calendar, and nine independent-practice cases passed. Local synthetic Outlook verified the selected target, ambiguous exports, and cancelled events. The full solo-practice desktop and mobile journeys passed on the preceding application build with the stricter fixture, including synthetic payment and exact waitlist competition. The new correction is ready for exact-head CI and review.
+
 ## December 4 third scoped CodeRabbit corrections
 
 CodeRabbit completed 81 paths on `85c0cb11` in two review publications. The trusted workflow recorded 241 uncovered paths. The completed source `8fbb1bd6` addresses 40 of 42 reports, plus five earlier browser-fixture comments in a review continuation. The existing Calendar walk-in route supplies an empty client list to its composer. The canonical public availability engine excludes unlinked guests before issuing account-required waitlist openings. Both findings had no reachable customer path in the reviewed source. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6193988879) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194006693)
