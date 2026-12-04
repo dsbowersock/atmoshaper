@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
+import { availabilityIntervalBounds } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
@@ -331,7 +332,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     } })))
     await prisma.practice.create({ data: {
       id: practiceId, slug: practiceId, name: "Synthetic scoped waitlist", timezone: "UTC",
-      bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", enabled: true } },
+      bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", enabled: true, maxAdvanceDays: 365 } },
       memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" }] },
       fixedLocations: { create: [
         { id: eastId, name: "East studio", published: true, timezone: "UTC", weeklyHours: [{ dayOfWeek, startMinute: 900, endMinute: 1020 }] },
@@ -397,8 +398,51 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     await clientPage.reload()
     await expect(clientPage.locator("main:visible").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
     await expect(clientPage.getByText("West studio", { exact: true })).toHaveCount(0)
+
+    // Use the next fall-back in range even when one venue just changed its clocks.
+    const repeated = Array.from({ length: 363 }, (_, index) =>
+      new Date(Date.now() + (index + 2) * 86_400_000).toISOString().slice(0, 10))
+      .flatMap((date) => ["America/New_York", "Europe/London"].map((timezone) => ({
+        date, timezone, bounds: availabilityIntervalBounds(date, { startMinute: 90, endMinute: 91 }, timezone),
+      })))
+      .find(({ bounds }) => bounds.length === 2)
+    if (!repeated) throw new Error("Expected a fixed-venue clock change within the booking horizon.")
+    const [first, second] = repeated.bounds
+    const repeatedDay = new Date(repeated.date).getUTCDay()
+    await prisma.practiceFixedLocation.update({ where: { id: westId }, data: {
+      published: true, timezone: repeated.timezone, weeklyHours: [{ dayOfWeek: repeatedDay, startMinute: 60, endMinute: 180 }],
+    } })
+    await prisma.therapistAvailabilityRule.create({ data: {
+      practiceId, therapistId: owner.id, dayOfWeek: repeatedDay, startMinute: 0, endMinute: 480, timezone: "UTC",
+    } })
+    await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, title: "First occurrence booked", kind: "PERSONAL", status: "ACTIVE", blocksAvailability: true,
+      startsAt: first.startsAt, endsAt: new Date(+first.startsAt + 30 * 60_000), timezone: "UTC",
+    } })
+    await changeGrant([eastId, westId])
+    await page.goto(requests)
+    const location = sendForm().getByLabel("Opening location")
+    const occurrence = sendForm().getByLabel("Repeated opening time")
+    await location.selectOption(westId)
+    await sendForm().getByLabel("Opening start").fill(`${repeated.date}T01:30`)
+    await expect(occurrence.locator("option")).toHaveText([
+      "Choose which occurrence", /First occurrence \(GMT/, /Second occurrence \(GMT/,
+    ])
+    await occurrence.selectOption(second.startsAt.toISOString())
+    await location.selectOption(eastId)
+    await expect(occurrence).toHaveCount(0)
+    await location.selectOption(westId)
+    await expect(occurrence).toHaveValue("")
+    await occurrence.selectOption(second.startsAt.toISOString())
+    await sendForm().getByLabel("Selection reason").fill("The later occurrence is open")
+    await sendForm().getByRole("button", { name: "Send opening" }).click()
+    await expect(page.locator("main:visible").getByText("Waitlist opening queued.")).toBeVisible()
+    expect(await prisma.bookingWaitlistOpeningNotice.findFirst({
+      where: { entry: { practiceId }, startsAt: second.startsAt }, select: { startsAt: true, fixedLocationId: true },
+    })).toEqual({ startsAt: second.startsAt, fixedLocationId: westId })
   } finally {
     await guestContext.close()
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })

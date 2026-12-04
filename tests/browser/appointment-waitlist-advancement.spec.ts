@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test } from "@playwright/test"
+import { expect, test, type BrowserContext } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -19,17 +19,18 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     id: `advance-${name}-${run}`, name: `Advance ${name}`, email: `advance-${name}-${run}@example.invalid`, authSessionVersion: 0,
   }))
   const users = [owner, canceller, oldest, higherPrice, higherPriceLater]
-  const contexts = await Promise.all(users.slice(1).map(async (user) => {
-    const context = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
-    await installSignedInSessionCookie(context, baseURL, user)
-    return context
-  }))
+  const contexts: BrowserContext[] = []
   const minute = 60_000
   const first = new Date(Date.now() + 2 * 86_400_000)
   first.setUTCHours(14, 0, 0, 0)
   const second = new Date(+first + 120 * minute)
 
   try {
+    for (const user of users.slice(1)) {
+      const context = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+      contexts.push(context)
+      await installSignedInSessionCookie(context, baseURL, user)
+    }
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),

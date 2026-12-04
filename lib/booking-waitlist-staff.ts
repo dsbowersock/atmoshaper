@@ -7,7 +7,6 @@ import type { Prisma } from "@prisma/client"
 import { getCalendarLocationAccess, lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "@/app/calendar/actions/access"
 import { waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
 import { allowsCalendarLocation, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
-import { calendarDateParts, localDateTimeToUtc } from "@/lib/calendar"
 import {
   noticeEmail, queryStaffWaitlistOpening, queryWaitlistOpening, recipientSelect, type NoticeDraft,
 } from "@/lib/booking-waitlist-openings"
@@ -21,6 +20,7 @@ import { prisma } from "@/lib/prisma"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { acceptsWaitlistSmsNumber } from "./booking-waitlist-sms"
+import { resolveStaffWaitlistOpeningStart } from "./booking-waitlist-staff-opening-time"
 
 type Operator = { practiceId: string; actorUserId: string }
 type StaffRelease = Operator & {
@@ -29,6 +29,7 @@ type StaffRelease = Operator & {
   providerUserId: string
   fixedLocationId: string | null
   localStart: string
+  openingInstant: string
   mode: "ALERT" | "TIMED"
   reason: string
 }
@@ -65,13 +66,11 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     if (!entry) return null
     const requestedLocationId = entry.preferredLocationId === practiceId ? null : entry.preferredLocationId
     if (!waitlistLocationChoices(entry, entry.practice).includes(fixedLocationId)) return null
-    const zone = entry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)?.timezone ?? entry.practice.timezone
-    const startsAt = localDateTimeToUtc(input.localStart, zone)
+    const venue = entry.practice.fixedLocations.find(({ id }) => id === fixedLocationId)
+    const startsAt = resolveStaffWaitlistOpeningStart(
+      input.localStart, venue?.timezone ?? entry.practice.timezone, Boolean(venue), input.openingInstant,
+    )
     if (!startsAt || startsAt <= now) return null
-    // Reject malformed or nonexistent wall times that the date conversion could normalize.
-    const { date, minute } = calendarDateParts(startsAt, zone)
-    const canonicalStart = `${date}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
-    if (canonicalStart !== input.localStart) return null
 
     const recipientUserId = entry.practiceClient.userId
     const recipientEmail = noticeEmail(entry.practiceClient)

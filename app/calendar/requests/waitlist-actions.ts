@@ -47,13 +47,14 @@ export async function sendStaffWaitlistOpening(formData: FormData) {
   const providerUserId = fieldString(formData, "providerUserId")
   const fixedLocationId = fieldString(formData, "fixedLocationId") || null
   const localStart = fieldString(formData, "startsAt")
+  const openingInstant = fieldString(formData, "openingInstant")
   const mode = fieldString(formData, "mode")
   if (!validWaitlistOpeningId(id) || !entryId || !providerUserId || (fixedLocationId && fixedLocationId.length > 191)
     || (mode !== "ALERT" && mode !== "TIMED")) {
     waitlistResult(practiceId, "unavailable")
   }
   const releaseId = await createStaffWaitlistOpening({
-    ...operator, id, entryId, providerUserId, fixedLocationId, localStart, mode, reason: selectionReason(formData, practiceId),
+    ...operator, id, entryId, providerUserId, fixedLocationId, localStart, openingInstant, mode, reason: selectionReason(formData, practiceId),
   })
   if (!releaseId) waitlistResult(practiceId, "unavailable")
   after(() => deliverWaitlistOpeningNotices([releaseId]))

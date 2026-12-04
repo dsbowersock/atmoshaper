@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { sendStaffWaitlistOpening, withdrawStaffWaitlistOpeningAction } from "./waitlist-actions"
+import { StaffWaitlistOpeningTimeFields } from "./waitlist-opening-time-fields"
 
 type Notice = { id: string; startsAt: Date; providerUserId: string; serviceLabel?: string; locationLabel?: string; timezone: string; timedOffer: { expiresAt: Date } | null }
 type Provider = { userId: string; user: { name: string | null; email: string | null } }
@@ -21,28 +22,15 @@ export function StaffWaitlistOpeningControls({
 }) {
   const name = (provider: Provider) => provider.user.name ?? provider.user.email ?? "Provider"
   const defaultVenue = venues.find(({ id }) => id === preferredLocationId) ?? venues[0]
+  const openingId = randomUUID()
 
   return (
     <div className="space-y-4">
       {providers.length > 0 && defaultVenue && <form action={sendStaffWaitlistOpening} aria-label={`Send opening to ${client}`} className="grid gap-3">
         <input type="hidden" name="practiceId" value={practiceId} />
         <input type="hidden" name="entryId" value={entryId} />
-        <input type="hidden" name="openingId" value={randomUUID()} />
-        {venues.length > 1 ? <div className="grid gap-2">
-          <Label htmlFor={`opening-venue-${entryId}`}>Opening location</Label>
-          <select id={`opening-venue-${entryId}`} name="fixedLocationId" defaultValue={defaultVenue.id}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-            {venues.map(({ id, name, timezone }) => <option key={id} value={id}>{name} ({timezone})</option>)}
-          </select>
-        </div> : <input type="hidden" name="fixedLocationId" value={defaultVenue.id} />}
-        <div className="grid min-w-0 gap-2">
-          <Label htmlFor={`opening-start-${entryId}`}>Opening start</Label>
-          <Input id={`opening-start-${entryId}`} name="startsAt" type="datetime-local" aria-describedby={`opening-zone-${entryId}`} required />
-          <p id={`opening-zone-${entryId}`} className="text-xs text-muted-foreground">
-            {venues.length > 1 ? "Enter the start time in the selected location’s time zone."
-              : `Enter the start time in ${defaultVenue.timezone}${defaultVenue.id ? ` at ${defaultVenue.name}` : ""}.`}
-          </p>
-        </div>
+        <input type="hidden" name="openingId" value={openingId} />
+        <StaffWaitlistOpeningTimeFields key={openingId} entryId={entryId} venues={venues} defaultVenue={defaultVenue} />
         <div className="grid gap-2">
           <Label htmlFor={`opening-provider-${entryId}`}>Opening provider</Label>
           <select

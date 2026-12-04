@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -462,10 +462,8 @@ test("waitlist notices honor selected channels, replay once, and stop after with
   const sweepSecret = process.env.ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !smsEndpoint || !mailbox || !sweepSecret,
     "Requires a disposable database and the controlled SMS, SMTP, and sweep fixtures.")
-  if (!baseURL || !smsEndpoint || !mailbox) throw new Error("Waitlist SMS QA requires loopback fixtures.")
+  if (!baseURL || !smsEndpoint || !mailbox || !sweepSecret) throw new Error("Waitlist SMS QA requires loopback fixtures.")
   test.setTimeout(120_000)
-  const smsCapture = await startWaitlistSmsCapture(smsEndpoint)
-  const { texts } = smsCapture
 
   const run = randomUUID()
   const identity = (name: string) => ({
@@ -476,13 +474,18 @@ test("waitlist notices honor selected channels, replay once, and stop after with
   const practiceId = `sms-notice-${run}`
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const starts = [new Date(`${date}T14:00:00.000Z`), new Date(`${date}T15:00:00.000Z`)]
-  const contexts = await Promise.all([owner, customer, both, emailOnly, smsOnly].map(async (user) => {
-    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-    await installSignedInSessionCookie(context, baseURL, user)
-    return context
-  }))
+  const contexts: BrowserContext[] = []
+  let smsCapture: Awaited<ReturnType<typeof startWaitlistSmsCapture>> | undefined
 
   try {
+    for (const user of users) {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      contexts.push(context)
+      await installSignedInSessionCookie(context, baseURL, user)
+    }
+    smsCapture = await startWaitlistSmsCapture(smsEndpoint)
+    const { texts } = smsCapture
+
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -571,11 +574,16 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await expect.poll(() => texts.map(({ to }) => to).sort()).toEqual([bothNumber, smsOnlyNumber])
     const text = texts.find(({ to }) => to === smsOnlyNumber)!
     const bothText = texts.find(({ to }) => to === bothNumber)!
-    const opening = /https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[a-f0-9-]+/
-    const leave = /https?:\/\/[^\s]+\/appointment-waitlist\/leave\/[a-f0-9.-]+/
+    const opening = /https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[a-f0-9-]{36}\b/
+    const leave = /https?:\/\/[^\s]+\/appointment-waitlist\/leave\/[a-f0-9-]{36}\.[a-f0-9]{64}\b/
     const bothMail = (await emails()).find(({ recipient }) => recipient === both.email)!.data.replace(/=\r?\n/g, "")
-    expect(bothText.message.match(opening)?.[0]).toBe(bothMail.match(opening)?.[0])
-    expect(bothText.message.match(leave)?.[0]).toBe(bothMail.match(leave)?.[0])
+    for (const pattern of [opening, leave]) {
+      const smsLink = bothText.message.match(pattern)?.[0]
+      const emailLink = bothMail.match(pattern)?.[0]
+      expect(smsLink, "BOTH recipient's SMS link").toBeDefined()
+      expect(emailLink, "BOTH recipient's email link").toBeDefined()
+      expect(smsLink).toBe(emailLink)
+    }
     expect(text.key).toMatch(/^waitlist-opening:[a-f0-9-]+:sms$/)
     expect(text.message).not.toContain(smsOnly.name)
     expect(text.message).not.toContain("Synthetic SMS session")
@@ -610,12 +618,20 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await expect.poll(async () => (await emails()).map(({ recipient }) => recipient).sort()).toEqual([
       both.email, both.email, emailOnly.email, emailOnly.email,
     ])
+    // The committed release records its intended channels even while delivery is in flight.
+    expect(await prisma.bookingWaitlistOpeningNotice.findMany({
+      where: { releaseEventId: appointments[1].eventId },
+      select: { recipientEmail: true, recipientSmsPhone: true },
+      orderBy: { recipientEmail: "asc" },
+    })).toEqual([
+      { recipientEmail: both.email, recipientSmsPhone: null },
+      { recipientEmail: emailOnly.email, recipientSmsPhone: null },
+    ])
     expect(texts).toHaveLength(2)
     await staff.reload()
     await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
   } finally {
-    await smsCapture.close()
-    await Promise.all(contexts.map((context) => context.close()))
+    await Promise.all([smsCapture?.close(), ...contexts.map((context) => context.close())])
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
