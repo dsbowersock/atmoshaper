@@ -143,7 +143,10 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await staffProgress.getByRole("button", { name: "Check in", exact: true }).click()
     await expect(staffProgress.getByRole("button", { name: "Start service" })).toBeVisible()
     await closeAppointment(page)
-    await expect(page.getByText("Checked in", { exact: true })).toBeVisible()
+    const staffEntry = page.locator(".fc-event").filter({
+      has: page.getByRole("button", { name: `Appointment progress for ${staffVisit.serviceName}`, exact: true }),
+    })
+    await expect(staffEntry.getByText("Checked in", { exact: true })).toBeVisible()
     await expect(page.getByText(privateVisit.serviceName!, { exact: true })).toHaveCount(0)
     await expect(page.getByText("Busy", { exact: true }).first()).toBeVisible()
     await expect(page.getByRole("button", { name: `Appointment progress for ${requestedVisit.serviceName}` })).toHaveCount(0)
