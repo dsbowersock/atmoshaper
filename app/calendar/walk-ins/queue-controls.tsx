@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useActionState, useEffect, useId, useState } from "react"
+import { startTransition, useActionState, useEffect, useId, useState, type FormEvent } from "react"
 import type { PracticeWalkInStatus } from "@prisma/client"
 import { appInsetClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -22,15 +22,21 @@ export function AddWalkInForm({ practiceId, locations, canAddUnassigned }: {
   const defaultLocation = canAddUnassigned ? "" : locations[0]?.id ?? ""
   const selectedLocation = locations.some(({ id }) => id === location) ? location : defaultLocation
   const [state, action, pending] = useActionState(addWalkIn, {})
-  // React may reset an uncontrolled form even when the server returns a validation error.
   useEffect(() => {
     if (!state.added) return
     setClientName("")
     setCountdown("")
     setLocation("")
   }, [state])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    // React's automatic action reset can clear native controls on a validation response.
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    startTransition(() => action(fields))
+  }
   return (
-    <form action={action} aria-label="Add walk-in" className="space-y-3">
+    <form action={action} onSubmit={submit} aria-label="Add walk-in" className="space-y-3">
       <input type="hidden" name="practiceId" value={practiceId} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-2">
