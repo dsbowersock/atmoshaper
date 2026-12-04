@@ -25,6 +25,7 @@ import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-p
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { legalPublicBookingPath, publicBookingPathForPractice, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -132,6 +133,21 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const legalBookingPath = legalPublicBookingPath(practice)
   const activeBookingPath = publicBookingPathForPractice(practice)
+  // A saved link remains unavailable to share when its practice loses scheduling access.
+  const canShareBooking = published && !privatePilot && Boolean(legalBookingPath)
+    && await hasPracticeClientScheduling(prisma, practice.id).catch(() => false)
+  const practitionerShares = canShareBooking && policy.staffVisibility === "PUBLIC_LABELS"
+    ? practice.memberships.flatMap((provider) => {
+      if (!canManagePracticePolicy && provider.userId !== session.user.id) return []
+      const providerPolicy = providerPolicyByUserId.get(provider.userId)
+      const slug = providerPolicy?.practitionerSlug
+      if (!slug || !isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy)) return []
+      return [{
+        path: therapistPublicBookingPath(practice.slug, slug),
+        name: providerPolicy.displayLabel || provider.user.profile?.therapistName || provider.user.name || "Practitioner",
+      }]
+    })
+    : []
   const publicationMessages = {
     saved: "Public page settings saved.",
     published: "Booking page published.",
@@ -464,7 +480,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                           <input type="checkbox" name="providerUserIds" value={provider.userId} defaultChecked={selected} className="size-4 accent-primary" />
                           {label}
                         </label>
-                        {published && !privatePilot && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
+                        {canShareBooking && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
                           <Link className="text-sm text-primary underline" href={therapistPublicBookingPath(practice.slug, practitionerSlug)}>
                             Open {label}&apos;s booking page
                           </Link>
@@ -488,7 +504,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           ) : null}
-          {published && !privatePilot ? <PublicBookingLinkCard legalPath={legalBookingPath} activePath={activeBookingPath} /> : null}
+          {canShareBooking && <PublicBookingLinkCard name={practice.name} legalPath={legalBookingPath} activePath={activeBookingPath} />}
+          {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>
               <CardHeader>
