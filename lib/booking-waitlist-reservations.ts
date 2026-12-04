@@ -1,9 +1,13 @@
-import type { Prisma } from "@prisma/client"
 import type { ScheduledPublicBookingSequenceOption } from "./public-booking-sequences.js"
 import { serviceResourceIds } from "./service-catalog.js"
 
-export type WaitlistReservation = Pick<Prisma.BookingWaitlistTimedReservationCreateManyInput,
-  "sortOrder" | "ownerUserId" | "startsAt" | "endsAt" | "resourceIds">
+export type WaitlistReservation = {
+  sortOrder: number
+  ownerUserId: string
+  startsAt: Date
+  endsAt: Date
+  resourceIds: string[]
+}
 
 /** Freeze room identities in deterministic order so a catalog edit can be detected at claim. */
 export function waitlistReservationRooms(variants: Array<{ id: string } & Parameters<typeof serviceResourceIds>[0]>) {

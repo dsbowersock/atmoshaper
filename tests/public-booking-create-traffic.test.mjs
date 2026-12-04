@@ -227,6 +227,7 @@ function loadBookingCreateAction({
   cardReservePractice = null,
   waitlistSelection = null,
   timedOffer = null,
+  bookingPaymentExpiresAt = new Date(BOOKING_START),
   replacementSource = null,
   addOnCancellationPolicy = null,
   squareMerchant = null,
@@ -555,7 +556,7 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/booking-prepayment-service": {
         lockedBookingPaymentMode: async () => cardReservePractice ? "CARD_TO_RESERVE"
           : requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
-        prepaymentDeadline: () => new Date(BOOKING_START),
+        prepaymentDeadline: () => bookingPaymentExpiresAt,
         practitionerPrepaymentKey: ({ id }) => `accepted-${id}`,
       },
       "@/lib/practice-payments/stripe-appointment-provider": { APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
@@ -879,9 +880,10 @@ describe("public booking create traffic", () => {
             endsAt: new Date("2026-09-02T16:15:00Z"), resourceIds: [] },
         ],
       }
+      const bookingPaymentExpiresAt = new Date(Date.now() + 60 * 60_000)
       const available = loadBookingCreateAction({
         sessionUserId: "buyer", requiresPrepayment: !card, cardReservePractice, waitlistSelection, timedOffer,
-        squareMerchant: readySquareSeller, solverOptions: [option],
+        bookingPaymentExpiresAt, squareMerchant: readySquareSeller, solverOptions: [option],
       })
       const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
         originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
@@ -903,8 +905,8 @@ describe("public booking create traffic", () => {
       if (card) assert.equal(available.bookingRows[0].prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
       assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-hold-transferred").length, 1)
-      assert.equal(available.bookingRows[0].prepayment.expiresAt.toISOString(), BOOKING_START)
-      assert.notEqual(+available.bookingRows[0].prepayment.expiresAt, +timedOffer.expiresAt)
+      assert.deepEqual(available.bookingRows[0].prepayment.expiresAt, bookingPaymentExpiresAt)
+      assert.ok(available.bookingRows[0].prepayment.expiresAt > timedOffer.expiresAt)
       assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")
     })
   }

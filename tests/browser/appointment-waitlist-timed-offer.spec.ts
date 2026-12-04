@@ -164,13 +164,15 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     expect(await available()).not.toContain(occupiedStartsAt.toISOString())
     await staff.goto(`/calendar?practice=${practiceId}&date=${date}`)
     await expect(staff.getByText("Waitlist hold", { exact: true }).first()).toBeVisible()
-    await staff.goto(`/calendar/new/appointment?practice=${practiceId}`)
-    await staff.getByRole("combobox").first().click()
-    await staff.getByRole("option", { name: secondProvider.name }).click()
-    await staff.getByRole("button", { name: /Shared room probe.*Resources/ }).click()
-    await staff.getByLabel("Date and time").fill(`${date}T13:45`)
-    const create = staff.getByRole("button", { name: "Create appointment", exact: true })
-    await create.click()
+    async function createRoomProbe() {
+      await staff.goto(`/calendar/new/appointment?practice=${practiceId}`)
+      await staff.getByRole("combobox").first().click()
+      await staff.getByRole("option", { name: secondProvider.name }).click()
+      await staff.getByRole("button", { name: /Shared room probe.*Resources/ }).click()
+      await staff.getByLabel("Date and time").fill(`${date}T13:45`)
+      await staff.getByRole("button", { name: "Create appointment", exact: true }).click()
+    }
+    await createRoomProbe()
     await expect(staff.getByText("A required room or resource is no longer available.")).toBeVisible()
 
     const persisted = await prisma.bookingWaitlistTimedOffer.findFirstOrThrow({
@@ -182,7 +184,7 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     await claimant.reload()
     await expect(claimant.getByText("This waitlist opening is unavailable.")).toBeVisible()
     expect(await available()).toContain(occupiedStartsAt.toISOString())
-    await create.click()
+    await createRoomProbe()
     await expect(staff).toHaveURL(new RegExp(`/calendar\\?practice=${practiceId}$`))
     await claimant.goto(`/appointment-waitlist/${recipientEntries[0].id}`)
     await expect(claimant.getByRole("main").getByText("Active", { exact: true })).toBeVisible()

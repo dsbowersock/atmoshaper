@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import {
   buildServiceSnapshot,
   composeAppointmentServices,
+  serviceResourceIds,
   serviceVariantBookableMinutes,
 } from "@/lib/service-catalog"
 import { fieldBoolean, fieldString } from "./access"
@@ -92,7 +93,7 @@ export async function getServiceVariantsForScheduling({
   return variants
 }
 
-export { serviceResourceIds } from "@/lib/service-catalog"
+export { serviceResourceIds }
 
 export function serviceSnapshotForCreate(variant: ServiceVariantForScheduling) {
   return buildServiceSnapshot({ service: variant.serviceType, variant })
