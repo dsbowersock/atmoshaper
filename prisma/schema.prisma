@@ -472,6 +472,11 @@ enum BookingWaitlistPreference {
   PREFERRED
 }
 
+enum BookingWaitlistTimedPriority {
+  LONGEST_WAITING
+  HIGHEST_SERVICE_PRICE
+}
+
 enum MembershipLevel {
   SUPPORTER
   THERAPIST
@@ -3129,6 +3134,7 @@ model BookingPolicy {
   requireClientAccount  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
+  waitlistTimedPriority BookingWaitlistTimedPriority @default(LONGEST_WAITING)
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   practice              Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -3331,9 +3337,12 @@ model BookingWaitlistCancellationRelease {
   createdAt   DateTime @default(now())
   expiresAt   DateTime
   processedAt DateTime?
+  nextAttemptAt DateTime?
+  currentOfferNoticeId String?
   practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
 
   @@index([practiceId])
+  @@index([nextAttemptAt])
 }
 
 // An opening notice binds an exact release to its recipient. Only a timed offer reserves capacity.
@@ -3364,6 +3373,7 @@ model BookingWaitlistTimedOffer {
   recipientUserId String
   expiresAt       DateTime
   claimedAt       DateTime?
+  declinedAt      DateTime?
   notice          BookingWaitlistOpeningNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
   practice        Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   reservations    BookingWaitlistTimedReservation[]

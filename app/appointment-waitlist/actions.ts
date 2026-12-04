@@ -3,8 +3,12 @@
 import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+import { validWaitlistOpeningId, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
+import { declineWaitlistTimedOffer } from "@/lib/booking-waitlist-timed-offers"
 import { leaveManagedWaitlistEntry, managedWaitlistScope } from "@/lib/booking-waitlist-management"
 import { openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, waitlistManagementPath, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
 import { waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
@@ -49,4 +53,17 @@ export async function leaveWaitlistAction(form: FormData) {
     revalidatePath("/calendar/requests")
   }
   redirect(entryPath)
+}
+
+/** Decline only the signed-in recipient's timed offer and queue the next recipient after commit. */
+export async function declineWaitlistOpeningAction(form: FormData) {
+  const openingId = form.get("openingId")
+  if (typeof openingId !== "string" || !validWaitlistOpeningId(openingId)) redirect(WAITLIST_MANAGEMENT_PATH)
+  const userId = (await getCurrentSession())?.user?.id
+  if (!userId) redirect(waitlistOpeningPath(openingId))
+  const declined = await declineWaitlistTimedOffer(openingId, userId)
+  if (!declined) redirect(waitlistOpeningPath(openingId))
+
+  after(() => dispatchWaitlistCancellationReleases([declined.releaseId]))
+  redirect(waitlistManagementPath(declined.entryId))
 }

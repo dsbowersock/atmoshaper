@@ -58,6 +58,10 @@ export async function saveBookingPolicy(formData: FormData) {
       fieldInteger(formData, "waitlistOfferMinutes", BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)
         || BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)),
   } : {}
+  const waitlistPriority = formData.has("waitlistTimedPriority") ? {
+    waitlistTimedPriority: fieldString(formData, "waitlistTimedPriority") === "HIGHEST_SERVICE_PRICE"
+      ? "HIGHEST_SERVICE_PRICE" as const : "LONGEST_WAITING" as const,
+  } : {}
 
   await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
@@ -98,6 +102,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         ...waitlistPolicy,
+        ...waitlistPriority,
       },
       update: {
         approvalMode,
@@ -112,6 +117,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         ...waitlistPolicy,
+        ...waitlistPriority,
       },
     })
   })

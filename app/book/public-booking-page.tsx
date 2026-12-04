@@ -7,6 +7,7 @@ import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-p
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
+import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions"
 import { accountClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -391,6 +392,14 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         </BookingShellSection>
       ) : null}
       {classSchedule}
+      {waitlistOpening?.expiresAt && viewerUserId && (
+        <BookingShellSection>
+          <form action={declineWaitlistOpeningAction}>
+            <input type="hidden" name="openingId" value={waitlistOpening.id} />
+            <Button type="submit" variant="outline">Decline this offer</Button>
+          </form>
+        </BookingShellSection>
+      )}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>

@@ -1,11 +1,12 @@
 import "server-only"
 
+import type { BookingWaitlistCancellationRelease, Prisma } from "@prisma/client"
 import {
   lockAppointmentSchedulingBusySources,
   lockAppointmentSchedulingRows,
   sweepAppointmentSchedulingPrepayments,
 } from "@/app/calendar/actions/availability"
-import { noticeEmail, queryWaitlistOpening, recipientSelect,
+import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
   type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
 import { sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
@@ -14,11 +15,27 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistTimedOfferDeadline } from "@/lib/waitlist-timed-occupancy.js"
 
+type ReleaseAttempt = Pick<BookingWaitlistCancellationRelease, "id" | "practiceId" | "processedAt" | "nextAttemptAt" | "currentOfferNoticeId">
+
+/** Claim only the due release state the matcher saw before acquiring scheduling locks. */
+export function waitlistReleaseAttemptWhere(release: ReleaseAttempt, now: Date): Prisma.BookingWaitlistCancellationReleaseWhereInput {
+  return {
+    id: release.id,
+    practiceId: release.practiceId,
+    processedAt: release.processedAt,
+    nextAttemptAt: release.nextAttemptAt,
+    currentOfferNoticeId: release.currentOfferNoticeId,
+    expiresAt: { gt: now },
+    OR: [{ processedAt: null }, { nextAttemptAt: { lte: now } }],
+  }
+}
+
 /**
  * Reserve one eligible account's exact provider and rooms under the same
  * locks as booking. Client and release ownership are fenced in this commit.
  */
-export async function reserveCancellationTimedOffer(practiceId: string, candidate: WaitlistTimedCandidate) {
+export async function reserveCancellationTimedOffer(release: ReleaseAttempt, candidate: WaitlistTimedCandidate) {
+  const { practiceId } = release
   const { notice, recipientUserId, reservations } = candidate
   const providers = reservations.map(({ ownerUserId }) => ownerUserId)
   const intervals = reservations.map(({ ownerUserId, resourceIds, startsAt, endsAt }) => ({
@@ -63,8 +80,8 @@ export async function reserveCancellationTimedOffer(practiceId: string, candidat
     if (!expiresAt) return false
 
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
-      where: { id: notice.releaseEventId, practiceId, processedAt: null, expiresAt: { gt: new Date() } },
-      data: { processedAt: new Date() },
+      where: waitlistReleaseAttemptWhere(release, new Date()),
+      data: { processedAt: new Date(), currentOfferNoticeId: notice.id, nextAttemptAt: expiresAt },
     })
     if (completed.count !== 1) return false
 
@@ -78,5 +95,25 @@ export async function reserveCancellationTimedOffer(practiceId: string, candidat
       },
     })
     return true
+  })
+}
+
+/** The recipient may retire this offer without closing any waitlist entry. */
+export async function declineWaitlistTimedOffer(openingId: string, userId: string) {
+  return runCommerceTransaction(prisma, async (tx) => {
+    const notice = await readWaitlistOpening(tx, openingId, { userId })
+    if (!notice?.timedOffer || notice.claimedBookingGroupId) return null
+    const now = new Date()
+    const declined = await tx.bookingWaitlistTimedOffer.updateMany({
+      where: { noticeId: openingId, recipientUserId: userId, ...activeWaitlistTimedOfferWhere(now) },
+      data: { declinedAt: now },
+    })
+    if (declined.count !== 1) return null
+
+    await tx.bookingWaitlistCancellationRelease.updateMany({
+      where: { id: notice.releaseEventId, practiceId: notice.entry.practiceId, currentOfferNoticeId: openingId },
+      data: { nextAttemptAt: now },
+    })
+    return { entryId: notice.entryId, releaseId: notice.releaseEventId }
   })
 }
