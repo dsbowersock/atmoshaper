@@ -91,7 +91,7 @@ test("a capacity override adds one named seat when payment holds fill the publis
   assert.deepEqual(attendeeHold, { status: "PENDING" })
 })
 
-test("course enrollment converts an owned over-capacity seat and still checks seats it must add", async () => {
+test("course enrollment converts an owned over-capacity seat and still checks seats it must add", async (t) => {
   const startsAt = new Date("2100-01-02T10:00:00Z")
   const endsAt = new Date("2100-01-02T11:00:00Z")
   const series = { id: "series", courseEnrollmentEnabled: true, courseDropInAllowed: true, sessionCount: 2 }
@@ -103,6 +103,9 @@ test("course enrollment converts an owned over-capacity seat and still checks se
   }))
   const checked = []
   const writes = []
+  const beforeStart = new Date(+startsAt - 1)
+  t.mock.timers.enable({ apis: ["Date"], now: beforeStart })
+  let upsertCompletesAt = beforeStart
   const tx = {
     calendarClassSeries: { findFirst: async () => ({ sessionCount: 2, _count: { sessions: 2 }, sessions }) },
     calendarClassEnrollment: {
@@ -111,7 +114,7 @@ test("course enrollment converts an owned over-capacity seat and still checks se
       updateMany: async ({ where, data }) => writes.push({ ids: where.id.in, ...data }),
     },
     calendarClassWaitlistEntry: { deleteMany: async () => {} },
-    practiceClient: { upsert: async () => ({ id: "client" }) },
+    practiceClient: { upsert: async () => { t.mock.timers.setTime(+upsertCompletesAt); return { id: "client" } } },
   }
   let viewer = "participant"
   const load = createCompiledModuleLoader(import.meta.url)
@@ -180,10 +183,62 @@ test("course enrollment converts an owned over-capacity seat and still checks se
 
   sessions[1]._count.enrollments = 0
   assert.match(await schedule(), /Enroll in course/)
+  upsertCompletesAt = startsAt
+  assert.equal((await reserve()).status, "error")
+  assert.deepEqual(writes, [])
+  t.mock.timers.setTime(+beforeStart)
+  upsertCompletesAt = beforeStart
   assert.equal((await reserve()).status, "reserved")
-  assert.deepEqual(checked, ["new-seat", "new-seat"])
+  assert.deepEqual(checked, ["new-seat", "new-seat", "new-seat"])
   assert.deepEqual(writes, [
     { classId: "new-seat", practiceClientId: "client", courseEnrollment: true },
     { ids: ["existing-seat"], courseEnrollment: true },
   ])
+})
+
+test("a class seat retains its existing receipt and rechecks the clock before a new enrollment", async (t) => {
+  const startsAt = new Date("2031-01-06T12:00:00Z")
+  const endsAt = new Date("2031-01-06T13:00:00Z")
+  const beforeStart = new Date(+startsAt - 1)
+  t.mock.timers.enable({ apis: ["Date"], now: beforeStart })
+  let existing = { id: "existing", creditRedemption: null }
+  let upsertCompletesAt = startsAt
+  const enrollments = []
+  const tx = {
+    calendarClass: { findFirst: async () => ({ capacity: 1, instructorId: "instructor" }) },
+    calendarClassEnrollment: {
+      findFirst: async () => existing,
+      create: async ({ data }) => { enrollments.push(data); return { id: "new-seat" } },
+    },
+    calendarClassWaitlistEntry: { deleteMany: async () => {} },
+    practiceClient: { upsert: async () => { t.mock.timers.setTime(+upsertCompletesAt); return { id: "client" } } },
+  }
+  const path = "app/calendar/actions/class-roster.ts"
+  const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
+  const load = createCompiledModuleLoader(import.meta.url)
+  const { reserveClassSeat } = load(source, path, {
+    "next/cache": {}, "next/navigation": {},
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "participant" } }) },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/class-booking": {
+      classReservationPolicy: async () => ({}), lockClassEnrollment: async () => {}, publicClassWhere: () => ({}),
+      offersUnpaidIndividualClassSeats: () => true, isPublicClassInstructor: async () => true,
+      classAttendanceWindow: () => ({ startsAt, endsAt }), countClassSeatCommitments: async () => 0,
+    },
+    "@/lib/prisma": { prisma: { $transaction: (work) => work(tx) } },
+    "@/lib/class-recurrence": {}, "@/lib/calendar-sync-conflicts": {},
+    "@/lib/practice-payments/booking-credit-cancellation": {}, "@/lib/practice-payments/booking-credit-cancellation-write": {},
+    "@/lib/practice-payments/pilot-access": {}, "@/lib/practice-payments/booking-credits": { BookingCreditUnavailableError: class extends Error {} },
+    "@/lib/practice-payments/booking-credit-terms": { readBookingCreditSelection: () => undefined },
+    "./access": {}, "./availability": {}, "./reschedule": {},
+  })
+  const reserve = () => reserveClassSeat("practice", "class", startsAt.toISOString(), endsAt.toISOString())
+  assert.equal((await reserve()).enrollmentId, existing.id)
+  existing = undefined
+  assert.equal((await reserve()).status, "error")
+  assert.deepEqual(enrollments, [])
+  t.mock.timers.setTime(+beforeStart)
+  upsertCompletesAt = beforeStart
+  assert.equal((await reserve()).enrollmentId, "new-seat")
+  assert.deepEqual(enrollments, [{ classId: "class", practiceClientId: "client" }])
 })

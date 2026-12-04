@@ -17,8 +17,16 @@ import { SessionTimeForm } from "./session-time-form"
 import { manageStaffClassWaitlist, setClassWaitlist } from "../../actions/class-waitlist"
 import { ClassWaitlistControl } from "./class-waitlist-control"
 
-export default async function ClassRosterPage({ params }: { params: Promise<{ eventId: string }> }) {
-  const { eventId } = await params
+const capacityClientPageSize = 100
+
+export default async function ClassRosterPage({ params, searchParams }: {
+  params: Promise<{ eventId: string }>
+  searchParams: Promise<{ clientPage?: string | string[] }>
+}) {
+  const [{ eventId }, { clientPage }] = await Promise.all([params, searchParams])
+  const requestedPage = typeof clientPage === "string" ? Number(clientPage) : 1
+  const clientOffset = (requestedPage - 1) * capacityClientPageSize
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 && clientOffset < 2 ** 31 ? requestedPage : 1
   const now = new Date()
   const userId = (await getCurrentRscSession())?.user?.id
   const calendarClass = userId && await isCalendarDatabaseReady() ? await prisma.calendarClass.findFirst({
@@ -102,12 +110,16 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     && calendarClass.roomResourceId && calendarClass.enrollmentStatus === "OPEN"
     && event.status === "CONFIRMED" && event.blocksAvailability && startsAt > new Date()
     && committedSeats >= calendarClass.capacity
-  const additionalClients = canOverride ? await prisma.practiceClient.findMany({
+  const clientRows = canOverride ? await prisma.practiceClient.findMany({
     where: { practiceId: event.practiceId, classEnrollments: { none: { classId: calendarClass.id } } },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-    take: 100,
+    skip: (page - 1) * capacityClientPageSize,
+    take: capacityClientPageSize + 1,
     select: { id: true, displayName: true, user: { select: { name: true, email: true } } },
   }) : []
+  const additionalClients = clientRows.slice(0, capacityClientPageSize)
+  const hasMoreClients = clientRows.length > capacityClientPageSize
+  const rosterPath = classRosterPath(eventId)
   const localStart = `${date}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 
   return (
@@ -175,7 +187,8 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
                 <div className="flex flex-wrap items-end gap-2">
                   {canChange && !creditRedemption?.cancellationOutcome
                     ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance}
-                      options={cancellationPolicy && (now < startsAt || attendance !== "RESERVED")
+                      options={cancellationPolicy && (now < startsAt || attendance !== "RESERVED"
+                        || event.status !== "CONFIRMED" || !event.blocksAvailability)
                         ? options.filter(([value]) => value !== "NO_SHOW") : options} />
                     : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
                   {canChange && cancellationPolicy && !creditRedemption?.cancellationOutcome && attendance === "RESERVED" && startsAt > now &&
@@ -217,6 +230,12 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
         {additionalClients.length > 0 && <CapacityOverrideForm practiceId={event.practiceId} eventId={eventId}
           startsAt={event.startsAt.toISOString()} endsAt={event.endsAt.toISOString()}
           clients={additionalClients.map(({ id, displayName, user }) => ({ id, label: displayName || user?.name || user?.email || "Participant" }))} />}
+        {canOverride && (page > 1 || hasMoreClients) && (
+          <nav aria-label="Additional seat clients" className="mt-3 flex flex-wrap gap-2">
+            {page > 1 && <Button variant="outline" asChild><Link href={`${rosterPath}?clientPage=${page - 1}`}>Previous clients</Link></Button>}
+            {hasMoreClients && <Button variant="outline" asChild><Link href={`${rosterPath}?clientPage=${page + 1}`}>More clients</Link></Button>}
+          </nav>
+        )}
       </AppSurface>
     </CalendarOperatorShell>
   )

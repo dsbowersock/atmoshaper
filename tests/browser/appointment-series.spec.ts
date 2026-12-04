@@ -207,7 +207,8 @@ test("staff create, move and cancel selected series occurrences with locked conf
     }
 
     await links.first().click()
-    const seriesLink = page.getByRole("link", { name: "Appointment series" })
+    await page.getByRole("button", { name: new RegExp(`Appointment (progress|details) for ${serviceName}`) }).first().click()
+    const seriesLink = page.getByRole("dialog").getByRole("link", { name: "Appointment series" })
     await expect(seriesLink).toBeVisible()
     await seriesLink.click()
 

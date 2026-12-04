@@ -50,7 +50,7 @@ export async function createCalendarWorkspaceBrowserBundle() {
           loadedPracticeWindow:bounded?loadedWindow:undefined,
           selectedPracticeId:'fictional-practice',practiceOptions:noPractice?[]:[{id:'fictional-practice',name:'Example Studio'},{id:'fictional-second-practice',name:'Example Group'}],
           providers:[{id:owner,label:'Example provider'},...(split?[{id:'fictional-colleague',label:'Example colleague'}]:[])],providerAvailability:[],preferences:normalizeCalendarPreferences({defaultRange:'month',providerViewMode:split?'split':'only-me'}),
-          events:noPractice?[]:[{id:'fictional-appointment',title:'Example appointment',start:'2026-11-20T13:00:00Z',end:'2026-11-20T14:00:00Z',extendedProps:{ownerUserId:owner,statusBadge:'Confirmed'}}]
+          events:noPractice?[]:[{id:'fictional-appointment',title:'Example appointment',start:'2026-11-20T13:00:00Z',end:'2026-11-20T14:00:00Z',extendedProps:{ownerUserId:owner,statusBadge:'Confirmed',appointmentProgress:{state:'SCHEDULED'},appointmentSeriesHref:'/calendar/appointment-series/example',couplesChangeHref:'/calendar/couples/example',clientLabel:'Example client'}}]
         })))
     }createRoot(document.getElementById('root')).render(React.createElement(Fixture));
   `)

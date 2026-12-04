@@ -110,6 +110,7 @@ export async function reserveClassSeat(
         update: {},
         select: { id: true },
       })
+      if (window.startsAt <= new Date()) return unavailable
       const seat = await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id }, select: { id: true } })
       const credit = selection ? await redeemBookingCredit(tx, {
         practiceId, userId, selection,
@@ -193,14 +194,16 @@ export async function reserveClassCourse(
         }
       }
 
-      // Commit only after verifying the last required seat.
-      if (remaining.length > 0) {
-        const client = await tx.practiceClient.upsert({
-          where: { practiceId_userId: { practiceId, userId } },
-          create: { practiceId, userId },
-          update: {},
-          select: { id: true },
-        })
+      const client = remaining.length > 0 ? await tx.practiceClient.upsert({
+        where: { practiceId_userId: { practiceId, userId } },
+        create: { practiceId, userId },
+        update: {},
+        select: { id: true },
+      }) : null
+      // The lock protects capacity while we prepare the course, but the first session can still start.
+      const writeTime = new Date()
+      if (sessions.some((session) => classAttendanceWindow(session).startsAt <= writeTime)) return courseUnavailable
+      if (client) {
         await tx.calendarClassEnrollment.createMany({
           data: remaining.map(({ id }) => ({ classId: id, practiceClientId: client.id, courseEnrollment: true })),
         })

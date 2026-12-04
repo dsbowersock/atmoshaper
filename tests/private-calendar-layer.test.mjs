@@ -162,8 +162,14 @@ test("a late appointment outcome leaves the newly opened appointment dialog avai
   view.props.events = events
   view.render()
   const open = (event) => {
-    const button = findElement(view.calendar().eventContent({ event }), (node) => node.props["aria-label"] === `Appointment progress for ${event.title}`)
-    button.props.onClick({ stopPropagation() {} })
+    const grid = view.calendar()
+    assert.equal(findElement(grid.eventContent({ event }), (node) => node.type === "button"), null)
+    const attributes = new Map()
+    const el = { setAttribute: (key, value) => attributes.set(key, value) }
+    grid.eventDidMount({ event, el })
+    assert.equal(attributes.get("role"), "button")
+    assert.equal(attributes.get("aria-label"), `Appointment progress for ${event.title}`)
+    grid.eventClick({ event, el, jsEvent: { preventDefault() {} } })
     view.render()
   }
   const dialog = () => findElement(view.tree, (node) => node.type === view.AppointmentProgressDialog)?.props

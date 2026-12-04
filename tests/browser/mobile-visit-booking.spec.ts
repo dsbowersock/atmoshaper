@@ -154,15 +154,17 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await receipt.getByRole("link", { name: "Manage booking" }).click()
     await expect(client.getByText(destination, { exact: false })).toBeVisible()
     await page.goto(calendarPath)
-    await page.getByRole("button", { name: "Mobile visit", exact: true }).first().click()
-    const details = page.getByRole("dialog", { name: "Mobile visit" })
+    const appointmentLabel = new RegExp(`Appointment (progress|details) for ${booking.event.title}`)
+    await page.getByRole("button", { name: appointmentLabel }).click()
+    const details = page.getByRole("dialog")
+    await expect(details.getByRole("heading", { name: "Mobile visit" })).toBeVisible()
     await expect(details.getByText(destination, { exact: false })).toBeVisible()
     await expect(details.getByText(/Arrival.*3:30 PM/)).toBeVisible()
     await expect(details.getByText(/Finish.*4:00 PM/)).toBeVisible()
 
     await installSignedInSessionCookie(restricted, baseURL, staff)
     await staffPage.goto(calendarPath)
-    await expect(staffPage.getByRole("button", { name: "Mobile visit", exact: true })).toHaveCount(0)
+    await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
     expect(await staffPage.content()).not.toContain(destination)
 
     const officeAvailability = await racingOffice.request.post(availabilityPath, {

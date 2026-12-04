@@ -812,6 +812,10 @@ export async function requestAppointment(formData: FormData) {
     if (requiresOnlineBookingPayment(paymentMode)) {
       throw new Error("Use this practice’s public booking page to review and accept the payment or card terms.")
     }
+    // The legacy request form has no venue field. Published venues use the public booking venue and hours checks.
+    if (await tx.practiceFixedLocation.findFirst({ where: { practiceId, published: true }, select: { id: true } })) {
+      throw new Error("Use this practice’s public booking page to choose an appointment location.")
+    }
     const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])
     if (!variants[0]?.clientVisible || !variants[0].serviceType.clientVisible
       || +variants[0].updatedAt !== +serviceVariant.updatedAt || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {

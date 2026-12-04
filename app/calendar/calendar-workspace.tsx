@@ -43,8 +43,7 @@ import { PrivateCalendarRecordDetails } from "@/components/wellness/private-cale
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "@/lib/private-calendar-layer"
 import { appointmentProgressLabel } from "@/lib/appointment-progress"
 import { AppointmentProgressDialog, type CalendarAppointmentProgress } from "./appointment-progress-dialog"
-import { MobileVisitCalendarDetails } from "./mobile-visit-calendar-details"
-import type { MobileVisitAddress } from "@/lib/mobile-practice-visits"
+import { MobileVisitCalendarDetails, type CalendarMobileVisit } from "./mobile-visit-calendar-details"
 import { CalendarSourceControls } from "./calendar-source-controls"
 import { SavedCalendarViews, type SavedCalendarViewsState } from "./saved-calendar-views"
 import { matchesCalendarView } from "@/lib/calendar-saved-views"
@@ -95,7 +94,7 @@ type WorkspaceEvent = {
     resourceIds?: string[]
     resourceNames?: string[]
     bookingCreditApplied?: string
-    mobileVisit?: { address: MobileVisitAddress; timezone: string; startsAt: string; endsAt: string }
+    mobileVisit?: CalendarMobileVisit
     clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
@@ -208,7 +207,7 @@ export function CalendarWorkspace({
   const practiceRangePending = Boolean(showPractice && !unavailableSavedView && loadedPracticeWindow && visibleWindow.start
     && !(Date.parse(visibleWindow.start) >= Date.parse(loadedPracticeWindow.start)
       && Date.parse(visibleWindow.end) <= Date.parse(loadedPracticeWindow.end)))
-  const appointmentProgressTrigger = useRef<HTMLButtonElement | null>(null)
+  const appointmentProgressTrigger = useRef<HTMLElement | null>(null)
   const [openedAppointmentId, setOpenedAppointmentId] = useState<string | null>(null)
   const [openedPersonal, setOpenedPersonal] = useState<{ id: string; key: string } | null>(null)
   const personal = usePrivateCalendarLayer({ enabled: showPersonal, ownerKey: currentUserId, ...visibleWindow })
@@ -482,11 +481,18 @@ export function CalendarWorkspace({
     window.location.href = `/calendar/new?startsAt=${encodeURIComponent(startsAt)}${selectedPracticeId ? `&practice=${encodeURIComponent(selectedPracticeId)}` : ""}`
   }
 
-  function renderEventDetails(event: Pick<WorkspaceEvent, "id" | "title" | "extendedProps">) {
+  function appointmentControlLabel(event: Pick<WorkspaceEvent, "title" | "extendedProps">) {
+    if (event.extendedProps.appointmentProgress) return `Appointment progress for ${event.title}`
+    if (event.extendedProps.appointmentSeriesHref || event.extendedProps.couplesChangeHref || event.extendedProps.mobileVisit) {
+      return `Appointment details for ${event.title}`
+    }
+  }
+
+  function renderEventDetails(event: Pick<WorkspaceEvent, "id" | "title" | "extendedProps">, interactive: boolean) {
     return (
       <div className="flex min-w-0 flex-col gap-1 px-1 py-0.5 text-[11px] leading-tight">
         <div className="flex min-w-0 items-baseline gap-1">
-          {event.extendedProps.appointmentProgress ? (
+          {interactive && event.extendedProps.appointmentProgress ? (
             <button type="button" aria-label={`Appointment progress for ${event.title}`}
               className="min-w-0 flex-1 truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
               onClick={(click) => {
@@ -496,13 +502,13 @@ export function CalendarWorkspace({
               }}>
               {event.title}
             </button>
-          ) : <div className="min-w-0 flex-1 truncate font-semibold">{event.title}</div>}
-          {event.extendedProps.appointmentSeriesHref && (
+          ) : <div className={cn("min-w-0 flex-1 truncate font-semibold", !interactive && appointmentControlLabel(event) && "underline underline-offset-2")}>{event.title}</div>}
+          {interactive && event.extendedProps.appointmentSeriesHref ? (
             <Link href={event.extendedProps.appointmentSeriesHref} aria-label="Appointment series"
               className="shrink-0 underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
               Series
             </Link>
-          )}
+          ) : event.extendedProps.appointmentSeriesHref && <span className="shrink-0">Series</span>}
         </div>
         {event.extendedProps.appointmentProgress && event.extendedProps.appointmentProgress.state !== "SCHEDULED" && (
           <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
@@ -520,7 +526,7 @@ export function CalendarWorkspace({
         {event.extendedProps.bookingCreditApplied && (
           <div className="truncate font-medium">{event.extendedProps.bookingCreditApplied}</div>
         )}
-        {event.extendedProps.mobileVisit ? <MobileVisitCalendarDetails visit={event.extendedProps.mobileVisit} />
+        {interactive && event.extendedProps.mobileVisit ? <MobileVisitCalendarDetails visit={event.extendedProps.mobileVisit} />
           : event.extendedProps.locationLabel && <div className="truncate opacity-80">{event.extendedProps.locationLabel}</div>}
         {event.extendedProps.resourceNames?.length ? (
           <div className="truncate opacity-80" title={event.extendedProps.resourceNames.join(", ")}>
@@ -530,7 +536,7 @@ export function CalendarWorkspace({
         {event.extendedProps.clientLabel ? (
           <div className="truncate opacity-80">{event.extendedProps.clientLabel}</div>
         ) : null}
-        {event.extendedProps.couplesChangeHref ? (
+        {interactive && event.extendedProps.couplesChangeHref ? (
           <Link href={event.extendedProps.couplesChangeHref}
             aria-label={`Change couples booking for ${event.extendedProps.clientLabel || "attendee"}`}
             className="truncate underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
@@ -556,7 +562,7 @@ export function CalendarWorkspace({
             <li key={event.id} className="grid min-w-0 gap-1 p-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
               <time dateTime={event.start} className="text-xs text-muted-foreground">{formatter.format(new Date(event.start))}</time>
               <div className="min-w-0">
-                {renderEventDetails(event)}
+                {renderEventDetails(event, true)}
                 {event.url && <Link className="underline" href={event.url}>Open {event.title}</Link>}
                 {event.extendedProps.personalRecordId && (
                   <button type="button" className="underline" onClick={() => setOpenedPersonal({ id: event.extendedProps.personalRecordId!, key: personal.key })}>
@@ -636,8 +642,22 @@ export function CalendarWorkspace({
           }}
           eventClick={(info) => {
             if (info.event.extendedProps.kind === "personal-record" && typeof info.event.extendedProps.personalRecordId === "string") setOpenedPersonal({ id: info.event.extendedProps.personalRecordId, key: personal.key })
+            if (appointmentControlLabel(info.event)) {
+              info.jsEvent.preventDefault()
+              appointmentProgressTrigger.current = info.el
+              setOpenedAppointmentId(info.event.id)
+            }
           }}
-          eventContent={({ event }) => renderEventDetails(event)}
+          eventDidMount={({ el, event }) => {
+            const label = appointmentControlLabel(event)
+            if (label) {
+              el.setAttribute("role", "button")
+              el.setAttribute("aria-label", label)
+              el.setAttribute("aria-haspopup", "dialog")
+            }
+          }}
+          // FullCalendar owns the grid event anchor. Put its controls in the event dialog.
+          eventContent={({ event }) => renderEventDetails(event, false)}
         />
       </div>
     )
@@ -745,9 +765,13 @@ export function CalendarWorkspace({
             ? visibleProviders.map((provider) => renderCalendar(provider))
             : renderCalendar()}
         </div>
-        {openedAppointment && openedProgress && selectedPracticeId && !practiceRangePending && (
+        {openedAppointment && selectedPracticeId && !practiceRangePending && appointmentControlLabel(openedAppointment) && (
           <AppointmentProgressDialog key={openedAppointment.id} eventId={openedAppointment.id} practiceId={selectedPracticeId}
             title={openedAppointment.title} progress={openedProgress}
+            seriesHref={openedAppointment.extendedProps.appointmentSeriesHref}
+            couplesChangeHref={openedAppointment.extendedProps.couplesChangeHref}
+            couplesClient={openedAppointment.extendedProps.clientLabel}
+            mobileVisit={openedAppointment.extendedProps.mobileVisit}
             close={() => setOpenedAppointmentId((current) => current === openedAppointment.id ? null : current)}
             restoreFocus={() => appointmentProgressTrigger.current?.focus()} />
         )}

@@ -87,8 +87,8 @@ function revision(rows: Occurrence[]) {
 }
 
 /** Supply scope options only when the viewer can change every current member of that scope. */
-export async function appointmentSeriesChangeOptions(practiceId: string, seriesId: string, userId: string, access: Access) {
-  const rows = await readOccurrences(prisma, practiceId, seriesId)
+export async function appointmentSeriesChangeOptions(db: Db, practiceId: string, seriesId: string, userId: string, access: Access) {
+  const rows = await readOccurrences(db, practiceId, seriesId)
   const now = new Date()
   return new Map(rows.flatMap((anchor) => {
     const options = scopes.flatMap((scope) => {

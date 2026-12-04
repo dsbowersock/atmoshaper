@@ -87,7 +87,11 @@ function fixture() {
     },
     calendarAvailabilitySchedule: { findMany: async () => [] },
     calendarAvailabilityOverride: { findMany: async () => [] },
-    calendarEvent: { findMany: async () => appointmentBlocks },
+    calendarEvent: { findMany: async ({ where }) => appointmentBlocks.filter(({ ownerUserId, startsAt, endsAt }) =>
+      (!where.ownerUserId?.in || where.ownerUserId.in.includes(ownerUserId))
+      && (!where.startsAt?.lt || startsAt < where.startsAt.lt)
+      && (!where.endsAt?.gt || endsAt > where.endsAt.gt)
+      && (!where.endsAt?.gte || endsAt >= where.endsAt.gte)) },
     externalCalendarBusyBlock: { findMany: async () => [] },
     bookingWaitlistTimedReservation: { findMany: async () => timedReservations, findFirst: async () => null },
     calendarResourceBooking: {
@@ -315,6 +319,8 @@ test("booking admits each room only for its phase and reserves the provider thro
   catalog.moveRooms(false)
   catalog.blockProvider({ ownerUserId: "provider", startsAt: instant("09:50"), endsAt: instant("09:55") })
   assert.equal(await slot(), undefined)
+  catalog.blockProvider({ ownerUserId: "provider", startsAt: instant("10:00"), endsAt: instant("10:05") })
+  assert.equal((await slot())?.startsAt, instant("09:15").toISOString())
 })
 
 test("timed offers protect only the held phase windows and cannot change those windows on claim", async () => {

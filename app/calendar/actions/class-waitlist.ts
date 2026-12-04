@@ -89,10 +89,12 @@ export async function manageOwnClassWaitlist(
         where: { practiceId_userId: { practiceId, userId } },
         create: { practiceId, userId }, update: {}, select: { id: true },
       })).id
+      const now = new Date()
+      if (window.startsAt <= now) return unavailable
       await tx.calendarClassWaitlistEntry.upsert({
         where: { classId_practiceClientId: { classId, practiceClientId } },
         create: { classId, practiceClientId, ...window },
-        update: { ...window, createdAt: new Date() },
+        update: { ...window, createdAt: now },
       })
       return { status: "waiting" }
     })

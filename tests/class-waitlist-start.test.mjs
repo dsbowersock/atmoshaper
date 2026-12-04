@@ -7,8 +7,8 @@ const load = createCompiledModuleLoader(import.meta.url)
 const path = "app/calendar/actions/class-waitlist.ts"
 const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
 
-for (const intent of ["accept", "place"]) {
-  test(`class waitlist ${intent} respects the attendance start after the final capacity check`, async (t) => {
+for (const intent of ["accept", "place", "join"]) {
+  test(`class waitlist ${intent} respects the attendance start before the first seat or entry write`, async (t) => {
     const startsAt = new Date("2031-01-06T12:00:00Z")
     const endsAt = new Date("2031-01-06T13:00:00Z")
     const beforeStart = new Date(+startsAt - 1)
@@ -20,10 +20,14 @@ for (const intent of ["accept", "place"]) {
     let finishCountAt = startsAt
     const tx = {
       calendarClass: { findFirst: async () => session },
-      practiceClient: { findUnique: async () => ({ id: "client", classEnrollments: [], classWaitlistEntries: [entry] }) },
+      practiceClient: {
+        findUnique: async () => intent === "join" ? null : { id: "client", classEnrollments: [], classWaitlistEntries: [entry] },
+        upsert: async () => { t.mock.timers.setTime(+finishCountAt); return { id: "client" } },
+      },
       calendarClassWaitlistEntry: {
         findFirst: async () => entry,
         delete: async () => writes.push("remove waitlist entry"),
+        upsert: async () => writes.push("join waitlist"),
       },
       calendarClassEnrollment: { create: async () => { writes.push("reserve"); return { id: "seat" } } },
       calendarAuditLog: { create: async () => writes.push("audit") },
@@ -37,7 +41,11 @@ for (const intent of ["accept", "place"]) {
         classAttendanceWindow: () => ({ startsAt, endsAt }),
         classReservationPolicy: async () => ({ classWaitlistEnabled: true }),
         classRosterPath: () => "/calendar/classes/event",
-        countClassSeatCommitments: async () => { t.mock.timers.setTime(+finishCountAt); return 0 },
+        countClassSeatCommitments: async () => {
+          if (intent === "join") return session.capacity
+          t.mock.timers.setTime(+finishCountAt)
+          return 0
+        },
         isPublicClassInstructor: async () => true,
         lockClassEnrollment: async () => {},
         offersUnpaidIndividualClassSeats: () => true,
@@ -46,7 +54,7 @@ for (const intent of ["accept", "place"]) {
       },
       "./access": { assertCalendarLocationChange: async () => {}, lockCalendarOperatorAccess: async () => {}, STAFF_ROLES: ["OWNER"] },
     })
-    const reserve = () => intent === "accept"
+    const reserve = () => intent !== "place"
       ? manageOwnClassWaitlist("practice", "class", startsAt.toISOString(), endsAt.toISOString(), intent)
       : manageStaffClassWaitlist("practice", "event", startsAt.toISOString(), endsAt.toISOString(), intent, entry.id)
 
@@ -55,7 +63,12 @@ for (const intent of ["accept", "place"]) {
 
     t.mock.timers.setTime(+beforeStart)
     finishCountAt = beforeStart
-    assert.equal((await reserve()).status, intent === "accept" ? "reserved" : "saved")
-    assert.deepEqual(writes, intent === "accept" ? ["reserve", "remove waitlist entry"] : ["reserve", "remove waitlist entry", "audit"])
+    if (intent === "join") {
+      assert.equal((await reserve()).status, "waiting")
+      assert.deepEqual(writes, ["join waitlist"])
+    } else {
+      assert.equal((await reserve()).status, intent === "accept" ? "reserved" : "saved")
+      assert.deepEqual(writes, intent === "accept" ? ["reserve", "remove waitlist entry"] : ["reserve", "remove waitlist entry", "audit"])
+    }
   })
 }

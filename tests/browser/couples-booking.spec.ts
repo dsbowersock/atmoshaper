@@ -194,7 +194,9 @@ test("a couples visit reserves both therapists and a shared room from a pool, th
     await expect(guestPage.getByText(/\$65|payment|Purchaser/i)).toHaveCount(0)
 
     // The new guest receives a new capability, including when the inbox stays the same.
-    const companionLink = page.getByRole("link", { name: `Change couples booking for ${companionName}` })
+    await page.getByRole("button", { name: /Appointment (progress|details) for Synthetic Couples Massage/ })
+      .filter({ hasText: companionName }).click()
+    const companionLink = page.getByRole("dialog").getByRole("link", { name: `Change couples booking for ${companionName}` })
     await expect(companionLink).toBeVisible()
     const companionEditor = (await companionLink.getAttribute("href"))!
     await staffPage.goto(companionEditor)

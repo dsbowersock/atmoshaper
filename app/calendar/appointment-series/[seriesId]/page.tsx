@@ -23,21 +23,24 @@ export default async function AppointmentSeriesPage({
 }) {
   const [{ seriesId }, { practice: practiceId, change }, session] = await Promise.all([params, searchParams, getCurrentRscSession()])
   if (!practiceId || !session?.user?.id || !await isCalendarDatabaseReady()) notFound()
-  const access = await getCalendarLocationAccess(prisma, practiceId, session.user.id)
-  if (!STAFF_ROLES.some((role) => role === access.role)) notFound()
-
-  // Apply the current view scope before reading details. A later location move may hide individual entries.
-  const appointments = await prisma.appointment.findMany({
-    where: { practiceId, seriesId, ...calendarLocationWhere(access.view) },
-    select: {
-      id: true, startsAt: true, endsAt: true, status: true, bookingTimezone: true, bookingLocation: true,
-      event: { select: { title: true, timezone: true } },
-      practice: { select: { timezone: true } },
-    },
-    orderBy: { startsAt: "asc" },
-  })
-  if (!appointments.length) notFound()
-  const changeOptions = await appointmentSeriesChangeOptions(practiceId, seriesId, session.user.id, access)
+  const userId = session.user.id
+  // Display and sign the same occurrence snapshot so a concurrent move invalidates the form.
+  const { appointments, changeOptions } = await prisma.$transaction(async (tx) => {
+    const access = await getCalendarLocationAccess(tx, practiceId, userId)
+    if (!STAFF_ROLES.some((role) => role === access.role)) notFound()
+    const appointments = await tx.appointment.findMany({
+      where: { practiceId, seriesId, ...calendarLocationWhere(access.view) },
+      select: {
+        id: true, startsAt: true, endsAt: true, status: true, bookingTimezone: true, bookingLocation: true,
+        event: { select: { title: true, timezone: true } },
+        practice: { select: { timezone: true } },
+      },
+      orderBy: { startsAt: "asc" },
+    })
+    if (!appointments.length) notFound()
+    const changeOptions = await appointmentSeriesChangeOptions(tx, practiceId, seriesId, userId, access)
+    return { appointments, changeOptions }
+  }, { isolationLevel: "RepeatableRead" })
 
   const calendarUrl = `/calendar?practice=${encodeURIComponent(practiceId)}`
   return (
