@@ -1,3 +1,4 @@
+import * as serviceCatalog from "../lib/service-catalog.js"
 import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-terms.ts"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
@@ -235,6 +236,7 @@ function loadBookingCreateAction({
   stripeMerchant = null,
   practitionerStripePolicyKey = null,
   requiresPrepayment = false,
+  depositPractice = null,
   cardReservePractice = null,
   waitlistSelection = null,
   timedOffer = null,
@@ -305,7 +307,10 @@ function loadBookingCreateAction({
       },
     },
     practice: {
-      async findUniqueOrThrow({ select } = {}) { return select ? { publicLocationLabel: null } : cardReservePractice },
+      async findUniqueOrThrow({ select } = {}) {
+        if (select?.bookingDepositFixedCents) return depositPractice
+        return select ? { publicLocationLabel: null } : cardReservePractice
+      },
       async findFirst({ where }) {
         const { some, none } = where.memberships
         return where.id === "practice-1" && some.userId === "pilot-owner" && some.role === "OWNER"
@@ -404,6 +409,7 @@ function loadBookingCreateAction({
               createdById: data.createdById,
               requestedPressureLevel: data.requestedPressureLevel,
               couplesBooking: data.couplesBooking,
+              providerOfferOptionKey: data.providerOfferOptionKey,
               successiveVisitOptionKey: data.successiveVisitOptionKey,
               concurrentPackageOptionKey: data.concurrentPackageOptionKey,
               concurrentPackageName: data.concurrentPackageName,
@@ -635,7 +641,7 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/square-booking-policy": squarePolicy,
       "@/lib/practice-payments/booking-prepayment-service": {
         lockedBookingPaymentMode: async () => cardReservePractice ? "CARD_TO_RESERVE"
-          : requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
+          : depositPractice ? "DEPOSIT" : requiresPrepayment ? "FULL_PREPAYMENT" : "PAY_AT_APPOINTMENT",
         prepaymentDeadline: () => bookingPaymentExpiresAt,
         practitionerPrepaymentKey: ({ id }) => `accepted-${id}`,
       },
@@ -757,6 +763,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
+      "@/lib/service-catalog": serviceCatalog,
       "@/lib/practice-payments/booking-credit-terms": bookingCreditTerms,
       "@/lib/practice-payments/booking-credits": {
         // These requests use the existing booking and waitlist paths without a credit selection.
@@ -1321,6 +1328,75 @@ describe("public booking create traffic", () => {
     const result = await available.requestBookingSequence({ status: "IDLE" }, bookingForm())
     assert.equal(result.status, "SUCCESS")
     assert.equal(available.bookingRows[0].prepayment, undefined)
+  })
+
+  it("rejects a stale ordinary provider offer price and accepts the freshly reviewed visit", async () => {
+    const quoted = {
+      ...BOOKING_OPTION, providerOffer: true,
+      items: BOOKING_OPTION.items.map((item, index) => ({ ...item, priceCents: index === 0 ? 8000 : 2000, currency: "usd" })),
+    }
+    const previous = { ...quoted, items: [{ ...quoted.items[0], priceCents: 7000 }, quoted.items[1]] }
+    const available = loadBookingCreateAction({ solverOptions: [quoted] })
+    const submit = (option) => available.requestBookingSequence({ status: "IDLE" },
+      bookingForm({ sequenceOptionKey: sequenceOptionKey(option) }))
+
+    assert.equal((await submit(previous)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(available.durable.appointments, 0)
+    assert.equal((await submit(quoted)).status, "SUCCESS")
+    assert.equal(available.durable.appointments, 2)
+  })
+
+  it("replays the accepted provider offer after a price edit and rejects a changed request", async () => {
+    const accepted = {
+      ...BOOKING_OPTION, providerOffer: true,
+      items: [
+        { ...BOOKING_OPTION.items[0], serviceName: "Massage", serviceVariantName: "Provider offer", priceCents: 8000, currency: "usd" },
+        { ...BOOKING_OPTION.items[1], serviceName: "Add-on", serviceVariantName: "Aromatherapy", priceCents: 2000, currency: "usd" },
+      ],
+    }
+    const edited = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], priceCents: 2500 }] }
+    const stripeMerchant = { id: "practice-stripe", accountId: "acct_practice", practiceId: "practice-1", livemode: false,
+      collectionEnabled: true, sellerIdentityKey: "practice-seller", sellerConfirmedById: "practice-owner" }
+    const merchantKey = (stripeId, squareId, label) => appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
+      originalMerchantLabel: label, originalStripeMerchantId: stripeId, originalSquareMerchantId: squareId })
+    const stripeTerms = merchantKey(stripeMerchant.id, null, "Synthetic Practice")
+    const squareTerms = merchantKey(null, readySquareSeller.id, "Square Seller")
+    const depositPractice = { bookingDepositFixedCents: 2500, bookingDepositBasisPoints: null }
+
+    for (const payment of [null, { stripeMerchant, terms: stripeTerms }, { squareMerchant: readySquareSeller, terms: squareTerms },
+      { stripeMerchant, depositPractice, terms: stripeTerms }]) {
+      const paymentFixture = payment ? { sessionUserId: "buyer", requiresPrepayment: true, ...payment }
+        : { bookingLinkSecret: "guest-management-test-secret" }
+      const paymentForm = payment ? { merchantTerms: [payment.terms, payment.terms], ...(
+        payment.depositPractice ? { prepaymentPolicyVersion: prepaymentPolicy.BOOKING_DEPOSIT_POLICY, prepaymentTotal: "2500",
+          depositTerms: "fixed:2500:10000:2500" } : { prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000" }
+      ) } : {}
+      const submit = (fixture, option, overrides = {}) => fixture.requestBookingSequence({ status: "IDLE" },
+        bookingForm({ ...paymentForm, sequenceOptionKey: sequenceOptionKey(option), ...overrides }))
+
+      const initial = loadBookingCreateAction({ ...paymentFixture, solverOptions: [accepted] })
+      const booked = await submit(initial, accepted)
+      assert.equal(booked.status, "SUCCESS")
+      if (payment) assert.match(booked.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+      else assert.ok(booked.receipt.managementHref)
+      assert.equal(initial.durable.appointments, 2)
+
+      const retry = loadBookingCreateAction({ ...paymentFixture, existingRows: initial.bookingRows, solverOptions: [edited] })
+      assert.deepEqual(await submit(retry, accepted), booked)
+      const wrongProvider = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], providerUserId: "provider-2" }] }
+      const wrongService = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], serviceVariantId: "addon-20" }] }
+      for (const [option, overrides] of [[edited], [wrongProvider], [wrongService],
+        [accepted, { primaryServiceVariantId: "another-primary" }], [accepted, { preferredProviderId: "provider-2" }],
+        [accepted, { sequenceOptionKey: BOOKING_SEQUENCE_KEY }]]) {
+        assert.deepEqual(await submit(retry, option, overrides), publicBookingStateModule.publicBookingConflict())
+      }
+      if (payment?.depositPractice) {
+        assert.deepEqual(await submit(retry, accepted, { depositTerms: "fixed:2500:10500:2500" }), publicBookingStateModule.publicBookingConflict())
+      }
+      assert.equal(retry.bookingRows.length, 1)
+      assert.equal(retry.durable.appointments, 0)
+      assert.doesNotMatch(retry.events.join(","), /solver|group-create|event-create/)
+    }
   })
 
   it("rejects stale merchant authorization after switching the practice default from Stripe to Square", async () => {

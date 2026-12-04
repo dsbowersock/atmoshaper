@@ -48,12 +48,13 @@ import type { BookingReplacementReview } from "../booking-replacement-picker"
 
 type BookingVariant = {
   id: string
-  serviceId: string
   serviceName: string
   name: string
   durationMinutes: number
   priceCents: number | null
   currency: string
+  providerIds: string[]
+  providerSpecific?: boolean
   couplesBooking?: boolean
   concurrentPackage?: { name: string; serviceVariantIds: string[] }
 }
@@ -63,7 +64,6 @@ type BookingService = {
   name: string
   description: string | null
   cancellationPolicy?: string | null
-  eligibleProviderIds?: string[]
   variants: BookingVariant[]
 }
 
@@ -87,6 +87,7 @@ type SequenceItem = {
 }
 
 type SequenceOption = {
+  providerOffer?: true
   successiveVisit?: true
   concurrentPackage?: string
   couplesBooking?: true
@@ -129,6 +130,7 @@ export type BookingOptionModel = {
   policy: {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
+    teamSequencingEnabled: boolean
     prepaymentPolicyVersion?: string
     depositPolicy?: ReturnType<typeof bookingDepositPolicy>
     waitlistFeeWaived?: boolean
@@ -426,7 +428,6 @@ export function BookingPicker({
   const waitlistLocationId = hasFixedWaitlistLocations ? waitlistLocationChoice ?? fixedLocationId
     : legacyWaitlistLocationPreference ? model.practiceId : ""
   const [waitlistLocationPreference, setWaitlistLocationPreference] = useState("PREFERRED")
-  const waitlistProviderId = waitlistProviderChoice ?? preferredProviderId
   const waitlistFieldId = useId()
   const [heroStepIndicatorTarget, setHeroStepIndicatorTarget] = useState<HTMLElement | null>(null)
   const bookingResultRequestId = bookingActionState.resultRequestId
@@ -445,13 +446,14 @@ export function BookingPicker({
   const availableProviders = useMemo(() => isMobileVisit
     ? model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id)) : model.providers,
   [isMobileVisit, model.mobileVisit, model.providers])
-  const providerPreference = useMemo(() => providerPreferenceModel(availableProviders), [availableProviders])
   // A fixed-venue share can select a provider that is unavailable for mobile visits.
-  const defaultProviderId = (isMobileVisit ? undefined : model.initialProviderId) ?? providerPreference.defaultProviderId
+  const defaultProviderId = (isMobileVisit ? undefined : model.initialProviderId) ?? initialProviderPreference.defaultProviderId
   const bookablePrimaryServices = isMobileVisit ? model.primaryServices.map((service) => ({
     ...service, variants: service.variants.filter(({ id }) => model.mobileVisit?.services.includes(id)),
   })).filter(({ variants }) => variants.length) : model.primaryServices
-  const addOnVariantOrder = useMemo(() => model.addOnServices.flatMap((service) => service.variants.map((variant) => variant.id)), [model.addOnServices])
+  const addOnVariants = useMemo(() => model.addOnServices.flatMap(({ variants }) => variants), [model.addOnServices])
+  const selectedAddOns = useMemo(() => addOnVariants.filter(({ id }) => selectedAddOnVariantIds.includes(id)),
+    [addOnVariants, selectedAddOnVariantIds])
   const primaryVariants = model.primaryServices.flatMap((service) => service.variants)
   const selectedPrimary = primaryVariants.find(({ id }) => id === selectedPrimaryVariantId)
   const packageDefinition = !isMobileVisit && selectedPrimary?.concurrentPackage
@@ -460,9 +462,8 @@ export function BookingPicker({
   const reservePackage = Boolean(concurrentPackage)
   const successiveVisit = Boolean(model.successiveVisit && !isMobileVisit && !concurrentSelection && successiveVariantIds.length)
   function providersForService(variant: BookingVariant) {
-    const eligible = model.primaryServices.find(({ id }) => id === variant.serviceId)?.eligibleProviderIds
     const firstProvider = visitProviders[selectedPrimaryVariantId]
-    return model.providers.filter(({ id }) => id && (!eligible?.length || eligible.includes(id))
+    return model.providers.filter(({ id }) => variant.providerIds.includes(id)
       && (variant.id === selectedPrimaryVariantId || model.successiveVisit?.allowsTeam || !firstProvider || id === firstProvider))
   }
   const serviceChoices = primaryVariants.filter((variant) =>
@@ -471,14 +472,28 @@ export function BookingPicker({
     .filter((variant): variant is BookingVariant => Boolean(variant))
   const visitProvidersComplete = !successiveVisit || (orderedVisitVariants.length === successiveVariantIds.length + 1
     && orderedVisitVariants.every((variant) => providersForService(variant).some(({ id }) => id === visitProviders[variant.id])))
-  const bookingProviderId = successiveVisit ? visitProviders[selectedPrimaryVariantId] ?? "" : preferredProviderId
-  const successiveSelection = successiveVisit && visitProvidersComplete
-    ? JSON.stringify(successiveVariantIds.map((serviceVariantId) => ({ serviceVariantId, providerId: visitProviders[serviceVariantId] }))) : ""
   const allowsCouplesBooking = Boolean(!isMobileVisit && !successiveVisit && !concurrentSelection && model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
   const couplesBooking = allowsCouplesBooking && requestedCouplesBooking
-  const orderedSelectedAddOnVariantIds = useMemo(() => (
-    isMobileVisit || couplesBooking || successiveVisit || reservePackage ? [] : opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
-  ), [isMobileVisit, couplesBooking, successiveVisit, reservePackage, opening, addOnVariantOrder, selectedAddOnVariantIds])
+  // Add-ons can use their own eligible providers when the practice allows team sequencing.
+  const usesAddOns = !isMobileVisit && !successiveVisit && !reservePackage && !couplesBooking
+  const allowsTeam = model.policy.teamSequencingEnabled
+  const matchingProviders = (providerIds: string[], addOns: BookingVariant[]) => providerIds.filter((id) =>
+    allowsTeam || addOns.every((variant) => variant.providerIds.includes(id)))
+  const leadProviderIds = availableProviders.filter(({ id }) => selectedPrimary?.providerIds.includes(id)).map(({ id }) => id)
+  const withSelectedAddOns = matchingProviders(leadProviderIds, usesAddOns ? selectedAddOns : [])
+  const eligibleAddOns = addOnVariants.filter((variant) =>
+    matchingProviders(withSelectedAddOns, [variant]).length)
+  const providerChoices = availableProviders.filter(({ id }) => id ? withSelectedAddOns.includes(id) : withSelectedAddOns.length)
+  const providerPreference = providerPreferenceModel(providerChoices)
+  const currentProviderId = providerChoices.some(({ id }) => id === preferredProviderId)
+    ? preferredProviderId : providerPreference.defaultProviderId
+  const bookingProviderId = opening ? opening.preferredProviderId
+    : successiveVisit ? visitProviders[selectedPrimaryVariantId] ?? "" : currentProviderId
+  const waitlistProviderId = waitlistProviderChoice ?? currentProviderId
+  const successiveSelection = successiveVisit && visitProvidersComplete
+    ? JSON.stringify(successiveVariantIds.map((serviceVariantId) => ({ serviceVariantId, providerId: visitProviders[serviceVariantId] }))) : ""
+  const orderedSelectedAddOnVariantIds = useMemo(() => opening?.addOnServiceVariantIds
+    ?? (usesAddOns ? selectedAddOns.map(({ id }) => id) : []), [opening, selectedAddOns, usesAddOns])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, timeZone, selectedWeekStartKey), [timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
@@ -495,7 +510,7 @@ export function BookingPicker({
     return {
       variant,
       merchant: model.merchants?.[item.providerUserId],
-      ...((selectedSequenceOption.successiveVisit || selectedSequenceOption.concurrentPackage)
+      ...((selectedSequenceOption.successiveVisit || selectedSequenceOption.concurrentPackage || selectedSequenceOption.providerOffer)
         ? { priceCents: item.priceCents, currency: item.currency }
         : { priceCents: variant?.priceCents, currency: variant?.currency }),
     }
@@ -540,7 +555,7 @@ export function BookingPicker({
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()) &&
     guestPhone.trim().length > 0
   )
-  const canContinueToTime = guestContactComplete && visitProvidersComplete
+  const canContinueToTime = guestContactComplete && visitProvidersComplete && Boolean(opening || providerChoices.length)
 
   useEffect(() => {
     if (!opening) setPreferredProviderId(defaultProviderId)
@@ -897,6 +912,7 @@ export function BookingPicker({
                         setSelectConcurrentPackage(false)
                         setSuccessiveVariantIds((ids) => ids.filter((id) => id !== variant.id))
                         setNextServiceId("")
+                        if (!matchingProviders(variant.providerIds, selectedAddOns).length) setSelectedAddOnVariantIds([])
                       }
                       setSelectedPrimaryVariantId(variant.id)
                     }}
@@ -911,6 +927,11 @@ export function BookingPicker({
                         <p className="mt-1 text-sm text-muted-foreground">
                           {variant.name} · {variant.durationMinutes} min{price ? ` · ${price}` : ""}
                         </p>
+                        {variant.providerSpecific && (
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {[...new Set(availableProviders.filter(({ id }) => variant.providerIds.includes(id)).map(({ label }) => label))].join(", ")}
+                          </p>
+                        )}
                         {variant.concurrentPackage && !isMobileVisit && <p className="mt-1 text-sm">{variant.concurrentPackage.name} package available</p>}
                         <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                           {service.description ?? "Choose add-ons, pressure preference, and time."}
@@ -988,13 +1009,13 @@ export function BookingPicker({
                 )}
               </div>
             )}
-            {!isMobileVisit && !couplesBooking && !successiveVisit && !concurrentSelection && model.addOnServices.length > 0 ? (
+            {!isMobileVisit && !couplesBooking && !successiveVisit && !concurrentSelection && eligibleAddOns.length > 0 ? (
               <>
                 <Separator />
                 <div className="grid gap-2">
                   <p className="text-sm font-medium">Add-ons</p>
                   <p className="text-xs text-muted-foreground">Choose up to {MAX_PUBLIC_ADD_ONS} add-ons.</p>
-                  {model.addOnServices.flatMap((service) => service.variants.map((variant) => {
+                  {eligibleAddOns.map((variant) => {
                     const price = moneyLabel(variant.priceCents, variant.currency)
                     const selected = selectedAddOnVariantIds.includes(variant.id)
                     const disabled = !selected && selectedAddOnVariantIds.length >= MAX_PUBLIC_ADD_ONS
@@ -1013,19 +1034,19 @@ export function BookingPicker({
                         )}
                       >
                         <span>
-                          {service.name} · {variant.name}
+                          {variant.serviceName} · {variant.name}
                           <span className="ml-2 text-muted-foreground">{variant.durationMinutes} min{price ? ` · ${price}` : ""}</span>
                         </span>
                         {selected ? <Check className="size-4 text-brand-orange" /> : <Plus className="size-4 text-muted-foreground" />}
                       </button>
                     )
-                  }))}
+                  })}
                 </div>
               </>
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={isMobileVisit && !postalCode} onClick={() => setActiveStep("details")}>
+              <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={!selectedPrimary || (isMobileVisit && !postalCode)} onClick={() => setActiveStep("details")}>
                 Continue
               </Button>
             </div>
@@ -1096,15 +1117,15 @@ export function BookingPicker({
                   <div className="grid gap-2">
                     <p className="text-sm font-medium">{reservePackage ? "Lead provider preference" : "Provider preference"}</p>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {availableProviders.map((provider) => (
+                      {providerChoices.map((provider) => (
                         <button
                           key={provider.id || "any-provider"}
                           type="button"
-                          aria-pressed={provider.id === preferredProviderId}
+                          aria-pressed={provider.id === currentProviderId}
                           onClick={() => setPreferredProviderId(provider.id)}
                           className={cn(
                             "rounded-md border p-3 text-left text-sm transition hover:border-primary/70 hover:bg-primary/5",
-                            provider.id === preferredProviderId ? "border-primary/70 bg-primary/10" : "border-border/70 bg-background/60",
+                            provider.id === currentProviderId ? "border-primary/70 bg-primary/10" : "border-border/70 bg-background/60",
                           )}
                         >
                           <UserRound className="mb-2 size-4 text-brand-orange" />
@@ -1225,8 +1246,8 @@ export function BookingPicker({
                     </time>.</p>}
                     {model.locationLabel && <p>{model.locationLabel}</p>}
                     <ul className="list-disc pl-5">{opening.option.items.map((item, index) => {
-                      const variant = terms[index]?.variant
-                      const price = variant ? moneyLabel(variant.priceCents, variant.currency) : null
+                      const termsRow = terms[index]
+                      const price = termsRow?.currency ? moneyLabel(termsRow.priceCents ?? null, termsRow.currency) : null
                       return <li key={item.sortOrder}>
                         {item.serviceName} · {item.serviceVariantName} · {item.providerLabel}{price ? ` · ${price}` : ""}
                       </li>
@@ -1269,11 +1290,11 @@ export function BookingPicker({
                       <div className="space-y-1 text-sm">
                         <h3 className="font-medium">Replacement terms</h3>
                         {(fixedLocation?.name ?? model.proximity.label) && <p>{fixedLocation?.name ?? model.proximity.label}</p>}
-                        {terms.map(({ variant }, index) => variant && (
-                          <p key={index}>{variant.serviceName} · {moneyLabel(variant.priceCents, variant.currency)}</p>
+                        {terms.map(({ variant, priceCents, currency }, index) => variant && currency && (
+                          <p key={index}>{variant.serviceName} · {moneyLabel(priceCents ?? null, currency)}</p>
                         ))}
                         <input type="hidden" name="replacementTerms" value={JSON.stringify([fixedLocation?.name ?? model.proximity.label,
-                          terms.map(({ variant }) => [variant?.id, variant?.priceCents, variant?.currency])])} />
+                          terms.map(({ variant, priceCents, currency }) => [variant?.id, priceCents, currency])])} />
                       </div>
                     )}
                     {cancellationTerms && (
@@ -1817,13 +1838,13 @@ function WeeklyAvailabilityPicker({
                   <span>{selectedOption.couplesBooking && (item.sortOrder === 0 ? "Your appointment · " : "Companion appointment · ")}{item.serviceName} · {item.serviceVariantName}</span>
                   <span className="text-muted-foreground">{shortTimeLabel(item.startsAt, timeZone)}-{shortTimeLabel(item.endsAt, timeZone)}</span>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">{item.providerLabel}{(selectedOption.successiveVisit || selectedOption.concurrentPackage) && (
+                <p className="mt-1 text-xs text-muted-foreground">{item.providerLabel}{(selectedOption.successiveVisit || selectedOption.concurrentPackage || selectedOption.providerOffer) && (
                   <> · {item.currency && moneyLabel(item.priceCents ?? null, item.currency) || "Price on request"}</>
                 )}</p>
               </div>
             ))}
           </div>
-          {(selectedOption.successiveVisit || selectedOption.concurrentPackage) && <VisitTotal items={selectedOption.items} />}
+          {(selectedOption.successiveVisit || selectedOption.concurrentPackage || selectedOption.providerOffer) && <VisitTotal items={selectedOption.items} />}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">Select an available start time to continue.</p>

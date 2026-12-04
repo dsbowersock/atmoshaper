@@ -202,7 +202,7 @@ export function publishedCategoryWaitlistVariants(db: Prisma.TransactionClient, 
       serviceType: { practiceId, categoryId: { in: categoryIds }, active: true, clientVisible: true, bookingRole: "PRIMARY" },
     },
     select: {
-      id: true, durationMinutes: true, priceCents: true, currency: true,
+      id: true, durationMinutes: true, priceCents: true, currency: true, eligibleProviderIds: true,
       serviceType: { select: { categoryId: true, eligibleProviderIds: true } },
       resourceRequirements: { where: { resource: { active: true } }, select: { resourceId: true } },
     },

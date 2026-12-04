@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { after } from "next/server"
 import { Prisma } from "@prisma/client"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
 import { attendeeBookingAllowed, parseBookingAttendee, type BookingAttendee } from "@/lib/booking-attendee"
@@ -572,6 +573,9 @@ function publicBookingPersistedSelectionMatches(
   if (selection.successiveServices) {
     return originalSuccessiveSelectionMatches(existing, selection, selection.successiveServices)
   }
+  // Provider offers bind the original quote, including merchant terms, even after the catalog changes.
+  if (existing.providerOfferOptionKey && (existing.providerOfferOptionKey !== selection.sequenceOptionKey
+    || !originalBookingMerchantTermsMatch(existing, selection))) return false
   if (appointments[0]?.serviceVariantId !== selection.primaryServiceVariantId
     || (selection.preferredProviderId && appointments[0]?.therapistId !== selection.preferredProviderId)) {
     return false
@@ -581,7 +585,7 @@ function publicBookingPersistedSelectionMatches(
       return false
     }
     // Older forms can still replay their committed request using the original selection.
-    if (selection.sequenceOptionKey && sequenceOptionKey({
+    if (!existing.providerOfferOptionKey && selection.sequenceOptionKey && sequenceOptionKey({
       startsAt: selection.requestedStartsAt,
       fixedLocationId: appointments[0].fixedLocationId ?? undefined,
       fixedLocationVersion: appointments[0].bookingLocationVersion?.toISOString(),
@@ -1421,6 +1425,7 @@ async function createBookingSequenceMutation({
         requestedPressureLevel,
         status: groupStatus,
         ...(couplesBooking && { couplesBooking: true }),
+        ...(publicRequest && option.providerOffer && { providerOfferOptionKey: publicRequest.selection.sequenceOptionKey }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
         ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),
       },
@@ -2033,11 +2038,17 @@ export async function joinBookingWaitlist(
       }
 
       const preferences = prepared.selection.preferences
-      if (requestedCategoryId && !categoryVariants.some(({ serviceType }) => publicProviders.some(({ userId }) => (
-        (preferences?.providerPreference !== "REQUIRED" || prepared.preferredProviderId === userId)
-        && (!serviceType.eligibleProviderIds.length || serviceType.eligibleProviderIds.includes(userId))
+      const primaryOffers = requestedCategoryId ? categoryVariants : context.variants.filter(({ id }) => id === catalogVariantId)
+      const addOnOffers = context.variants.filter(({ id }) => id !== catalogVariantId)
+      const eligible = (userId: string, offer: { serviceType: { eligibleProviderIds: string[] }; eligibleProviderIds: string[] }) =>
+        isServiceProviderEligible(userId, offer.serviceType.eligibleProviderIds, offer.eligibleProviderIds)
+      // A preference may use a fallback. A requirement binds the lead provider, and team sequencing can assign add-ons separately.
+      if (!primaryOffers.some((offer) => publicProviders.some(({ userId }) => (
+        (preferences?.providerPreference !== "REQUIRED" || prepared.preferredProviderId === userId) && eligible(userId, offer)
+        && addOnOffers.every((addOn) => context.policy.teamSequencingEnabled
+          ? publicProviders.some((provider) => eligible(provider.userId, addOn)) : eligible(userId, addOn))
       )))) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a category available from an eligible provider.")
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services available from eligible providers.")
       }
       const requestedLocation = preferences?.preferredLocationId
       if (requestedLocation && (requestedLocation === context.practice.id

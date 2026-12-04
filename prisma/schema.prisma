@@ -2923,6 +2923,8 @@ model ServiceVariant {
   currency            String        @default("USD")
   active              Boolean       @default(true)
   clientVisible       Boolean       @default(true)
+  // Empty inherits the service roster. A selection can only narrow that roster.
+  eligibleProviderIds String[]      @default([])
   sortOrder           Int           @default(0)
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
@@ -3528,6 +3530,8 @@ model BookingGroup {
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?
   couplesBooking        Boolean            @default(false)
+  // Accepted provider offer and add-on quote for exact public request replay.
+  providerOfferOptionKey String?
   // Accepted public itinerary and prices for a successive visit.
   successiveVisitOptionKey String?
   // Frozen package label and quote remain available after catalog changes.

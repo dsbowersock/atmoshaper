@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as bookingClientEligibility from "../lib/booking-client-eligibility.ts"
 import * as bookingPolicy from "../lib/booking-policy.js"
+import * as serviceCatalog from "../lib/service-catalog.js"
 import * as calendarResourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -80,6 +81,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-client-eligibility": bookingClientEligibility,
     "@/lib/booking-policy": bookingPolicy,
+    "@/lib/service-catalog": serviceCatalog,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-resource-allocation.js": calendarResourceAllocation,
     "@/lib/public-booking-availability-cache": {},

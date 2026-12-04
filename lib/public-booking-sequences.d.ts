@@ -48,6 +48,7 @@ export type PublicBookingSequenceItem = {
 }
 
 export type PublicBookingSequenceOption = {
+  providerOffer?: true
   successiveVisit?: true
   concurrentPackage?: string
   couplesBooking?: true
@@ -79,6 +80,7 @@ export type PublicBookingSequenceContext = {
   policy: {
     enabled: boolean
     publicRosterConfigured: boolean
+    teamSequencingEnabled: boolean
     dailyAppointmentLimit?: number | null
     minNoticeMinutes: number
     maxAdvanceDays: number

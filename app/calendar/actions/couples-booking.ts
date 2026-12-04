@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { attendeeBookingAllowed, type BookingAttendee } from "@/lib/booking-attendee"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { couplesBookingChangeable } from "@/lib/calendar-workspace"
@@ -27,6 +28,7 @@ const pairInclude = {
   event: { include: { resourceBookings: true } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
   therapist: { select: { name: true } },
+  serviceVariant: { select: { eligibleProviderIds: true } },
   serviceType: { select: { name: true, eligibleProviderIds: true } },
   practiceClient: { select: { practiceId: true, displayName: true, userId: true, user: { select: { email: true } } } },
 } satisfies Prisma.AppointmentInclude
@@ -100,7 +102,9 @@ export async function readCouplesBookingChange(practiceId: string, eventId: stri
     attendeeLabel: selected.attendeeName ?? selected.practiceClient.displayName ?? "Purchaser",
     canSelectPurchaser: Boolean(other.attendeeKind),
     therapistLabel: selected.therapist.name ?? "Assigned therapist",
-    therapistChoices: choices.map(({ userId, user }) => ({ id: userId, label: user.name ?? "Therapist" })),
+    therapistChoices: choices.filter(({ userId }) =>
+      isServiceProviderEligible(userId, selected.serviceType.eligibleProviderIds, selected.serviceVariant?.eligibleProviderIds))
+      .map(({ userId, user }) => ({ id: userId, label: user.name ?? "Therapist" })),
     serviceName: selected.serviceName ?? selected.serviceType.name,
     startsAt: selected.startsAt,
     timeZone: selected.bookingTimezone ?? selected.event.timezone,
@@ -140,9 +144,8 @@ async function validateCouplesStaffing(
 
   for (const [index, row] of [selected, other].entries()) {
     const provider = providers[index]
-    const { eligibleProviderIds } = row.serviceType
     if (!isPublicBookingProvider(policy?.publicRosterConfigured ?? false, provider)
-      || (eligibleProviderIds.length && !eligibleProviderIds.includes(provider.userId))) {
+      || !isServiceProviderEligible(provider.userId, row.serviceType.eligibleProviderIds, row.serviceVariant?.eligibleProviderIds)) {
       throw new CouplesBookingChangeError("A therapist is no longer eligible for this service.")
     }
     await assertProviderBookingPolicyLimits({

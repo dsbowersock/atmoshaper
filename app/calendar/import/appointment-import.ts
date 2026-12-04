@@ -1,6 +1,7 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import {
   assertNoCalendarEventConflict, assertNoResourceConflict, assertNoResourceWindowConflict, assertProviderAvailability, CalendarReservationConflictError,
   lockAppointmentSchedulingBusySources, lockAppointmentSchedulingRows, lockCalendarResourceRows, OutsideProviderAvailabilityError,
@@ -145,7 +146,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       continue
     }
     const [variant] = matchedVariants
-    if (variant.serviceType.eligibleProviderIds.length && !variant.serviceType.eligibleProviderIds.includes(therapistId)) {
+    if (!isServiceProviderEligible(therapistId, variant.serviceType.eligibleProviderIds, variant.eligibleProviderIds)) {
       invalid("This provider is ineligible for the selected service.")
       continue
     }

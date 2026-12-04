@@ -51,7 +51,7 @@ export function readServiceResourceCatalog(tx: Db, practiceId: string, variantId
   return tx.serviceVariant.findMany({
     where: { id: { in: variantIds }, active: true, serviceType: { practiceId, active: true } },
     select: {
-      id: true, updatedAt: true, clientVisible: true, concurrentPackageName: true, concurrentPackageVariantIds: true, durationMinutes: true, processingMinutes: true,
+      id: true, updatedAt: true, clientVisible: true, eligibleProviderIds: true, concurrentPackageName: true, concurrentPackageVariantIds: true, durationMinutes: true, processingMinutes: true,
       bufferBeforeMinutes: true, bufferAfterMinutes: true,
       serviceType: { select: { updatedAt: true, clientVisible: true, bookingRole: true, eligibleProviderIds: true,
         couplesBooking: true, roomMove: serviceRoomMoveSelect } },

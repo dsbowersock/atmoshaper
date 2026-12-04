@@ -29,6 +29,8 @@ function serviceEditor({ fullScheduling = true } = {}) {
         }
       },
     },
+    practice: { update: async () => ({ updatedAt: nextVersion() }) },
+    practiceMembership: { count: async ({ where }) => where.userId.in.filter((id) => id === "owner").length },
     calendarResource: {
       count: async ({ where }) => rooms.filter(({ id, practiceId, active }) =>
         where.id.in.includes(id) && where.practiceId === practiceId && where.active === active).length,
@@ -87,6 +89,7 @@ function serviceEditor({ fullScheduling = true } = {}) {
     },
     "./access": {
       currentUserId: async () => "owner",
+      lockCalendarOperatorAccess: async () => ({ role: "OWNER" }),
       assertPracticeAccess: async (id) => {
         if (!["practice-a", "practice-b"].includes(id)) throw new Error("Access denied")
       },
