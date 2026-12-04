@@ -10,7 +10,7 @@ export type SequenceOptionLike = {
   startsAt: string
   endsAt?: string
   status?: string
-  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string }>
+  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string; roomMoveVersion?: string }>
 }
 
 export function providerPreferenceModel(providers: ProviderPreference[]): {

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
+import { timedResourceWindows, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
 import { dateAtMinute } from "@/lib/calendar"
 import {
   availabilityRangeOverrideState,
@@ -132,11 +133,38 @@ export async function assertNoResourceConflict({
     },
   })
 
-  if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })
-    || await hasWaitlistReservationConflict(db, { resourceIds: { hasSome: uniqueResourceIds } },
-      startsAt, endsAt, excludeWaitlistNoticeId)) {
+  if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })) {
     throw new CalendarReservationConflictError("A required room or resource is no longer available.")
   }
+
+  const holds = await db.bookingWaitlistTimedReservation.findMany({
+    where: {
+      resourceIds: { hasSome: uniqueResourceIds },
+      startsAt: { lt: endsAt }, endsAt: { gt: startsAt },
+      offer: activeWaitlistTimedOfferWhere(new Date()),
+      ...(excludeWaitlistNoticeId ? { noticeId: { not: excludeWaitlistNoticeId } } : {}),
+    },
+    select: { resourceIds: true, startsAt: true, endsAt: true, resourceWindows: true },
+  })
+  if (holds.flatMap(timedResourceWindows).some((window) => uniqueResourceIds.includes(window.resourceId)
+    && window.startsAt < endsAt && window.endsAt > startsAt)) {
+    throw new CalendarReservationConflictError("A required room or resource is no longer available.")
+  }
+}
+
+/** Keep bulk checks for resources with identical windows; check each phase at its own boundaries. */
+export async function assertNoResourceWindowConflict(
+  args: Omit<Parameters<typeof assertNoResourceConflict>[0], "resourceIds" | "startsAt" | "endsAt">
+    & { windows: ResourceBookingWindow[] },
+) {
+  const byWindow = new Map<string, { startsAt: Date; endsAt: Date; resourceIds: string[] }>()
+  for (const { resourceId, startsAt, endsAt } of args.windows) {
+    const key = `${+startsAt}:${+endsAt}`
+    const entry = byWindow.get(key) ?? { startsAt, endsAt, resourceIds: [] }
+    entry.resourceIds.push(resourceId)
+    byWindow.set(key, entry)
+  }
+  for (const interval of byWindow.values()) await assertNoResourceConflict({ ...args, ...interval })
 }
 
 export async function assertProviderAvailability({

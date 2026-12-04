@@ -15,7 +15,7 @@ import { classAttendanceWindow, countClassSeatCommitments, lockClassEnrollment }
 import { resolveClassLocalStart } from "@/lib/class-recurrence"
 import {
   assertNoCalendarEventConflict,
-  assertNoResourceConflict,
+  assertNoResourceWindowConflict,
   assertProviderAvailability,
   lockAppointmentSchedulingRows,
 } from "./availability"
@@ -35,7 +35,7 @@ type CalendarActionDb = typeof prisma | Prisma.TransactionClient
 
 const RESCHEDULE_EVENT_INCLUDE = {
   practice: { select: { slug: true, timezone: true } },
-  resourceBookings: { select: { resourceId: true } },
+  resourceBookings: { select: { id: true, resourceId: true, startsAt: true, endsAt: true } },
   appointment: {
     include: {
       practiceClient: { select: { userId: true } },
@@ -60,8 +60,10 @@ function hasStaleRescheduleSnapshot(
 ) {
   if (!currentEvent) return true
 
-  const currentResourceIds = currentEvent.resourceBookings.map((booking) => booking.resourceId).sort().join("\0")
-  const snapshotResourceIds = snapshot.resourceBookings.map((booking) => booking.resourceId).sort().join("\0")
+  const roomSignature = (bookings: typeof snapshot.resourceBookings) =>
+    JSON.stringify(bookings.map(({ id, resourceId, startsAt, endsAt }) => [id, resourceId, startsAt, endsAt]).sort())
+  const currentRooms = roomSignature(currentEvent.resourceBookings)
+  const snapshotRooms = roomSignature(snapshot.resourceBookings)
 
   return currentEvent.startsAt.getTime() !== snapshot.startsAt.getTime()
     || currentEvent.endsAt.getTime() !== snapshot.endsAt.getTime()
@@ -69,7 +71,7 @@ function hasStaleRescheduleSnapshot(
     || currentEvent.status !== snapshot.status
     || currentEvent.ownerUserId !== snapshot.ownerUserId
     || currentEvent.blocksAvailability !== snapshot.blocksAvailability
-    || currentResourceIds !== snapshotResourceIds
+    || currentRooms !== snapshotRooms
 }
 
 /**
@@ -193,7 +195,17 @@ export async function rescheduleCalendarEvent(
     }
 
     const currentOwnerUserId = currentEvent.ownerUserId
-    const currentResourceIds = currentEvent.resourceBookings.map((booking) => booking.resourceId)
+    const movedBy = +startsAt - +currentEvent.startsAt
+    const hasPhaseWindows = currentEvent.resourceBookings.some((booking) =>
+      booking.startsAt > currentEvent.startsAt || booking.endsAt < currentEvent.endsAt)
+    if (hasPhaseWindows && +endsAt - +currentEvent.endsAt !== movedBy) {
+      throw new CalendarRescheduleError("Move the service without changing the duration of its room reservations.")
+    }
+    const nextRoomBookings = currentEvent.resourceBookings.map((booking) => ({
+      id: booking.id, resourceId: booking.resourceId,
+      startsAt: hasPhaseWindows ? new Date(+booking.startsAt + movedBy) : startsAt,
+      endsAt: hasPhaseWindows ? new Date(+booking.endsAt + movedBy) : endsAt,
+    }))
 
     if (currentEvent.kind === "APPOINTMENT" || currentEvent.kind === "CLASS") {
       await assertProviderAvailability({
@@ -215,13 +227,7 @@ export async function rescheduleCalendarEvent(
       endsAt,
       excludeEventId: currentEvent.id,
     })
-    await assertNoResourceConflict({
-      db: tx,
-      resourceIds: currentResourceIds,
-      startsAt,
-      endsAt,
-      excludeEventId: currentEvent.id,
-    })
+    await assertNoResourceWindowConflict({ db: tx, windows: nextRoomBookings, excludeEventId: currentEvent.id })
 
     const appointment = currentEvent.appointment
     // Preserve the client offsets on a calendar move. Existing appointments
@@ -269,10 +275,19 @@ export async function rescheduleCalendarEvent(
       })
     }
 
-    await tx.calendarResourceBooking.updateMany({
-      where: { eventId: currentEvent.id },
-      data: { startsAt, endsAt },
-    })
+    if (hasPhaseWindows) {
+      // Move the leading edge first so a repeated room cannot collide with its old row.
+      nextRoomBookings.sort((first, second) => Math.sign(movedBy) * (+second.startsAt - +first.startsAt))
+      for (const booking of nextRoomBookings) {
+        await tx.calendarResourceBooking.update({
+          where: { id: booking.id }, data: { startsAt: booking.startsAt, endsAt: booking.endsAt },
+        })
+      }
+    } else {
+      await tx.calendarResourceBooking.updateMany({
+        where: { eventId: currentEvent.id }, data: { startsAt, endsAt },
+      })
+    }
 
     await writeCalendarAuditAndNotifications(tx, {
       practiceId: currentEvent.practiceId,

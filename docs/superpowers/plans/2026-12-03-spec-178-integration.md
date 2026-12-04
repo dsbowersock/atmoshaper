@@ -393,6 +393,16 @@ All six exact desktop and mobile Chromium cases passed both before and after the
 
 #209 has no direct dependents. #205 is reconciling and #192 remains active. #221 is also eligible.
 
+### Batch 31 · Course enrollment and drop-ins
+
+**Integrated head** `1c5281f2c686e0d489d019ba0fe117df6985083f` · **Ticket** #205
+
+Staff can publish a recurring course for full enrollment and enable drop-ins separately. The public course action locks the chosen sessions in a consistent order, validates each current session and capacity, and records the whole enrollment in one transaction. Staff see attendance in each session roster. Courses use enrollment without checkout, while ordinary recurring classes continue to support their configured payment modes.
+
+The combined course and walk-in Chromium cases passed on both devices. Eight earlier ordinary one-off, recurring, one-payer, and attendee-paid cases also passed across the recorded runs. The independent merge repeated both desktop and mobile course and walk-in cases. Isolated retries recovered a browser process crash and two browser interaction interruptions. All 157 implementation and 43 independent focused checks, the 162 independent CI harness checks with 43 specs and 86 pairs, TypeScript, lint, Prisma, and fresh and populated upgrades through 101 migrations passed.
+
+#205 has no direct dependents. #192 is verifying the combined course and phase workflow, and #221 has started independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -466,5 +476,7 @@ Published `62841744978e1c51efb2a8bcab33f951a0825635` added #191, #199, and #208.
 The local unit run on `62841744` exposed a public resource projection assertion tied to the earlier inline query and a separate Calendar test loader missing Next's link dependency. The projection test now checks the exact shared named and pooled selections. The Calendar loader exercises the same privacy assertions with a local link stand-in. Both failures were reproduced separately and the two files passed all 17 tests after the test-only correction.
 
 That run finished with 6,330 passes, eight failures, and 10 environment-dependent skips. The remaining six failures shared a service editor fixture missing the pure allocator import and empty legacy resource relation arrays. The editor fixture now supplies both, and all six cases passed the isolated retry. The exact-head Android Home job lost the emulator during the existing legacy-link case, and one hosted retry was requested. [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552866)
+
+Hosted Code quality at `62841744` reproduced the same eight fixture failures and identical test totals as the full local run. The corrected files passed the 23 affected cases locally. New hosted CI is required on the repaired integration. [Hosted Code quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790/job/144802122735)
 
 The exact Codex review of `62841744` found that ordinary pay-at-appointment requests can leave the booking group requested after all staff approvals. This prevents confirmation and reminder delivery and rejects the delegated guest attendance link. The supported correction will preserve payment and sibling-approval checks and verify existing records. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794983671) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47262044402)

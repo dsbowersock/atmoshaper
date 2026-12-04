@@ -234,7 +234,7 @@ const handoffSelect = {
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
-    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true } } } },
+    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
   } },
   notices: {
     select: { id: true, revision: true, createdAt: true, emailAttemptedAt: true, emailDeliveredAt: true },

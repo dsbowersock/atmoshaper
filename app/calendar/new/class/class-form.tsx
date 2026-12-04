@@ -28,7 +28,10 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
   const [published, setPublished] = useState(false)
   const [repeat, setRepeat] = useState("none")
   const [sessionCount, setSessionCount] = useState("4")
+  const [course, setCourse] = useState(false)
+  const [dropIns, setDropIns] = useState(false)
   const recurring = repeat !== "none"
+  const courseOffered = recurring && published && course
   const count = Number(sessionCount)
   const validCount = Number.isInteger(count) && count >= 2 && count <= MAX_CLASS_OCCURRENCES
 
@@ -74,7 +77,25 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
         <input type="checkbox" name="clientVisible" checked={published} onChange={(event) => setPublished(event.target.checked)} />
         Client-facing class
       </label>
-      {published && allowGroupPayment && (
+      {published && recurring && (
+        <fieldset className="space-y-2 text-sm">
+          <legend className="mb-2 font-medium">Course enrollment</legend>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="courseEnrollmentEnabled" checked={course} onChange={(event) => setCourse(event.target.checked)} />
+            Offer enrollment for the full course
+          </label>
+          {courseOffered && (
+            <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="courseDropInAllowed" checked={dropIns} onChange={(event) => setDropIns(event.target.checked)} />
+                Allow drop-ins for individual sessions
+              </label>
+              <p className="text-muted-foreground">Course seats are reserved without online payment.</p>
+            </>
+          )}
+        </fieldset>
+      )}
+      {published && allowGroupPayment && !courseOffered && (
         <fieldset className="space-y-2 text-sm">
           <legend className="mb-2 font-medium">Class payments</legend>
           <label className="flex items-start gap-2">

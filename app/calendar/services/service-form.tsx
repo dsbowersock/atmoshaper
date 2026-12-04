@@ -10,11 +10,13 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
 import { ServiceResourcePools } from "./service-resource-pools"
+import { ServiceRoomMoveFields } from "./service-room-move-fields"
 import { ServiceResourcePicker } from "./service-resource-picker"
 import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
 type ServiceFormService = Prisma.ServiceTypeGetPayload<{
   include: {
+    roomMove: true
     variants: {
       include: {
         resourceRequirements: { select: { resourceId: true } }
@@ -185,6 +187,7 @@ export function ServiceForm({
       </Card>
 
       <ServiceVariantFields variants={variants} />
+      <ServiceRoomMoveFields move={service?.roomMove} version={service?.updatedAt.toISOString()} resources={resources} pools={pools} />
 
       <Card className={appSurfaceClassName}>
         <CardHeader>

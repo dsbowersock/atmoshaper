@@ -125,6 +125,7 @@ describe("advanced calendar availability", () => {
         "server-only": {},
         "@prisma/client": {},
         "@/lib/calendar": calendar,
+        "@/lib/calendar-resource-allocation.js": {},
         "@/lib/fixed-practice-locations": fixedPracticeLocations,
         "@/lib/calendar-availability": calendarAvailability,
         "@/lib/calendar-sync-conflicts": {},

@@ -56,7 +56,7 @@ export async function saveMobileVisitSettings(formData: FormData) {
         id: { in: serviceVariantIds }, active: true, clientVisible: true,
         resourceRequirements: { none: {} },
         resourcePoolRequirements: { none: {} },
-        serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
+        serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY", roomMove: null },
       } }),
     ])
     if (providers !== providerIds.length || variants !== serviceVariantIds.length) {

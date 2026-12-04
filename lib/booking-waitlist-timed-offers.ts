@@ -9,7 +9,7 @@ import {
 } from "@/app/calendar/actions/availability"
 import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
   type OpeningIdentity, type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
-import { sameWaitlistReservations, type WaitlistReservation } from "@/lib/booking-waitlist-reservations"
+import { sameWaitlistReservations, waitlistReservationCreateData, type WaitlistReservation } from "@/lib/booking-waitlist-reservations"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -112,7 +112,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
         ...notice,
         timedOffer: { create: {
           practiceId, recipientUserId, expiresAt,
-          reservations: { createMany: { data: reservations } },
+          reservations: { createMany: { data: waitlistReservationCreateData(reservations) } },
         } },
       },
     })

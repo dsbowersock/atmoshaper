@@ -1,3 +1,4 @@
+import type { ResourceBookingWindow } from "./calendar-resource-allocation.js"
 import type { MobileVisitSettings } from "./mobile-practice-visits.ts"
 import type { FixedLocation } from "./fixed-practice-locations.ts"
 
@@ -30,6 +31,7 @@ export type PublicBookingSequenceItem = {
   sortOrder: number
   providerUserId: string
   providerLabel: string
+  roomMoveVersion?: string
   serviceVariantId: string
   serviceName: string
   serviceVariantName: string
@@ -51,7 +53,7 @@ export type PublicBookingSequenceOption = {
 }
 
 export type ScheduledPublicBookingSequenceOption = Omit<PublicBookingSequenceOption, "items"> & {
-  items: Array<PublicBookingSequenceItem & { occupiedStartsAt: string; occupiedEndsAt: string; resourceIds: string[] }>
+  items: Array<PublicBookingSequenceItem & { occupiedStartsAt: string; occupiedEndsAt: string; resourceIds: string[]; resourceBookings?: ResourceBookingWindow[] }>
 }
 
 export type PublicBookingSequenceContext = {
@@ -118,7 +120,7 @@ export function publicBookingSequenceOptions(input: {
   publicationCheck?: boolean
   catalogOnly?: boolean
   requireFixedLocation?: boolean
-  exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][] }
+  exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
 }): Promise<PublicBookingSequenceContext>

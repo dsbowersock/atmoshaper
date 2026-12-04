@@ -148,6 +148,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             cancellationPolicy: true,
             bookingRole: true,
             couplesBooking: true,
+            roomMove: { select: { serviceTypeId: true } },
             categoryChoice: { select: { id: true, name: true, parent: { select: { name: true } } } },
             eligibleProviderIds: true,
             variants: {
@@ -350,7 +351,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const mobileSettings = practice.mobileVisitSettings
   const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule
     ? guestEligibleProviders.filter(({ userId }) => (!therapist || therapist.userId === userId) && mobileSettings.providerIds.includes(userId)).map(({ userId }) => userId) : []
-  const mobileServices = primaryServices.flatMap(({ variants }) => variants)
+  const mobileServices = primaryServices.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
       && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
   const bookingModel = {
