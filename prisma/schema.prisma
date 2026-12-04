@@ -2826,6 +2826,7 @@ model PracticeClient {
   bookingGroups BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
   classEnrollments CalendarClassEnrollment[]
+  classWaitlistEntries CalendarClassWaitlistEntry[]
 
   @@unique([practiceId, userId])
   @@index([userId])
@@ -3344,6 +3345,7 @@ model BookingPolicy {
   proximityRadiusMiles  Int                   @default(45)
   requireClientAccount  Boolean               @default(false)
   allowBookingForOthers Boolean               @default(false)
+  classWaitlistEnabled  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
   waitlistMinNoticeMinutes Int?
@@ -3729,6 +3731,7 @@ model CalendarClass {
   serviceCurrency  String?
   groupSeatPriceCents Int?
   attendeePaidEnabled Boolean                      @default(false)
+  waitlistEnabled    Boolean                      @default(false)
   createdAt        DateTime                      @default(now())
   updatedAt        DateTime                      @updatedAt
   event            CalendarEvent                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -3739,6 +3742,7 @@ model CalendarClass {
 
   room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
   enrollments       CalendarClassEnrollment[]
+  waitlistEntries   CalendarClassWaitlistEntry[]
   groupOrders       CalendarClassGroupOrder[]
   attendeeGroups    CalendarClassAttendeeGroup[]
   attendeeShares    CalendarClassAttendeeShare[]
@@ -3771,6 +3775,21 @@ model CalendarClassEnrollment {
   @@unique([classId, attendeeShareId])
   @@unique([classId, practiceClientId])
   @@unique([classId, groupOrderId, groupPosition], map: "CalendarClassEnrollment_group_seat_key")
+  @@index([practiceClientId])
+}
+
+// One waiting participant per session. Freeze the attendance window to protect staff placement after a move.
+model CalendarClassWaitlistEntry {
+  id               String          @id @default(cuid())
+  classId          String
+  practiceClientId String
+  startsAt         DateTime
+  endsAt           DateTime
+  createdAt        DateTime        @default(now())
+  calendarClass    CalendarClass   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  practiceClient   PracticeClient  @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, practiceClientId])
   @@index([practiceClientId])
 }
 

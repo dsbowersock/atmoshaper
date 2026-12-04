@@ -1,0 +1,8 @@
+# Class seat waitlist
+
+[Issue #206](https://github.com/dsbowersock/atmoshaper/issues/206) starts from integrated source `f2b0180958250169ddb715228ec5ee235e7deb3a`.
+
+1. Add a practice policy and a per-session control on the Calendar class roster. Both default off. Only public, upcoming classes taking individual unpaid reservations can open a waitlist. This includes scheduled course sessions where drop-ins are allowed. Whole-course enrollment and either paid class flow retain their existing reservation and receipt rules.
+2. Save one waitlist entry per practice client and session. Require a signed-in client, a currently published session and instructor, and full committed capacity when joining. A waiting client can check the booking page for a seat. Scoped staff can see the waiting participants and seat them from the roster.
+3. Let staff release a future, individually reserved, unpaid seat from an enabled session. Restrict release to a reserved seat without a whole-course, group, or attendee payment association. Recheck current policy, schedule, staff scope, participant eligibility and committed capacity under the existing class enrollment lock. Use the existing enrollment row to record the resulting seat. Appointment waitlist records, notices and provider operations remain independent.
+4. Verify the public booking and staff Calendar paths on desktop and mobile Chromium against disposable PostgreSQL. Exercise the practice and class settings, joining at capacity, real seat release, self-acceptance and staff placement, replay, concurrent last-seat submissions, staff scope, appointment waitlist independence and existing roster, course and paid checkout paths. Verify the additive migration on fresh and populated databases.

@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
-import { classAttendanceWindow, getPublicClasses } from "@/lib/class-booking"
+import { classAttendanceWindow, getPublicClasses, offersUnpaidIndividualClassSeats } from "@/lib/class-booking"
 import { CLASS_GROUP_CHECKOUT_MS } from "@/lib/practice-payments/class-group-checkout"
 import { ClassGroupForm } from "./class-group-form"
 import { ClassSeatForm } from "./class-seat-form"
@@ -13,12 +13,19 @@ function remainingClassSeats({ capacity, _count, groupOrders }: ListedClass) {
   return capacity - _count.enrollments - held - _count.attendeeShares
 }
 
-export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, bookingPath, instructors, allowGroupBookings }: {
+/** Only a waitlist entry for the currently displayed attendance window can take a seat. */
+function listedWaitlist(session: ListedClass, enabled: boolean) {
+  if (!enabled || !session.waitlistEnabled || !offersUnpaidIndividualClassSeats(session)) return undefined
+  return { joined: session.waitlistEntries.some(({ startsAt, endsAt }) => +startsAt === +session.startsAt && +endsAt === +session.endsAt) }
+}
+
+export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, bookingPath, instructors, allowGroupBookings, waitlistsEnabled }: {
   practiceId: string
   viewerUserId: string
   timezone: string
   bookingPath: string
   allowGroupBookings: boolean
+  waitlistsEnabled: boolean
   instructors: { userId: string; label: string }[]
 }) {
   const now = new Date()
@@ -47,11 +54,12 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
             if (session.series?.courseEnrollmentEnabled) return (
               <li key={key} className="py-3">
                 <PublicCourseSchedule practiceId={practiceId} viewerUserId={viewerUserId} bookingPath={bookingPath}
-                  sessions={sessions} labels={labels} formatter={formatter} />
+                  sessions={sessions} labels={labels} formatter={formatter} waitlistsEnabled={waitlistsEnabled} />
               </li>
             )
             const { id, instructorId, roomResource, event, startsAt, endsAt, enrollments, groupOrders, groupSeatPriceCents, attendeeGroups, attendeePaidEnabled } = session
             const remaining = Math.max(0, remainingClassSeats(session))
+            const waitlist = listedWaitlist(session, waitlistsEnabled)
             const ownOrder = viewerUserId && groupOrders.find(({ purchaserUserId }) => purchaserUserId === viewerUserId)
             const ownAttendeeGroup = attendeeGroups[0]
             const groupOpen = allowGroupBookings && +startsAt > +now + CLASS_GROUP_CHECKOUT_MS
@@ -75,10 +83,10 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
                     remaining={remaining} seatPriceCents={groupSeatPriceCents} attendeePaid={attendeePaidEnabled} />
                 ) : viewerUserId ? (
                   <ClassSeatForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}
-                    remaining={remaining} reserved={enrollments.length > 0} />
-                ) : remaining > 0 ? (
+                    remaining={remaining} reserved={enrollments.length > 0} waitlist={waitlist} />
+                ) : remaining > 0 || waitlist ? (
                   <Link className="text-sm text-primary underline" href={`/login?callbackUrl=${encodeURIComponent(bookingPath)}`}>
-                    Sign in to reserve a seat
+                    {remaining > 0 ? "Sign in to reserve a seat" : "Sign in to join the class waitlist"}
                   </Link>
                 ) : <p className="text-sm">This class is full.</p>}
               </li>
@@ -90,10 +98,11 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
   )
 }
 
-function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions, labels, formatter }: {
+function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions, labels, formatter, waitlistsEnabled }: {
   practiceId: string
   viewerUserId: string
   bookingPath: string
+  waitlistsEnabled: boolean
   sessions: ListedClass[]
   labels: Map<string, string>
   formatter: Intl.DateTimeFormat
@@ -107,6 +116,7 @@ function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions,
     ...session,
     remaining: remainingClassSeats(session),
     reserved: session.enrollments.length > 0,
+    waitlist: listedWaitlist(session, waitlistsEnabled),
     acceptsUnpaidSeats: session.groupSeatPriceCents === null && !session.attendeePaidEnabled,
   }))
   const completeSchedule = series.sessionCount === ordered.length
@@ -137,7 +147,7 @@ function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions,
         )}
       </div>
       <ol className="divide-y">
-        {available.map(({ id, seriesPosition, instructorId, roomResource, startsAt, endsAt, reserved, remaining, acceptsUnpaidSeats }) => (
+        {available.map(({ id, seriesPosition, instructorId, roomResource, startsAt, endsAt, reserved, remaining, acceptsUnpaidSeats, waitlist }) => (
           <li key={id} className="flex flex-wrap items-start justify-between gap-3 py-2">
             <div className="min-w-0 text-sm">
               <p>Session {seriesPosition} · {formatter.formatRange(startsAt, endsAt)}</p>
@@ -145,9 +155,11 @@ function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions,
             </div>
             {!enrolled && series.courseDropInAllowed && acceptsUnpaidSeats && (viewerUserId ? (
               <ClassSeatForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}
-                reserved={reserved} remaining={Math.max(0, remaining)} dropIn />
-            ) : remaining > 0 ? (
-              <Link className="text-sm text-primary underline" href={signInPath}>Sign in for a drop-in seat</Link>
+                reserved={reserved} remaining={Math.max(0, remaining)} dropIn waitlist={waitlist} />
+            ) : remaining > 0 || waitlist ? (
+              <Link className="text-sm text-primary underline" href={signInPath}>
+                {remaining > 0 ? "Sign in for a drop-in seat" : "Sign in to join the class waitlist"}
+              </Link>
             ) : <p className="text-sm">This session is full.</p>)}
           </li>
         ))}
