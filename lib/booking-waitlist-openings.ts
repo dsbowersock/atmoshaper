@@ -36,11 +36,11 @@ const noticeInclude = {
   } },
 } satisfies Prisma.BookingWaitlistOpeningNoticeInclude
 type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>
-type WaitlistEntry = Notice["entry"]
+export type WaitlistEntry = Notice["entry"]
 type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId"> & {
   timedOffer?: Pick<NonNullable<Notice["timedOffer"]>, "expiresAt" | "reservations"> | null
 }
-type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId"
+export type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId"
   | "emailSelected" | "recipientSmsPhone">
 export type WaitlistTimedCandidate = {
   notice: NoticeDraft
@@ -72,6 +72,7 @@ export async function readCurrentWaitlistOpening(db: Db, id: string, now = new D
   const notice = await db.bookingWaitlistOpeningNotice.findFirst({
     where: {
       id, startsAt: { gt: now },
+      withdrawnAt: null,
       OR: [{ entry: openWaitlistEntryWhere(now) }, { claimedBookingGroupId: { not: null } }],
     },
     include: noticeInclude,
@@ -133,24 +134,27 @@ export function waitlistOpeningSelection(notice: ExactOpening) {
   }
 }
 
-/** Recheck the exact sequence even when it falls outside the earliest returned options. */
-export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date) {
-  const selection = waitlistOpeningSelection(opening)
-  if (!selection.primaryServiceVariantId) return null
-  const userId = opening.entry.practiceClient.userId
-  const access = await appointmentPilotBookingAccess(db, selection.practiceId, userId)
+async function evaluateWaitlistOpening(
+  db: Db, entry: WaitlistEntry, providerUserId: string, now: Date,
+  scope: Pick<Parameters<typeof publicBookingSequenceOptions>[0], "exactOpening" | "release">,
+) {
+  if (!entry.primaryServiceVariantId) return null
+  const userId = entry.practiceClient.userId
+  const access = await appointmentPilotBookingAccess(db, entry.practiceId, userId)
   if (access === "denied") return null
   try {
     const context = await publicBookingSequenceOptions({
-      ...selection, now, maxOptions: 1, db, viewerUserId: userId, draftPreview: access === "private",
+      practiceId: entry.practiceId, primaryServiceVariantId: entry.primaryServiceVariantId,
+      addOnServiceVariantIds: entry.addOnServiceVariantIds, requestedPressureLevel: entry.requestedPressureLevel,
+      preferredProviderId: providerUserId, ...scope, now, maxOptions: 1, db,
+      viewerUserId: userId, draftPreview: access === "private",
     })
     const [option] = context.options
-    if (!option || !fitsEntry(opening.entry, option, context.practice)) return null
+    if (!option || !fitsEntry(entry, option, context.practice)) return null
     const paid = context.practice.bookingPaymentMode === "FULL_PREPAYMENT" || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"
-    if (paid && (!canStartAppointmentPilotPayment("buyer", userId, selection.practiceId)
+    if (paid && (!canStartAppointmentPilotPayment("buyer", userId, entry.practiceId)
       || !prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now))) return null
     const reservations = reservationsForWaitlistOption(option, waitlistReservationRooms(context.variants))
-    if (opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, reservations)) return null
     return { reservations, option, paid, policy: context.policy }
   } catch (error) {
     if (error instanceof PublicBookingCatalogUnavailableError) return null
@@ -158,8 +162,24 @@ export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: D
   }
 }
 
+/** Recheck the exact sequence even when it falls outside the earliest returned options. */
+export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date) {
+  const { exactOpening } = waitlistOpeningSelection(opening)
+  const result = await evaluateWaitlistOpening(db, opening.entry, opening.providerUserId, now, { exactOpening })
+  if (result && opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, result.reservations)) return null
+  return result
+}
+
+/** Staff supply a practice-local start and primary provider. The booking engine derives the sequence. */
+export async function queryStaffWaitlistOpening(db: Db, entry: WaitlistEntry, providerUserId: string, startsAt: Date, now: Date) {
+  const selectedStart = startsAt.toISOString()
+  return evaluateWaitlistOpening(db, entry, providerUserId, now, {
+    release: { startsAt, endsAt: startsAt, matches: (option) => option.startsAt === selectedStart },
+  })
+}
+
 export async function resolveWaitlistOpening(db: Db, notice: Notice, now = new Date()) {
-  if (notice.claimedBookingGroupId || (notice.timedOffer && (notice.timedOffer.declinedAt || notice.timedOffer.expiresAt <= now))) return null
+  if (notice.withdrawnAt || notice.claimedBookingGroupId || (notice.timedOffer && (notice.timedOffer.declinedAt || notice.timedOffer.expiresAt <= now))) return null
   return (await queryWaitlistOpening(db, notice, now))?.option ?? null
 }
 

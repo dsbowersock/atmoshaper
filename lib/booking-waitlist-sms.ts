@@ -32,14 +32,24 @@ export async function sendWaitlistOpeningSms(input: {
   leaveUrl: string
   timed: boolean
 }): Promise<"DELIVERED" | "NOT_ATTEMPTED" | "AMBIGUOUS"> {
-  const endpoint = controlledWaitlistSmsEndpoint()
-  if (!endpoint || !syntheticNumber.test(input.phone)) return "NOT_ATTEMPTED"
   const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
+  return sendWaitlistSms(input.phone, message, `waitlist-opening:${input.noticeId}:sms`)
+}
+
+/** The withdrawal has an independent delivery identity and omits the staff reason. */
+export async function sendWaitlistWithdrawalSms(noticeId: string, phone: string, leaveUrl: string) {
+  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: The appointment opening is no longer available. Your waitlist entry remains active.\nLeave waitlist: ${leaveUrl}`
+  return sendWaitlistSms(phone, message, `waitlist-withdrawal:${noticeId}:sms`)
+}
+
+async function sendWaitlistSms(phone: string, message: string, idempotencyKey: string): Promise<"DELIVERED" | "NOT_ATTEMPTED" | "AMBIGUOUS"> {
+  const endpoint = controlledWaitlistSmsEndpoint()
+  if (!endpoint || !syntheticNumber.test(phone)) return "NOT_ATTEMPTED"
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": `waitlist-opening:${input.noticeId}:sms` },
-      body: JSON.stringify({ to: input.phone, message }),
+      headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+      body: JSON.stringify({ to: phone, message }),
       redirect: "error",
       signal: AbortSignal.timeout(3_000),
     })

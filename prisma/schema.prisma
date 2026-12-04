@@ -3391,6 +3391,11 @@ model BookingWaitlistOpeningNotice {
   recipientSmsPhone   String?
   smsDeliveryAttemptedAt DateTime?
   smsDeliveredAt      DateTime?
+  withdrawnAt         DateTime?
+  withdrawalEmailAttemptedAt DateTime?
+  withdrawalEmailDeliveredAt DateTime?
+  withdrawalSmsAttemptedAt DateTime?
+  withdrawalSmsDeliveredAt DateTime?
   createdAt           DateTime @default(now())
   entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)
@@ -3399,6 +3404,7 @@ model BookingWaitlistOpeningNotice {
   @@unique([releaseEventId, recipientEmail], map: "BookingWaitlistOpeningNotice_release_recipient_key")
   @@unique([releaseEventId, recipientSmsPhone], map: "BookingWaitlistOpeningNotice_release_sms_key")
   @@index([entryId])
+  @@index([withdrawnAt])
 }
 
 // The offer's deadline protects the opening until the ordinary booking takes over.

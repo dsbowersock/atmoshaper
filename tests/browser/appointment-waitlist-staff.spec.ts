@@ -1,0 +1,196 @@
+import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { expect, test } from "@playwright/test"
+import { prisma } from "../../lib/prisma"
+import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
+import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
+
+test("reception alerts a selected client, reserves exact openings, and withdraws only the specified hold", async ({ page, browser, baseURL }) => {
+  const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires a disposable database and loopback SMTP.")
+  if (!baseURL || !mailbox) throw new Error("Waitlist browser fixture is incomplete.")
+  test.setTimeout(120_000)
+
+  const smsUrl = process.env.ATMO_WAITLIST_SMS_TEST_URL
+  const sms = smsUrl ? await startWaitlistSmsCapture(smsUrl) : null
+  const smsPhone = "+12125550186"
+  const sweepSecret = process.env.ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET
+  const run = randomUUID()
+  const practiceId = `staff-waitlist-${run}`
+  const [owner, staff, oldest, selected, other] = ["owner", "staff", "oldest", "selected", "other"].map((name) => ({
+    id: `staff-waitlist-${name}-${run}`, name: `Waitlist ${name}`, email: `${name}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const users = [owner, staff, oldest, selected, other]
+  const ids = users.map(({ id }) => id)
+  const minute = 60_000
+  const start = new Date(Date.now() + 2 * 86_400_000)
+  start.setUTCHours(14, 0, 0, 0)
+  const end = new Date(+start + 30 * minute)
+  const second = new Date(+start + 120 * minute)
+  const secondEnd = new Date(+second + 30 * minute)
+  const clientContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+  const outsiderContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+
+  try {
+    await prisma.$transaction([
+      ...users.map((user) => prisma.user.create({ data: {
+        ...user, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic staff waitlist", timezone: "UTC",
+        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true, waitlistTimedOffers: true } },
+        memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" }] },
+        availabilityRules: { create: { therapistId: owner.id, dayOfWeek: start.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC" } },
+        providerBookingPolicies: { create: { providerUserId: owner.id, displayLabel: owner.name, practitionerSlug: owner.id } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: `staff-waitlist-subscription-${run}`, stripeCustomerId: `staff-waitlist-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * minute),
+      } }),
+    ])
+    const service = await prisma.serviceType.create({ data: {
+      practiceId, name: "Synthetic massage", durationMinutes: 30,
+      variants: { create: [{ name: "Standard", durationMinutes: 30, priceCents: 6000, bufferAfterMinutes: 15 }] },
+    }, include: { variants: true } })
+    const [variant] = service.variants
+    const entries = await Promise.all([oldest, selected, other].map(async (user, index) => {
+      const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id, displayName: user.name } })
+      return prisma.bookingWaitlistEntry.create({ data: {
+        practiceId, practiceClientId: client.id, createdById: user.id,
+        primaryServiceVariantId: variant.id, requestedPressureLevel: 3,
+        requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }, { startsAt: second.toISOString(), endsAt: secondEnd.toISOString() }],
+        expiresAt: secondEnd, requestTimeZone: "UTC",
+        createdAt: new Date(Date.now() - (3 - index) * minute),
+        ...(sms && index === 0 ? { smsConsentPhone: smsPhone, smsConsentedAt: new Date() } : {}),
+      } })
+    }))
+    await installSignedInSessionCookie(page.context(), baseURL, staff)
+    await installSignedInSessionCookie(clientContext, baseURL, selected)
+    await installSignedInSessionCookie(outsiderContext, baseURL, other)
+    const clientPage = await clientContext.newPage()
+    const outsiderPage = await outsiderContext.newPage()
+    const requests = `/calendar/requests?practice=${practiceId}`
+    const messages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as { recipient: string; data: string }).filter(({ recipient }) => recipient.includes(run))
+    const linkFrom = (message: string) => message.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
+
+    const queue = async (client: string, startsAt: Date, mode: string, available = true) => {
+      await page.goto(requests)
+      const form = page.getByRole("form", { name: `Send opening to ${client}` })
+      await form.getByLabel("Opening start").fill(startsAt.toISOString().slice(0, 16))
+      await form.getByLabel("Opening type").selectOption(mode)
+      await form.getByLabel("Selection reason").fill("Client requested a callback from reception")
+      await form.getByRole("button", { name: "Send opening" }).click()
+      await expect(page.getByText(available ? "Waitlist opening queued." : /Check the entry, time, and provider/)).toBeVisible()
+    }
+    await outsiderPage.goto(requests)
+    await expect(outsiderPage.getByRole("form", { name: /Send opening/ })).toHaveCount(0)
+
+    await queue(selected.name, new Date(+start - minute), "ALERT", false)
+    await queue(selected.name, start, "ALERT")
+    await expect.poll(async () => (await messages()).map(({ recipient }) => recipient)).toEqual([selected.email])
+    const [alert] = await messages()
+    expect(alert.data).not.toContain("Client requested a callback")
+    const alertLink = linkFrom(alert.data)
+    await clientPage.goto(alertLink)
+    await expect(clientPage.getByRole("main").getByRole("button", { name: "Request selected time", exact: true })).toBeVisible()
+    await outsiderPage.goto(alertLink)
+    await expect(outsiderPage.getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
+
+    const audits = await prisma.calendarAuditLog.findMany({ where: { practiceId, action: "WAITLIST_STAFF_RELEASED" } })
+    expect(audits.map(({ actorUserId, metadata }) => ({ actorUserId, metadata }))).toEqual([{
+      actorUserId: staff.id,
+      metadata: { noticeId: new URL(alertLink).pathname.split("/").at(-1), entryId: entries[1].id, mode: "ALERT", reason: "Client requested a callback from reception" },
+    }])
+
+    await queue(oldest.name, start, "TIMED")
+    await queue(oldest.name, second, "TIMED", false)
+    await queue(other.name, second, "TIMED")
+    await expect.poll(async () => (await messages()).map(({ recipient }) => recipient)).toEqual([selected.email, oldest.email, other.email])
+    const [, firstOffer, secondOffer] = await messages()
+    const firstLink = linkFrom(firstOffer.data)
+    const firstNoticeId = new URL(firstLink).pathname.split("/").at(-1)!
+    const secondLink = linkFrom(secondOffer.data)
+    const secondNoticeId = new URL(secondLink).pathname.split("/").at(-1)!
+    await outsiderPage.goto(secondLink)
+    await expect(outsiderPage.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
+    const availableStarts = async () => {
+      const response = await clientPage.request.post(`/api/book/${practiceId}/sequence-options`, { data: {
+        primaryServiceVariantId: variant.id, requestedPressureLevel: 3, preferredProviderId: owner.id,
+      } })
+      expect(response.ok()).toBeTruthy()
+      return (await response.json() as { options: { startsAt: string }[] }).options.map(({ startsAt }) => startsAt)
+    }
+    const whileHeld = await availableStarts()
+    expect(whileHeld).not.toContain(start.toISOString())
+    expect(whileHeld).not.toContain(second.toISOString())
+    const held = await prisma.bookingWaitlistTimedOffer.findUniqueOrThrow({ where: { noticeId: firstNoticeId }, include: { reservations: true } })
+    expect(held.reservations.map(({ startsAt, endsAt }) => [+startsAt, +endsAt])).toEqual([[+start, +end + 15 * minute]])
+    expect(+held.expiresAt - Date.now()).toBeGreaterThan(13 * minute)
+
+    // A conflicting schedule change makes just the first held opening unavailable.
+    const blockingEvent = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, title: "Synthetic busy event", kind: "PERSONAL",
+      status: "ACTIVE", blocksAvailability: true, startsAt: start, endsAt: end, timezone: "UTC",
+    } })
+    const firstWithdrawal = page.getByRole("form", { name: new RegExp(`Withdraw timed offer.*for ${oldest.name}`) })
+    const firstReason = "Provider schedule changed unexpectedly"
+    await firstWithdrawal.getByLabel("Withdrawal reason").fill(firstReason)
+    await firstWithdrawal.getByRole("button", { name: "Withdraw opening" }).click()
+    await expect(page.getByText("Opening withdrawn. The waitlist entry is still active.")).toBeVisible()
+    await expect(firstWithdrawal).toHaveCount(0)
+    await expect.poll(async () => (await messages()).length).toBe(4)
+    const withdrawal = (await messages()).at(-1)!
+    expect(withdrawal.recipient).toBe(oldest.email)
+    expect(withdrawal.data).toContain("The appointment opening is no longer available.")
+    expect(withdrawal.data).not.toContain(firstReason)
+    expect(withdrawal.data).not.toContain(service.name)
+    if (sms) {
+      await expect.poll(() => sms.texts.length).toBe(2)
+      expect(sms.texts).toEqual([
+        expect.objectContaining({ to: smsPhone, key: `waitlist-opening:${firstNoticeId}:sms` }),
+        expect.objectContaining({ to: smsPhone, key: `waitlist-withdrawal:${firstNoticeId}:sms`,
+          message: expect.stringContaining("Your waitlist entry remains active.") }),
+      ])
+      expect(sms.texts[1].message).not.toContain(firstReason)
+    }
+    if (sweepSecret) {
+      const sweep = () => page.request.post("/api/appointments/waitlist/advance-offers", { headers: { authorization: `Bearer ${sweepSecret}` } })
+      for (const result of await Promise.all([sweep(), sweep()])) expect(result.ok()).toBeTruthy()
+      expect(await messages()).toHaveLength(4)
+      if (sms) expect(sms.texts).toHaveLength(2)
+    }
+    await prisma.calendarEvent.delete({ where: { id: blockingEvent.id } })
+    const afterWithdrawal = await availableStarts()
+    expect(afterWithdrawal).toContain(start.toISOString())
+    expect(afterWithdrawal).not.toContain(second.toISOString())
+    expect((await prisma.bookingWaitlistEntry.findUniqueOrThrow({ where: { id: entries[0].id } })).status).toBe("OPEN")
+    const audit = await prisma.calendarAuditLog.findFirstOrThrow({ where: { practiceId, action: "WAITLIST_OPENING_WITHDRAWN" } })
+    expect(audit.actorUserId).toBe(staff.id)
+    expect(audit.metadata).toEqual({ noticeId: firstNoticeId, entryId: entries[0].id, reason: firstReason })
+
+    const secondWithdrawal = page.getByRole("form", { name: new RegExp(`Withdraw timed offer.*for ${other.name}`) })
+    await secondWithdrawal.getByLabel("Withdrawal reason").fill("Provider needs to move this opening")
+    await Promise.all([
+      secondWithdrawal.getByRole("button", { name: "Withdraw opening" }).click(),
+      outsiderPage.getByRole("button", { name: "Request selected time" }).click(),
+    ])
+    const outcomes = () => prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({
+      where: { id: secondNoticeId }, select: { withdrawnAt: true, claimedBookingGroupId: true },
+    })
+    await expect.poll(async () => Object.values(await outcomes()).filter(Boolean).length).toBe(1)
+    const race = await outcomes()
+    const updated = await availableStarts()
+    if (race.withdrawnAt) expect(updated).toContain(second.toISOString())
+    else expect(updated).not.toContain(second.toISOString())
+  } finally {
+    await Promise.all([clientContext.close(), outsiderContext.close(), sms?.close()])
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: ids } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: ids } } })
+  }
+})

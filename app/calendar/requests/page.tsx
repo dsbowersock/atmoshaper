@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
+import { withdrawableWaitlistOpeningWhere } from "@/lib/booking-waitlist-staff"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { formatWaitlistWindows, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
 import { prisma } from "@/lib/prisma"
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { StaffWaitlistOpeningControls } from "./waitlist-opening-controls"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
 
 function formatDateTime(value: Date, timeZone = "America/New_York") {
@@ -25,9 +27,16 @@ function formatDateTime(value: Date, timeZone = "America/New_York") {
   }).format(value)
 }
 
-export default async function CalendarRequestsPage({ searchParams }: { searchParams?: Promise<{ practice?: string }> }) {
+const waitlistMessages: Record<string, string> = {
+  queued: "Waitlist opening queued.",
+  withdrawn: "Opening withdrawn. The waitlist entry is still active.",
+  unavailable: "This waitlist opening is unavailable. Check the entry, time, and provider.",
+  reason: "Enter a brief scheduling reason for this change.",
+}
+
+export default async function CalendarRequestsPage({ searchParams }: { searchParams?: Promise<{ practice?: string; waitlistStatus?: string }> }) {
   const session = await getCurrentSession()
-  const requestedPractice = (await searchParams)?.practice
+  const { practice: requestedPractice, waitlistStatus } = await searchParams ?? {}
 
   if (!session?.user?.id) {
     return <RequestsShell><Notice title="Sign in to review requests" description="Request review belongs to practice scheduling." /></RequestsShell>
@@ -39,7 +48,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   const membership = await prisma.practiceMembership.findFirst({
     where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
-    include: { practice: true },
+    include: { practice: { include: { bookingPolicy: { select: { waitlistTimedOffers: true } } } } },
     orderBy: { createdAt: "asc" },
   })
 
@@ -53,6 +62,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     return <RequestsShell><Notice title="No request review access" description="Request review is unavailable for this practice." /></RequestsShell>
   }
 
+  const canManageOpenings = membership.role === "OWNER" || membership.role === "STAFF"
+  const statusMessage = canManageOpenings && waitlistStatus && Object.hasOwn(waitlistMessages, waitlistStatus)
+    ? waitlistMessages[waitlistStatus] : null
+  const now = new Date()
   await sweepExpiredBookingPrepayments(prisma, { bookingGroup: { practiceId: membership.practiceId } })
   const [requests, waitlistEntries, providers] = await Promise.all([
     prisma.appointment.findMany({
@@ -79,10 +92,15 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     prisma.bookingWaitlistEntry.findMany({
       where: {
         practiceId: membership.practiceId,
-        ...openWaitlistEntryWhere(new Date()),
+        ...openWaitlistEntryWhere(now),
       },
       include: {
         practiceClient: true,
+        openingNotices: {
+          where: canManageOpenings ? withdrawableWaitlistOpeningWhere(now) : { id: { in: [] } },
+          select: { id: true, startsAt: true, providerUserId: true, timedOffer: { select: { expiresAt: true } } },
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        },
       },
       orderBy: { createdAt: "asc" },
       take: 50,
@@ -174,11 +192,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             <Clock className="h-5 w-5 text-brand-orange" />
             Waitlist
           </CardTitle>
-          <CardDescription>{membership.practice.bookingPaymentMode === "FULL_PREPAYMENT" || membership.practice.bookingPaymentMode === "CARD_TO_RESERVE"
-            ? "Waitlist conversion is unavailable while this practice requires online payment or card setup."
-            : "Convert capacity waitlist entries into confirmed appointments when a sequence opens up."}</CardDescription>
+          <CardDescription>Review clients waiting for an appointment and act on available openings.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {statusMessage && <p role="status" className="text-sm">{statusMessage}</p>}
           {waitlistEntries.length > 0 ? waitlistEntries.map((entry) => {
             const serviceLabels = [
               entry.primaryServiceVariantId ? variantLabelById.get(entry.primaryServiceVariantId) : null,
@@ -190,6 +207,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
               ? providers.filter(({ userId }) => userId === entry.preferredProviderId)
               : providers
             const selectedProvider = providers.find(({ userId }) => userId === entry.preferredProviderId)
+            const client = entry.practiceClient.displayName ?? entry.practiceClient.email ?? "Client account"
 
             return (
               <AppInset key={entry.id} className="p-4">
@@ -197,7 +215,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   <div>
                     <p className="font-medium">{serviceLabels.join(" + ") || "Requested services"}</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Client: {entry.practiceClient.displayName ?? entry.practiceClient.email ?? "Client account"}
+                      Client: {client}
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       Pressure preference: {entry.requestedPressureLevel}
@@ -215,6 +233,14 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <p className="mt-1 text-sm">{entry.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {membership.practice.publicLocationLabel ?? "Unavailable"}</p>
                     ) : null}
                   </div>
+                  <div className="space-y-4">
+                    {canManageOpenings && <StaffWaitlistOpeningControls
+                      practiceId={membership.practiceId} entryId={entry.id} client={client}
+                      providers={entry.primaryServiceVariantId ? eligibleProviders : []} providerId={entry.preferredProviderId}
+                      timezone={membership.practice.timezone}
+                      timedEnabled={membership.practice.bookingPolicy?.waitlistTimedOffers === true}
+                      notices={entry.openingNotices}
+                    />}
                   {eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">
@@ -241,6 +267,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                     </div>
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">Convert to appointment</Button>
                   </form>}
+                  </div>
                 </div>
               </AppInset>
             )

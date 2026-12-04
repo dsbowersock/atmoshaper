@@ -1324,7 +1324,7 @@ async function createBookingSequenceMutation({
     if (publicRequest?.waitlistOpeningId) {
       // Retain the receipt across the refresh after the booking removes the opening.
       const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
-        where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null,
+        where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null, withdrawnAt: null,
           entry: { ...openWaitlistEntryWhere(new Date()),
             ...(replacement && { practiceId, practiceClientId: practiceClient.id }) } },
         data: { claimedBookingGroupId: bookingGroup.id },
