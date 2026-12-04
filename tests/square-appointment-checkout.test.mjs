@@ -9,7 +9,7 @@ import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as contract from "../lib/practice-payments/square-appointment-contract.js"
-import { createHmac } from "node:crypto"
+import { createHash, createHmac } from "node:crypto"
 import { readSquareEvent, squareAuthorizationUrl, squareCheckoutRequest, squareLocationReady, squarePaymentOutcome } from "../lib/practice-payments/square-appointment-contract.js"
 
 const operation = { id: "7832b65c-8f71-4fae-bd25-9da229f65eb6", locationId: "fixture-location", orderId: "fixture-order", amountCents: 8750, currency: "USD" }
@@ -275,7 +275,7 @@ const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
 class SquareInvalidCursorError extends Error {}
 
-function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
+function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, giftCents, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
   const merchant = {
     id: consent.merchantRef, practiceId: sellerPracticeId, merchantId: "fixture-merchant", locationId: operation.locationId,
     mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
@@ -296,6 +296,15 @@ function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerU
     bookingGroupId: "booking-group",
     bookingGroup: { practiceId: appointment.practiceId, creditRedemption: { id: "paid-by-package" } },
   })
+  if (giftCents) {
+    const merchantKey = createHash("sha256")
+      .update(JSON.stringify([sellerPracticeId, "SQUARE", bookingPolicy.squareBookingSellerKey(merchant)]))
+      .digest("hex")
+    appointment.bookingGroup.creditRedemption = {
+      commitmentId: appointment.id, merchantPracticeId: sellerPracticeId, merchantProvider: "SQUARE", merchantRef: merchant.id,
+      merchantKey, giftState: "RESERVED", amountCents: giftCents, serviceAmountCents: consent.amountCents, currency: "USD",
+    }
+  }
   const state = { hold, row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
   let transaction = Promise.resolve()
   let appointmentLocked = false
@@ -381,6 +390,7 @@ function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerU
       create: async ({ data }) => { state.events.push(data) },
     },
   }
+  db.bookingCreditRedemption = { fields: { amountCents: "fixture-amount" } }
   const providerOrder = () => ({ ...order, reference_id: state.row.id, ...state.orderOverride })
   const link = { id: "fixture-link", order_id: order.id, url: hostedUrl }
   const api = load(serviceSource, servicePath, {
@@ -444,6 +454,7 @@ function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerU
           locksHeld()
           assert.ok(state.commits.at(-1).dispatchStartedAt instanceof Date)
           assert.equal(body.idempotency_key, state.row.id)
+          if (giftCents) assert.equal(body.order.line_items[0].base_price_money.amount, consent.amountCents - giftCents)
           if (state.lostReply) throw new Error("ambiguous reply")
           return { payment_link: link }
         }
@@ -461,12 +472,12 @@ function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerU
           if (state.orderUnavailable) throw new Error("order unavailable")
           return { order: providerOrder() }
         }
-        if (path === "/v2/payments/" + payment.id) return { payment: { ...payment, status: state.paymentStatus ?? payment.status } }
+        if (path === "/v2/payments/" + payment.id) return { payment: { ...payment, status: state.paymentStatus ?? payment.status, ...state.paymentOverride } }
         assert.fail("unexpected Square request " + path)
       },
     },
   })
-  return { api, state, merchant, open: () => api.openSquareAppointmentCheckout(config, scope, appointment.id, consent),
+  return { api, state, merchant, open: (quoted = consent) => api.openSquareAppointmentCheckout(config, scope, appointment.id, quoted),
     refresh: () => api.refreshSquareAppointmentStatus(config, scope, appointment.id),
     expire: () => api.expireSquareBookingPrepayments(config),
     webhook: (signal) => api.reconcileSquareAppointmentEvent(config, {
@@ -479,6 +490,31 @@ test("Square creates no checkout for a service settled by a booking package", as
   assert.equal(await open(), null)
   assert.equal(state.row, null)
   assert.deepEqual(state.paths, [])
+})
+
+test("Square confirms only the gift remainder for the original seller and location", async () => {
+  const remainder = { ...consent, amountCents: 2250 }
+  const money = { amount: 2250, currency: "USD" }
+  const { merchant, state, open, webhook } = squareServiceFixture({
+    giftCents: 6500, paymentHold: { amountCents: 2250 },
+    sale: { orderOverride: { total_money: money }, paymentOverride: { amount_money: money, total_money: money } },
+  })
+
+  assert.equal(await open(), null)
+  const originalLocation = merchant.locationId
+  merchant.locationId = "replacement-location"
+  assert.equal(await open(remainder), null)
+  merchant.locationId = originalLocation
+  assert.equal(await open(remainder), hostedUrl)
+  assert.equal(await open(remainder), hostedUrl)
+  assert.equal(state.paths.filter((path) => path === "/v2/online-checkout/payment-links").length, 1)
+  await webhook({ eventId: "gift-remainder", paymentId: payment.id })
+  await webhook({ eventId: "gift-remainder", paymentId: payment.id })
+  assert.equal(state.row.amountCents, 2250)
+  assert.equal(state.row.paymentId, payment.id)
+  assert.ok(state.row.paidAt instanceof Date)
+  assert.equal(state.hold.state, "CONFIRMED")
+  assert.equal(state.events.length, 1)
 })
 
 test("Square checkout cannot cross the private pilot's recorded merchant workspace", async () => {

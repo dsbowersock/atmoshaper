@@ -1,3 +1,5 @@
+import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
+import { bookingCreditReceipt } from "@/lib/practice-payments/booking-credits"
 import { AppointmentRefundPanel } from "../appointment-refund-panel"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
@@ -87,6 +89,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     select: { id: true, serviceName: true },
   }) : []
   const receipt = appointment.squarePayment
+  const credit = appointment.bookingGroup?.creditRedemption
   const checkoutPending = receipt?.dispatchStartedAt && !receipt.paidAt && !receipt.orderCanceledAt
   const statusLabel = receipt?.checkoutUrl ? "Check payment status"
     : receipt?.checkoutSearchCursor || receipt?.checkoutSearchOffset ? "Continue looking for the original checkout"
@@ -101,9 +104,10 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       </Link>
       {location && <FixedLocationDetails location={location} />}
       {practiceId && <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>}
+      {credit?.giftState && <BookingCreditReceiptSummary credit={bookingCreditReceipt(credit)} remainderPaid={Boolean(receipt?.paidAt)} />}
       <dl className="space-y-2">
         <div><dt className="font-medium">Collecting business</dt><dd>{receipt?.sellerName ?? appointment.originalMerchantLabel}</dd></div>
-        {amountCents !== null && <div><dt className="font-medium">{receipt?.paidAt ? "Amount paid" : "Appointment amount"}</dt>
+        {amountCents !== null && <div><dt className="font-medium">{receipt?.paidAt ? "Amount paid" : credit?.giftState ? "Payment remainder" : "Appointment amount"}</dt>
           <dd>{money.format(amountCents / 100)}</dd></div>}
       </dl>
       {originalHold && hold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before {cardHold ? "card setup" : "payment"} opens.</p>}

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { CalendarOperatorShell } from "@/app/calendar/calendar-operator-shell"
 import { AppSurface } from "@/components/ui/app-surface"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { bookingCreditCurrency } from "@/lib/practice-payments/booking-credit-terms"
 import { canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
@@ -26,7 +27,7 @@ export default async function BookingCreditsPage({ searchParams }: { searchParam
           select: { id: true, name: true, clientVisible: true, priceCents: true, currency: true } },
       } },
       bookingCredits: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
-        select: { id: true, label: true, kind: true, purchaseReference: true, remainingUnits: true, purchasedUnits: true,
+        select: { id: true, label: true, kind: true, purchaseReference: true, remainingUnits: true, purchasedUnits: true, remainingCents: true, purchasedCents: true,
           purchaser: { select: { name: true, email: true } } } },
     },
   })
@@ -47,19 +48,21 @@ export default async function BookingCreditsPage({ searchParams }: { searchParam
   return (
     <CalendarOperatorShell width="standard">
       <Link className="text-sm text-primary underline" href={`/calendar/booking?practice=${encodeURIComponent(practiceId)}`}>Back to Online booking</Link>
-      <AppSurface title={<h1>Passes and packages</h1>} description={practice.name}>
-        {clients.length && services.length
+      <AppSurface title={<h1>Passes, packages and gift credit</h1>} description={practice.name}>
+        {clients.length
           ? <BookingCreditPurchaseForm practiceId={practiceId} clients={clients} services={services} />
-          : <p className="text-sm">Add a client with an account and an eligible service before recording a purchase.</p>}
+          : <p className="text-sm">Add a client with an account before recording a purchase.</p>}
       </AppSurface>
       <AppSurface title={<h2>Recent purchases</h2>}>
         {practice.bookingCredits.length > 0 ? (
           <ul className="divide-y text-sm">
-            {practice.bookingCredits.map(({ id, label, kind, purchaseReference, remainingUnits, purchasedUnits, purchaser }) => (
+            {practice.bookingCredits.map(({ id, label, kind, purchaseReference, remainingUnits, purchasedUnits, remainingCents, purchasedCents, purchaser }) => (
               <li key={id} className="grid gap-1 py-2">
-                <span className="break-words font-medium">{label} · {kind === "PASS" ? "Pass" : "Package"}</span>
+                <span className="break-words font-medium">{label} · {kind === "GIFT" ? "Gift credit" : kind === "PASS" ? "Pass" : "Package"}</span>
                 <span className="break-words">{purchaser.name || purchaser.email || "Client account"} · {purchaseReference}</span>
-                <span>{remainingUnits} of {purchasedUnits} units remaining</span>
+                <span>{remainingCents != null && purchasedCents != null
+                  ? `${formatPaymentMoney(remainingCents)} of ${formatPaymentMoney(purchasedCents)} remaining`
+                  : `${remainingUnits} of ${purchasedUnits} units remaining`}</span>
               </li>
             ))}
           </ul>

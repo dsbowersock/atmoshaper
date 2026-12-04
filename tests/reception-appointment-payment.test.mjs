@@ -192,6 +192,7 @@ test("one front desk can collect ordinary payments for its two granted merchants
       update: async ({ where, data }) => Object.assign([...attempts.values()].find((value) => value.id === where.id), data),
     },
   }
+  db.bookingCreditRedemption = { fields: { amountCents: "fixture-amount" } }
   const { startAppointmentCheckout, listReceptionAppointments, locateReceptionCheckoutReturn, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
     "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {

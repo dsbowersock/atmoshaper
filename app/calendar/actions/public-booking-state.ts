@@ -99,8 +99,10 @@ export function publicBookingSelectionUnavailable(): PublicBookingActionState {
 }
 
 /** Rejects an unredeemable selection without charging or dismissing the reviewed time. */
-export function publicBookingCreditUnavailable(): PublicBookingActionState {
-  return { status: "CREDIT_UNAVAILABLE", message: "This pass or package is no longer available for this booking. Review your payment choice and try again." }
+export function publicBookingCreditUnavailable(gift = false): PublicBookingActionState {
+  return { status: "CREDIT_UNAVAILABLE", message: gift
+    ? "This gift credit is no longer available at the reviewed balance. Refresh your credit balance to review your payment choice."
+    : "This pass or package is no longer available for this booking. Review your payment choice and try again." }
 }
 
 /** Normalizes a limiter delay into the positive integer consumed by client UI. */

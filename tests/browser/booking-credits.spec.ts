@@ -4,6 +4,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { startSoloPracticePaymentFixture } from "./solo-practice-switch-payment"
 
 test.use({ timezoneId: "UTC", locale: "en-US" })
 
@@ -124,7 +125,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     await expect(page.getByText("Recovery package · Package", { exact: true })).toHaveCount(1)
     await record("PASS", `CLASS:${classVariantId}`, "Movement pass", "movement-receipt")
     await outsider.goto(creditsPath)
-    await expect(outsider.getByRole("heading", { name: "Passes and packages" })).toHaveCount(0)
+    await expect(outsider.getByRole("heading", { name: "Passes, packages and gift credit" })).toHaveCount(0)
 
     await Promise.all([reviewAppointment(first, bookPath, date, 9), reviewAppointment(second, bookPath, date, 10)])
     for (const tab of [first, second]) {
@@ -202,5 +203,174 @@ test("prepaid appointment packages and class passes settle once and remain visib
     const users = [owner.id, buyer.id, visitor.id]
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users } } })
     await prisma.user.deleteMany({ where: { id: { in: users } } })
+  }
+})
+
+test("gift credit follows the purchaser and collecting business through a split payment and retry", async ({
+  page, browser, context, baseURL, isMobile,
+}) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !process.env.ATMO_SOLO_SWITCH_STRIPE_PORT,
+    "Requires the explicitly approved disposable database and loopback Stripe fixture.")
+  if (!baseURL) throw new Error("Gift credit QA requires a loopback browser URL.")
+  test.setTimeout(210_000)
+  const payment = await startSoloPracticePaymentFixture(undefined, 2200)
+  if (!payment) throw new Error("Gift credit QA needs the loopback Stripe fixture.")
+  const practiceId = "gift-" + randomUUID()
+  const [owner, buyer, other] = ["owner", "buyer", "other"].map((role) => ({
+    id: practiceId + "-" + role, email: practiceId + "-" + role + "@example.invalid",
+    name: "Synthetic gift " + role, authSessionVersion: 0,
+  }))
+  const actors = [owner, buyer, other]
+  const startsAt = new Date(Date.now() + 2 * 86_400_000)
+  startsAt.setUTCHours(9, 0, 0, 0)
+  const date = startsAt.toISOString().slice(0, 10)
+  const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC" }
+  const customer = await browser.newContext(profile)
+  const outsider = await browser.newContext(profile)
+  const client = await customer.newPage()
+  const otherTab = await outsider.newPage()
+  const booking = "/book/" + practiceId
+  const ledger = "/calendar/booking/credits?practice=" + practiceId
+  const ownerMain = page.locator("main:visible")
+  const clientMain = client.locator("main:visible")
+  const creditLabel = "Birthday gift"
+
+  async function recordGift(amount: string, label: string, reference: string) {
+    await page.goto(ledger)
+    const kind = ownerMain.getByRole("combobox", { name: "Purchase type", exact: true })
+    await kind.selectOption("GIFT")
+    await ownerMain.getByRole("combobox", { name: "Client", exact: true }).selectOption(buyer.id)
+    await ownerMain.getByLabel("Gift credit amount (USD)").fill(amount)
+    await ownerMain.getByLabel("Purchase name").fill(label)
+    await ownerMain.getByLabel("Purchase reference").fill(reference)
+    await ownerMain.getByRole("checkbox", { name: /purchase was already paid/ }).check()
+    await ownerMain.getByRole("button", { name: "Record completed purchase" }).click()
+    await expect(ownerMain.getByText("Completed purchase recorded.")).toBeVisible()
+  }
+
+  async function selectGift(hour: number, label: string, availability: string) {
+    await reviewAppointment(client, booking, date, hour)
+    await clientMain.getByRole("combobox", { name: "Gift credit", exact: true })
+      .selectOption({ label: label + " · " + availability + " available" })
+  }
+
+  async function beginMixedPayment() {
+    await clientMain.getByRole("button", { name: "Continue to payment" }).click()
+    await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
+    await expect(clientMain.getByText("$50.00 from Birthday gift reserved. $22.00 due for this service. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+    await expect(clientMain.getByText("Pay $22.00 to Synthetic Solo Checkout", { exact: false })).toBeVisible()
+    return client.url()
+  }
+
+  async function openStripe(name = "Pay with Stripe") {
+    await clientMain.getByRole("button", { name, exact: true }).click()
+    await expect(client).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/)
+    return client.url()
+  }
+
+  try {
+    await prisma.$transaction([
+      ...actors.map((actor) => prisma.user.create({ data: {
+        ...actor, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((doc) => ({
+          documentKey: doc.key, documentVersion: doc.version,
+        })) },
+      } })),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: practiceId, stripeCustomerId: practiceId,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
+      } }),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic gift practice", timezone: "UTC", bookingPaymentMode: "FULL_PREPAYMENT",
+        bookingPolicy: { create: { enabled: true, approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        clients: { create: { id: buyer.id, userId: buyer.id, displayName: buyer.name } },
+        availabilityRules: { create: {
+          therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(), startMinute: 540, endMinute: 720, timezone: "UTC",
+        } },
+        stripeMerchant: { create: {
+          kind: "EXISTING_STANDARD", accountId: payment.accountId, livemode: false, collectionEnabled: true,
+          sellerIdentityKey: payment.sellerIdentityKey, sellerConfirmedById: owner.id,
+        } },
+        serviceTypes: { create: { name: "Synthetic recovery", durationMinutes: 45,
+          variants: { create: { name: "Recovery visit", durationMinutes: 45, priceCents: 7200 } } } },
+      } }),
+    ])
+    await Promise.all([
+      installSignedInSessionCookie(context, baseURL, owner),
+      installSignedInSessionCookie(customer, baseURL, buyer),
+      installSignedInSessionCookie(outsider, baseURL, other),
+    ])
+    await payment.routeBuyerCheckout(client, baseURL)
+
+    await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
+    await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
+    await expect(ownerMain.getByText("Birthday gift · Gift credit", { exact: true })).toHaveCount(1)
+    await expect(ownerMain.getByText("$50.00 of $50.00 remaining", { exact: true })).toBeVisible()
+    await reviewAppointment(otherTab, booking, date, 9)
+    await expect(otherTab.getByRole("combobox", { name: "Gift credit", exact: true })).toHaveCount(0)
+
+    await selectGift(9, creditLabel, "$50.00")
+    await expect(clientMain.getByText("$22.00 due for this service. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+    const firstBooking = await beginMixedPayment()
+    const firstCheckout = await openStripe()
+    await client.getByRole("button", { name: "Return without paying" }).click()
+    await expect(client).toHaveURL(firstBooking)
+    expect(await openStripe("Return to Stripe Checkout")).toBe(firstCheckout)
+    expect(payment.checkoutCount()).toBe(1)
+    await payment.notifyCheckout(client, firstCheckout, "failed")
+    await payment.notifyCheckout(client, firstCheckout, "failed")
+    await client.goto(firstBooking)
+    await expect(clientMain.getByText("$50.00 returned to Birthday gift.", { exact: true })).toBeVisible()
+    await page.goto(ledger)
+    await expect(ownerMain.getByText("$50.00 of $50.00 remaining", { exact: true })).toBeVisible()
+
+    await selectGift(10, creditLabel, "$50.00")
+    const secondBooking = await beginMixedPayment()
+    await otherTab.goto(secondBooking)
+    await expect(otherTab.getByText("This page could not be found.", { exact: true })).toBeVisible()
+    const secondCheckout = await openStripe()
+    await payment.notifyCheckout(client, secondCheckout, "paid", false)
+    expect(await (await client.request.get(secondBooking)).text()).not.toContain("Stripe confirmed a payment of $22.00")
+    await client.getByRole("button", { name: "Pay $22.00", exact: true }).click()
+    await expect(clientMain.getByText("Your booking is confirmed.", { exact: true })).toBeVisible()
+    await expect(clientMain.getByText("$50.00 from Birthday gift applied. $22.00 paid. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+    await payment.notifyCheckout(client, secondCheckout, "paid")
+    expect(payment.checkoutCount()).toBe(2)
+
+    await recordGift("100", "Full gift", "synthetic-full-gift")
+    await selectGift(11, "Full gift", "$100.00")
+    await expect(clientMain.getByText("$0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+    const submitted = client.waitForRequest((request) => request.method() === "POST"
+      && new URL(request.url()).pathname === booking && Boolean(request.headers()["next-action"]))
+    await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
+    const original = await submitted
+    await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
+    await expect(clientMain.getByText("$72.00 from Full gift applied. $0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+    const sent = await original.allHeaders()
+    const replay = await client.request.post(original.url(), {
+      headers: { "next-action": sent["next-action"], "content-type": sent["content-type"], "accept": sent.accept },
+      data: original.postDataBuffer()!,
+    })
+    expect(await replay.text()).toContain('"status":"SUCCESS"')
+    expect(payment.checkoutCount()).toBe(2)
+    await page.goto(ledger)
+    await expect(ownerMain.getByText("$0.00 of $50.00 remaining", { exact: true })).toBeVisible()
+    await expect(ownerMain.getByText("$28.00 of $100.00 remaining", { exact: true })).toBeVisible()
+    await page.goto(`/calendar?practice=${practiceId}&date=${date}&view=agenda`)
+    await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(2)
+  } finally {
+    await Promise.all([customer.close(), outsider.close()])
+    try {
+      await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
+      await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
+      await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId } } })
+      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: actors.map(({ id }) => id) } } })
+      await prisma.user.deleteMany({ where: { id: { in: actors.map(({ id }) => id) } } })
+    } finally {
+      await payment.close()
+    }
   }
 })

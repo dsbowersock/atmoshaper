@@ -23,7 +23,7 @@ import {
   clientBookingActions, clientBookingTokenId, isClientBookingId, verifyClientBookingToken,
 } from "./client-booking-access"
 
-import { bookingCreditReceipt, bookingCreditReceiptSelect } from "@/lib/practice-payments/booking-credits"
+import { bookingCreditReceipt, bookingCreditReceiptSelect, finishGiftCreditReservation } from "@/lib/practice-payments/booking-credits"
 
 const bookingInclude = {
   practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
@@ -396,6 +396,7 @@ export async function updateClientBooking(
       if (groupId && (hold?.state === "AWAITING_APPROVAL" || hold?.state === "AWAITING_PAYMENT")) {
         // A later paid receipt still has its original operation and can enter payment review.
         await tx.bookingPrepayment.update({ where: { bookingGroupId: groupId }, data: { state: "RELEASED" } })
+        if (hold.policyVersion === FULL_PREPAYMENT_POLICY) await finishGiftCreditReservation(tx, groupId, false)
       }
       await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })
       await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: eventIds } } })

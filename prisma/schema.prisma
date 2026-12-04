@@ -3561,6 +3561,7 @@ model BookingGroup {
 enum BookingCreditKind {
   PASS
   PACKAGE
+  GIFT
 }
 
 enum BookingCreditTarget {
@@ -3568,7 +3569,13 @@ enum BookingCreditTarget {
   CLASS
 }
 
-/// Owner-attested prepaid units from an already completed purchase.
+enum BookingGiftCreditState {
+  RESERVED
+  APPLIED
+  RELEASED
+}
+
+/// Owner-attested prepaid units or a money balance from an already completed purchase.
 model BookingCredit {
   id                String                @id @default(cuid())
   practiceId        String
@@ -3578,13 +3585,15 @@ model BookingCredit {
   kind              BookingCreditKind
   target            BookingCreditTarget
   label             String
-  serviceVariantId  String
+  serviceVariantId  String?
   merchantKey       String
   merchantProvider  String
   merchantRef       String
   currency          String
   purchasedUnits    Int
   remainingUnits    Int
+  purchasedCents    Int?
+  remainingCents    Int?
   createdAt         DateTime              @default(now())
   practice          Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   purchaser         User                  @relation("BookingCreditPurchaser", fields: [purchaserUserId], references: [id], onDelete: Cascade)
@@ -3612,6 +3621,9 @@ model BookingCreditRedemption {
   amountCents           Int
   currency              String
   remainingUnits        Int
+  remainingCents        Int?
+  serviceAmountCents    Int?
+  giftState             BookingGiftCreditState?
   reviewedPaymentPolicy String                    @default("")
   createdAt             DateTime                  @default(now())
   credit                BookingCredit             @relation(fields: [creditId], references: [id], onDelete: Cascade)

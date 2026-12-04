@@ -71,7 +71,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       {model.couplesBooking && <p className="font-medium">Couples visit</p>}
       {model.successiveVisit && <p className="font-medium">Multi-service visit</p>}
       {model.concurrentPackage && <p className="font-medium">{model.concurrentPackage}</p>}
-      {model.credit && <BookingCreditReceiptSummary credit={model.credit} />}
+      {model.credit && <BookingCreditReceiptSummary credit={model.credit} remainderPaid={model.hasPayment} />}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
       <ul className="space-y-3">

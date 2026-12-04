@@ -54,6 +54,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
     calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
     bookingGroup: { update: async () => {} },
+    bookingCreditRedemption: { updateManyAndReturn: async () => [] },
     bookingReplacement: { findUnique: async () => null },
     practiceMembership: { findMany: async () => [] },
     practiceStripeMerchant: { findFirst: async () => null },
@@ -98,6 +99,36 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   })
   return { actions, clientBookings, appointment, hold, operations, tx }
 }
+
+test("a failed mixed payment releases the gift once, while a confirmed charge commits it once", async () => {
+  for (const outcome of ["FAILED", "PAID"]) {
+    const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+    let giftState = "RESERVED"
+    let availableCents = 0
+    tx.bookingCreditRedemption.updateManyAndReturn = async ({ where, data }) => {
+      assert.equal(where.bookingGroupId, hold.bookingGroupId)
+      if (giftState !== where.giftState) return []
+      giftState = data.giftState
+      return [{ creditId: "gift", amountCents: 5500 }]
+    }
+    tx.bookingCredit = { update: async ({ where, data }) => {
+      assert.equal(where.id, "gift")
+      availableCents += data.remainingCents.increment
+    } }
+
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    assert.equal(appointment.status, outcome === "PAID" ? "CONFIRMED" : "CANCELLED")
+    assert.equal(giftState, outcome === "PAID" ? "APPLIED" : "RELEASED")
+    assert.equal(availableCents, outcome === "PAID" ? 0 : 5500)
+
+    if (outcome === "FAILED") {
+      await actions.settleBookingPrepayment(tx, hold, "PAID")
+      assert.equal(hold.state, "PAID_REVIEW")
+      assert.equal(availableCents, 5500)
+    }
+  }
+})
 
 test("a replacement only releases the original after verified payment confirms the new booking", async () => {
   for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED", "PAID_AFTER_PROPOSAL_CHANGED"]) {
