@@ -75,7 +75,6 @@ async function buildPublicBookingFixtureBundle() {
   const navigationPath = path.join(fixtureRoot, "navigation.js")
   const linkPath = path.join(fixtureRoot, "link.js")
   const uiPath = path.join(fixtureRoot, "ui.js")
-  const constantsPath = path.join(fixtureRoot, "constants.js")
   const utilsPath = path.join(fixtureRoot, "utils.js")
   const entryPath = path.join(fixtureRoot, "entry.js")
 
@@ -83,15 +82,16 @@ async function buildPublicBookingFixtureBundle() {
     path.join(projectRoot, "app/book/[practiceSlug]/booking-picker.tsx"),
     "utf8",
   )))
-  // The picker is emitted into a temporary directory, so its real child
-  // components and the venue formatter need fixture-local module addresses.
+  // Compile the picker's TypeScript dependencies into the same temporary fixture.
   const sourceDependencies = {
     "../fixed-location-details$": "app/book/fixed-location-details.tsx",
+    "../booking-credit-choice$": "app/book/booking-credit-choice.tsx",
     "@/app/book/booking-attendee-fields$": "app/book/booking-attendee-fields.tsx",
     "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
     "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
     "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
     "@/lib/mobile-practice-visits$": "lib/mobile-practice-visits.ts",
+    "@/lib/practice-payments/booking-credit-terms$": "lib/practice-payments/booking-credit-terms.ts",
   }
   const pickerDependencies = Object.fromEntries(Object.entries(sourceDependencies).map(([specifier, source]) => {
     const compiledPath = path.join(bundleRoot, `${path.basename(source, path.extname(source))}.js`)
@@ -177,7 +177,6 @@ async function buildPublicBookingFixtureBundle() {
       return React.createElement("button", { ...props, ref }, children);
     });
   `)
-  writeFileSync(constantsPath, "export const MAX_PUBLIC_ADD_ONS = 3;\n")
   writeFileSync(utilsPath, "export function cn(...values) { return values.filter(Boolean).join(' '); }\n")
   writeFileSync(entryPath, `
     import React from "react";
@@ -204,13 +203,14 @@ async function buildPublicBookingFixtureBundle() {
       durationMinutes,
       priceCents: 9000,
       currency: "USD",
+      providerIds: anyProvider ? ["provider-1", "provider-2"] : ["provider-1"],
     });
     const model = {
       practiceId: "practice-browser-qa",
       practiceSlug: "browser-qa",
       practiceName: "Browser QA Practice",
       timeZone: "UTC",
-      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false,
+      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false, teamSequencingEnabled: true,
         prepaymentPolicyVersion: params.get("prepayment") === "1" ? "full-prepayment-v1" : undefined },
       viewer: { isSignedIn: signedIn },
       primaryServices: [{
@@ -259,7 +259,8 @@ async function buildPublicBookingFixtureBundle() {
           "@/components/ui/separator$": uiPath,
           "@/lib/practice-payments/booking-prepayment$": path.join(projectRoot, "lib/practice-payments/booking-prepayment.js"),
           "@/lib/practice-payments/booking-card-reserve$": path.join(projectRoot, "lib/practice-payments/booking-card-reserve.js"),
-          "@/lib/public-booking-constants$": constantsPath,
+          "@/lib/practice-payments/domain$": path.join(projectRoot, "lib/practice-payments/domain.js"),
+          "@/lib/public-booking-constants$": path.join(projectRoot, "lib/public-booking-constants.js"),
           "@/lib/public-booking-picker$": path.join(projectRoot, "lib/public-booking-picker.js"),
           "@/lib/utils$": utilsPath,
           "next/link$": linkPath,
