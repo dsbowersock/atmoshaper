@@ -9,6 +9,7 @@
 - Pay-at-appointment collects the remainder under the booking's original merchant. Ordinary Stripe and Square checkout collect the stored USD remainder if the original seller is still verifiable.
 - Full prepayment permits gift-only confirmation and mixed Stripe or Square checkout on an eligible collecting route. Online mixed checkout requires a remainder of at least $0.50. Deposit, card-to-reserve, class, grouped and delegated bookings use their existing payment policies.
 - A mixed checkout reserves gift money in its booking transaction. Verified provider settlement commits the reservation. Failure, expiry, or cancellation before payment releases the reservation once. Late external payments follow original-merchant review.
+- A mixed request awaiting practice approval expires once it is too late to open the minimum checkout window. The expiry sweep releases its slot and reserved gift balance under the same lock used for payment settlement.
 - The ledger keeps the gift amount, original service total, reviewed balance, exact seller, and commitment ID. #220 can restore applied credit under the approved cancellation policy. Reservation release and cancellation-policy restoration are distinct operations.
 
 ## Verification
@@ -20,5 +21,7 @@ Verify the owner purchase and client checkout from the booking and Calendar scre
 Application head `281c30b7f7c6c673ee85f381bdea11e59b13b183` incorporates the integrated Square deposit head `528592d1`. Both Chromium projects passed the gift journey and the neighboring pass and package journey. The gift journey checked a $50 gift plus a $22 Stripe payment, a $100 gift covering the visit with $28 left, exact booking replay, duplicate payment notifications, and the staff Calendar entry.
 
 A total of 174 focused tests passed across booking, waitlist, card and prepayment, provider ingress, and reception. The Square test verified a single remainder checkout and settlement at the original location. The ordinary Stripe test verified that both buyer and reception see the reduced amount and that a reconnected account cannot charge it. TypeScript, scoped ESLint, Prisma validation, and clean and populated upgrade migrations passed. The upgrade preserved the prior package balance, original merchant, and commitment.
+
+The approval expiry regression races two sweeps, then retries. It verifies that the slot and balance are released once, while future requests, ordinary approvals, and applied credit retain their existing state.
 
 Processor results come from the controlled Stripe fixture and in-process Square adapter. Any processor sandbox acceptance uses a separately approved test environment.

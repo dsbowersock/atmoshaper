@@ -273,8 +273,8 @@ export async function sweepExpiredBookingPrepayments(db: Db = prisma, scope: Pri
   })
   const release = async (tx: Db, groupId: string) => {
     const hold = await lockBookingPrepayment(tx, groupId)
-    // A Checkout may have crossed the dispatch boundary while this sweep waited.
-    if (hold?.state === "AWAITING_PAYMENT" && await tx.bookingPrepayment.findFirst({
+    // An approval or Checkout dispatch may have changed eligibility while this sweep waited.
+    if ((hold?.state === "AWAITING_APPROVAL" || hold?.state === "AWAITING_PAYMENT") && await tx.bookingPrepayment.findFirst({
       where: { bookingGroupId: groupId, ...elapsed }, select: { bookingGroupId: true },
     })) {
       await finishHold(tx, hold, await lockPrepaymentRows(tx, groupId), "RELEASED")

@@ -136,7 +136,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
         && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed."
           : deposit ? "Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
       {deposit && cancelled && <p role="status">This appointment was canceled.</p>}
-      {originalHold && deposit && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
+      {originalHold && (deposit || credit?.giftState) && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
         && <Link className="underline" href={"/calendar/my-bookings?appointment=" + encodeURIComponent(appointment.id)}>Manage booking</Link>}
       {waitlistFeeWaived && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
       {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">
