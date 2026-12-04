@@ -22,6 +22,8 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   const [creditValue, setCreditValue] = useState("")
   const reserve = reserveClassSeat.bind(null, practiceId, classId, startsAt, endsAt)
   const reserveWithRecovery = async (previous: ClassActionState, form: FormData): Promise<ClassActionState> => {
+    // Form reset can clear the native select after a lost response. Retry the reviewed quote.
+    form.set("bookingCredit", creditValue)
     try {
       return await reserve(previous, form)
     } catch {
@@ -44,7 +46,7 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   return (
     <form action={submit} className="space-y-2">
       <p className="text-sm">{remaining} {remaining === 1 ? "seat available" : "seats available"}</p>
-      {creditChoices && <BookingCreditSelectionField label="Class pass or package" choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} required />}
+      {creditChoices && <BookingCreditSelectionField key={result.status} label="Class pass or package" choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} required />}
       <Button type="submit" size="sm" disabled={pending || Boolean(creditChoices && !creditValue)}>
         {pending ? "Reserving…" : creditChoices ? "Reserve with credit" : dropIn ? "Reserve a drop-in seat" : "Reserve a seat"}
       </Button>

@@ -160,7 +160,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     expect(outcomes.filter(Boolean)).toHaveLength(1)
     const winner = outcomes[0] ? first : second
     await winner.getByRole("link", { name: "Manage booking" }).click()
-    await expect(winner.getByText(/Recovery package applied\. \$0\.00 due/)).toBeVisible()
+    await expect(winner.getByRole("main").getByText(/Recovery package applied\. \$0\.00 due/)).toBeVisible()
 
     // The class form retries the same seat if the server commits but the client loses the response.
     await first.goto(bookPath)
@@ -169,9 +169,12 @@ test("prepaid appointment packages and class passes settle once and remain visib
     let lostReply = false
     await first.route(`**${bookPath}`, async (route) => {
       if (!lostReply && route.request().method() === "POST" && route.request().headers()["next-action"]) {
-        await route.fetch()
+        const committed = await route.fetch()
+        const body = await committed.text()
+        expect(committed.status()).toBe(200)
+        expect(body).toContain('"status":"reserved"')
         lostReply = true
-        await route.abort()
+        await route.fulfill({ status: 503, contentType: "text/plain", body: "Synthetic response loss." })
       } else {
         await route.continue()
       }
@@ -187,10 +190,11 @@ test("prepaid appointment packages and class passes settle once and remain visib
     await expect(outsider.getByText(/Movement pass/)).toHaveCount(0)
 
     await page.goto(`/calendar/classes/${classEventId}`)
-    await expect(page.getByText("1 of 1 seats reserved")).toBeVisible()
-    await expect(page.getByText("Pass applied · Synthetic Credit Practice")).toBeVisible()
+    const staffCalendar = page.getByRole("main")
+    await expect(staffCalendar.getByText("1 of 1 seats reserved", { exact: true }).filter({ visible: true })).toBeVisible()
+    await expect(staffCalendar.getByText("Pass applied · Synthetic Credit Practice", { exact: true }).filter({ visible: true })).toBeVisible()
     await page.goto(creditsPath)
-    await expect(page.getByText("0 of 1 units remaining")).toHaveCount(2)
+    await expect(page.getByRole("main").getByText("0 of 1 units remaining", { exact: true }).filter({ visible: true })).toHaveCount(2)
   } finally {
     await Promise.all([buyerContext.close(), visitorContext.close()])
     await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })

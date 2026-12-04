@@ -63,7 +63,7 @@ export async function reserveClassSeat(
   }
 
   try {
-    const result = await prisma.$transaction(async (tx): Promise<ClassActionState> => {
+    return await prisma.$transaction(async (tx): Promise<ClassActionState> => {
       const policy = await classReservationPolicy(tx, practiceId, userId)
       if (!policy) return unavailable
 
@@ -118,8 +118,6 @@ export async function reserveClassSeat(
       await tx.calendarClassWaitlistEntry.deleteMany({ where: { classId, practiceClientId: client.id } })
       return { status: "reserved", credit }
     })
-    if (selection && result.status === "reserved") refresh()
-    return result
   } catch (error) {
     if (error instanceof BookingCreditUnavailableError) return { status: "error", message: "This pass or package is no longer available for this class." }
     console.error("Unable to reserve class seat", error)
