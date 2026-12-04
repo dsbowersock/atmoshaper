@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 solo-practice switch acceptance
+
+Integrated #181 at `27e59496` and #228 at `88f76c05`. The synthetic solo practice previewed and imported its setup, published a link, accepted a booking, confirmed and moved it, settled a reception payment through a loopback adapter, and booked again from the paid visit. Both Chromium projects verified exact cancellation emails and a single persisted winner across simultaneous claims. [Acceptance and fixtures](superpowers/plans/2026-12-03-solo-practice-switch.md) · [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 scheduling spec integration batches 4–5
 
 Integrated #227 at `3125703d` and combined #180 and #212 at `4613e17f`. Staff can preview and import schedules and appointments, including a practice decision about notices. Exact-opening emails use durable post-cancellation release records. Clients review replacement terms, and the original remains reserved until the replacement confirms. Disposable database and controlled mail tests exercised these workflows. #228 can start. [Integration checkpoints and reviews](superpowers/plans/2026-12-03-spec-178-integration.md)

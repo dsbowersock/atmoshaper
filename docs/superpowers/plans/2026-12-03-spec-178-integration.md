@@ -151,6 +151,16 @@ The Calendar recovery, practice-departure, and session fixtures now register the
 
 #181 has no direct dependents. #183 is active from the waitlist cancellation frontier, while #228 continues the first solo-practice switching journey.
 
+### Batch 7 · Solo-practice switching acceptance
+
+**Integrated head** `88f76c054fafb872f683890534626e247b20c326` · **Ticket** #228
+
+A synthetic solo practice previewed and imported clients, services, staff hours, and upcoming appointments. Both Chromium projects checked duplicates and import notice choices, published the practice’s booking link, and verified the client appointment and Calendar reservation. They confirmed attendance, rescheduled, completed a $72 synthetic reception payment, verified both receipts, and booked again from the paid visit.
+
+Cancellation sent the exact opening to two eligible clients and excluded the unsuitable request. The repeated cancellation kept a single notice per recipient. Simultaneous claims produced one appointment visible in the winner’s bookings and the staff Calendar.
+
+Desktop and mobile passed both complete journeys with no skips, using disposable PostgreSQL, loopback mail and payment adapters, and an isolated fixture clock. TypeScript, targeted lint, all 162 CI harness checks and their 48 browser project and spec pairs, and all 76 local migrations passed. #228 has no direct dependents. Timed offers (#183) and one-off classes (#203) are active.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -161,4 +171,6 @@ The CodeRabbit CLI authenticated under its dedicated permission profile. Both th
 
 The initial review corrections are integrated at `d5a5245d0fc7856608eebf25f2263f277e0f3157`. The six-path correction requires current cancellation terms for fresh client bookings, retains exact replay, preserves the rebooking service through both authentication entry points, and refreshes booking details and retry feedback. #212 had already repaired guest navigation between fragments. The correction adds a regression for changing and returning to the fragment.
 
-The correction worktree passed six desktop and mobile browser cases, 58 focused booking action cases, TypeScript, targeted lint, and migration checks. The exact merged correction paths match the tested worktree. The prior published head `52036321` passed 432 booking and Calendar regression checks with three gated skips when run with standard file isolation. Codex and CodeRabbit follow-up coverage remains pending for the applicable correction delta.
+The correction worktree passed six desktop and mobile browser cases, 58 focused booking action cases, TypeScript, targeted lint, and migration checks. The exact merged correction paths match the tested worktree and the combined desktop and mobile retry passed all six cases. The prior published head `52036321` passed 432 booking and Calendar regression checks with three gated skips when run with standard file isolation. Codex and CodeRabbit follow-up coverage remains pending for the applicable correction delta.
+
+Codex completed the 92-path PR review at `52036321`. It found that an expired session could drop replacement intent during sign-in. The rebooking-service correction already preserves the selected service. The remaining replacement callback finding is pending a focused correction.
