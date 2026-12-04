@@ -65,3 +65,27 @@ changed-file lint, Prisma generation and schema validation, and Git diff
 check passed. A fresh database replayed 110 migrations. A populated database
 upgraded from 109 to 110 and retained the original variant, appointment,
 booking group, and prepayment records.
+
+## Independent review and reconciliation with #216
+
+The independent review reproduced an exact retry returning a conflict after
+the first provider-offer booking committed. The booking group now saves the
+accepted offer quote and checks it and the recorded merchant on retry. The
+regression recovered the original guest management link and Stripe or Square
+checkout link after a price edit, including a Stripe deposit. Changed service,
+provider, quote, or deposit terms returned a conflict without a second write.
+Earlier forms still replay their original bookings.
+
+Review also reproduced a waitlist entry requiring a provider who could no
+longer deliver the selected offer. Admission now checks the published offer
+and add-ons against the current roster and team sequencing policy. A provider
+preference can still be fulfilled by another eligible provider.
+
+The desktop and mobile journeys passed on reconciled application revision
+`80ee716f65d886903e6742d96fc629525a7bd286`. The final 225 focused checks,
+TypeScript, changed-file lint, Prisma generation and schema validation, and
+Git diff check passed. The disposable database replayed 111 migrations. A
+populated database applied migration 111 over the exact #216 baseline and
+retained the existing variant, appointment, booking group, and payment
+records, including the frozen Stripe deposit. Older groups have a null
+accepted-offer key and older variants inherit their service roster.

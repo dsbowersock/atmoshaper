@@ -161,6 +161,7 @@ function loadWaitlistAction({
   hasBookableOption = false,
   catalogProviders = [{ userId: "provider-1", publiclyBookable: true }],
   offerProviders = {},
+  teamSequencingEnabled = true,
   fixedLocations = [],
   failFirstTransaction = false,
   failFirstRevalidation = false,
@@ -513,7 +514,7 @@ function loadWaitlistAction({
               publicLocationLabel: "Main studio",
               fixedLocations,
             },
-            policy: {},
+            policy: { teamSequencingEnabled },
             providers: catalogProviders,
             variants: [input.primaryServiceVariantId, ...input.addOnServiceVariantIds].map((id) => ({
               id, eligibleProviderIds: offerProviders[id] ?? [], serviceType: { eligibleProviderIds: [] },
@@ -836,6 +837,18 @@ describe("public booking waitlist traffic", () => {
     assert.equal((await preferred.joinBookingWaitlist({ status: "IDLE" }, form("PREFERRED"))).status, "SUCCESS")
     assert.equal(preferred.waitlistRows[0].preferredProviderId, "provider-1")
     assert.equal(preferred.waitlistRows[0].providerPreference, "PREFERRED")
+  })
+
+  it("admits waitlist add-ons only when the practice can assign all services", async () => {
+    const catalogProviders = ["provider-1", "provider-2"].map((userId) => ({ userId, publiclyBookable: true }))
+    const offerProviders = { "primary-60": ["provider-1"], "addon-15": ["provider-2"] }
+    const solo = loadWaitlistAction({ catalogProviders, offerProviders, teamSequencingEnabled: false })
+    assert.deepEqual(await solo.joinBookingWaitlist({ status: "IDLE" }, waitlistForm()), publicBookingStateModule.publicBookingUnavailable())
+    assert.equal(solo.waitlistRows.length, 0)
+
+    const team = loadWaitlistAction({ catalogProviders, offerProviders, teamSequencingEnabled: true })
+    assert.equal((await team.joinBookingWaitlist({ status: "IDLE" }, waitlistForm())).status, "SUCCESS")
+    assert.deepEqual(team.waitlistRows[0].addOnServiceVariantIds, ["addon-20", "addon-15"])
   })
 
   const textNoticeSelection = {
