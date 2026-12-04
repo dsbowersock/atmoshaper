@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { hashPassword } from "../../lib/auth-security.js"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -18,6 +19,7 @@ for (const actor of ["guest", "account"] as const) {
     const owner = { id: `operator-${run}`, name: "Synthetic provider", email: `operator-${run}@example.invalid`, authSessionVersion: 0 }
     const provider = { id: `provider-${run}`, name: "Replacement provider", email: `provider-${run}@example.invalid`, authSessionVersion: 0 }
     const buyer = { id: `buyer-${run}`, name: "Synthetic buyer", email: `buyer-${run}@example.invalid`, authSessionVersion: 0 }
+    const buyerPassword = `synthetic-password-${run}!`
     const practiceId = `move-${run}`
     const serviceId = `service-${run}`
     const variantId = `variant-${run}`
@@ -32,10 +34,14 @@ for (const actor of ["guest", "account"] as const) {
     const replacementTime = /^10:00\sAM–10:30\sAM$/
 
     // The visible server-rendered form can precede its interactive React state.
-    async function clickInteractive(button: Locator) {
-      await expect.poll(() => button.evaluate((node) =>
+    async function waitForReactHydration(locator: Locator) {
+      await expect.poll(() => locator.evaluate((node) =>
         Object.keys(node).some((property) => property.startsWith("__reactProps")),
       )).toBe(true)
+    }
+
+    async function clickInteractive(button: Locator) {
+      await waitForReactHydration(button)
       await button.click()
     }
 
@@ -105,6 +111,11 @@ for (const actor of ["guest", "account"] as const) {
           .map((line) => JSON.parse(line) as { recipient: string; data: string })
           .filter((message) => message.recipient === owner.email && message.data.includes("/appointment-waitlist/openings/"))
       }
+      if (actor === "account") {
+        await prisma.user.update({ where: { id: buyer.id }, data: {
+          passwordCredential: { create: { passwordHash: await hashPassword(buyerPassword) } },
+        } })
+      }
       await installSignedInSessionCookie(context, baseURL, owner)
       if (actor === "account") await installSignedInSessionCookie(anonymous, baseURL, buyer)
       await client.goto(`/book/${practiceId}`)
@@ -123,10 +134,59 @@ for (const actor of ["guest", "account"] as const) {
         prisma.serviceVariant.update({ where: { id: variantId }, data: { priceCents: 7500 } }),
       ])
 
-      async function selectReplacement(withAddOn = false) {
-        await client.evaluate(() => document.fonts.ready.then(() => undefined))
-        await clickInteractive(client.getByRole("link", { name: "Reschedule booking" }))
-        await expect(client).toHaveURL(/\?reschedule=/)
+      if (actor === "account") {
+        const replacementLink = await client.getByRole("link", { name: "Reschedule booking" }).getAttribute("href")
+        const appointmentId = new URL(originalUrl).searchParams.get("appointment")
+        if (!replacementLink || !appointmentId) throw new Error("The account booking needs a replacement link.")
+        const bookingPath = `/book/${practiceId}`
+        const callback = `${bookingPath}?service=${variantId}&reschedule=${appointmentId}`
+        const entry = `${replacementLink}&service=${variantId}&callbackUrl=https%3A%2F%2Fexample.invalid#unused`
+        const signIn = client.getByRole("link", { name: "Sign in", exact: true })
+        const register = client.getByRole("link", { name: "Create free account", exact: true })
+
+        async function expectAccountCallbacks(destination: string) {
+          await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(destination)}`)
+          await expect(register).toHaveAttribute("href", `/register?callbackUrl=${encodeURIComponent(destination)}`)
+        }
+
+        await prisma.bookingPolicy.update({ where: { practiceId }, data: { requireClientAccount: true } })
+        await installSignedInSessionCookie(anonymous, baseURL, buyer, -60)
+        await client.goto(replacementLink)
+        await expectAccountCallbacks(`${bookingPath}?reschedule=${appointmentId}`)
+        await client.goto(entry)
+        await expectAccountCallbacks(callback)
+        await client.goto(`${bookingPath}?reschedule=guest#synthetic-guest-capability`)
+        await expect(client.getByText("This replacement cannot be booked online", { exact: true })).toBeVisible()
+        await expect(register).toHaveCount(0)
+
+        await prisma.bookingPolicy.update({ where: { practiceId }, data: { requireClientAccount: false } })
+        await prisma.providerBookingPolicy.createMany({ data: [owner.id, provider.id].map((providerUserId) => ({
+          practiceId, providerUserId, requireClientAccount: true,
+        })) })
+        await anonymous.clearCookies()
+        await client.goto(`${bookingPath}?reschedule=${"a".repeat(81)}`)
+        await expectAccountCallbacks(bookingPath)
+        await client.goto(`${bookingPath}?reschedule=guest#synthetic-guest-capability`)
+        await expectAccountCallbacks(bookingPath)
+        await client.goto(entry)
+        await expectAccountCallbacks(callback)
+
+        await page.goto(callback)
+        await expect(page.getByText("This booking cannot be moved online", { exact: true })).toBeVisible()
+
+        await register.click()
+        const signInInstead = client.getByRole("link", { name: "Sign in instead" })
+        await expect(signInInstead).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(callback)}`)
+        await signInInstead.click()
+        const emailSubmit = client.getByRole("button", { name: "Sign in with email" })
+        await waitForReactHydration(emailSubmit)
+        await client.getByLabel("Email", { exact: true }).fill(buyer.email)
+        await client.getByLabel("Password", { exact: true }).fill(buyerPassword)
+        await emailSubmit.click()
+        await expect(client).toHaveURL(new URL(callback, baseURL).href)
+      }
+
+      async function selectReplacementTime(withAddOn = false) {
         await expect(client.getByRole("button", { name: /Synthetic session.*\$75\.00/ })).toBeVisible()
         if (withAddOn) await client.getByRole("button", { name: /Synthetic add-on.*Extra time/ }).click()
         await showTimes(client)
@@ -137,7 +197,15 @@ for (const actor of ["guest", "account"] as const) {
         await expect(client.getByText(/Synthetic massage cancellation policy. New cancellation terms./)).toBeVisible()
       }
 
-      await selectReplacement()
+      async function selectReplacement(withAddOn = false) {
+        await client.evaluate(() => document.fonts.ready.then(() => undefined))
+        await clickInteractive(client.getByRole("link", { name: "Reschedule booking" }))
+        await expect(client).toHaveURL(/\?reschedule=/)
+        await selectReplacementTime(withAddOn)
+      }
+
+      if (actor === "account") await selectReplacementTime()
+      else await selectReplacement()
       if (actor === "account") {
         // Another client takes the selected time after this review opened.
         const conflictStart = new Date(+start + 60 * 60_000)

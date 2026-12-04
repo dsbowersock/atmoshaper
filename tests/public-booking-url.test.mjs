@@ -76,6 +76,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/booking-waitlist-openings": {},
+    "@/lib/booking-waitlist-mail": {},
     "@/lib/client-booking-access": {},
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
@@ -93,6 +94,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},
     "./[practiceSlug]/booking-picker": {},
+    "./public-class-schedule": { PublicClassSchedule: () => null },
     "./booking-replacement-picker": {},
   })
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })

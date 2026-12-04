@@ -7,7 +7,7 @@ import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-p
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
-import { accountClientBookingHref } from "@/lib/client-booking-access"
+import { accountClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
@@ -18,6 +18,7 @@ import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMer
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
+import { PublicClassSchedule } from "./public-class-schedule"
 import { BookingReplacementPicker } from "./booking-replacement-picker"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
@@ -254,15 +255,25 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
     ? requestedService : undefined
   const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
+  const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
+    <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
+      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} />
+  ) : null
   const guestReschedule = reschedule === "guest"
+  const bookingReturnPath = rebookReturnPath ?? currentBookingPath
+  // The replacement action checks account and practice ownership after sign-in.
+  const accountReturnPath = !openingPath && !guestReschedule && reschedule && isClientBookingId(reschedule)
+    ? `${bookingReturnPath}${rebookReturnPath ? "&" : "?"}reschedule=${encodeURIComponent(reschedule)}`
+    : bookingReturnPath
   if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>
+        {classSchedule}
         <BookingShellSection>
           {guestReschedule
             ? <AppSurface title="This replacement cannot be booked online"
                 description="This practice requires an account or online payment. Your original booking remains in place. Contact the practice to move it." />
-            : <AccountRequiredCard bookingPath={rebookReturnPath ?? currentBookingPath} />}
+            : <AccountRequiredCard bookingPath={accountReturnPath} />}
         </BookingShellSection>
       </BookingShell>
     )
@@ -379,10 +390,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           </nav>
         </BookingShellSection>
       ) : null}
+      {classSchedule}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>
-            <AccountRequiredCard bookingPath={rebookReturnPath ?? currentBookingPath} />
+            <AccountRequiredCard bookingPath={accountReturnPath} />
           </BookingShellSection>
         ) : (
           <BookingShellSection>

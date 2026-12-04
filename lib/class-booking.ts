@@ -1,0 +1,79 @@
+import "server-only"
+
+import type { CalendarClassAttendance, Prisma } from "@prisma/client"
+import { isPublicBookingProvider } from "@/lib/booking-policy"
+import { prisma } from "@/lib/prisma"
+
+export const CLASS_ATTENDANCE_LABELS: Record<CalendarClassAttendance, string> = {
+  RESERVED: "Reserved",
+  CHECKED_IN: "Checked in",
+  ATTENDED: "Attended",
+  NO_SHOW: "No-show",
+}
+
+export function classRosterPath(eventId: string) {
+  return `/calendar/classes/${encodeURIComponent(eventId)}`
+}
+
+/** A legacy free-text room is a display label and cannot admit online seat claims. */
+export function publicClassWhere(practiceId: string, now: Date): Prisma.CalendarClassWhereInput {
+  return {
+    clientVisible: true,
+    enrollmentStatus: "OPEN",
+    room: { practiceId, active: true },
+    event: { practiceId, kind: "CLASS", status: "CONFIRMED", blocksAvailability: true, visibility: "CLIENT_VISIBLE", endsAt: { gt: now } },
+    instructor: { practiceMemberships: { some: { practiceId, role: { in: ["OWNER", "THERAPIST"] } } } },
+  }
+}
+
+export function staffClassScope(userId: string): Prisma.CalendarClassWhereInput {
+  return { OR: [
+    { event: { practice: { memberships: { some: { userId, role: { in: ["OWNER", "STAFF"] } } } } } },
+    { instructorId: userId, event: { practice: { memberships: { some: { userId, role: "THERAPIST" } } } } },
+  ] }
+}
+
+/** Client-facing time excludes the buffers held by the shared Calendar event. */
+export function classAttendanceWindow(calendarClass: {
+  serviceBufferBeforeMinutes: number | null
+  serviceBufferAfterMinutes: number | null
+  event: { startsAt: Date; endsAt: Date }
+}) {
+  return {
+    startsAt: new Date(+calendarClass.event.startsAt + (calendarClass.serviceBufferBeforeMinutes ?? 0) * 60_000),
+    endsAt: new Date(+calendarClass.event.endsAt - (calendarClass.serviceBufferAfterMinutes ?? 0) * 60_000),
+  }
+}
+
+/** Serialize claims on one class while permitting enrollment in other classes. */
+export async function lockClassEnrollment(tx: Prisma.TransactionClient, classId: string, practiceId: string) {
+  await tx.$queryRaw`
+    SELECT c.id FROM "CalendarClass" c
+    JOIN "CalendarEvent" e ON e.id = c."eventId"
+    WHERE c.id = ${classId} AND e."practiceId" = ${practiceId}
+    FOR UPDATE OF c
+  `
+}
+
+export async function getPublicClasses(practiceId: string, viewerUserId: string, instructorIds: string[]) {
+  return prisma.calendarClass.findMany({
+    where: { ...publicClassWhere(practiceId, new Date()), instructorId: { in: instructorIds } },
+    orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
+    select: {
+      id: true, instructorId: true, capacity: true, roomResource: true,
+      serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
+      event: { select: { title: true, startsAt: true, endsAt: true } },
+      _count: { select: { enrollments: true } },
+      enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true }, take: 1 },
+    },
+  })
+}
+
+/** Public roster controls apply to an instructor even when enrollment is bound to the class. */
+export async function isPublicClassInstructor(tx: Prisma.TransactionClient, practiceId: string, instructorId: string, rosterConfigured: boolean) {
+  const policy = await tx.providerBookingPolicy.findUnique({
+    where: { practiceId_providerUserId: { practiceId, providerUserId: instructorId } },
+    select: { publiclyBookable: true, practitionerSlug: true },
+  })
+  return isPublicBookingProvider(rosterConfigured, policy ?? undefined)
+}
