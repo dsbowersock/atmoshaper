@@ -19,6 +19,7 @@ import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-pa
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
+import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-preferences"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
@@ -309,6 +310,24 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     </label>
                   </div>
 
+                  <Separator />
+                  <fieldset className="grid gap-3 sm:grid-cols-2" aria-describedby="appointment-notice-help">
+                    <legend className="mb-2 font-medium">Appointment messages</legend>
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmationDelayMinutes">Confirmation delay (minutes)</Label>
+                      <Input id="confirmationDelayMinutes" name="confirmationDelayMinutes" type="number" min="0"
+                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.confirmationDelayMinutes ?? ""} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reminderLeadMinutes">Reminder before arrival (minutes)</Label>
+                      <Input id="reminderLeadMinutes" name="reminderLeadMinutes" type="number" min="1"
+                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.reminderLeadMinutes ?? ""} />
+                    </div>
+                    <p id="appointment-notice-help" className="text-sm text-muted-foreground sm:col-span-2">
+                      Leave a field blank to turn that message off. Use 0 to send a confirmation as soon as a booking is confirmed.
+                      Clients choose how to receive messages.
+                    </p>
+                  </fieldset>
                   <Separator />
                   <fieldset className="grid gap-3 sm:grid-cols-2">
                     <legend className="mb-2 font-medium">Appointment waitlist</legend>

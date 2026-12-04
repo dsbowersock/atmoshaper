@@ -1,4 +1,5 @@
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
@@ -552,6 +553,7 @@ function loadBookingCreateAction({
     {
       "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
       "@/lib/booking-waitlist-mail": {},
+      "@/lib/appointment-notice-preferences": appointmentNoticePreferences,
       "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false },
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,

@@ -24,22 +24,19 @@ export function acceptsWaitlistSmsNumber(phone: string) {
   return hasWaitlistSmsDelivery() && syntheticNumber.test(phone)
 }
 
-/** Completion means the local capture accepted the notice. An ambiguous attempt stays fenced. */
-export async function sendWaitlistOpeningSms(input: {
-  noticeId: string
+/** Appointment and waitlist messages share the same guarded capture boundary. */
+export async function sendControlledBookingSms(input: {
+  key: string
   phone: string
-  openingUrl: string
-  leaveUrl: string
-  timed: boolean
+  message: string
 }): Promise<"DELIVERED" | "NOT_ATTEMPTED" | "AMBIGUOUS"> {
   const endpoint = controlledWaitlistSmsEndpoint()
   if (!endpoint || !syntheticNumber.test(input.phone)) return "NOT_ATTEMPTED"
-  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": `waitlist-opening:${input.noticeId}:sms` },
-      body: JSON.stringify({ to: input.phone, message }),
+      headers: { "content-type": "application/json", "idempotency-key": input.key },
+      body: JSON.stringify({ to: input.phone, message: input.message }),
       redirect: "error",
       signal: AbortSignal.timeout(3_000),
     })
@@ -47,4 +44,15 @@ export async function sendWaitlistOpeningSms(input: {
   } catch {
     return "AMBIGUOUS"
   }
+}
+
+export function sendWaitlistOpeningSms(input: {
+  noticeId: string
+  phone: string
+  openingUrl: string
+  leaveUrl: string
+  timed: boolean
+}) {
+  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
+  return sendControlledBookingSms({ key: `waitlist-opening:${input.noticeId}:sms`, phone: input.phone, message })
 }

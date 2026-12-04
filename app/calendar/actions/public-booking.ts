@@ -6,6 +6,7 @@ import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
+import { appointmentNoticeChoice, type AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
 import { accountClientBookingHref, clientBookingTokenId, guestClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { confirmClientBookingReplacement, createClientBookingReplacement, getBookingReplacementSource } from "@/lib/client-bookings"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
@@ -143,6 +144,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
 type PreparedPublicBookingRequest = {
   userId: string | null
   clientIdentity: BookingClientIdentity
+  noticeChoice: AppointmentNoticeChoice | null
   practiceId: string
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
@@ -301,6 +303,11 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     throw new Error("Provide a valid public booking request.")
   }
 
+  const noticeChannel = formData.get("appointmentNoticeChannel")
+  const noticeChoice = !replacement && noticeChannel !== null ? appointmentNoticeChoice(noticeChannel,
+    formData.get("appointmentNoticePhone"), formData.get("appointmentNoticeConsent"), acceptsWaitlistSmsNumber) : null
+  if (!replacement && noticeChannel !== null && !noticeChoice) throw new Error("Choose a valid booking message preference.")
+
   const startsAt = dateValue(startsAtValue)
   const clientIdentity = replacement ? {
     userId, practiceClientId: replacement.request.practiceClientId, guestEmail: normalizeEmail(replacement.guestEmail),
@@ -322,6 +329,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   return {
     userId,
     clientIdentity,
+    noticeChoice,
     practiceId,
     primaryServiceVariantId,
     addOnServiceVariantIds,
@@ -1263,6 +1271,11 @@ async function createBookingSequenceMutation({
           serviceCancellationPolicy: variant.serviceType.cancellationPolicy ?? null,
           bookingGroupId: bookingGroup.id,
           bookingGroupOrder: item.sortOrder,
+          ...(item.sortOrder === 0 && publicRequest?.noticeChoice?.channel ? {
+            noticeChannel: publicRequest.noticeChoice.channel,
+            noticeSmsPhone: publicRequest.noticeChoice.phone,
+            noticePreferenceAt: new Date(),
+          } : {}),
           createdById: userId,
           // The appointment is the client commitment. The event and resource
           // bookings above and below reserve the wider provider interval.
