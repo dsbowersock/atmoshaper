@@ -206,7 +206,14 @@ test("staff publish a class and concurrent client bookings fill only the availab
     }
     await expect(override(page)).toHaveCount(0)
     await allowOverride(true)
+
+    const recentClients = Array.from({ length: 100 }, (_, index) => ({
+      id: `${practiceId}-capacity-client-${index}`, practiceId, displayName: `Recent practice client ${index + 1}`,
+    }))
+    await prisma.practiceClient.createMany({ data: recentClients })
     await page.reload()
+    await expect(page.locator('select[name="clientId"] option').filter({ hasText: loser.name })).toHaveCount(0)
+    await page.getByRole("link", { name: "More clients" }).click()
     await chooseOverride(page)
 
     // A stale roster submission cannot read the room reservation after access is revoked.
@@ -217,9 +224,10 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await override(page).click()
     await expect(page.getByText("This class capacity override is unavailable.")).toBeVisible()
     await expect(rosterContent.getByText("1 of 1 seats reserved", { exact: true })).toBeVisible()
+    await prisma.practiceClient.deleteMany({ where: { practiceId, id: { in: recentClients.map(({ id }) => id) } } })
     await prisma.calendarResourceBooking.create({ data: reservation })
     await allowOverride(true)
-    await page.reload()
+    await page.goto(rosterPath)
     await chooseOverride(page)
 
     await prisma.calendarResource.update({ where: { id: roomId }, data: { active: false } })
