@@ -32,6 +32,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
   const occupiedStart = new Date(+startsAt - 15 * 60_000)
   const practiceName = "Synthetic guest offer practice"
   const venueId = `guest-offer-venue-${run}`
+  const otherVenueId = `other-guest-offer-venue-${run}`
   const venueName = "Synthetic guest offer venue"
 
   async function messages() {
@@ -55,8 +56,10 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
         id: practiceId, slug: practiceId, name: practiceName, timezone: "UTC",
         bookingPolicy: { create: { approvalMode: "MANUAL", waitlistTimedOffers: true } },
         memberships: { create: { userId: owner.id, role: "OWNER" } },
-        fixedLocations: { create: { id: venueId, name: venueName, address: "10 Synthetic Street", timezone: "UTC", published: true,
-          weeklyHours: [{ dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60 }] } },
+        fixedLocations: { create: [[venueId, venueName], [otherVenueId, "Alternative guest offer venue"]].map(([id, name]) => ({
+          id, name, timezone: "UTC", published: true,
+          weeklyHours: [{ dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60 }],
+        })) },
         availabilityRules: { create: {
           therapistId: owner.id, dayOfWeek: startsAt.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC",
         } },
@@ -118,6 +121,12 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await expect(forwarded.getByText(/Reserved for you until/)).toHaveCount(0)
     await expect(forwarded.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     await expect.poll(async () => (await messages()).length).toBe(openingEmailCount)
+    const publicAvailability = await forwarded.request.post(`/api/book/${practiceId}/sequence-options`, {
+      data: { primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3, fixedLocationId: otherVenueId },
+    })
+    expect(publicAvailability.ok()).toBeTruthy()
+    expect((await publicAvailability.json() as { options: Array<{ startsAt: string }> }).options.map(({ startsAt }) => startsAt))
+      .not.toContain(startsAt.toISOString())
 
     await claimant.goto(link!)
     const staleVerification = await claimant.context().newPage()
