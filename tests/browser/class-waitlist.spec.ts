@@ -126,6 +126,18 @@ test("a full class waitlist admits participants after a real release", async ({ 
     await expect(waitlist.getByText(first.name, { exact: true })).toHaveCount(1)
     await expect(waitlist.getByText(second.name, { exact: true })).toHaveCount(1)
     await expect(waitlist.getByRole("button", { name: "Place in available seat" })).toHaveCount(0)
+
+    // The capacity exception satisfies this participant's waitlist entry while the other client continues waiting.
+    await roster.getByLabel("Participant", { exact: true }).selectOption({ label: first.name })
+    await roster.getByLabel("Override reason").selectOption("room-setup-verified")
+    await submit(roster.getByRole("button", { name: "Reserve additional seat" }), roster.getByText("Additional seat reserved.", { exact: true }))
+    await expect(roster.getByText("2 reserved · published capacity 1", { exact: true })).toBeVisible()
+    await expect(waitlist.getByText(first.name, { exact: true })).toHaveCount(0)
+    await expect(waitlist.getByText(second.name, { exact: true })).toHaveCount(1)
+    await submit(rosterRow(first.name).getByRole("button", { name: "Release seat" }), seats(1))
+    await ada.reload()
+    await submit(join(ada), waiting(ada))
+    await page.reload()
     await submit(rosterRow(seated.name).getByRole("button", { name: "Release seat" }), seats(0))
     await outsider.goto(bookingPath)
     await expect(classCard(outsider).getByRole("button", { name: "Reserve a seat", exact: true })).toBeVisible()
