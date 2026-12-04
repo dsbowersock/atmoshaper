@@ -115,9 +115,16 @@ export async function reserveClassAttendeeGroup(input: {
     const commitment = currentClassAttendeeCommitment(now)
     const existing = await tx.calendarClassAttendeeGroup.findFirst({
       where: { classId, organizerUserId: userId, shares: { some: commitment } },
-      select: { id: true },
+      select: { id: true, shares: { orderBy: { position: "asc" }, select: { attendeeName: true, recipientKey: true } } },
     })
-    if (existing) return existing
+    if (existing) {
+      // A resume preserves the links already bound to the original recipients.
+      if (existing.shares.length !== shares.length || shares.some(({ attendeeName, recipientKey }, index) =>
+        existing.shares[index].attendeeName !== attendeeName || existing.shares[index].recipientKey !== recipientKey)) {
+        throw new ClassGroupError("You already have payment invitations for this class. Use the original attendee names and emails to reopen them.")
+      }
+      return { id: existing.id }
+    }
     if (await countClassSeatCommitments(tx, classId) + shares.length > calendarClass.capacity) {
       throw new ClassGroupError("There are not enough seats for this group. No seats were reserved and no payment was collected.")
     }

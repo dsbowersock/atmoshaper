@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
-test("a capacity override adds one named seat when payment holds fill the published class", async () => {
+test("a capacity override adds one named seat when payment holds fill the published class", async (t) => {
+  const now = new Date("2100-01-01T10:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
   const startsAt = new Date("2100-01-02T10:00:00Z")
   const endsAt = new Date("2100-01-02T11:00:00Z")
   const event = {
@@ -12,7 +14,10 @@ test("a capacity override adds one named seat when payment holds fill the publis
   }
   const session = { id: "session", roomResourceId: "room", instructorId: "instructor", enrollmentStatus: "OPEN", capacity: 2, event }
   const enrollments = []
-  const groupHold = { seatCount: 1, status: "PENDING" }
+  const dispatchBy = new Date(+now - 60_000)
+  const groupHold = { seatCount: 1, status: "PENDING", dispatchStartedAt: new Date(+dispatchBy - 60_000), dispatchBy }
+  const expiredOrder = { seatCount: 2, status: "PENDING", dispatchStartedAt: null, dispatchBy }
+  const groupOrders = [groupHold, expiredOrder]
   const attendeeHold = { status: "PENDING" }
   const unrelatedEntries = [
     { classId: session.id, practiceClientId: "another-client" },
@@ -36,7 +41,10 @@ test("a capacity override adds one named seat when payment holds fill the publis
     },
     calendarClassGroupOrder: { aggregate: async ({ where }) => {
       assert.equal(where.classId, session.id)
-      return { _sum: { seatCount: where.status === groupHold.status ? groupHold.seatCount : 0 } }
+      const active = groupOrders.filter((order) => order.status === where.status && where.OR.some((condition) =>
+        condition.dispatchStartedAt?.not === null && order.dispatchStartedAt !== null
+        || condition.dispatchBy?.gt && order.dispatchBy > condition.dispatchBy.gt))
+      return { _sum: { seatCount: active.reduce((total, order) => total + order.seatCount, 0) } }
     } },
     calendarClassAttendeeShare: { count: async ({ where }) => {
       assert.equal(where.classId, session.id)
@@ -86,6 +94,7 @@ test("a capacity override adds one named seat when payment holds fill the publis
   form.set("reason", "room-setup-verified")
   const override = () => overrideClassCapacity("practice", "event", startsAt.toISOString(), endsAt.toISOString(), { status: "idle" }, form)
 
+  assert.equal(await countClassSeatCommitments(tx, session.id), 2, "An expired undispatched order contributes no seats")
   assert.deepEqual(await override(), { status: "saved", message: "Additional seat reserved." })
   assert.deepEqual(await override(), { status: "saved", message: "This participant already has a seat." })
   assert.equal(enrollments.filter(({ practiceClientId }) => practiceClientId === "waiting-client").length, 1)
@@ -93,7 +102,7 @@ test("a capacity override adds one named seat when payment holds fill the publis
   assert.equal(audits.length, 1)
   assert.equal(audits[0].metadata.reservedAfter, 3)
   assert.equal(session.capacity, 2)
-  assert.deepEqual(groupHold, { seatCount: 1, status: "PENDING" })
+  assert.deepEqual(groupHold, { seatCount: 1, status: "PENDING", dispatchStartedAt: new Date(+dispatchBy - 60_000), dispatchBy })
   assert.deepEqual(attendeeHold, { status: "PENDING" })
 })
 

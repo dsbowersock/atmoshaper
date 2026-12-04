@@ -132,6 +132,7 @@ export async function reconcileClassGroupCheckout(
   const order = await prisma.calendarClassGroupOrder.findUnique({ where: { id: signal.orderId }, include: receiptScope })
   if (!order || order.status !== "PENDING" || !matchesOrder(order, signal.sessionId, livemode, signal.merchantAccountId)) return null
   const session = await stripe.checkout.sessions.retrieve(signal.sessionId, { expand: ["payment_intent"] }, { stripeAccount: order.merchantAccountId })
+  if (session.id !== signal.sessionId) throw new Error("Stripe returned a different class Checkout.")
   const settlement = classGroupCheckoutState(order, session)
   // Ask Stripe to retry a terminal event if the account-scoped read has yet to settle.
   if (signal.type && settlement.state === "PENDING") throw new Error("Class checkout settlement is pending.")
@@ -199,6 +200,14 @@ export async function openClassGroupCheckout(orderId: string, userId: string) {
     const { params, options } = buildClassGroupCheckout(claim, claim.checkoutOrigin)
     const dispatched = await config.stripe.checkout.sessions.create(params, options)
     if (!stripeCheckoutId(dispatched.id)) throw new Error("Stripe returned an invalid class Checkout ID.")
+    // Save the session identity before the canonical read. Only settlement can release the seats.
+    await prisma.$transaction(async (tx) => {
+      await lockClassEnrollment(tx, claim.classId, order.calendarClass.event.practiceId)
+      await tx.calendarClassGroupOrder.updateMany({
+        where: { id: claim.id, status: "PENDING", sessionId: null },
+        data: { sessionId: dispatched.id },
+      })
+    })
     sessionId = dispatched.id
   }
   const session = await reconcileClassGroupCheckout(config.stripe, config.livemode, {

@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma"
 import {
   attendeePaidClassForBuyer, classAttendeeSharePath, currentClassAttendeeSeller, isClassShareRecipient, loadClassAttendeeShare,
 } from "./class-attendee-service"
-import { buildClassAttendeeCheckout, CLASS_GROUP_CHECKOUT_MS, classAttendeeCheckoutState } from "./class-group-checkout"
+import {
+  buildClassAttendeeCheckout, CLASS_GROUP_CHECKOUT_MS, classAttendeeCheckoutState, validClassGroupSeatPrice,
+} from "./class-group-checkout"
 import { ClassGroupError, verifiedClassSeller } from "./class-group-service"
 import { appointmentCheckoutAttemptId, STRIPE_SAFE_REPLAY_MS, stripeCheckoutId } from "./stripe-appointment-checkout"
 import { appointmentStripeConfig, appointmentStripeCreationConfig, stripeHostedUrl } from "./stripe-appointment-provider"
@@ -37,13 +39,16 @@ async function claimClassAttendeeCheckout(share: Share, config: Config, userId: 
     const now = new Date()
     const calendarClass = await attendeePaidClassForBuyer(tx, practiceId, classId, userId, now)
     if (!calendarClass) return null
-    if (attempt) return +now - +attempt.dispatchStartedAt < STRIPE_SAFE_REPLAY_MS ? attempt : null
 
     const window = classAttendanceWindow(calendarClass)
     if (window.startsAt.toISOString() !== observed.startsAt || window.endsAt.toISOString() !== observed.endsAt
-      || calendarClass.groupSeatPriceCents !== group.seatPriceCents) {
+      || calendarClass.groupSeatPriceCents !== group.seatPriceCents
+      || !validClassGroupSeatPrice(group.seatPriceCents, calendarClass.serviceCurrency)) {
       throw new ClassGroupError("The class time or price changed. Refresh this share before paying.")
     }
+    // A retry still presents the same reviewed time and price as a new checkout.
+    if (attempt) return +now - +attempt.dispatchStartedAt < STRIPE_SAFE_REPLAY_MS ? attempt : null
+
     const expiresAt = new Date(+now + CLASS_GROUP_CHECKOUT_MS)
     if (expiresAt >= window.startsAt) throw new ClassGroupError("Online checkout has closed for this class.")
     const duplicate = await tx.calendarClassAttendeeShare.findFirst({
@@ -81,6 +86,14 @@ export async function openClassAttendeeCheckout(shareId: string, userId: string,
     )
     const dispatched = await config.stripe.checkout.sessions.create(params, options)
     if (!stripeCheckoutId(dispatched.id)) throw new Error("Stripe returned an invalid class share Checkout ID.")
+    // Keep the connected Checkout recoverable if its canonical read fails.
+    await prisma.$transaction(async (tx) => {
+      await lockClassEnrollment(tx, share.classId, share.calendarClass.event.practiceId)
+      await tx.calendarClassAttendeeAttempt.updateMany({
+        where: { id: claim.id, status: "PENDING", sessionId: null },
+        data: { sessionId: dispatched.id },
+      })
+    })
     sessionId = dispatched.id
   }
   const session = await reconcileClassAttendeeCheckout(config.stripe, config.livemode, {
@@ -142,14 +155,17 @@ export async function refreshClassAttendeeShare(share: Share, candidate?: string
 /** Only the buyer can request that Stripe expire an open, previously identified share checkout. */
 export async function cancelClassAttendeeCheckout(shareId: string, userId: string) {
   const share = await loadClassAttendeeShare(shareId, userId)
-  const config = appointmentStripeConfig()
   const attempt = share?.attempts[0]
+  if (attempt?.status === "PAID") return true
+  const config = appointmentStripeConfig()
   if (!share || !config || attempt?.status !== "PENDING" || !attempt.sessionId || share.group.livemode !== config.livemode) return false
   try {
     await config.stripe.checkout.sessions.expire(attempt.sessionId, {}, { stripeAccount: share.group.merchantAccountId })
   } catch {
     // The original session read below decides whether payment or expiry won.
   }
-  const session = await refreshClassAttendeeShare(share)
-  return session?.status === "expired" || session?.payment_status === "paid"
+  await refreshClassAttendeeShare(share)
+  // A concurrent reconciliation can finish this attempt before the refresh reads it.
+  const saved = await prisma.calendarClassAttendeeAttempt.findUnique({ where: { id: attempt.id }, select: { status: true } })
+  return saved?.status === "EXPIRED" || saved?.status === "PAID"
 }

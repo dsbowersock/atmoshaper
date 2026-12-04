@@ -6,7 +6,9 @@ import { appointmentMerchantTerms, practiceStripeMerchantSelection } from "@/lib
 import { prisma } from "@/lib/prisma"
 import { squareBookingSellerKey } from "./square-booking-policy"
 import { creditCancellationPolicyKey, readCreditCancellationPolicy } from "./booking-credit-cancellation"
-import { bookingCreditCurrency, type BookingCreditReceipt, type BookingCreditSelection, type BookingCreditTarget, type BookingCreditTerms } from "./booking-credit-terms"
+import { bookingCreditCurrency, giftCreditAmountDue, type BookingCreditReceipt, type BookingCreditSelection, type BookingCreditTarget, type BookingCreditTerms } from "./booking-credit-terms"
+
+const MIN_GIFT_PAYMENT_CENTS = 50
 
 type Db = Prisma.TransactionClient
 type Merchant = {
@@ -47,7 +49,7 @@ export function giftCreditPaymentRemainder(credit: PaymentCredit, appointmentId:
     || credit.merchantProvider !== provider || credit.merchantRef !== seller.id || credit.merchantKey !== sellerKey
     || credit.currency !== "USD") return null
   const due = credit.serviceAmountCents - credit.amountCents
-  return due >= 50 ? due : null
+  return due >= MIN_GIFT_PAYMENT_CENTS ? due : null
 }
 
 /** Bind the original business and its exact payment account, independently of collection availability. */
@@ -137,6 +139,10 @@ export async function redeemBookingCredit(tx: Db, input: {
       || !selection.remainingCents || selection.amountCents !== Math.min(selection.remainingCents, terms.amountCents)))) {
     throw new BookingCreditUnavailableError()
   }
+  // Use the collection minimum before the gift debit so checkout can settle every positive remainder.
+  const due = giftCreditAmountDue(selection)
+  if (due > 0 && due < MIN_GIFT_PAYMENT_CENTS) throw new BookingCreditUnavailableError()
+
   // The practice lock serializes the settings writer even when this practice has no policy row yet.
   await tx.$queryRaw`SELECT id FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE`
   const policyRow = await tx.bookingPolicy.findUnique({ where: { practiceId }, select: { creditCancellationPolicy: true } })
