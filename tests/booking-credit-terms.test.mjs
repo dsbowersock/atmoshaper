@@ -48,7 +48,7 @@ test("a same-merchant gift credit quotes the amount due and the balance after bo
   assert.deepEqual(availableBookingCredits([gift], { ...booking, currency: "CAD" }), [])
 })
 
-test("gift redemption leaves a remainder the seller can collect or covers the service in full", async () => {
+test("gift redemption enforces the payment minimum only for online prepayment", async () => {
   const path = "lib/practice-payments/booking-credits.ts"
   const load = createCompiledModuleLoader(import.meta.url)
   const { BookingCreditUnavailableError, redeemBookingCredit } = load(
@@ -69,19 +69,22 @@ test("gift redemption leaves a remainder the seller can collect or covers the se
       ...data, credit: { label: "Gift credit", kind: "GIFT" },
     }) },
   }
-  const redeem = (remainingCents) => {
+  const redeem = (remainingCents, reserveGift = true) => {
     balance = remainingCents
     return redeemBookingCredit(tx, {
       practiceId: "practice", userId: "client",
       merchant: { practiceId: "practice", label: "Studio", provider: "STRIPE", key: "key", ref: "merchant" },
       terms: { target: "APPOINTMENT", serviceVariantId: "massage", amountCents: 5000, currency: "USD" },
       selection: { id: "gift-1", amountCents: Math.min(5000, remainingCents), remainingCents, serviceAmountCents: 5000, currency: "USD" },
-      commitment: { bookingGroupId: "booking", appointmentId: "appointment", reviewedPaymentPolicy: "full-prepayment", reserveGift: true },
+      commitment: { bookingGroupId: "booking", appointmentId: "appointment",
+        reviewedPaymentPolicy: reserveGift ? "full-prepayment" : "pay-at-appointment", reserveGift },
     })
   }
 
   await assert.rejects(redeem(4951), BookingCreditUnavailableError)
   assert.equal(balance, 4951)
+  const inPerson = await redeem(4951, false)
+  assert.deepEqual([inPerson.amountCents, inPerson.serviceAmountCents, inPerson.giftState, balance], [4951, 5000, "APPLIED", 0])
   assert.equal((await redeem(4950)).amountCents, 4950)
   assert.equal((await redeem(5000)).amountCents, 5000)
 })

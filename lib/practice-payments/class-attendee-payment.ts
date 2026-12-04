@@ -46,7 +46,8 @@ async function claimClassAttendeeCheckout(share: Share, config: Config, userId: 
       || !validClassGroupSeatPrice(group.seatPriceCents, calendarClass.serviceCurrency)) {
       throw new ClassGroupError("The class time or price changed. Refresh this share before paying.")
     }
-    // A retry still presents the same reviewed time and price as a new checkout.
+    // Expiry cannot rule out payment accepted before the deadline. Keep the seat
+    // committed after the replay window until Stripe verifies the original outcome.
     if (attempt) return +now - +attempt.dispatchStartedAt < STRIPE_SAFE_REPLAY_MS ? attempt : null
 
     const expiresAt = new Date(+now + CLASS_GROUP_CHECKOUT_MS)

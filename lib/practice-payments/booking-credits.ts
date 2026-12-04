@@ -139,9 +139,11 @@ export async function redeemBookingCredit(tx: Db, input: {
       || !selection.remainingCents || selection.amountCents !== Math.min(selection.remainingCents, terms.amountCents)))) {
     throw new BookingCreditUnavailableError()
   }
-  // Use the collection minimum before the gift debit so checkout can settle every positive remainder.
+  // Only hosted checkout needs the processor minimum. In-person collection can settle smaller remainders.
   const due = giftCreditAmountDue(selection)
-  if (due > 0 && due < MIN_GIFT_PAYMENT_CENTS) throw new BookingCreditUnavailableError()
+  if ("appointmentId" in commitment && commitment.reserveGift && due > 0 && due < MIN_GIFT_PAYMENT_CENTS) {
+    throw new BookingCreditUnavailableError()
+  }
 
   // The practice lock serializes the settings writer even when this practice has no policy row yet.
   await tx.$queryRaw`SELECT id FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE`

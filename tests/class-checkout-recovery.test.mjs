@@ -233,8 +233,8 @@ test("recording a create response preserves a checkout already identified or set
   }
 })
 
-test("a sessionless attendee retry uses the frozen Stripe request and stops replay at the safe age", async (t) => {
-  const { attendeePayment, checkout, calls, attempt, observed } = await classCheckoutFixture()
+test("a sessionless attendee checkout stops replay at the safe age and can still settle a late payment receipt", async (t) => {
+  const { attendeePayment, checkout, calls, attempt, observed, session, enrollments } = await classCheckoutFixture()
   t.mock.timers.enable({ apis: ["Date"], now: attempt.dispatchStartedAt })
   const pay = () => attendeePayment.openClassAttendeeCheckout(shareId, "buyer", observed)
   const create = checkout.create
@@ -244,7 +244,7 @@ test("a sessionless attendee retry uses the frozen Stripe request and stops repl
   }
   await assert.rejects(pay(), /The provider outcome is unknown/)
 
-  t.mock.timers.setTime(+attempt.dispatchStartedAt + 15 * 60_000)
+  t.mock.timers.setTime(+attempt.expiresAt + 60_000)
   await assert.rejects(pay(), /The provider outcome is unknown/)
   assert.equal(calls.length, 2)
   assert.deepEqual(calls[1], calls[0])
@@ -255,4 +255,17 @@ test("a sessionless attendee retry uses the frozen Stripe request and stops repl
   assert.equal(await pay(), null)
   assert.equal(calls.length, 2)
   assert.equal(attempt.status, "PENDING")
+  assert.equal(attempt.sessionId, null)
+
+  // Checkout could have accepted payment before expiry while its receipt was lost.
+  checkout.retrieve = async () => ({
+    ...session(attempt, "class_attendee_v1", "complete"), payment_status: "paid",
+    payment_intent: { id: "pi_ClassCheckout", currency: "usd", livemode: false, amount_received: 1500, status: "succeeded" },
+  })
+  await attendeePayment.reconcileClassAttendeeCheckout({ checkout: { sessions: checkout } }, false, {
+    orderId: attemptId, sessionId, merchantAccountId: account, type: "checkout.session.completed",
+  })
+  assert.equal(attempt.status, "PAID")
+  assert.equal(attempt.sessionId, sessionId)
+  assert.deepEqual(enrollments, [{ classId: "class", attendeeShareId: shareId, attendeeName: attendee.name }])
 })

@@ -27,28 +27,45 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
     const canCreateNew = writableCalendarIds.includes(pinnedCalendarId)
     const candidates = await tx.$queryRaw<Array<{
       id: string; linkId: string | null; providerCalendarId: string | null; providerEventId: string | null;
-      lastErrorCode: string | null; linkUpdatedAt: Date | null
+      lastErrorCode: string | null; linkUpdatedAt: Date | null; writable: boolean
     }>>`
-      SELECT e.id, l.id AS "linkId", l."providerCalendarId", l."providerEventId", l."lastErrorCode", l."updatedAt" AS "linkUpdatedAt"
-      FROM "CalendarEvent" e
-      JOIN "Appointment" a ON a."eventId" = e.id
-      LEFT JOIN "ExternalCalendarEventLink" l
-        ON l."calendarEventId" = e.id AND l."connectionId" = ${key.connectionId}
-      -- An existing receipt owns its appointment on the original calendar, even after the pin changes.
-      WHERE ((l.id IS NULL AND ${canCreateNew}) OR (l.provider = 'OUTLOOK' AND l."providerCalendarId" IN (${Prisma.join(writableCalendarIds)}))) AND ((
-        e."ownerUserId" = ${key.userId} AND a."therapistId" = ${key.userId}
-        AND e.status = 'CONFIRMED' AND a.status = 'CONFIRMED'
-        AND (l."providerEventId" IS NOT NULL OR l."lastErrorCode" IN (${CREATE_STARTING}, ${CREATE_UNCERTAIN}, ${CREATE_RECONCILIATION}, ${RECREATE_MISSING})
-          OR (e."endsAt" > ${now} AND e."startsAt" < ${calendarSyncWindow(now).endsAt}))
-        AND (l."lastPushedAt" IS NULL OR l."lastPushedAt" < e."updatedAt")
-      ) OR (
-        l.id IS NOT NULL AND (e.status = 'CANCELLED' OR a.status = 'CANCELLED'
-          OR e."ownerUserId" IS DISTINCT FROM ${key.userId} OR a."therapistId" <> ${key.userId})
-      ))
-      ORDER BY (l."lastErrorCode" IS NOT DISTINCT FROM ${CREATE_RECONCILIATION}), COALESCE(l."updatedAt", e."updatedAt"), e.id
-      LIMIT ${EXPORT_BATCH_SIZE + 1}
+      WITH eligible AS NOT MATERIALIZED (
+        SELECT e.id, l.id AS "linkId", l."providerCalendarId", l."providerEventId", l."lastErrorCode",
+          l."updatedAt" AS "linkUpdatedAt", COALESCE(l."updatedAt", e."updatedAt") AS "eligibleSince",
+          (l."lastErrorCode" IS NOT DISTINCT FROM ${CREATE_RECONCILIATION}) AS reconciliation,
+          CASE WHEN l.id IS NULL THEN ${canCreateNew}
+            ELSE l."providerCalendarId" IN (${Prisma.join(writableCalendarIds)}) END AS writable,
+          (e.status = 'CANCELLED' OR a.status = 'CANCELLED' OR e."ownerUserId" IS DISTINCT FROM ${key.userId}
+            OR a."therapistId" <> ${key.userId}) AS retired
+        FROM "CalendarEvent" e
+        JOIN "Appointment" a ON a."eventId" = e.id
+        LEFT JOIN "ExternalCalendarEventLink" l
+          ON l."calendarEventId" = e.id AND l."connectionId" = ${key.connectionId}
+        WHERE (l.id IS NULL OR l.provider = 'OUTLOOK') AND ((
+          e."ownerUserId" = ${key.userId} AND a."therapistId" = ${key.userId}
+          AND e.status = 'CONFIRMED' AND a.status = 'CONFIRMED'
+          AND (l."providerEventId" IS NOT NULL OR l."lastErrorCode" IN (${CREATE_STARTING}, ${CREATE_UNCERTAIN}, ${CREATE_RECONCILIATION}, ${RECREATE_MISSING})
+            OR (e."endsAt" > ${now} AND e."startsAt" < ${calendarSyncWindow(now).endsAt}))
+          AND (l."lastPushedAt" IS NULL OR l."lastPushedAt" < e."updatedAt")
+        ) OR (
+          l.id IS NOT NULL AND (e.status = 'CANCELLED' OR a.status = 'CANCELLED'
+            OR e."ownerUserId" IS DISTINCT FROM ${key.userId} OR a."therapistId" <> ${key.userId})
+        ))
+      )
+      SELECT id, "linkId", "providerCalendarId", "providerEventId", "lastErrorCode", "linkUpdatedAt", writable
+      FROM (
+        (SELECT * FROM eligible WHERE writable ORDER BY reconciliation, "eligibleSince", id LIMIT ${EXPORT_BATCH_SIZE + 1})
+        UNION ALL
+        -- A blocked receipt stays on its original calendar and cannot take a slot from writable work.
+        (SELECT * FROM eligible WHERE NOT writable AND "linkId" IS NOT NULL
+          AND (NOT retired OR "providerEventId" IS NOT NULL OR "lastErrorCode" IN (${CREATE_STARTING}, ${CREATE_UNCERTAIN}, ${CREATE_RECONCILIATION}))
+          LIMIT 1)
+      ) pending
+      ORDER BY reconciliation, "eligibleSince", id
     `
-    const batch = candidates.slice(0, EXPORT_BATCH_SIZE)
+    const writable = candidates.filter((candidate) => candidate.writable)
+    const blocked = writable.length < candidates.length
+    const batch = writable.slice(0, EXPORT_BATCH_SIZE)
     const newLinks = batch.filter(({ linkId }) => !linkId).map(({ id }) => ({
       connectionId: connection.id, calendarEventId: id, provider: "OUTLOOK" as const, providerCalendarId: pinnedCalendarId,
     }))
@@ -56,7 +73,7 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
       ? await tx.externalCalendarEventLink.createManyAndReturn({ data: newLinks, select: { id: true, calendarEventId: true } })
       : []
     const newIds = new Map(inserted.map(({ calendarEventId, id }) => [calendarEventId, id]))
-    const next = candidates[batch.length]
+    const next = writable[batch.length]
     const unselectedReconciliation = next?.lastErrorCode === CREATE_RECONCILIATION
     return {
       batch: batch.map((row) => {
@@ -65,6 +82,7 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
         return { ...row, mappingId, calendarId: row.providerCalendarId ?? pinnedCalendarId }
       }),
       more: Boolean(next && !unselectedReconciliation),
+      blocked,
       unselectedReconciliation,
     }
   })
@@ -85,11 +103,11 @@ export async function exportOutlookAppointments({
   if (!writableCalendarIds.length) {
     throw new Error("The chosen Outlook export calendar is no longer writable.")
   }
-  const { batch, more, unselectedReconciliation } = await reserveExportBatch(key, pinnedCalendarId, writableCalendarIds, now)
+  const { batch, more, blocked, unselectedReconciliation } = await reserveExportBatch(key, pinnedCalendarId, writableCalendarIds, now)
   const transactionFor = ({ calendarId, mappingId }: (typeof batch)[number]) => outlookEventTransactionId(connection.id, calendarId, mappingId)
   const needsLookup = ({ providerEventId, lastErrorCode }: (typeof batch)[number]) => !providerEventId && canHaveUnacknowledgedCreate(lastErrorCode)
   const uncertain = batch.filter(needsLookup)
-  let incomplete = !writableCalendarIds.includes(pinnedCalendarId)
+  let incomplete = blocked || !writableCalendarIds.includes(pinnedCalendarId)
   let reconciliationRequired = unselectedReconciliation
   const result = () => ({ more, incomplete, ...(reconciliationRequired && { reconciliationRequired }) })
 
@@ -120,7 +138,9 @@ export async function exportOutlookAppointments({
     return result()
   }
   const lookupSignal = AbortSignal.any([signal, AbortSignal.timeout(RECOVERY_LOOKUP_BUDGET_MS)])
-  for (const [calendarId, candidates] of Map.groupBy(uncertain, ({ calendarId }) => calendarId)) {
+  // The batch bounds concurrent reads. Every selected calendar gets the same wall-clock budget.
+  const byCalendar = Map.groupBy(uncertain, ({ calendarId }) => calendarId)
+  const lookups = await Promise.all(Array.from(byCalendar, async ([calendarId, candidates]) => {
     let recovered: OutlookExportLookup | undefined
     try {
       recovered = await adapter.findExportIds({
@@ -128,8 +148,11 @@ export async function exportOutlookAppointments({
       })
     } catch {
       // A failed read yields neither a positive match nor safe replay evidence.
-      incomplete = true
     }
+    return { candidates, recovered }
+  }))
+  for (const { candidates, recovered } of lookups) {
+    if (!recovered) incomplete = true
     await syncBatch(candidates, recovered)
   }
   return result()
