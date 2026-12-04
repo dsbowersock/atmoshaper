@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 fifth scoped CodeRabbit corrections
+
+CodeRabbit completed all 98 selected paths on `3313707c`, including the Outlook recovery and staff waitlist corrections. The trusted workflow recorded 148 paths still awaiting CodeRabbit coverage at that head. Codex reported zero findings. Hosted CI passed after the mobile Breathing retry. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195927215) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47414320731) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47410595460)
+
+Combined correction `48baca67` preserves pending booking receipts, verifies a service still matches its waitlist category before holding it, keeps class cutoff denials free of partial writes, preserves failed walk-in form entries, and makes staff Calendar and SMS arrival checks follow the exact venue and appointment. Outlook performs writes outside scheduling locks and keeps uncertain cancelled exports available for reconciliation. The joined focused suite passed all 248 checks across standard and disposable PostgreSQL runs. TypeScript, scoped lint, Prisma validation, and the targeted desktop and mobile fixtures passed. The next CodeRabbit scope includes these corrections.
+
+Five provider acceptance tickets remain open. Microsoft refused the signed-in personal account access to app registration. The approved #231 test still needs an account that can register the app. #232 awaits Apple account recovery. #233, #234, and #236 await approved partner test access. Draft PR #237 remains open. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 Outlook export recovery review correction
 
 Codex identified an Outlook pagination limit that held up unrelated exports when a previous creation had an uncertain result. Correction `a57945dd` processes independent creates, moves, and cancellations before a bounded recovery lookup. It keeps the prior mapping and requires evidence from the current mapping revision before retrying a possibly successful create. All 33 focused cases passed, including seven on disposable PostgreSQL and a synthetic Microsoft response that reached the pagination limit. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)

@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 fifth scoped CodeRabbit corrections
+
+CodeRabbit covered the selected 98 paths on `3313707c` and posted 32 findings across two immutable review submissions. The trusted check credited the full scope, including all 60 correction paths, and left 148 paths outstanding. The prior Codex Outlook finding and the 43 fully corrected findings from the preceding CodeRabbit batch were resolved after verification. The import-mail interruption case and concurrent-package reassignment policy remain recorded for follow-up. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195927215) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195945192) · [Trusted coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47414320731)
+
+Source `48baca67` addresses the new findings across class and appointment cutoffs, venue permissions, walk-in handling, pending booking, provider sync, and fixture evidence. Outlook preserves the exact receipt for a possibly dispatched cancelled event. It gives that receipt an explicit reconciliation state and continues independent work. The joined check recorded 233 ordinary passes and all 15 gated checks passed on disposable PostgreSQL with 121 migrations. The browser harness passed 156 checks. The existing appointment waitlist, booking picker, staff Calendar, walk-in, and Breathing fixtures passed their targeted desktop and mobile reruns. Live provider acceptance remains separate.
+
 ## December 4 Outlook export recovery review correction
 
 Codex found that a large calendar history could stall an Outlook export batch. Source `a57945dd` sends independent exports first. An unsuccessful recovery scan preserves and rotates the uncertain mapping. A successful scan can permit replay only at the same locked mapping revision. Three negative controls failed on `3c55f23e` and passed after the fix. The joined test run passed 33 cases, including seven on disposable PostgreSQL. All 121 migrations, TypeScript, and scoped lint passed. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)
