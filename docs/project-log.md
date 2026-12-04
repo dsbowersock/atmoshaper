@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 waitlist appointment moves and import closure
+
+Integrated #213 at `a5d48e1a`. A verified account or guest can use an exact held opening to move an eligible appointment. The guest proves both the notice and the original booking, and the original stays reserved to confirmation. The fourteen device cases passed. At `93a75ed1`, confirmed imports began applying the same transactional rule for closing matching waitlist entries. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 fixed-location booking
 
 Integrated #193 at `3339a9f6`. Owners and staff can publish venue hours and time zones, and clients retain the accepted venue on the booking. Desktop and mobile verified provider contention across venues and SMS-only guest offer compatibility. This makes #194, #222, and #224 eligible. Individual venue matching on waitlist releases remains in the parent acceptance scope. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
