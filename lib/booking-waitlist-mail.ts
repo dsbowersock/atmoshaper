@@ -49,18 +49,22 @@ async function processWaitlistCancellationRelease(release: BookingWaitlistCancel
       if (Array.isArray(release.reservations) && release.reservations.some((reservation) =>
         reservation && typeof reservation === "object" && "previousHours" in reservation)) {
         // An earlier working-hours snapshot can match the same opening as a
-        // later edit. Read prior first-come notices under the shared practice
-        // lock so overlapping workers cannot both publish that exact link.
+        // later edit. Read claimable first-come notices under the shared
+        // practice lock so overlapping workers cannot both publish an exact
+        // link for the same entry and current recipient address.
         const prior = await tx.bookingWaitlistOpeningNotice.findMany({
           where: {
             entryId: { in: notices.map(({ entryId }) => entryId) },
             startsAt: { in: notices.map(({ startsAt }) => startsAt) },
+            recipientEmail: { in: notices.map(({ recipientEmail }) => recipientEmail) },
+            claimedBookingGroupId: null,
+            withdrawnAt: null,
             timedOffer: null,
           },
-          select: { entryId: true, optionKey: true },
+          select: { entryId: true, optionKey: true, recipientEmail: true },
         })
-        const openingKey = ({ entryId, optionKey }: Pick<typeof notices[number], "entryId" | "optionKey">) =>
-          JSON.stringify([entryId, optionKey])
+        const openingKey = ({ entryId, optionKey, recipientEmail }: Pick<typeof notices[number], "entryId" | "optionKey" | "recipientEmail">) =>
+          JSON.stringify([entryId, optionKey, recipientEmail])
         const issued = new Set(prior.map(openingKey))
         pending = notices.filter((notice) => !issued.has(openingKey(notice)))
       }

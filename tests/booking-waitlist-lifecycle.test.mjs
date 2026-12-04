@@ -282,7 +282,7 @@ test("overlapping working-hours releases publish a first-come opening once per e
     currentOfferNoticeId: null, expiresAt: afterMinutes(120),
     reservations: [{ previousHours: { date: "2026-12-04", timeZone: "UTC", intervals: [] } }],
   }
-  const releases = ["first-edit", "overlapping-edit", "later-edit", "new-venue", "cancellation"].map((id) => ({
+  const releases = ["first-edit", "overlapping-edit", "later-edit", "new-venue", "after-withdrawal", "after-claim", "new-address", "cancellation"].map((id) => ({
     ...base, id, ...(id === "cancellation" ? { reservations: [] } : {}),
   }))
   const written = []
@@ -298,13 +298,16 @@ test("overlapping working-hours releases publish a first-come opening once per e
     bookingWaitlistCancellationRelease: releaseQueue(releases),
     bookingWaitlistOpeningNotice: {
       findMany: async (query) => selectQueueRows(written, query),
-      createMany: async ({ data }) => written.push(...data.map((notice) => ({ ...notice, timedOffer: null }))),
+      createMany: async ({ data }) => written.push(...data.map((notice) => ({
+        ...notice, timedOffer: null, withdrawnAt: null, claimedBookingGroupId: null,
+      }))),
     },
   }
   const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
     db, async (_db, { id }) => ({
       mode: db.mode, timedCandidates: [], notices: [{
         releaseEventId: id, entryId: "entry", startsAt: afterMinutes(45),
+        recipientEmail: id === "new-address" ? "updated@example.invalid" : email,
         optionKey: id === "new-venue" ? "other-exact-venue" : "exact-opening",
       }],
     }), async () => {}, async (ids) => {
@@ -312,10 +315,19 @@ test("overlapping working-hours releases publish a first-come opening once per e
     },
   ))
   await Promise.all(releases.slice(0, 2).map(({ id }) => dispatchWaitlistCancellationReleases([id])))
-  await dispatchWaitlistCancellationReleases(releases.slice(2).map(({ id }) => id))
-  assert.equal(written.filter(({ releaseEventId }) => ["first-edit", "overlapping-edit"].includes(releaseEventId)).length, 1)
-  assert.deepEqual(written.slice(1).map(({ releaseEventId }) => releaseEventId), ["new-venue", "cancellation"])
-  assert.deepEqual(delivered, ["exact-opening", "other-exact-venue", "exact-opening"])
+  assert.equal(written.length, 1)
+  await dispatchWaitlistCancellationReleases(["later-edit", "new-venue"])
+  assert.deepEqual(written.slice(1).map(({ releaseEventId }) => releaseEventId), ["new-venue"])
+  assert.deepEqual(delivered, ["exact-opening", "other-exact-venue"])
+
+  written[0].withdrawnAt = now
+  await dispatchWaitlistCancellationReleases(["after-withdrawal"])
+  assert.equal(written.at(-1).releaseEventId, "after-withdrawal")
+  written.at(-1).claimedBookingGroupId = "accepted-booking"
+  await dispatchWaitlistCancellationReleases(["after-claim", "new-address", "cancellation"])
+  assert.deepEqual(written.slice(3).map(({ releaseEventId, recipientEmail }) => [releaseEventId, recipientEmail]), [
+    ["after-claim", email], ["new-address", "updated@example.invalid"], ["cancellation", email],
+  ])
 })
 
 test("guest verification keeps its browser proof through the committed-receipt recovery window", async () => {
