@@ -365,6 +365,7 @@ test("ordinary public availability omits selected external busy time while keepi
       assert.deepEqual(where.source, { selectedForBusySync: true })
       assert.deepEqual(where.status, { in: ["BUSY"] })
       assert.deepEqual(select, { ownerUserId: true, startsAt: true, endsAt: true })
+      if (where.provider && where.provider !== provider && !where.provider.in?.includes(provider)) return []
       return [{ ownerUserId: "listed", startsAt: at("09"), endsAt: at("10"), provider }]
     } }
     const busyProvider = await publicBookingSequenceOptions({ ...fixture, preferredProviderId: "listed" })

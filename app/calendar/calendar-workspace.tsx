@@ -208,6 +208,7 @@ export function CalendarWorkspace({
     && !(Date.parse(visibleWindow.start) >= Date.parse(loadedPracticeWindow.start)
       && Date.parse(visibleWindow.end) <= Date.parse(loadedPracticeWindow.end)))
   const appointmentProgressTrigger = useRef<HTMLElement | null>(null)
+  const calendarTodayButton = useRef<HTMLButtonElement | null>(null)
   const [openedAppointmentId, setOpenedAppointmentId] = useState<string | null>(null)
   const [openedPersonal, setOpenedPersonal] = useState<{ id: string; key: string } | null>(null)
   const personal = usePrivateCalendarLayer({ enabled: showPersonal, ownerKey: currentUserId, ...visibleWindow })
@@ -665,6 +666,7 @@ export function CalendarWorkspace({
 
   const toolbarControls = useMemo(() => (
     <CalendarToolbarControls
+      todayButton={calendarTodayButton}
       range={range}
       viewTitle={viewTitle}
       selectedDate={selectedDate}
@@ -773,7 +775,11 @@ export function CalendarWorkspace({
             couplesClient={openedAppointment.extendedProps.clientLabel}
             mobileVisit={openedAppointment.extendedProps.mobileVisit}
             close={() => setOpenedAppointmentId((current) => current === openedAppointment.id ? null : current)}
-            restoreFocus={() => appointmentProgressTrigger.current?.focus()} />
+            restoreFocus={(cancelled) => {
+              const trigger = appointmentProgressTrigger.current
+              if (trigger?.isConnected && (!cancelled || showCancelledEvents)) trigger.focus()
+              else calendarTodayButton.current?.focus()
+            }} />
         )}
         <PrivateCalendarRecordDetails entry={privateEntry} close={() => setOpenedPersonal(null)} />
       </CardContent>
@@ -782,6 +788,7 @@ export function CalendarWorkspace({
 }
 
 function CalendarToolbarControls({
+  todayButton,
   range,
   viewTitle,
   selectedDate,
@@ -809,6 +816,7 @@ function CalendarToolbarControls({
   onSlotDensityChange,
   savedViewControls,
 }: {
+  todayButton: React.RefObject<HTMLButtonElement | null>
   range: string
   viewTitle: string
   selectedDate?: Date
@@ -868,7 +876,7 @@ function CalendarToolbarControls({
       <Button type="button" variant="calendar" size="icon" className="h-10 w-10 shrink-0" onClick={() => onNavigate("next")} aria-label="Next range">
         <ChevronRight data-icon="inline-start" />
       </Button>
-      <Button type="button" variant="calendar" size="sm" className="h-10 shrink-0 px-3" onClick={() => onNavigate("today")}>Today</Button>
+      <Button ref={todayButton} type="button" variant="calendar" size="sm" className="h-10 shrink-0 px-3" onClick={() => onNavigate("today")}>Today</Button>
       <DropdownControl label="Range" value={rangeLabel}>
         {RANGE_LABELS.map(([value, label]) => (
           <DropdownMenuItem key={value} onClick={() => onRangeChange(value)}>

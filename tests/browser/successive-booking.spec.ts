@@ -350,6 +350,12 @@ for (const payment of ["PAY_AT_APPOINTMENT", "FULL_PREPAYMENT"] as const) {
         await route.continue()
       })
       const submission = page.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
+      const cancelBooking = page.getByRole("button", { name: "Cancel booking", exact: true })
+      const confirmCancellation = page.getByRole("button", { name: "Yes, cancel booking" })
+      if (!paid) {
+        await cancelBooking.click()
+        await expect(confirmCancellation).toBeVisible()
+      }
       try {
         await accept()
         await expect(changedSection.getByRole("status")).toHaveText("Working on your itinerary…")
@@ -359,6 +365,10 @@ for (const payment of ["PAY_AT_APPOINTMENT", "FULL_PREPAYMENT"] as const) {
       }
       const request = await submission
       await expect(page.getByRole("status").filter({ hasText: "Your itinerary was updated." })).toBeVisible()
+      if (!paid) {
+        await expect(confirmCancellation).toHaveCount(0)
+        await expect(cancelBooking).toBeVisible()
+      }
       await expect(massageRow).toHaveCount(0)
       await expect(stretchRow).toContainText("3:45")
       const headers = Object.fromEntries(Object.entries(request.headers()).filter(([name]) => name !== "content-length"))

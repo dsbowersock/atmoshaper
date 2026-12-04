@@ -350,6 +350,11 @@ test("timed offers protect only the held phase windows and cannot change those w
     heldResourceIds: [item.resourceIds], heldResourceWindows: [item.resourceBookings],
   }
   assert.deepEqual((await catalog.options({ exactOpening })).options[0].items[0].resourceBookings, item.resourceBookings)
+  const changedWindows = item.resourceBookings.map((window, index) =>
+    index === 0 ? { ...window, endsAt: new Date(+window.endsAt - 60_000) } : window)
+  assert.deepEqual((await catalog.options({
+    exactOpening: { ...exactOpening, heldResourceWindows: [changedWindows] },
+  })).options, [])
   catalog.moveRooms(true)
   assert.deepEqual((await catalog.options({ exactOpening })).options, [])
 })

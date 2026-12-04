@@ -160,28 +160,38 @@ test("a late appointment outcome leaves the newly opened appointment dialog avai
     extendedProps: { ownerUserId: "owner-a", appointmentProgress: { state: "SCHEDULED" } },
   }))
   view.props.events = events
+  view.props.preferences.showCancelledEvents = false
   view.render()
+  const focus = []
+  view.toolbar().todayButton.current = { focus: () => focus.push("calendar") }
   const open = (event) => {
     const grid = view.calendar()
     assert.equal(findElement(grid.eventContent({ event }), (node) => node.type === "button"), null)
     const attributes = new Map()
-    const el = { setAttribute: (key, value) => attributes.set(key, value) }
+    const el = { isConnected: true, setAttribute: (key, value) => attributes.set(key, value), focus: () => focus.push(event.id) }
     grid.eventDidMount({ event, el })
     assert.equal(attributes.get("role"), "button")
     assert.equal(attributes.get("aria-label"), `Appointment progress for ${event.title}`)
     grid.eventClick({ event, el, jsEvent: { preventDefault() {} } })
     view.render()
+    return el
   }
   const dialog = () => findElement(view.tree, (node) => node.type === view.AppointmentProgressDialog)?.props
 
   open(events[0])
+  dialog().restoreFocus()
+  assert.deepEqual(focus, [events[0].id])
   const closeFirst = dialog().close
   closeFirst()
   view.render()
-  open(events[1])
+  const secondTrigger = open(events[1])
   closeFirst()
   view.render()
   assert.equal(dialog().eventId, events[1].id)
+  dialog().restoreFocus(true)
+  secondTrigger.isConnected = false
+  dialog().restoreFocus()
+  assert.deepEqual(focus, [events[0].id, "calendar", "calendar"])
   dialog().close()
   view.render()
   assert.equal(dialog(), undefined)

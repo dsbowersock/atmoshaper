@@ -207,7 +207,7 @@ export default async function CalendarPage({
             canCheckIn: canChange && progress.canCheckIn,
             canStartService: canChange && progress.canStartService,
             scheduledRevision: event.updatedAt.toISOString(),
-            ...(canRecordCreditOutcome && creditCancellation && appointment && { creditCancellation, canRecordNoShow: appointment.startsAt <= now }),
+            ...(canRecordCreditOutcome && creditCancellation && appointment && { creditCancellation, noShowFrom: appointment.startsAt.toISOString() }),
           } }),
         },
       }

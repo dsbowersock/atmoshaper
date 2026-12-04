@@ -26,7 +26,8 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   const updatedModel = sameBaseRevision ? update.model : undefined
   const model = updatedModel ?? booking
   const message = sameBaseRevision || update?.model?.revision === booking.revision ? update?.message : ""
-  const [showCancellation, setShowCancellation] = useState(false)
+  const [cancellationRevision, setCancellationRevision] = useState<string>()
+  const showCancellation = model.canCancel && cancellationRevision === model.revision
   const [itineraryTarget, setItineraryTarget] = useState<string>()
   // A save can change the revision for every appointment in this itinerary.
   const [savingItinerary, setSavingItinerary] = useState(false)
@@ -39,12 +40,13 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
     : appointmentId ? { access: "account" as const, credential: appointmentId } : null
 
   function submit(action: "confirm" | "cancel") {
+    if (action === "cancel" && !showCancellation) return
     const baseRevision = booking.revision
     setUpdate((current) => current?.message ? { ...current, message: "" } : current)
     startTransition(async () => {
       try {
         const result = await submitClientBookingAction({ appointmentId, token, action, revision: model.revision })
-        setShowCancellation(false)
+        setCancellationRevision(undefined)
         const message = result?.changed
           ? action === "cancel" ? "Your booking was cancelled." : "Your confirmation was saved."
           : result?.model ? "This booking has changed or the action deadline has passed. Review the current details."
@@ -124,7 +126,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       </div>
       <div className="flex flex-wrap gap-2">
         {model.canConfirm && <Button disabled={pending} onClick={() => submit("confirm")}>Confirm attendance</Button>}
-        {model.canCancel && !showCancellation && <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(true)}>Cancel booking</Button>}
+        {model.canCancel && !showCancellation && <Button variant="outline" disabled={pending} onClick={() => setCancellationRevision(model.revision)}>Cancel booking</Button>}
         {rescheduleHref && <Button asChild variant="outline"><a href={rescheduleHref}>Reschedule booking</a></Button>}
         {model.rebookHref && <Button asChild><Link href={model.rebookHref}>Book again</Link></Button>}
       </div>
@@ -134,7 +136,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
           {model.credit?.cancellationPolicy && model.credit.giftState !== "RESERVED" &&
             <BookingCreditCancellationTerms policy={model.credit.cancellationPolicy} />}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(false)}>Keep booking</Button>
+            <Button variant="outline" disabled={pending} onClick={() => setCancellationRevision(undefined)}>Keep booking</Button>
             <Button variant="destructive" disabled={pending} onClick={() => submit("cancel")}>Yes, cancel booking</Button>
           </div>
         </div>

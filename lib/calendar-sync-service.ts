@@ -188,6 +188,7 @@ export async function syncGoogleConnectionSources({
   adapter?: GoogleCalendarAdapter
   now?: Date
 }) {
+  const { lockPractitionerCalendar } = await import("./practitioner-calendar-lock.ts")
   const providerDeadline = AbortSignal.timeout(GOOGLE_INBOUND_READ_BUDGET_MS)
   const accessToken = await refreshGoogleAccessToken(connectionId, adapter, providerDeadline)
   const connection = await prisma.calendarConnection.findUnique({
@@ -238,6 +239,8 @@ export async function syncGoogleConnectionSources({
       itemsSeen += events.length
 
       const { sourceItemsChanged } = await prisma.$transaction(async (tx) => {
+        // Public availability keys use this revision across every practice for this provider.
+        if (blocks.length || deletedProviderEventIds.length) await lockPractitionerCalendar(tx, [connection.userId])
         await tx.$queryRaw`
           SELECT id
           FROM "CalendarConnection"

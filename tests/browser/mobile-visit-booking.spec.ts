@@ -134,6 +134,9 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await client.locator('input[name="mobilePostalCode"]').evaluate((input: HTMLInputElement) => { input.value = "99999" })
     await client.getByRole("button", { name: "Book selected time" }).click()
     await expect(client.getByText(/selected appointment is no longer available/i).filter({ visible: true })).toBeVisible()
+    await expect(client.getByLabel("Street address and unit")).toHaveValue(destination)
+    await expect(client.getByLabel("City", { exact: true })).toHaveValue("Synthetic City")
+    await expect(client.getByLabel("State abbreviation")).toHaveValue("OH")
     expect(await prisma.appointment.count({ where: { practiceId } })).toBe(0)
     // Reopen from the public location screen to submit the same time with the supported ZIP.
     await chooseVisit(client, 0, "44101")
@@ -162,11 +165,6 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await expect(details.getByText(/Arrival.*3:30 PM/)).toBeVisible()
     await expect(details.getByText(/Finish.*4:00 PM/)).toBeVisible()
 
-    await installSignedInSessionCookie(restricted, baseURL, staff)
-    await staffPage.goto(calendarPath)
-    await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
-    expect(await staffPage.content()).not.toContain(destination)
-
     const officeAvailability = await racingOffice.request.post(availabilityPath, {
       data: { primaryServiceVariantId: variantId, requestedPressureLevel: 3, fixedLocationId: officeId },
     })
@@ -192,6 +190,24 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     }))
     expect(confirmations.filter(Boolean)).toHaveLength(1)
     expect(await prisma.appointment.count({ where: { practiceId } })).toBe(2)
+
+    const officeTitle = "Synthetic office appointment"
+    await prisma.$transaction(async (tx) => {
+      const event = await tx.calendarEvent.create({ data: {
+        practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: officeTitle, status: "CONFIRMED",
+        startsAt: at("17:00"), endsAt: at("17:30"), timezone: "UTC",
+      } })
+      await tx.appointment.create({ data: {
+        eventId: event.id, practiceId, therapistId: owner.id, practiceClientId: booking.practiceClientId,
+        serviceTypeId: booking.serviceTypeId, serviceVariantId: variantId, fixedLocationId: officeId,
+        startsAt: event.startsAt, endsAt: event.endsAt, status: "CONFIRMED",
+      } })
+    })
+    await installSignedInSessionCookie(restricted, baseURL, staff)
+    await staffPage.goto(calendarPath)
+    await expect(staffPage.locator(".fc-event").filter({ hasText: officeTitle })).toBeVisible()
+    await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
+    expect(await staffPage.content()).not.toContain(destination)
   } finally {
     await Promise.all([...guests, restricted].map((guest) => guest.close()))
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { appointmentProgressLabel, type AppointmentProgress } from "@/lib/appointment-progress"
@@ -13,7 +13,7 @@ import { MobileVisitCalendarSummary, type CalendarMobileVisit } from "./mobile-v
 export type CalendarAppointmentProgress = AppointmentProgress & {
   scheduledRevision: string
   creditCancellation?: CreditCancellationPolicy
-  canRecordNoShow?: boolean
+  noShowFrom?: string
 }
 
 export function AppointmentProgressDialog({ eventId, practiceId, title, progress, seriesHref, couplesChangeHref, couplesClient, mobileVisit, close, restoreFocus }: {
@@ -24,10 +24,21 @@ export function AppointmentProgressDialog({ eventId, practiceId, title, progress
   couplesClient?: string | null
   mobileVisit?: CalendarMobileVisit
   close: () => void
-  restoreFocus: () => void
+  restoreFocus: (cancelled?: boolean) => void
 }) {
   const [message, setMessage] = useState("")
   const [pending, startTransition] = useTransition()
+  const [clock, setClock] = useState(Date.now)
+  const cancelled = useRef(false)
+  const noShowStart = progress?.noShowFrom ? Date.parse(progress.noShowFrom) : Infinity
+  const canRecordNoShow = clock >= noShowStart
+
+  useEffect(() => {
+    if (!Number.isFinite(noShowStart) || clock >= noShowStart) return
+    const wait = Math.min(2 ** 31 - 1, Math.max(0, noShowStart - Date.now()))
+    const timer = window.setTimeout(() => setClock(Date.now()), wait)
+    return () => window.clearTimeout(timer)
+  }, [clock, noShowStart])
 
   const [outcome, setOutcome] = useState<"cancel-credit-booking" | "record-no-show">()
 
@@ -38,7 +49,10 @@ export function AppointmentProgressDialog({ eventId, practiceId, title, progress
       try {
         const state = await updateCalendarAppointmentProgress({ practiceId, eventId, scheduledRevision: progress.scheduledRevision, command })
         if (!state) setMessage("Appointment progress is unavailable. Refresh Calendar and try again.")
-        else if (state === "CANCELLED" || state === "NO_SHOW") close()
+        else if (state === "CANCELLED" || state === "NO_SHOW") {
+          cancelled.current = state === "CANCELLED"
+          close()
+        }
       } catch {
         setMessage("Appointment progress could not be saved. Try again.")
       }
@@ -46,7 +60,7 @@ export function AppointmentProgressDialog({ eventId, practiceId, title, progress
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-    <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus() }}>
+    <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(cancelled.current) }}>
       <DialogHeader>
         <DialogTitle>{progress ? "Appointment progress" : "Appointment details"}</DialogTitle>
         <DialogDescription>{title}</DialogDescription>
@@ -61,7 +75,7 @@ export function AppointmentProgressDialog({ eventId, practiceId, title, progress
       </>}
       {progress?.creditCancellation && !outcome && <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={pending} onClick={() => setOutcome("cancel-credit-booking")}>Cancel appointment</Button>
-        {progress.canRecordNoShow && <Button variant="outline" disabled={pending} onClick={() => setOutcome("record-no-show")}>Record no-show</Button>}
+        {canRecordNoShow && <Button variant="outline" disabled={pending} onClick={() => setOutcome("record-no-show")}>Record no-show</Button>}
       </div>}
       {progress?.creditCancellation && outcome && <div className="space-y-3 rounded-md border p-3">
         <BookingCreditCancellationTerms policy={progress.creditCancellation} />

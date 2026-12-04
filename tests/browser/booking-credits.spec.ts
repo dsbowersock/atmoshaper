@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page, type Request } from "@playwright/test"
+import { devices, expect, test, type BrowserContext, type Page, type Request } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -274,50 +274,53 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
     startsAt.setUTCHours(9, 0, 0, 0)
     const date = startsAt.toISOString().slice(0, 10)
     const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC" }
-    const customer = await browser.newContext(profile)
-    const outsider = approvalMode === "AUTO_CONFIRM" && !calendarOutcomes ? await browser.newContext(profile) : null
-    const client = await customer.newPage()
-    const otherTab = await outsider?.newPage()
-    const booking = "/book/" + practiceId
-    const ledger = "/calendar/booking/credits?practice=" + practiceId
-    const ownerMain = page.locator("main:visible")
-    const clientMain = client.locator("main:visible")
-    const creditLabel = "Birthday gift"
-
-    async function recordGift(amount: string, label: string, reference: string) {
-      await page.goto(ledger)
-      const kind = ownerMain.getByRole("combobox", { name: "Purchase type", exact: true })
-      await kind.selectOption("GIFT")
-      await ownerMain.getByRole("combobox", { name: "Client", exact: true }).selectOption(buyer.id)
-      await ownerMain.getByLabel("Gift credit amount (USD)").fill(amount)
-      await ownerMain.getByLabel("Purchase name").fill(label)
-      await ownerMain.getByLabel("Purchase reference").fill(reference)
-      await ownerMain.getByRole("checkbox", { name: /purchase was already paid/ }).check()
-      await ownerMain.getByRole("button", { name: "Record completed purchase" }).click()
-      await expect(ownerMain.getByText("Completed purchase recorded.")).toBeVisible()
-    }
-
-    async function selectGift(hour: number, label: string, availability: string) {
-      await reviewAppointment(client, booking, date, hour)
-      await clientMain.getByRole("combobox", { name: "Gift credit", exact: true })
-        .selectOption({ label: label + " · " + availability + " available" })
-    }
-
-    async function beginMixedPayment() {
-      await clientMain.getByRole("button", { name: "Continue to payment" }).click()
-      await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
-      await expect(clientMain.getByText("$50.00 from Birthday gift reserved. $22.00 due for this service. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
-      await expect(clientMain.getByText("Pay $22.00 to Synthetic Solo Checkout", { exact: false })).toBeVisible()
-      return client.url()
-    }
-
-    async function openStripe(name = "Pay with Stripe") {
-      await clientMain.getByRole("button", { name, exact: true }).click()
-      await expect(client).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/)
-      return client.url()
-    }
-
+    const contexts: BrowserContext[] = []
     try {
+      const customer = await browser.newContext(profile)
+      contexts.push(customer)
+      const outsider = approvalMode === "AUTO_CONFIRM" && !calendarOutcomes ? await browser.newContext(profile) : null
+      if (outsider) contexts.push(outsider)
+      const client = await customer.newPage()
+      const otherTab = await outsider?.newPage()
+      const booking = "/book/" + practiceId
+      const ledger = "/calendar/booking/credits?practice=" + practiceId
+      const ownerMain = page.locator("main:visible")
+      const clientMain = client.locator("main:visible")
+      const creditLabel = "Birthday gift"
+
+      async function recordGift(amount: string, label: string, reference: string) {
+        await page.goto(ledger)
+        const kind = ownerMain.getByRole("combobox", { name: "Purchase type", exact: true })
+        await kind.selectOption("GIFT")
+        await ownerMain.getByRole("combobox", { name: "Client", exact: true }).selectOption(buyer.id)
+        await ownerMain.getByLabel("Gift credit amount (USD)").fill(amount)
+        await ownerMain.getByLabel("Purchase name").fill(label)
+        await ownerMain.getByLabel("Purchase reference").fill(reference)
+        await ownerMain.getByRole("checkbox", { name: /purchase was already paid/ }).check()
+        await ownerMain.getByRole("button", { name: "Record completed purchase" }).click()
+        await expect(ownerMain.getByText("Completed purchase recorded.")).toBeVisible()
+      }
+
+      async function selectGift(hour: number, label: string, availability: string) {
+        await reviewAppointment(client, booking, date, hour)
+        await clientMain.getByRole("combobox", { name: "Gift credit", exact: true })
+          .selectOption({ label: label + " · " + availability + " available" })
+      }
+
+      async function beginMixedPayment() {
+        await clientMain.getByRole("button", { name: "Continue to payment" }).click()
+        await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
+        await expect(clientMain.getByText("$50.00 from Birthday gift reserved. $22.00 due for this service. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+        await expect(clientMain.getByText("Pay $22.00 to Synthetic Solo Checkout", { exact: false })).toBeVisible()
+        return client.url()
+      }
+
+      async function openStripe(name = "Pay with Stripe") {
+        await clientMain.getByRole("button", { name, exact: true }).click()
+        await expect(client).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/)
+        return client.url()
+      }
+
       await prisma.$transaction([
         ...actors.map((actor) => prisma.user.create({ data: {
           ...actor, emailVerified: new Date(),
@@ -526,7 +529,7 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
 
       expect(payment.checkoutCount()).toBe(2)
     } finally {
-      await Promise.all([customer.close(), outsider?.close()])
+      const closed = await Promise.allSettled(contexts.map((browserContext) => browserContext.close()))
       try {
         await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
         await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
@@ -538,6 +541,8 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
       } finally {
         await payment.close()
       }
+      const closeFailure = closed.find((result) => result.status === "rejected")
+      if (closeFailure) throw closeFailure.reason
     }
   })
 }

@@ -4,7 +4,7 @@ import { useActionState, useCallback, useEffect, useId, useMemo, useRef, useStat
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
-import { MOBILE_VISIT_LABEL, mobilePostalCode, mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
+import { MOBILE_VISIT_LABEL, mobilePostalCode, mobileVisitAddressLabel, type MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import type { FixedLocation } from "@/lib/fixed-practice-locations"
 import { FixedLocationDetails } from "../fixed-location-details"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
@@ -388,6 +388,7 @@ export function BookingPicker({
   const canChooseMobile = Boolean(model.mobileVisit && !opening && !replacement)
   const [isMobileVisit, setIsMobileVisit] = useState(false)
   const [mobileZipInput, setMobileZipInput] = useState("")
+  const [mobileAddress, setMobileAddress] = useState(emptyMobileAddress)
   const postalCode = isMobileVisit ? mobilePostalCode(mobileZipInput) : ""
   const fixedLocation = isMobileVisit ? undefined
     : model.fixedLocations?.find(({ id }) => id === chosenLocationId) ?? model.fixedLocations?.[0]
@@ -593,6 +594,7 @@ export function BookingPicker({
     if (visibleBookingActionState.status === "SUCCESS" && presentedBookingRequestId.current !== bookingResultRequestId) {
       presentedBookingRequestId.current = bookingResultRequestId
       setReceipt(visibleBookingActionState.receipt)
+      setMobileAddress(emptyMobileAddress)
       setActiveStep("services")
       setSelectedSequenceKey("")
       setReloadToken((value) => value + 1)
@@ -752,6 +754,23 @@ export function BookingPicker({
     })
   }
 
+  function selectPrimaryVariant(variant?: BookingVariant) {
+    const next = variant?.id ?? ""
+    if (next === selectedPrimaryVariantId) return
+    const retained: BookingVariant[] = []
+    if (variant) {
+      for (const addOn of selectedAddOns) {
+        if (matchingProviders(variant.providerIds, [...retained, addOn]).length) retained.push(addOn)
+      }
+    }
+    setSelectedPrimaryVariantId(next)
+    setSelectedAddOnVariantIds(retained.map(({ id }) => id))
+    setRequestedCouplesBooking(false)
+    setSelectConcurrentPackage(false)
+    setSuccessiveVariantIds((ids) => ids.filter((id) => id !== next))
+    setNextServiceId("")
+  }
+
   function startNewBookingRequest() {
     setBookingRequestId(createBrowserPublicBookingRequestId())
   }
@@ -888,6 +907,7 @@ export function BookingPicker({
                 onChange={(event) => {
                   const visit = event.target.value === "mobile-visit"
                   setIsMobileVisit(visit)
+                  setMobileAddress(emptyMobileAddress)
                   if (visit) {
                     setSuccessiveVariantIds([])
                     setSelectConcurrentPackage(false)
@@ -901,7 +921,7 @@ export function BookingPicker({
                   setSelectedWeekStartKey("")
                   const choices = model.primaryServices.flatMap(({ variants }) => variants)
                     .filter(({ id }) => !visit || model.mobileVisit?.services.includes(id))
-                  if (!choices.some(({ id }) => id === selectedPrimaryVariantId)) setSelectedPrimaryVariantId(choices[0]?.id ?? "")
+                  if (!choices.some(({ id }) => id === selectedPrimaryVariantId)) selectPrimaryVariant(choices[0])
                   startNewBookingRequest()
                 }}>
                 {model.fixedLocations?.length ? model.fixedLocations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)
@@ -913,7 +933,10 @@ export function BookingPicker({
             {isMobileVisit && <div className="grid max-w-xs gap-2">
               <Label htmlFor={`${locationFieldId}-zip`}>Visit ZIP code</Label>
               <Input id={`${locationFieldId}-zip`} type="text" inputMode="numeric" maxLength={5} autoComplete="postal-code"
-                value={mobileZipInput} onChange={(event) => setMobileZipInput(event.target.value)} />
+                value={mobileZipInput} onChange={(event) => {
+                  setMobileZipInput(event.target.value)
+                  setMobileAddress(emptyMobileAddress)
+                }} />
             </div>}
             <div className="grid gap-2">
               <p className="text-sm font-medium">Primary service</p>
@@ -926,16 +949,7 @@ export function BookingPicker({
                     key={variant.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => {
-                      if (variant.id !== selectedPrimaryVariantId) {
-                        setRequestedCouplesBooking(false)
-                        setSelectConcurrentPackage(false)
-                        setSuccessiveVariantIds((ids) => ids.filter((id) => id !== variant.id))
-                        setNextServiceId("")
-                        if (!matchingProviders(variant.providerIds, selectedAddOns).length) setSelectedAddOnVariantIds([])
-                      }
-                      setSelectedPrimaryVariantId(variant.id)
-                    }}
+                    onClick={() => selectPrimaryVariant(variant)}
                     className={cn(
                       "w-full rounded-lg border p-4 text-left transition hover:border-primary/70 hover:bg-primary/5",
                       selected ? "border-primary/70 bg-primary/10" : "border-border/70 bg-background/60",
@@ -1306,7 +1320,7 @@ export function BookingPicker({
                     {opening && <input type="hidden" name="waitlistOpeningId" value={opening.id} />}
                     <input type="hidden" name="practiceId" value={model.practiceId} />
                     {fixedLocationId && <input type="hidden" name="fixedLocationId" value={fixedLocationId} />}
-                    {isMobileVisit && <MobileVisitAddressFields postalCode={postalCode} /> }
+                    {isMobileVisit && <MobileVisitAddressFields postalCode={postalCode} address={mobileAddress} onChange={setMobileAddress} />}
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
                     {couplesBooking && <input type="hidden" name="couplesBooking" value="yes" />}
                     {orderedSelectedAddOnVariantIds.map((variantId) => (
@@ -2019,19 +2033,29 @@ function AccountBenefitsCard({
   )
 }
 
-function MobileVisitAddressFields({ postalCode }: { postalCode: string }) {
+type MobileAddressDraft = Omit<MobileVisitAddress, "postalCode">
+const emptyMobileAddress: MobileAddressDraft = { street: "", locality: "", region: "" }
+
+function MobileVisitAddressFields({ postalCode, address, onChange }: {
+  postalCode: string
+  address: MobileAddressDraft
+  onChange: (address: MobileAddressDraft) => void
+}) {
   return (
     <fieldset className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
       <legend className="px-1 font-medium">Visit address</legend>
       <input type="hidden" name="mobilePostalCode" value={postalCode} />
       <Label className="grid gap-2 sm:col-span-2">Street address and unit
-        <Input name="mobileStreet" autoComplete="street-address" maxLength={150} required />
+        <Input name="mobileStreet" autoComplete="street-address" maxLength={150} required
+          value={address.street} onChange={(event) => onChange({ ...address, street: event.target.value })} />
       </Label>
       <Label className="grid gap-2">City
-        <Input name="mobileLocality" autoComplete="address-level2" maxLength={80} required />
+        <Input name="mobileLocality" autoComplete="address-level2" maxLength={80} required
+          value={address.locality} onChange={(event) => onChange({ ...address, locality: event.target.value })} />
       </Label>
       <Label className="grid gap-2">State abbreviation
-        <Input name="mobileRegion" autoComplete="address-level1" maxLength={2} pattern="[A-Za-z]{2}" required />
+        <Input name="mobileRegion" autoComplete="address-level1" maxLength={2} pattern="[A-Za-z]{2}" required
+          value={address.region} onChange={(event) => onChange({ ...address, region: event.target.value })} />
       </Label>
       <p className="text-sm text-muted-foreground sm:col-span-2">ZIP code {postalCode}</p>
     </fieldset>
