@@ -20,7 +20,7 @@ import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appoint
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
-import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
+import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, FULL_PREPAYMENT_POLICY, requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
@@ -105,6 +105,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
         publicLatitude: true,
         publicLongitude: true,
         bookingPaymentMode: true,
+        bookingDepositFixedCents: true,
+        bookingDepositBasisPoints: true,
         cardReserveFeeCents: true,
         cardReserveCancelHours: true,
         cardReserveGraceMinutes: true,
@@ -207,7 +209,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   }
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
-  const requiresPrepayment = practice.bookingPaymentMode === "FULL_PREPAYMENT"
+  const requiresDeposit = practice.bookingPaymentMode === "DEPOSIT"
+  const requiresOnlinePayment = requiresOnlineBookingPayment(practice.bookingPaymentMode)
   const requiresCardReserve = practice.bookingPaymentMode === "CARD_TO_RESERVE"
   const currentBookingPath = openingPath ?? (lookup.kind === "branded"
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
@@ -340,7 +343,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     && eligibleServiceProviders.every(({ requireClientAccount }) => requireClientAccount)
   const eligibilityRequirement = bookingClientEligibilityDescription(policy.clientEligibility)
   const restrictedEligibility = Boolean(eligibilityRequirement)
-  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount
+  if ((!viewerUserId || guestReschedule) && (requiresOnlinePayment || policy.requireClientAccount
     || therapist?.requireClientAccount || serviceRequiresAccount || (restrictedEligibility && !notice))) {
     return (
       <BookingShell practiceName={pageName}>
@@ -393,7 +396,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const mobileServices = primaryServices.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
       && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
-  const credits = viewerUserId && !preview && !openingPath && !reschedule && !requiresCardReserve
+  const credits = viewerUserId && !preview && !openingPath && !reschedule && !requiresCardReserve && !requiresDeposit
     ? await listAvailableBookingCredits(practice.id, viewerUserId, "APPOINTMENT") : []
   const creditMerchants = credits.length > 0 ? Object.fromEntries(await Promise.all(
     guestEligibleProviders.map(async ({ userId, merchant }) => [userId, (await bookingCreditMerchant(prisma, merchant))?.key]),
@@ -430,7 +433,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     policy: {
       approvalMode: (policy.approvalMode === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL") as "AUTO_CONFIRM" | "MANUAL",
       anyProviderEnabled: policy.anyProviderEnabled,
-      prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresPrepayment ? FULL_PREPAYMENT_POLICY : undefined,
+      prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresDeposit ? BOOKING_DEPOSIT_POLICY
+        : requiresOnlinePayment ? FULL_PREPAYMENT_POLICY : undefined,
+      depositPolicy: requiresDeposit ? bookingDepositPolicy(practice) : null,
       cardReserveTerms: requiresCardReserve ? practiceCardReserveTerms(practice) : undefined,
       waitlistFeeWaived: requiresCardReserve && Boolean(waitlistOpening) && practice.waiveWaitlistBookingFees,
       requireClientAccount: policy.requireClientAccount || restrictedEligibility,

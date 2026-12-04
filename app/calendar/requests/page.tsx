@@ -1,3 +1,4 @@
+import { BOOKING_DEPOSIT_POLICY, requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -157,6 +158,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
           {visibleRequests.length > 0 ? visibleRequests.map((request) => {
             const group = request.bookingGroup
             const hold = group?.prepayment
+            const deposit = hold?.policyVersion === BOOKING_DEPOSIT_POLICY
             const replacement = group?.replacement
             const canReview = canChangeCalendarLocation(scope, request.fixedLocationId)
               && (!(hold || replacement || group?.couplesBooking || group?.successiveVisitOptionKey || group?.concurrentPackageOptionKey) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
@@ -200,14 +202,14 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                     </div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : "Awaiting full prepayment"}</p>}
+                  {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : deposit ? "Awaiting deposit" : "Awaiting full prepayment"}</p>}
                   {canApprove && (!hold || hold.state === "AWAITING_APPROVAL") && (
                   <form action={updateAppointmentRequestStatusAction}>
                     <input type="hidden" name="appointmentId" value={request.id} />
                     <input type="hidden" name="status" value="CONFIRMED" />
                     <Button type="submit" size="sm" className="bg-primary hover:bg-brand-orange-glow">
                       <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                      {hold?.cardConsent ? "Approve for card setup" : hold ? "Approve for payment" : "Confirm"}
+                      {hold?.cardConsent ? "Approve for card setup" : deposit ? "Approve for deposit" : hold ? "Approve for payment" : "Confirm"}
                     </Button>
                   </form>)}
                   {canReview && <form action={updateAppointmentRequestStatusAction}>
@@ -298,7 +300,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       }))}
                     />}
                   {entry.primaryServiceVariantId && defaultVenue
-                    && eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
+                    && eligibleProviders.length > 0 && !requiresOnlineBookingPayment(membership.practice.bookingPaymentMode) && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     {openingVenues.length > 1 ? <div className="space-y-2">
                       <Label htmlFor={`waitlist-venue-${entry.id}`}>Appointment location</Label>

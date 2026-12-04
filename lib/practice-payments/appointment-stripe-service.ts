@@ -132,7 +132,9 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
       ] },
     ] },
     select: { id: true, startsAt: true, originalMerchantLabel: true, serviceName: true,
-      practiceClient: { select: { displayName: true } }, stripePayment: { select: { paidAt: true } } },
+      practiceClient: { select: { displayName: true } }, stripePayment: { select: { paidAt: true } },
+      bookingPrepaymentAnchor: { select: { depositTotalCents: true } },
+    },
     orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize + 1,
   })
   return { appointments: rows.slice(0, pageSize), hasOlder: rows.length > pageSize }
@@ -325,7 +327,10 @@ export async function startAppointmentCheckout(
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (resumesCheckout) return resumesCheckout
     const hold = paymentRequiredHold(appointment)
-    if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
+    // A void preparation without dispatch proof cannot have collected a deposit.
+    const undispatchedVoid = current?.state === "VOIDED" && !current.dispatchStartedAt && !current.sessionId
+    if (hold && ((current && !(hold.depositTotalCents && undispatchedVoid))
+      || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
       throw new Error("The booking payment window is unavailable.")
     }
     if (previousActive?.dispatchStartedAt) throw new Error("The original Checkout requires reconciliation.")
@@ -424,7 +429,8 @@ export async function startAppointmentCheckout(
         }
         throw new Error("The original Checkout requires reconciliation.")
       }
-      const { params, options } = buildAppointmentCheckout(attemptScope(attempt), attempt.returnUrl, attempt.scopedCancelReturn)
+      const scope = { ...attemptScope(attempt), depositTotalCents: paymentRequiredHold(appointment)?.depositTotalCents }
+      const { params, options } = buildAppointmentCheckout(scope, attempt.returnUrl, attempt.scopedCancelReturn)
       let createError: { error: unknown } | undefined
       try {
         const created = await config.stripe.checkout.sessions.create({ ...params, expand: ["payment_intent"] }, options)

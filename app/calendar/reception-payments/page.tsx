@@ -62,6 +62,8 @@ export default async function ReceptionPayments({ searchParams }: {
     if (!appointment) notFound()
     const hold = paymentRequiredHold(appointment)
     if (hold && (hold.anchorAppointmentId !== appointment.id || !appointment.stripePayment?.paidAt)) notFound()
+    const depositTotal = hold?.depositTotalCents
+    const depositBalance = hold && depositTotal != null ? depositTotal - hold.amountCents : null
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
     const amount = payment?.amountCents ?? appointmentStripeAmount(appointment)
@@ -76,8 +78,10 @@ export default async function ReceptionPayments({ searchParams }: {
         <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>
         <dl className="space-y-2">
           <div><dt className="font-medium">Collecting business</dt><dd>{appointment.originalMerchantLabel || "Unavailable"}</dd></div>
-          <div><dt className="font-medium">{payment?.paidAt ? "Amount paid" : "Appointment amount"}</dt>
+          <div><dt className="font-medium">{payment?.paidAt ? depositBalance !== null ? "Deposit paid" : "Amount paid" : "Appointment amount"}</dt>
             <dd>{amount === null ? "Unavailable" : money.format(amount / 100)}</dd></div>
+          {depositBalance !== null && <div><dt className="font-medium">{appointment.status === "CANCELLED" ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
+            <dd>{money.format(depositBalance / 100)}</dd></div>}
         </dl>
         {payment?.paidAt && <p role="status">Stripe confirmed payment{payment.sellerName ? " to " + payment.sellerName : ""}.</p>}
         {payment?.paidAt && <AppointmentRefundPanel userId={userId} practiceId={practiceId}
@@ -167,7 +171,7 @@ export default async function ReceptionPayments({ searchParams }: {
             <Link className="underline" href={receptionHref(practiceId, appointment.id)}>
               {appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"} · {dateLabel(appointment.startsAt)}
             </Link>
-            <p>{appointment.originalMerchantLabel || "Collecting business unavailable"}{appointment.stripePayment?.paidAt ? " · Paid" : ""}</p>
+            <p>{appointment.originalMerchantLabel || "Collecting business unavailable"}{appointment.stripePayment?.paidAt ? appointment.bookingPrepaymentAnchor?.depositTotalCents != null ? " · Deposit paid" : " · Paid" : ""}</p>
           </li>)}</ul>}
         {(page > 1 || collection.hasOlder || (merchantReviews && merchantReviews.hasOlder)) && <nav aria-label="Reception payment pages" className="flex gap-4">
           {page > 1 && <Link className="underline" href={pageHref(page - 1)}>Newer appointments</Link>}

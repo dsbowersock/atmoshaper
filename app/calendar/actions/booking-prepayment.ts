@@ -3,12 +3,13 @@
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
-import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingDepositPolicy } from "@/lib/practice-payments/booking-prepayment"
 import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -18,18 +19,38 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   const userId = await currentUserId()
   const practiceId = fieldString(formData, "practiceId")
   const mode = fieldString(formData, "bookingPaymentMode")
-  if (mode !== "PAY_AT_APPOINTMENT" && mode !== "FULL_PREPAYMENT" && mode !== "CARD_TO_RESERVE") {
+  if (mode !== "PAY_AT_APPOINTMENT" && mode !== "FULL_PREPAYMENT" && mode !== "CARD_TO_RESERVE" && mode !== "DEPOSIT") {
     throw new Error("Choose a booking payment policy.")
   }
   if (!(mode === "PAY_AT_APPOINTMENT" ? canAccessAppointmentPilotRecord("owner", userId, practiceId)
     : canStartAppointmentPilotPayment("owner", userId, practiceId))) throw new Error("Booking payment settings are unavailable.")
   const square = squareConfig()
-  const stripeAvailable = Boolean(appointmentStripeCreationConfig())
+  const stripe = appointmentStripeCreationConfig()
+  const stripeAvailable = Boolean(stripe)
   if (mode !== "PAY_AT_APPOINTMENT" && ((!stripeAvailable && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
     || !prepaymentDeadline(new Date(Date.now() + 86_400_000)))) throw new Error("Online booking payment is not configured.")
   const numberField = (name: string) => {
     const value = fieldString(formData, name)
     return /^\d{1,4}$/.test(value) ? Number(value) : Number.NaN
+  }
+  let depositSettings: Parameters<typeof bookingDepositPolicy>[0] | undefined
+  if (mode === "DEPOSIT") {
+    const kind = fieldString(formData, "depositKind")
+    const value = fieldString(formData, "depositValue")
+    let amount = Number.NaN
+    try {
+      // A value such as 25.50 represents either $25.50 or 25.50% and stores as an integer.
+      amount = parseMoneyCents(value)
+    } catch {
+      // The shared policy validator also rejects missing or malformed values.
+    }
+    depositSettings = {
+      bookingDepositFixedCents: kind === "fixed" ? amount : null,
+      bookingDepositBasisPoints: kind === "percent" ? amount : null,
+    }
+    if (!bookingDepositPolicy(depositSettings)) {
+      redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId) + "&payment=deposit-terms")
+    }
   }
   const terms = mode === "CARD_TO_RESERVE" ? {
     feeCents: parseMoneyCents(fieldString(formData, "cardReserveFee")),
@@ -38,7 +59,9 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   if (terms && !cardReservePolicy(terms)) throw new Error("Enter a fee of at least $0.50 and valid notice and grace periods.")
   const practice = await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
-    if (mode !== "PAY_AT_APPOINTMENT") {
+    if (mode === "DEPOSIT") {
+      if (!stripe || !await stripeBookingDepositAvailable(tx, practiceId, stripe.livemode)) return null
+    } else if (mode !== "PAY_AT_APPOINTMENT") {
       const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
       const practitioners = !current?.useForNewAppointments && !stripeAvailable ? await tx.practiceMembership.findMany({
         where: { practiceId, role: { in: ["OWNER", "THERAPIST"] }, practitionerSquareMerchantId: { not: null } },
@@ -48,6 +71,7 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     }
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,
+      ...depositSettings,
       waiveWaitlistBookingFees: fieldString(formData, "waiveWaitlistBookingFees") === "on",
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
         cardReserveGraceMinutes: terms.graceMinutes }),
@@ -67,6 +91,7 @@ export async function acceptPractitionerPrepaymentPolicy(formData: FormData) {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["THERAPIST", "OWNER"])
     const where = { practiceId_userId: { practiceId, userId } }
     const member = await tx.practiceMembership.findUnique({ where, include: {
+      practice: true,
       practitionerSquareMerchant: { include: { practice: { select: { independentOwnerId: true, memberships: {
         where: { userId, role: "OWNER" }, select: { id: true },
       } } } } },
@@ -80,12 +105,17 @@ export async function acceptPractitionerPrepaymentPolicy(formData: FormData) {
       throw new Error("Booking payment settings are unavailable.")
     }
     const squareOwner = square?.practice.independentOwnerId === userId && Boolean(square?.practice.memberships.length)
-    const currentPolicyKey = square ? squareOwner && squarePractitionerPolicyKey(square)
-      : merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant)
+    const requiresDeposit = member?.practice.bookingPaymentMode === "DEPOSIT"
+    const deposit = requiresDeposit && bookingDepositPolicy(member.practice)
+    const currentPolicyKey = requiresDeposit
+      ? !square && deposit && merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant, deposit)
+      : square ? squareOwner && squarePractitionerPolicyKey(square)
+        : merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant)
     if (!currentPolicyKey || currentPolicyKey !== displayedPolicyKey) {
       throw new Error("Review the current collecting business and payment policy.")
     }
-    await tx.practiceMembership.update({ where, data: { prepaymentPolicyKey: currentPolicyKey } })
+    await tx.practiceMembership.update({ where, data: requiresDeposit
+      ? { depositPolicyKey: currentPolicyKey } : { prepaymentPolicyKey: currentPolicyKey } })
   })
   redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId))
 }

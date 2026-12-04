@@ -837,6 +837,7 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
   const { savePracticeBookingPaymentMode } = load(bookingSource, bookingPath, {
     "next/navigation": { redirect: (location) => { throw new Error(location) } },
     "@/lib/prisma": { prisma: db },
+    "@/lib/practice-payments/booking-prepayment": prepayment,
     "@/lib/practice-payments/booking-prepayment-service": { prepaymentDeadline: () => new Date() },
     "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeCreationConfig: () => stripeAvailable ? {} : null },
     "@/lib/practice-payments/booking-card-reserve": { cardReservePolicy: () => ({}) },

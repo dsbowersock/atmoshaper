@@ -119,7 +119,7 @@ export async function findPublicBookingRequest(
         creditId: true, amountCents: true, currency: true, remainingUnits: true, reviewedPaymentPolicy: true,
         credit: { select: { label: true, kind: true } },
       } },
-      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true,
+      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true, depositTermsKey: true,
         cardConsent: { select: { termsKey: true } } } },
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },

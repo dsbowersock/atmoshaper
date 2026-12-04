@@ -5,7 +5,7 @@
 ## Implementation
 
 1. Record the practice owner's attestation of an already completed purchase for an existing signed-in client. Bind the units to a specific service variant, appointment or class eligibility, currency, and the practice's exact collecting business. Record the operator and an operator-supplied receipt reference. Scope repeat submissions by practice and receipt reference.
-2. Offer eligible units at review for a single self-booked appointment or an individually reserved priced class seat. A unit covers the service in full. Retain the full service price and the original collecting business on the receipt. Card-to-reserve, replacement, and group or multi-attendee flows retain their existing payment paths.
+2. Offer eligible units at review for a single self-booked appointment or an individually reserved priced class seat. A unit covers the service in full. Retain the full service price and the original collecting business on the receipt. Deposit, card-to-reserve, replacement, and group or multi-attendee flows use their established payment and consent paths.
 3. Recheck the purchaser, scope, current price, collecting business and availability in the existing reservation transaction. Decrement by conditional update, then record separately linked immutable redemption evidence. Reuse the accepted booking or the same class enrollment on a retry.
 4. Prevent ordinary Stripe and Square checkout from charging the same service again. Show the pass or package on the buyer receipt and the staff class roster. Preserve redemption history for the later cancellation-policy ticket #220.
 

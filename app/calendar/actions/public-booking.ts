@@ -53,7 +53,10 @@ import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { readBookingCreditSelection, type BookingCreditReceipt, type BookingCreditSelection } from "@/lib/practice-payments/booking-credit-terms"
 import { bookingCreditMerchant, bookingCreditReceipt, BookingCreditUnavailableError, matchesBookingCreditSelection, redeemBookingCredit } from "@/lib/practice-payments/booking-credits"
-import { FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import {
+  BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingDepositQuote, bookingDepositTermsKey,
+  FULL_PREPAYMENT_POLICY, fullPrepaymentAmount, requiresOnlineBookingPayment,
+} from "@/lib/practice-payments/booking-prepayment"
 import { readProviderBookingWorkload } from "@/lib/provider-booking-workload"
 import { lockedBookingPaymentMode, practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
 import { CARD_RESERVE_POLICY, cardReserveQuote, cardReserveTermsKey, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
@@ -156,6 +159,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   merchantTerms: string[]
   prepaymentPolicyVersion: string
   prepaymentTotal: string
+  depositTerms: string
   cardReserveTerms: string
   credit: BookingCreditSelection | null
 }
@@ -174,6 +178,7 @@ type PreparedPublicBookingRequest = {
   cancellationPolicies: string
   prepaymentPolicyVersion: string
   prepaymentTotal: string
+  depositTerms: string
   cardReserveTerms: string
   selection: SelectedPublicBookingRequest
   owner: PublicBookingOwner
@@ -303,6 +308,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   const merchantTerms = formData.getAll("merchantTerms")
   const prepaymentPolicyVersion = fieldString(formData, "prepaymentPolicyVersion")
   const prepaymentTotal = fieldString(formData, "prepaymentTotal")
+  const depositTerms = fieldString(formData, "depositTerms")
   const cardReserveTerms = fieldString(formData, "cardReserveTerms")
   const cardReserveAccepted = fieldString(formData, "cardReserveAccepted") === "yes"
   const couplesBooking = formData.get("couplesBooking") === "yes"
@@ -339,8 +345,10 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
     || submittedSequenceKey.length > 4096
-    || !["", FULL_PREPAYMENT_POLICY, CARD_RESERVE_POLICY].includes(prepaymentPolicyVersion)
+    || !["", FULL_PREPAYMENT_POLICY, CARD_RESERVE_POLICY, BOOKING_DEPOSIT_POLICY].includes(prepaymentPolicyVersion)
     || (prepaymentTotal !== "" && !/^\d{1,8}$/.test(prepaymentTotal))
+    || (prepaymentPolicyVersion === BOOKING_DEPOSIT_POLICY
+      ? !/^(fixed|percent):\d{1,8}:\d{1,8}:\d{1,8}$/.test(depositTerms) : depositTerms !== "")
     || (prepaymentPolicyVersion === CARD_RESERVE_POLICY
       ? !cardReserveAccepted || !/^\[\d+(,\d+)+(,"waitlist-fee-waived")?\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
       : cardReserveTerms !== "" || cardReserveAccepted)
@@ -406,10 +414,12 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     cancellationPolicies,
     prepaymentPolicyVersion,
     prepaymentTotal,
+    depositTerms,
     cardReserveTerms,
     waitlistOpeningId,
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
-      sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
+      sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion,
+      prepaymentTotal, depositTerms, cardReserveTerms,
       attendee, couplesBooking, successiveServices, concurrentServiceVariantIds, replacement: replacement?.request, credit },
     owner,
     limiterOwner: userId
@@ -523,6 +533,7 @@ function publicBookingPersistedSelectionMatches(
   if ((existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
     || (existing.prepayment?.policyVersion ?? redemption?.reviewedPaymentPolicy ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
+    || (existing.prepayment?.depositTermsKey ?? "") !== selection.depositTerms
     || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
     || existing.requestedPressureLevel !== selection.requestedPressureLevel
     || Boolean(existing.couplesBooking) !== selection.couplesBooking
@@ -1246,18 +1257,23 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
     const requiresCardReserve = paymentMode === "CARD_TO_RESERVE"
-    const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : FULL_PREPAYMENT_POLICY
+    const requiresDeposit = paymentMode === "DEPOSIT"
+    const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : requiresDeposit ? BOOKING_DEPOSIT_POLICY : FULL_PREPAYMENT_POLICY
     const credit = publicRequest?.selection.credit
     if (credit && (!userId || option.items.length !== 1 || (paymentMode != null
       && paymentMode !== "PAY_AT_APPOINTMENT" && paymentMode !== "FULL_PREPAYMENT"))) {
       throw new BookingCreditUnavailableError()
     }
-    // A prepaid unit settles this service in full. Any card requirement stays on the ordinary route.
-    const publishedPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
+    // A prepaid unit can settle the full service price. Deposit and card policies have separate consent and checkout.
+    const publishedPrepayment = requiresOnlineBookingPayment(paymentMode)
     const requiresPrepayment = publishedPrepayment && !credit
     if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
       throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
     }
+    // The transaction holds the practice fence while reading the policy used for the final quote.
+    const depositPolicy = requiresDeposit ? bookingDepositPolicy(await tx.practice.findUniqueOrThrow({
+      where: { id: practiceId }, select: { bookingDepositFixedCents: true, bookingDepositBasisPoints: true },
+    })) : null
     const cardReserveSettings = requiresCardReserve ? await tx.practice.findUniqueOrThrow({ where: { id: practiceId } }) : null
     const cardTerms = cardReserveSettings && practiceCardReserveTerms(cardReserveSettings)
     // Only the recipient's validated exact opening qualifies. Ordinary bookings can resolve
@@ -1269,7 +1285,7 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
     const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
-    const square = requiresPrepayment ? squareConfig() : null
+    const square = requiresPrepayment && !requiresDeposit ? squareConfig() : null
     const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
@@ -1450,6 +1466,9 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
       }
       if (requiresPrepayment && ownership.originalSquareMerchantId) {
+        if (requiresDeposit) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one Stripe collecting business.")
+        }
         const merchant = await tx.practiceSquareMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         const sellerIdentityKey = merchant && squareBookingSellerKey(merchant)
         if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId || !merchant.locationId
@@ -1489,11 +1508,13 @@ async function createBookingSequenceMutation({
         if (merchant.practiceId !== practiceId) {
           const member = await tx.practiceMembership.findUnique({
             where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
-            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },
+            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true, depositPolicyKey: true },
           })
           const policyAccepted = cardTerms
             ? member?.cardReservePolicyKey && member.cardReservePolicyKey === practitionerCardReserveKey(merchant, cardTerms)
-            : member?.prepaymentPolicyKey && member.prepaymentPolicyKey === practitionerPrepaymentKey(merchant)
+            : requiresDeposit
+              ? depositPolicy && member?.depositPolicyKey && member.depositPolicyKey === practitionerPrepaymentKey(merchant, depositPolicy)
+              : member?.prepaymentPolicyKey && member.prepaymentPolicyKey === practitionerPrepaymentKey(merchant)
           if (!policyAccepted) {
             throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
           }
@@ -1690,7 +1711,13 @@ async function createBookingSequenceMutation({
     if (requiresPrepayment) {
       const waitlistFeeWaived = Boolean(waitlistFeeWaiverOpeningId)
       const cardQuote = cardTerms ? cardReserveQuote(prepaidRows, cardTerms, waitlistFeeWaived) : null
-      const amountCents = cardTerms ? cardQuote?.totalCents ?? null : fullPrepaymentAmount(prepaidRows)
+      const depositQuote = requiresDeposit ? bookingDepositQuote(prepaidRows, depositPolicy) : null
+      const depositTermsKey = depositPolicy && depositQuote ? bookingDepositTermsKey(depositPolicy, depositQuote) : null
+      if (requiresDeposit && (!depositTermsKey || depositTermsKey !== publicRequest?.depositTerms)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The deposit or remaining balance changed. Review the current payment terms.")
+      }
+      const amountCents = cardTerms ? cardQuote?.totalCents ?? null
+        : requiresDeposit ? depositQuote?.amountCents ?? null : fullPrepaymentAmount(prepaidRows)
       const termsKey = cardQuote && cardReserveTermsKey(cardTerms, cardQuote, waitlistFeeWaived)
       if (cardTerms && termsKey !== publicRequest?.cardReserveTerms) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The appointment fee terms changed. Review the current booking terms.")
@@ -1701,6 +1728,7 @@ async function createBookingSequenceMutation({
       await tx.bookingPrepayment.create({ data: {
         bookingGroupId: bookingGroup.id, anchorAppointmentId: prepaymentAppointmentId, itemCount: prepaidRows.length,
         policyVersion, amountCents, ...frozenMerchant,
+        ...(depositQuote && { depositTotalCents: depositQuote.totalCents, depositTermsKey }),
         state: option.status === "CONFIRMED" ? "AWAITING_PAYMENT" : "AWAITING_APPROVAL",
         expiresAt: option.status === "CONFIRMED" ? expiresAt : null,
         ...(cardTerms && termsKey && { cardConsent: { create: {
