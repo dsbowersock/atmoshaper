@@ -302,23 +302,33 @@ export async function listWaitlistReplacementBookings(scope: {
   practiceId: string; practiceClientId: string; userId: string; startsAt: Date
 }) {
   const { practiceId, practiceClientId, userId, startsAt } = scope
-  const candidates = await prisma.appointment.findMany({
-    where: {
-      practiceId, practiceClientId, practiceClient: { userId }, startsAt: { gt: startsAt }, status: "CONFIRMED",
-      OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }],
-    },
-    include: bookingInclude,
-    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-    take: 20,
-  })
+  const limit = 20
   const now = new Date()
-  const bundles = await Promise.all(candidates.map((candidate) => readBookingBundle(prisma, candidate)))
-  return bundles.flatMap((rows) => {
-    if (!rows || rows[0].startsAt <= startsAt || !canReplaceBooking(rows, now)) return []
-    const [first] = rows
-    return [{ id: first.id, name: first.serviceName ?? first.serviceType.name,
-      startsAt: first.startsAt, timeZone: first.event.timezone }]
-  })
+  const eligible = []
+  let cursor: string | undefined
+  do {
+    const candidates = await prisma.appointment.findMany({
+      where: {
+        practiceId, practiceClientId, practiceClient: { userId }, startsAt: { gt: startsAt }, status: "CONFIRMED",
+        OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }],
+      },
+      include: bookingInclude,
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: limit,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+    })
+    const bundles = await Promise.all(candidates.map((candidate) => readBookingBundle(prisma, candidate)))
+    // Evaluate each whole booking before applying the display limit.
+    for (const rows of bundles) {
+      if (!rows || rows[0].startsAt <= startsAt || !canReplaceBooking(rows, now)) continue
+      const [first] = rows
+      eligible.push({ id: first.id, name: first.serviceName ?? first.serviceType.name,
+        startsAt: first.startsAt, timeZone: first.event.timezone })
+      if (eligible.length === limit) return eligible
+    }
+    cursor = candidates.length === limit ? candidates.at(-1)?.id : undefined
+  } while (cursor)
+  return eligible
 }
 
 /** Follow the same event-before-appointment order as scheduling edits and payment settlement. */

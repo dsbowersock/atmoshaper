@@ -10,8 +10,10 @@ import { isServiceProviderEligible } from "@/lib/service-catalog"
 
 export const PRACTICE_DISCOVERY_PATH = "/find-a-practice"
 export const PRACTICE_DISCOVERY_QUERY_MAX = 80
+export const PRACTICE_DISCOVERY_MAX_OFFSET = 999_999
 const RESULT_LIMIT = 24
-const CANDIDATE_PAGE_SIZE = 100
+const CANDIDATE_SCAN_BUDGET = 200
+const ADMISSION_BATCH_SIZE = 8
 const OFFER_LIMIT = 12
 
 const visibleVariant = { active: true, clientVisible: true } satisfies Prisma.ServiceVariantWhereInput
@@ -43,8 +45,15 @@ function matchesDiscoveryText(value: string | null, query: string) {
   return value?.toLowerCase().includes(query)
 }
 
+function combinedOfferTerms(query: string) {
+  // A name can contain the display separator, so consider each possible split.
+  return [...query.matchAll(/·/g)].map(({ index }) => ({
+    service: query.slice(0, index).trim(), variant: query.slice(index + 1).trim(),
+  })).filter(({ service, variant }) => service && variant)
+}
+
 /** Project only public names, approved location label, durations and ordinary booking links. */
-function publicPracticeListing(practice: DiscoveryCandidate, query = "") {
+function publicPracticeListing(practice: DiscoveryCandidate, query = "", offerTerms: ReturnType<typeof combinedOfferTerms> = []) {
   if (!practice.bookingPolicy?.enabled || isAppointmentPilotPractice(practice.id) || !legalPublicBookingPath(practice)) return null
   const approvalMode = practice.bookingPolicy.approvalMode
   const bookingPath = publicBookingPathForPractice(practice)
@@ -55,7 +64,8 @@ function publicPracticeListing(practice: DiscoveryCandidate, query = "") {
   const offers = practice.serviceTypes.filter((service) =>
     publicServiceCanSchedule(service.publicEntryAction, approvalMode),
   ).flatMap((service) => service.variants
-    .filter((variant) => (practiceMatches || matchesDiscoveryText(service.name, query) || matchesDiscoveryText(variant.name, query))
+    .filter((variant) => (practiceMatches || matchesDiscoveryText(service.name, query) || matchesDiscoveryText(variant.name, query)
+      || offerTerms.some((term) => matchesDiscoveryText(service.name, term.service) && matchesDiscoveryText(variant.name, term.variant)))
       && publicProviders.some((provider) => isServiceProviderEligible(provider, service.eligibleProviderIds, variant.eligibleProviderIds)))
     .map((variant) => ({
       name: variant.name === service.name ? service.name : `${service.name} · ${variant.name}`,
@@ -77,10 +87,12 @@ export async function canEnablePublicPracticeDiscovery(db: Prisma.TransactionCli
   return Boolean(practice && publicPracticeListing(practice) && await hasPracticeClientScheduling(db, practiceId))
 }
 
-/** Use the public catalog and roster as an admission filter. The booking page owns the actual times and terms. */
-export async function readPublicPracticeDiscovery(db: Prisma.TransactionClient, query: string) {
-  const term = query.replace(/[\\%_]/g, "\\$&")
-  const text = { contains: term, mode: "insensitive" as const }
+/** Bound each public search and resume after the last catalog candidate it processed. */
+export async function readPublicPracticeDiscovery(db: Prisma.TransactionClient, query: string, offset = 0) {
+  const textFilter = (value: string) => ({ contains: value.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const })
+  const text = textFilter(query)
+  const normalizedQuery = query.toLowerCase()
+  const offerTerms = combinedOfferTerms(normalizedQuery)
   const where = {
     bookingPolicy: { enabled: true, discoveryEnabled: true },
     serviceTypes: { some: visibleService },
@@ -90,24 +102,30 @@ export async function readPublicPracticeDiscovery(db: Prisma.TransactionClient, 
       { serviceTypes: { some: { ...visibleService, OR: [
         { name: text },
         { variants: { some: { ...visibleVariant, name: text } } },
+        ...offerTerms.map(({ service, variant }) => ({ name: textFilter(service),
+          variants: { some: { ...visibleVariant, name: textFilter(variant) } } })),
       ] } } },
     ] } : {}),
   } satisfies Prisma.PracticeWhereInput
-  const normalizedQuery = query.toLowerCase()
-  const results = []
-  let cursor: string | undefined
-  // Runtime eligibility can reject an entire page. Apply the result limit after admission.
-  do {
-    const candidates: DiscoveryCandidate[] = await db.practice.findMany({
-      where, select: discoverySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: CANDIDATE_PAGE_SIZE,
-      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
-    })
-    for (const practice of candidates) {
-      const listing = publicPracticeListing(practice, normalizedQuery)
-      if (listing && await hasPracticeClientScheduling(db, practice.id)) results.push(listing)
-      if (results.length === RESULT_LIMIT) return { listings: results, limit: RESULT_LIMIT }
+  const candidates = await db.practice.findMany({
+    where, select: discoverySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: CANDIDATE_SCAN_BUDGET + 1, skip: offset,
+  })
+  const listings = []
+  const scanLimit = Math.min(candidates.length, CANDIDATE_SCAN_BUDGET)
+  let inspected = 0
+  // Entitlement reads use the same current admission rule as booking. Run only a few in parallel.
+  while (inspected < scanLimit && listings.length < RESULT_LIMIT) {
+    const batch = candidates.slice(inspected, Math.min(scanLimit, inspected + ADMISSION_BATCH_SIZE))
+    const admitted = await Promise.all(batch.map(async (practice) => {
+      const listing = publicPracticeListing(practice, normalizedQuery, offerTerms)
+      return listing && await hasPracticeClientScheduling(db, practice.id) ? listing : null
+    }))
+    for (const listing of admitted) {
+      inspected += 1
+      if (listing) listings.push(listing)
+      if (listings.length === RESULT_LIMIT) break
     }
-    cursor = candidates.length === CANDIDATE_PAGE_SIZE ? candidates.at(-1)?.id : undefined
-  } while (cursor)
-  return { listings: results, limit: RESULT_LIMIT }
+  }
+  const next = offset + inspected
+  return { listings, limit: RESULT_LIMIT, nextOffset: inspected < candidates.length && next <= PRACTICE_DISCOVERY_MAX_OFFSET ? next : null }
 }

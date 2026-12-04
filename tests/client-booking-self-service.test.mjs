@@ -113,6 +113,23 @@ test("My bookings lists a visit once and moves it to Recent only when all appoin
   assert.deepEqual(await listClientBookings("buyer"), { upcoming: [], recent: [first, standalone] })
 })
 
+test("an eligible waitlist replacement stays visible after a full page of mobile visits", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const scope = { practiceId: booking.practiceId, practiceClientId: booking.practiceClientId, userId: "buyer", startsAt: now }
+  const eligible = {
+    id: "office-visit", startsAt, status: "CONFIRMED", serviceName: "Office visit", departures: [],
+    practice: { bookingPolicy: { enabled: true } }, event: { startsAt: occupiedFrom, status: "CONFIRMED", blocksAvailability: true, timezone: "UTC" },
+  }
+  const queries = []
+  const { listWaitlistReplacementBookings } = await loadClientBookings({ appointment: { findMany: async ({ where, cursor, skip, take }) => {
+    assert.deepEqual([where.practiceId, where.practiceClientId, where.practiceClient.userId], [scope.practiceId, scope.practiceClientId, scope.userId])
+    queries.push({ cursor, skip })
+    return cursor ? [eligible] : Array.from({ length: take }, (_, index) => ({ ...eligible, id: `mobile-${index}`, mobileVisitAddress: {} }))
+  } } })
+  assert.deepEqual(await listWaitlistReplacementBookings(scope), [{ id: "office-visit", name: "Office visit", startsAt, timeZone: "UTC" }])
+  assert.deepEqual(queries, [{ cursor: undefined, skip: undefined }, { cursor: { id: "mobile-19" }, skip: 1 }])
+})
+
 test("confirmation retains the later SMS withdrawal across a pending replacement", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
   const practice = { id: booking.practiceId, bookingPolicy: { enabled: true } }

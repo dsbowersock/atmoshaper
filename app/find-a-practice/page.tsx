@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { PRACTICE_DISCOVERY_PATH, PRACTICE_DISCOVERY_QUERY_MAX, readPublicPracticeDiscovery } from "@/lib/public-practice-discovery"
+import { PRACTICE_DISCOVERY_MAX_OFFSET, PRACTICE_DISCOVERY_PATH, PRACTICE_DISCOVERY_QUERY_MAX, readPublicPracticeDiscovery } from "@/lib/public-practice-discovery"
 import { safeErrorCode } from "@/lib/safe-error-code"
 import { createNoindexPageMetadata } from "@/lib/seo"
 
@@ -17,16 +17,19 @@ export const metadata = createNoindexPageMetadata({
 })
 
 export default async function FindAPracticePage({ searchParams }: {
-  searchParams: Promise<{ q?: string | string[] }>
+  searchParams: Promise<{ q?: string | string[]; after?: string | string[] }>
 }) {
-  const { q } = await searchParams
+  const { q, after } = await searchParams
   const query = typeof q === "string" ? q.trim().slice(0, PRACTICE_DISCOVERY_QUERY_MAX) : ""
+  const from = typeof after === "string" && /^[1-9][0-9]*$/.test(after) ? Number(after) : 0
+  const offset = from <= PRACTICE_DISCOVERY_MAX_OFFSET ? from : 0
   const result = await isCalendarDatabaseReady()
-    ? await readPublicPracticeDiscovery(prisma, query).catch((error: unknown) => {
+    ? await readPublicPracticeDiscovery(prisma, query, offset).catch((error: unknown) => {
       console.error("Public practice discovery read failed.", { code: safeErrorCode(error) })
       return null
     })
     : null
+  const nextSearch = result?.nextOffset ? new URLSearchParams({ ...(query && { q: query }), after: String(result.nextOffset) }) : null
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8">
@@ -44,7 +47,8 @@ export default async function FindAPracticePage({ searchParams }: {
       {result === null ? (
         <p role="status" className="text-muted-foreground">Practice discovery is temporarily unavailable.</p>
       ) : result.listings.length === 0 ? (
-        <p role="status" className="text-muted-foreground">{query ? "No bookable practices match this search." : "No practices are listed yet."}</p>
+        <p role="status" className="text-muted-foreground">{nextSearch ? "No bookable practices on this page."
+          : query ? "No bookable practices match this search." : "No practices are listed yet."}</p>
       ) : (
         <section aria-label="Bookable practices" className="grid items-start gap-4 md:grid-cols-2">
           {result.listings.map((practice) => (
@@ -65,7 +69,9 @@ export default async function FindAPracticePage({ searchParams }: {
           ))}
         </section>
       )}
-      {result && result.listings.length === result.limit && (
+      {nextSearch ? (
+        <Link href={`${PRACTICE_DISCOVERY_PATH}?${nextSearch}`} className="w-fit text-sm text-primary underline">More practices</Link>
+      ) : result && result.listings.length === result.limit && (
         <p className="text-sm text-muted-foreground">Showing {result.limit} practices. Search by name, location, or service to narrow results.</p>
       )}
     </div>
