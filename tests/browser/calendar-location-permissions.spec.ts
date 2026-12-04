@@ -232,7 +232,7 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
             } : {
               originalSquareMerchantId: squareMerchantRef, squarePayment: { create: {
                 merchantRef: squareMerchantRef, merchantId: squareSellerId, locationId: squareLocationId, mode: "sandbox",
-                amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: new Date(), sellerName: seller,
+                amountCents: 5500, currency: "USD", orderId: `sq-order-${run}`, paymentId: squarePaymentId, paidAt: new Date(), sellerName: seller,
               } },
             }),
           } },
