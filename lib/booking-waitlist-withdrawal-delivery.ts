@@ -12,6 +12,7 @@ const withdrawalRetryWindowMs = 24 * 60 * 60_000
 const withdrawalRetryDelayMs = 60_000
 
 type Channel = "email" | "sms"
+const retryFieldByChannel = { email: "withdrawalEmailRetryAt", sms: "withdrawalSmsRetryAt" } as const
 
 function pendingWithdrawalChannelWhere(channel: Channel, now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
   return channel === "email" ? {
@@ -24,16 +25,46 @@ function pendingWithdrawalChannelWhere(channel: Channel, now: Date): Prisma.Book
   }
 }
 
-/** A withdrawal with a deferred channel can still be selected for another channel that is due. */
-export function pendingWaitlistWithdrawalWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
+function availableWithdrawalChannels(): Channel[] {
+  return hasWaitlistSmsDelivery() ? ["email", "sms"] : ["email"]
+}
+
+function withdrawalWindowWhere(now: Date): Prisma.BookingWaitlistOpeningNoticeWhereInput {
   return {
     withdrawnAt: { gt: new Date(+now - withdrawalRetryWindowMs) },
     entry: openWaitlistEntryWhere(now),
-    OR: [
-      pendingWithdrawalChannelWhere("email", now),
-      ...(hasWaitlistSmsDelivery() ? [pendingWithdrawalChannelWhere("sms", now)] : []),
-    ],
   }
+}
+
+/** Order one notice by its earliest eligible retry while retaining a turn for untouched channels. */
+export async function selectDueWaitlistWithdrawals(now: Date, take: number) {
+  const channels = availableWithdrawalChannels()
+  const window = withdrawalWindowWhere(now)
+  const [fresh, ...scheduled] = await Promise.all([
+    prisma.bookingWaitlistOpeningNotice.findMany({
+      where: { ...window, OR: channels.map((channel) => ({
+        ...pendingWithdrawalChannelWhere(channel, now), [retryFieldByChannel[channel]]: null,
+      })) },
+      orderBy: [{ withdrawnAt: "asc" }, { id: "asc" }], select: { id: true }, take,
+    }),
+    ...channels.map(async (channel) => {
+      const field = retryFieldByChannel[channel]
+      const rows = await prisma.bookingWaitlistOpeningNotice.findMany({
+        where: { ...window, AND: [pendingWithdrawalChannelWhere(channel, now), { [field]: { lte: now } }] },
+        orderBy: [{ [field]: "asc" }, { id: "asc" }],
+        select: { id: true, withdrawalEmailRetryAt: true, withdrawalSmsRetryAt: true }, take,
+      })
+      return rows.map(({ id, [field]: deadline }) => ({ id, deadline: +deadline! }))
+    }),
+  ])
+  const seen = new Set(fresh.map(({ id }) => id))
+  const retries = scheduled.flat().sort((a, b) => a.deadline - b.deadline || a.id.localeCompare(b.id))
+    .filter(({ id }) => {
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    }).slice(0, take)
+  return { fresh, retries }
 }
 
 /** Receipts are separate from the original opening so retries never resend either message. */
@@ -45,7 +76,7 @@ async function claimWithdrawalDelivery(id: string, channel: Channel, leaveUrl?: 
     await tx.$queryRaw`SELECT id FROM "BookingWaitlistEntry" WHERE id = ${notice.entryId} FOR UPDATE`
     const now = new Date()
     const opening = await tx.bookingWaitlistOpeningNotice.findFirst({
-      where: { id, AND: [pendingWaitlistWithdrawalWhere(now), pendingWithdrawalChannelWhere(channel, now)] },
+      where: { id, ...withdrawalWindowWhere(now), AND: [pendingWithdrawalChannelWhere(channel, now)] },
       include: { entry: { include: { practiceClient: { select: recipientSelect } } } },
     })
     if (!opening?.withdrawnAt) return null

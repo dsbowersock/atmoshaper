@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as guestProof from "../lib/booking-waitlist-guest-proof.ts"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistClaimDeadline, waitlistTimedOfferDeadline } from "../lib/waitlist-timed-occupancy.js"
 
 const now = new Date("2026-12-04T14:00:00Z")
@@ -121,8 +122,15 @@ test("timed reservation rechecks selected channels and distinguishes a busy reci
   assert.equal(updates.length, 0)
 
   available = true
-  // The query returns a snapshot taken while the competing entry was still open.
+  entry = { ...entry, expiresAt: afterMinutes(1) }
   lookupTime = minute
+  assert.deepEqual(await reserveCancellationTimedOffer(release, candidate), { outcome: "UNAVAILABLE" })
+  assert.equal(created.length, 0)
+  assert.equal(updates.length, 0)
+
+  t.mock.timers.setTime(+now)
+  entry = { ...entry, expiresAt: afterMinutes(2) }
+  // The query returns a snapshot taken while the competing entry was still open.
   assert.deepEqual(await reserveCancellationTimedOffer(release, candidate), { outcome: "RESERVED" })
   assert.deepEqual([created[0].emailSelected, created[0].recipientSmsPhone], [false, phone])
   entry = { ...entry, emailNotices: true, smsWithdrawnAt: now }
@@ -139,7 +147,10 @@ function mailDependencies(db, match, reserve, deliver, withdraw = async () => []
     "@/lib/booking-waitlist-timed-offers": { ...releasePredicates, reserveCancellationTimedOffer: reserve },
     "@/lib/prisma": { prisma: db },
     "@/lib/booking-waitlist-notice-delivery": { deliverWaitlistOpeningNotices: deliver, deliverWaitlistOpeningNotice: deliver, dueWaitlistNoticeWhere: () => ({ pending: true }) },
-    "@/lib/booking-waitlist-withdrawal-delivery": { deliverWaitlistWithdrawals: withdraw, pendingWaitlistWithdrawalWhere: () => ({ withdrawn: true }) },
+    "@/lib/booking-waitlist-withdrawal-delivery": { deliverWaitlistWithdrawals: withdraw,
+      selectDueWaitlistWithdrawals: async () => ({
+        fresh: await db.bookingWaitlistOpeningNotice.findMany({ where: { withdrawn: true }, take: 8 }), retries: [],
+      }) },
   }
 }
 
@@ -245,6 +256,54 @@ test("direct dispatch defers one failed match and still matches and delivers the
   assert.deepEqual([ready.processedAt, ready.nextAttemptAt], [now, null])
 })
 
+test("direct dispatch attempts the committed notices when its release selection fails", async () => {
+  const lookupError = new Error("release lookup")
+  const deliveryError = new Error("delivery lookup")
+  const deliveryQueries = []
+  const db = { bookingWaitlistCancellationRelease: { findMany: async () => { throw lookupError } } }
+  const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
+    db, () => assert.fail("no release was returned"), () => assert.fail("no release was returned"),
+    async (ids) => { deliveryQueries.push(ids); throw deliveryError },
+  ))
+
+  await assert.rejects(dispatchWaitlistCancellationReleases(["committed"]), (error) => {
+    assert.deepEqual(error.errors, [lookupError, deliveryError])
+    return true
+  })
+  assert.deepEqual(deliveryQueries, [["committed"]])
+})
+
+test("guest verification keeps its browser proof through the committed-receipt recovery window", async () => {
+  const path = "app/appointment-waitlist/actions.ts"
+  const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
+  const id = "123e4567-e89b-42d3-a456-426614174001"
+  const offerExpiresAt = afterMinutes(5)
+  const writes = []
+  const noticePath = `/appointment-waitlist/openings/${id}`
+  const { requestWaitlistGuestCodeAction } = createCompiledModuleLoader(import.meta.url)(source, path, {
+    "next/cache": {}, "next/navigation": {}, "next/server": { after() {} },
+    "next/headers": { cookies: async () => ({ set: (...args) => writes.push(args) }) },
+    "@/auth": { getCurrentSession: async () => null },
+    "@/lib/auth-mail": {}, "@/lib/prisma": {}, "@/lib/booking-waitlist-message-leave": {},
+    "@/lib/booking-waitlist-mail": {}, "@/lib/booking-waitlist-timed-offers": {},
+    "@/lib/booking-waitlist-management": {}, "@/lib/booking-waitlist": {},
+    "@/lib/booking-waitlist-openings": { validWaitlistOpeningId: (value) => value === id, waitlistOpeningPath: () => noticePath },
+    "@/lib/booking-waitlist-guest-proof": guestProof,
+    "@/lib/booking-waitlist-guest-verification": { issueWaitlistGuestVerification: async () => ({ offerExpiresAt }) },
+    "@/lib/public-booking-url": {},
+  })
+  const form = new FormData()
+  form.set("openingId", id)
+  await requestWaitlistGuestCodeAction("", form)
+  assert.equal(writes.length, 1)
+  const [[name, token, settings]] = writes
+  assert.equal(name, guestProof.waitlistGuestOpeningCookieName(id))
+  assert.match(token, /^[0-9a-f]{64}$/)
+  assert.equal(settings.httpOnly, true)
+  assert.equal(settings.path, noticePath)
+  assert.deepEqual(settings.expires, afterMinutes(20))
+})
+
 test("withdrawal recovery moves past changed and unavailable contacts while keeping channel receipts separate", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
   const makeNotice = (id, contactEmail, withdrawnAt) => ({
@@ -256,7 +315,7 @@ test("withdrawal recovery moves past changed and unavailable contacts while keep
   })
   const changed = Array.from({ length: 7 }, (_, index) => makeNotice(`changed-${index}`, "new@example.invalid", afterMinutes(-4)))
   const temporary = Array.from({ length: 8 }, (_, index) => makeNotice(`temporary-${index}`, "", afterMinutes(-3)))
-  const ready = makeNotice("ready", email, afterMinutes(-2))
+  const ready = makeNotice("z-ready", email, afterMinutes(-2))
   const notices = [...changed, ...temporary, ready]
   const sent = []
   const db = {
@@ -305,10 +364,19 @@ test("withdrawal recovery moves past changed and unavailable contacts while keep
   emailTransportReady = signed = true
   changed[0].entry.practiceClient.email = email
   temporary[0].entry.practiceClient.email = email
-  t.mock.timers.tick(minute)
+  // Seven older unverified contacts and an older SMS-only retry are still eligible.
+  // One eligible channel is enough to give the newer, now ready notice its turn.
+  for (const notice of temporary.slice(1)) {
+    notice.withdrawalEmailRetryAt = notice.withdrawalSmsRetryAt = afterMinutes(3)
+  }
+  const smsOnlyRetry = makeNotice("sms-only-retry", "", afterMinutes(-3))
+  smsOnlyRetry.withdrawalEmailAttemptedAt = now
+  smsOnlyRetry.withdrawalSmsRetryAt = afterMinutes(2)
+  notices.push(smsOnlyRetry)
+  t.mock.timers.tick(2 * minute)
   assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 8, failed: 0 })
-  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 1, failed: 0 })
-  assert.deepEqual(sent.sort(), ["email:ready", "email:temporary-0", "sms:ready", "sms:temporary-0"])
+  assert.deepEqual(sent.sort(), ["email:temporary-0", "email:z-ready", "sms:temporary-0", "sms:z-ready"])
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 2, failed: 0 })
   assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 0, failed: 0 })
 })
 
@@ -547,15 +615,21 @@ test("staff recheck consent under the entry lock and write timed holds only befo
     items: [{ serviceVariantId: "variant" }] }, policy: { waitlistOfferMinutes: 15, minNoticeMinutes: 0 } }
   const initial = {
     practiceClientId: "client", preferredLocationId: null, primaryServiceVariantId: "variant", createdById: null,
-    practiceClient: { userId: null, email }, practice: { timezone: "UTC", fixedLocations: [] },
+    practiceClient: { userId: null, email },
+    practice: { timezone: "UTC", fixedLocations: [{ id: "east", timezone: "America/New_York" }] },
     emailNotices: false, smsConsentPhone: phone, smsConsentedAt: now, smsWithdrawnAt: null, expiresAt: afterMinutes(60),
   }
   let current = initial
   let schedulingLocked = false
   let entryLocked = false
   let elapsedDuringLookup = 0
+  let competingOffers = []
   const creates = []
   const audits = []
+  const readCompetingOffers = async () => {
+    t.mock.timers.tick(elapsedDuringLookup)
+    return competingOffers
+  }
   const db = {
     $queryRaw: async () => {
       assert.ok(schedulingLocked)
@@ -572,15 +646,13 @@ test("staff recheck consent under the entry lock and write timed holds only befo
       findUnique: async () => null, findFirst: async () => null,
       create: async ({ data }) => creates.push(data),
     },
-    bookingWaitlistTimedOffer: { findFirst: async () => {
-      t.mock.timers.tick(elapsedDuringLookup)
-      return null
-    } },
+    bookingWaitlistTimedOffer: { findMany: readCompetingOffers, findFirst: async () => (await readCompetingOffers())[0] },
     calendarAuditLog: { create: async ({ data }) => audits.push(data) },
   }
   const { createStaffWaitlistOpening } = await loadWaitlistSource("staff", {
     "@/app/calendar/actions/access": { getCalendarLocationAccess: async () => ({ view: {} }), lockCalendarOperatorAccess: async () => {} },
-    "@/lib/booking-waitlist": { waitlistHasServiceSelection: {}, waitlistLocationChoices: () => [null] },
+    "@/lib/booking-waitlist": { waitlistHasServiceSelection: {},
+      waitlistLocationChoices: (_entry, practice) => practice.fixedLocations.map(({ id }) => id) },
     "@/lib/booking-waitlist-release-policy": { staffWaitlistReleasePrefix: "staff-waitlist:" },
     "@/lib/calendar-location-permissions": { allowsCalendarLocation: () => true, canChangeCalendarLocation: () => true },
     "@/lib/booking-waitlist-openings": {
@@ -603,17 +675,30 @@ test("staff recheck consent under the entry lock and write timed holds only befo
     "./booking-waitlist-staff-opening-time": { resolveStaffWaitlistOpeningStart: () => startsAt },
   })
   const input = { id: "opening", entryId: "entry", practiceId: "practice", actorUserId: "staff", providerUserId: "provider",
-    fixedLocationId: null, mode: "TIMED", reason: "Exact opening" }
+    fixedLocationId: "east", mode: "TIMED", reason: "Exact opening" }
   current = { ...initial, smsWithdrawnAt: now }
   assert.equal(await createStaffWaitlistOpening(input), null)
 
+  current = { ...initial, emailNotices: true,
+    practice: { ...initial.practice, fixedLocations: [{ id: "east", timezone: "America/Chicago" }] } }
+  assert.equal(await createStaffWaitlistOpening(input), null, "a locked time zone change invalidates the proposed wall time")
+  assert.equal(creates.length, 0)
+
   // Crossing the entry deadline inside the recipient lookup cannot create a hold.
-  current = { ...current, emailNotices: true, expiresAt: afterMinutes(1) }
+  current = { ...initial, smsWithdrawnAt: now, emailNotices: true, expiresAt: afterMinutes(1) }
   elapsedDuringLookup = minute
   assert.equal(await createStaffWaitlistOpening(input), null)
 
   // Until the claim deadline, the remaining email channel can carry the offer.
   current = { ...current, expiresAt: afterMinutes(60) }
+  competingOffers = [{ expiresAt: afterMinutes(4), notice: { entry: { expiresAt: afterMinutes(2) } } }]
+  elapsedDuringLookup = 0
+  assert.equal(await createStaffWaitlistOpening(input), null, "a live competing offer still blocks issuance")
+  elapsedDuringLookup = minute
+  assert.equal(await createStaffWaitlistOpening(input), "staff-waitlist:opening")
+  assert.equal(creates.length, 1, "a competing entry that expires during lookup releases its hold")
+  creates.length = audits.length = 0
+  t.mock.timers.setTime(+afterMinutes(1))
   elapsedDuringLookup = 29 * minute - 1
   assert.equal(await createStaffWaitlistOpening(input), "staff-waitlist:opening")
   assert.deepEqual([creates[0].emailSelected, creates[0].recipientSmsPhone, creates[0].timedOffer.create.expiresAt],

@@ -28,7 +28,7 @@ import {
   waitlistPreferencesFromForm,
   waitlistNoticeSelection,
 } from "@/lib/booking-waitlist"
-import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName, waitlistGuestReceiptLifetimeSeconds } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
@@ -1707,6 +1707,9 @@ async function createBookingSequenceMutation({
       // The offer yields to approval, payment or confirmation only if this
       // transaction commits every ordinary booking record.
       const now = new Date()
+      if (claimDeadline && now >= claimDeadline) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+      }
       const transferred = await tx.bookingWaitlistTimedOffer.updateMany({
         where: { ...activeWaitlistTimedOfferWhere(now), noticeId: notice.id, recipientUserId: notice.timedOffer.recipientUserId },
         data: { claimedAt: now },
@@ -1904,14 +1907,8 @@ export async function requestBookingSequence(
       }
     }
     const replay = await publicBookingReplayIfPresent(prepared)
-    if (replay) {
-      return replay.prepaymentAppointmentId
-        ? publicBookingSuccess(prepaymentPath(replay.prepaymentAppointmentId))
-        : publicBookingSuccess(`${replay.publicBookingPath}?booking=requested`, replay.receipt)
-    }
-
-    await assertCalendarDatabaseReady()
-    const mutation = await createBookingSequenceMutation({
+    if (!replay) await assertCalendarDatabaseReady()
+    const mutation = replay ?? await createBookingSequenceMutation({
       userId: prepared.userId,
       clientIdentity: prepared.clientIdentity,
       practiceId: prepared.practiceId,
@@ -1926,17 +1923,16 @@ export async function requestBookingSequence(
       networkIdentifier,
     })
 
-    if (mutation.outcome === "LIMITED") {
+    if ("outcome" in mutation && mutation.outcome === "LIMITED") {
       return mutation.limiterDecision.reason === "RATE_LIMITED"
         ? publicBookingRateLimited(mutation.limiterDecision.retryAfterSeconds)
         : publicBookingUnavailable()
     }
 
-    if (prepared.waitlistOpeningId && !prepared.userId && mutation.receipt?.managementHref) {
-      const cookieStore = await cookies()
-      cookieStore.set(waitlistOpeningReceiptCookie(prepared.waitlistOpeningId), mutation.receipt.managementHref, {
+    if (guestCookies && prepared.waitlistOpeningId && mutation.receipt?.managementHref) {
+      guestCookies.set(waitlistOpeningReceiptCookie(prepared.waitlistOpeningId), mutation.receipt.managementHref, {
         httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-        path: waitlistOpeningPath(prepared.waitlistOpeningId), maxAge: 900,
+        path: waitlistOpeningPath(prepared.waitlistOpeningId), maxAge: waitlistGuestReceiptLifetimeSeconds,
       })
     }
     if ("prepaymentAppointmentId" in mutation && mutation.prepaymentAppointmentId) return publicBookingSuccess(prepaymentPath(mutation.prepaymentAppointmentId))

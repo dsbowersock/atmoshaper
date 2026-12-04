@@ -31,6 +31,7 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
   const second = new Date(+start + 120 * minute)
   const secondEnd = new Date(+second + 30 * minute)
   const closeResources: (() => Promise<void>)[] = []
+  const failures: unknown[] = []
   const openContext = async () => {
     const context = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
     closeResources.push(() => context.close())
@@ -202,11 +203,12 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     await queue(oldest.name, start, "TIMED")
     await queue(oldest.name, second, "TIMED", false)
     await queue(other.name, second, "TIMED")
-    await expect.poll(async () => (await messages()).map(({ recipient }) => recipient)).toEqual([selected.email, oldest.email, other.email])
-    const [, firstOffer, secondOffer] = await messages()
-    const firstLink = linkFrom(firstOffer.data)
+    await expect.poll(async () => (await messages()).map(({ recipient }) => recipient).sort())
+      .toEqual([selected.email, oldest.email, other.email].sort())
+    const offers = await messages()
+    const firstLink = linkFrom(offers.find(({ recipient }) => recipient === oldest.email)!.data)
     const firstNoticeId = new URL(firstLink).pathname.split("/").at(-1)!
-    const secondLink = linkFrom(secondOffer.data)
+    const secondLink = linkFrom(offers.find(({ recipient }) => recipient === other.email)!.data)
     const secondNoticeId = new URL(secondLink).pathname.split("/").at(-1)!
     await installSignedInSessionCookie(clientContext, baseURL, oldest)
     await clientPage.goto(firstLink)
@@ -289,6 +291,8 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
       secondWithdrawal.getByRole("button", { name: "Withdraw opening" }).click(),
       outsiderPage.getByRole("button", { name: "Request selected time" }).click(),
     ])
+    expect([200, 303]).toContain(withdrawalResponse.status())
+    expect(claimResponse.status()).toBe(200)
     expect(await Promise.all([withdrawalResponse.finished(), claimResponse.finished()])).toEqual([null, null])
     const outcomes = () => prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({
       where: { id: secondNoticeId }, select: { withdrawnAt: true, claimedBookingGroupId: true },
@@ -296,17 +300,30 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     await expect.poll(async () => Object.values(await outcomes()).filter(Boolean).length).toBe(1)
     const race = await outcomes()
     const updated = await availableStarts()
-    if (race.withdrawnAt) expect(updated).toContain(second.toISOString())
-    else expect(updated).not.toContain(second.toISOString())
+    if (race.withdrawnAt) {
+      await expect(outsiderPage.locator("main:visible").getByRole("alert"))
+        .toHaveText(/The selected appointment is no longer available/)
+      expect(updated).toContain(second.toISOString())
+    } else {
+      await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
+      expect(updated).not.toContain(second.toISOString())
+    }
+  } catch (error) {
+    failures.push(error)
   } finally {
-    const closes = await Promise.allSettled(closeResources.map((close) => close()))
-    await prisma.practice.deleteMany({ where: { id: practiceId } })
-    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: ids } } })
-    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: { in: ids } } })
-    const closeFailure = closes.find((result) => result.status === "rejected")
-    if (closeFailure) throw closeFailure.reason
+    const closes = await Promise.allSettled(closeResources.map(async (close) => close()))
+    for (const result of closes) if (result.status === "rejected") failures.push(result.reason)
+    try {
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: ids } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: ids } } })
+    } catch (error) {
+      failures.push(error)
+    }
   }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) throw new AggregateError(failures, "Staff waitlist test and cleanup failures.")
 })
 
 test("staff release and withdraw at the actual venue using current grants", async ({ page, browser, baseURL }) => {

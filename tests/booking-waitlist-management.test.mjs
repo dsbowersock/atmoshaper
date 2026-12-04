@@ -16,7 +16,9 @@ const guestHash = createHash("sha256").update(guestToken).digest("hex")
 const now = new Date("2026-12-03T12:00:00.000Z")
 
 test("waitlist management scopes reads and leave to the same account or guest proof", async () => {
-  const entry = { id: entryId, status: "OPEN", expiresAt: new Date("2026-12-04T12:00:00.000Z") }
+  const active = { id: entryId, status: "OPEN", expiresAt: new Date("2026-12-04T12:00:00.000Z") }
+  const accountEntry = { ...active, createdById: "client-1", practiceClient: { userId: "client-1" } }
+  const guestEntry = { ...active, createdById: null, guestManagementTokenHash: guestHash }
   const account = { userId: "client-1", entryId, guestToken: undefined }
   const guest = { userId: null, entryId, guestToken }
   const other = { userId: "client-2", entryId, guestToken: "ff".repeat(32) }
@@ -33,22 +35,22 @@ test("waitlist management scopes reads and leave to the same account or guest pr
   assert.equal(managedWaitlistScope({ userId: null, guestToken }), null, "guest proof never lists records")
 
   const updates = []
-  const database = { bookingWaitlistEntry: { async updateMany(query) {
+  const database = (entry) => ({ bookingWaitlistEntry: { async updateMany(query) {
+    const { where, data } = query
     updates.push(query)
-    const { where: { AND: [ownership, active] }, data } = query
-    const owns = ownership.OR.some((condition) => (
-      condition.createdById === null && condition.guestManagementTokenHash === guestHash
-    ))
-    const unexpired = active.OR.some((condition) => condition.expiresAt?.gt < entry.expiresAt)
-    if (ownership.id !== entry.id || !owns || active.status !== entry.status || !unexpired) return { count: 0 }
-    entry.status = data.status
+    if (!matchesWaitlistWhere(entry, where)) return { count: 0 }
+    Object.assign(entry, data)
     return { count: 1 }
-  } } }
-  assert.equal(await leaveManagedWaitlistEntry(database, other, now), false)
-  assert.equal(await leaveManagedWaitlistEntry(database, guest, now), true)
-  assert.equal(await leaveManagedWaitlistEntry(database, guest, now), false)
+  } } })
+  assert.equal(await leaveManagedWaitlistEntry(database(accountEntry), other, now), false)
+  assert.equal(managedWaitlistStatus(accountEntry, now), "OPEN")
+  assert.equal(await leaveManagedWaitlistEntry(database(accountEntry), account, now), true)
+  assert.equal(managedWaitlistStatus(accountEntry, now), "CANCELLED")
+  assert.equal(await leaveManagedWaitlistEntry(database(guestEntry), { ...guest, guestToken: other.guestToken }, now), false)
+  assert.equal(await leaveManagedWaitlistEntry(database(guestEntry), guest, now), true)
+  assert.equal(await leaveManagedWaitlistEntry(database(guestEntry), guest, now), false)
   assert.doesNotMatch(JSON.stringify(updates), new RegExp(guestToken))
-  assert.equal(managedWaitlistStatus(entry, now), "CANCELLED")
+  assert.equal(managedWaitlistStatus(guestEntry, now), "CANCELLED")
 })
 
 test("the last window ends precisely at expiry and legacy entries keep their prior status", () => {
@@ -91,6 +93,7 @@ test("removing the historical public label leaves only published venues for new 
 
 /** Filter synthetic records using the query shapes involved in management and confirmation. */
 function matchesWaitlistWhere(row, where) {
+  if (!row) return false
   return Object.entries(where).every(([key, value]) => {
     if (key === "AND") return value.every((condition) => matchesWaitlistWhere(row, condition))
     if (key === "OR") return value.some((condition) => matchesWaitlistWhere(row, condition))

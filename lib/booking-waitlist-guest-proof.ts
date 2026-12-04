@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client"
 import { validWaitlistEntryId, waitlistGuestTokenHash } from "./booking-waitlist.ts"
 
 const cookiePrefix = "atmo-book-waitlist-"
+export const waitlistGuestReceiptLifetimeSeconds = 15 * 60
 
 function bookingProof(digest: string, entryId: string) {
   return createHmac("sha256", digest).update(`atmo-guest-waitlist-booking-v1:${entryId}`).digest("hex")

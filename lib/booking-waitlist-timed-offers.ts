@@ -76,6 +76,15 @@ export function activeWaitlistRecipientWhere(practiceId: string, recipientUserId
   }
 }
 
+export const waitlistRecipientHoldExpirySelect = {
+  expiresAt: true, notice: { select: { entry: { select: { expiresAt: true } } } },
+} satisfies Prisma.BookingWaitlistTimedOfferSelect
+
+/** An entry can end the competing reservation before its offer deadline. */
+export function waitlistRecipientHoldExpiry(offer: Prisma.BookingWaitlistTimedOfferGetPayload<{ select: typeof waitlistRecipientHoldExpirySelect }>) {
+  return Math.min(+offer.expiresAt, +(offer.notice.entry.expiresAt ?? offer.expiresAt))
+}
+
 /** Keep approval and checkout time available after an imminent timed offer ends. */
 export function exactWaitlistOfferExpiry(opening: ExactOpening, now: Date) {
   return waitlistTimedOfferDeadline({ ...exactClaimTerms(opening), now, offerMinutes: opening.policy.waitlistOfferMinutes })
@@ -118,15 +127,12 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
     // The serializable contact lookup fences competing guest offers across providers.
     const competingOffers = await tx.bookingWaitlistTimedOffer.findMany({
       where: activeWaitlistRecipientWhere(practiceId, recipientUserId, notice.recipientEmail, new Date()),
-      select: { expiresAt: true, notice: { select: { entry: { select: { expiresAt: true } } } } },
+      select: waitlistRecipientHoldExpirySelect,
     })
     const reservedAt = new Date()
     const expiresAt = exactWaitlistOfferExpiry(opening, reservedAt)
-    if (!expiresAt) return { outcome: "UNAVAILABLE" }
-    // Entry expiry can end a competing hold before its offer deadline.
-    const availableAt = Math.max(+reservedAt, ...competingOffers.map((offer) => (
-      Math.min(+offer.expiresAt, +(offer.notice.entry.expiresAt ?? offer.expiresAt))
-    )))
+    if (!expiresAt || (entry.expiresAt && entry.expiresAt <= reservedAt)) return { outcome: "UNAVAILABLE" }
+    const availableAt = Math.max(+reservedAt, ...competingOffers.map(waitlistRecipientHoldExpiry))
     if (availableAt > +reservedAt) {
       return { outcome: "RECIPIENT_BUSY", availableAt, claimDeadline: +waitlistClaimDeadline(exactClaimTerms(opening)) }
     }

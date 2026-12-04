@@ -6,7 +6,7 @@ import { matchWaitlistCancellationRelease } from "@/lib/booking-waitlist-opening
 import { dueWaitlistReleaseWhere, reserveCancellationTimedOffer, waitlistReleaseAttemptWhere } from "@/lib/booking-waitlist-timed-offers"
 import { prisma } from "@/lib/prisma"
 import { deliverWaitlistOpeningNotice, deliverWaitlistOpeningNotices, dueWaitlistNoticeWhere } from "@/lib/booking-waitlist-notice-delivery"
-import { deliverWaitlistWithdrawals, pendingWaitlistWithdrawalWhere } from "@/lib/booking-waitlist-withdrawal-delivery"
+import { deliverWaitlistWithdrawals, selectDueWaitlistWithdrawals } from "@/lib/booking-waitlist-withdrawal-delivery"
 
 const releaseRetryDelayMs = 60_000
 const sweepBatchSize = 8
@@ -72,16 +72,20 @@ async function processWaitlistReleaseWithDeferral(release: BookingWaitlistCancel
 /** Dispatch only committed intents. Keep an SMTP attempt fenced if delivery is ambiguous. */
 export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
   if (!eventIds.length) return
-  const releases = await prisma.bookingWaitlistCancellationRelease.findMany({
-    where: { id: { in: eventIds }, ...dueWaitlistReleaseWhere(new Date()) },
-  })
   const failures: unknown[] = []
-  for (const release of releases) {
-    try {
-      await processWaitlistReleaseWithDeferral(release)
-    } catch (error) {
-      failures.push(error)
+  try {
+    const releases = await prisma.bookingWaitlistCancellationRelease.findMany({
+      where: { id: { in: eventIds }, ...dueWaitlistReleaseWhere(new Date()) },
+    })
+    for (const release of releases) {
+      try {
+        await processWaitlistReleaseWithDeferral(release)
+      } catch (error) {
+        failures.push(error)
+      }
     }
+  } catch (error) {
+    failures.push(error)
   }
   try {
     await deliverWaitlistOpeningNotices(eventIds)
@@ -98,12 +102,7 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
  */
 export async function sweepDueWaitlistOffers() {
   const now = new Date()
-  const withdrawalWhere = pendingWaitlistWithdrawalWhere(now)
-  const untouchedWithdrawal = { withdrawalEmailRetryAt: null, withdrawalSmsRetryAt: null }
-  const withdrawalSelection = {
-    select: { id: true }, orderBy: [{ withdrawnAt: "asc" as const }, { id: "asc" as const }], take: sweepBatchSize,
-  }
-  const [freshReleases, scheduledReleases, freshWithdrawals, retryWithdrawals] = await Promise.all([
+  const [freshReleases, scheduledReleases, { fresh, retries }] = await Promise.all([
     prisma.bookingWaitlistCancellationRelease.findMany({
       where: { ...dueWaitlistReleaseWhere(now), nextAttemptAt: null },
       orderBy: [{ expiresAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
@@ -112,15 +111,9 @@ export async function sweepDueWaitlistOffers() {
       where: { ...dueWaitlistReleaseWhere(now), nextAttemptAt: { lte: now } },
       orderBy: [{ nextAttemptAt: "asc" }, { expiresAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
     }),
-    prisma.bookingWaitlistOpeningNotice.findMany({
-      ...withdrawalSelection, where: { ...withdrawalWhere, ...untouchedWithdrawal },
-    }),
-    prisma.bookingWaitlistOpeningNotice.findMany({
-      // A slow scheduler still gives fresh withdrawals a turn when old deferrals are already due again.
-      ...withdrawalSelection, where: { ...withdrawalWhere, NOT: untouchedWithdrawal },
-    }),
+    selectDueWaitlistWithdrawals(now, sweepBatchSize),
   ])
-  const withdrawals = shareSweepBatch(freshWithdrawals, retryWithdrawals)
+  const withdrawals = shareSweepBatch(fresh, retries)
   const withdrawalResults = Promise.allSettled(withdrawals.map(async ({ id }) => {
     const delivery = await deliverWaitlistWithdrawals([id])
     if (delivery.some(({ status }) => status === "rejected")) throw new Error("Waitlist withdrawal delivery failed.")

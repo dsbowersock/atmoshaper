@@ -82,8 +82,9 @@ const publicBookingStateModule = loadCompiledModule(
 )
 
 const openingsPath = "lib/booking-waitlist-openings.ts"
-const { waitlistOpeningMatchesReplacement } = loadCompiledModule(await readFile(new URL("../" + openingsPath, import.meta.url), "utf8"), openingsPath, {
-  "server-only": {}, "@/lib/auth-security": {}, "@/lib/calendar": {}, "@/lib/booking-policy": {},
+const waitlistOpenings = loadCompiledModule(await readFile(new URL("../" + openingsPath, import.meta.url), "utf8"), openingsPath, {
+  "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value?.trim().toLowerCase() ?? "" },
+  "@/lib/calendar": {}, "@/lib/booking-policy": {},
   "@/lib/booking-waitlist-category-ranking": {}, "@/lib/booking-waitlist": bookingWaitlist,
   "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
   "@/lib/practice-scheduling-access": {}, "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
@@ -116,6 +117,9 @@ const BUFFERED_BOOKING_OPTION = {
       occupiedStartsAt: "2026-09-02T16:00:00.000Z", occupiedEndsAt: "2026-09-02T16:15:00.000Z" },
   ],
 }
+const TIMED_BOOKING_RESERVATIONS = waitlistReservations.reservationsForWaitlistOption({
+  ...BOOKING_OPTION, items: BOOKING_OPTION.items.map((item) => ({ ...item, resourceIds: [] })),
+})
 const TEAM_BOOKING_OPTION = {
   ...BOOKING_OPTION,
   items: [BOOKING_OPTION.items[0], { ...BOOKING_OPTION.items[1], providerUserId: "provider-2" }],
@@ -253,6 +257,8 @@ function loadBookingCreateAction({
   cardReservePractice = null,
   waitlistSelection = null,
   timedOffer = null,
+  guestOpening = null,
+  waitlistMinNoticeMinutes = null,
   bookingPaymentExpiresAt = new Date(BOOKING_START),
   replacementSource = null,
   addOnCancellationPolicy = null,
@@ -292,8 +298,10 @@ function loadBookingCreateAction({
   const reservedEvents = []
   const resourceReservations = []
   const bookingRows = [...existingRows]
+  const receiptCookies = []
   const clients = new Map()
   for (const row of bookingRows) clients.set(row.practiceClientId, { id: row.practiceClientId, ...row.practiceClient })
+  if (guestOpening) clients.set("buyer-client", { id: "buyer-client", userId: null, email: guestOpening.email })
   const mutex = createPrefixMutex()
   let nextId = 1
   let shouldFailTransaction = failFirstTransaction
@@ -494,7 +502,10 @@ function loadBookingCreateAction({
             assert.equal(where.recipientUserId, sessionUserId)
             assert.equal(where.claimedAt, null)
             assert.ok(data.claimedAt < timedOffer.expiresAt)
-            assert.ok(staged.bookingRows[0].appointments.every(({ id }) => id))
+            const [group] = staged.bookingRows
+            assert.equal(group.appointments.length, 2)
+            assert.ok(group.appointments.every(({ id }) => id))
+            group.waitlistTimedOfferClaimedAt = data.claimedAt
             events.push("timed-hold-transferred")
             return { count: 1 }
           },
@@ -513,7 +524,9 @@ function loadBookingCreateAction({
           async updateMany({ where, data }) {
             assert.equal(where.id, WAITLIST_OPENING_ID)
             assert.equal(where.claimedBookingGroupId, null)
-            assert.ok(staged.bookingRows.some((row) => row.id === data.claimedBookingGroupId))
+            const group = staged.bookingRows.find((row) => row.id === data.claimedBookingGroupId)
+            assert.ok(group)
+            group.waitlistOpeningClaim = { id: where.id }
             events.push("opening-claimed")
             onOpeningClaim()
             return { count: 1 }
@@ -640,20 +653,34 @@ function loadBookingCreateAction({
       "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
       "@/lib/booking-waitlist-openings": {
         validWaitlistOpeningId: (id) => id === WAITLIST_OPENING_ID,
-        readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
-          && caller.userId === sessionUserId ? {
-            id: WAITLIST_OPENING_ID, releaseEventId: WAITLIST_RELEASE_ID, claimedBookingGroupId: null, timedOffer,
+        readWaitlistOpening: async (tx, id, caller) => {
+          if (!waitlistSelection || id !== WAITLIST_OPENING_ID || caller.userId !== sessionUserId) return null
+          const group = [...bookingRows, ...(tx.__staged?.bookingRows ?? [])]
+            .find(({ waitlistOpeningClaim }) => waitlistOpeningClaim?.id === id)
+          const notice = {
+            id, entryId: "guest-entry", releaseEventId: WAITLIST_RELEASE_ID, claimedBookingGroupId: group?.id ?? null,
+            timedOffer: timedOffer && { ...timedOffer, claimedAt: group?.waitlistTimedOfferClaimedAt },
             startsAt: new Date(waitlistSelection.exactOpening.startsAt),
             entry: {
               practiceId: waitlistSelection.practiceId, practiceClientId: "buyer-client",
               providerPreference: "REQUIRED", preferredProviderId: waitlistSelection.preferredProviderId,
               locationPreference: null, preferredLocationId: null, requestWindows: null,
+              practiceClient: { userId: sessionUserId, email: guestOpening?.email },
             },
-          } : null,
+            recipientEmail: guestOpening?.email,
+          }
+          return guestOpening ? waitlistOpenings.readWaitlistOpening({
+            bookingWaitlistOpeningNotice: { findFirst: async () => notice },
+            bookingWaitlistGuestVerification: { findFirst: async ({ where }) =>
+              where.noticeId === id && where.verifiedAt.not === null
+                && where.browserHash === bookingWaitlistGuestProof.waitlistGuestOpeningBrowserHash(notice, guestOpening.verifiedToken)
+                ? { browserHash: where.browserHash } : null },
+          }, id, caller) : notice
+        },
         waitlistOpeningSelection: () => waitlistSelection,
         waitlistOpeningPath: (id) => `/appointment-waitlist/openings/${id}`,
         waitlistOpeningReceiptCookie: (id) => `atmo-waitlist-receipt-${id}`,
-        waitlistOpeningMatchesReplacement,
+        waitlistOpeningMatchesReplacement: waitlistOpenings.waitlistOpeningMatchesReplacement,
       },
       "server-only": {},
       "@/lib/client-bookings": {
@@ -682,7 +709,12 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/stripe-appointment-provider": { APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
         appointmentStripeCreationConfig: () => squareMerchant && !stripeMerchant ? null : { livemode: false } },
       "next/headers": {
-        async cookies() { return { get: () => undefined, getAll: () => [], set() {} } },
+        async cookies() { return {
+          get: (name) => name === bookingWaitlistGuestProof.waitlistGuestOpeningCookieName(WAITLIST_OPENING_ID) && guestOpening?.cookieToken
+            ? { value: guestOpening.cookieToken } : undefined,
+          getAll: () => [],
+          set: (...args) => { receiptCookies.push(args) },
+        } },
         async headers() {
           events.push("headers")
           return new Headers({ "x-forwarded-for": "198.51.100.8" })
@@ -837,7 +869,7 @@ function loadBookingCreateAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
             },
-            policy: { ...normalizeBookingPolicy({ minNoticeMinutes: 0 }) },
+            policy: normalizeBookingPolicy({ minNoticeMinutes: waitlistMinNoticeMinutes ?? 0, waitlistMinNoticeMinutes }),
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: catalog,
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions.map((option) => ({
@@ -955,6 +987,7 @@ function loadBookingCreateAction({
     reservedEvents,
     resourceReservations,
     durable,
+    receiptCookies,
     events,
     limiterCalls,
   }
@@ -1303,6 +1336,66 @@ describe("public booking create traffic", () => {
     assert.equal((await beforeDeadline.requestBookingSequence({ status: "IDLE" }, form())).status, "SUCCESS")
     assert.equal(beforeDeadline.bookingRows.length, 1)
     assert.ok(beforeDeadline.events.includes("opening-claimed"))
+  })
+
+  it("rolls back a timed claim when the current notice cutoff passes before transfer", async (t) => {
+    const deadline = new Date("2026-09-02T13:00:00.000Z")
+    t.mock.timers.enable({ apis: ["Date"], now: +deadline - 1 })
+    const waitlistSelection = { practiceId: "practice-1", primaryServiceVariantId: "primary-60",
+      addOnServiceVariantIds: ["addon-15"], requestedPressureLevel: 3, preferredProviderId: "provider-1",
+      exactOpening: { startsAt: BOOKING_START, optionKey: BOOKING_SEQUENCE_KEY, heldNoticeId: WAITLIST_OPENING_ID } }
+    const timedOffer = { recipientUserId: "buyer", expiresAt: new Date(+deadline + 60_000),
+      reservations: TIMED_BOOKING_RESERVATIONS }
+    const fixture = { waitlistSelection, timedOffer, waitlistMinNoticeMinutes: 60, sessionUserId: "buyer" }
+    const form = () => bookingForm({ waitlistOpeningId: WAITLIST_OPENING_ID })
+    const late = loadBookingCreateAction({ ...fixture, onEventCreate: () => t.mock.timers.setTime(+deadline) })
+    assert.equal((await late.requestBookingSequence({ status: "IDLE" }, form())).status, "SELECTION_UNAVAILABLE")
+    assert.ok(late.events.includes("event-create"))
+    assert.ok(!late.events.includes("timed-hold-transferred"))
+    assert.ok(Object.values(late.durable).every((count) => count === 0))
+
+    t.mock.timers.setTime(+deadline - 1)
+    const justInTime = loadBookingCreateAction(fixture)
+    assert.equal((await justInTime.requestBookingSequence({ status: "IDLE" }, form())).status, "SUCCESS")
+    assert.ok(justInTime.events.includes("timed-hold-transferred"))
+  })
+
+  it("recovers an exact committed guest timed claim during the post-expiry proof window", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-02T12:00:00Z") })
+    const verifiedToken = "a9".repeat(32)
+    const guestOpening = { email: "guest@example.com", verifiedToken, cookieToken: verifiedToken }
+    const waitlistSelection = { practiceId: "practice-1", primaryServiceVariantId: "primary-60",
+      addOnServiceVariantIds: ["addon-15"], requestedPressureLevel: 3, preferredProviderId: "provider-1",
+      exactOpening: { startsAt: BOOKING_START, optionKey: BOOKING_SEQUENCE_KEY, heldNoticeId: WAITLIST_OPENING_ID } }
+    const timedOffer = { recipientUserId: null, expiresAt: new Date(Date.now() + 60_000),
+      reservations: TIMED_BOOKING_RESERVATIONS }
+    const fixture = { waitlistSelection, timedOffer, guestOpening, bookingLinkSecret: "synthetic-guest-opening-receipt" }
+    const action = loadBookingCreateAction(fixture)
+    const submit = (target, overrides = {}) => target.requestBookingSequence(
+      { status: "IDLE" }, bookingForm({ waitlistOpeningId: WAITLIST_OPENING_ID, ...overrides }),
+    )
+    const receipt = await submit(action)
+    assert.equal(receipt.status, "SUCCESS")
+    assert.match(receipt.receipt.managementHref, /^\/book\/manage\/guest#appointment-/)
+    action.receiptCookies.length = 0
+
+    t.mock.timers.setTime(+timedOffer.expiresAt)
+    guestOpening.cookieToken = "ff".repeat(32)
+    assert.equal((await submit(action)).status, "SELECTION_UNAVAILABLE")
+    guestOpening.cookieToken = verifiedToken
+    assert.equal((await submit(action, { guestEmail: "different@example.com" })).status, "SELECTION_UNAVAILABLE")
+    assert.equal((await submit(action, { requestId: "123e4567-e89b-42d3-a456-426614174055" })).status, "SELECTION_UNAVAILABLE")
+    assert.equal((await submit(loadBookingCreateAction(fixture))).status, "SELECTION_UNAVAILABLE")
+    assert.deepEqual(action.receiptCookies, [])
+    assert.deepEqual(await submit(action), receipt)
+    assert.deepEqual(action.receiptCookies.map(([name, href]) => [name, href]), [
+      [waitlistOpenings.waitlistOpeningReceiptCookie(WAITLIST_OPENING_ID), receipt.receipt.managementHref],
+    ])
+    assert.equal(action.bookingRows.length, 1)
+    assert.equal(action.durable.quotaCharges, 1)
+
+    t.mock.timers.tick(bookingWaitlistGuestProof.waitlistGuestReceiptLifetimeSeconds * 1000)
+    assert.equal((await submit(action)).status, "SELECTION_UNAVAILABLE")
   })
 
   for (const kind of ["account payment", "signed guest approval"]) {

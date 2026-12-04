@@ -8,7 +8,7 @@ import { waitlistReleaseMode } from "@/lib/booking-policy"
 import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices, waitlistLocationId } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
-import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
+import { waitlistGuestOpeningBrowserHash, waitlistGuestReceiptLifetimeSeconds } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { requiresOnlineBookingPayment, elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
@@ -67,14 +67,19 @@ export function noticeEmail(client: Recipient) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : ""
 }
 
-/** Re-read the contact and lifetime for internal delivery and guest verification. */
-export async function readCurrentWaitlistOpening(db: Db, id: string, now = new Date()) {
+async function findWaitlistOpening(db: Db, id: string, now: Date, recoverGuestReceipt: boolean) {
   if (!validWaitlistOpeningId(id)) return null
   const notice = await db.bookingWaitlistOpeningNotice.findFirst({
     where: {
-      id, startsAt: { gt: now },
-      withdrawnAt: null,
-      OR: [{ entry: openWaitlistEntryWhere(now) }, { claimedBookingGroupId: { not: null } }],
+      id, withdrawnAt: null,
+      OR: [
+        { startsAt: { gt: now }, OR: [{ entry: openWaitlistEntryWhere(now) }, { claimedBookingGroupId: { not: null } }] },
+        ...(recoverGuestReceipt ? [{
+          claimedBookingGroupId: { not: null },
+          timedOffer: { recipientUserId: null, claimedAt: { not: null },
+            expiresAt: { gt: new Date(+now - waitlistGuestReceiptLifetimeSeconds * 1000) } },
+        }] : []),
+      ],
     },
     include: noticeInclude,
   })
@@ -87,14 +92,21 @@ export async function readCurrentWaitlistOpening(db: Db, id: string, now = new D
   return notice
 }
 
-/** An exclusive guest opening is visible only in a browser that verified the recorded address. */
+/** Re-read the contact and lifetime for internal delivery and guest verification. */
+export async function readCurrentWaitlistOpening(db: Db, id: string, now = new Date()) {
+  return findWaitlistOpening(db, id, now, false)
+}
+
+/** Verify the guest browser for a live offer or a recently committed receipt. */
 export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
-  const notice = await readCurrentWaitlistOpening(db, id, now)
+  const notice = await findWaitlistOpening(db, id, now, !caller.userId && Boolean(caller.guestBrowserToken))
   if (!notice || notice.entry.practiceClient.userId !== caller.userId
     || (caller.guestEmail !== undefined && normalizeEmail(caller.guestEmail) !== notice.recipientEmail)) return null
   if (notice.timedOffer && !caller.userId) {
     const browserHash = waitlistGuestOpeningBrowserHash(notice, caller.guestBrowserToken)
-    if (!browserHash || notice.timedOffer.expiresAt <= now) return null
+    const { claimedAt, expiresAt } = notice.timedOffer
+    if (!browserHash || (expiresAt <= now && (!notice.claimedBookingGroupId || !claimedAt
+      || +now >= +expiresAt + waitlistGuestReceiptLifetimeSeconds * 1000))) return null
     const verified = await db.bookingWaitlistGuestVerification.findFirst({
       where: { browserHash, noticeId: notice.id, verifiedAt: { not: null } },
       select: { browserHash: true },

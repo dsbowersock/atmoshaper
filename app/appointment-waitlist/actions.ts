@@ -14,7 +14,7 @@ import { validWaitlistOpeningId, waitlistOpeningPath } from "@/lib/booking-waitl
 import { declineWaitlistTimedOffer } from "@/lib/booking-waitlist-timed-offers"
 import { leaveManagedWaitlistEntry, managedWaitlistScope, withdrawManagedWaitlistSms } from "@/lib/booking-waitlist-management"
 import { openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, waitlistManagementPath, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
-import { waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { waitlistGuestBookingCookie, waitlistGuestOpeningCookieName, waitlistGuestReceiptLifetimeSeconds } from "@/lib/booking-waitlist-guest-proof"
 import { issueWaitlistGuestVerification, verifyWaitlistGuestContact } from "@/lib/booking-waitlist-guest-verification"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 
@@ -109,7 +109,9 @@ export async function requestWaitlistGuestCodeAction(_previous: string, form: Fo
       const cookieStore = await cookies()
       cookieStore.set(waitlistGuestOpeningCookieName(openingId), browserToken, {
         httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-        path: waitlistOpeningPath(openingId), expires: challenge.offerExpiresAt,
+        path: waitlistOpeningPath(openingId),
+        // Keep proof available to recover a committed receipt after the offer ends.
+        expires: new Date(+challenge.offerExpiresAt + waitlistGuestReceiptLifetimeSeconds * 1000),
       })
       after(async () => {
         await sendWaitlistGuestVerificationEmail(challenge.email, challenge.code, challenge.practiceId)
