@@ -64,7 +64,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
 
   return (
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
-      {model.attendeeName && <p className="text-sm">For {model.attendeeName}</p>}
+      {model.attendeeName && !model.couplesBooking && <p className="text-sm">For {model.attendeeName}</p>}
       {model.couplesBooking && <p className="font-medium">Couples visit</p>}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
@@ -75,6 +75,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
             {model.couplesBooking && <p className="text-sm">{item.attendeeName ? `For ${item.attendeeName}` : "Your appointment"}</p>}
             <p className="text-sm">{item.progress && item.progress.state !== "SCHEDULED"
               ? appointmentProgressLabel(item.progress.state) : clientBookingStatus(item.status)}</p>
+            {item.couplesUpdated && <p className="text-sm">The practice updated this appointment.</p>}
             <p className="text-sm">Arrival {date(item.startsAt)}</p>
             <p className="text-sm">Finish {date(item.endsAt)}</p>
             {item.progress?.canCheckIn && <Button className="mt-2" disabled={pending}

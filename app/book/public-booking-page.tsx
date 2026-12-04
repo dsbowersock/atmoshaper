@@ -6,8 +6,10 @@ import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
 import { prisma } from "@/lib/prisma"
 import { waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { projectPublicBookingOptions } from "@/lib/public-booking-availability-cache"
 import { readWaitlistOpening, resolveWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import { WaitlistGuestVerification } from "@/app/appointment-waitlist/openings/[openingId]/guest-verification"
 import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions"
@@ -158,7 +160,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
                 currency: true,
                 active: true,
                 clientVisible: true,
-                resourceRequirements: { select: { resource: { select: { active: true } } } },
+                resourceRequirements: namedResourceRequirementsSelect,
+                resourcePoolRequirements: resourcePoolRequirementsSelect,
               },
               orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }],
             },
@@ -253,7 +256,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
   }
   const waitlistOpening = notice && exactOption
-    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
+    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: projectPublicBookingOptions([exactOption])[0],
       expiresAt: notice.timedOffer?.expiresAt.toISOString(),
       verifiedGuestEmail: notice.timedOffer && !viewerUserId ? notice.recipientEmail : undefined }
     : undefined
@@ -348,7 +351,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule
     ? guestEligibleProviders.filter(({ userId }) => (!therapist || therapist.userId === userId) && mobileSettings.providerIds.includes(userId)).map(({ userId }) => userId) : []
   const mobileServices = primaryServices.flatMap(({ variants }) => variants)
-    .filter(({ id }) => mobileSettings?.serviceVariantIds.includes(id)).map(({ id }) => id)
+    .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
+      && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
   const bookingModel = {
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
@@ -381,17 +385,20 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       name: service.name,
       description: service.description,
       cancellationPolicy: service.cancellationPolicy,
-      variants: service.variants.map((variant) => ({
-        id: variant.id,
-        serviceId: service.id,
-        serviceName: service.name,
-        name: variant.name,
-        durationMinutes: variant.durationMinutes,
-        priceCents: variant.priceCents,
-        currency: variant.currency,
-        couplesBooking: service.couplesBooking && variant.resourceRequirements.length === 1
-          && variant.resourceRequirements[0].resource.active,
-      })),
+      variants: service.variants.map((variant) => {
+        // Keep the public picker aligned with the allocator's one shared item rule.
+        const requirements = service.couplesBooking ? serviceResourceRequirements(variant, practice.id) : []
+        return {
+          id: variant.id,
+          serviceId: service.id,
+          serviceName: service.name,
+          name: variant.name,
+          durationMinutes: variant.durationMinutes,
+          priceCents: variant.priceCents,
+          currency: variant.currency,
+          couplesBooking: requirements.length === 1 && requirements[0].length > 0,
+        }
+      }),
     })),
     addOnServices: addOnServices.map((service) => ({
       id: service.id,

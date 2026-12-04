@@ -25,21 +25,25 @@ type DueNotice = {
   practiceId: string
   practiceClientId: string
   userId: string | null
+  attendeeRevision: Date | null
   attendanceOnly: boolean
   forDependent: boolean
   channel: "EMAIL" | "SMS"
   recipient: string
 }
 
-/** Find work from the current Calendar state and practice timing, including newly confirmed payment holds. */
+/**
+ * Find due notices from current Calendar state. A couples update has its own
+ * receipt and goes only to the selected appointment's current guest.
+ */
 function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotice, "appointmentId" | "kind" | "occurrenceAt">) {
   const exact = key ? Prisma.sql`AND a."id" = ${key.appointmentId} AND n.kind = ${key.kind}::"AppointmentNoticeKind"
       AND n.occurrence = ${key.occurrenceAt}` : Prisma.empty
   return db.$queryRaw<DueNotice[]>`
     SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId",
-      (a."attendeeKind" IS NOT DISTINCT FROM 'GUEST'::"BookingAttendeeKind") AS "attendanceOnly",
+      a."attendeeRevision", contact."attendanceOnly",
       (a."attendeeKind" IS NOT DISTINCT FROM 'DEPENDENT'::"BookingAttendeeKind") AS "forDependent",
-      a."noticeChannel" AS channel, contact.recipient, n.kind, n.occurrence AS "occurrenceAt",
+      contact.channel, recipient.address AS recipient, n.kind, n.occurrence AS "occurrenceAt",
       COALESCE(bundle."endsAt", a."endsAt") AS "endsAt"
     FROM "Appointment" a
     JOIN "CalendarEvent" e ON e."id" = a."eventId" AND e."practiceId" = a."practiceId"
@@ -56,21 +60,36 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
       ('CONFIRMATION'::"AppointmentNoticeKind",
         COALESCE(a."noticeConfirmedAt", a."noticePreferenceAt"),
         COALESCE(a."noticeConfirmedAt", a."noticePreferenceAt") + p."confirmationDelayMinutes" * INTERVAL '1 minute'),
-      ('REMINDER'::"AppointmentNoticeKind", COALESCE(bundle."startsAt", a."startsAt"),
-        COALESCE(bundle."startsAt", a."startsAt") - p."reminderLeadMinutes" * INTERVAL '1 minute')
+      ('REMINDER'::"AppointmentNoticeKind",
+        CASE WHEN g."couplesBooking" AND a."bookingGroupOrder" = 1 AND a."attendeeKind" = 'GUEST'
+          THEN COALESCE(a."attendeeRevision", bundle."startsAt") ELSE COALESCE(bundle."startsAt", a."startsAt") END,
+        COALESCE(bundle."startsAt", a."startsAt") - p."reminderLeadMinutes" * INTERVAL '1 minute'),
+      ('COUPLES_UPDATE'::"AppointmentNoticeKind", a."couplesChangedAt", a."couplesChangedAt")
     ) n(kind, occurrence, due)
-    CROSS JOIN LATERAL (SELECT CASE a."noticeChannel"
+    CROSS JOIN LATERAL (SELECT
+      CASE WHEN n.kind = 'COUPLES_UPDATE' OR (n.kind = 'REMINDER' AND g."couplesBooking"
+        AND a."bookingGroupOrder" = 1 AND a."attendeeKind" = 'GUEST' AND a."attendeeRevision" IS NOT NULL)
+        THEN 'EMAIL'::"AppointmentNoticeChannel" ELSE a."noticeChannel" END AS channel,
+      (a."attendeeKind" IS NOT DISTINCT FROM 'GUEST'::"BookingAttendeeKind"
+        AND (n.kind = 'COUPLES_UPDATE' OR NOT COALESCE(g."couplesBooking" AND a."bookingGroupOrder" = 0, false))) AS "attendanceOnly"
+    ) contact
+    CROSS JOIN LATERAL (SELECT CASE contact.channel
       WHEN 'SMS' THEN a."noticeSmsPhone"
-      WHEN 'EMAIL' THEN CASE WHEN a."attendeeKind" = 'GUEST' THEN a."attendeeEmail"
+      WHEN 'EMAIL' THEN CASE WHEN contact."attendanceOnly" THEN a."attendeeEmail"
         WHEN c."userId" IS NULL THEN c."email" WHEN u."emailVerified" IS NOT NULL THEN u."email" END
-    END AS recipient) contact
+    END AS address) recipient
     LEFT JOIN "AppointmentNoticeDelivery" d ON d."appointmentId" = a."id" AND d."kind" = n.kind AND d."occurrenceAt" = n.occurrence
     WHERE a."status" = 'CONFIRMED' AND a."startsAt" > ${now}
       AND e."status" = 'CONFIRMED' AND e."blocksAvailability" AND e."startsAt" > ${now}
-      AND a."noticePreferenceAt" IS NOT NULL
-      AND contact.recipient IS NOT NULL
-      AND (a."attendeeKind" IS DISTINCT FROM 'GUEST'::"BookingAttendeeKind" OR (a."noticeChannel" = 'EMAIL' AND c."userId" IS NOT NULL))
-      AND (a."noticeChannel" = 'EMAIL' OR ${hasWaitlistSmsDelivery()})
+      AND (n.kind = 'COUPLES_UPDATE' AND g."couplesBooking" AND contact."attendanceOnly"
+        OR n.kind <> 'COUPLES_UPDATE' AND (
+          a."noticePreferenceAt" IS NOT NULL
+          OR n.kind = 'REMINDER' AND g."couplesBooking" AND a."bookingGroupOrder" = 1 AND a."attendeeRevision" IS NOT NULL
+        ) AND (n.kind <> 'CONFIRMATION' OR NOT COALESCE(g."couplesBooking" AND a."bookingGroupOrder" = 1
+          AND a."couplesChangedAt" IS NOT NULL, false)))
+      AND recipient.address IS NOT NULL
+      AND (NOT contact."attendanceOnly" OR (contact.channel = 'EMAIL' AND c."userId" IS NOT NULL))
+      AND (contact.channel = 'EMAIL' OR ${hasWaitlistSmsDelivery()})
       AND (a."bookingGroupId" IS NULL OR ((a."bookingGroupOrder" = 0 OR
         (g."couplesBooking" AND a."bookingGroupOrder" = 1 AND a."attendeeKind" = 'GUEST')) AND g."status" = 'CONFIRMED'
         AND g."practiceId" = a."practiceId" AND g."practiceClientId" = a."practiceClientId"
@@ -103,7 +122,7 @@ async function claimAppointmentNotice(key: DueNotice) {
 
     const owner = { id: notice.appointmentId, practiceId: notice.practiceId, practiceClientId: notice.practiceClientId }
     const path = notice.attendanceOnly
-      ? bookingAttendanceHref({ ...owner, attendeeEmail: notice.recipient }, notice.endsAt, getAuthSecret())
+      ? bookingAttendanceHref({ ...owner, attendeeEmail: notice.recipient, attendeeRevision: notice.attendeeRevision }, notice.endsAt, getAuthSecret())
       : notice.userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, notice.endsAt, getAuthSecret())
     const where = {
       appointmentId: notice.appointmentId, kind: notice.kind, occurrenceAt: notice.occurrenceAt,

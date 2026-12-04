@@ -6,7 +6,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("a couples visit reserves both therapists and the shared room, then staff review it together", async ({ page, browser, baseURL }) => {
+test("a couples visit reserves both therapists and a shared room from a pool, then staff review it together", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
   const secret = process.env.ATMO_APPOINTMENT_NOTICE_SWEEP_SECRET
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox || !secret,
@@ -17,6 +17,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
   const run = randomUUID()
   const practiceId = `couples-practice-${run}`
   const roomId = `couples-room-${run}`
+  const poolId = `couples-room-pool-${run}`
   const serviceId = `couples-service-${run}`
   const variantId = `couples-variant-${run}`
   const roomOnlyVariantId = `room-check-variant-${run}`
@@ -26,7 +27,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
   const third = user("third", "Synthetic Extra Therapist")
   const buyers = [user("buyer-one", "First Purchaser"), user("buyer-two", "Second Purchaser")]
   const companion = user("companion", "Companion Account Name")
-  const users = [owner, second, third, ...buyers, companion]
+  const staff = user("staff", "Synthetic Reception Staff")
+  const replacementGuestEmail = `lead-guest-${run}@example.invalid`
+  const users = [owner, second, third, ...buyers, companion, staff]
   const start = new Date(Date.now() + 86_400_000)
   start.setUTCHours(15, 0, 0, 0)
   const day = start.toISOString().slice(0, 10)
@@ -35,9 +38,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
   const servicePath = `/calendar/services/${serviceId}?practice=${practiceId}`
   const viewport = page.viewportSize()
   const isMobile = test.info().project.name === "mobile-chromium"
-  const contexts = await Promise.all([1, 2, 3].map(() =>
+  const contexts = await Promise.all([1, 2, 3, 4].map(() =>
     browser.newContext({ viewport, locale: "en-US", timezoneId: "UTC", isMobile, hasTouch: isMobile })))
-  const [firstPage, secondPage, guestPage] = await Promise.all(contexts.map((context) => context.newPage()))
+  const [firstPage, secondPage, guestPage, staffPage] = await Promise.all(contexts.map((context) => context.newPage()))
 
   async function availableFor(target: Page, serviceVariantId: string, couplesBooking = false) {
     const response = await target.request.post(`/api/book/${practiceId}/sequence-options`, {
@@ -84,17 +87,22 @@ test("a couples visit reserves both therapists and the shared room, then staff r
         id: practiceId, slug: practiceId, name: "Synthetic couples practice", timezone: "UTC",
         publicLocationLabel: "Synthetic shared office",
         bookingPolicy: { create: { approvalMode: "MANUAL", confirmationDelayMinutes: 0, allowBookingForOthers: true } },
-        memberships: { create: [{ userId: owner.id, role: "OWNER" }, ...[second, third].map(({ id }) => ({ userId: id, role: "THERAPIST" as const }))] },
+        memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" },
+          ...[second, third].map(({ id }) => ({ userId: id, role: "THERAPIST" as const }))] },
         availabilityRules: { create: [owner, second, third].map(({ id }) => ({
           therapistId: id, dayOfWeek: start.getUTCDay(), startMinute: 14 * 60 + 45, endMinute: 16 * 60, timezone: "UTC",
         })) },
       } })
       await tx.calendarResource.create({ data: { id: roomId, name: "Synthetic shared room", practiceId } })
+      await tx.calendarResourcePool.create({ data: {
+        id: poolId, practiceId, name: "Shared room pool", nameKey: "shared room pool",
+        members: { create: { resourceId: roomId } },
+      } })
       await tx.serviceType.create({ data: {
         id: serviceId, name: "Synthetic Couples Massage", durationMinutes: 30, practiceId,
         eligibleProviderIds: [owner.id, second.id],
         variants: { create: { id: variantId, name: "Synthetic paired visit", durationMinutes: 30, bufferBeforeMinutes: 5,
-          bufferAfterMinutes: 5, priceCents: 6500, resourceRequirements: { create: { resourceId: roomId } },
+          bufferAfterMinutes: 5, priceCents: 6500,
         } },
       } })
       await tx.serviceType.create({ data: {
@@ -113,12 +121,14 @@ test("a couples visit reserves both therapists and the shared room, then staff r
       installSignedInSessionCookie(contexts[0], baseURL, buyers[0]),
       installSignedInSessionCookie(contexts[1], baseURL, buyers[1]),
       installSignedInSessionCookie(contexts[2], baseURL, companion),
+      installSignedInSessionCookie(contexts[3], baseURL, staff),
     ])
 
     await page.goto(servicePath)
     const couplesSetting = page.getByRole("checkbox", { name: /Offer a couples visit/ })
     await expect(couplesSetting).not.toBeChecked()
     await couplesSetting.check()
+    await page.getByRole("checkbox", { name: "Shared room pool", exact: true }).check()
     await page.getByRole("button", { name: "Update service", exact: true }).click()
     await expect(couplesSetting).toBeChecked()
     await expect.poll(async () => (await availableFor(firstPage, variantId, true))[0]?.startsAt).toBe(start.toISOString())
@@ -136,8 +146,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     const companionName = firstWon ? "Companion 1" : "Companion 2"
     await expect(loser.getByText(/appointment is no longer available/).first()).toBeVisible()
     await loser.goto("/calendar/my-bookings")
-    await expect(loser.getByText("You have no upcoming bookings.")).toBeVisible()
-    const managementPath = (await winner.locator("main:visible").getByRole("link", { name: "Manage booking" }).getAttribute("href"))!
+    await expect(loser.locator("main:visible").getByText("You have no upcoming bookings.")).toBeVisible()
+    const bookingReceipt = winner.locator("main:visible")
+    const managementPath = (await bookingReceipt.getByRole("link", { name: "Manage booking" }).getAttribute("href"))!
 
     await page.goto(requestsPath)
     await expect(page.getByText("Couples visit", { exact: true })).toHaveCount(1)
@@ -151,12 +162,13 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     await expect(page.getByText(companionName, { exact: true }).first()).toBeVisible()
     await expect(page.getByText(winnerIdentity.name, { exact: true }).first()).toBeVisible()
     await expect(page.getByText("Couples visit", { exact: true })).toHaveCount(2)
+    await expect(page.locator('.fc-event [title="Synthetic shared room"]:visible')).toHaveCount(2)
 
     expect((await availableFor(winner, roomOnlyVariantId)).some((option) => option.startsAt === start.toISOString())).toBeFalsy()
     await winner.goto(managementPath)
-    await expect(winner.getByText("Your appointment", { exact: true })).toBeVisible()
-    await expect(winner.getByText(`For ${companionName}`, { exact: true })).toBeVisible()
-    await expect(winner.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+    await expect(bookingReceipt.getByText("Your appointment", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText(`For ${companionName}`, { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
     await expect(winner.getByRole("link", { name: "Reschedule booking" })).toHaveCount(0)
     await guestPage.goto(managementPath)
     await expect(guestPage.getByText("This booking is unavailable")).toBeVisible()
@@ -181,9 +193,145 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     await expect(guestPage.getByText("Synthetic Couples Massage", { exact: true })).toHaveCount(1)
     await expect(guestPage.getByText(/\$65|payment|Purchaser/i)).toHaveCount(0)
 
+    // The new guest receives a new capability, including when the inbox stays the same.
+    const companionLink = page.getByRole("link", { name: `Change couples booking for ${companionName}` })
+    await expect(companionLink).toBeVisible()
+    const companionEditor = (await companionLink.getAttribute("href"))!
+    await staffPage.goto(companionEditor)
+    await expect(staffPage.getByRole("heading", { name: "Change couples booking" })).toBeVisible()
+    const staffMember = { practiceId_userId: { practiceId, userId: staff.id } }
+    await prisma.practiceMembership.update({
+      where: staffMember, data: { calendarAccessOverride: { change: { allLocations: false, locationIds: [], unassigned: false } } },
+    })
+    await staffPage.getByLabel("Attendee name").fill("Unapproved edit")
+    await staffPage.getByRole("checkbox", { name: /permission/ }).check()
+    await staffPage.getByRole("button", { name: "Save attendee" }).click()
+    await expect(staffPage.getByRole("alert").filter({ hasText: "unavailable for changes" })).toBeVisible()
+    await staffPage.reload()
+    await expect(staffPage.getByRole("heading", { name: "Couples booking unavailable" })).toBeVisible()
+
+    await companionLink.click()
+    await expect(page.getByRole("heading", { name: "Change couples booking" })).toBeVisible()
+    await expect(page.getByText(`Attendee: ${companionName}`)).toBeVisible()
+    await page.getByLabel("Attendee name").fill("Updated Guest")
+    await page.getByLabel("Attendee email").fill(companion.email)
+    await page.getByRole("checkbox", { name: /permission/ }).check()
+    await page.getByRole("button", { name: "Save attendee" }).click()
+    await expect(page.getByRole("status")).toContainText("Attendee updated")
+    await expect(page.getByText("Attendee: Updated Guest")).toBeVisible()
+    await guestPage.reload()
+    await expect(guestPage.getByText("This attendance link is unavailable")).toBeVisible()
+    expect((await sweep()).ok()).toBeTruthy()
+    const latestGuestMessage = (await readFile(mailbox, "utf8")).trim().split("\n")
+      .map((line) => JSON.parse(line) as { recipient: string, data: string })
+      .filter(({ recipient }) => recipient === companion.email).at(-1)?.data
+    const updatedLink = latestGuestMessage?.match(/https?:\/\/\S+\/book\/attendance#[\w.-]+/)?.[0]
+    expect(updatedLink).toBeTruthy()
+    expect(updatedLink).not.toBe(attendanceLink)
+    expect(latestGuestMessage).not.toContain(managementPath)
+    await guestPage.goto(updatedLink!)
+    await expect(guestPage.getByRole("heading", { name: "Appointment attendance" })).toBeVisible()
+    await expect(guestPage.getByText("Synthetic Couples Massage", { exact: true })).toHaveCount(1)
+    await winner.reload()
+    await expect(bookingReceipt.getByText("Your appointment", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("For Updated Guest", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+
+    const pair = () => prisma.appointment.findMany({
+      where: { practiceId }, orderBy: { bookingGroupOrder: "asc" },
+      include: { event: { include: { resourceBookings: true } } },
+    })
+    const beforeDeparture = await pair()
+    expect(beforeDeparture).toHaveLength(2)
+    expect(beforeDeparture.map(({ event }) => event.resourceBookings.map(({ resourceId }) => resourceId))).toEqual([[roomId], [roomId]])
+    const departing = beforeDeparture.find((appointment) => appointment.therapistId === second.id)!
+    const retained = beforeDeparture.find((appointment) => appointment.therapistId === owner.id)!
+    const coverageEditor = `/calendar/couples/${departing.eventId}?practice=${practiceId}`
+
+    // A venue edit and a team departure must never split the couple into independent handoffs.
+    await prisma.practice.update({ where: { id: practiceId }, data: { publicLocationLabel: "Synthetic new office" } })
+    await page.goto(`/calendar/handoffs?practice=${practiceId}`)
+    await expect(page.getByRole("button", { name: /Ask client to confirm/ })).toHaveCount(0)
+    await page.goto(`/calendar/team?practice=${practiceId}`)
+    await page.getByRole("listitem").filter({ hasText: second.name }).getByRole("button", { name: "Remove member" }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Assign coverage for linked visits in Calendar" })).toBeVisible()
+    expect(await pair()).toEqual(beforeDeparture)
+    expect(await prisma.practiceAppointmentDeparture.count({ where: { appointmentId: departing.id } })).toBe(0)
+    await page.goto(coverageEditor)
+
+    await page.getByLabel("Therapist", { exact: true }).selectOption({ label: third.name })
+    await page.getByRole("button", { name: "Save therapist" }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "no longer eligible" })).toBeVisible()
+    await prisma.serviceType.update({ where: { id: serviceId }, data: { eligibleProviderIds: [owner.id, third.id] } })
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: false } })
+    await page.getByLabel("Therapist", { exact: true }).selectOption({ label: third.name })
+    await page.getByRole("button", { name: "Save therapist" }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "shared room is no longer available" })).toBeVisible()
+    await prisma.calendarResource.update({ where: { id: roomId }, data: { active: true } })
+    const prepBlock = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: third.id, kind: "PERSONAL", title: "Synthetic prep conflict",
+      startsAt: new Date(+start - 5 * 60_000), endsAt: start, timezone: "UTC",
+    } })
+    await page.getByLabel("Therapist", { exact: true }).selectOption({ label: third.name })
+    await page.getByRole("button", { name: "Save therapist" }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "calendar time is no longer available" })).toBeVisible()
+    expect(await pair()).toEqual(beforeDeparture)
+    await prisma.calendarEvent.delete({ where: { id: prepBlock.id } })
+
+    const secondEditor = await page.context().newPage()
+    await secondEditor.goto(coverageEditor)
+    await Promise.all([page, secondEditor].map(async (target) => {
+      await target.getByLabel("Therapist", { exact: true }).selectOption({ label: third.name })
+      await target.getByRole("button", { name: "Save therapist" }).click()
+    }))
+    await expect.poll(async () => (await Promise.all([page, secondEditor].map((target) =>
+      target.getByText("Therapist updated.", { exact: true }).isVisible()))).filter(Boolean).length).toBe(1)
+    await expect.poll(async () => (await Promise.all([page, secondEditor].map((target) =>
+      target.getByRole("alert").filter({ hasText: /changed|different attendee or therapist/ }).isVisible()))).filter(Boolean).length).toBe(1)
+    await secondEditor.close()
+
+    const reassigned = await pair()
+    const changed = reassigned.find((appointment) => appointment.id === departing.id)!
+    expect(reassigned.find((appointment) => appointment.id === retained.id)).toEqual(retained)
+    const stableTerms = ({
+      id, bookingGroupId, bookingGroupOrder, practiceClientId, bookingLocation, startsAt, endsAt, servicePriceCents,
+      originalMerchantLabel, originalMerchantPracticeId, originalSquareMerchantId, originalStripeMerchantId, event,
+    }: typeof changed) => ({
+      id, bookingGroupId, bookingGroupOrder, practiceClientId, bookingLocation, startsAt, endsAt, servicePriceCents,
+      originalMerchantLabel, originalMerchantPracticeId, originalSquareMerchantId, originalStripeMerchantId,
+      resourceBookings: event.resourceBookings, reservedFrom: event.startsAt, reservedUntil: event.endsAt,
+    })
+    expect(changed.therapistId).toBe(third.id)
+    expect(changed.event.ownerUserId).toBe(third.id)
+    expect(stableTerms(changed)).toEqual(stableTerms(departing))
+
+    // The purchaser remains the manager even when they stop attending their own place in the pair.
+    const lead = reassigned[0]
+    await page.goto(`/calendar/couples/${lead.eventId}?practice=${practiceId}`)
+    await page.getByLabel("Attendee", { exact: true }).selectOption("GUEST")
+    await page.getByLabel("Attendee name").fill("Replacement Lead Guest")
+    await page.getByLabel("Attendee email").fill(replacementGuestEmail)
+    await page.getByRole("checkbox", { name: /permission/ }).check()
+    await page.getByRole("button", { name: "Save attendee" }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Attendee updated" })).toBeVisible()
+    await winner.reload()
+    await expect(bookingReceipt.getByText("For Replacement Lead Guest", { exact: true }).first()).toBeVisible()
+    await expect(bookingReceipt.getByText("For Updated Guest", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+    expect((await sweep()).ok()).toBeTruthy()
+    const leadGuestMail = (await readFile(mailbox, "utf8")).trim().split("\n")
+      .map((line) => JSON.parse(line) as { recipient: string, data: string })
+      .filter(({ recipient }) => recipient === replacementGuestEmail)
+    expect(leadGuestMail).toHaveLength(1)
+    expect(leadGuestMail[0].data).not.toContain(managementPath)
+    const leadGuestLink = leadGuestMail[0].data.match(/https?:\/\/\S+\/book\/attendance#[\w.-]+/)?.[0]
+    await guestPage.goto(leadGuestLink!)
+    await expect(guestPage.getByText("Synthetic Couples Massage", { exact: true })).toHaveCount(1)
+    await expect(guestPage.getByText(/Updated Guest|Purchaser|payment/i)).toHaveCount(0)
+
     await winner.getByRole("button", { name: "Cancel booking", exact: true }).click()
     await winner.getByRole("button", { name: "Yes, cancel booking" }).click()
-    await expect(winner.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
     await guestPage.reload()
     await expect(guestPage.getByText("This attendance link is unavailable")).toBeVisible()
     expect((await availableFor(winner, roomOnlyVariantId)).some((option) => option.startsAt === start.toISOString())).toBeTruthy()

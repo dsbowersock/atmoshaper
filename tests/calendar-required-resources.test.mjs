@@ -3,8 +3,10 @@ import { ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as serviceCatalog from "../lib/service-catalog.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { publicBookingSequenceOptions } from "../lib/public-booking-sequences.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -28,7 +30,8 @@ function fixture() {
     { serviceVariantId: variants[0].id, resourceId: "room-1" },
     { serviceVariantId: variants[1].id, resourceId: "legacy-room" },
   ]
-  let occupiedId = null
+  let occupiedIds = []
+  let roomPools = []
   const prisma = {
     $queryRaw: async () => [],
     calendarResource: {
@@ -68,6 +71,7 @@ function fixture() {
         name: "30 minutes",
         durationMinutes: 30,
         serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] },
+        resourcePoolRequirements: roomPools,
         resourceRequirements: requirements.filter(({ serviceVariantId }) => serviceVariantId === variants[0].id)
           .map(({ resourceId }) => ({ resourceId, resource: { active: true } })),
       }],
@@ -78,17 +82,18 @@ function fixture() {
     calendarAvailabilitySchedule: { findMany: async () => [] },
     calendarAvailabilityOverride: { findMany: async () => [] },
     calendarEvent: { findMany: async () => [] },
+    externalCalendarBusyBlock: { findMany: async () => [] },
     bookingWaitlistTimedReservation: { findMany: async () => [], findFirst: async () => null },
     calendarResourceBooking: {
-      findMany: async ({ where }) => occupiedId && (!where.resourceId || where.resourceId.in.includes(occupiedId))
-        ? [{ resourceId: occupiedId, startsAt, endsAt, event: { status: "CONFIRMED", blocksAvailability: true } }]
-        : [],
+      findMany: async ({ where }) => occupiedIds.filter((id) => !where.resourceId || where.resourceId.in.includes(id))
+        .map((resourceId) => ({ resourceId, startsAt, endsAt, event: { status: "CONFIRMED", blocksAvailability: true } })),
     },
     providerBookingCapacityRule: { findMany: async () => [] },
     appointment: { findMany: async () => [] },
   }
   const { resolveServiceResources, saveServiceResources } = production("app/calendar/actions/service-resources.ts", {
     "server-only": {},
+    "@/lib/calendar-resource-allocation.js": resourceAllocation,
     "@/lib/calendar-resource-name": production("lib/calendar-resource-name.ts"),
     "@/lib/service-variant-editor": { ServiceCatalogSaveError },
   })
@@ -120,9 +125,9 @@ function fixture() {
       const saved = includeNewVariant ? [...variants, { id: "new-variant" }] : variants
       await saveServiceResources(prisma, saved, new Set(variants.map(({ id }) => id)), selections)
     },
-    options: () => publicBookingSequenceOptions({
+    options: (input = {}) => publicBookingSequenceOptions({
       practiceId, primaryServiceVariantId: variants[0].id, requestedPressureLevel: 3,
-      now: new Date("2026-12-07T00:00:00Z"), db: prisma,
+      now: new Date("2026-12-07T00:00:00Z"), db: prisma, ...input,
     }),
     async recheck() {
       const [variant] = await prisma.serviceVariant.findMany()
@@ -130,7 +135,13 @@ function fixture() {
         db: prisma, resourceIds: variant.resourceRequirements.map(({ resourceId }) => resourceId), startsAt, endsAt,
       })
     },
-    occupy(id) { occupiedId = id },
+    occupy(...ids) { occupiedIds = ids },
+    requirePools(...members) {
+      roomPools = members.map((ids, index) => ({
+        poolId: `pool-${index}`,
+        pool: { practiceId, members: ids.map((resourceId) => ({ resourceId, resource: { practiceId, active: true } })) },
+      }))
+    },
   }
 }
 
@@ -184,4 +195,39 @@ test("an inactive inherited resource blocks adding a variant without changing ex
   await catalog.save(fields)
   await assert.rejects(catalog.save(fields, true), /required resource is inactive/)
   assert.equal(catalog.getRequirements().some(({ serviceVariantId }) => serviceVariantId === "new-variant"), false)
+})
+
+test("availability requires separate named and pooled items and can use an alternate", async () => {
+  const catalog = fixture()
+  // Room 1 is already required by name. It cannot also satisfy the pool.
+  catalog.requirePools(["room-1", "room-2"])
+  const atStart = async () => (await catalog.options()).options.find((option) => option.startsAt === startsAt.toISOString())
+  assert.ok(await atStart())
+  catalog.occupy("room-2")
+  assert.equal(await atStart(), undefined)
+
+  // A broad pool must leave the only eligible resource for a restricted pool.
+  catalog.requirePools(["room-2", "room-3"], ["room-2"])
+  catalog.occupy()
+  assert.ok(await atStart())
+  catalog.occupy("room-3")
+  assert.equal(await atStart(), undefined)
+})
+
+test("an exact timed offering retains its actual pooled room when an alternate is free", async () => {
+  const catalog = fixture()
+  catalog.requirePools(["room-2", "room-3"])
+  catalog.occupy("room-2")
+  const { options } = await catalog.options()
+  const opening = options.find((option) => option.startsAt === startsAt.toISOString())
+  assert.deepEqual(opening.items[0].resourceIds, ["room-1", "room-3"])
+  catalog.occupy()
+  const exactOpening = {
+    startsAt: opening.startsAt, optionKey: sequenceOptionKey(opening), heldNoticeId: "timed-notice",
+    heldResourceIds: [opening.items[0].resourceIds],
+  }
+  const held = (await catalog.options({ exactOpening })).options[0]
+  assert.deepEqual(held.items[0].resourceIds, ["room-1", "room-3"])
+  catalog.occupy("room-3")
+  assert.deepEqual((await catalog.options({ exactOpening })).options, [])
 })

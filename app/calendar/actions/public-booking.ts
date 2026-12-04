@@ -28,7 +28,7 @@ import {
 } from "@/lib/booking-waitlist"
 import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
-import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
+import { reservationsForWaitlistOption, sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
@@ -93,11 +93,12 @@ import {
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
 } from "./availability"
+import { allocateLockedCalendarResources, lockServiceResourceCatalog } from "./resource-allocation"
+import { serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
 import {
   selectedAddOnVariantIds,
-  serviceResourceIds,
   serviceSnapshotForCreate,
 } from "./service-catalog"
 import {
@@ -220,7 +221,7 @@ class PublicBookingConflictError extends Error {
 
 class PublicWaitlistWindowError extends Error {}
 
-class PublicBookingExpectedUnavailableError extends Error {
+export class PublicBookingExpectedUnavailableError extends Error {
   constructor(readonly failureClass: PublicBookingExpectedFailureClass, message: string) {
     super(message)
     this.name = "PublicBookingExpectedUnavailableError"
@@ -807,7 +808,7 @@ async function ensureBookingPracticeClient(
  * capacity rules, and practice-local timezone data; this throws when rest-gap,
  * appointment-count, or massage-capacity constraints no longer allow the slot.
  */
-async function assertProviderBookingPolicyLimits({
+export async function assertProviderBookingPolicyLimits({
   tx,
   practiceId,
   provider,
@@ -817,6 +818,7 @@ async function assertProviderBookingPolicyLimits({
   requestedPressureLevel,
   massageCapacityMinutes,
   timeZone,
+  excludeAppointmentId,
 }: {
   tx: Prisma.TransactionClient
   practiceId: string
@@ -832,11 +834,13 @@ async function assertProviderBookingPolicyLimits({
   requestedPressureLevel: number
   massageCapacityMinutes: number
   timeZone: string
+  excludeAppointmentId?: string
 }) {
   const existingAppointments = await tx.appointment.findMany({
     where: {
       practiceId,
       therapistId: provider.userId,
+      ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
       status: { in: ["REQUESTED", "CONFIRMED"] },
       NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } },
     },
@@ -983,7 +987,7 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
 
-    let exactOpening
+    let exactOpening: Parameters<typeof publicBookingSequenceOptions>[0]["exactOpening"]
     if (publicRequest?.waitlistOpeningId) {
       const selection = notice && !notice.claimedBookingGroupId && waitlistOpeningSelection(notice)
       if (!selection || selection.practiceId !== practiceId || selection.primaryServiceVariantId !== primaryServiceVariantId
@@ -994,7 +998,10 @@ async function createBookingSequenceMutation({
         || selection.exactOpening.optionKey !== publicRequest.selection.sequenceOptionKey) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
       }
-      exactOpening = selection.exactOpening
+      exactOpening = {
+        ...selection.exactOpening,
+        heldResourceIds: notice?.timedOffer?.reservations.map(({ resourceIds }) => resourceIds),
+      }
     }
 
     const context = await publicBookingSequenceOptions({
@@ -1036,7 +1043,7 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     if (notice?.timedOffer && !sameWaitlistReservations(
-      notice.timedOffer.reservations, reservationsForWaitlistOption(option, waitlistReservationRooms(context.variants)),
+      notice.timedOffer.reservations, reservationsForWaitlistOption(option),
     )) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
@@ -1131,33 +1138,15 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking provider.")
       }
       return {
-        item, variant, provider, therapistId: item.providerUserId, resourceIds: serviceResourceIds(variant),
+        item, variant, provider, therapistId: item.providerUserId,
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
     if (couplesBooking) {
       const [lead, partner] = scheduledItems
       if (!lead || !partner || scheduledItems.length !== 2 || lead.therapistId === partner.therapistId
-        || lead.resourceIds.length !== 1 || lead.resourceIds[0] !== partner.resourceIds[0]
         || +lead.startsAt !== +partner.startsAt || +lead.endsAt !== +partner.endsAt) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available couples visit.")
-      }
-      // Editing the service holds its parent row until all variant and resource changes commit.
-      await tx.$queryRaw`SELECT id FROM "ServiceType" WHERE id = ${lead.variant.serviceTypeId} FOR SHARE`
-      const current = await tx.serviceVariant.findFirst({
-        where: { id: primaryServiceVariantId, active: true, clientVisible: true, serviceType: {
-          practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY", couplesBooking: true,
-        } },
-        select: {
-          updatedAt: true,
-          serviceType: { select: { updatedAt: true } },
-          resourceRequirements: { select: { resourceId: true } },
-        },
-      })
-      if (!current || +current.updatedAt !== +lead.variant.updatedAt
-        || +current.serviceType.updatedAt !== +lead.variant.serviceType.updatedAt
-        || current.resourceRequirements.length !== 1 || current.resourceRequirements[0].resourceId !== lead.resourceIds[0]) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "The couples service changed. Review the current booking details.")
       }
     }
     if (notice && new Date() >= waitlistClaimDeadline({
@@ -1187,8 +1176,31 @@ async function createBookingSequenceMutation({
     if (requiresPrepayment && ((!paymentConfig && !square?.enabled) || !expiresAt)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
     }
-    await sweepAppointmentSchedulingPrepayments(tx, scheduledItems)
+    const currentVariants = await lockServiceResourceCatalog(tx, practiceId, [...variantById.keys()])
+    const requirements = scheduledItems.map(({ variant }) => {
+      const current = currentVariants.find(({ id }) => id === variant.id)
+      if (!current || +current.updatedAt !== +variant.updatedAt || +current.serviceType.updatedAt !== +variant.serviceType.updatedAt
+        || !current.clientVisible || !current.serviceType.clientVisible
+        || (couplesBooking && !current.serviceType.couplesBooking)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The service changed. Review the current booking details.")
+      }
+      const required = serviceResourceRequirements(current, practiceId)
+      if ((mobileVisit && required.length) || (couplesBooking && required.length !== 1)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking service.")
+      }
+      return required
+    })
+    await sweepAppointmentSchedulingPrepayments(tx, scheduledItems.map((scheduled, index) => ({
+      ...scheduled, resourceIds: requirements[index].flat(),
+    })))
     await lockAppointmentSchedulingBusySources(tx, scheduledItems.map(({ therapistId }) => therapistId))
+    const allocations = await allocateLockedCalendarResources(tx, practiceId,
+      (couplesBooking ? scheduledItems.slice(0, 1) : scheduledItems).map(({ startsAt, endsAt }, index) => ({
+        startsAt, endsAt, requirements: requirements[index], heldIds: exactOpening?.heldResourceIds?.[index],
+      })), exactOpening?.heldNoticeId)
+    const allocatedItems = scheduledItems.map((scheduled, index) => ({
+      ...scheduled, resourceIds: allocations[couplesBooking ? 0 : index],
+    }))
     const staffRecipients = await tx.practiceMembership.findMany({
       where: {
         practiceId,
@@ -1248,7 +1260,7 @@ async function createBookingSequenceMutation({
       }
     }
 
-    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds }] of scheduledItems.entries()) {
+    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds }] of allocatedItems.entries()) {
       const snapshot = serviceSnapshotForCreate(variant)
       await lockAppointmentSchedulingRows(tx, {
         practiceId,
@@ -1260,11 +1272,6 @@ async function createBookingSequenceMutation({
         sequenceLocksHeld: true,
         requirePracticeTherapist: true,
       })
-      if (couplesBooking && !await tx.calendarResource.findFirst({
-        where: { id: resourceIds[0], practiceId, active: true }, select: { id: true },
-      })) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "The shared room is no longer available.")
-      }
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
       if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId, ownership.originalMerchantPracticeId)) {
         throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this collecting business.")

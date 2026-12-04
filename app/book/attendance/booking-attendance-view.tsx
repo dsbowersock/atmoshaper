@@ -34,6 +34,7 @@ export function BookingAttendanceView() {
       <h1 className="text-2xl font-semibold">Appointment attendance</h1>
       {attendance ? (
         <AppSurface title={attendance.practiceName} description={attendance.location ? undefined : attendance.locationLabel}>
+          {attendance.updated && <p className="text-sm">The practice updated this appointment.</p>}
           {attendance.location && <FixedLocationDetails location={attendance.location} />}
           <ul className="space-y-3">
             {attendance.appointments.map((appointment) => (

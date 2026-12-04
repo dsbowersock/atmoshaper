@@ -157,17 +157,22 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     },
     select: {
       id: true, startsAt: true, endsAt: true, bookingOwnership: true, bookingLocation: true,
+      bookingGroup: { select: { couplesBooking: true } },
       originalMerchantPracticeId: true, originalMerchantLabel: true, originalSquareMerchantId: true, serviceName: true,
       serviceType: { select: { name: true } },
       practiceClient: { select: { userId: true, email: true, displayName: true } },
     },
   })
-  const destination = appointments.some(({ bookingOwnership }) => bookingOwnership === "PRACTITIONER")
+  const standalone = appointments.filter(({ bookingGroup }) => !bookingGroup?.couplesBooking)
+  const couplesCoverageCount = appointments.length - standalone.length
+  const destination = standalone.some(({ bookingOwnership }) => bookingOwnership === "PRACTITIONER")
     ? await findIndependentPractice(tx, memberId, practiceId)
     : null
   const noticeIds: string[] = []
   let checkoutHandoffPendingCount = 0
-  for (const appointment of appointments) {
+  // Keep a departed therapist's linked reservation for practice coverage.
+  // Standalone departures can transfer attendance and its room independently.
+  for (const appointment of standalone) {
     const original = {
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
@@ -208,9 +213,10 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   }
   await tx.calendarAuditLog.create({
     data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length,
-      ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }) } },
+      ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }),
+      ...(couplesCoverageCount > 0 && { couplesCoverageCount }) } },
   })
-  return { status: operation === "leave" ? "member-left" : "member-removed", noticeIds }
+  return { status: operation === "leave" ? "member-left" : couplesCoverageCount ? "member-removed-couples" : "member-removed", noticeIds }
 }
 
 const handoffSelect = {
@@ -223,7 +229,7 @@ const handoffSelect = {
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
     startsAt: true, endsAt: true, bookingLocation: true,
-    bookingGroup: { select: { prepayment: { select: { state: true } } } },
+    bookingGroup: { select: { couplesBooking: true, prepayment: { select: { state: true } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
@@ -315,9 +321,9 @@ export async function listPracticeAppointmentHandoffs(tx: Db, actor: DepartureAc
     }),
   ])
   return [
-    ...owners.map((row) => displayHandoff(row, "owner")),
-    ...practitioners.map((row) => displayHandoff(row, "practitioner")),
-    ...clients.map((row) => displayHandoff(row, "client")),
+    ...owners.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "owner")),
+    ...practitioners.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "practitioner")),
+    ...clients.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "client")),
   ]
 }
 
@@ -327,7 +333,7 @@ async function verifiedGuestNotice(tx: Db, token: string, secret: string, now: D
   const notice = await tx.practiceAppointmentDepartureNotice.findUnique({
     where: { id }, include: { departure: { select: handoffSelect } },
   })
-  return notice && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
+  return notice && !notice.departure.appointment.bookingGroup?.couplesBooking && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
 }
 
 /** A consumed capability shows only its own confirmation, even after the appointment advances. */
@@ -382,7 +388,7 @@ function isAssignedPractitioner(handoff: Handoff, actorId?: string) {
 /** Resolve current authority before acquiring any write-producing lock and again under it. */
 async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, now: Date) {
   const { operation, actor, therapistId } = input
-  if (handoff.revision !== input.revision) return null
+  if (handoff.appointment.bookingGroup?.couplesBooking || handoff.revision !== input.revision) return null
   const assigned = isAssignedPractitioner(handoff, actor?.id)
   if (operation === "retry-notice") {
     const sourceQueue = (handoff.appointment.bookingOwnership === "PRACTICE" || handoff.handoverKind != null)
@@ -675,8 +681,8 @@ function upcomingForHandover(practiceId: string, now: Date, kind?: PracticeAppoi
   return {
     practiceId, startsAt: { gt: now }, status: { in: [...liveAppointments] },
     ...(kind === "VENUE" ? { fixedLocationId: null, mobileVisitAddress: { equals: Prisma.DbNull } } : {}),
-    OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
-      { bookingGroup: { prepayment: { state: "CONFIRMED" } } }],
+    OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false, prepayment: { is: null } } },
+      { bookingGroup: { couplesBooking: false, prepayment: { state: "CONFIRMED" } } }],
     departures: { none: { state: { notIn: kind === "VENUE" ? ["RESOLVED", "CANCELLED"] : ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] } } },
   } satisfies Prisma.AppointmentWhereInput
 }

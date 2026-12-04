@@ -4,6 +4,7 @@ import type { BookingWaitlistCancellationRelease, Prisma } from "@prisma/client"
 import {
   lockAppointmentSchedulingBusySources,
   lockAppointmentSchedulingRows,
+  lockCalendarResourceRows,
   sweepAppointmentSchedulingPrepayments,
 } from "@/app/calendar/actions/availability"
 import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
@@ -37,6 +38,7 @@ export async function lockWaitlistSchedulingRows(tx: Prisma.TransactionClient, p
   }))
   await sweepAppointmentSchedulingPrepayments(tx, intervals)
   await lockAppointmentSchedulingBusySources(tx, intervals.map(({ therapistId }) => therapistId))
+  await lockCalendarResourceRows(tx, intervals.flatMap(({ resourceIds }) => resourceIds))
   for (const interval of intervals) {
     await lockAppointmentSchedulingRows(tx, {
       ...interval, practiceId, practitionerLocked: true, sequenceLocksHeld: true,
@@ -93,7 +95,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
     if (!notice.emailSelected && (!notice.recipientSmsPhone || entry.smsConsentPhone !== notice.recipientSmsPhone
       || !entry.smsConsentedAt || entry.smsWithdrawnAt)) return false
 
-    const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now)
+    const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now, reservations)
     if (!opening?.policy.waitlistTimedOffers || !sameWaitlistReservations(reservations, opening.reservations)) return false
 
     const expiresAt = exactWaitlistOfferExpiry(opening, new Date())

@@ -140,6 +140,7 @@ function bookingModel(rows: Booking, now: Date) {
     appointments: rows.map((row) => ({
       id: row.id, progress: clientAppointmentProgress(row, now),
       attendeeName: row.attendeeName,
+      couplesUpdated: Boolean(row.couplesChangedAt),
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
       startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(), status: row.status,
       cancellationPolicy: row.serviceCancellationPolicy,
@@ -153,7 +154,7 @@ function bookingModel(rows: Booking, now: Date) {
     cardNoticeHours: cancelHours,
     hasPayment,
     contactPractice: requiresPractice || unresolvedPayment,
-    appointmentNotices: noticeAnchor?.attendeeKind !== "GUEST" && noticeAnchor
+    appointmentNotices: noticeAnchor && (noticeAnchor.attendeeKind !== "GUEST" || noticeAnchor.bookingGroup?.couplesBooking)
       && rows.some(({ status, startsAt }) => (status === "CONFIRMED" || status === "REQUESTED") && startsAt > now)
       && (noticeAnchor.noticeChannel || first.practice.bookingPolicy?.confirmationDelayMinutes != null
         || first.practice.bookingPolicy?.reminderLeadMinutes != null)

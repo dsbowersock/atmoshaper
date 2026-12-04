@@ -107,12 +107,14 @@ test("private walk-in booking checks the opening and a repeated submission creat
   const visibleMain = (tab: Page) => tab.locator("main:visible")
 
   try {
-    const [east, west, room] = await prisma.$transaction([
+    const [east, west, namedResource, busyRoom, freeRoom] = await prisma.$transaction([
       prisma.practiceFixedLocation.create({ data: { practiceId, name: "East studio", timezone: "UTC", published: true,
         weeklyHours: [{ dayOfWeek, startMinute: 540, endMinute: 990 }] } }),
       prisma.practiceFixedLocation.create({ data: { practiceId, name: "West studio", timezone: "UTC", published: true,
         weeklyHours: [{ dayOfWeek, startMinute: 540, endMinute: 1080 }] } }),
-      prisma.calendarResource.create({ data: { practiceId, name: "Synthetic room" } }),
+      prisma.calendarResource.create({ data: { practiceId, name: "Named warmer" } }),
+      prisma.calendarResource.create({ data: { practiceId, name: "Occupied room" } }),
+      prisma.calendarResource.create({ data: { practiceId, name: "Available room" } }),
       prisma.bookingPolicy.create({ data: { practiceId, approvalMode: "AUTO_CONFIRM", publicRosterConfigured: true } }),
       prisma.providerBookingPolicy.create({ data: { practiceId, providerUserId: owner.id, displayLabel: owner.name, practitionerSlug: "synthetic-provider" } }),
       prisma.membershipSubscription.create({ data: { userId: owner.id, stripeSubscriptionId: `synthetic-subscription-${practiceId}`,
@@ -124,9 +126,12 @@ test("private walk-in booking checks the opening and a repeated submission creat
       view: { allLocations: false, locationIds: [east.id], unassigned: false },
       change: { allLocations: false, locationIds: [east.id], unassigned: false },
     } } })
+    const pool = await prisma.calendarResourcePool.create({ data: { practiceId, name: "Rooms", nameKey: "rooms",
+      members: { create: [busyRoom, freeRoom].map(({ id }) => ({ resourceId: id })) } } })
     const service = await prisma.serviceType.create({ data: { practiceId, name: "Synthetic massage", durationMinutes: 30,
       eligibleProviderIds: [owner.id], variants: { create: { name: "Standard", durationMinutes: 30, bufferAfterMinutes: 15,
-        resourceRequirements: { create: { resourceId: room.id } } } } }, include: { variants: true } })
+        resourceRequirements: { create: { resourceId: namedResource.id } },
+        resourcePoolRequirements: { create: { poolId: pool.id } } } } }, include: { variants: true } })
     const waitlist = await prisma.bookingWaitlistEntry.create({ data: { practiceId, createdById: owner.id,
       practiceClientId: (await prisma.practiceClient.create({ data: { practiceId, displayName: waitlistClient } })).id,
       primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3, preferredLocationId: east.id } })
@@ -135,7 +140,10 @@ test("private walk-in booking checks the opening and a repeated submission creat
         title: "Synthetic busy time", startsAt: start("11:00"), endsAt: start("11:30") } }),
       prisma.calendarEvent.create({ data: { practiceId, ownerUserId: staff.id, kind: "PERSONAL", title: "Synthetic room reservation",
         startsAt: start("12:00"), endsAt: start("12:30"),
-        resourceBookings: { create: { resourceId: room.id, startsAt: start("12:00"), endsAt: start("12:30") } } } }),
+        resourceBookings: { create: { resourceId: namedResource.id, startsAt: start("12:00"), endsAt: start("12:30") } } } }),
+      prisma.calendarEvent.create({ data: { practiceId, ownerUserId: staff.id, kind: "PERSONAL", title: "Occupied pooled room",
+        startsAt: start("12:45"), endsAt: start("15:00"),
+        resourceBookings: { create: { resourceId: busyRoom.id, startsAt: start("12:45"), endsAt: start("15:00") } } } }),
     ])
 
     await installSignedInSessionCookie(page.context(), baseURL, staff)
@@ -185,8 +193,8 @@ test("private walk-in booking checks the opening and a repeated submission creat
     } })
     expect(appointments).toHaveLength(1)
     expect(appointments[0]).toMatchObject({ fixedLocationId: east.id, therapistId: owner.id, status: "CONFIRMED",
-      practiceClient: { displayName: waitingClient, email: null, phone: null, userId: null },
-      event: { resourceBookings: [{ resourceId: room.id }] } })
+      practiceClient: { displayName: waitingClient, email: null, phone: null, userId: null } })
+    expect(appointments[0].event.resourceBookings.map(({ resourceId }) => resourceId).sort()).toEqual([namedResource.id, freeRoom.id].sort())
     expect(await prisma.bookingWaitlistEntry.findUniqueOrThrow({ where: { id: waitlist.id } })).toMatchObject({ status: "OPEN" })
     expect(await prisma.bookingWaitlistOpeningNotice.count({ where: { entryId: waitlist.id } })).toBe(0)
 

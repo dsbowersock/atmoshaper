@@ -353,6 +353,26 @@ Six final Chromium cases passed across desktop and mobile on `52a839b3`, includi
 
 This completes an acceptance item in the parent specification. The count remains 28 tested sub-issues. #199 and #208 continue, and #191 can start independently.
 
+### Batch 27 · Separate payments for class attendees
+
+**Integrated head** `ccf7174a341e144d8afac60472ba0ed8e714a5fe` · **Ticket** #208
+
+Practices can enable one Stripe checkout per named attendee. The organizer shares individual invitations and sees confirmed and pending commitments. A verified attendee can act on their own invitation and receipt. All choices share the class seat lock. Initial invitations hold seats for up to 30 minutes, and unknown dispatched attempts retain their individual seats until verified recovery or expiry.
+
+Both exact attendee-paid Chromium journeys passed, including two independent receipts, access denial, wrong-seller and wrong-amount rejection, a lost response, verified expiry and reallocation, and concurrent retries. The six ordinary, recurring, and one-payer device regressions also passed across the recorded runs. The ordinary mobile capacity override passed an isolated retry after timing out in the combined run. App, schema, and fixture blobs match the tested candidate. Focused and harness checks, the 14 Calendar scoping checks, TypeScript, lint, Prisma, and fresh and populated upgrades passed. Independent checks repeated 21 focused cases and 155 browser harness checks. Payment was exercised through inert Stripe fixtures.
+
+#208 has no direct dependents. #199 and #191 are active. Course enrollment and the on-site walk-in queue are eligible.
+
+### Batch 28 · Change one part of a couples visit
+
+**Integrated head** `ee4897fb5e0001975da19be8cdc817f473acf5fa` · **Ticket** #199
+
+Authorized Calendar staff can update one attendee or therapist while retaining the two linked bookings, agreed timing, shared room, and original merchant terms. The write rechecks both providers and the room under the shared locks. A replaced guest's previous capability is revoked even if the inbox is reused. Team departure keeps the linked booking in Calendar for coverage and the individual handoff routes respect the group.
+
+Exact combined source `c8136342` passed desktop and mobile when stacked with #208. Earlier ten-case device coverage and four exact selector retries passed after scoping assertions to the visible receipt and waitlist management view. The final tree passed 194 focused and 162 CI harness checks, TypeScript, ESLint, Prisma, all 98 fresh migrations, and a populated upgrade preserving both linked appointments and the seller. Independent integration repeated 35 focused cases, TypeScript, lint, and diff check. Guest notices used the synthetic delivery fixture.
+
+#199 has no direct dependents. #191 enters independent integration and #209 remains active. #205 is eligible based on #203.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -414,3 +434,7 @@ The full local CI unit suite on `da6498af` passed 6,321 tests with 10 environmen
 Hosted Code quality and Browser QA lanes 1–3 also passed at `da6498af`. Lane 4 had spent more than 19 minutes installing Chromium when the next tested batch was prepared. The workflow run and its next exact-head retry remain the evidence for that lane. [Browser lane 4](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254980/job/144779219255)
 
 The combined local unit run at `b730a331` exposed an unresolved class-group payment dependency in the Calendar role-denial fixture. The fixture now records class seller and booking-policy reads and still asserts a denied request reads only its membership. All 14 cases in the affected file passed on retry. The correction changes only the compiled fixture and this receipt.
+
+Published `e1833f21133d2cf457e1136a940ed899d148fc59` added #198, #207, the fixed-venue acceptance, and the fixture correction. Review and hosted checks were requested on that exact head. The predecessor lane 4 Chromium installation was superseded when the new CI started. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47257781466) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47257782513)
+
+Codex completed the exact `e1833f21` review with zero findings. The trusted workflow recognized the receipt and reported incomplete CodeRabbit coverage. The preceding combined local unit run had 6,330 successes, one compiled fixture failure repaired by the repeat, and 10 environment-dependent skips. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47258369886)

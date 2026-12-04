@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
+import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as calendar from "../lib/calendar.js"
 import * as availability from "../lib/calendar-availability.js"
 import * as policy from "../lib/booking-policy.js"
@@ -122,6 +123,8 @@ async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) 
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingBusySources: async () => {},
       lockAppointmentSchedulingRows: async () => {},
     },
+    "@/app/calendar/actions/resource-allocation": {},
+    "@/lib/calendar-resource-allocation.js": resourceAllocation,
     "@/app/calendar/actions/service-catalog": {
       serviceResourceIds: () => [], serviceSnapshotForCreate: () => ({ serviceName: "Synthetic service" }),
     },

@@ -54,6 +54,7 @@ import {
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
 } from "./availability"
+import { allocateLockedCalendarResources, combinedStaffResourceRequirements, lockServiceResourceCatalog } from "./resource-allocation"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
 import {
@@ -62,11 +63,10 @@ import {
   selectedServiceVariantIds,
   serviceCompositionEndTime,
   serviceCompositionForCreate,
-  serviceResourceIds,
   serviceSnapshotForCreate,
 } from "./service-catalog"
 import type { AppointmentActionState } from "./types"
-import { getWalkInForChange, lockWalkInServiceCatalog, walkInQueuePath, WalkInQueueError } from "../walk-ins/queue"
+import { getWalkInForChange, walkInQueuePath, WalkInQueueError } from "../walk-ins/queue"
 
 const NEW_APPOINTMENT_CLIENT_VALUE = "__new_client__"
 
@@ -189,9 +189,6 @@ async function createAppointmentMutation(formData: FormData) {
 
   const composition = serviceCompositionForCreate(serviceVariants)
   const endsAt = serviceCompositionEndTime(startsAt, serviceVariants)
-  const resourceIds = walkInId
-    ? [...new Set(serviceVariants.flatMap(({ resourceRequirements }) => resourceRequirements.map(({ resourceId }) => resourceId)))]
-    : composition.resourceIds
   const snapshot = composition.primary
   const massageCapacityItems = composition.items.map((item, index) => (
     serviceVariants[index]?.serviceType.countsTowardMassageCapacity ? (item.serviceDurationMinutes ?? 0) : 0
@@ -212,19 +209,26 @@ async function createAppointmentMutation(formData: FormData) {
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
-    let arrival = null
-    if (walkInId) {
-      // Use the Calendar lock order and serialize retries with status changes at reception.
-      await lockPractitionerCalendar(tx, [therapistId])
-      await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
-      arrival = await getWalkInForChange(tx, practiceId, userId, walkInId)
+    await lockPractitionerCalendar(tx, [therapistId])
+    await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    // The practice lock serializes booking retries with status changes at reception.
+    const arrival = walkInId ? await getWalkInForChange(tx, practiceId, userId, walkInId) : null
+    if (arrival) {
       if (arrival.fixedLocationId !== fixedLocationId) throw new WalkInQueueError("Book this walk-in at its arrival location.")
       if (arrival.status === "BOOKED") return
       if (arrival.status !== "WAITING") throw new WalkInQueueError("This walk-in is no longer waiting.")
-      await lockWalkInServiceCatalog(tx, practiceId, serviceVariants)
     }
+    const variants = await lockServiceResourceCatalog(tx, practiceId, serviceVariants.map(({ id }) => id))
+    const originals = new Map(serviceVariants.map((variant) => [variant.id, variant]))
+    if (variants.length !== serviceVariants.length || variants.some((current) => {
+      const original = originals.get(current.id)
+      return !original || +current.updatedAt !== +original.updatedAt || +current.serviceType.updatedAt !== +original.serviceType.updatedAt
+    })) {
+      throw new Error("A selected service changed. Reload the appointment form and try again.")
+    }
+    const requirements = combinedStaffResourceRequirements(variants, practiceId)
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId, resourceIds, startsAt, endsAt, practitionerLocked: Boolean(arrival), requirePracticeTherapist: true,
+      practiceId, therapistId, resourceIds: requirements.flat(), startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
       operator: { userId, roles: STAFF_ROLES },
     })
     await assertCalendarLocationChange(tx, practiceId, userId, fixedLocationId)
@@ -240,8 +244,6 @@ async function createAppointmentMutation(formData: FormData) {
       if (venue && !fixedLocationAvailability({ ...venue, weeklyHours: fixedLocationHours(venue.weeklyHours) })(startsAt, endsAt)) {
         throw new WalkInQueueError("The location is closed during part of this appointment.")
       }
-      const activeResources = await tx.calendarResource.count({ where: { practiceId, id: { in: resourceIds }, active: true } })
-      if (activeResources !== resourceIds.length) throw new CalendarReservationConflictError("A required room or resource is no longer available.")
     }
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     await assertProviderAvailability({
@@ -255,6 +257,7 @@ async function createAppointmentMutation(formData: FormData) {
       allowOutsideAvailability,
     })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
+    const [resourceIds] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     // A name-only arrival needs a practice client record for the appointment, without an account.
@@ -534,12 +537,19 @@ async function createClassMutation(formData: FormData) {
       const startsAt = new Date(+sessionStart - snapshot.serviceBufferBeforeMinutes * 60_000)
       return { date, startsAt, endsAt: calculateServiceEndTime({ startsAt, variant: serviceVariant }) }
     })
-  const resourceIds = [...new Set([...serviceResourceIds(serviceVariant), ...(roomResourceId ? [roomResourceId] : [])])]
   const title = fieldString(formData, "title") || `${snapshot.serviceName} class`
   if (title.length > 120) throw new ClassPublicationError("Enter a class title of 120 characters or fewer.")
   const eventIds = await prisma.$transaction(async (tx) => {
+    await lockPractitionerCalendar(tx, [instructorId])
+    await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])
+    if (!variants[0] || +variants[0].updatedAt !== +serviceVariant.updatedAt
+      || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
+      throw new ClassPublicationError("The class service changed. Reload the form and try again.")
+    }
+    const requirements = combinedStaffResourceRequirements(variants, practiceId, roomResourceId ? [roomResourceId] : [])
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId: instructorId, resourceIds, requirePracticeTherapist: true,
+      practiceId, therapistId: instructorId, resourceIds: requirements.flat(), practitionerLocked: true, requirePracticeTherapist: true,
       startsAt: reservations[0].startsAt,
       endsAt: reservations[reservations.length - 1].endsAt,
       prepaymentSlots: reservations,
@@ -573,7 +583,10 @@ async function createClassMutation(formData: FormData) {
     }) : null
     const createdIds = []
     for (const [index, { date, startsAt, endsAt }] of reservations.entries()) {
+      let resourceIds: string[]
       try {
+        const [allocation] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
+        resourceIds = allocation
         await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
         await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
         await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
@@ -731,7 +744,6 @@ export async function requestAppointment(formData: FormData) {
   await assertCalendarFlowAccess({ flow: "CLIENT_REQUEST", practiceId, userId, targetUserId: therapistId, isClientSelf: true })
 
   const endsAt = calculateServiceEndTime({ startsAt, variant: serviceVariant })
-  const resourceIds = serviceResourceIds(serviceVariant)
   const snapshot = serviceSnapshotForCreate(serviceVariant)
 
   const staffRecipients = await prisma.practiceMembership.findMany({
@@ -750,9 +762,16 @@ export async function requestAppointment(formData: FormData) {
     if (paymentMode === "FULL_PREPAYMENT" || paymentMode === "CARD_TO_RESERVE") {
       throw new Error("Use this practice’s public booking page to review and accept the payment or card terms.")
     }
+    const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])
+    if (!variants[0]?.clientVisible || !variants[0].serviceType.clientVisible
+      || +variants[0].updatedAt !== +serviceVariant.updatedAt || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
+      throw new Error("The service changed. Reload the appointment form and try again.")
+    }
+    const requirements = combinedStaffResourceRequirements(variants, practiceId)
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId, resourceIds, startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
+      practiceId, therapistId, resourceIds: requirements.flat(), startsAt, endsAt, practitionerLocked: true, requirePracticeTherapist: true,
     })
+    const [resourceIds] = await allocateLockedCalendarResources(tx, practiceId, [{ startsAt, endsAt, requirements }])
     const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     if (!(await hasPracticeClientScheduling(tx, practiceId))) {
       throw new Error("Client scheduling is unavailable for this practice.")

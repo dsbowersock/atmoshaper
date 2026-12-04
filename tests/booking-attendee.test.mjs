@@ -45,3 +45,18 @@ test("an attendance link is valid only for that attendee and cannot manage the p
   assert.equal(verifyAttendanceToken(createClientBookingToken(owner, endsAt, secret), owner, secret, now), false)
   assert.equal(verifyAttendanceToken(attendance, { ...owner, attendeeEmail: null }, secret, now), false)
 })
+
+test("replacing a couples guest supersedes earlier attendance links even if the inbox comes back", () => {
+  const now = new Date("2026-12-04T12:00:00Z")
+  const endsAt = new Date("2026-12-05T13:00:00Z")
+  const secret = "synthetic-booking-secret"
+  const original = { id: "appointment1", practiceId: "practice1", practiceClientId: "buyer1", attendeeEmail: "guest@example.invalid" }
+  const revised = { ...original, attendeeRevision: new Date("2026-12-04T10:00:00Z") }
+  // Captured on the unversioned #198 implementation.
+  const issued = "appointment1.1796475600000.54p-t5q3RWy59tHcTVZCSJkTmPxGXO4cyev_Dan5IlA"
+  assert.equal(verifyAttendanceToken(issued, { ...original, attendeeRevision: null }, secret, now), true)
+  assert.equal(verifyAttendanceToken(issued, revised, secret, now), false)
+  const updated = createAttendanceToken(revised, endsAt, secret)
+  assert.equal(verifyAttendanceToken(updated, revised, secret, now), true)
+  assert.equal(verifyAttendanceToken(updated, { ...revised, attendeeRevision: new Date("2026-12-04T11:00:00Z") }, secret, now), false)
+})

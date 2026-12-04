@@ -378,9 +378,9 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
     await expect(flexiblePage.locator("main:visible").getByText("West studio", { exact: true })).toBeVisible()
 
     await flexiblePage.goto(flexibleManagement)
-    await expect(flexiblePage.getByText("Booked", { exact: true })).toBeVisible()
+    await expect(flexiblePage.locator("main:visible").getByText("Booked", { exact: true })).toBeVisible()
     await strictPage.goto(strictManagement)
-    await expect(strictPage.getByText("Active", { exact: true })).toBeVisible()
+    await expect(strictPage.locator("main:visible").getByText("Active", { exact: true })).toBeVisible()
 
     // Both venues now fit. The requested venue wins even though East sorts first
     // and the released provider was previously scheduled there.

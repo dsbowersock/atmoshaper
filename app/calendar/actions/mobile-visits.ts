@@ -55,6 +55,7 @@ export async function saveMobileVisitSettings(formData: FormData) {
       tx.serviceVariant.count({ where: {
         id: { in: serviceVariantIds }, active: true, clientVisible: true,
         resourceRequirements: { none: {} },
+        resourcePoolRequirements: { none: {} },
         serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
       } }),
     ])

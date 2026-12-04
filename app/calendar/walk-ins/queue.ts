@@ -1,7 +1,6 @@
 import "server-only"
 
-import { Prisma } from "@prisma/client"
-import type { ServiceVariantForScheduling } from "../actions/service-catalog"
+import type { Prisma } from "@prisma/client"
 import { calendarAccessForMember, calendarLocationWhere } from "@/lib/calendar-location-permissions"
 import { getCalendarLocationAccess } from "../actions/access"
 
@@ -30,27 +29,4 @@ export async function getWalkInForChange(
   })
   if (!arrival) throw new WalkInQueueError("This walk-in is unavailable.")
   return arrival
-}
-
-/** Service edits update the parent before changing variants or their required rooms. */
-export async function lockWalkInServiceCatalog(
-  tx: Prisma.TransactionClient,
-  practiceId: string,
-  variants: ServiceVariantForScheduling[],
-) {
-  const serviceIds = [...new Set(variants.map((variant) => variant.serviceTypeId))]
-  await tx.$queryRaw(Prisma.sql`
-    SELECT id FROM "ServiceType"
-    WHERE "practiceId" = ${practiceId} AND id IN (${Prisma.join(serviceIds)})
-    ORDER BY id FOR SHARE
-  `)
-  const current = await tx.serviceVariant.findMany({
-    where: { id: { in: variants.map(({ id }) => id) }, active: true, serviceType: { practiceId, active: true } },
-    select: { id: true, updatedAt: true, serviceType: { select: { updatedAt: true } } },
-  })
-  const originals = new Map(variants.map((variant) => [variant.id, variant]))
-  if (current.length !== variants.length || current.some((variant) => {
-    const original = originals.get(variant.id)
-    return !original || +variant.updatedAt !== +original.updatedAt || +variant.serviceType.updatedAt !== +original.serviceType.updatedAt
-  })) throw new WalkInQueueError("A selected service changed. Reload the appointment form and try again.")
 }
