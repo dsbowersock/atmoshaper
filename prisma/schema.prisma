@@ -660,6 +660,8 @@ model User {
   createdBookingWaitlistEntries BookingWaitlistEntry[] @relation("BookingWaitlistCreator")
   instructedCalendarClasses CalendarClass[]       @relation("CalendarClassInstructor")
   purchasedClassGroups CalendarClassGroupOrder[]
+  organizedClassAttendeeGroups CalendarClassAttendeeGroup[]
+  paidClassShares CalendarClassAttendeeShare[]
   calendarAuditLogs     CalendarAuditLog[]       @relation("CalendarAuditActor")
   createdNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationActor")
   receivedNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationRecipient")
@@ -3628,6 +3630,7 @@ model CalendarClass {
   servicePriceCents Int?
   serviceCurrency  String?
   groupSeatPriceCents Int?
+  attendeePaidEnabled Boolean                      @default(false)
   createdAt        DateTime                      @default(now())
   updatedAt        DateTime                      @updatedAt
   event            CalendarEvent                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -3639,6 +3642,8 @@ model CalendarClass {
   room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
   enrollments       CalendarClassEnrollment[]
   groupOrders       CalendarClassGroupOrder[]
+  attendeeGroups    CalendarClassAttendeeGroup[]
+  attendeeShares    CalendarClassAttendeeShare[]
 
   @@index([instructorId])
   @@index([enrollmentStatus])
@@ -3653,6 +3658,7 @@ model CalendarClassEnrollment {
   practiceClientId String?
   groupOrderId     String?
   groupPosition    Int?
+  attendeeShareId  String?
   attendeeName     String?
   attendance       CalendarClassAttendance @default(RESERVED)
   createdAt        DateTime                @default(now())
@@ -3661,6 +3667,9 @@ model CalendarClassEnrollment {
   practiceClient   PracticeClient?         @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
   groupOrder       CalendarClassGroupOrder? @relation(fields: [classId, groupOrderId], references: [classId, id], onDelete: Cascade)
 
+  attendeeShare    CalendarClassAttendeeShare? @relation(fields: [classId, attendeeShareId], references: [classId, id], onDelete: Restrict)
+
+  @@unique([classId, attendeeShareId])
   @@unique([classId, practiceClientId])
   @@unique([classId, groupOrderId, groupPosition], map: "CalendarClassEnrollment_group_seat_key")
   @@index([practiceClientId])
@@ -3697,6 +3706,67 @@ model CalendarClassGroupOrder {
   @@unique([classId, id])
   @@index([classId, status])
   @@index([purchaserUserId, classId])
+}
+
+// One invitation group freezes the price and exact attested merchant for each share.
+model CalendarClassAttendeeGroup {
+  id                  String                       @id @default(uuid())
+  classId             String
+  organizerUserId     String?
+  seatPriceCents      Int
+  merchantId          String
+  merchantAccountId   String
+  sellerIdentityKey   String
+  sellerName          String
+  statementDescriptor String
+  livemode            Boolean
+  checkoutOrigin      String
+  createdAt           DateTime                     @default(now())
+  calendarClass       CalendarClass                @relation(fields: [classId], references: [id], onDelete: Restrict)
+  organizer           User?                        @relation(fields: [organizerUserId], references: [id], onDelete: SetNull)
+  shares              CalendarClassAttendeeShare[]
+
+  @@unique([classId, id])
+  @@index([organizerUserId, classId])
+}
+
+// Before payment claim, recipientKey verifies the designated account's confirmed email.
+model CalendarClassAttendeeShare {
+  id              String                        @id @default(uuid())
+  classId         String
+  groupId         String
+  attendeeName    String
+  recipientKey    String
+  position        Int
+  holdUntil       DateTime?
+  claimedAt       DateTime?
+  payerUserId     String?
+  group           CalendarClassAttendeeGroup    @relation(fields: [classId, groupId], references: [classId, id], onDelete: Cascade)
+  calendarClass   CalendarClass                 @relation(fields: [classId], references: [id], onDelete: Restrict)
+  payer           User?                         @relation(fields: [payerUserId], references: [id], onDelete: SetNull)
+  attempts        CalendarClassAttendeeAttempt[]
+  enrollment      CalendarClassEnrollment?
+
+  @@unique([classId, id])
+  @@unique([groupId, position])
+  @@unique([groupId, recipientKey])
+  @@index([classId, recipientKey])
+  @@index([payerUserId, classId])
+}
+
+// Each retry after verified expiry requires a new attempt and durable provider key.
+model CalendarClassAttendeeAttempt {
+  id                String                   @id @default(uuid())
+  shareId           String
+  status            CalendarClassGroupStatus @default(PENDING)
+  expiresAt         DateTime
+  dispatchStartedAt DateTime
+  sessionId         String?                  @unique
+  paymentIntentId   String?                  @unique
+  paidAt            DateTime?
+  share             CalendarClassAttendeeShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, status])
 }
 
 model CalendarResourceBooking {

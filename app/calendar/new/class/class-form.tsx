@@ -74,10 +74,23 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
         <input type="checkbox" name="clientVisible" checked={published} onChange={(event) => setPublished(event.target.checked)} />
         Client-facing class
       </label>
-      {published && allowGroupPayment && <label className="flex items-start gap-2 text-sm">
-        <input className="mt-1" type="checkbox" name="paidGroup" />
-        Collect the service price per seat through one Stripe checkout for each group.
-      </label>}
+      {published && allowGroupPayment && (
+        <fieldset className="space-y-2 text-sm">
+          <legend className="mb-2 font-medium">Class payments</legend>
+          <label className="flex items-start gap-2">
+            <input className="mt-1" type="radio" name="classPayment" value="none" defaultChecked />
+            Reserve seats without online payment.
+          </label>
+          <label className="flex items-start gap-2">
+            <input className="mt-1" type="radio" name="classPayment" value="organizer" />
+            Collect the service price per seat through one Stripe checkout for each group.
+          </label>
+          <label className="flex items-start gap-2">
+            <input className="mt-1" type="radio" name="classPayment" value="attendee" />
+            Let each named attendee pay for their own seat.
+          </label>
+        </fieldset>
+      )}
       {published && rooms.length === 0 && <p className="text-sm text-muted-foreground">Add an active room in the service catalog to publish a client-facing class.</p>}
       {result.message && <p role="alert" className="text-sm text-destructive">{result.message}</p>}
       <Button type="submit" disabled={pending || (published && rooms.length === 0)}>

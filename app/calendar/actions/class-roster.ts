@@ -118,7 +118,7 @@ export async function recordClassAttendance(
       if (!calendarClass) return false
 
       const { count } = await tx.calendarClassEnrollment.updateMany({
-        where: { id: enrollmentId, classId: calendarClass.id, OR: [{ practiceClient: { practiceId } }, { groupOrderId: { not: null } }] },
+        where: { id: enrollmentId, classId: calendarClass.id, OR: [{ practiceClient: { practiceId } }, { groupOrderId: { not: null } }, { attendeeShareId: { not: null } }] },
         data: { attendance },
       })
       return count === 1

@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { CalendarClassAttendance, Prisma } from "@prisma/client"
+import type { CalendarClassAttendance, CalendarClassGroupStatus, Prisma } from "@prisma/client"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { prisma } from "@/lib/prisma"
 
@@ -60,13 +60,31 @@ export function activeClassGroupHold(now: Date): Prisma.CalendarClassGroupOrderW
   return { status: "PENDING", OR: [{ dispatchStartedAt: { not: null } }, { dispatchBy: { gt: now } }] }
 }
 
+/** A pending Stripe attempt can only be released by authoritative provider settlement. */
+export function activeClassAttendeeHold(now: Date): Prisma.CalendarClassAttendeeShareWhereInput {
+  return { OR: [{ holdUntil: { gt: now } }, { attempts: { some: { status: "PENDING" } } }] }
+}
+
+export function currentClassAttendeeCommitment(now: Date): Prisma.CalendarClassAttendeeShareWhereInput {
+  return { OR: [activeClassAttendeeHold(now), { attempts: { some: { status: "PAID" } } }] }
+}
+
+/** The same commitment labels appear on the roster, organizer overview, and payer receipt. */
+export function classAttendeeStatus(share: { holdUntil: Date | null; attempts: { status: CalendarClassGroupStatus }[] }, now: Date) {
+  if (share.attempts.some(({ status }) => status === "PAID")) return "Paid"
+  if ((share.holdUntil && share.holdUntil > now) || share.attempts.some(({ status }) => status === "PENDING")) return "Pending payment"
+  return "Expired"
+}
+
 /** Call under the class lock before publishing or consuming a public seat commitment. */
 export async function countClassSeatCommitments(tx: Prisma.TransactionClient, classId: string) {
-  const [enrolled, holds] = await Promise.all([
+  const now = new Date()
+  const [enrolled, holds, attendeeHolds] = await Promise.all([
     tx.calendarClassEnrollment.count({ where: { classId } }),
-    tx.calendarClassGroupOrder.aggregate({ where: { classId, ...activeClassGroupHold(new Date()) }, _sum: { seatCount: true } }),
+    tx.calendarClassGroupOrder.aggregate({ where: { classId, ...activeClassGroupHold(now) }, _sum: { seatCount: true } }),
+    tx.calendarClassAttendeeShare.count({ where: { classId, ...activeClassAttendeeHold(now) } }),
   ])
-  return enrolled + (holds._sum.seatCount ?? 0)
+  return enrolled + (holds._sum.seatCount ?? 0) + attendeeHolds
 }
 
 export async function getPublicClasses(practiceId: string, viewerUserId: string, instructorIds: string[]) {
@@ -75,10 +93,16 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
     where: { ...publicClassWhere(practiceId, now), instructorId: { in: instructorIds } },
     orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
     select: {
-      id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true,
+      id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       event: { select: { title: true, startsAt: true, endsAt: true } },
-      _count: { select: { enrollments: true } },
+      _count: { select: { enrollments: true, attendeeShares: { where: activeClassAttendeeHold(now) } } },
+      attendeeGroups: {
+        where: { organizerUserId: viewerUserId, shares: { some: currentClassAttendeeCommitment(now) } },
+        select: { id: true },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
       enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true }, take: 1 },
       groupOrders: {
         where: { OR: [activeClassGroupHold(now), { purchaserUserId: viewerUserId, status: "PAID" }] },
