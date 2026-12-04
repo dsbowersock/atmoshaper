@@ -17,6 +17,7 @@ async function scheduleFixture(page: Page, browser: Browser, baseURL: string, mi
   }))
   const startsAt = new Date(Date.now() + 2 * 86_400_000)
   startsAt.setUTCHours(14, 0, 0, 0)
+  if (startsAt.getUTCDay() === 1) startsAt.setUTCDate(startsAt.getUTCDate() + 1)
   const date = startsAt.toISOString().slice(0, 10)
   const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
 
@@ -120,11 +121,44 @@ test("added hours release an exact opening through the waitlist", async ({ page,
   }
 })
 
+test("a named schedule can reveal bookable weekly hours on a different weekday", async ({ page, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
+  if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
+  test.setTimeout(120_000)
+  const fixture = await scheduleFixture(page, browser, baseURL)
+  const { practiceId, owner, startsAt } = fixture
+  const dayOfWeek = startsAt.getUTCDay()
+
+  try {
+    await fixture.waitForWindow(startsAt)
+    await prisma.$transaction([
+      prisma.therapistAvailabilityRule.create({ data: {
+        practiceId, therapistId: owner.id, dayOfWeek, startMinute: 14 * 60, endMinute: 14 * 60 + 30,
+      } }),
+      prisma.calendarAvailabilitySchedule.create({ data: {
+        practiceId, therapistId: owner.id, name: "Synthetic prior schedule", timezone: "UTC",
+        intervals: { create: { dayOfWeek, startMinute: 9 * 60, endMinute: 10 * 60 } },
+      } }),
+    ])
+    await page.goto(`/calendar/availability?practice=${practiceId}`)
+    await Promise.all([
+      page.waitForResponse((response) => response.url().includes("/calendar/availability?") && response.request().method() === "POST"),
+      page.getByRole("button", { name: "Add schedule interval" }).click(),
+    ])
+    await expect.poll(async () => (await fixture.messages()).length, { timeout: 10_000 }).toBe(1)
+    const claimant = await fixture.context.newPage()
+    await claimant.goto(openingLink((await fixture.messages())[0]))
+    await expect(claimant.getByText(/Arrival .*2:00 PM/)).toBeVisible()
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test("block removal needs an available room and uses the shorter notice only for waitlist claims", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
-  const fixture = await scheduleFixture(page, browser, baseURL, 3 * 1440)
+  const fixture = await scheduleFixture(page, browser, baseURL, 4 * 1440)
   const { practiceId, owner, room, startsAt } = fixture
 
   try {
@@ -169,7 +203,7 @@ test("block removal needs an available room and uses the shorter notice only for
     ])
     await page.reload()
     await expect(page.getByLabel("Waitlist minimum notice (minutes)")).toHaveValue("30")
-    await expect(page.getByLabel("Minimum notice minutes", { exact: true })).toHaveValue("4320")
+    await expect(page.getByLabel("Minimum notice minutes", { exact: true })).toHaveValue("5760")
     await removeBlock("Occupied room")
     await removeBlock("Short waitlist notice")
     await expect.poll(async () => (await fixture.messages()).length, { timeout: 10_000 }).toBe(1)

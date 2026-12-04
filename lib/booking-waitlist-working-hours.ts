@@ -10,7 +10,7 @@ import { queueWaitlistCapacityRelease, type WaitlistWorkingHoursRelease } from "
 
 type Db = Prisma.TransactionClient
 type Scope = { practiceId: string; therapistId: string }
-type DateFilter = { date: string } | { dayOfWeek: number; from?: string; to?: string }
+type DateFilter = "named-schedule" | { date: string } | { dayOfWeek: number }
 
 async function readWorkingHours(tx: Db, scope: Scope, timeZone: string, dates: string[]) {
   const [weeklyRules, schedules, storedOverrides] = await Promise.all([
@@ -40,9 +40,10 @@ export async function captureWaitlistWorkingHours(tx: Db, scope: Scope, filter: 
   if (!entry) return null
   const { timezone: timeZone, bookingPolicy } = entry.practice
   const dates = nextBookingDates(normalizeBookingPolicy(bookingPolicy).maxAdvanceDays, timeZone, now).filter((date) => (
-    "date" in filter ? date === filter.date
-      : new Date(`${date}T00:00:00.000Z`).getUTCDay() === filter.dayOfWeek
-        && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to)
+    // Selecting a new named schedule may reveal weekly fallback hours on
+    // dates where an older selected schedule supplied a different interval.
+    filter === "named-schedule" || ("date" in filter ? date === filter.date
+      : new Date(`${date}T00:00:00.000Z`).getUTCDay() === filter.dayOfWeek)
   ))
   return dates.length ? { scope, timeZone, dates, now, intervals: await readWorkingHours(tx, scope, timeZone, dates) } : null
 }

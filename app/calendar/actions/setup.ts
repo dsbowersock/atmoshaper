@@ -94,7 +94,7 @@ export async function createAvailabilitySchedule(formData: FormData) {
     throw new Error("Schedule end date must be on or after the start date.")
   }
 
-  await writeTherapistAvailability(practiceId, userId, therapistId, { dayOfWeek, from: effectiveFrom, to: effectiveTo }, (tx) => tx.calendarAvailabilitySchedule.create({
+  await writeTherapistAvailability(practiceId, userId, therapistId, "named-schedule", (tx) => tx.calendarAvailabilitySchedule.create({
     data: {
       practiceId,
       therapistId,

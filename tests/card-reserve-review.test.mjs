@@ -564,6 +564,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },
+    "@/lib/booking-waitlist-openings": { captureWaitlistCancellationRelease: async () => [] },
     "./availability": {
       assertNoCalendarEventConflict: async () => {}, assertNoResourceConflict: async () => {},
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingRows: async () => {},

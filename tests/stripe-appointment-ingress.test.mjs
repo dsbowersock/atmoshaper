@@ -15,7 +15,6 @@ function moduleWith(relative, dependencies) {
     "@/lib/practice-payments/pilot-access": loadAppointmentPilotAccess(),
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
     "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
-    "next/server": { after: () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
     "./booking-card-reserve": cardPolicy,

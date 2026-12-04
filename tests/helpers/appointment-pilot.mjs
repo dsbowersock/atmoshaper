@@ -15,7 +15,6 @@ export function createAppointmentPilotModuleLoader(parentUrl) {
   return (source, fileName, dependencies) => loadModule(source, fileName, {
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
-    "next/server": { after: () => {} },
     ...dependencies,
   })
 }

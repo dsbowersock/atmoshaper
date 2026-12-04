@@ -220,14 +220,16 @@ function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string
 }
 
 function usesReleasedCapacity(option: Option, events: ReleasedCapacity, resourcesByVariant: Map<string, string[]>) {
-  return option.items.some((item) => events.some((event) => "previousHours" in event
-    ? event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
-    : (
-    event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event)
-  ) || event.resourceBookings.some((resource) => (
-    resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
-      && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
-  ))))
+  return option.items.some((item) => events.some((event) => {
+    if ("previousHours" in event) {
+      return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
+    }
+    return (event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event))
+      || event.resourceBookings.some((resource) => (
+        resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
+          && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
+      ))
+  }))
 }
 
 async function findOpening(
