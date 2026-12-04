@@ -1,10 +1,14 @@
 import "server-only"
 
+import { randomBytes } from "node:crypto"
 import { Prisma, type AppointmentNoticeKind } from "@prisma/client"
 import { getAuthSecret, getSiteUrl } from "@/lib/auth-env"
 import { appointmentNoticeText, sendAppointmentNoticeEmail } from "@/lib/auth-mail"
 import { acceptsWaitlistSmsNumber, hasWaitlistSmsDelivery, sendControlledBookingSms } from "@/lib/booking-waitlist-sms"
-import { accountClientBookingHref, guestClientBookingHref } from "@/lib/client-booking-access"
+import { controlledAppointmentSmsReplySecret } from "@/lib/appointment-sms-reply-adapter"
+import { appointmentSmsReplyDigest, appointmentSmsReplyScope } from "@/lib/appointment-sms-reply-scope"
+import { accountClientBookingHref, createClientBookingToken, guestClientBookingHref } from "@/lib/client-booking-access"
+import { getClientBookingSmsContext } from "@/lib/client-bookings"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity.js"
@@ -89,21 +93,31 @@ async function claimAppointmentNotice(key: DueNotice) {
     const [notice] = await dueNotices(tx, now, key)
     if (!notice) return null
 
-    const path = notice.userId ? accountClientBookingHref(notice.appointmentId) : guestClientBookingHref({
-      id: notice.appointmentId, practiceId: notice.practiceId, practiceClientId: notice.practiceClientId,
-    }, notice.endsAt, getAuthSecret())
+    const owner = { id: notice.appointmentId, practiceId: notice.practiceId, practiceClientId: notice.practiceClientId }
+    const path = notice.userId ? accountClientBookingHref(owner.id)
+      : guestClientBookingHref(owner, notice.endsAt, getAuthSecret())
     const where = {
       appointmentId: notice.appointmentId, kind: notice.kind, occurrenceAt: notice.occurrenceAt,
     }
     const canDeliver = path && (notice.channel !== "SMS" || acceptsWaitlistSmsNumber(notice.recipient))
       && await appointmentPilotBookingAccess(tx, notice.practiceId, notice.userId) !== "denied"
-    const data = canDeliver ? { attemptedAt: now, nextAttemptAt: null } : {
-      nextAttemptAt: new Date(+now + retryMinutes * 60_000),
-    }
+    const smsContext = canDeliver && notice.channel === "SMS" && controlledAppointmentSmsReplySecret()
+      ? await getClientBookingSmsContext(tx, notice.userId ? { userId: notice.userId, appointmentId: owner.id }
+        : { token: createClientBookingToken(owner, notice.endsAt, getAuthSecret()) }, now)
+      : null
+    const scope = smsContext && appointmentSmsReplyScope(...smsContext)
+    const replyScope = scope?.anchorId === owner.id && scope.phone === notice.recipient ? scope : null
+    const replyCode = replyScope && randomBytes(12).toString("hex")
+    const data = canDeliver ? {
+      attemptedAt: now, nextAttemptAt: null,
+      smsReplyDigest: replyCode ? appointmentSmsReplyDigest("code", replyCode) : null,
+      smsReplyScope: replyScope?.digest ?? null,
+      smsReplyExpiresAt: replyScope?.expiresAt ?? null,
+    } : { nextAttemptAt: new Date(+now + retryMinutes * 60_000) }
     await tx.appointmentNoticeDelivery.upsert({
       where: { appointmentId_kind_occurrenceAt: where }, create: { ...where, ...data }, update: data,
     })
-    return canDeliver && path ? { ...notice, where, url: new URL(path, getSiteUrl()).href, attemptedAt: now } : null
+    return canDeliver && path ? { ...notice, where, url: new URL(path, getSiteUrl()).href, attemptedAt: now, replyCode } : null
   })
 }
 
@@ -111,7 +125,7 @@ async function deliverAppointmentNotice(key: DueNotice) {
   const notice = await claimAppointmentNotice(key)
   if (!notice) return "deferred"
 
-  const { recipient, url, kind, channel, practiceId, appointmentId, occurrenceAt, where, attemptedAt } = notice
+  const { recipient, url, kind, channel, practiceId, appointmentId, occurrenceAt, where, attemptedAt, replyCode } = notice
   const sendEmail = async () => {
     const result = await sendAppointmentNoticeEmail(recipient, kind, url, practiceId)
     return result.delivered ? "DELIVERED" : result.notAttempted ? "NOT_ATTEMPTED" : "AMBIGUOUS"
@@ -119,14 +133,18 @@ async function deliverAppointmentNotice(key: DueNotice) {
   const result = channel === "SMS" ? await sendControlledBookingSms({
     key: `appointment-notice:${appointmentId}:${kind}:${+occurrenceAt}`,
     phone: recipient,
-    message: `${PUBLIC_PRODUCT_IDENTITY.name}: ${appointmentNoticeText(kind, url)}`,
+    message: `${PUBLIC_PRODUCT_IDENTITY.name}: ${appointmentNoticeText(kind, url)}`
+      + (replyCode ? `\nReply CONFIRM ${replyCode} or use CANCEL, RESCHEDULE, or ARRIVED with the same code.` : ""),
   }) : await sendEmail()
   if (result === "AMBIGUOUS") return "uncertain"
   // Once we cross the transport boundary, only proof of no attempt can reopen delivery.
   await prisma.appointmentNoticeDelivery.updateMany({
     where: { ...where, attemptedAt },
     data: result === "DELIVERED" ? { deliveredAt: new Date() }
-      : { attemptedAt: null, nextAttemptAt: new Date(Date.now() + retryMinutes * 60_000) },
+      : {
+        attemptedAt: null, nextAttemptAt: new Date(Date.now() + retryMinutes * 60_000),
+        smsReplyDigest: null, smsReplyScope: null, smsReplyExpiresAt: null,
+      },
   })
   return result === "DELIVERED" ? "delivered" : "deferred"
 }
