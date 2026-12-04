@@ -1930,6 +1930,7 @@ describe("public booking create traffic", () => {
       mobileRegion: "OH",
       attendeeKind: "DEPENDENT",
       attendeeName: "Synthetic Attendee",
+      attendeePermission: "yes",
     }))
     assert.equal(result.status, "VALIDATION_ERROR")
     assert.equal(action.events.includes("solver"), false)

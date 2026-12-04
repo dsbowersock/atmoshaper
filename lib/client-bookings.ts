@@ -549,18 +549,22 @@ export async function createClientBookingReplacement(tx: Db, bookingGroupId: str
 }
 
 /**
- * The caller confirms the replacement in this transaction. Return null if the source
- * changed so the caller can leave a paid receipt in the existing reconciliation flow.
+ * The caller confirms the replacement in this transaction. Return null if the
+ * source changed or its reservation deadline passed while waiting for locks.
  */
 export async function confirmClientBookingReplacement(
   tx: Db, bookingGroupId: string,
-  authorizeSource?: (rows: { fixedLocationId: string | null; therapistId: string }[]) => Promise<void>,
+  { authorizeSource, confirmBefore }: {
+    authorizeSource?: (rows: { fixedLocationId: string | null; therapistId: string }[]) => Promise<void>
+    confirmBefore?: number
+  } = {},
 ) {
+  const canConfirmNow = () => confirmBefore === undefined || Date.now() < confirmBefore
   const move = await tx.bookingReplacement.findUnique({
     where: { bookingGroupId },
     include: { bookingGroup: { select: { practiceId: true, practiceClientId: true, createdById: true } } },
   })
-  if (!move) return []
+  if (!move) return canConfirmNow() ? [] : null
   // The caller holds the proposal's reservation locks. Staff changes to its
   // accepted schedule or terms require a fresh client request.
   const proposed = await readProposedReplacement(tx, bookingGroupId, move.bookingGroup)
@@ -570,6 +574,8 @@ export async function confirmClientBookingReplacement(
   await authorizeSource?.(rows)
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
+  const released = await captureWaitlistCancellationRelease(tx, eventIds)
+  if (!canConfirmNow()) return null
   // Use the most recent explicit choice on either booking, including withdrawals made while the move was pending.
   const newAnchor = bookingNoticeAnchor(proposed)
   const sourceAnchor = bookingNoticeAnchor(rows)
@@ -585,7 +591,6 @@ export async function confirmClientBookingReplacement(
     })
   }
   // The original remains reserved until this transaction accepts the move.
-  const released = await captureWaitlistCancellationRelease(tx, eventIds)
   await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })
   await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: eventIds } } })
   await tx.appointment.updateMany({ where: { eventId: { in: eventIds } }, data: { status: "CANCELLED" } })

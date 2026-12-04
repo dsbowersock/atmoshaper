@@ -1097,11 +1097,13 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     let releasedOriginalEvents: string[] = []
     if (linkedGroupId) {
       if (replacement && nextStatus === "CONFIRMED") {
-        const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId, async (source) => {
-          const { role } = await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
-          if (role === "THERAPIST" && source.some((row) => row.therapistId !== userId)) {
-            throw new Error("You can only review requests for your own schedule.")
-          }
+        const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId, {
+          authorizeSource: async (source) => {
+            const { role } = await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
+            if (role === "THERAPIST" && source.some((row) => row.therapistId !== userId)) {
+              throw new Error("You can only review requests for your own schedule.")
+            }
+          },
         })
         if (!originalEvents?.length) throw new Error("The original appointment or reviewed replacement has changed. Decline the request and contact the client.")
         releasedOriginalEvents = originalEvents

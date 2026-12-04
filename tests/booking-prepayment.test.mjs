@@ -130,9 +130,15 @@ test("a failed mixed payment releases the gift once, while a confirmed charge co
   }
 })
 
-test("a replacement only releases the original after verified payment confirms the new booking", async () => {
-  for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED", "PAID_AFTER_PROPOSAL_CHANGED"]) {
-    const { actions, clientBookings, appointment, hold, tx } = prepaymentServiceFixture()
+test("a replacement only releases the original after verified payment confirms the new booking", async (t) => {
+  const now = new Date("2026-11-30T12:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now })
+  for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED", "PAID_AFTER_PROPOSAL_CHANGED",
+    "PAID_AFTER_SOURCE_LOCK_DEADLINE", "CARD_SAVED_AFTER_SOURCE_LOCK_DEADLINE"]) {
+    t.mock.timers.setTime(+now)
+    const cardReserve = outcome === "CARD_SAVED_AFTER_SOURCE_LOCK_DEADLINE"
+    const { actions, clientBookings, appointment, hold, tx } = prepaymentServiceFixture(cardReserve
+      ? { policyVersion: cardPolicy.CARD_RESERVE_POLICY } : {})
     const practiceClientId = "existing-client"
     const original = {
       ...appointment, id: "original", eventId: "original-event", practiceClientId, status: "CONFIRMED",
@@ -167,12 +173,24 @@ test("a replacement only releases the original after verified payment confirms t
 
     if (outcome === "PAID_AFTER_PROPOSAL_CHANGED") appointment.startsAt = new Date(+appointment.startsAt + 15 * 60_000)
     if (outcome === "PAID_AFTER_ORIGINAL_CHANGED") original.event.startsAt = new Date(+original.event.startsAt + 15 * 60_000)
-    const changedEvents = await actions.settleBookingPrepayment(tx, hold, outcome === "FAILED" ? "FAILED" : "PAID")
+    if (outcome.endsWith("AFTER_SOURCE_LOCK_DEADLINE")) {
+      const query = tx.$queryRaw.bind(tx)
+      tx.$queryRaw = async (strings, ...values) => {
+        const result = await query(strings, ...values)
+        if ((strings.sql ?? strings.join("")).includes('FROM "PracticeClient"')) {
+          assert.ok(new Date() < hold.expiresAt, outcome)
+          t.mock.timers.setTime(+hold.expiresAt)
+        }
+        return result
+      }
+    }
+    const changedEvents = cardReserve ? await actions.settleBookingCardReserve(tx, hold, "SAVED")
+      : await actions.settleBookingPrepayment(tx, hold, outcome === "FAILED" ? "FAILED" : "PAID")
     const booking = await clientBookings.getClientBooking(credential)
     assert.equal(booking.appointments[0].cancellationPolicy, "Original accepted terms")
-    assert.equal(booking.appointments[0].status, outcome === "PAID" ? "CANCELLED" : "CONFIRMED")
+    assert.equal(booking.appointments[0].status, outcome === "PAID" ? "CANCELLED" : "CONFIRMED", outcome)
     assert.equal(appointment.status, outcome === "PAID" ? "CONFIRMED" : "CANCELLED")
-    assert.equal(hold.state, outcome === "PAID" ? "CONFIRMED" : outcome === "FAILED" ? "RELEASED" : "PAID_REVIEW")
+    assert.equal(hold.state, outcome === "PAID" ? "CONFIRMED" : outcome === "FAILED" || cardReserve ? "RELEASED" : "PAID_REVIEW")
     assert.deepEqual(changedEvents, outcome === "PAID" ? ["event", "original-event"] : [])
     if (outcome === "PAID") assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, "PAID"), [])
   }

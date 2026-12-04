@@ -158,11 +158,18 @@ async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
   }))
 }
 
+/** The locked payment hold and the reserved event starts bound confirmation. */
+function prepaymentConfirmationDeadline(hold: BookingPrepayment, rows: GroupRows) {
+  return rows.reduce((deadline, { event }) => Math.min(deadline, +event.startsAt), hold.expiresAt?.getTime() ?? 0)
+}
+
 /** Timeouts preserve booking and processor history while removing every outstanding reservation. */
 async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, state: "CONFIRMED" | "RELEASED" | "PAID_REVIEW") {
   const card = hold.policyVersion === CARD_RESERVE_POLICY
-  const releasedOriginalEvents = state === "CONFIRMED" ? await confirmClientBookingReplacement(tx, hold.bookingGroupId) : []
-  // A paid replacement whose original changed must use the existing receipt-review flow.
+  const releasedOriginalEvents = state === "CONFIRMED" ? await confirmClientBookingReplacement(tx, hold.bookingGroupId, {
+    confirmBefore: prepaymentConfirmationDeadline(hold, rows),
+  }) : []
+  // A paid replacement that can no longer settle uses the existing receipt-review flow.
   if (!releasedOriginalEvents) state = card ? "RELEASED" : "PAID_REVIEW"
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
@@ -226,8 +233,7 @@ export async function settleBookingCardReserve(tx: Db, hold: BookingPrepayment, 
   if (hold.policyVersion !== CARD_RESERVE_POLICY || hold.state !== "AWAITING_PAYMENT") return []
   const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, receipt === "SAVED")
   const available = receipt === "SAVED" && intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
-  const now = new Date()
-  const canConfirm = available && hold.expiresAt && hold.expiresAt > now && rows.every((row) => row.event.startsAt > now)
+  const canConfirm = available && Date.now() < prepaymentConfirmationDeadline(hold, rows)
   return finishHold(tx, hold, rows, canConfirm ? "CONFIRMED" : "RELEASED")
 }
 
@@ -239,9 +245,7 @@ export async function settleBookingPrepayment(tx: Db, hold: BookingPrepayment, r
   if (outcome === "CONFIRMED") {
     const available = intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
     // The busy lookup can span the hold deadline or the appointment start.
-    const now = new Date()
-    const final = available && hold.expiresAt && hold.expiresAt > now
-      && rows.every((row) => row.event.startsAt > now) ? "CONFIRMED" : "PAID_REVIEW"
+    const final = available && Date.now() < prepaymentConfirmationDeadline(hold, rows) ? "CONFIRMED" : "PAID_REVIEW"
     return finishHold(tx, hold, rows, final)
   }
   if (outcome === "RELEASED" || outcome === "PAID_REVIEW") return finishHold(tx, hold, rows, outcome)
