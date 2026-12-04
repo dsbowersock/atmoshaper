@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 booking eligibility and workload
+
+Integrated #190 at `88c0ed42`. Practice settings can limit public booking to new or returning clients. The public picker, embed, final booking, and staff waitlist conversion use verified eligibility. Earlier service time counts toward the same provider workload in availability and the reservation write. Both devices verified stale refusals, old guest history, existing appointments, and staff conversion for the correct recipient. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 booking embeds and QR links
 
 Integrated #229 at `d3b5aea0`. Calendar publishes booking embeds and scannable QR codes for practices and practitioners. The embed shows current bookable services and carries a selected public service, venue, and provider into booking. Desktop and mobile scanned the codes, opened the cross-origin embed, and exercised venue, provider, publication, and sign-in checks. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
