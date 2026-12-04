@@ -30,7 +30,7 @@ const noticeInclude = {
   claimedBookingGroup: { select: {
     status: true,
     prepayment: { select: { anchorAppointmentId: true } },
-    appointments: { select: { id: true, startsAt: true, endsAt: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
+    appointments: { select: { id: true, startsAt: true, endsAt: true, status: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
   } },
 } satisfies Prisma.BookingWaitlistOpeningNoticeInclude
 type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>

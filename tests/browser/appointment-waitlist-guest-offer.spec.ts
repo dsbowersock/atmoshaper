@@ -117,9 +117,13 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
 
     async function submitCode(page: Page) {
       await page.getByLabel("Verification code").fill(verificationCode!)
-      await page.getByRole("button", { name: "Verify email" }).click()
+      await Promise.all([
+        page.waitForResponse((response) => response.url() === link && response.request().method() === "POST"),
+        page.getByRole("button", { name: "Verify email" }).click(),
+      ])
     }
     async function expectDenied(page: Page) {
+      await expect(page.getByRole("button", { name: "Verify email" })).toBeEnabled()
       await expect(page.getByText(/This code is invalid or has expired/)).toBeVisible()
       await expect(page.getByRole("main").getByText(practiceName)).toHaveCount(0)
     }
@@ -137,6 +141,14 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await submitCode(claimant)
     await expectDenied(claimant)
     await prisma.bookingPolicy.update({ where: { practiceId }, data: { requireClientAccount: false } })
+    await prisma.practice.update({ where: { id: practiceId }, data: { bookingPaymentMode: "FULL_PREPAYMENT" } })
+    await submitCode(claimant)
+    await expectDenied(claimant)
+    await prisma.practice.update({ where: { id: practiceId }, data: { bookingPaymentMode: "PAY_AT_APPOINTMENT" } })
+    await prisma.practiceClient.update({ where: { id: guest.id }, data: { email: "new-contact@example.invalid" } })
+    await submitCode(claimant)
+    await expectDenied(claimant)
+    await prisma.practiceClient.update({ where: { id: guest.id }, data: { email: guestEmail } })
 
     await submitCode(claimant)
     await expect(claimant.getByRole("main").getByRole("heading", { name: practiceName })).toBeVisible()
@@ -145,7 +157,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await submitCode(staleVerification)
     await expect(staleVerification.getByText(/This code is invalid or has expired/)).toBeVisible()
 
-    // Another unlinked record at the same address must not become the booking's client.
+    // Keep the booking attached to the exact guest client on the entry.
     await prisma.practiceClient.create({ data: { practiceId, email: guestEmail, displayName: "Separate imported client" } })
     async function prepareClaim(page: Page) {
       await page.getByLabel("Name", { exact: true }).fill("Verified Waitlist Guest")
@@ -184,11 +196,11 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await expect(page.getByRole("main").getByText(/Verified Waitlist Guest/).first()).toBeVisible()
     await expect(page.getByRole("main").getByText(/Separate imported client/)).toHaveCount(0)
     await page.getByRole("button", { name: "Confirm", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
+    await expect(page.getByRole("main").getByText("No open waitlist entries.", { exact: true })).toBeVisible()
     await winner.goto(link!)
     await expect(winner.getByText("Appointment confirmed", { exact: true })).toBeVisible()
     await winner.getByRole("link", { name: "Manage booking" }).click()
-    await expect(winner.getByRole("main").getByText("Confirmed", { exact: true })).toBeVisible()
+    await expect(winner.getByRole("main").getByText("Confirmed by the practice", { exact: true })).toBeVisible()
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.practice.deleteMany({ where: { id: practiceId } })

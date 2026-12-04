@@ -198,7 +198,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   }
 
   const claim = notice?.claimedBookingGroup
-  if (claim && claim.status !== "CANCELLED") {
+  // Staff can review ordinary booking items independently. Read their current statuses for the receipt.
+  if (claim && claim.status !== "CANCELLED" && claim.appointments.every(({ status }) => status !== "CANCELLED")) {
     const [first] = claim.appointments
     const last = claim.appointments.at(-1)
     if (claim.prepayment) redirect(`${APPOINTMENT_PAYMENT_PATH}?appointment=${encodeURIComponent(claim.prepayment.anchorAppointmentId)}`)
@@ -210,7 +211,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       return (
         <BookingShell practiceName={practice.name}>
           <BookingShellSection>
-            <AppSurface title={claim.status === "CONFIRMED" ? "Appointment confirmed" : "Appointment request sent"}>
+            <AppSurface title={claim.appointments.every(({ status }) => status === "CONFIRMED")
+              ? "Appointment confirmed" : "Appointment request sent"}>
               <p>Arrival {formatter.format(first.startsAt)}</p>
               <p>Finish {formatter.format(last.endsAt)}</p>
               {managementHref && <Link prefetch={false} className="text-sm text-primary underline" href={managementHref}>Manage booking</Link>}
