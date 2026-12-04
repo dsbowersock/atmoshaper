@@ -66,7 +66,8 @@ function transpile(source: string) {
 async function buildPublicBookingFixtureBundle() {
   if (fixtureBundle) return fixtureBundle
 
-  fixtureRoot = mkdtempSync(path.join(tmpdir(), "massagelab-public-booking-traffic-"))
+  const bundleRoot = mkdtempSync(path.join(tmpdir(), "massagelab-public-booking-traffic-"))
+  fixtureRoot = bundleRoot
   const outputRoot = path.join(fixtureRoot, "dist")
   const pickerPath = path.join(fixtureRoot, "booking-picker.js")
   const statePath = path.join(fixtureRoot, "public-booking-state.js")
@@ -82,6 +83,19 @@ async function buildPublicBookingFixtureBundle() {
     path.join(projectRoot, "app/book/[practiceSlug]/booking-picker.tsx"),
     "utf8",
   )))
+  // The picker is emitted into a temporary directory, so its real child
+  // components and the venue formatter need fixture-local module addresses.
+  const sourceDependencies = {
+    "../fixed-location-details$": "app/book/fixed-location-details.tsx",
+    "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
+    "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
+    "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
+  }
+  const pickerDependencies = Object.fromEntries(Object.entries(sourceDependencies).map(([specifier, source]) => {
+    const compiledPath = path.join(bundleRoot, `${path.basename(source, path.extname(source))}.js`)
+    writeFileSync(compiledPath, transpile(readFileSync(path.join(projectRoot, source), "utf8")))
+    return [specifier, compiledPath]
+  }))
   writeFileSync(statePath, transpile(readFileSync(
     path.join(projectRoot, "app/calendar/actions/public-booking-state.ts"),
     "utf8",
@@ -226,6 +240,8 @@ async function buildPublicBookingFixtureBundle() {
       resolve: {
         extensions: [".js"],
         alias: {
+          ...pickerDependencies,
+          "./calendar.js$": path.join(projectRoot, "lib/calendar.js"),
           "@/app/calendar/actions$": actionsPath,
           "@/app/calendar/actions/public-booking-state$": statePath,
           "@/components/ui/app-surface$": uiPath,

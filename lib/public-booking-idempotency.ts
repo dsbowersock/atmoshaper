@@ -34,6 +34,7 @@ export type PublicBookingRequestSelection = Readonly<{
 export type PublicWaitlistRequestSelection = Readonly<{
   requestId: string
   primaryServiceVariantId: string
+  requestedCategoryId?: string
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
   preferredStartsAt: string
@@ -51,7 +52,7 @@ export function publicBookingRequestOwner(input: PublicBookingRequestSelection):
     namespace: "public-booking-v1",
     requestId: input.requestId,
     selectionComponents: [...selectionComponents({
-      primaryServiceVariantId: input.primaryServiceVariantId,
+      primaryChoice: { label: "serviceVariantId", value: canonicalIdentifier(input.primaryServiceVariantId, "primary service variant") },
       addOnServiceVariantIds: input.addOnServiceVariantIds,
       requestedPressureLevel: input.requestedPressureLevel,
       startsAt: canonicalIso(input.requestedStartsAt, "requested start", false),
@@ -65,12 +66,18 @@ export function publicBookingRequestOwner(input: PublicBookingRequestSelection):
 
 /** Builds the waitlist row owner from immutable selection fields only. */
 export function publicWaitlistRequestOwner(input: PublicWaitlistRequestSelection): PublicRequestOwner {
-  assertExactSelectionFields(input, WAITLIST_SELECTION_FIELDS)
+  assertExactSelectionFields(input, input.requestedCategoryId
+    ? [...WAITLIST_SELECTION_FIELDS, "requestedCategoryId"] : WAITLIST_SELECTION_FIELDS)
+  if (Boolean(input.primaryServiceVariantId) === Boolean(input.requestedCategoryId)) {
+    throw new Error("Choose a service variant or category.")
+  }
   return publicRequestOwner({
     namespace: "public-waitlist-v1",
     requestId: input.requestId,
     selectionComponents: selectionComponents({
-      primaryServiceVariantId: input.primaryServiceVariantId,
+      primaryChoice: input.requestedCategoryId
+        ? { label: "serviceCategoryId", value: canonicalIdentifier(input.requestedCategoryId, "service category") }
+        : { label: "serviceVariantId", value: canonicalIdentifier(input.primaryServiceVariantId, "primary service variant") },
       addOnServiceVariantIds: input.addOnServiceVariantIds,
       requestedPressureLevel: input.requestedPressureLevel,
       startsAt: canonicalIso(input.preferredStartsAt, "preferred start", true),
@@ -142,6 +149,7 @@ export async function findPublicWaitlistRequest(
       status: true,
       requestedPressureLevel: true,
       primaryServiceVariantId: true,
+      requestedCategoryId: true,
       addOnServiceVariantIds: true,
       preferredProviderId: true,
       preferredStartsAt: true,
@@ -186,18 +194,20 @@ export async function acquirePublicRequestLock(
   await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${owner.prefix}, 0))::text`
 }
 
-function selectionComponents<StartLabel extends "requestedStart" | "preferredStart">(input: {
-  primaryServiceVariantId: string
+function selectionComponents<
+  PrimaryLabel extends "serviceVariantId" | "serviceCategoryId",
+  StartLabel extends "requestedStart" | "preferredStart",
+>(input: {
+  primaryChoice: { label: PrimaryLabel; value: string }
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
   startsAt: string
   startsAtLabel: StartLabel
   preferredProviderId: string
 }): ReadonlyArray<Readonly<{
-  label: "serviceVariantId" | "addOnVariantId" | "pressure" | StartLabel | "preferredProviderId"
+  label: PrimaryLabel | "addOnVariantId" | "pressure" | StartLabel | "preferredProviderId"
   value: string
 }>> {
-  const primaryServiceVariantId = canonicalIdentifier(input.primaryServiceVariantId, "primary service variant")
   if (!Array.isArray(input.addOnServiceVariantIds)) {
     throw new Error("Provide valid public request selection fields.")
   }
@@ -212,7 +222,7 @@ function selectionComponents<StartLabel extends "requestedStart" | "preferredSta
   const preferredProviderId = optionalCanonicalIdentifier(input.preferredProviderId, "preferred provider")
 
   return [
-    { label: "serviceVariantId" as const, value: primaryServiceVariantId },
+    input.primaryChoice,
     ...addOnServiceVariantIds.map((value) => ({ label: "addOnVariantId" as const, value })),
     { label: "pressure" as const, value: String(input.requestedPressureLevel) },
     { label: input.startsAtLabel, value: input.startsAt },

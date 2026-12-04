@@ -36,6 +36,7 @@ export type PublicBookingSelectionLabel =
 
 export type PublicWaitlistSelectionLabel =
   | "serviceVariantId"
+  | "serviceCategoryId"
   | "addOnVariantId"
   | "pressure"
   | "preferredStart"
@@ -138,7 +139,8 @@ function assertCanonicalSelectionComponents(
 
   const startLabel = namespace === "public-booking-v1" ? "requestedStart" : "preferredStart"
   let index = 0
-  if (components[index]?.label !== "serviceVariantId") {
+  if (components[index]?.label !== "serviceVariantId"
+    && !(namespace === "public-waitlist-v1" && components[index]?.label === "serviceCategoryId")) {
     throw new Error("Provide canonical public request selection components.")
   }
   index += 1

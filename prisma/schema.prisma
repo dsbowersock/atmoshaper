@@ -487,6 +487,13 @@ enum BookingWaitlistTimedPriority {
   HIGHEST_SERVICE_PRICE
 }
 
+enum BookingWaitlistCategoryRanking {
+  HIGHEST_PRICE
+  LOWEST_PRICE
+  SHORTEST_DURATION
+  LONGEST_DURATION
+}
+
 enum MembershipLevel {
   SUPPORTER
   THERAPIST
@@ -2802,6 +2809,7 @@ model ServiceCategory {
   parent     ServiceCategory? @relation("ServiceCategoryChildren", fields: [practiceId, parentId], references: [practiceId, id], onDelete: NoAction)
   children   ServiceCategory[] @relation("ServiceCategoryChildren")
   services   ServiceType[]
+  waitlistEntries BookingWaitlistEntry[]
 
   @@unique([practiceId, id])
   @@unique([practiceId, parentId, nameKey])
@@ -3212,6 +3220,7 @@ model BookingPolicy {
   confirmationDelayMinutes Int?
   reminderLeadMinutes Int?
   waitlistTimedPriority BookingWaitlistTimedPriority @default(LONGEST_WAITING)
+  waitlistCategoryRanking BookingWaitlistCategoryRanking?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   practice              Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -3382,6 +3391,7 @@ model BookingWaitlistEntry {
   status                 BookingWaitlistStatus @default(OPEN)
   requestedPressureLevel Int
   primaryServiceVariantId String?
+  requestedCategoryId    String?
   addOnServiceVariantIds String[]              @default([])
   preferredProviderId    String?
   preferredStartsAt      DateTime?
@@ -3401,6 +3411,7 @@ model BookingWaitlistEntry {
   updatedAt              DateTime              @updatedAt
   practice               Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   practiceClient         PracticeClient        @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+  requestedCategory      ServiceCategory?      @relation(fields: [practiceId, requestedCategoryId], references: [practiceId, id], onDelete: NoAction)
   createdBy              User?                 @relation("BookingWaitlistCreator", fields: [createdById], references: [id], onDelete: SetNull)
   convertedBookingGroup  BookingGroup?         @relation(fields: [convertedBookingGroupId], references: [id], onDelete: SetNull)
   openingNotices         BookingWaitlistOpeningNotice[]
@@ -3408,6 +3419,7 @@ model BookingWaitlistEntry {
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
   @@index([createdById, createdAt])
+  @@index([practiceId, requestedCategoryId])
 }
 
 // Freezing the capacity in the cancellation transaction lets matching run after commit.
@@ -3435,6 +3447,7 @@ model BookingWaitlistOpeningNotice {
   startsAt            DateTime
   optionKey           String
   providerUserId      String
+  primaryServiceVariantId String?
   claimedBookingGroupId String? @unique
   deliveryAttemptedAt DateTime?
   deliveredAt         DateTime?
@@ -3442,6 +3455,7 @@ model BookingWaitlistOpeningNotice {
   recipientSmsPhone   String?
   smsDeliveryAttemptedAt DateTime?
   smsDeliveredAt      DateTime?
+  deliveryRetryAt     DateTime?
   withdrawnAt         DateTime?
   withdrawalEmailAttemptedAt DateTime?
   withdrawalEmailDeliveredAt DateTime?
