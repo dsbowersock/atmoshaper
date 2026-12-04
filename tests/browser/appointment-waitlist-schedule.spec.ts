@@ -49,8 +49,9 @@ async function scheduleFixture(page: Page, browser: Browser, baseURL: string, mi
       } }),
     ])
     const room = await prisma.calendarResource.create({ data: { practiceId, name: "Synthetic treatment room" } })
+    const category = await prisma.serviceCategory.create({ data: { practiceId, name: "Synthetic massage", nameKey: "synthetic massage" } })
     const service = await prisma.serviceType.create({ data: {
-      practiceId, name: "Synthetic session", durationMinutes: 30,
+      practiceId, name: "Synthetic session", durationMinutes: 30, categoryId: category.id,
       variants: { create: { name: "Restorative", durationMinutes: 30, resourceRequirements: { create: { resourceId: room.id } } } },
     }, include: { variants: true } })
     const recipientClient = await prisma.practiceClient.create({ data: { practiceId, userId: recipient.id } })
@@ -58,11 +59,12 @@ async function scheduleFixture(page: Page, browser: Browser, baseURL: string, mi
     await installSignedInSessionCookie(context, baseURL, recipient)
     return {
       startsAt, date, practiceId, owner, recipient, room, context, cleanup,
-      async waitForWindow(start: Date) {
+      async waitForWindow(start: Date, selection: "variant" | "category" = "variant") {
         const end = new Date(+start + 30 * minute)
         await prisma.bookingWaitlistEntry.create({ data: {
           practiceId, practiceClientId: recipientClient.id, createdById: recipient.id,
-          primaryServiceVariantId: service.variants[0].id, requestedPressureLevel: 3,
+          ...(selection === "category" ? { requestedCategoryId: category.id } : { primaryServiceVariantId: service.variants[0].id }),
+          requestedPressureLevel: 3,
           preferredProviderId: owner.id, providerPreference: "REQUIRED",
           requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }],
           expiresAt: end, requestTimeZone: "UTC",
@@ -94,14 +96,14 @@ function openingLink(message: { data: string }) {
   return link
 }
 
-test("added hours release an exact opening through the waitlist", async ({ page, browser, baseURL }) => {
+test("added hours release an exact opening for a practice with only a category request", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires the disposable database and SMTP fixture.")
   if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
   test.setTimeout(120_000)
   const fixture = await scheduleFixture(page, browser, baseURL)
 
   try {
-    await fixture.waitForWindow(fixture.startsAt)
+    await fixture.waitForWindow(fixture.startsAt, "category")
     await page.goto(`/calendar/availability?practice=${fixture.practiceId}`)
     await selectTab(page, "Overrides")
     await page.getByLabel("Date", { exact: true }).fill(fixture.date)

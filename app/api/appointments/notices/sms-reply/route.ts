@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache"
 import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
 import { applyAppointmentSmsReply } from "@/lib/appointment-sms-replies"
 import { controlledAppointmentSmsReplySecret, verifyControlledAppointmentSmsReply } from "@/lib/appointment-sms-reply-adapter"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 
 export const runtime = "nodejs"
 
@@ -15,6 +16,8 @@ export async function POST(request: Request) {
     if (!input) return new Response(null, { status: 401, headers })
     const result = await applyAppointmentSmsReply(input)
     if (result.changed) {
+      // Only this delivery's committed cancellations need outbound synchronization.
+      await Promise.all((result.cancelledEventIds ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
       revalidateCalendarRoutes(result.practiceSlug)
       revalidatePath("/calendar/my-bookings")
     }

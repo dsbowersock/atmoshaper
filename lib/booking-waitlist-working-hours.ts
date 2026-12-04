@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client"
 import { normalizeBookingPolicy } from "@/lib/booking-policy"
 import { calendarDateParts, dateAtMinute } from "@/lib/calendar"
 import { resolveAvailabilityForDate } from "@/lib/calendar-availability"
-import { openWaitlistEntryWhere } from "@/lib/booking-waitlist"
+import { openWaitlistEntryWhere, waitlistHasServiceSelection } from "@/lib/booking-waitlist"
 import { nextBookingDates } from "@/lib/public-booking-sequences"
 import { queueWaitlistCapacityRelease, type WaitlistWorkingHoursRelease } from "./booking-waitlist-openings"
 
@@ -34,7 +34,7 @@ async function readWorkingHours(tx: Db, scope: Scope, timeZone: string, dates: s
 /** Read the canonical pre-edit hours under the same provider lock as the availability write. */
 export async function captureWaitlistWorkingHours(tx: Db, scope: Scope, filter: DateFilter, now = new Date()) {
   const entry = await tx.bookingWaitlistEntry.findFirst({
-    where: { ...openWaitlistEntryWhere(now), practiceId: scope.practiceId, primaryServiceVariantId: { not: null } },
+    where: { ...openWaitlistEntryWhere(now), practiceId: scope.practiceId, AND: [waitlistHasServiceSelection] },
     select: { practice: { select: { timezone: true, bookingPolicy: { select: { maxAdvanceDays: true } } } } },
   })
   if (!entry) return null
