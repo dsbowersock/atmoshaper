@@ -118,6 +118,7 @@ export async function findPublicBookingRequest(
       waitlistOpeningClaim: { select: { id: true } },
       creditRedemption: { select: {
         creditId: true, amountCents: true, currency: true, remainingUnits: true, reviewedPaymentPolicy: true,
+        remainingCents: true, serviceAmountCents: true, giftState: true,
         credit: { select: { label: true, kind: true } },
       } },
       prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true, depositTermsKey: true,

@@ -24,3 +24,21 @@ test("a package applies to the exact covered service, merchant and currency and 
   assert.deepEqual(availableBookingCredits([{ ...owned, remainingUnits: 0 }], booking), [])
   assert.deepEqual(availableBookingCredits([owned], { ...booking, amountCents: 0 }), [])
 })
+
+test("a same-merchant gift credit quotes the amount due and the balance after booking", () => {
+  const gift = {
+    id: "gift-1", label: "Gift credit", kind: "GIFT", remainingUnits: 0, remainingCents: 5000,
+    target: "APPOINTMENT", serviceVariantId: null, merchantKey: "owner-business", currency: "USD",
+  }
+  const booking = {
+    target: "APPOINTMENT", serviceVariantId: "massage-60", merchantKey: "owner-business",
+    amountCents: 8400, currency: "USD",
+  }
+  assert.deepEqual(availableBookingCredits([gift], booking), [{
+    id: "gift-1", label: "Gift credit", kind: "GIFT", remainingUnits: 0, remainingCents: 5000,
+    amountCents: 5000, serviceAmountCents: 8400, currency: "USD",
+  }])
+  assert.equal(availableBookingCredits([{ ...gift, remainingCents: 10000 }], booking)[0].amountCents, 8400)
+  assert.deepEqual(availableBookingCredits([gift], { ...booking, merchantKey: "another-seller" }), [])
+  assert.deepEqual(availableBookingCredits([gift], { ...booking, currency: "CAD" }), [])
+})

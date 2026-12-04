@@ -52,7 +52,7 @@ import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { readBookingCreditSelection, type BookingCreditReceipt, type BookingCreditSelection } from "@/lib/practice-payments/booking-credit-terms"
+import { giftCreditAmountDue, readBookingCreditSelection, type BookingCreditReceipt, type BookingCreditSelection } from "@/lib/practice-payments/booking-credit-terms"
 import { bookingCreditMerchant, bookingCreditReceipt, BookingCreditUnavailableError, matchesBookingCreditSelection, redeemBookingCredit } from "@/lib/practice-payments/booking-credits"
 import {
   BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingDepositQuote, bookingDepositTermsKey,
@@ -364,8 +364,10 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   if (attendee && concurrentServiceVariantIds) throw new Error("Book a concurrent package for yourself.")
   const credit = readBookingCreditSelection(formData.get("bookingCredit"))
   if (credit && (!userId || attendee || couplesBooking || successiveServices || concurrentServiceVariantIds || addOnServiceVariantIds.length
-    || replacement || waitlistOpeningId || cardReserveAccepted || prepaymentTotal || merchantTerms.length !== 1)) {
-    throw new Error("Choose a pass or package for a single appointment for yourself.")
+    || replacement || waitlistOpeningId || cardReserveAccepted || merchantTerms.length !== 1
+    || prepaymentTotal !== (prepaymentPolicyVersion === FULL_PREPAYMENT_POLICY && giftCreditAmountDue(credit) > 0
+      ? String(giftCreditAmountDue(credit)) : ""))) {
+    throw new Error("Choose booking credit for a single appointment for yourself.")
   }
   if (attendee && (!userId || replacement || waitlistOpeningId || mobileVisitAddress)) {
     throw new Error("Booking for someone else requires a new at-practice appointment and a purchaser account.")
@@ -1270,7 +1272,7 @@ async function createBookingSequenceMutation({
     }
     // A prepaid unit can settle the full service price. Deposit and card policies have separate consent and checkout.
     const publishedPrepayment = requiresOnlineBookingPayment(paymentMode)
-    const requiresPrepayment = publishedPrepayment && !credit
+    const requiresPrepayment = publishedPrepayment && (!credit || giftCreditAmountDue(credit) > 0)
     if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
       throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
     }
@@ -1652,11 +1654,11 @@ async function createBookingSequenceMutation({
             amountCents: snapshot.servicePriceCents, currency: snapshot.serviceCurrency },
           merchant: await bookingCreditMerchant(tx, ownership),
           commitment: { bookingGroupId: bookingGroup.id, appointmentId: appointment.id,
-            reviewedPaymentPolicy: publicRequest?.prepaymentPolicyVersion ?? "" },
+            reviewedPaymentPolicy: publicRequest?.prepaymentPolicyVersion ?? "", reserveGift: requiresPrepayment },
         })
       }
       if (frozenMerchant) prepaidRows.push({
-        appointmentId: appointment.id, amountCents: snapshot.servicePriceCents ?? null,
+        appointmentId: appointment.id, amountCents: creditReceipt?.giftState ? giftCreditAmountDue(creditReceipt) : snapshot.servicePriceCents ?? null,
         currency: snapshot.serviceCurrency ?? null, merchantRef: frozenMerchant.merchantRef,
       })
 
@@ -1918,7 +1920,7 @@ export async function requestBookingSequence(
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
-    if (error instanceof BookingCreditUnavailableError) return publicBookingCreditUnavailable()
+    if (error instanceof BookingCreditUnavailableError) return publicBookingCreditUnavailable(prepared.selection.credit?.serviceAmountCents !== undefined)
     if ((error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION")
       || error instanceof PublicBookingCatalogUnavailableError || error instanceof CalendarReservationConflictError
       || error instanceof OutsideProviderAvailabilityError || error instanceof ExternalCalendarBusyConflictError) {

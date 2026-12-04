@@ -595,6 +595,16 @@ Both devices passed existing booking self-service and the corrected calendar dow
 
 #230 has no native dependents. #219 and #225 continue, and independent discovery work (#235) can start.
 
+### Batch 48 · Apply gift credit to an appointment
+
+**Integrated head** `0cb10e99475e146912b286911e7ae0cd5c4d915c` · **Ticket** #219
+
+The purchaser sees the amount covered by the gift, any remainder due, and the reviewed balance. Eligible single appointments support full coverage, collection at the appointment, or a mixed Stripe or Square checkout on the original merchant. Provider settlement and expiry reconcile that same payment hold. A locked transition releases reserved credit once when the approved checkout window can no longer open.
+
+The worker passed gift credit and adjacent package/pass journeys on both devices, 174 focused cases, lint, TypeScript, and Prisma. Its populated upgrade preserved the existing package balance, merchant, and commitment. The independent correction at `1ac58bd1ab4858aa2b2914607cf3d861a082750c` passed its explicit desktop and mobile cutoff race, retry, $28 balance recovery, and zero processor Checkout starts. Separate synthetic actors and a controlled clock observation keep the test within the production throttle. Focused checks covered future manual requests, ordinary approvals and already-applied credit. Tests used loopback Stripe, in-process Square, and disposable PostgreSQL. [Gift credit verification](2026-12-04-booking-gift-credit-219.md)
+
+#220 can start because #211, #218, and #219 are integrated. #225 and #235 continue independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

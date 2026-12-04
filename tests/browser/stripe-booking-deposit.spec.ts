@@ -111,7 +111,7 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await installSignedInSessionCookie(page.context(), baseURL, owner)
     await installSignedInSessionCookie(customer, baseURL, buyer)
     await installSignedInSessionCookie(otherCustomer, baseURL, other)
-    await payments.routeBuyerDeposit(client, baseURL)
+    await payments.routeBuyerCheckout(client, baseURL)
 
     await saveDeposit("fixed", "20.00")
     await selectAppointment(stale, bookingPath, date)

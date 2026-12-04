@@ -66,7 +66,9 @@ export default async function ReceptionPayments({ searchParams }: {
     const depositBalance = hold && depositTotal != null ? depositTotal - hold.amountCents : null
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
-    const amount = payment?.amountCents ?? appointmentStripeAmount(appointment)
+    const credit = appointment.bookingGroup?.creditRedemption
+    const amount = payment?.amountCents ?? (credit?.giftState && credit.serviceAmountCents !== null
+      ? credit.serviceAmountCents - credit.amountCents : credit ? null : appointmentStripeAmount(appointment))
     const outstanding = !payment?.paidAt && (attempt?.state === "PENDING" || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt)))
     const quote = config && appointmentStripeQuote(appointment, true)
     const seller = config && quote && await confirmedAppointmentStripeSeller(appointment, quote, config).catch(() => null)
@@ -78,7 +80,7 @@ export default async function ReceptionPayments({ searchParams }: {
         <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>
         <dl className="space-y-2">
           <div><dt className="font-medium">Collecting business</dt><dd>{appointment.originalMerchantLabel || "Unavailable"}</dd></div>
-          <div><dt className="font-medium">{payment?.paidAt ? depositBalance !== null ? "Deposit paid" : "Amount paid" : "Appointment amount"}</dt>
+          <div><dt className="font-medium">{payment?.paidAt ? depositBalance !== null ? "Deposit paid" : "Amount paid" : credit?.giftState ? "Payment remainder" : "Appointment amount"}</dt>
             <dd>{amount === null ? "Unavailable" : money.format(amount / 100)}</dd></div>
           {depositBalance !== null && <div><dt className="font-medium">{appointment.status === "CANCELLED" ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
             <dd>{money.format(depositBalance / 100)}</dd></div>}

@@ -12,6 +12,7 @@ import {
   elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, prepaymentDeadline,
 } from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
+import { finishGiftCreditReservation } from "./booking-credits"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { squareConfig } from "./square-appointment-provider"
 import { appointmentStripeCreationConfig } from "./stripe-appointment-provider"
@@ -165,6 +166,8 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
   if (!releasedOriginalEvents) state = card ? "RELEASED" : "PAID_REVIEW"
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
+  // A late processor payment can require refund review after the gift reservation is released.
+  if (hold.policyVersion === FULL_PREPAYMENT_POLICY) await finishGiftCreditReservation(tx, hold.bookingGroupId, confirm)
   // Keep any historical departure/independent resolution untouched.
   const heldRows = rows.filter((row) => row.event.status === "REQUESTED" && row.status === "REQUESTED")
   if (heldRows.length) {
@@ -270,8 +273,8 @@ export async function sweepExpiredBookingPrepayments(db: Db = prisma, scope: Pri
   })
   const release = async (tx: Db, groupId: string) => {
     const hold = await lockBookingPrepayment(tx, groupId)
-    // A Checkout may have crossed the dispatch boundary while this sweep waited.
-    if (hold?.state === "AWAITING_PAYMENT" && await tx.bookingPrepayment.findFirst({
+    // An approval or Checkout dispatch may have changed eligibility while this sweep waited.
+    if ((hold?.state === "AWAITING_APPROVAL" || hold?.state === "AWAITING_PAYMENT") && await tx.bookingPrepayment.findFirst({
       where: { bookingGroupId: groupId, ...elapsed }, select: { bookingGroupId: true },
     })) {
       await finishHold(tx, hold, await lockPrepaymentRows(tx, groupId), "RELEASED")

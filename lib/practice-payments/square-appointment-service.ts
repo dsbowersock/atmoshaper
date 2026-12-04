@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { appointmentStripeAmount } from "./appointment-stripe-service"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
+import { bookingCreditPaymentSelect, bookingCreditReceiptSelect, giftCreditPaymentRemainder, squareBookingCreditMerchantKey } from "./booking-credits"
 import { BOOKING_DEPOSIT_POLICY, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { originalSquareBookingLocation } from "./square-booking-policy"
@@ -25,7 +26,7 @@ const appointmentSelect = {
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   practice: { select: { timezone: true } },
   practiceClient: { select: { displayName: true, userId: true } },
-  bookingGroup: { select: { practiceId: true, prepayment: true, creditRedemption: { select: { id: true } } } },
+  bookingGroup: { select: { practiceId: true, prepayment: true, creditRedemption: { select: { ...bookingCreditReceiptSelect, ...bookingCreditPaymentSelect } } } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
     select: { state: true, proposedMerchantPracticeId: true, proposedMerchantLabel: true } },
   stripePayment: { select: { appointmentId: true } },
@@ -112,7 +113,7 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
     where: { AND: [squareAppointmentScope(scope, config), await squareReceptionCalendarScope(prisma, scope), { OR: [
       { status: { in: scope.practiceId ? ["CONFIRMED", "COMPLETED"] : ["CONFIRMED"] },
         departures: { none: { state: "TRANSFERRED" } },
-        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null }, creditRedemption: { is: null } } },
+        OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null }, OR: [{ creditRedemption: { is: null } }, { creditRedemption: { giftState: "APPLIED", serviceAmountCents: { gt: prisma.bookingCreditRedemption.fields.amountCents } } }] } },
           { bookingGroup: { prepayment: { paymentProvider: "SQUARE", policyVersion: CARD_RESERVE_POLICY, state: "CONFIRMED" } } }] },
       ...(!scope.practiceId ? [{ bookingPrepaymentAnchor: { is: { paymentProvider: "SQUARE" } } }] : []),
       { squarePayment: { isNot: null } },
@@ -126,7 +127,6 @@ export async function listSquareAppointments(scope: Scope, config: SquareConfig,
 }
 
 export function squareAppointmentQuote(appointment: Appointment, merchant: PracticeSquareMerchant, reception: boolean, allowIssuedCheckout = true) {
-  if (appointment.bookingGroup?.creditRedemption) return null
   const hold = appointment.bookingGroup?.prepayment
   const originalLocation = hold && originalSquareBookingLocation(hold, merchant)
   const squareScope = hold && originalLocation && originalLocation === merchant.locationId && hold.squareLocationName === merchant.locationName
@@ -144,7 +144,12 @@ export function squareAppointmentQuote(appointment: Appointment, merchant: Pract
       || ((!allowIssuedCheckout || !appointment.squarePayment?.dispatchStartedAt)
         && ((departure.proposedMerchantPracticeId && departure.proposedMerchantPracticeId !== appointment.originalMerchantPracticeId)
           || (departure.proposedMerchantLabel && departure.proposedMerchantLabel !== appointment.originalMerchantLabel))))) return null
-  const amountCents = activeHold ? hold.amountCents : appointmentStripeAmount(appointment)
+  const credit = appointment.bookingGroup?.creditRedemption
+  const serviceAmount = appointmentStripeAmount(appointment)
+  const amountCents = credit
+    ? giftCreditPaymentRemainder(credit, appointment.id, "SQUARE", merchant, squareBookingCreditMerchantKey(merchant))
+    : activeHold ? hold.amountCents : serviceAmount
+  if (credit && (credit.serviceAmountCents !== serviceAmount || (activeHold && hold.amountCents !== amountCents))) return null
   return amountCents === null ? null : { amountCents, merchant: merchant as VerifiedMerchant }
 }
 

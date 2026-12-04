@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { recordBookingCreditPurchase } from "./actions"
@@ -13,6 +13,7 @@ export function BookingCreditPurchaseForm({ practiceId, clients, services }: {
   services: Option[]
 }) {
   const [state, action, pending] = useActionState(recordBookingCreditPurchase.bind(null, practiceId), { status: "idle" })
+  const [kind, setKind] = useState(services.length ? "PASS" : "GIFT")
   const selectClass = "block w-full rounded-md border bg-background px-3 py-2 text-sm"
   return (
     <form action={action} className="grid max-w-xl gap-3 text-sm">
@@ -22,20 +23,25 @@ export function BookingCreditPurchaseForm({ practiceId, clients, services }: {
           {clients.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <label className="grid gap-1">Covered service
-        <select className={selectClass} name="coveredService" required defaultValue="">
-          <option value="" disabled>Choose an appointment or class service</option>
-          {services.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      <label className="grid gap-1">Purchase type
+        <select className={selectClass} name="kind" value={kind} onChange={(event) => setKind(event.currentTarget.value)}>
+          {services.length > 0 && <><option value="PASS">Pass</option><option value="PACKAGE">Package</option></>}
+          <option value="GIFT">Gift credit</option>
         </select>
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1">Purchase type
-          <select className={selectClass} name="kind"><option value="PASS">Pass</option><option value="PACKAGE">Package</option></select>
+      {kind === "GIFT" ? <label className="grid gap-1">Gift credit amount (USD)
+        <Input name="giftAmount" inputMode="decimal" maxLength={9} required />
+      </label> : <>
+        <label className="grid gap-1">Covered service
+          <select className={selectClass} name="coveredService" required defaultValue="">
+            <option value="" disabled>Choose an appointment or class service</option>
+            {services.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
         </label>
         <label className="grid gap-1">Units purchased
           <Input name="units" type="number" min="1" max="100" step="1" required />
         </label>
-      </div>
+      </>}
       <label className="grid gap-1">Purchase name<Input name="label" maxLength={100} required /></label>
       <label className="grid gap-1">Purchase reference<Input name="reference" maxLength={100} required /></label>
       <label className="flex items-start gap-2">

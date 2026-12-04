@@ -42,10 +42,10 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
       findUnique: async () => hold,
       async findFirst({ where }) {
         operations.push("check-dispatch")
-        const early = where.OR[1]
+        const [deadline, early] = where.OR[0].OR
         const proof = early.anchorAppointment.OR[1].stripePayment.attempts.none.OR
         assert.deepEqual(proof, [{ dispatchStartedAt: { not: null } }, { sessionId: { not: null } }])
-        return hold.expiresAt <= where.OR[0].expiresAt.lte
+        return hold.expiresAt <= deadline.expiresAt.lte
           || (hold.expiresAt <= early.expiresAt.lte && !dispatched) ? hold : null
       },
       update: async ({ data }) => Object.assign(hold, data),
@@ -54,6 +54,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
     calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
     bookingGroup: { update: async () => {} },
+    bookingCreditRedemption: { updateManyAndReturn: async () => [] },
     bookingReplacement: { findUnique: async () => null },
     practiceMembership: { findMany: async () => [] },
     practiceStripeMerchant: { findFirst: async () => null },
@@ -98,6 +99,36 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   })
   return { actions, clientBookings, appointment, hold, operations, tx }
 }
+
+test("a failed mixed payment releases the gift once, while a confirmed charge commits it once", async () => {
+  for (const outcome of ["FAILED", "PAID"]) {
+    const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+    let giftState = "RESERVED"
+    let availableCents = 0
+    tx.bookingCreditRedemption.updateManyAndReturn = async ({ where, data }) => {
+      assert.equal(where.bookingGroupId, hold.bookingGroupId)
+      if (giftState !== where.giftState) return []
+      giftState = data.giftState
+      return [{ creditId: "gift", amountCents: 5500 }]
+    }
+    tx.bookingCredit = { update: async ({ where, data }) => {
+      assert.equal(where.id, "gift")
+      availableCents += data.remainingCents.increment
+    } }
+
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    assert.equal(appointment.status, outcome === "PAID" ? "CONFIRMED" : "CANCELLED")
+    assert.equal(giftState, outcome === "PAID" ? "APPLIED" : "RELEASED")
+    assert.equal(availableCents, outcome === "PAID" ? 0 : 5500)
+
+    if (outcome === "FAILED") {
+      await actions.settleBookingPrepayment(tx, hold, "PAID")
+      assert.equal(hold.state, "PAID_REVIEW")
+      assert.equal(availableCents, 5500)
+    }
+  }
+})
 
 test("a replacement only releases the original after verified payment confirms the new booking", async () => {
   for (const outcome of ["FAILED", "PAID", "PAID_AFTER_ORIGINAL_CHANGED", "PAID_AFTER_PROPOSAL_CHANGED"]) {
@@ -216,6 +247,82 @@ test("the write sweep releases only a hold still undispatched after taking its l
   uncertain.hold.expiresAt = new Date(0)
   await uncertain.actions.sweepExpiredBookingPrepayments(uncertain.tx)
   assert.equal(uncertain.hold.state, "RELEASED")
+})
+
+test("concurrent sweeps release a mixed gift once when approval can no longer open checkout", async () => {
+  const { actions, appointment, hold, operations, tx } = prepaymentServiceFixture()
+  hold.state = "AWAITING_APPROVAL"
+  hold.expiresAt = null
+  appointment.event.startsAt = new Date(Date.now() + 35 * 60_000)
+  let giftState = "RESERVED"
+  let returnedCents = 0
+  let snapshots = 0
+  let nextLock = Promise.resolve()
+
+  const expiredApproval = (filter) => {
+    const approval = filter.OR.find(({ state }) => state === "AWAITING_APPROVAL")
+    if (!approval) return false
+    const cutoff = approval.anchorAppointment.event.startsAt.lt
+    assert.equal(+prepaymentPolicy.bookingPrepaymentClaimCutoff(cutoff), +filter.OR[0].OR[0].expiresAt.lte)
+    return hold.state === approval.state && hold.policyVersion === approval.policyVersion
+      && giftState === approval.bookingGroup.creditRedemption.giftState && appointment.event.startsAt < cutoff
+  }
+  tx.bookingPrepayment.findMany = async ({ where }) => {
+    if (!expiredApproval(where.AND[1])) return []
+    snapshots++
+    return [{ bookingGroupId: hold.bookingGroupId }]
+  }
+  tx.bookingPrepayment.findFirst = async ({ where }) => expiredApproval(where) ? hold : null
+  tx.bookingCreditRedemption.updateManyAndReturn = async ({ where, data }) => {
+    assert.equal(where.bookingGroupId, hold.bookingGroupId)
+    if (where.giftState !== giftState) return []
+    giftState = data.giftState
+    return [{ creditId: "gift", amountCents: 5500 }]
+  }
+  tx.bookingCredit = { update: async ({ where, data }) => {
+    assert.equal(where.id, "gift")
+    returnedCents += data.remainingCents.increment
+  } }
+
+  // Both transactions can see the same candidate before PostgreSQL grants either row lock.
+  async function sweep() {
+    let releaseLock
+    try {
+      await actions.sweepExpiredBookingPrepayments({ ...tx, async $queryRaw(strings) {
+        const result = await tx.$queryRaw(strings)
+        if ((strings.sql ?? strings.join("")).includes('FROM "BookingPrepayment"')) {
+          const previousLock = nextLock
+          nextLock = new Promise((resolve) => { releaseLock = resolve })
+          await previousLock
+        }
+        return result
+      } })
+    } finally {
+      releaseLock?.()
+    }
+  }
+
+  giftState = "APPLIED"
+  await sweep()
+  giftState = null
+  await sweep()
+  giftState = "RESERVED"
+  appointment.event.startsAt = new Date(Date.now() + 37 * 60_000)
+  await sweep()
+  assert.equal(snapshots, 0)
+  assert.equal(hold.state, "AWAITING_APPROVAL")
+  assert.equal(returnedCents, 0)
+
+  appointment.event.startsAt = new Date(Date.now() + 35 * 60_000)
+  await Promise.all([sweep(), sweep()])
+  assert.equal(snapshots, 2)
+  assert.equal(hold.state, "RELEASED")
+  assert.equal(appointment.status, "CANCELLED")
+  assert.equal(giftState, "RELEASED")
+  assert.equal(returnedCents, 5500)
+  await sweep()
+  assert.equal(operations.filter((action) => action === "release-resources").length, 1)
+  assert.equal(returnedCents, 5500)
 })
 
 test("a locally synced busy block prevents opening or confirming a prepayment hold", async () => {

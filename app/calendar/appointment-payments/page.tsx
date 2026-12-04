@@ -1,3 +1,5 @@
+import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
+import { bookingCreditReceipt } from "@/lib/practice-payments/booking-credits"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import { SQUARE_PAYMENT_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
@@ -115,6 +117,7 @@ export default async function AppointmentPayments({ searchParams }: {
   const payment = appointment.stripePayment
   const attempt = payment?.attempts[0]
   const bookingHold = appointment.bookingGroup?.prepayment
+  const credit = appointment.bookingGroup?.creditRedemption
   const card = bookingHold?.policyVersion === CARD_RESERVE_POLICY
   const hold = card ? null : bookingHold
   if (hold && hold.anchorAppointmentId !== appointment.id) {
@@ -144,6 +147,7 @@ export default async function AppointmentPayments({ searchParams }: {
       <div className="space-y-4">
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
         {location && <FixedLocationDetails location={location} />}
+        {credit?.giftState && <BookingCreditReceiptSummary credit={bookingCreditReceipt(credit)} remainderPaid={Boolean(payment?.paidAt)} />}
         {cardHold && <>
           {cardHold.cardConsent?.waitlistFeeWaiverOpeningId && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
           {cardHold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before card setup opens.</p>}
@@ -193,10 +197,10 @@ export default async function AppointmentPayments({ searchParams }: {
         {hold?.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before payment opens.</p>}
         {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">
           {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), appointment.practice.timezone, "medium")}. </>}
-          Stripe must verify {depositBalance !== null ? "the deposit" : "full payment"} by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+          Stripe must verify {depositBalance !== null ? "the deposit" : credit?.giftState ? "the remaining payment" : "full payment"} by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
         </p>}
         {hold?.state === "CONFIRMED" && appointment.status === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
-        {depositBalance !== null && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
+        {(depositBalance !== null || credit?.giftState) && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
           && <Link className="underline" href={"/calendar/my-bookings?appointment=" + encodeURIComponent(appointment.id)}>Manage booking</Link>}
         {hold?.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
         {hold?.state === "PAID_REVIEW" && <p role="status">A verified payment needs review by the collecting business. The appointment was not confirmed.</p>}
