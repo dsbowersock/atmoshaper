@@ -21,7 +21,10 @@ export async function readBookingAttendance(token: string) {
   if (!id) return null
   const now = new Date()
   const anchor = await prisma.appointment.findFirst({
-    where: { id, ...attendanceScope, bookingGroupOrder: 0,
+    where: { id, ...attendanceScope, OR: [
+      { bookingGroupOrder: 0 },
+      { bookingGroupOrder: 1, bookingGroup: { couplesBooking: true } },
+    ],
       bookingGroup: { status: "CONFIRMED", OR: [{ prepayment: null }, { prepayment: { state: "CONFIRMED" } }] } },
     select: {
       id: true, practiceId: true, practiceClientId: true, bookingGroupId: true, attendeeEmail: true, attendeeName: true,
@@ -29,7 +32,7 @@ export async function readBookingAttendance(token: string) {
       event: { select: { practiceId: true, timezone: true } },
       practiceClient: { select: { userId: true, practiceId: true } },
       practice: { select: { name: true } },
-      bookingGroup: { select: { practiceId: true, practiceClientId: true } },
+      bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true } },
     },
   })
   if (!anchor?.bookingGroupId || !anchor.attendeeEmail || !anchor.practiceClient.userId
@@ -41,6 +44,7 @@ export async function readBookingAttendance(token: string) {
   const appointments = await prisma.appointment.findMany({
     where: { ...attendanceScope, practiceId: anchor.practiceId, practiceClientId: anchor.practiceClientId,
       event: { ...attendanceScope.event, practiceId: anchor.practiceId }, bookingGroupId: anchor.bookingGroupId,
+      ...(anchor.bookingGroup.couplesBooking && { id: anchor.id }),
       attendeeEmail: anchor.attendeeEmail, attendeeName: anchor.attendeeName,
       bookingGroup: { status: "CONFIRMED", OR: [{ prepayment: null }, { prepayment: { state: "CONFIRMED" } }] } },
     select: { id: true, serviceName: true, serviceType: { select: { name: true } }, startsAt: true, endsAt: true },

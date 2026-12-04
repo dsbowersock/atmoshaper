@@ -2,7 +2,7 @@ import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { convertWaitlistEntryAction, updateAppointmentRequestStatusAction } from "@/app/calendar/actions"
-import { calendarAccessForMember, calendarRequestLocationWhere, calendarWaitlistLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
+import { allowsCalendarLocation, calendarAccessForMember, calendarRequestLocationWhere, calendarWaitlistLocationWhere, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { withdrawableWaitlistOpeningWhere } from "@/lib/booking-waitlist-staff"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { formatWaitlistWindows, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
@@ -83,13 +83,14 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         event: true,
         practiceClient: true,
         serviceType: true,
-        bookingGroup: { select: { prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
+        bookingGroup: { select: { couplesBooking: true, prepayment: { include: { cardConsent: { select: { bookingGroupId: true } } } },
           replacement: { select: { bookingGroupId: true, originalAppointment: { select: {
             fixedLocationId: true, therapistId: true,
             bookingGroup: { select: { appointments: { select: { fixedLocationId: true, therapistId: true } } } },
           } } } },
           appointments: { orderBy: { bookingGroupOrder: "asc" }, select: {
-            therapistId: true, fixedLocationId: true, startsAt: true, serviceName: true, serviceType: { select: { name: true } },
+            therapistId: true, fixedLocationId: true, startsAt: true, serviceName: true, attendeeName: true,
+            therapist: { select: { name: true, email: true } }, serviceType: { select: { name: true } },
           } } } },
         therapist: { select: { name: true, email: true } },
       },
@@ -137,7 +138,8 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     `${variant.serviceType.name} · ${variant.name}`,
   ]))
 
-  const visibleRequests = requests.filter((row) => !row.bookingGroup?.replacement || row.bookingGroupOrder === 0)
+  const visibleRequests = requests.filter((row) => !(row.bookingGroup?.replacement || row.bookingGroup?.couplesBooking)
+    || row.bookingGroupOrder === 0)
 
   return (
     <RequestsShell practiceId={membership.practiceId}>
@@ -152,7 +154,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             const hold = group?.prepayment
             const replacement = group?.replacement
             const canReview = canChangeCalendarLocation(scope, request.fixedLocationId)
-              && (!(hold || replacement) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
+              && (!(hold || replacement || group?.couplesBooking) || group?.appointments.every((item) => canChangeCalendarLocation(scope, item.fixedLocationId)
                 && (membership.role !== "THERAPIST" || item.therapistId === session.user.id)))
             const original = replacement?.originalAppointment
             const sourceRows = original ? original.bookingGroup?.appointments ?? [original] : []
@@ -176,6 +178,13 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       <li key={index}>{item.serviceName ?? item.serviceType.name} · {formatDateTime(item.startsAt, membership.practice.timezone)}</li>
                     ))}</ul>
                   </div>}
+                  {group?.couplesBooking && group.appointments.every((item) => allowsCalendarLocation(scope.view, item.fixedLocationId))
+                    && <div className="mt-2 text-sm">
+                      <p className="font-medium">Couples visit</p>
+                      <ul>{group.appointments.slice(1).map((item) => (
+                        <li key={item.therapistId}>{item.attendeeName} with {item.therapist.name ?? item.therapist.email}</li>
+                      ))}</ul>
+                    </div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {hold?.state === "AWAITING_PAYMENT" && <p role="status">{hold.cardConsent ? "Awaiting card setup" : "Awaiting full prepayment"}</p>}

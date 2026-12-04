@@ -144,6 +144,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             description: true,
             cancellationPolicy: true,
             bookingRole: true,
+            couplesBooking: true,
             categoryChoice: { select: { id: true, name: true, parent: { select: { name: true } } } },
             eligibleProviderIds: true,
             variants: {
@@ -156,6 +157,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
                 currency: true,
                 active: true,
                 clientVisible: true,
+                resourceRequirements: { select: { resource: { select: { active: true } } } },
               },
               orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }],
             },
@@ -374,6 +376,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         durationMinutes: variant.durationMinutes,
         priceCents: variant.priceCents,
         currency: variant.currency,
+        couplesBooking: service.couplesBooking && variant.resourceRequirements.length === 1
+          && variant.resourceRequirements[0].resource.active,
       })),
     })),
     addOnServices: addOnServices.map((service) => ({

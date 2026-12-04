@@ -100,6 +100,7 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
     endsAt,
     status,
     totalMassageCapacityMinutes: option.totalMassageCapacityMinutes,
+    ...(option.couplesBooking === true ? { couplesBooking: true } : {}),
     ...(fixedLocationId && fixedLocationVersion ? { fixedLocationId, fixedLocationVersion } : {}),
     items: Object.freeze(items as Readonly<PublicBookingSequenceItem>[]),
   }) as Readonly<PublicBookingSequenceOption>

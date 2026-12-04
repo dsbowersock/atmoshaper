@@ -1,6 +1,6 @@
 import type { FixedLocationDisplay } from "@/lib/fixed-practice-locations"
 
-export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean; managementHref?: string; location?: FixedLocationDisplay }
+export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean; managementHref?: string; location?: FixedLocationDisplay; couplesBooking?: true }
 
 export type PublicBookingActionState =
   | { status: "IDLE" }

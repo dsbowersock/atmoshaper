@@ -64,11 +64,13 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   return (
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
       {model.attendeeName && <p className="text-sm">For {model.attendeeName}</p>}
+      {model.couplesBooking && <p className="font-medium">Couples visit</p>}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       <ul className="space-y-3">
         {model.appointments.map((item) => (
           <li key={item.id}>
             <p className="font-medium">{item.name}{item.variant ? ` · ${item.variant}` : ""}</p>
+            {model.couplesBooking && <p className="text-sm">{item.attendeeName ? `For ${item.attendeeName}` : "Your appointment"}</p>}
             <p className="text-sm">{item.progress && item.progress.state !== "SCHEDULED"
               ? appointmentProgressLabel(item.progress.state) : clientBookingStatus(item.status)}</p>
             <p className="text-sm">Arrival {date(item.startsAt)}</p>

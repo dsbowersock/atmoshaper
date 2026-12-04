@@ -104,6 +104,7 @@ export async function findPublicBookingRequest(
       practiceClientId: true,
       createdById: true,
       requestedPressureLevel: true,
+      couplesBooking: true,
       practiceClient: { select: { userId: true, email: true } },
       replacement: { select: { originalAppointmentId: true, originalRevision: true } },
       waitlistOpeningClaim: { select: { id: true } },

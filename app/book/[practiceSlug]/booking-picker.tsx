@@ -50,6 +50,7 @@ type BookingVariant = {
   durationMinutes: number
   priceCents: number | null
   currency: string
+  couplesBooking?: boolean
 }
 
 type BookingService = {
@@ -78,6 +79,7 @@ type SequenceItem = {
 }
 
 type SequenceOption = {
+  couplesBooking?: true
   fixedLocationId?: string
   fixedLocationVersion?: string
   startsAt: string
@@ -307,6 +309,7 @@ export function BookingPicker({
         descriptorKey: JSON.stringify([
           formData.get("practiceId"), formData.get("primaryServiceVariantId"),
           formData.get("preferredProviderId"), formData.get("requestedPressureLevel"), String(formData.get("fixedLocationId") ?? ""),
+          formData.get("couplesBooking") === "yes",
           ...formData.getAll("addOnServiceVariantIds"),
         ]),
         optionKey: String(formData.get("sequenceOptionKey") ?? ""),
@@ -360,6 +363,7 @@ export function BookingPicker({
     ? (model.viewer.isSignedIn || replacement ? "time" : "details")
     : "services")
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
+  const [requestedCouplesBooking, setRequestedCouplesBooking] = useState(false)
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(opening?.requestedPressureLevel ?? 3)
   const [preferredProviderId, setPreferredProviderId] = useState(opening?.preferredProviderId ?? initialProviderPreference.defaultProviderId)
@@ -402,9 +406,12 @@ export function BookingPicker({
   const waitlistRetrySeconds = usePublicBookingRetryWindow(visibleWaitlistActionState)
   const providerPreference = useMemo(() => providerPreferenceModel(model.providers), [model.providers])
   const addOnVariantOrder = useMemo(() => model.addOnServices.flatMap((service) => service.variants.map((variant) => variant.id)), [model.addOnServices])
+  const selectedPrimary = model.primaryServices.flatMap((service) => service.variants).find(({ id }) => id === selectedPrimaryVariantId)
+  const allowsCouplesBooking = Boolean(model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
+  const couplesBooking = allowsCouplesBooking && requestedCouplesBooking
   const orderedSelectedAddOnVariantIds = useMemo(() => (
-    opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
-  ), [opening, addOnVariantOrder, selectedAddOnVariantIds])
+    opening?.addOnServiceVariantIds ?? (couplesBooking ? [] : addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId)))
+  ), [opening, couplesBooking, addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, timeZone, selectedWeekStartKey), [timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
@@ -501,7 +508,7 @@ export function BookingPicker({
   useEffect(() => {
     suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [fixedLocationId, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (opening) return
@@ -529,6 +536,7 @@ export function BookingPicker({
           requestedPressureLevel,
           preferredProviderId,
           fixedLocationId,
+          ...(couplesBooking && { couplesBooking: true }),
         }
         if (previewOptionsAction) {
           const options = await previewOptionsAction(selection)
@@ -591,7 +599,7 @@ export function BookingPicker({
         }
       }
     })
-  }, [fixedLocationId, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -631,6 +639,7 @@ export function BookingPicker({
     const rejected = rejectedSequence.current
     const descriptorKey = JSON.stringify([
       model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel), fixedLocationId,
+      couplesBooking,
       ...orderedSelectedAddOnVariantIds,
     ])
     if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
@@ -692,6 +701,7 @@ export function BookingPicker({
     <section className="mx-4 rounded-lg border border-border/80 bg-card p-4 sm:mx-6" role="status">
       <h2 className="font-semibold">{replacement
         ? receipt.confirmed ? "Replacement confirmed" : "Replacement requested"
+        : receipt.couplesBooking ? receipt.confirmed ? "Couples visit confirmed" : "Couples visit requested"
         : receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
       {replacement && <p className="text-sm">{receipt.confirmed
         ? "Your original appointment was released." : "Your original appointment stays in place while the practice reviews your request."}</p>}
@@ -762,7 +772,10 @@ export function BookingPicker({
                     key={variant.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setSelectedPrimaryVariantId(variant.id)}
+                    onClick={() => {
+                      if (variant.id !== selectedPrimaryVariantId) setRequestedCouplesBooking(false)
+                      setSelectedPrimaryVariantId(variant.id)
+                    }}
                     className={cn(
                       "w-full rounded-lg border p-4 text-left transition hover:border-primary/70 hover:bg-primary/5",
                       selected ? "border-primary/70 bg-primary/10" : "border-border/70 bg-background/60",
@@ -785,7 +798,17 @@ export function BookingPicker({
               }))}
             </div>
 
-            {model.addOnServices.length > 0 ? (
+            {allowsCouplesBooking && (
+              <label className="grid grid-cols-[auto_1fr] items-start gap-x-2 text-sm">
+                <input className="mt-1" type="checkbox" checked={couplesBooking} onChange={(event) => {
+                  setRequestedCouplesBooking(event.target.checked)
+                  startNewBookingRequest()
+                }} />
+                <span>Book a couples visit <span className="block text-muted-foreground">Two therapists, one room, and the same start time.{selectedPrimary?.priceCents != null
+                  ? ` ${moneyLabel(selectedPrimary.priceCents, selectedPrimary.currency)} per person.` : ""}</span></span>
+              </label>
+            )}
+            {!couplesBooking && model.addOnServices.length > 0 ? (
               <>
                 <Separator />
                 <div className="grid gap-2">
@@ -1029,6 +1052,7 @@ export function BookingPicker({
                     <input type="hidden" name="practiceId" value={model.practiceId} />
                     {fixedLocationId && <input type="hidden" name="fixedLocationId" value={fixedLocationId} />}
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
+                    {couplesBooking && <input type="hidden" name="couplesBooking" value="yes" />}
                     {orderedSelectedAddOnVariantIds.map((variantId) => (
                       <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
                     ))}
@@ -1051,7 +1075,7 @@ export function BookingPicker({
                     {cancellationTerms && (
                       <input type="hidden" name="cancellationPolicies" value={JSON.stringify(cancellationTerms.map(({ serviceVariantId, policy }) => [serviceVariantId, policy]))} />
                     )}
-                    {cancellationTerms?.map(({ serviceVariantId, serviceName, policy }) => policy && (
+                    {(couplesBooking ? cancellationTerms?.slice(0, 1) : cancellationTerms)?.map(({ serviceVariantId, serviceName, policy }) => policy && (
                       <p key={serviceVariantId} className="whitespace-pre-line text-sm">{serviceName} cancellation policy. {policy}</p>
                     ))}
                     {requiresPrepayment && <>
@@ -1125,7 +1149,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
               </div>
             )}
-            {!opening && !replacement && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
+            {!opening && !replacement && !couplesBooking && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 grid gap-3 rounded-lg border border-border/80 bg-background/50 p-4 sm:mx-6 sm:p-6">
                 <div>
                   <h3 className="font-medium">Waitlist</h3>
@@ -1262,7 +1286,8 @@ function BookingRecipientFields({ model, option }: { model: BookingOptionModel; 
   const eligible = option && attendeeBooking && option.items.every(({ providerUserId }) =>
     !attendeeBooking.accountRequiredProviderIds.includes(providerUserId))
   return eligible
-    ? <BookingAttendeeFields guestEmailEnabled={attendeeBooking.guestEmailEnabled}>{notices}</BookingAttendeeFields>
+    ? <BookingAttendeeFields key={String(Boolean(option.couplesBooking))} requireOther={option.couplesBooking}
+      guestEmailEnabled={attendeeBooking.guestEmailEnabled}>{notices}</BookingAttendeeFields>
     : notices && <div className="my-3">{notices}</div>
 }
 
@@ -1551,7 +1576,7 @@ function WeeklyAvailabilityPicker({
             {selectedOption.items.map((item) => (
               <div key={`${item.sortOrder}-${item.serviceVariantId}`} className="rounded-md border border-border/60 bg-card/70 px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{item.serviceName} · {item.serviceVariantName}</span>
+                  <span>{selectedOption.couplesBooking && (item.sortOrder === 0 ? "Your appointment · " : "Companion appointment · ")}{item.serviceName} · {item.serviceVariantName}</span>
                   <span className="text-muted-foreground">{shortTimeLabel(item.startsAt, timeZone)}-{shortTimeLabel(item.endsAt, timeZone)}</span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{item.providerLabel}</p>

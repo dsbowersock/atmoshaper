@@ -23,6 +23,7 @@ export async function closeConfirmedBookingWaitlistEntries(
   let appointments = [anchor]
   let creator = anchor.createdById
   let verifiedGuestEntryIds: string[] = []
+  let couplesBooking = false
   let claimedEntryId: string | undefined
   let replacementEntryId: string | undefined
   if (anchor.bookingGroupId) {
@@ -31,7 +32,7 @@ export async function closeConfirmedBookingWaitlistEntries(
     await tx.$queryRaw`SELECT id FROM "BookingGroup" WHERE id = ${anchor.bookingGroupId} FOR NO KEY UPDATE`
     const group = await tx.bookingGroup.findUnique({
       where: { id: anchor.bookingGroupId },
-      select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true,
+      select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true, couplesBooking: true,
         waitlistOpeningClaim: { select: { entryId: true } },
         replacement: { select: { bookingGroupId: true } },
         appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
@@ -39,6 +40,7 @@ export async function closeConfirmedBookingWaitlistEntries(
     })
     if (!group || group.practiceId !== anchor.practiceId || group.practiceClientId !== anchor.practiceClientId) return
     appointments = group.appointments
+    couplesBooking = group.couplesBooking
     creator = group.createdById
     // A successfully linked first-come notice already proved ownership of its exact entry.
     verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
@@ -49,11 +51,12 @@ export async function closeConfirmedBookingWaitlistEntries(
 
   const primary = appointments[0]
   if (!primary?.serviceVariantId || appointments.some((appointment) => (
-    appointment.attendeeKind || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
+    (!couplesBooking && appointment.attendeeKind) || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
     || appointment.status !== "CONFIRMED" || appointment.event.status !== "CONFIRMED"
   ))) return
 
-  const variantIds = appointments.flatMap((appointment) => appointment.serviceItems.length
+  // The companion's service belongs to the linked visit, not the purchaser's individual waitlist selection.
+  const variantIds = (couplesBooking ? [primary] : appointments).flatMap((appointment) => appointment.serviceItems.length
     ? appointment.serviceItems.map(({ serviceVariantId }) => serviceVariantId)
     : [appointment.serviceVariantId])
   if (variantIds[0] !== primary.serviceVariantId || variantIds.some((id) => !id)) return
