@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
+import { namedResourceRequirementsSelect, resourcePoolRequirementsSelect } from "../lib/calendar-resource-allocation.js"
 import { describe, it } from "node:test"
 
 describe("Neon transfer hardening", () => {
@@ -76,7 +77,17 @@ describe("Neon transfer hardening", () => {
     const source = await readFile(new URL("../lib/public-booking-sequences.js", import.meta.url), "utf8")
 
     assert.match(source, /db\.practice\.findUnique\(\{[\s\S]*select: \{[\s\S]*publicBookingSlug: true,[\s\S]*providerBookingPolicies: \{[\s\S]*select: \{/)
-    assert.match(source, /db\.serviceVariant\.findMany\(\{[\s\S]*select: \{[\s\S]*serviceTypeId: true,[\s\S]*resourceRequirements: \{[\s\S]*resource: \{ select: \{ active: true \} \}/)
+    assert.match(source, /db\.serviceVariant\.findMany\(\{[\s\S]*select: \{[\s\S]*serviceTypeId: true,[\s\S]*resourceRequirements: namedResourceRequirementsSelect,[\s\S]*resourcePoolRequirements: resourcePoolRequirementsSelect/)
+    const itemSelection = { resourceId: true, resource: { select: { practiceId: true, active: true, updatedAt: true } } }
+    assert.deepEqual(namedResourceRequirementsSelect.select, itemSelection)
+    assert.deepEqual(resourcePoolRequirementsSelect.select, {
+      poolId: true,
+      pool: { select: {
+        practiceId: true,
+        updatedAt: true,
+        members: { orderBy: { resourceId: "asc" }, select: itemSelection },
+      } },
+    })
     assert.match(source, /db\.calendarAvailabilitySchedule\.findMany\(\{[\s\S]*select: \{[\s\S]*intervals: \{[\s\S]*select: \{ dayOfWeek: true, startMinute: true, endMinute: true, active: true \}/)
     assert.match(source, /db\.providerBookingCapacityRule\.findMany\(\{[\s\S]*select: \{[\s\S]*providerUserId: true,[\s\S]*maxMinutes: true,[\s\S]*active: true/)
     assert.doesNotMatch(source, /include:\s*\{\s*bookingPolicy: true/)
