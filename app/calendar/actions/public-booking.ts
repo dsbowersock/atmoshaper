@@ -1289,7 +1289,7 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
     const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
-    const square = requiresPrepayment && !requiresDeposit ? squareConfig() : null
+    const square = requiresPrepayment ? squareConfig() : null
     const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
@@ -1471,9 +1471,6 @@ async function createBookingSequenceMutation({
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The collecting business changed. Refresh times to review it before booking.")
       }
       if (requiresPrepayment && ownership.originalSquareMerchantId) {
-        if (requiresDeposit) {
-          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one Stripe collecting business.")
-        }
         const merchant = await tx.practiceSquareMerchant.findUnique({ where: { practiceId: ownership.originalMerchantPracticeId } })
         const sellerIdentityKey = merchant && squareBookingSellerKey(merchant)
         if (!merchant || merchant.id !== ownership.originalSquareMerchantId || !merchant.merchantId || !merchant.locationId
@@ -1488,10 +1485,12 @@ async function createBookingSequenceMutation({
         if (merchant.practiceId !== practiceId) {
           const member = await tx.practiceMembership.findUnique({
             where: { practiceId_userId: { practiceId, userId: item.providerUserId } },
-            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true },
+            select: { prepaymentPolicyKey: true, cardReservePolicyKey: true, depositPolicyKey: true },
           })
-          const accepted = cardTerms ? member?.cardReservePolicyKey : member?.prepaymentPolicyKey
-          if (!accepted || accepted !== squarePractitionerPolicyKey(merchant, cardTerms ?? undefined)) {
+          const accepted = cardTerms ? member?.cardReservePolicyKey
+            : requiresDeposit ? member?.depositPolicyKey : member?.prepaymentPolicyKey
+          const currentTerms = cardTerms || depositPolicy || undefined
+          if (!accepted || accepted !== squarePractitionerPolicyKey(merchant, currentTerms)) {
             throw new PublicBookingExpectedUnavailableError("SELECTION", "The practitioner has yet to accept the practice payment policy.")
           }
         }
@@ -1499,6 +1498,7 @@ async function createBookingSequenceMutation({
           || frozenMerchant.sellerIdentityKey !== sellerIdentityKey)) {
           throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose services that can be paid to one collecting business.")
         }
+        // The held deposit and full prepayment keep the Square location selected when booking.
         frozenMerchant ??= { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: merchant.merchantId,
           sellerIdentityKey, livemode: merchant.mode === "production", squareLocationId: merchant.locationId,
           squareLocationName: merchant.locationName }
