@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 separate class attendee payments
+
+Integrated #208 at `ccf7174a`. Practices can enable per-attendee checkout. The organizer shares individual invitations and sees payment state, and the verified attendee checks out and views their own receipt. Desktop and mobile verified concurrent seat retries, ambiguous payment recovery, and earlier class journeys. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 individual fixed-venue waitlist acceptance
 
 Integrated the fixed-venue acceptance for #178 at `5c92c586`. Clients can require a specific published venue or prefer one and accept an eligible alternative. First-come and timed offers keep the exact venue while staff actions recheck current location grants. Desktop and mobile verified first-come and timed claims, staff actions, and guest proof. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

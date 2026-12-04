@@ -24,7 +24,8 @@ export const classGroupPath = (id: string) => "/book/class-group/" + id
 
 export class ClassGroupError extends Error {}
 
-async function verifiedSeller(config: Config, merchant: PracticeStripeMerchant) {
+/** Match the connected account’s current seller to the previously confirmed identity. */
+export async function verifiedClassSeller(config: Config, merchant: PracticeStripeMerchant) {
   if (!merchant.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey) return null
   const verification = await verifyStripeMerchant(config.stripe, merchant, config.livemode)
   if (verification.state !== "READY") return null
@@ -49,7 +50,7 @@ export async function reserveClassGroup(input: {
   const config = appointmentStripeCreationConfig()
   if (!config || !await isCurrentAppointmentPilotActor(prisma, "buyer", userId, practiceId)) return null
   const merchant = await prisma.practiceStripeMerchant.findUnique({ where: { practiceId } })
-  const seller = merchant && await verifiedSeller(config, merchant)
+  const seller = merchant && await verifiedClassSeller(config, merchant)
   if (!merchant?.accountId || !seller) return null
   const accountId = merchant.accountId
   return prisma.$transaction(async (tx) => {
@@ -62,7 +63,7 @@ export async function reserveClassGroup(input: {
       || !await isCurrentAppointmentPilotActor(tx, "buyer", userId, practiceId)
       || !await hasPracticeClientScheduling(tx, practiceId)) return null
     const calendarClass = await tx.calendarClass.findFirst({
-      where: { id: classId, ...publicClassWhere(practiceId, new Date()) },
+      where: { id: classId, attendeePaidEnabled: false, ...publicClassWhere(practiceId, new Date()) },
       select: { instructorId: true, capacity: true, groupSeatPriceCents: true, serviceCurrency: true,
         serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true, event: { select: { startsAt: true, endsAt: true } } },
     })
@@ -154,7 +155,7 @@ export async function reconcileClassGroupCheckout(
 async function claimClassGroupDispatch(order: Receipt, config: Config, userId: string) {
   const practiceId = order.calendarClass.event.practiceId
   const merchant = await prisma.practiceStripeMerchant.findUnique({ where: { practiceId } })
-  const seller = merchant && await verifiedSeller(config, merchant)
+  const seller = merchant && await verifiedClassSeller(config, merchant)
   if (!merchant || seller?.identityKey !== order.sellerIdentityKey || merchant.id !== order.merchantId
     || merchant.accountId !== order.merchantAccountId || config.livemode !== order.livemode) return null
   return prisma.$transaction(async (tx) => {
@@ -175,7 +176,7 @@ async function claimClassGroupDispatch(order: Receipt, config: Config, userId: s
     if (current.dispatchBy <= new Date() || !policy?.allowBookingForOthers
       || access === "denied" || (access === "public" && !policy.enabled)
       || !await hasPracticeClientScheduling(tx, practiceId)) return null
-    const calendarClass = await tx.calendarClass.findFirst({ where: { id: current.classId, ...publicClassWhere(practiceId, new Date()) },
+    const calendarClass = await tx.calendarClass.findFirst({ where: { id: current.classId, attendeePaidEnabled: false, ...publicClassWhere(practiceId, new Date()) },
       select: { instructorId: true } })
     if (!calendarClass || !await isPublicClassInstructor(tx, practiceId, calendarClass.instructorId, policy.publicRosterConfigured)) return null
     return tx.calendarClassGroupOrder.update({ where: { id: current.id }, data: { dispatchStartedAt: new Date() } })
