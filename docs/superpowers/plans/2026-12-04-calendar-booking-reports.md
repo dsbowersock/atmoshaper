@@ -15,3 +15,15 @@
 - Exercise the report calculation for date windows, status and source reconciliation, local-day boundaries, overlaps, and bookings outside scheduled hours.
 - Start at normal staff Calendar in desktop and mobile Chromium using disposable PostgreSQL. Verify date selection, future rows, recorded outcomes, source counts and utilization. Verify that owner, therapist, view-only staff and unauthorized roles see only their allowed report data.
 - Run the scoped report, Calendar, and self-service regressions, lint, TypeScript, and diff checks. Reconcile with the current integration tip and record the verified range before handoff.
+
+## Local verification receipt
+
+The browser run exercised runtime `686b6c6a2c3c45bdaf198dcdded8d8de55644ecd` with `f0d3f9f79532f514a2a8dd0fdd3349203b910cbf` merged. Desktop and mobile Chromium passed against the disposable PostgreSQL fixture. Both devices opened Booking reports from staff Calendar, changed the date range, and verified the upcoming timeline including an appointment whose UTC date fell on the following day.
+
+The owner's nine appointments reconciled to five confirmed, one requested, one completed, one cancelled, and one no-show. Six appeared in the future timeline. Recorded sources reconciled to three client bookings, three staff bookings, one waitlist booking, one walk-in, and one import. The owner saw two rebookings. The east-only staff member saw seven appointments, four future bookings, and one rebooking. That member's view did not count the earlier completed west visit or expose practice-wide schedule minutes. The west-only therapist saw one appointment. Revoking staff visibility took effect on reload, and an owner of a different practice could not open the report.
+
+The owner's 280 reserved minutes included the clipped cross-midnight reservation and wider Calendar reservation windows. Of 300 configured provider minutes, 160 overlapped the reservations for 53.3% utilization. The fixture includes named hours, a holiday closure, an override for a provider who only takes staff bookings, and overlapping intervals. The focused checks independently covered clock changes and preservation of the date window.
+
+The report reconciles appointment records owned by the selected practice. Calendar may also display appointments owned by another practice as a read-only transfer projection for the receiving owner. The projection does not add an appointment, capacity use, or booking source to the receiving practice's report.
+
+The focused suites passed 52/52, the CI lane inventory contract passed, and targeted lint, TypeScript, and diff checks passed. The desktop dev server logged chunk-load messages during context teardown after the final assertion. Both browser projects completed successfully.
