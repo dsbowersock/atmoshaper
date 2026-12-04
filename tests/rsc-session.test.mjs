@@ -58,6 +58,7 @@ const rscSessionConsumers = [
   "app/support/page.tsx",
   "app/tools/business-planner/income/page.tsx",
   "app/wellness/page.tsx",
+  "app/book/class-group/[orderId]/page.tsx",
   "app/book/public-booking-page.tsx",
   "app/notes/therapist-notes-gate.tsx",
   "app/dev/rsc-session-proof/page.tsx",

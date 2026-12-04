@@ -303,7 +303,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
-      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} />
+      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()} />
   ) : null
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath

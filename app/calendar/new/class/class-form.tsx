@@ -9,13 +9,14 @@ import { MAX_CLASS_OCCURRENCES } from "@/lib/class-recurrence"
 
 type Option = { id: string; label: string }
 
-export function ClassForm({ practiceId, timezone, defaultStartsAt, services, instructors, rooms }: {
+export function ClassForm({ practiceId, timezone, defaultStartsAt, services, instructors, rooms, allowGroupPayment }: {
   practiceId: string
   timezone: string
   defaultStartsAt: string
   services: Option[]
   instructors: Option[]
   rooms: Option[]
+  allowGroupPayment: boolean
 }) {
   const [result, submit, pending] = useActionState(createClassAction, {})
   const [title, setTitle] = useState("")
@@ -73,6 +74,10 @@ export function ClassForm({ practiceId, timezone, defaultStartsAt, services, ins
         <input type="checkbox" name="clientVisible" checked={published} onChange={(event) => setPublished(event.target.checked)} />
         Client-facing class
       </label>
+      {published && allowGroupPayment && <label className="flex items-start gap-2 text-sm">
+        <input className="mt-1" type="checkbox" name="paidGroup" />
+        Collect the service price per seat through one Stripe checkout for each group.
+      </label>}
       {published && rooms.length === 0 && <p className="text-sm text-muted-foreground">Add an active room in the service catalog to publish a client-facing class.</p>}
       {result.message && <p role="alert" className="text-sm text-destructive">{result.message}</p>}
       <Button type="submit" disabled={pending || (published && rooms.length === 0)}>

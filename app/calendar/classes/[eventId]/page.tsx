@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, staffClassScope } from "@/lib/class-booking"
+import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, staffClassScope } from "@/lib/class-booking"
 import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarDateParts } from "@/lib/calendar-availability"
@@ -30,9 +30,13 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           memberships: { where: { userId }, select: { role: true, calendarAccessOverride: true }, take: 1 },
         } },
       } },
+      groupOrders: {
+        where: activeClassGroupHold(new Date()),
+        select: { seatCount: true },
+      },
       enrollments: {
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, attendance: true, practiceClient: {
+        orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
+        select: { id: true, attendance: true, attendeeName: true, practiceClient: {
           select: { displayName: true, user: { select: { name: true, email: true } } },
         } },
       },
@@ -46,6 +50,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
   }
 
   const { event, enrollments } = calendarClass
+  const held = calendarClass.groupOrders.reduce((total, order) => total + order.seatCount, 0)
   const { startsAt, endsAt } = classAttendanceWindow(calendarClass)
   const { date, minute } = calendarDateParts(startsAt, event.timezone)
   const formatter = new Intl.DateTimeFormat(undefined, { timeZone: event.timezone, dateStyle: "medium", timeStyle: "short" })
@@ -102,15 +107,16 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
             </ul>
           </nav>
         )}
-        {canMove && (enrollments.length === 0
+        {held > 0 && <p className="mt-4 text-sm text-muted-foreground">{held} {held === 1 ? "seat held" : "seats held"} for group checkout.</p>}
+        {canMove && (enrollments.length === 0 && held === 0
           ? <SessionTimeForm eventId={eventId} reservationStart={event.startsAt.toISOString()} reservationEnd={event.endsAt.toISOString()}
               localStart={localStart} timezone={event.timezone} />
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
-            {enrollments.map(({ id, attendance, practiceClient }) => (
+            {enrollments.map(({ id, attendance, attendeeName, practiceClient }) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="break-words font-medium">{practiceClient.displayName || practiceClient.user?.name || practiceClient.user?.email || "Participant"}</span>
+                <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
                 {canChange
                   ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
                   : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
