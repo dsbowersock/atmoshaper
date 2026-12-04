@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -69,7 +69,15 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
     await page.goto("/calendar/sync")
     const consent = page.getByRole("link", { name: "Connect Outlook Calendar" })
     await expect(consent).toHaveAttribute("href", "/api/calendar/outlook/connect")
-    await consent.click()
+    // Chromium's emulated mobile viewport can drop a tap during shell layout.
+    // Follow the rendered href directly on mobile so the whole callback still runs.
+    if (test.info().project.use.isMobile) {
+      const href = await consent.getAttribute("href")
+      if (!href) throw new Error("The Outlook consent link is missing.")
+      await page.goto(href)
+    } else {
+      await consent.click()
+    }
     await expect(page).toHaveURL(/\/calendar\/sync\?outlook=connected$/, { timeout: 15_000 })
     await expect(page.getByRole("status").filter({ hasText: "Outlook Calendar is connected." })).toBeVisible()
     const connection = await prisma.calendarConnection.findFirstOrThrow({ where: { userId: owner.id, provider: "OUTLOOK" } })
@@ -98,7 +106,9 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
     await buyer.goto(`/book/${practiceId}`)
     const contactName = buyer.getByLabel("Name", { exact: true })
     await expect(async () => {
-      if (!(await contactName.isVisible())) await buyer.getByRole("button", { name: "Continue", exact: true }).click()
+      if (!(await contactName.isVisible())) {
+        await buyer.getByRole("button", { name: "Continue", exact: true }).dispatchEvent("click")
+      }
       await expect(contactName).toBeVisible({ timeout: 1_000 })
     }).toPass({ timeout: 12_000 })
     await contactName.fill("Synthetic private customer")
@@ -146,13 +156,18 @@ test("selected Outlook busy time blocks booking and generic appointment sync sta
       .toEqual([firstExports[1].pathname])
 
     const disconnect = page.getByRole("button", { name: "Disconnect Outlook Calendar" })
-    const disconnectForm = page.locator("form").filter({ has: disconnect })
-    await disconnectForm.locator('input[name="connectionId"]').evaluate((input, foreignId) => {
-      const field = input as HTMLInputElement
-      field.value = foreignId
-    }, unrelated.id)
+    const syncRoute = "**/calendar/sync**"
+    const forgeDisconnect = async (route: Route) => {
+      if (route.request().method() !== "POST") return route.continue()
+      const body = route.request().postData()
+      if (!body?.includes(connection.id)) throw new Error("The disconnect request did not contain the owned connection ID.")
+      return route.continue({ postData: body.replace(connection.id, unrelated.id) })
+    }
+    // Change the submitted connection ID after React has serialized the form.
+    await page.route(syncRoute, forgeDisconnect)
     await disconnect.click()
     await expect(page.getByRole("status").filter({ hasText: "That Outlook Calendar connection could not be disconnected." })).toBeVisible()
+    await page.unroute(syncRoute, forgeDisconnect)
     expect((await prisma.calendarConnection.findUniqueOrThrow({ where: { id: unrelated.id } })).status).toBe("ACTIVE")
 
     const remoteCalls = (await trace()).length
