@@ -17,7 +17,7 @@ export const NO_SHOW_FEE_PAYMENT_PATH = NO_SHOW_FEE_PATH + "/payment"
 const feeAppointment = {
   practice: { select: { timezone: true, name: true } },
   practiceClient: { select: { userId: true, displayName: true } },
-  bookingGroup: { include: { prepayment: { include: { cardConsent: true } } } },
+  bookingGroup: { include: { prepayment: { include: { cardConsent: true } }, waitlistOpeningClaim: { select: { id: true } } } },
   noShowFee: true,
   squarePayment: true,
   departures: { where: { state: { not: "CANCELLED" } }, take: 1, select: { id: true } },
@@ -116,11 +116,12 @@ export async function feeMerchantAccess(appointment: FeeAppointment, userId: str
   return ownsSeller || granted ? { ...scope, merchant } : null
 }
 
-/** Identify pending ordinary payment conservatively before deciding how much may be charged. */
+/** Use accepted terms and treat pending ordinary payment as unresolved before computing a fee. */
 export function reviewedAppointmentFee(appointment: FeeAppointment, now = new Date()) {
   const scope = cardReserveScope(appointment)
   if (!scope || !hasOriginalFeeContext(appointment)) return null
   const { hold, consent, policy, priceCents } = scope
+  if (consent.waitlistFeeWaiverOpeningId) return null
   const square = hold.paymentProvider === "SQUARE"
   const stripePayment = appointment.stripePayment
   const squarePayment = appointment.squarePayment

@@ -116,6 +116,7 @@ export type BookingOptionModel = {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
     prepaymentPolicyVersion?: string
+    waitlistFeeWaived?: boolean
     cardReserveTerms?: { feeCents: number | null; cancelHours: number | null; graceMinutes: number | null }
     requireClientAccount: boolean
   }
@@ -450,9 +451,10 @@ export function BookingPicker({
   const paymentRows = terms.map(({ variant, merchant }) => ({
     merchantRef: merchant?.processor ? merchant.reviewKey : undefined, amountCents: variant?.priceCents, currency: variant?.currency,
   }))
-  const reserveTerms = model.policy.cardReserveTerms
+  const { cardReserveTerms: reserveTerms, waitlistFeeWaived } = model.policy
   const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
-  const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms) : null
+  const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms, waitlistFeeWaived) : null
+  const reserveTermsKey = reserveTerms && cardQuote ? cardReserveTermsKey(reserveTerms, cardQuote, waitlistFeeWaived) : ""
   const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
   const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
@@ -1125,19 +1127,25 @@ export function BookingPicker({
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
                       {prepaymentUnavailable ? <p role="status">Online payment needs services priced in USD from one collecting business with a processor.</p>
                         : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
-                      {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + cardReserveTermsKey(reserveTerms, cardQuote)} className="space-y-2">
+                      {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + reserveTermsKey} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>
-                        <input type="hidden" name="cardReserveTerms" value={cardReserveTermsKey(reserveTerms, cardQuote)} />
+                        <input type="hidden" name="cardReserveTerms" value={reserveTermsKey} />
                         <p>You will pay $0 today. {selectedSequenceOption?.status === "REQUESTED"
                           ? "After the practice approves your request, save your card"
                           : "Save your card"} with {reservationProcessor ?? "Stripe"} to confirm your booking.</p>
-                        <p>Cancel at least {reserveTerms.cancelHours} hours before an appointment to avoid a late cancellation fee. A no-show can be reviewed after {reserveTerms.graceMinutes} minutes.</p>
-                        <ul className="list-disc pl-5">{selectedSequenceOption?.items.map((item, index) => <li key={item.sortOrder}>
-                          {item.serviceName} · Fee up to {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cardQuote.feeCaps[index] / 100)}
-                        </li>)}</ul>
+                        {waitlistFeeWaived
+                          ? <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>
+                          : <>
+                            <p>Cancel at least {reserveTerms.cancelHours} hours before an appointment to avoid a late cancellation fee. A no-show can be reviewed after {reserveTerms.graceMinutes} minutes.</p>
+                            <ul className="list-disc pl-5">{selectedSequenceOption?.items.map((item, index) => <li key={item.sortOrder}>
+                              {item.serviceName} · Fee up to {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cardQuote.feeCaps[index] / 100)}
+                            </li>)}</ul>
+                          </>}
                         <label className="flex items-start gap-2">
                           <input className="mt-1" type="checkbox" name="cardReserveAccepted" value="yes" required />
-                          <span>I agree to save my card with the collecting business shown below and authorize the disclosed late cancellation or no-show fees.</span>
+                          <span>{waitlistFeeWaived
+                            ? "I agree to save my card with the collecting business shown below and accept the waitlist booking terms."
+                            : "I agree to save my card with the collecting business shown below and authorize the disclosed late cancellation or no-show fees."}</span>
                         </label>
                       </fieldset>}
                     </>}

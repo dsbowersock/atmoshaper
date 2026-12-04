@@ -143,6 +143,7 @@ export default async function AppointmentPayments({ searchParams }: {
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
         {location && <FixedLocationDetails location={location} />}
         {cardHold && <>
+          {cardHold.cardConsent?.waitlistFeeWaiverOpeningId && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
           {cardHold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before card setup opens.</p>}
           {cardHold.state === "AWAITING_PAYMENT" && cardHold.expiresAt && <p role="status">
             {!cardHold.cardConsent?.dispatchStartedAt && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(cardHold.expiresAt), appointment.practice.timezone, "medium")}. </>}
@@ -157,15 +158,18 @@ export default async function AppointmentPayments({ searchParams }: {
             href={APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(appointment.id) + "&card_session=" + encodeURIComponent(cardHold.cardConsent.sessionId)}>
             Check card setup status</Link>}
           {cardSeller && cardHold.cardConsent && <form action={beginBookingCardSetup} className="space-y-3">
-            <p>Save a card for {cardSeller.sellerName} through Stripe. The statement descriptor for any authorized fee is {cardSeller.statementDescriptor}.</p>
-            <p>The accepted fee is up to {money(cardHold.cardConsent.feeCents)} per appointment, capped at its displayed price. Give {cardHold.cardConsent.cancelHours} hours of cancellation notice. The no-show grace period is {cardHold.cardConsent.graceMinutes} minutes.</p>
+            <p>Save a card for {cardSeller.sellerName} through Stripe.
+              {!cardHold.cardConsent.waitlistFeeWaiverOpeningId && <> The statement descriptor for any authorized fee is {cardSeller.statementDescriptor}.</>}</p>
+            {!cardHold.cardConsent.waitlistFeeWaiverOpeningId && <p>The accepted fee is up to {money(cardHold.cardConsent.feeCents)} per appointment, capped at its displayed price. Give {cardHold.cardConsent.cancelHours} hours of cancellation notice. The no-show grace period is {cardHold.cardConsent.graceMinutes} minutes.</p>}
             <p>Card setup charges $0 and holds no funds.</p>
             <input type="hidden" name="appointmentId" value={appointment.id} />
             <input type="hidden" name="sellerName" value={cardSeller.sellerName} />
             <input type="hidden" name="statementDescriptor" value={cardSeller.statementDescriptor} />
             <label className="flex items-start gap-2">
               <input className="mt-1" type="checkbox" name="cardSetupAuthorized" value="yes" required />
-              <span>I authorize this business to save my card for the late cancellation and no-show fees I accepted when booking.</span>
+              <span>{cardHold.cardConsent.waitlistFeeWaiverOpeningId
+                ? "I authorize this business to save my card to confirm this waitlist booking."
+                : "I authorize this business to save my card for the late cancellation and no-show fees I accepted when booking."}</span>
             </label>
             <Button type="submit">{cardHold.cardConsent.sessionId ? "Return to Stripe card setup" : "Save card with Stripe"}</Button>
           </form>}

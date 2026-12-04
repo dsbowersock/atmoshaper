@@ -75,8 +75,9 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     orderBy: { bookingGroupOrder: "asc" },
     select: { servicePriceCents: true, serviceCurrency: true, originalSquareMerchantId: true },
   }) : []
+  const waitlistFeeWaived = Boolean(consent?.waitlistFeeWaiverOpeningId)
   const cardQuote = consent && cardReserveQuote(cardRows.map((row) => ({ amountCents: row.servicePriceCents,
-    currency: row.serviceCurrency, merchantRef: row.originalSquareMerchantId })), consent)
+    currency: row.serviceCurrency, merchantRef: row.originalSquareMerchantId })), consent, waitlistFeeWaived)
   const showCard = cardHold && consent?.sellerName && cardQuote && currentSquareCardHold(hold, merchant, config, consent.sellerName)
     && hold.squareLocationId && hold.squareLocationName
     && { locationId: hold.squareLocationId, locationName: hold.squareLocationName, sellerName: consent.sellerName }
@@ -114,6 +115,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       {practiceId && hold?.paymentProvider === "SQUARE" && hold.state === "PAID_REVIEW" && receipt?.paidAt
         && <p role="status">This late payment needs review by the collecting business. The booking hold ended.</p>}
       {originalHold && hold.state === "CONFIRMED" && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
+      {waitlistFeeWaived && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
       {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">
         <p role="status">Square has yet to verify the card. Check the original setup before continuing.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />
@@ -121,7 +123,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       </form>}
       {showCard && !consent.dispatchStartedAt && <SquareCardReserveForm mode={config.mode} applicationId={config.applicationId}
         {...showCard} appointmentId={appointment.id} termsKey={consent.termsKey} sellerKey={hold.sellerIdentityKey}
-        maximumFee={money.format(cardQuote.maximumFeeCents / 100)} cancelHours={consent.cancelHours} graceMinutes={consent.graceMinutes} />}
+        waitlistFeeWaived={waitlistFeeWaived} maximumFee={money.format(cardQuote.maximumFeeCents / 100)} cancelHours={consent.cancelHours} graceMinutes={consent.graceMinutes} />}
       {status === "card-unavailable" && <p role="status">Square could not verify this card setup. Review the current setup status.</p>}
       {fees.map((fee) => <Link key={fee.id} className="block underline"
         href={NO_SHOW_FEE_PAYMENT_PATH + "?appointment=" + encodeURIComponent(fee.id)}>Review fee · {fee.serviceName ?? "Appointment"}</Link>)}
