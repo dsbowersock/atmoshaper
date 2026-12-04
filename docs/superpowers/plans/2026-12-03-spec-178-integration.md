@@ -173,6 +173,16 @@ Runtime and schema changes merged together. Both migrations applied to the dispo
 
 #184, #185, and #186 can start after #183. #204, #205, and #206 can start after #203. #207 also needs #197, and #223 also needs #222.
 
+### Batch 9 · Advance timed offers
+
+**Integrated head** `f48ceb75570297e16c116b89893d0feaff68b608` · **Ticket** #184
+
+Expiry or a verified decline queues the same opening for the next eligible client. The queue rechecks the provider and resource reservation before offering again. Longest waiting is the default. Practices may use the primary service's published price when candidates have comparable prices in one currency. Ties, missing prices, and mixed currencies use the original wait time and then entry ID. An available opening returns to ordinary booking when the queue runs out.
+
+Both timed-offer and advancement journeys passed desktop and mobile. Concurrent sweeps produced one notice, and a provider block prevented another offer. All 83 focused checks, TypeScript, lint, Prisma validation and generation, and the upgrade migration passed at application source `c8dfd8ae5346fad3d88d6885c82bff00a4ef2258`. Its integration changed only three documentation files. Lane registration added one spec to desktop and mobile. The 162-case CI harness passed with 27 specs and 54 project and spec pairs.
+
+#184 has no direct dependents. #182 and #204 continue from their eligible frontiers. Hosted expiry automation needs separate approval for the migration, scheduler, and its dedicated credential. The local test invoked the authenticated worker against disposable PostgreSQL and loopback SMTP.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -188,3 +198,7 @@ The correction worktree passed six desktop and mobile browser cases, 58 focused 
 Codex completed the 92-path PR review at `52036321`. It found that an expired session could drop replacement intent during sign-in. Both sign-in entry points now retain the replacement reference and verify ownership after sign-in. The three changed paths at merge `5197b97da58b28a024d58bf4b9df817656bb789b` match the tested source `9ea651e7389d3067d999aab077294f0159bbb91d`. Its six desktop and mobile cases include the preserved replacement, successful sign-in, and refusal for an unrelated guest. Five focused files, lint, TypeScript, Prisma generation, and 78 local migrations passed. This correction awaits its own review coverage.
 
 Hosted CI at `52036321` passed the browser build, all four browser lanes, and both Android jobs. Code quality and the aggregate check failed after a Chromium click timed out in the existing offline renderer test. A focused local retry rendered all 84 enabled backgrounds and passed the signed expiry, revocation, and replay checks. The next published head gets a fresh CI run.
+
+At PR head `8d72bcc58e3ce82dd4bc6d9057117ee2d274b729`, CodeRabbit selected 126 paths from `dc1b0b30` and skipped review because the app limited the PR to 100 files. The acknowledgement also reported the included allowance unavailable. The verified CLI range `52036321..8d72bcc5` contains 68 paths. CodeRabbit CLI 0.9.7, using its dedicated profile, returned `con_err: webSocket connection failed` before producing a receipt. Two candidate ranges contain 80 paths (`db095613..52036321`) and 68 paths (`52036321..8d72bcc5`). The exact changed-path manifests are retained locally. The fallback hostname requires authorization before a retry. [CodeRabbit skip](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395434374) · [CLI network requirements](https://docs.coderabbit.ai/cli/network-requirements)
+
+Codex completed review of `8d72bcc5` and found that imported appointments bypass the existing generic Google Calendar export. The correction is pending. GitHub registered fresh CI and Android runs for this exact head. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4793633318) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47237654582) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47237654668)
