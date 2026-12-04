@@ -162,9 +162,9 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await expect(accountPage.getByText("Awaiting approval or booking setup", { exact: true })).toBeVisible()
     await expect(accountPage.getByRole("button", { name: "Check in", exact: true })).toHaveCount(0)
     await otherPractice.goto(bookingPath)
-    await expect(otherPractice.getByText("This booking is unavailable", { exact: true })).toBeVisible()
+    await expect(otherPractice.getByRole("main").getByText("This booking is unavailable", { exact: true })).toBeVisible()
     await guestPage.goto(`/book/manage/guest#${guestToken.slice(0, -1)}!`)
-    await expect(guestPage.getByText("This booking link is unavailable", { exact: true })).toBeVisible()
+    await expect(guestPage.getByRole("main").getByText("This booking link is unavailable", { exact: true })).toBeVisible()
 
     const stored = await prisma.appointment.findUniqueOrThrow({
       where: { id: signedInVisit.id }, include: { event: { include: { resourceBookings: true } } },
