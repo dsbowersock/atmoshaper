@@ -9,7 +9,7 @@ import {
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
-import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingPaymentModeRouteAvailable, squareBookingDepositAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
@@ -116,9 +116,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const collectingBusiness = routedSquare?.sellerName ?? merchant?.practice.name
   const savedDeposit = bookingDepositPolicy(practice)
   const requiresDeposit = practice.bookingPaymentMode === "DEPOSIT"
-  const prepaymentPolicyKey = requiresDeposit
-    ? !routedSquare && merchant && savedDeposit && practitionerPrepaymentKey(merchant, savedDeposit)
-    : routedSquare ? squarePractitionerPolicyKey(routedSquare) : merchant && practitionerPrepaymentKey(merchant)
+  const depositTerms = requiresDeposit ? savedDeposit : null
+  const prepaymentPolicyKey = (!requiresDeposit || depositTerms) && (routedSquare
+    ? squarePractitionerPolicyKey(routedSquare, depositTerms ?? undefined)
+    : merchant && practitionerPrepaymentKey(merchant, depositTerms ?? undefined))
   const acceptedPrepaymentKey = requiresDeposit ? membership.depositPolicyKey : membership.prepaymentPolicyKey
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
@@ -129,8 +130,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
   const stripe = canUseOnlinePayments ? appointmentStripeCreationConfig() : null
   const stripeAvailable = Boolean(stripe)
-  const depositAvailable = membership.role === "OWNER" && holdConfigured && stripe
-    && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode)
+  const depositAvailable = membership.role === "OWNER" && holdConfigured
+    && (await squareBookingDepositAvailable(prisma, practice.id, square)
+      || (stripe && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode)))
   const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
   const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments

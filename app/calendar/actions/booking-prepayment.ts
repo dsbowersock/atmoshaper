@@ -8,7 +8,7 @@ import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
-import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingPaymentModeRouteAvailable, squareBookingDepositAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { bookingDepositPolicy } from "@/lib/practice-payments/booking-prepayment"
 import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
@@ -60,7 +60,8 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
   const practice = await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
     if (mode === "DEPOSIT") {
-      if (!stripe || !await stripeBookingDepositAvailable(tx, practiceId, stripe.livemode)) return null
+      if (!await squareBookingDepositAvailable(tx, practiceId, square)
+        && (!stripe || !await stripeBookingDepositAvailable(tx, practiceId, stripe.livemode))) return null
     } else if (mode !== "PAY_AT_APPOINTMENT") {
       const current = await tx.practiceSquareMerchant.findUnique({ where: { practiceId } })
       const practitioners = !current?.useForNewAppointments && !stripeAvailable ? await tx.practiceMembership.findMany({
@@ -107,10 +108,9 @@ export async function acceptPractitionerPrepaymentPolicy(formData: FormData) {
     const squareOwner = square?.practice.independentOwnerId === userId && Boolean(square?.practice.memberships.length)
     const requiresDeposit = member?.practice.bookingPaymentMode === "DEPOSIT"
     const deposit = requiresDeposit && bookingDepositPolicy(member.practice)
-    const currentPolicyKey = requiresDeposit
-      ? !square && deposit && merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant, deposit)
-      : square ? squareOwner && squarePractitionerPolicyKey(square)
-        : merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant)
+    const currentPolicyKey = (!requiresDeposit || deposit) && (square
+      ? squareOwner && squarePractitionerPolicyKey(square, deposit || undefined)
+      : merchant?.practice.memberships.length && practitionerPrepaymentKey(merchant, deposit || undefined))
     if (!currentPolicyKey || currentPolicyKey !== displayedPolicyKey) {
       throw new Error("Review the current collecting business and payment policy.")
     }

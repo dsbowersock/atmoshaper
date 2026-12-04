@@ -12,6 +12,7 @@ import { jsx, jsxs } from "react/jsx-runtime"
 import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 import * as waitlist from "../lib/booking-waitlist.ts"
+import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
@@ -271,6 +272,7 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
     "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { ...app.prisma, practiceFixedLocation: { findMany: async () => [] } } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/practice-payments/booking-prepayment": bookingPrepayment,
     "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: sweep },
     "@/lib/booking-waitlist": waitlist,
     "@/lib/practice-payments/pilot-access": pilotAccess,
