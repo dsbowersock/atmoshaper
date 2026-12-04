@@ -46,3 +46,21 @@ business. The signed guest management link keeps its existing capabilities.
   uses a synthetic settled receipt with no provider connection.
 - Run focused booking, payment and browser-harness tests, TypeScript, changed
   lint, and migration replay on disposable local PostgreSQL.
+
+### Local receipt
+
+Application candidate `fdee0d8d2cb195a639880f87215358f90bf07aa5` includes the
+verified #229 integration at `a2d45d29`. All six successive-booking browser
+cases passed on desktop and mobile. The signed-in cases detected a competing
+room reservation, rejected stale terms and a competing edit, preserved the
+earlier accepted policy, and accepted the exact retry without a second write.
+A synthetic settled Stripe receipt, its original anchor, and its merchant
+relationship remained identical after both failed and successful changes.
+The developer server logged closed-stream messages during replay. The browser
+assertions and persisted results passed.
+
+The 116 focused booking, scheduling and payment checks passed. They include
+the original Square receipt, a mismatched Square location, a changed amount,
+and card-reserve and unsettled-payment guards. All 162 pinned browser-harness
+checks passed. TypeScript, changed-path lint, Prisma validation, and the diff
+check passed. A fresh disposable database applied all 107 existing migrations.

@@ -481,3 +481,24 @@ test("independent merchant receipt lookup checks the private appointment workspa
       { receipts: [], hasOlder: false })
   })
 })
+
+test("a successive edit reuses only the settled Square receipt on the accepted anchor", () => {
+  const { clientBookings } = prepaymentServiceFixture({ paymentProvider: "SQUARE" })
+  const hold = { state: "CONFIRMED", policyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, paymentProvider: "SQUARE",
+    anchorAppointmentId: "lead", amountCents: 10_000, itemCount: 2, merchantRef: "original-seller",
+    merchantAccountId: "seller-account", squareLocationId: "original-location" }
+  const receipt = { bookingPrepayment: true, amountCents: 10_000, currency: "USD", paidAt: new Date(),
+    merchantRef: "original-seller", merchantId: "seller-account", locationId: "original-location" }
+  const lead = { id: "lead", practice: { bookingPaymentMode: "FULL_PREPAYMENT" }, bookingGroup: { prepayment: hold },
+    servicePriceCents: 6500, serviceCurrency: "USD", originalSquareMerchantId: "original-seller", squarePayment: receipt }
+  const retained = { id: "retained", servicePriceCents: 3500, serviceCurrency: "USD", originalSquareMerchantId: "original-seller" }
+  const editPayment = (selected = lead, remaining = retained) => clientBookings.clientItineraryPayment([selected, remaining])
+
+  assert.equal(editPayment(), "FULL_PREPAYMENT")
+  assert.equal(editPayment({ ...lead, squarePayment: { ...receipt, locationId: "other-location" } }), null)
+  assert.equal(editPayment({ ...lead, squarePayment: { ...receipt, paidAt: null } }), null)
+  assert.equal(editPayment(lead, { ...retained, originalSquareMerchantId: "other-seller" }), null)
+  assert.equal(editPayment(lead, { ...retained, servicePriceCents: 4000 }), null)
+  assert.equal(editPayment({ ...lead, cardReserveOriginalStart: new Date() }), null)
+  assert.equal(editPayment({ ...lead, bookingGroup: { prepayment: { ...hold, cardConsent: { feeCents: 3000 } } } }), null)
+})
