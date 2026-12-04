@@ -140,8 +140,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     const companionName = firstWon ? "Companion 1" : "Companion 2"
     await expect(loser.getByText(/appointment is no longer available/).first()).toBeVisible()
     await loser.goto("/calendar/my-bookings")
-    await expect(loser.getByText("You have no upcoming bookings.")).toBeVisible()
-    const managementPath = (await winner.locator("main:visible").getByRole("link", { name: "Manage booking" }).getAttribute("href"))!
+    await expect(loser.locator("main:visible").getByText("You have no upcoming bookings.")).toBeVisible()
+    const bookingReceipt = winner.locator("main:visible")
+    const managementPath = (await bookingReceipt.getByRole("link", { name: "Manage booking" }).getAttribute("href"))!
 
     await page.goto(requestsPath)
     await expect(page.getByText("Couples visit", { exact: true })).toHaveCount(1)
@@ -158,9 +159,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
 
     expect((await availableFor(winner, roomOnlyVariantId)).some((option) => option.startsAt === start.toISOString())).toBeFalsy()
     await winner.goto(managementPath)
-    await expect(winner.getByText("Your appointment", { exact: true })).toBeVisible()
-    await expect(winner.getByText(`For ${companionName}`, { exact: true })).toBeVisible()
-    await expect(winner.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+    await expect(bookingReceipt.getByText("Your appointment", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText(`For ${companionName}`, { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
     await expect(winner.getByRole("link", { name: "Reschedule booking" })).toHaveCount(0)
     await guestPage.goto(managementPath)
     await expect(guestPage.getByText("This booking is unavailable")).toBeVisible()
@@ -225,9 +226,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     await expect(guestPage.getByRole("heading", { name: "Appointment attendance" })).toBeVisible()
     await expect(guestPage.getByText("Synthetic Couples Massage", { exact: true })).toHaveCount(1)
     await winner.reload()
-    await expect(winner.getByText("Your appointment", { exact: true })).toBeVisible()
-    await expect(winner.getByText("For Updated Guest", { exact: true })).toBeVisible()
-    await expect(winner.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+    await expect(bookingReceipt.getByText("Your appointment", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("For Updated Guest", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
 
     const pair = () => prisma.appointment.findMany({
       where: { practiceId }, orderBy: { bookingGroupOrder: "asc" },
@@ -306,9 +307,9 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     await page.getByRole("button", { name: "Save attendee" }).click()
     await expect(page.getByRole("status").filter({ hasText: "Attendee updated" })).toBeVisible()
     await winner.reload()
-    await expect(winner.getByText("For Replacement Lead Guest", { exact: true }).first()).toBeVisible()
-    await expect(winner.getByText("For Updated Guest", { exact: true })).toBeVisible()
-    await expect(winner.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
+    await expect(bookingReceipt.getByText("For Replacement Lead Guest", { exact: true }).first()).toBeVisible()
+    await expect(bookingReceipt.getByText("For Updated Guest", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Confirmed by the practice", { exact: true })).toHaveCount(2)
     expect((await sweep()).ok()).toBeTruthy()
     const leadGuestMail = (await readFile(mailbox, "utf8")).trim().split("\n")
       .map((line) => JSON.parse(line) as { recipient: string, data: string })
@@ -322,7 +323,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
 
     await winner.getByRole("button", { name: "Cancel booking", exact: true }).click()
     await winner.getByRole("button", { name: "Yes, cancel booking" }).click()
-    await expect(winner.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
+    await expect(bookingReceipt.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
     await guestPage.reload()
     await expect(guestPage.getByText("This attendance link is unavailable")).toBeVisible()
     expect((await availableFor(winner, roomOnlyVariantId)).some((option) => option.startsAt === start.toISOString())).toBeTruthy()
