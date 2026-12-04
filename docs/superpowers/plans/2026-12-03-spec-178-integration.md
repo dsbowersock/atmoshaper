@@ -647,6 +647,8 @@ Desktop and mobile Chromium passed synthetic Microsoft OAuth with PKCE, token ro
 
 The corrected candidate passed 77 focused tests, including the disposable PostgreSQL export regression, plus TypeScript, targeted lint, and Prisma validation. Reconciliation with the first-party social links had no changed paths in common. The original Outlook candidate passed 265 focused tests and fresh and populated local migration checks. The corrected candidate uses the same Prisma schema and migration and preserves existing Google selections, busy intervals, and export configuration.
 
+The queue correction at `6aae570d60b88094ab255fe74b347fc1c1ea6ca8` advances a queued appointment past a full batch of unresolved retirements on the next sync. Retirements retain their original mapping for later exact recovery, and a current first-dispatch receipt stays with its original sync. Independent verification passed 70 focused Outlook and Google checks, TypeScript, and targeted lint after replaying all 117 migrations in disposable PostgreSQL. [Export queue evidence](2026-12-04-outlook-calendar-231.md#export-queue-correction)
+
 Keep #231 open until an approved Entra test application, authorized synthetic Outlook mailbox, and isolated writable non-default calendar verify actual consent, selected busy reads, generic export creation and later updates or cancellation, and disconnect. The integrated acceptance count remains 53. [Outlook implementation and acceptance plan](2026-12-04-outlook-calendar-231.md)
 
 ## Provider verification dependencies
