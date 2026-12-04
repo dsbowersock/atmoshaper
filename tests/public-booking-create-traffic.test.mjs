@@ -404,6 +404,7 @@ function loadBookingCreateAction({
               createdById: data.createdById,
               requestedPressureLevel: data.requestedPressureLevel,
               couplesBooking: data.couplesBooking,
+              providerOfferOptionKey: data.providerOfferOptionKey,
               successiveVisitOptionKey: data.successiveVisitOptionKey,
               concurrentPackageOptionKey: data.concurrentPackageOptionKey,
               concurrentPackageName: data.concurrentPackageName,
@@ -1333,6 +1334,49 @@ describe("public booking create traffic", () => {
     assert.equal(available.durable.appointments, 0)
     assert.equal((await submit(quoted)).status, "SUCCESS")
     assert.equal(available.durable.appointments, 2)
+  })
+
+  it("replays the accepted provider offer after a price edit and rejects a changed request", async () => {
+    const accepted = {
+      ...BOOKING_OPTION, providerOffer: true,
+      items: [
+        { ...BOOKING_OPTION.items[0], serviceName: "Massage", serviceVariantName: "Provider offer", priceCents: 8000, currency: "usd" },
+        { ...BOOKING_OPTION.items[1], serviceName: "Add-on", serviceVariantName: "Aromatherapy", priceCents: 2000, currency: "usd" },
+      ],
+    }
+    const edited = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], priceCents: 2500 }] }
+    const stripeMerchant = { id: "practice-stripe", accountId: "acct_practice", practiceId: "practice-1", livemode: false,
+      collectionEnabled: true, sellerIdentityKey: "practice-seller", sellerConfirmedById: "practice-owner" }
+    const merchantKey = (stripeId, squareId, label) => appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1",
+      originalMerchantLabel: label, originalStripeMerchantId: stripeId, originalSquareMerchantId: squareId })
+    const stripeTerms = merchantKey(stripeMerchant.id, null, "Synthetic Practice")
+    const squareTerms = merchantKey(null, readySquareSeller.id, "Square Seller")
+
+    for (const payment of [null, { stripeMerchant, terms: stripeTerms }, { squareMerchant: readySquareSeller, terms: squareTerms }]) {
+      const paymentFixture = payment ? { sessionUserId: "buyer", requiresPrepayment: true, ...payment } : { bookingLinkSecret: "guest-management-test-secret" }
+      const paymentForm = payment ? { prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "10000",
+        merchantTerms: [payment.terms, payment.terms] } : {}
+      const submit = (fixture, option, overrides = {}) => fixture.requestBookingSequence({ status: "IDLE" },
+        bookingForm({ ...paymentForm, sequenceOptionKey: sequenceOptionKey(option), ...overrides }))
+
+      const initial = loadBookingCreateAction({ ...paymentFixture, solverOptions: [accepted] })
+      const booked = await submit(initial, accepted)
+      assert.equal(booked.status, "SUCCESS")
+      if (payment) assert.match(booked.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+      else assert.ok(booked.receipt.managementHref)
+      assert.equal(initial.durable.appointments, 2)
+
+      const retry = loadBookingCreateAction({ ...paymentFixture, existingRows: initial.bookingRows, solverOptions: [edited] })
+      assert.deepEqual(await submit(retry, accepted), booked)
+      const wrongProvider = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], providerUserId: "provider-2" }] }
+      const wrongService = { ...accepted, items: [accepted.items[0], { ...accepted.items[1], serviceVariantId: "addon-20" }] }
+      for (const [option, overrides] of [[edited], [wrongProvider], [wrongService], [accepted, { sequenceOptionKey: BOOKING_SEQUENCE_KEY }]]) {
+        assert.deepEqual(await submit(retry, option, overrides), publicBookingStateModule.publicBookingConflict())
+      }
+      assert.equal(retry.bookingRows.length, 1)
+      assert.equal(retry.durable.appointments, 0)
+      assert.doesNotMatch(retry.events.join(","), /solver|group-create|event-create/)
+    }
   })
 
   it("rejects stale merchant authorization after switching the practice default from Stripe to Square", async () => {

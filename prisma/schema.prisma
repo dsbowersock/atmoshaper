@@ -3520,6 +3520,8 @@ model BookingGroup {
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?
   couplesBooking        Boolean            @default(false)
+  // Accepted provider offer and add-on quote for exact public request replay.
+  providerOfferOptionKey String?
   // Accepted public itinerary and prices for a successive visit.
   successiveVisitOptionKey String?
   // Frozen package label and quote remain available after catalog changes.

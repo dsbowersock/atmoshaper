@@ -7,6 +7,7 @@ import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
+import * as serviceCatalog from "../lib/service-catalog.js"
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -158,6 +159,8 @@ function loadWaitlistAction({
   existingRows = [],
   allowGuestBooking = true,
   hasBookableOption = false,
+  catalogProviders = [{ userId: "provider-1", publiclyBookable: true }],
+  offerProviders = {},
   fixedLocations = [],
   failFirstTransaction = false,
   failFirstRevalidation = false,
@@ -400,6 +403,7 @@ function loadWaitlistAction({
       "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => acceptsSms },
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/service-catalog": serviceCatalog,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
       "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
       "@/lib/booking-waitlist-openings": {},
@@ -510,8 +514,10 @@ function loadWaitlistAction({
               fixedLocations,
             },
             policy: {},
-            providers: [{ userId: "provider-1", publiclyBookable: true }],
-            variants: [],
+            providers: catalogProviders,
+            variants: [input.primaryServiceVariantId, ...input.addOnServiceVariantIds].map((id) => ({
+              id, eligibleProviderIds: offerProviders[id] ?? [], serviceType: { eligibleProviderIds: [] },
+            })),
             options: hasBookableOption ? [{ startsAt: PREFERRED_START }] : [],
           }
         },
@@ -812,6 +818,24 @@ describe("public booking waitlist traffic", () => {
     assert.equal(action.waitlistRows[0].providerPreference, "REQUIRED")
     assert.equal(action.waitlistRows[0].locationPreference, "PREFERRED")
     assert.equal(action.waitlistRows[0].preferredLocationId, "practice-1")
+  })
+
+  it("requires an eligible provider for a specific offer and allows a preferred fallback", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const catalogProviders = ["provider-1", "provider-2"].map((userId) => ({ userId, publiclyBookable: true }))
+    const options = { sessionUserId: "account-1", catalogProviders, offerProviders: { "primary-60": ["provider-2"] } }
+    const form = (providerPreference) => waitlistForm({
+      preferredStartsAt: "", providerPreference,
+      windowTimeZone: "America/New_York", windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+    })
+    const required = loadWaitlistAction(options)
+    assert.deepEqual(await required.joinBookingWaitlist({ status: "IDLE" }, form("REQUIRED")), publicBookingStateModule.publicBookingUnavailable())
+    assert.equal(required.waitlistRows.length, 0)
+
+    const preferred = loadWaitlistAction(options)
+    assert.equal((await preferred.joinBookingWaitlist({ status: "IDLE" }, form("PREFERRED"))).status, "SUCCESS")
+    assert.equal(preferred.waitlistRows[0].preferredProviderId, "provider-1")
+    assert.equal(preferred.waitlistRows[0].providerPreference, "PREFERRED")
   })
 
   const textNoticeSelection = {

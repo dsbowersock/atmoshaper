@@ -80,6 +80,7 @@ export type PublicBookingSequenceContext = {
   policy: {
     enabled: boolean
     publicRosterConfigured: boolean
+    teamSequencingEnabled: boolean
     dailyAppointmentLimit?: number | null
     minNoticeMinutes: number
     maxAdvanceDays: number
