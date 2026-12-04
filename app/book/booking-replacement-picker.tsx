@@ -72,7 +72,7 @@ function GuestWaitlistReplacementPicker({ model }: { model: BookingOptionModel }
       })
     }}>
       <label className="text-sm font-medium" htmlFor={linkId}>Original booking link</label>
-      <Input id={linkId} autoComplete="off" maxLength={512} required value={link} onChange={(event) => setLink(event.target.value)} />
+      <Input id={linkId} autoComplete="off" maxLength={512} required disabled={pending} value={link} onChange={(event) => setLink(event.target.value)} />
       {review === null && <p role="status" className="text-sm">This booking cannot be moved online</p>}
       <Button type="submit" className="w-fit" disabled={pending}>Review replacement</Button>
     </form>

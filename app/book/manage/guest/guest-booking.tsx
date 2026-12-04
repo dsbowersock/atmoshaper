@@ -6,37 +6,54 @@ import type { ClientBookingModel } from "@/lib/client-bookings"
 import { openGuestClientBooking } from "@/app/calendar/my-bookings/actions"
 import { ClientBookingDetails } from "@/app/calendar/my-bookings/client-booking-details"
 
-function subscribeToGuestLink(onChange: () => void) {
-  window.addEventListener("hashchange", onChange)
-  window.addEventListener("popstate", onChange)
-  return () => {
-    window.removeEventListener("hashchange", onChange)
-    window.removeEventListener("popstate", onChange)
+type GuestLinkVisit = { token: string }
+
+function createGuestLinkStore() {
+  let visit: GuestLinkVisit | undefined
+  function recordVisit(token: string) {
+    if (visit?.token !== token) visit = { token }
+    return visit
+  }
+  return {
+    getSnapshot: () => recordVisit(window.location.hash.slice(1)),
+    subscribe(onChange: () => void) {
+      function onHashChange(event: HashChangeEvent) {
+        // Capture intermediate links even if the browser has already returned to an earlier hash.
+        recordVisit(new URL(event.newURL).hash.slice(1))
+        onChange()
+      }
+      window.addEventListener("hashchange", onHashChange)
+      window.addEventListener("popstate", onChange)
+      return () => {
+        window.removeEventListener("hashchange", onHashChange)
+        window.removeEventListener("popstate", onChange)
+      }
+    },
   }
 }
 
-const currentGuestToken = () => window.location.hash.slice(1)
-const guestTokenBeforeHydration = () => null
+const guestLinkBeforeHydration = () => null
 
 export function GuestBooking() {
-  const token = useSyncExternalStore(subscribeToGuestLink, currentGuestToken, guestTokenBeforeHydration)
-  const [booking, setBooking] = useState<{ token: string; model: ClientBookingModel | null }>()
+  const [links] = useState(createGuestLinkStore)
+  const visit = useSyncExternalStore(links.subscribe, links.getSnapshot, guestLinkBeforeHydration)
+  const [booking, setBooking] = useState<{ visit: GuestLinkVisit; model: ClientBookingModel | null }>()
   useEffect(() => {
-    if (token === null) return
+    if (!visit) return
     let current = true
-    void openGuestClientBooking(token).then(
-      (model) => { if (current) setBooking({ token, model }) },
-      () => { if (current) setBooking({ token, model: null }) },
+    void openGuestClientBooking(visit.token).then(
+      (model) => { if (current) setBooking({ visit, model }) },
+      () => { if (current) setBooking({ visit, model: null }) },
     )
     return () => { current = false }
-  }, [token])
+  }, [visit])
 
-  // Only show the result for the currently opened guest capability.
-  const opened = booking?.token === token ? booking : undefined
+  // Revisiting a link requires a fresh lookup even if the capability text repeats.
+  const opened = booking?.visit === visit ? booking : undefined
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-semibold">Manage booking</h1>
-      {opened?.model ? <ClientBookingDetails key={opened.token} booking={opened.model} token={opened.token} />
+      {opened?.model ? <ClientBookingDetails key={opened.visit.token} booking={opened.model} token={opened.visit.token} />
         : opened ? <AppSurface title="This booking link is unavailable" description="Open a current booking link or contact the practice." />
           : <p role="status" className="text-sm">Opening your booking…</p>}
     </div>

@@ -8,6 +8,7 @@ import {
   providerPreferenceModel,
   publicBookingDayViewCount,
   sequenceWeekStartKey,
+  sharedItineraryProviders,
   visibleSequenceDays,
 } from "../lib/public-booking-picker.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
@@ -184,6 +185,21 @@ describe("public booking picker helpers", () => {
 
     assert.equal(model.shouldShowProviderPreference, false)
     assert.equal(model.defaultProviderId, "provider_1")
+  })
+
+  it("finds providers common to the entire successive visit before a lead is picked", () => {
+    const providers = [
+      { id: "", label: "Any provider" },
+      { id: "p", label: "Provider P" },
+      { id: "q", label: "Provider Q" },
+      { id: "r", label: "Provider R" },
+    ]
+    const first = { providerIds: ["p", "q"] }
+    const second = { providerIds: ["p", "r"] }
+    const third = { providerIds: ["q", "r"] }
+    assert.deepEqual(sharedItineraryProviders(providers, [first, second]), [providers[1]])
+    assert.deepEqual(sharedItineraryProviders(providers, [first, third]), [providers[2]])
+    assert.deepEqual(sharedItineraryProviders(providers, [first, second, third]), [])
   })
 
   it("groups sequence options by the practice-local calendar date", () => {

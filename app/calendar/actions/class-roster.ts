@@ -186,9 +186,9 @@ export async function reserveClassCourse(
       const dropInSeats = existing.filter(({ courseEnrollment }) => !courseEnrollment).map(({ id }) => id)
       if (remaining.length === 0 && dropInSeats.length === 0) return { status: "reserved" }
 
-      for (const session of sessions) {
-        const additional = reserved.has(session.id) ? 0 : 1
-        if (await countClassSeatCommitments(tx, session.id) + additional > session.capacity) {
+      // Converting an owned drop-in to a course seat adds no commitment, even after a staff override.
+      for (const session of remaining) {
+        if (await countClassSeatCommitments(tx, session.id) >= session.capacity) {
           return { status: "full", message: "At least one session is full. No additional seats were reserved." }
         }
       }

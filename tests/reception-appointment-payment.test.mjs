@@ -484,3 +484,53 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     }
   }
 })
+
+test("booking payment and card setup deadlines follow the appointment venue with a legacy practice fallback", async () => {
+  const startsAt = new Date("2100-02-01T15:00:00Z")
+  const expiresAt = new Date("2100-02-01T14:30:00Z")
+  const prepayment = { state: "AWAITING_PAYMENT", anchorAppointmentId: "booking", expiresAt, cardConsent: {} }
+  const appointment = {
+    id: "booking", status: "REQUESTED", startsAt, practice: { timezone: "America/New_York" },
+    bookingGroup: { prepayment },
+  }
+  const AppSurface = ({ children, description }) => [description, children]
+  const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/square" },
+    "@/lib/practice-payments/square-appointment-service": {},
+    "next/link": () => null, "next/navigation": {},
+    "@/lib/prisma": { prisma: {} },
+    "@/app/calendar/actions/stripe-appointment": {},
+    "@/components/ui/app-surface": { AppSurface }, "@/components/ui/button": {},
+    "@/lib/calendar-practice-navigation": {},
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      loadPaymentAppointment: async (userId, id) => {
+        assert.equal(userId, "buyer")
+        assert.equal(id, appointment.id)
+        return appointment
+      },
+    },
+    "@/lib/practice-payments/booking-card-stripe": { loadClientCardHold: async () => prepayment },
+    "@/lib/practice-payments/stripe-appointment-checkout": checkout,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      appointmentStripeCreationConfig: () => null, appointmentStripeConfig: () => ({ livemode: false }),
+    },
+  })
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  for (const policyVersion of [prepaymentPolicy.FULL_PREPAYMENT_POLICY, cardPolicy.CARD_RESERVE_POLICY]) {
+    prepayment.policyVersion = policyVersion
+    for (const zone of ["America/Chicago", null]) {
+      appointment.bookingTimezone = zone
+      const page = renderToStaticMarkup(await appointmentPaymentsPage({ searchParams: Promise.resolve({ appointment: appointment.id }) }))
+      const displayed = (instant, timeStyle = "short") => instant.toLocaleString("en-US", {
+        dateStyle: "medium", timeStyle, timeZone: zone ?? appointment.practice.timezone,
+      })
+      assert.ok(page.includes(displayed(startsAt)))
+      assert.ok(page.includes(displayed(prepaymentPolicy.bookingPrepaymentCheckoutStartBy(expiresAt), "medium")))
+      assert.ok(page.includes(displayed(expiresAt)))
+    }
+  }
+})

@@ -148,7 +148,7 @@ function PublicCourseSchedule({ practiceId, viewerUserId, bookingPath, sessions,
   const completeSchedule = series.sessionCount === ordered.length
     && available.every(({ seriesPosition, acceptsUnpaidSeats }, index) => seriesPosition === index + 1 && acceptsUnpaidSeats)
   const enrolled = available.every(({ enrollments }) => enrollments[0]?.courseEnrollment)
-  const hasCourseSpace = available.every(({ reserved, remaining }) => remaining >= (reserved ? 0 : 1))
+  const hasCourseSpace = available.every(({ reserved, remaining }) => reserved || remaining > 0)
   const signInPath = `/login?callbackUrl=${encodeURIComponent(bookingPath)}`
   const headingId = `course-${series.id}`
 

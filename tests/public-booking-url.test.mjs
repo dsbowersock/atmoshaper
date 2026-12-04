@@ -57,6 +57,7 @@ describe("public booking branded urls", () => {
 
 const Link = () => null
 const ChildrenOnly = ({ children }) => children
+const BookingPicker = () => null
 
 function publicBookingRenderer(findPractice, currentViewer = () => null) {
   const load = createAppointmentPilotModuleLoader(import.meta.url)
@@ -98,7 +99,7 @@ function publicBookingRenderer(findPractice, currentViewer = () => null) {
     "@/components/ui/app-surface": { AppSurface: ChildrenOnly },
     "@/components/ui/button": { Button: ChildrenOnly },
     "@/app/calendar/actions/booking-publication": {},
-    "./[practiceSlug]/booking-picker": {},
+    "./[practiceSlug]/booking-picker": { BookingPicker },
     "./public-class-schedule": { PublicClassSchedule: () => null },
     "./booking-replacement-picker": {},
   })
@@ -192,6 +193,30 @@ it("keeps a saved Call contact off the public page and direct service link befor
       else assert.doesNotMatch(page, /12025550102|Phone consultation/)
     }
   }
+})
+
+it("reports a withdrawn linked service without selecting the replacement catalog default", async () => {
+  const practice = {
+    id: "linked-practice", slug: "linked-practice", name: "Linked Practice", timezone: "UTC",
+    bookingPolicy: { enabled: true, publicRosterConfigured: true },
+    fixedLocations: [],
+    memberships: [{ userId: "owner", user: { name: "Owner" } }],
+    providerBookingPolicies: [{ providerUserId: "owner", practitionerSlug: "owner", publiclyBookable: true }],
+    serviceTypes: [{
+      id: "service", name: "Current service", bookingRole: "PRIMARY", eligibleProviderIds: [],
+      variants: [{ id: "current-offer", active: true, clientVisible: true, eligibleProviderIds: [] }],
+    }],
+  }
+  const render = publicBookingRenderer((where) => where.slug === practice.slug ? practice : null)
+  const lookup = { kind: "legal", practiceSlug: practice.slug }
+  const picker = (tree) => findElement(tree, ({ type }) => type === BookingPicker)
+  const linked = await render({ lookup, requestedService: "withdrawn-offer", requestedSource: "owned-action" })
+  assert.equal(picker(linked), null)
+  assert.match(renderToStaticMarkup(linked), /This service is currently unavailable for online booking/)
+  assert.equal(findElement(linked, ({ type, props }) => type === Link && props.children === "See other services").props.href,
+    "/book/linked-practice")
+  assert.equal(picker(await render({ lookup })).props.model.primaryServices[0].variants[0].id, "current-offer")
+  assert.equal(picker(await render({ lookup, requestedService: "current-offer" })).props.model.initialService, "current-offer")
 })
 
 it("public booking links keep a recognized first-party source alongside service selection", () => {

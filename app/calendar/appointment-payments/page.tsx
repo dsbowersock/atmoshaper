@@ -135,7 +135,8 @@ export default async function AppointmentPayments({ searchParams }: {
     }) : []
   const seller = creation && quote && await confirmedAppointmentStripeSeller(appointment, quote, creation).catch(() => null)
   const location = bookedFixedLocation(appointment)
-  const summary = dateLabel(appointment.startsAt, appointment.bookingTimezone ?? appointment.practice.timezone)
+  const bookingTimeZone = appointment.bookingTimezone ?? appointment.practice.timezone
+  const summary = dateLabel(appointment.startsAt, bookingTimeZone)
   const waiting = attempt?.state === "PENDING"
   const unresolved = waiting || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt))
   const statusLink = attempt?.sessionId
@@ -152,8 +153,8 @@ export default async function AppointmentPayments({ searchParams }: {
           {cardHold.cardConsent?.waitlistFeeWaiverOpeningId && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
           {cardHold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before card setup opens.</p>}
           {cardHold.state === "AWAITING_PAYMENT" && cardHold.expiresAt && <p role="status">
-            {!cardHold.cardConsent?.dispatchStartedAt && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(cardHold.expiresAt), appointment.practice.timezone, "medium")}. </>}
-            Stripe must verify card setup by {dateLabel(cardHold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+            {!cardHold.cardConsent?.dispatchStartedAt && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(cardHold.expiresAt), bookingTimeZone, "medium")}. </>}
+            Stripe must verify card setup by {dateLabel(cardHold.expiresAt, bookingTimeZone)} to confirm your booking.
           </p>}
           {cardHold.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
           {feeAppointments.length > 0 && <ul className="space-y-1">{feeAppointments.map((row) => <li key={row.id}>
@@ -196,8 +197,8 @@ export default async function AppointmentPayments({ searchParams }: {
         </p>}
         {hold?.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before payment opens.</p>}
         {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">
-          {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), appointment.practice.timezone, "medium")}. </>}
-          Stripe must verify {depositBalance !== null ? "the deposit" : credit?.giftState ? "the remaining payment" : "full payment"} by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+          {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), bookingTimeZone, "medium")}. </>}
+          Stripe must verify {depositBalance !== null ? "the deposit" : credit?.giftState ? "the remaining payment" : "full payment"} by {dateLabel(hold.expiresAt, bookingTimeZone)} to confirm your booking.
         </p>}
         {hold?.state === "CONFIRMED" && appointment.status === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
         {(depositBalance !== null || credit?.giftState) && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")

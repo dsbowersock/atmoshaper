@@ -332,18 +332,18 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     publicServiceCanSchedule(publicEntryAction, policy.approvalMode))
   const acceptsShareSelections = !preview && !openingPath && !reschedule
   const showPublicActions = acceptsShareSelections && !privateBooking
-  const unavailableService = showPublicActions && requestedService
-    ? publicPrimaryServices.find(({ publicEntryAction, variants }) => !publicServiceCanSchedule(publicEntryAction, policy.approvalMode)
-      && variants.some(({ id }) => id === requestedService))
-    : undefined
-  if (unavailableService) {
+  // Validate shared selections against the current public catalog before preserving them through sign-in.
+  const selectedService = !openingPath && requestedService
+    ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
+  if (showPublicActions && requestedService && !selectedService) {
     // A stale service URL must not silently select a different online appointment.
-    const phone = unavailableService.publicEntryAction === "CALL" ? publicServiceCallPhone(unavailableService.publicCallPhone) : null
+    const service = publicPrimaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService))
+    const phone = service?.publicEntryAction === "CALL" ? publicServiceCallPhone(service.publicCallPhone) : null
     return (
       <BookingShell practiceName={pageName}>
         <BookingShellSection>
-          <AppSurface title={unavailableService.name}>
-            {phone ? <ServiceCallLink name={unavailableService.name} phone={phone} />
+          <AppSurface title={service?.name ?? "Service unavailable"}>
+            {service && phone ? <ServiceCallLink name={service.name} phone={phone} />
               : <p>This service is currently unavailable for online booking.</p>}
             <Link prefetch={false} className="text-sm text-primary underline" href={currentBookingPath}>See other services</Link>
           </AppSurface>
@@ -352,9 +352,6 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     )
   }
 
-  // Validate shared selections against the current public catalog before preserving them through sign-in.
-  const selectedService = !openingPath && requestedService
-    ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
   const rebookService = selectedService ? requestedService : undefined
   const selectedLocation = acceptsShareSelections && requestedLocation
     ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined

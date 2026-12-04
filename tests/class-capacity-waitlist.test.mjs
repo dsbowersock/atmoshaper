@@ -90,3 +90,100 @@ test("a capacity override adds one named seat when payment holds fill the publis
   assert.deepEqual(groupHold, { seatCount: 1, status: "PENDING" })
   assert.deepEqual(attendeeHold, { status: "PENDING" })
 })
+
+test("course enrollment converts an owned over-capacity seat and still checks seats it must add", async () => {
+  const startsAt = new Date("2100-01-02T10:00:00Z")
+  const endsAt = new Date("2100-01-02T11:00:00Z")
+  const series = { id: "series", courseEnrollmentEnabled: true, courseDropInAllowed: true, sessionCount: 2 }
+  const sessions = ["reserved", "new-seat"].map((id, index) => ({
+    id, capacity: 1, instructorId: "instructor", series, seriesPosition: index + 1,
+    event: { startsAt, endsAt, title: "Course" }, groupSeatPriceCents: null, attendeePaidEnabled: false,
+    enrollments: index === 0 ? [{ id: "existing-seat", classId: id, courseEnrollment: false }] : [],
+    _count: { enrollments: index === 0 ? 2 : 0, attendeeShares: 0 }, groupOrders: [],
+  }))
+  const checked = []
+  const writes = []
+  const tx = {
+    calendarClassSeries: { findFirst: async () => ({ sessionCount: 2, _count: { sessions: 2 }, sessions }) },
+    calendarClassEnrollment: {
+      findMany: async () => sessions.flatMap(({ enrollments }) => enrollments),
+      createMany: async ({ data }) => writes.push(...data),
+      updateMany: async ({ where, data }) => writes.push({ ids: where.id.in, ...data }),
+    },
+    calendarClassWaitlistEntry: { deleteMany: async () => {} },
+    practiceClient: { upsert: async () => ({ id: "client" }) },
+  }
+  let viewer = "participant"
+  const load = createCompiledModuleLoader(import.meta.url)
+  const actionSource = await readFile(new URL("../app/calendar/actions/class-roster.ts", import.meta.url), "utf8")
+  const dependencies = {
+    "@/lib/class-booking": {
+      classReservationPolicy: async (_tx, practice, user) => practice === "practice" && user === "participant" ? {} : null,
+      lockCourseEnrollment: async () => {},
+      publicClassWhere: () => ({}),
+      classAttendanceWindow: ({ event }) => event,
+      isPublicClassInstructor: async () => true,
+      countClassSeatCommitments: async (_tx, id) => {
+        checked.push(id)
+        return sessions.find((session) => session.id === id)._count.enrollments
+      },
+      getPublicClasses: async () => sessions,
+      offersBookingCreditSeat: () => false,
+    },
+    "@/lib/prisma": { prisma: { $transaction: (execute) => execute(tx) } },
+    "@/lib/practice-payments/booking-credits": {},
+  }
+  const { reserveClassCourse } = load(actionSource, "class-roster.ts", {
+    ...dependencies,
+    "next/cache": { refresh() {} },
+    "next/navigation": { unstable_rethrow: (error) => { throw error } },
+    "@/auth": { getCurrentSession: async () => viewer ? { user: { id: viewer } } : null },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/class-recurrence": { MAX_CLASS_OCCURRENCES: 20 },
+    "@/lib/calendar-sync-conflicts": {},
+    "@/lib/practice-payments/booking-credit-cancellation": {},
+    "@/lib/practice-payments/booking-credit-cancellation-write": {},
+    "@/lib/practice-payments/pilot-access": {},
+    "@/lib/practice-payments/booking-credit-terms": {},
+    "./access": {}, "./availability": {}, "./reschedule": {},
+  })
+  const scheduleSource = await readFile(new URL("../app/book/public-class-schedule.tsx", import.meta.url), "utf8")
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { PublicClassSchedule } = load(scheduleSource, "public-class-schedule.tsx", {
+    ...dependencies,
+    "next/link": () => null,
+    "@/components/ui/app-surface": { AppSurface: ({ children }) => children },
+    "@/lib/practice-payments/booking-credit-terms": {},
+    "@/lib/practice-payments/class-group-checkout": {},
+    "./class-group-form": { ClassGroupForm: () => null },
+    "./class-seat-form": { ClassSeatForm: () => null },
+    "./course-enrollment-form": { CourseEnrollmentForm: () => "Enroll in course" },
+  })
+  const schedule = async () => renderToStaticMarkup(await PublicClassSchedule({
+    practiceId: "practice", viewerUserId: "participant", timezone: "UTC", bookingPath: "/book/practice",
+    allowGroupBookings: false, waitlistsEnabled: false, creditCancellationPolicy: null, instructors: [],
+  }))
+  const reserve = () => reserveClassCourse("practice", series.id,
+    sessions.map(({ id }) => ({ id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })))
+
+  for (const unauthorized of [null, "someone-else"]) {
+    viewer = unauthorized
+    assert.equal((await reserve()).status, "error")
+  }
+  assert.deepEqual(writes, [])
+  viewer = "participant"
+
+  sessions[1]._count.enrollments = 1
+  assert.match(await schedule(), /At least one session is full/)
+  assert.equal((await reserve()).status, "full")
+  assert.deepEqual(writes, [])
+
+  sessions[1]._count.enrollments = 0
+  assert.match(await schedule(), /Enroll in course/)
+  assert.equal((await reserve()).status, "reserved")
+  assert.deepEqual(checked, ["new-seat", "new-seat"])
+  assert.deepEqual(writes, [
+    { classId: "new-seat", practiceClientId: "client", courseEnrollment: true },
+    { ids: ["existing-seat"], courseEnrollment: true },
+  ])
+})

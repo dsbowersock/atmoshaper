@@ -18,7 +18,9 @@ export function CancelCreditClassSeatForm({ practiceId, classId, enrollmentId, s
 }) {
   const [confirming, setConfirming] = useState(false)
   const [result, submit, pending] = useActionState(async (): Promise<ClassActionState> => {
+    // Retrying with the same seat identity can recover a committed cancellation receipt.
     const saved = await cancelCreditClassSeat(practiceId, classId, enrollmentId, startsAt, endsAt, staffEventId)
+      .catch((): ClassActionState => ({ status: "error", message: "Could not verify cancellation. Try again." }))
     if (saved.status === "saved") onCancel?.(saved.message ?? "Seat cancelled.")
     return saved
   }, { status: "idle" })

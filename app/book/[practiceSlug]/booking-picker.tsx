@@ -36,7 +36,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
-import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
+import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, sharedItineraryProviders, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS, MAX_PUBLIC_SUCCESSIVE_SERVICES } from "@/lib/public-booking-constants"
 import { BookingCreditReceiptSummary, BookingCreditSelectionField } from "../booking-credit-choice"
 import type { CreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
@@ -165,16 +165,19 @@ type RejectedSequenceSelection = { descriptorKey: string; optionKey: string; sta
 // Public availability can serve a cached result for up to one minute during an outage.
 const REJECTED_SEQUENCE_CACHE_WINDOW_MS = 60_000
 
-function moneyLabel(cents: number | null, currency: string) {
+// The opening is rendered before hydration, so server and browser use the same locale.
+const WAITLIST_REVIEW_LOCALE = "en-US"
+
+function moneyLabel(cents: number | null, currency: string, locale?: string) {
   if (cents == null) return null
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
   }).format(cents / 100)
 }
 
-function timeLabel(value: string, timeZone: string, showZone = false) {
-  return new Intl.DateTimeFormat(undefined, {
+function timeLabel(value: string, timeZone: string, showZone = false, locale?: string) {
+  return new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: "short",
     month: "short",
@@ -422,6 +425,7 @@ export function BookingPicker({
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
   const [waitlistCategoryId, setWaitlistCategoryId] = useState("")
+  const [keepCategoryAddOns, setKeepCategoryAddOns] = useState(true)
   const [waitlistWindows, setWaitlistWindows] = useState([{ startsAt: "", endsAt: "" }])
   const [waitlistProviderChoice, setWaitlistProviderChoice] = useState<string | null>(null)
   const [waitlistProviderPreference, setWaitlistProviderPreference] = useState("PREFERRED")
@@ -464,15 +468,19 @@ export function BookingPicker({
   const concurrentSelection = concurrentPackage ? JSON.stringify(concurrentPackage.serviceVariantIds) : ""
   const reservePackage = Boolean(concurrentPackage)
   const successiveVisit = Boolean(model.successiveVisit && !isMobileVisit && !concurrentSelection && successiveVariantIds.length)
-  function providersForService(variant: BookingVariant) {
-    const firstProvider = visitProviders[selectedPrimaryVariantId]
-    return model.providers.filter(({ id }) => variant.providerIds.includes(id)
-      && (variant.id === selectedPrimaryVariantId || model.successiveVisit?.allowsTeam || !firstProvider || id === firstProvider))
-  }
-  const serviceChoices = primaryVariants.filter((variant) =>
-    variant.id !== selectedPrimaryVariantId && !successiveVariantIds.includes(variant.id) && providersForService(variant).length)
   const orderedVisitVariants = [selectedPrimary, ...successiveVariantIds.map((id) => primaryVariants.find((variant) => variant.id === id))]
     .filter((variant): variant is BookingVariant => Boolean(variant))
+  const allowsTeamItinerary = model.successiveVisit?.allowsTeam
+  const itineraryProviders = allowsTeamItinerary ? model.providers : sharedItineraryProviders(model.providers, orderedVisitVariants)
+  const selectedLeadProvider = visitProviders[selectedPrimaryVariantId]
+  const sharedLeadProvider = itineraryProviders.some(({ id }) => id === selectedLeadProvider) ? selectedLeadProvider : ""
+  function providersForService(variant: BookingVariant) {
+    return itineraryProviders.filter(({ id }) => variant.providerIds.includes(id)
+      && (allowsTeamItinerary || variant.id === selectedPrimaryVariantId || !sharedLeadProvider || id === sharedLeadProvider))
+  }
+  const serviceChoices = primaryVariants.filter((variant) =>
+    variant.id !== selectedPrimaryVariantId && !successiveVariantIds.includes(variant.id)
+      && itineraryProviders.some(({ id }) => variant.providerIds.includes(id)))
   const visitProvidersComplete = !successiveVisit || (orderedVisitVariants.length === successiveVariantIds.length + 1
     && orderedVisitVariants.every((variant) => providersForService(variant).some(({ id }) => id === visitProviders[variant.id])))
   const allowsCouplesBooking = Boolean(!isMobileVisit && !successiveVisit && !concurrentSelection && model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
@@ -754,6 +762,7 @@ export function BookingPicker({
       return
     }
     if (opening) {
+      startNewBookingRequest()
       router.refresh()
       return
     }
@@ -1068,7 +1077,7 @@ export function BookingPicker({
       {activeStep === "details" ? (
         <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 sm:px-6 lg:px-8 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
           {opening ? <AppSurface title="Waitlist opening">
-            <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
+            <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
             <p>{opening.verifiedGuestEmail
               ? "Your email is verified. Enter your name and phone to continue."
               : "Enter the email address that received this opening."}</p>
@@ -1248,16 +1257,16 @@ export function BookingPicker({
               <>
                 {opening ? (
                   <div className="space-y-1 px-4 text-sm sm:px-6">
-                    <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
-                    <p>Finish {timeLabel(opening.option.endsAt, model.timeZone)}</p>
+                    <p>Arrival {timeLabel(opening.option.startsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
+                    <p>Finish {timeLabel(opening.option.endsAt, timeZone, true, WAITLIST_REVIEW_LOCALE)}</p>
                     {opening.expiresAt && <p>Reserved for you until <time dateTime={opening.expiresAt}>
-                      {new Intl.DateTimeFormat("en-US", { timeZone: model.timeZone, month: "short", day: "numeric",
+                      {new Intl.DateTimeFormat(WAITLIST_REVIEW_LOCALE, { timeZone, month: "short", day: "numeric",
                         hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(opening.expiresAt))}
                     </time>.</p>}
                     {model.locationLabel && <p>{model.locationLabel}</p>}
                     <ul className="list-disc pl-5">{opening.option.items.map((item, index) => {
                       const termsRow = terms[index]
-                      const price = termsRow?.currency ? moneyLabel(termsRow.priceCents ?? null, termsRow.currency) : null
+                      const price = termsRow?.currency ? moneyLabel(termsRow.priceCents ?? null, termsRow.currency, WAITLIST_REVIEW_LOCALE) : null
                       return <li key={item.sortOrder}>
                         {item.serviceName} · {item.serviceVariantName} · {item.providerLabel}{price ? ` · ${price}` : ""}
                       </li>
@@ -1302,7 +1311,7 @@ export function BookingPicker({
                         <h3 className="font-medium">Replacement terms</h3>
                         {(fixedLocation?.name ?? model.proximity.label) && <p>{fixedLocation?.name ?? model.proximity.label}</p>}
                         {terms.map(({ variant, priceCents, currency }, index) => variant && currency && (
-                          <p key={index}>{variant.serviceName} · {moneyLabel(priceCents ?? null, currency)}</p>
+                          <p key={index}>{variant.serviceName} · {moneyLabel(priceCents ?? null, currency, opening ? WAITLIST_REVIEW_LOCALE : undefined)}</p>
                         ))}
                         <input type="hidden" name="replacementTerms" value={JSON.stringify([fixedLocation?.name ?? model.proximity.label,
                           terms.map(({ variant, priceCents, currency }) => [variant?.id, priceCents, currency])])} />
@@ -1404,7 +1413,7 @@ export function BookingPicker({
             ) : sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
-                {previewOptionsAction || successiveVisit || concurrentSelection ? (
+                {isMobileVisit || replacement || couplesBooking || previewOptionsAction || successiveVisit || concurrentSelection ? (
                   <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
                 ) : null}
               </div>
@@ -1423,7 +1432,7 @@ export function BookingPicker({
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />
                   <input type="hidden" name="primaryServiceVariantId" value={waitlistCategoryId ? "" : selectedPrimaryVariantId} />
-                  {orderedSelectedAddOnVariantIds.map((variantId) => (
+                  {(!waitlistCategoryId || keepCategoryAddOns) && orderedSelectedAddOnVariantIds.map((variantId) => (
                     <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
                   ))}
                   <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
@@ -1441,6 +1450,15 @@ export function BookingPicker({
                             <option key={id} value={id}>Any service in {label}</option>
                           ))}
                         </select>
+                        {waitlistCategoryId && selectedAddOns.length > 0 && (
+                          <label className="flex items-start gap-2 text-sm">
+                            <input type="checkbox" className="mt-1" checked={keepCategoryAddOns}
+                              onChange={(event) => setKeepCategoryAddOns(event.target.checked)} />
+                            <span>Include selected add-ons <span className="block text-muted-foreground">
+                              {selectedAddOns.map(({ serviceName, name }) => name === serviceName ? name : `${serviceName} · ${name}`).join(", ")}
+                            </span></span>
+                          </label>
+                        )}
                       </div>
                     )}
                     {waitlistWindows.map(({ startsAt, endsAt }, index) => (

@@ -22,6 +22,8 @@ export function providerPreferenceModel(providers: ProviderPreference[]): {
   defaultProviderId: string
 }
 
+export function sharedItineraryProviders(providers: ProviderPreference[], variants: { providerIds: string[] }[]): ProviderPreference[]
+
 export function practiceLocalDateKey(value: string | Date, timeZone: string): string
 
 export function sequenceWeekStartKey(value: string | Date, timeZone: string): string

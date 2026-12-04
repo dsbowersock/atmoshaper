@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import {
   clientBookingActions,
   createClientBookingToken,
   verifyClientBookingToken,
 } from "../lib/client-booking-access.ts"
+import { createCompiledModuleLoader, findElement } from "./helpers/compiled-module.mjs"
 
 const startsAt = new Date("2027-01-02T16:00:00Z")
 const occupiedFrom = new Date("2027-01-02T15:45:00Z")
@@ -43,4 +45,83 @@ test("revoked card terms on one item leave a second item's notice in effect", ()
   })
   assert.equal(actions.cancelBy.toISOString(), "2027-01-01T17:00:00.000Z")
   assert.equal(actions.canCancel, false)
+})
+
+test("returning to a guest link hides the past result before the current lookup effect", async () => {
+  const storedStates = []
+  const requests = []
+  let stateIndex
+  let effect
+  let cleanup
+  let unsubscribe
+  const guestWindow = new EventTarget()
+  guestWindow.location = { hash: "#first" }
+  const previousWindow = globalThis.window
+  globalThis.window = guestWindow
+  try {
+    const load = createCompiledModuleLoader(import.meta.url)
+    const source = await readFile(new URL("../app/book/manage/guest/guest-booking.tsx", import.meta.url), "utf8")
+    const { GuestBooking } = load(source, "guest-booking.tsx", {
+      react: {
+        useState(initial) {
+          const index = stateIndex++
+          if (!(index in storedStates)) storedStates[index] = typeof initial === "function" ? initial() : initial
+          return [storedStates[index], (value) => { storedStates[index] = value }]
+        },
+        useSyncExternalStore(subscribe, snapshot) {
+          unsubscribe ??= subscribe(snapshot)
+          return snapshot()
+        },
+        useEffect(callback) { effect = callback },
+      },
+      "@/components/ui/app-surface": {},
+      "@/app/calendar/my-bookings/client-booking-details": { ClientBookingDetails: "booking-details" },
+      "@/app/calendar/my-bookings/actions": {
+        openGuestClientBooking: (token) => new Promise((resolve) => requests.push({ token, resolve })),
+      },
+    })
+    const render = () => {
+      stateIndex = 0
+      return GuestBooking()
+    }
+    const navigate = (token) => {
+      guestWindow.location.hash = `#${token}`
+      guestWindow.dispatchEvent(Object.assign(new Event("hashchange"), {
+        newURL: `https://booking.example/book/manage/guest#${token}`,
+      }))
+    }
+    const finishEffects = () => {
+      cleanup?.()
+      cleanup = effect()
+    }
+    const details = (page) => findElement(page, ({ type }) => type === "booking-details")
+
+    assert.equal(details(render()), null)
+    finishEffects()
+    assert.equal(requests[0].token, "first")
+    requests[0].resolve({ id: "previous-details" })
+    await Promise.resolve()
+    assert.equal(details(render()).props.booking.id, "previous-details")
+
+    navigate("second")
+    assert.equal(details(render()), null)
+    finishEffects()
+    assert.equal(requests[1].token, "second")
+    navigate("first")
+    assert.equal(details(render()), null)
+    finishEffects()
+    assert.equal(requests[2].token, "first")
+
+    requests[1].resolve({ id: "other-booking" })
+    await Promise.resolve()
+    assert.equal(details(render()), null)
+    requests[2].resolve({ id: "current-details" })
+    await Promise.resolve()
+    assert.equal(details(render()).props.booking.id, "current-details")
+  } finally {
+    cleanup?.()
+    unsubscribe?.()
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  }
 })
