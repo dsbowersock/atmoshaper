@@ -12,6 +12,7 @@ import assert from "node:assert/strict"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
 import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
 import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
+import { readProviderBookingWorkload } from "../lib/provider-booking-workload.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -361,6 +362,7 @@ function loadBookingCreateAction({
         __staged: staged,
         __startRevision: startRevision,
         async $queryRaw(strings, ...values) {
+          if (strings[0].includes('"BookingPolicy"')) return []
           if (couplesBooking && strings[0].includes('"ServiceType"')) return [{ id: "service-primary" }]
           assert.match(values[0], /^public-booking-v1:/)
           release = await mutex.acquire()
@@ -748,6 +750,7 @@ function loadBookingCreateAction({
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practice-payments/pilot-access": pilotAccess,
+      "@/lib/provider-booking-workload": { readProviderBookingWorkload },
       "@/lib/practitioner-calendar-lock": {
         async lockPractitionerCalendar() { events.push("practitioner-lock") },
       },
@@ -779,7 +782,7 @@ function loadBookingCreateAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
             },
-            policy: { minNoticeMinutes: 0 },
+            policy: { minNoticeMinutes: 0, clientEligibility: "ANY_CLIENT" },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: catalog,
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions.map((option) => ({

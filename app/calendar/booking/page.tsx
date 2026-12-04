@@ -277,6 +277,18 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                       The purchaser signs in. Guest email requires a confirmation or reminder time below.
                     </p>
                     <div className="space-y-2">
+                      <Label htmlFor="clientEligibility">Online appointment eligibility</Label>
+                      <select id="clientEligibility" name="clientEligibility" defaultValue={policy.clientEligibility}
+                        aria-describedby="client-eligibility-help" className="w-full rounded-md border bg-background p-2 text-sm">
+                        <option value="ANY_CLIENT">New and returning clients</option>
+                        <option value="NEW_CLIENTS">New clients only</option>
+                        <option value="RETURNING_CLIENTS">Returning clients only</option>
+                      </select>
+                      <p id="client-eligibility-help" className="text-sm text-muted-foreground">
+                        Restricted booking checks the client&apos;s past visits. For appointments on behalf of someone else, clients can contact the practice.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
                       <Label>Approval mode</Label>
                       <Select name="approvalMode" defaultValue={policy.approvalMode}>
                         <SelectTrigger><SelectValue /></SelectTrigger>

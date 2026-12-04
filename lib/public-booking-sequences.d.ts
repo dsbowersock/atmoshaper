@@ -78,6 +78,8 @@ export type PublicBookingSequenceContext = {
     publicRosterConfigured: boolean
     dailyAppointmentLimit?: number | null
     minNoticeMinutes: number
+    maxAdvanceDays: number
+    clientEligibility: import("@prisma/client").BookingClientEligibility
     waitlistTimedOffers: boolean
     waitlistOfferMinutes: number
     waitlistMinNoticeMinutes: number | null
@@ -122,6 +124,9 @@ export function publicBookingSequenceOptions(input: {
   mobilePostalCode?: string
   preferredProviderId?: string
   viewerUserId?: string | null
+  verifiedPracticeClientId?: string
+  eligibilityUserId?: string | null
+  eligibilityPreview?: boolean
   now?: Date
   maxOptions?: number
   draftPreview?: boolean

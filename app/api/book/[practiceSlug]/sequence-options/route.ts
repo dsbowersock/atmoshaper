@@ -47,7 +47,7 @@ export async function POST(
   const { practiceSlug } = await params
   const publicPractice = await prisma.practice.findUnique({
     where: { slug: practiceSlug },
-    select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
+    select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true, clientEligibility: true } } },
   })
 
   const privateBooking = Boolean(publicPractice && isAppointmentPilotPractice(publicPractice.id))
@@ -126,6 +126,27 @@ export async function POST(
       const copy = error instanceof MobileVisitOutsideServiceAreaError
         ? "Mobile visits are unavailable in this service area." : "Unable to load mobile appointment times."
       return NextResponse.json({ error: copy }, { status: 400, headers })
+    }
+  }
+
+  // Restricted availability depends on private visit history and must never be
+  // shared or served from the signed-in availability cache during an outage.
+  if (publicPractice.bookingPolicy?.clientEligibility && publicPractice.bookingPolicy.clientEligibility !== "ANY_CLIENT") {
+    const headers = { "Cache-Control": "private, no-store" }
+    if (!viewerUserId) {
+      return NextResponse.json({ error: "Sign in to load appointment times for this practice.", code: "account-required" }, { status: 401, headers })
+    }
+    if (!limiterDecision.allowed) {
+      return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503, headers })
+    }
+    try {
+      const { options } = await publicBookingSequenceOptions({
+        practiceId: publicPractice.id, ...descriptor, viewerUserId,
+        maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, requireFixedLocation: true,
+      })
+      return NextResponse.json({ options: projectPublicBookingOptions(options) }, { headers })
+    } catch {
+      return NextResponse.json({ error: "Unable to load booking options." }, { status: 400, headers })
     }
   }
 

@@ -5,6 +5,7 @@ import { cookies } from "next/headers"
 import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { bookingClientIsEligible } from "@/lib/booking-client-eligibility"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
 import { prisma } from "@/lib/prisma"
@@ -124,6 +125,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             proximityRadiusMiles: true,
             requireClientAccount: true,
             allowBookingForOthers: true,
+            clientEligibility: true,
             confirmationDelayMinutes: true,
             reminderLeadMinutes: true,
             waitlistCategoryRanking: true,
@@ -318,7 +320,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const accountReturnPath = !openingPath && !guestReschedule && reschedule && isClientBookingId(reschedule)
     ? `${bookingReturnPath}${rebookReturnPath ? "&" : "?"}reschedule=${encodeURIComponent(reschedule)}`
     : bookingReturnPath
-  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
+  const restrictedEligibility = policy.clientEligibility !== "ANY_CLIENT"
+  const eligibilityRequirement = restrictedEligibility
+    ? `This practice accepts online appointments from ${policy.clientEligibility === "NEW_CLIENTS" ? "new" : "returning"} clients only.`
+    : undefined
+  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount
+    || therapist?.requireClientAccount || (restrictedEligibility && !notice))) {
     return (
       <BookingShell practiceName={pageName}>
         {classSchedule}
@@ -326,7 +333,20 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           {guestReschedule
             ? <AppSurface title="This replacement cannot be booked online"
                 description="This practice requires an account or online payment. Your original booking remains in place. Contact the practice to move it." />
-            : <AccountRequiredCard bookingPath={accountReturnPath} />}
+            : <AccountRequiredCard bookingPath={accountReturnPath} eligibilityRequirement={eligibilityRequirement} />}
+        </BookingShellSection>
+      </BookingShell>
+    )
+  }
+
+  if (!preview && !notice && restrictedEligibility && viewerUserId
+    && !await bookingClientIsEligible(prisma, practice.id, policy.clientEligibility, { userId: viewerUserId })) {
+    return (
+      <BookingShell practiceName={pageName}>
+        {classSchedule}
+        <BookingShellSection>
+          <AppSurface title="Online appointments unavailable for this account"
+            description={`${eligibilityRequirement} Contact the practice for help booking.`} />
         </BookingShellSection>
       </BookingShell>
     )
@@ -362,7 +382,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     rebookReturnPath,
     attendeeBooking: !preview && !openingPath && !reschedule && viewerUserId && !isAppointmentPilotPractice(practice.id)
-      && policy.allowBookingForOthers && !policy.requireClientAccount
+      && policy.allowBookingForOthers && !policy.requireClientAccount && !restrictedEligibility
       ? {
         guestEmailEnabled: practice.bookingPolicy?.confirmationDelayMinutes != null || practice.bookingPolicy?.reminderLeadMinutes != null,
         accountRequiredProviderIds: publiclyBookableProviders.filter(({ requireClientAccount }) => requireClientAccount).map(({ userId }) => userId),
@@ -386,7 +406,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       prepaymentPolicyVersion: requiresCardReserve ? CARD_RESERVE_POLICY : requiresPrepayment ? FULL_PREPAYMENT_POLICY : undefined,
       cardReserveTerms: requiresCardReserve ? practiceCardReserveTerms(practice) : undefined,
       waitlistFeeWaived: requiresCardReserve && Boolean(waitlistOpening) && practice.waiveWaitlistBookingFees,
-      requireClientAccount: policy.requireClientAccount,
+      requireClientAccount: policy.requireClientAccount || restrictedEligibility,
     },
     primaryServices: primaryServices.map((service) => ({
       id: service.id,
@@ -598,18 +618,16 @@ function CalendarUnavailableNotice() {
   )
 }
 
-function AccountRequiredCard({ bookingPath }: { bookingPath: string }) {
+function AccountRequiredCard({ bookingPath, eligibilityRequirement }: { bookingPath: string; eligibilityRequirement?: string }) {
   const loginHref = `/login?callbackUrl=${encodeURIComponent(bookingPath)}`
   const registerHref = `/register?callbackUrl=${encodeURIComponent(bookingPath)}`
 
   return (
     <AppSurface
       title="Sign in to request an appointment"
-      description={
-        <>
-          This practice requires a free client account before booking. Accounts keep your contact details ready and make it easier to follow request status.
-        </>
-      }
+      description={eligibilityRequirement
+        ? `${eligibilityRequirement} Sign in to check eligibility.`
+        : "This practice requires a free client account before booking. Accounts keep your contact details ready and make it easier to follow request status."}
       icon={<LockKeyhole className="h-5 w-5" aria-hidden="true" />}
       contentClassName="flex flex-row flex-wrap gap-2"
     >
