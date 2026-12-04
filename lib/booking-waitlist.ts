@@ -176,3 +176,23 @@ export function appointmentMatchesWaitlistRequirements(
       window.startsAt <= opening.startsAt && opening.endsAt <= window.endsAt
     )))
 }
+
+export const waitlistHasServiceSelection: Prisma.BookingWaitlistEntryWhereInput = {
+  OR: [{ primaryServiceVariantId: { not: null } }, { requestedCategoryId: { not: null } }],
+}
+
+/** Category membership comes from the published primary catalog, keyed by reusable category ID. */
+export function publishedCategoryWaitlistVariants(db: Prisma.TransactionClient, practiceId: string, categoryIds: string[]) {
+  return db.serviceVariant.findMany({
+    where: {
+      active: true, clientVisible: true,
+      serviceType: { practiceId, categoryId: { in: categoryIds }, active: true, clientVisible: true, bookingRole: "PRIMARY" },
+    },
+    select: {
+      id: true, durationMinutes: true, priceCents: true, currency: true,
+      serviceType: { select: { categoryId: true, eligibleProviderIds: true } },
+      resourceRequirements: { where: { resource: { active: true } }, select: { resourceId: true } },
+    },
+    orderBy: { id: "asc" },
+  })
+}

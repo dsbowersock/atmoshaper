@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { sendStaffWaitlistOpening, withdrawStaffWaitlistOpeningAction } from "./waitlist-actions"
 
-type Notice = { id: string; startsAt: Date; providerUserId: string; timedOffer: { expiresAt: Date } | null }
+type Notice = { id: string; startsAt: Date; providerUserId: string; serviceLabel?: string; timedOffer: { expiresAt: Date } | null }
 type Provider = { userId: string; user: { name: string | null; email: string | null } }
 
 export function StaffWaitlistOpeningControls({
@@ -67,6 +67,7 @@ export function StaffWaitlistOpeningControls({
           <input type="hidden" name="practiceId" value={practiceId} />
           <input type="hidden" name="noticeId" value={notice.id} />
           <p className="text-sm font-medium">{kind} · <time dateTime={notice.startsAt.toISOString()}>{startsAt}</time>{provider && ` · ${name(provider)}`}</p>
+          {notice.serviceLabel && <p className="text-sm">{notice.serviceLabel}</p>}
           {notice.timedOffer && <p className="text-xs text-muted-foreground">
             Reserved until <time dateTime={notice.timedOffer.expiresAt.toISOString()}>{format.format(notice.timedOffer.expiresAt)}</time>
           </p>}

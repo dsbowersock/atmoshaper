@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
@@ -42,7 +42,8 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
       } })),
       prisma.practice.create({ data: {
         id: practiceId, slug: practiceId, name: "Synthetic staff waitlist", timezone: "UTC",
-        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true, waitlistTimedOffers: true } },
+        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true,
+          waitlistTimedOffers: true, waitlistCategoryRanking: "LONGEST_DURATION" } },
         memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" }] },
         fixedLocations: { create: { name: "Fixed studio", timezone: "UTC", weeklyHours: [], published: false } },
         availabilityRules: { create: { therapistId: owner.id, dayOfWeek: start.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC" } },
@@ -53,8 +54,11 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
         membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * minute),
       } }),
     ])
+    const category = await prisma.serviceCategory.create({ data: {
+      practiceId, name: "Massage", nameKey: createHash("sha256").update("massage").digest("hex"),
+    } })
     const service = await prisma.serviceType.create({ data: {
-      practiceId, name: "Synthetic massage", durationMinutes: 30,
+      practiceId, categoryId: category.id, name: "Synthetic massage", durationMinutes: 30,
       variants: { create: [{ name: "Standard", durationMinutes: 30, priceCents: 6000, bufferAfterMinutes: 15 }] },
     }, include: { variants: true } })
     const [variant] = service.variants
@@ -62,7 +66,8 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
       const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id, displayName: user.name } })
       return prisma.bookingWaitlistEntry.create({ data: {
         practiceId, practiceClientId: client.id, createdById: user.id,
-        primaryServiceVariantId: variant.id, requestedPressureLevel: 3,
+        ...(user === other ? { primaryServiceVariantId: variant.id } : { requestedCategoryId: category.id }),
+        requestedPressureLevel: 3,
         requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }, { startsAt: second.toISOString(), endsAt: secondEnd.toISOString() }],
         expiresAt: secondEnd, requestTimeZone: "UTC",
         createdAt: new Date(Date.now() - (3 - index) * minute),

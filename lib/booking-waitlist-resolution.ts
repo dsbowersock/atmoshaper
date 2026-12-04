@@ -6,6 +6,7 @@ const appointmentSelection = {
   bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
   startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true,
   event: { select: { status: true } },
+  serviceType: { select: { categoryId: true } },
   serviceItems: { orderBy: { sortOrder: "asc" }, select: { serviceVariantId: true } },
 } satisfies Prisma.AppointmentSelect
 
@@ -21,6 +22,7 @@ export async function closeConfirmedBookingWaitlistEntries(
   let appointments = [anchor]
   let creator = anchor.createdById
   let verifiedGuestEntryIds: string[] = []
+  let claimedEntryId: string | undefined
   let replacementEntryId: string | undefined
   if (anchor.bookingGroupId) {
     // Different providers may confirm different parts of a sequence concurrently.
@@ -39,7 +41,8 @@ export async function closeConfirmedBookingWaitlistEntries(
     creator = group.createdById
     // A successfully linked first-come notice already proved ownership of its exact entry.
     verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
-    if (group.waitlistOpeningClaim) verifiedGuestEntryIds.push(group.waitlistOpeningClaim.entryId)
+    claimedEntryId = group.waitlistOpeningClaim?.entryId
+    if (claimedEntryId) verifiedGuestEntryIds.push(claimedEntryId)
     if (group.replacement) replacementEntryId = group.waitlistOpeningClaim?.entryId
   }
 
@@ -73,7 +76,12 @@ export async function closeConfirmedBookingWaitlistEntries(
     ...openWaitlistEntryWhere(now),
     practiceId: anchor.practiceId,
     practiceClientId: anchor.practiceClientId,
-    primaryServiceVariantId: primary.serviceVariantId,
+    AND: [{ OR: [
+      { primaryServiceVariantId: primary.serviceVariantId },
+      ...(primary.serviceType.categoryId ? [{ requestedCategoryId: primary.serviceType.categoryId }] : []),
+      // The linked offer records the category decision even if the practice later edits its catalog.
+      ...(claimedEntryId ? [{ id: claimedEntryId, requestedCategoryId: { not: null } }] : []),
+    ] }],
     ...(!isStaffBooking && clientScope),
   }
 

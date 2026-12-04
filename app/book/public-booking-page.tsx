@@ -120,6 +120,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             requireClientAccount: true,
             confirmationDelayMinutes: true,
             reminderLeadMinutes: true,
+            waitlistCategoryRanking: true,
           },
         },
         providerBookingPolicies: {
@@ -142,6 +143,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             description: true,
             cancellationPolicy: true,
             bookingRole: true,
+            categoryChoice: { select: { id: true, name: true, parent: { select: { name: true } } } },
             eligibleProviderIds: true,
             variants: {
               where: { active: true, clientVisible: true },
@@ -320,6 +322,17 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     ...guestEligibleProviders.map((provider) => ({ id: provider.userId, label: provider.label })),
   ]
 
+  // Only categories with a published primary service visible from this booking page are offered.
+  const waitlistCategories = practice.bookingPolicy?.waitlistCategoryRanking && !openingPath && !reschedule
+    ? [...new Map(primaryServices.flatMap(({ categoryChoice, eligibleProviderIds }) => {
+      if (!categoryChoice || !guestEligibleProviders.some(({ userId }) => (
+        (!therapist || userId === therapist.userId)
+        && (!eligibleProviderIds.length || eligibleProviderIds.includes(userId))
+      ))) return []
+      const { id, name, parent } = categoryChoice
+      return [[id, { id, label: parent ? `${parent.name} / ${name}` : name }]] as const
+    })).values()].sort((left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id))
+    : []
   const bookingModel = {
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
@@ -327,6 +340,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     appointmentNotices: practice.bookingPolicy?.confirmationDelayMinutes != null || practice.bookingPolicy?.reminderLeadMinutes != null
       ? { smsEnabled: hasWaitlistSmsDelivery() } : undefined,
     waitlistOpening,
+    waitlistCategories,
     practiceSlug: practice.slug,
     practiceName: practice.name,
     timeZone: practice.timezone,

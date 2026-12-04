@@ -91,6 +91,7 @@ export type BookingOptionModel = {
   fixedLocations?: FixedLocation[]
   appointmentNotices?: { smsEnabled: boolean }
   initialService?: string
+  waitlistCategories?: Array<{ id: string; label: string }>
   rebookReturnPath?: string
   waitlistOpening?: {
     id: string
@@ -376,6 +377,7 @@ export function BookingPicker({
   const [guestPhone, setGuestPhone] = useState("")
   const [bookingRequestId, setBookingRequestId] = useState("")
   const [waitlistRequestId, setWaitlistRequestId] = useState("")
+  const [waitlistCategoryId, setWaitlistCategoryId] = useState("")
   const [waitlistWindows, setWaitlistWindows] = useState([{ startsAt: "", endsAt: "" }])
   const [waitlistProviderChoice, setWaitlistProviderChoice] = useState<string | null>(null)
   const [waitlistProviderPreference, setWaitlistProviderPreference] = useState("PREFERRED")
@@ -1132,14 +1134,27 @@ export function BookingPicker({
                 <form action={waitlistFormAction} aria-busy={waitlistPending} className="grid gap-4">
                   <input type="hidden" name="requestId" value={waitlistRequestId} />
                   <input type="hidden" name="practiceId" value={model.practiceId} />
-                  <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
+                  <input type="hidden" name="primaryServiceVariantId" value={waitlistCategoryId ? "" : selectedPrimaryVariantId} />
                   {orderedSelectedAddOnVariantIds.map((variantId) => (
                     <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
                   ))}
                   <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
                   <input type="hidden" name="windowTimeZone" value={model.timeZone} />
                   <fieldset disabled={waitlistPending} className="grid min-w-0 gap-3">
-                    <legend className="sr-only">Requested appointment windows</legend>
+                    <legend className="sr-only">Waitlist preferences</legend>
+                    {Boolean(model.waitlistCategories?.length) && (
+                      <div className="grid gap-2">
+                        <Label htmlFor={`${waitlistFieldId}-category`}>Waitlist service</Label>
+                        <select id={`${waitlistFieldId}-category`} name="requestedCategoryId" value={waitlistCategoryId}
+                          onChange={(event) => setWaitlistCategoryId(event.target.value)}
+                          className="h-10 rounded-md border border-input bg-background px-3">
+                          <option value="">Selected service</option>
+                          {model.waitlistCategories?.map(({ id, label }) => (
+                            <option key={id} value={id}>Any service in {label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     {waitlistWindows.map(({ startsAt, endsAt }, index) => (
                       <div key={index} className="grid gap-3 sm:grid-cols-2">
                         <Label className="grid min-w-0 gap-2">

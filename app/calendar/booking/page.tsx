@@ -1,3 +1,4 @@
+import { waitlistCategoryRankingLabels } from "@/lib/booking-waitlist-category-ranking"
 import Link from "next/link"
 import { CalendarCog, Clock, MapPin, SlidersHorizontal, UserRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -359,6 +360,20 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                         <option value="HIGHEST_SERVICE_PRICE">Highest service price</option>
                       </select>
                       <p className="text-sm text-muted-foreground">Price priority uses the primary service price. Equal prices, missing prices, or different currencies use longest waiting.</p>
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistCategoryRanking">Category-only waitlist requests</Label>
+                      <select id="waitlistCategoryRanking" name="waitlistCategoryRanking"
+                        defaultValue={practice.bookingPolicy?.waitlistCategoryRanking ?? ""}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                        <option value="">Off</option>
+                        {Object.entries(waitlistCategoryRankingLabels).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      <p className="text-sm text-muted-foreground">
+                        Rank eligible services within a client’s category. Ties, missing prices, and different currencies use the client’s preferences and earliest time.
+                      </p>
                     </div>
                   </fieldset>
                   <Separator />

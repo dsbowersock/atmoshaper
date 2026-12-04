@@ -198,8 +198,9 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await expect(otherPractice.getByText(privateVisit.serviceName!, { exact: true })).toHaveCount(0)
 
     await accountPage.goto(accountClientBookingHref(requestedVisit.id))
-    await expect(accountPage.getByText("Awaiting approval or booking setup", { exact: true })).toBeVisible()
-    await expect(accountPage.getByRole("button", { name: "Check in", exact: true })).toHaveCount(0)
+    const requestedReceipt = accountPage.locator("main:visible")
+    await expect(requestedReceipt.getByText("Awaiting approval or booking setup", { exact: true })).toBeVisible()
+    await expect(requestedReceipt.getByRole("button", { name: "Check in", exact: true })).toHaveCount(0)
     await otherPractice.goto(bookingPath)
     await expect(otherPractice.getByRole("main").getByText("This booking is unavailable", { exact: true })).toBeVisible()
     await guestPage.goto(`/book/manage/guest#${guestToken.slice(0, -1)}!`)

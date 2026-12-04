@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
-import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
+import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -37,11 +38,11 @@ const noticeInclude = {
 } satisfies Prisma.BookingWaitlistOpeningNoticeInclude
 type Notice = Prisma.BookingWaitlistOpeningNoticeGetPayload<{ include: typeof noticeInclude }>
 export type WaitlistEntry = Notice["entry"]
-type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId"> & {
+type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId" | "primaryServiceVariantId"> & {
   timedOffer?: Pick<NonNullable<Notice["timedOffer"]>, "expiresAt" | "reservations"> | null
 }
 export type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId"
-  | "emailSelected" | "recipientSmsPhone">
+  | "emailSelected" | "recipientSmsPhone"> & { primaryServiceVariantId: string }
 export type WaitlistTimedCandidate = {
   notice: NoticeDraft
   recipientUserId: string | null
@@ -123,7 +124,8 @@ export function waitlistOpeningSelection(notice: ExactOpening) {
   const { entry } = notice
   return {
     practiceId: entry.practiceId,
-    primaryServiceVariantId: entry.primaryServiceVariantId ?? "",
+    // Legacy exact notices resolve through the entry. A category notice always stores its selected variant.
+    primaryServiceVariantId: notice.primaryServiceVariantId ?? entry.primaryServiceVariantId ?? "",
     addOnServiceVariantIds: entry.addOnServiceVariantIds,
     requestedPressureLevel: entry.requestedPressureLevel,
     preferredProviderId: notice.providerUserId,
@@ -135,16 +137,16 @@ export function waitlistOpeningSelection(notice: ExactOpening) {
 }
 
 async function evaluateWaitlistOpening(
-  db: Db, entry: WaitlistEntry, providerUserId: string, now: Date,
+  db: Db, entry: WaitlistEntry, primaryServiceVariantId: string, providerUserId: string, now: Date,
   scope: Pick<Parameters<typeof publicBookingSequenceOptions>[0], "exactOpening" | "release">,
 ) {
-  if (!entry.primaryServiceVariantId) return null
+  if (!primaryServiceVariantId) return null
   const userId = entry.practiceClient.userId
   const access = await appointmentPilotBookingAccess(db, entry.practiceId, userId)
   if (access === "denied") return null
   try {
     const context = await publicBookingSequenceOptions({
-      practiceId: entry.practiceId, primaryServiceVariantId: entry.primaryServiceVariantId,
+      practiceId: entry.practiceId, primaryServiceVariantId,
       addOnServiceVariantIds: entry.addOnServiceVariantIds, requestedPressureLevel: entry.requestedPressureLevel,
       preferredProviderId: providerUserId, ...scope, now, maxOptions: 1, db,
       viewerUserId: userId, draftPreview: access === "private",
@@ -164,8 +166,8 @@ async function evaluateWaitlistOpening(
 
 /** Recheck the exact sequence even when it falls outside the earliest returned options. */
 export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: Date) {
-  const { exactOpening } = waitlistOpeningSelection(opening)
-  const result = await evaluateWaitlistOpening(db, opening.entry, opening.providerUserId, now, { exactOpening })
+  const { exactOpening, primaryServiceVariantId } = waitlistOpeningSelection(opening)
+  const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, { exactOpening })
   if (result && opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, result.reservations)) return null
   return result
 }
@@ -173,9 +175,23 @@ export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: D
 /** Staff supply a practice-local start and primary provider. The booking engine derives the sequence. */
 export async function queryStaffWaitlistOpening(db: Db, entry: WaitlistEntry, providerUserId: string, startsAt: Date, now: Date) {
   const selectedStart = startsAt.toISOString()
-  return evaluateWaitlistOpening(db, entry, providerUserId, now, {
-    release: { startsAt, endsAt: startsAt, matches: (option) => option.startsAt === selectedStart },
+  const scope = { release: { startsAt, endsAt: startsAt, matches: (option: Option) => option.startsAt === selectedStart } }
+  if (entry.primaryServiceVariantId) {
+    return evaluateWaitlistOpening(db, entry, entry.primaryServiceVariantId, providerUserId, now, scope)
+  }
+  if (!entry.requestedCategoryId) return null
+  const policy = await db.bookingPolicy.findUnique({
+    where: { practiceId: entry.practiceId }, select: { waitlistCategoryRanking: true },
   })
+  if (!policy?.waitlistCategoryRanking) return null
+
+  const variants = await publishedCategoryWaitlistVariants(db, entry.practiceId, [entry.requestedCategoryId])
+  const eligible = []
+  for (const variant of variants) {
+    const opening = await evaluateWaitlistOpening(db, entry, variant.id, providerUserId, now, scope)
+    if (opening) eligible.push({ ...categoryMatch(variant, opening.option), opening })
+  }
+  return selectCategoryWaitlistMatch(eligible, policy.waitlistCategoryRanking, entry)?.opening ?? null
 }
 
 export async function resolveWaitlistOpening(db: Db, notice: Notice, now = new Date()) {
@@ -285,17 +301,27 @@ function usesReleasedCapacity(option: Option, events: ReleasedCapacity, resource
   }))
 }
 
+function categoryMatch(
+  variant: { id: string; durationMinutes: number; priceCents: number | null; currency: string },
+  option: Option,
+) {
+  return {
+    variantId: variant.id, durationMinutes: variant.durationMinutes, startsAt: option.startsAt,
+    providerId: option.items[0].providerUserId,
+    price: variant.priceCents === null ? null : { cents: variant.priceCents, currency: variant.currency.toUpperCase() },
+  }
+}
+
 async function findOpening(
   tx: Db,
   entry: WaitlistEntry,
+  primaryServiceVariantId: string,
   released: ReleasedCapacity,
   practice: { id: string; publicLocationLabel: string | null; bookingPolicy: { anyProviderEnabled: boolean } | null },
   providerIds: string[],
   resourcesByVariant: Map<string, string[]>,
   now: Date,
 ) {
-  const primaryServiceVariantId = entry.primaryServiceVariantId
-  if (!primaryServiceVariantId) return null
   const viewerUserId = entry.practiceClient.userId
   const access = await appointmentPilotBookingAccess(tx, practice.id, viewerUserId)
   if (access === "denied") return null
@@ -342,7 +368,7 @@ export async function queueWaitlistCapacityRelease(tx: Db, sourceId: string | un
   const source = released[0]
   if (!sourceId || !source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
   const entry = await tx.bookingWaitlistEntry.findFirst({
-    where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, primaryServiceVariantId: { not: null } },
+    where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, AND: [waitlistHasServiceSelection] },
     select: { id: true },
   })
   if (!entry) return null
@@ -363,7 +389,7 @@ export async function matchWaitlistCancellationRelease(
   const { practiceId } = release
   const released = release.reservations as ReleasedCapacity
   const entries = await tx.bookingWaitlistEntry.findMany({
-    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, primaryServiceVariantId: { not: null } },
+    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, AND: [waitlistHasServiceSelection] },
     include: noticeInclude.entry.include,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   })
@@ -374,7 +400,7 @@ export async function matchWaitlistCancellationRelease(
     where: { id: practiceId },
     select: {
       id: true, publicLocationLabel: true,
-      bookingPolicy: { select: { anyProviderEnabled: true, waitlistTimedOffers: true, waitlistTimedPriority: true } },
+      bookingPolicy: { select: { anyProviderEnabled: true, waitlistTimedOffers: true, waitlistTimedPriority: true, waitlistCategoryRanking: true } },
       memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true }, orderBy: { userId: "asc" } },
     },
   })
@@ -382,13 +408,18 @@ export async function matchWaitlistCancellationRelease(
   const timed = practice.bookingPolicy?.waitlistTimedOffers === true
   if (!timed && release.currentOfferNoticeId) return { timedCandidates, notices }
 
-  const [variants, priorNotices, activeOffers] = await Promise.all([
+  const categoryRanking = practice.bookingPolicy?.waitlistCategoryRanking
+  const categoryIds = [...new Set(entries.flatMap(({ requestedCategoryId }) => requestedCategoryId ? [requestedCategoryId] : []))]
+  const [variants, categoryVariants, priorNotices, activeOffers] = await Promise.all([
     tx.serviceVariant.findMany({
-      where: { id: { in: [...new Set(entries.flatMap((entry) => [entry.primaryServiceVariantId!, ...entry.addOnServiceVariantIds]))] },
+      where: { id: { in: [...new Set(entries.flatMap((entry) => [
+        ...(entry.primaryServiceVariantId ? [entry.primaryServiceVariantId] : []), ...entry.addOnServiceVariantIds,
+      ]))] },
         serviceType: { practiceId } },
       select: { id: true, priceCents: true, currency: true,
         resourceRequirements: { where: { resource: { active: true } }, select: { resourceId: true } } },
     }),
+    categoryRanking && categoryIds.length ? publishedCategoryWaitlistVariants(tx, practiceId, categoryIds) : [],
     release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findMany({
       where: { releaseEventId: release.id },
       select: { recipientEmail: true, recipientSmsPhone: true, timedOffer: { select: { recipientUserId: true } } },
@@ -398,10 +429,10 @@ export async function matchWaitlistCancellationRelease(
       select: { recipientUserId: true, notice: { select: { recipientEmail: true } } },
     }) : [],
   ])
-  const resourcesByVariant = new Map(variants.map((variant) => [
+  const resourcesByVariant = new Map([...variants, ...categoryVariants].map((variant) => [
     variant.id, variant.resourceRequirements.map((requirement) => requirement.resourceId).sort(),
   ]))
-  const pricesByVariant = new Map(variants.map(({ id, priceCents, currency }) => [
+  const pricesByVariant = new Map([...variants, ...categoryVariants].map(({ id, priceCents, currency }) => [
     id, priceCents === null ? null : { cents: priceCents, currency: currency.toUpperCase() },
   ]))
   const recipients = new Set(priorNotices.map(({ recipientEmail }) => recipientEmail))
@@ -412,6 +443,7 @@ export async function matchWaitlistCancellationRelease(
   ])
   const unavailableGuests = new Set(activeOffers.flatMap((offer) => offer.recipientUserId ? [] : [offer.notice.recipientEmail]))
   const cancelledClients = new Set(released.map((event) => event.practiceClientId))
+  const providerIds = practice.memberships.map(({ userId }) => userId)
   for (const entry of entries) {
     const recipientEmail = noticeEmail(entry.practiceClient)
     const recipientUserId = entry.practiceClient.userId
@@ -424,17 +456,30 @@ export async function matchWaitlistCancellationRelease(
       && !smsRecipients.has(phone) && acceptsWaitlistSmsNumber(phone) ? phone : null
     const emailSelected = entry.emailNotices
     if (!emailSelected && !recipientSmsPhone) continue
-    const option = await findOpening(tx, entry, released, practice, practice.memberships.map(({ userId }) => userId), resourcesByVariant, now)
+    const findVariantOpening = (variantId: string) => (
+      findOpening(tx, entry, variantId, released, practice, providerIds, resourcesByVariant, now)
+    )
+    let option = entry.primaryServiceVariantId ? await findVariantOpening(entry.primaryServiceVariantId) : null
+    if (entry.requestedCategoryId && categoryRanking) {
+      const eligible = []
+      for (const variant of categoryVariants) {
+        if (variant.serviceType.categoryId !== entry.requestedCategoryId) continue
+        const opening = await findVariantOpening(variant.id)
+        if (opening) eligible.push({ ...categoryMatch(variant, opening), opening })
+      }
+      option = selectCategoryWaitlistMatch(eligible, categoryRanking, entry)?.opening ?? null
+    }
     if (!option) continue
+    const primaryServiceVariantId = option.items[0].serviceVariantId
     const notice = { id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
       recipientEmail, emailSelected, recipientSmsPhone, startsAt: new Date(option.startsAt),
-      optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId }
+      optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId, primaryServiceVariantId }
     if (timed) {
       timedCandidates.push({
         notice,
         recipientUserId,
         reservations: reservationsForWaitlistOption(option, resourcesByVariant),
-        price: pricesByVariant.get(entry.primaryServiceVariantId!) ?? null,
+        price: pricesByVariant.get(primaryServiceVariantId) ?? null,
       })
     } else {
       recipients.add(recipientEmail)

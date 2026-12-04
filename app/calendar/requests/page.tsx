@@ -49,7 +49,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
 
   const membership = await prisma.practiceMembership.findFirst({
     where: { userId: session.user.id, role: { in: ["OWNER", "THERAPIST", "STAFF"] }, ...(requestedPractice ? { practiceId: requestedPractice } : {}) },
-    include: { practice: { include: { bookingPolicy: { select: { waitlistTimedOffers: true } } } } },
+    include: { practice: { include: { bookingPolicy: { select: { waitlistTimedOffers: true, waitlistCategoryRanking: true } } } } },
     orderBy: { createdAt: "asc" },
   })
 
@@ -103,9 +103,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
       },
       include: {
         practiceClient: true,
+        requestedCategory: { select: { name: true, parent: { select: { name: true } } } },
         openingNotices: {
           where: canManageOpenings ? withdrawableWaitlistOpeningWhere(now) : { id: { in: [] } },
-          select: { id: true, startsAt: true, providerUserId: true, timedOffer: { select: { expiresAt: true } } },
+          select: { id: true, startsAt: true, providerUserId: true, primaryServiceVariantId: true, timedOffer: { select: { expiresAt: true } } },
           orderBy: [{ startsAt: "asc" }, { id: "asc" }],
         },
       },
@@ -125,6 +126,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
   const waitlistVariantIds = [...new Set(waitlistEntries.flatMap((entry) => [
     entry.primaryServiceVariantId,
     ...entry.addOnServiceVariantIds,
+    ...entry.openingNotices.map(({ primaryServiceVariantId }) => primaryServiceVariantId),
   ]).filter(Boolean) as string[])]
   const waitlistVariants = await prisma.serviceVariant.findMany({
     where: { id: { in: waitlistVariantIds }, serviceType: { practiceId: membership.practiceId } },
@@ -214,8 +216,10 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
         <CardContent className="space-y-3">
           {statusMessage && <p role="status" className="text-sm">{statusMessage}</p>}
           {waitlistEntries.length > 0 ? waitlistEntries.map((entry) => {
+            const category = entry.requestedCategory
             const serviceLabels = [
-              entry.primaryServiceVariantId ? variantLabelById.get(entry.primaryServiceVariantId) : null,
+              category ? `Any service in ${category.parent ? `${category.parent.name} / ${category.name}` : category.name}`
+                : entry.primaryServiceVariantId ? variantLabelById.get(entry.primaryServiceVariantId) : null,
               ...entry.addOnServiceVariantIds.map((id) => variantLabelById.get(id)),
             ].filter(Boolean)
             const startHelpId = `waitlist-start-help-${entry.id}`
@@ -257,12 +261,16 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                   <div className="space-y-4">
                     {canManageOpenings && canChangeCalendarLocation(scope, locationId) && <StaffWaitlistOpeningControls
                       practiceId={membership.practiceId} entryId={entry.id} client={client}
-                      providers={entry.primaryServiceVariantId ? eligibleProviders : []} providerId={entry.preferredProviderId}
+                      providers={entry.primaryServiceVariantId || (entry.requestedCategoryId && membership.practice.bookingPolicy?.waitlistCategoryRanking)
+                        ? eligibleProviders : []} providerId={entry.preferredProviderId}
                       timezone={membership.practice.timezone}
                       timedEnabled={membership.practice.bookingPolicy?.waitlistTimedOffers === true}
-                      notices={entry.openingNotices}
+                      notices={entry.openingNotices.map((notice) => ({
+                        ...notice,
+                        serviceLabel: variantLabelById.get(notice.primaryServiceVariantId ?? entry.primaryServiceVariantId ?? ""),
+                      }))}
                     />}
-                  {canConvertAtVenue && canChangeCalendarLocation(scope, locationId)
+                  {entry.primaryServiceVariantId && canConvertAtVenue && canChangeCalendarLocation(scope, locationId)
                     && eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     <div className="space-y-2">

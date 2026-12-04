@@ -20,6 +20,7 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
     where: scope,
     select: {
       id: true, status: true, expiresAt: true, emailNotices: true, smsConsentedAt: true, smsWithdrawnAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
+      requestedCategory: { select: { name: true, parent: { select: { name: true } } } },
       addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
       preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
       practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
@@ -65,7 +66,9 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
           : null
         return (
           <AppSurface key={row.id} title={practice.name} description={statusLabels[status]} contentClassName="grid gap-3">
-            {row.primaryServiceVariantId ? <p>{variantLabels.get(row.primaryServiceVariantId) ?? "Requested service"}</p> : null}
+            {row.requestedCategory ? <p>Any service in {row.requestedCategory.parent
+              ? `${row.requestedCategory.parent.name} / ${row.requestedCategory.name}` : row.requestedCategory.name}</p>
+              : row.primaryServiceVariantId ? <p>{variantLabels.get(row.primaryServiceVariantId) ?? "Requested service"}</p> : null}
             {row.addOnServiceVariantIds.length ? (
               <p className="text-sm">Add-ons {row.addOnServiceVariantIds.map((id) => variantLabels.get(id) ?? "Requested add-on").join(", ")}</p>
             ) : null}
