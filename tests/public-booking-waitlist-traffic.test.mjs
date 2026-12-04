@@ -1,3 +1,5 @@
+import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
@@ -385,6 +387,8 @@ function loadWaitlistAction({
           return typeof value === "string" ? value.trim().toLowerCase() : ""
         },
       },
+      "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+      "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
       "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,

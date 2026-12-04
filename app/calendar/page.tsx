@@ -1,3 +1,4 @@
+import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
@@ -129,7 +130,7 @@ export default async function CalendarPage({
     )
   }
 
-  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments } = workspaceData
+  const { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, waitlistBusyBlocks, transferredAppointments } = workspaceData
   const preferences = normalizeCalendarPreferences(preferenceRow?.calendarPreferences ?? {})
   const providers = therapists.map((therapist) => ({
     id: therapist.userId,
@@ -156,6 +157,10 @@ export default async function CalendarPage({
     })),
     ...externalBusyBlocks.map((busyBlock) => buildExternalCalendarBusyWorkspaceEvent(busyBlock)),
     ...crossPracticeBusyBlocks.map(buildCrossPracticeBusyWorkspaceEvent),
+    ...waitlistBusyBlocks.map((block, index) => ({
+      ...buildCrossPracticeBusyWorkspaceEvent(block, crossPracticeBusyBlocks.length + index),
+      title: block.offer.practiceId === practice.id ? "Waitlist hold" : "Busy",
+    })),
   ]
   const providerAvailability = [
     ...availabilityRules.map((rule) => ({
@@ -359,7 +364,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
     listTransferredPracticeCalendarAppointments(prisma, { practiceId, practitionerId: userId, windowStart, windowEnd }),
   ])
   const providerIds = therapists.map((therapist) => therapist.userId)
-  const [externalBusyBlocks, crossPracticeBusyBlocks] = providerIds.length > 0
+  const [externalBusyBlocks, crossPracticeBusyBlocks, waitlistBusyBlocks] = providerIds.length > 0
     ? await Promise.all([prisma.externalCalendarBusyBlock.findMany({
       where: {
         ownerUserId: { in: providerIds },
@@ -392,14 +397,25 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       select: { ownerUserId: true, startsAt: true, endsAt: true },
       take: 501,
       orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
+    }), prisma.bookingWaitlistTimedReservation.findMany({
+      where: {
+        ownerUserId: { in: providerIds },
+        startsAt: { lt: windowEnd },
+        endsAt: { gt: windowStart },
+        offer: activeWaitlistTimedOfferWhere(new Date()),
+      },
+      select: { ownerUserId: true, startsAt: true, endsAt: true, offer: { select: { practiceId: true } } },
+      take: 501,
+      orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
     })])
-    : [[], []]
+    : [[], [], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.
-  if (events.length > 500 || externalBusyBlocks.length > 500 || crossPracticeBusyBlocks.length > 500 || transferredAppointments.length > 500) {
+  if (events.length > 500 || externalBusyBlocks.length > 500 || crossPracticeBusyBlocks.length > 500
+    || waitlistBusyBlocks.length > 500 || transferredAppointments.length > 500) {
     throw new Error("Calendar snapshot exceeds its complete-read limit.")
   }
-  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, transferredAppointments,
+  return { events, therapists, preferenceRow, availabilityRules, scheduleIntervals, externalBusyBlocks, crossPracticeBusyBlocks, waitlistBusyBlocks, transferredAppointments,
     loadedPracticeWindow: { start: windowStart.toISOString(), end: windowEnd.toISOString() } }
 }
 

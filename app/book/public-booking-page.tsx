@@ -213,7 +213,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const exactOption = notice ? await resolveWaitlistOpening(prisma, notice) : null
   if (notice && !exactOption) return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
   const waitlistOpening = notice && exactOption
-    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption }
+    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
+      expiresAt: notice.timedOffer?.expiresAt.toISOString() }
     : undefined
 
   const bookableServices = practice.serviceTypes

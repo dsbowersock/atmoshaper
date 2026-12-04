@@ -92,11 +92,7 @@ export async function getServiceVariantsForScheduling({
   return variants
 }
 
-export function serviceResourceIds(variant: ServiceVariantForScheduling) {
-  return variant.resourceRequirements
-    .filter((requirement) => requirement.resource.active)
-    .map((requirement) => requirement.resourceId)
-}
+export { serviceResourceIds } from "@/lib/service-catalog"
 
 export function serviceSnapshotForCreate(variant: ServiceVariantForScheduling) {
   return buildServiceSnapshot({ service: variant.serviceType, variant })

@@ -22,6 +22,8 @@ import {
 } from "@/lib/booking-waitlist"
 import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
+import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
+import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
@@ -881,11 +883,11 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
 
+    const notice = publicRequest?.waitlistOpeningId ? await readWaitlistOpening(tx, publicRequest.waitlistOpeningId, {
+      userId, guestEmail: clientIdentity?.guestEmail,
+    }) : null
     let exactOpening
     if (publicRequest?.waitlistOpeningId) {
-      const notice = await readWaitlistOpening(tx, publicRequest.waitlistOpeningId, {
-        userId, guestEmail: clientIdentity?.guestEmail,
-      })
       const selection = notice && !notice.claimedBookingGroupId && waitlistOpeningSelection(notice)
       if (!selection || selection.practiceId !== practiceId || selection.primaryServiceVariantId !== primaryServiceVariantId
         || JSON.stringify(selection.addOnServiceVariantIds) !== JSON.stringify(addOnServiceVariantIds)
@@ -923,6 +925,11 @@ async function createBookingSequenceMutation({
         && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
+    }
+    if (notice?.timedOffer && !sameWaitlistReservations(
+      notice.timedOffer.reservations, reservationsForWaitlistOption(option, waitlistReservationRooms(context.variants)),
+    )) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
 
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
@@ -1123,8 +1130,11 @@ async function createBookingSequenceMutation({
         timeZone: context.practice.timezone,
       })
       await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt, timezone: context.practice.timezone })
-      await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt })
-      await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt })
+      const heldNoticeId = exactOpening?.heldNoticeId
+      await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt,
+        excludeWaitlistNoticeId: heldNoticeId })
+      await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt,
+        excludeWaitlistNoticeId: heldNoticeId })
 
       const plan = buildCalendarCreationPlan({
         flow: "CLIENT_REQUEST",
@@ -1218,6 +1228,16 @@ async function createBookingSequenceMutation({
           resourceIds,
         },
       })
+    }
+    if (notice?.timedOffer) {
+      // The offer yields to approval, payment or confirmation only if this
+      // transaction commits every ordinary booking record.
+      const now = new Date()
+      const transferred = await tx.bookingWaitlistTimedOffer.updateMany({
+        where: { ...activeWaitlistTimedOfferWhere(now), noticeId: notice.id, recipientUserId: notice.timedOffer.recipientUserId },
+        data: { claimedAt: now },
+      })
+      if (transferred.count !== 1) throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     if (publicRequest?.waitlistOpeningId) {
       // Retain the receipt across the refresh after the booking removes the opening.

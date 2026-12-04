@@ -199,8 +199,8 @@ export function sendCalendarImportEmail(email: string, actorId: string): Promise
   )
 }
 
-/** First-come notices share the practice email budget and carry only the opening link. */
-export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string): Promise<MailResult> {
+/** Opening notices share the practice email budget and omit appointment and recipient details. */
+export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string, expiresAt?: Date): Promise<MailResult> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return Promise.resolve({ delivered: false, notAttempted: true })
   }
@@ -208,7 +208,9 @@ export function sendWaitlistOpeningEmail(email: string, url: string, practiceId:
     "WAITLIST_OPENING",
     { name: "", address: email },
     `An appointment opening from ${PUBLIC_PRODUCT_IDENTITY.name}`,
-    `A time that fits your waitlist request has opened. View the opening and book if it is still available.\n\n${url}`,
+    expiresAt
+      ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.\n\n${url}`
+      : `A time that fits your waitlist request has opened. View the opening and book if it is still available.\n\n${url}`,
     practiceId,
   )
 }

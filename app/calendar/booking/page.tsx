@@ -304,6 +304,20 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   </div>
 
                   <Separator />
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="mb-2 font-medium">Appointment waitlist</legend>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="waitlistTimedOffers" defaultChecked={policy.waitlistTimedOffers}
+                        className="h-4 w-4 shrink-0 accent-primary" />
+                      <span>Reserve openings for one verified client</span>
+                    </label>
+                    <div className="space-y-2">
+                      <Label htmlFor="waitlistOfferMinutes">Timed offer minutes</Label>
+                      <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required
+                        defaultValue={policy.waitlistOfferMinutes} />
+                    </div>
+                  </fieldset>
+                  <Separator />
                   <div className="grid gap-4 md:grid-cols-4">
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="publicLocationLabel">Public location label</Label>

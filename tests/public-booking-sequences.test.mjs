@@ -106,6 +106,7 @@ test("client availability shows a 30-minute appointment and excludes private-tim
     calendarAvailabilityOverride: query(),
     calendarEvent: { findMany: async () => providerBlocks },
     calendarResourceBooking: { findMany: async () => resourceBlocks },
+    bookingWaitlistTimedReservation: { findMany: async () => [] },
     providerBookingCapacityRule: query(),
     appointment: query(),
   }
@@ -180,6 +181,7 @@ test("offers a contiguous add-on across the autumn clock change", async () => {
     calendarAvailabilityOverride: query(),
     calendarEvent: query(),
     calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(),
     providerBookingCapacityRule: query(),
     appointment: query(),
   }
@@ -237,6 +239,7 @@ function bookingFixture({ enabled, approvalMode, blocks = [], staffVisibility })
       calendarAvailabilityOverride: delegate([]),
       calendarEvent: delegate(blocks),
       calendarResourceBooking: delegate([]),
+      bookingWaitlistTimedReservation: delegate([]),
       providerBookingCapacityRule: delegate([]),
       appointment: delegate([]),
     },

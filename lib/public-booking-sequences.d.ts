@@ -55,6 +55,9 @@ export type PublicBookingSequenceContext = {
     enabled: boolean
     publicRosterConfigured: boolean
     dailyAppointmentLimit?: number | null
+    minNoticeMinutes: number
+    waitlistTimedOffers: boolean
+    waitlistOfferMinutes: number
   }
   variants: any[]
   selections: any[]
@@ -92,7 +95,7 @@ export function publicBookingSequenceOptions(input: {
   draftPreview?: boolean
   publicationCheck?: boolean
   catalogOnly?: boolean
-  exactOpening?: { startsAt: string; optionKey: string }
+  exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
 }): Promise<PublicBookingSequenceContext>

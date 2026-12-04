@@ -1,3 +1,5 @@
+import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
@@ -224,6 +226,7 @@ function loadBookingCreateAction({
   requiresPrepayment = false,
   cardReservePractice = null,
   waitlistSelection = null,
+  timedOffer = null,
   replacementSource = null,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
@@ -409,6 +412,17 @@ function loadBookingCreateAction({
             return { name: "Account Person", email: "account@example.com" }
           },
         },
+        bookingWaitlistTimedOffer: {
+          async updateMany({ where, data }) {
+            assert.equal(where.noticeId, WAITLIST_OPENING_ID)
+            assert.equal(where.recipientUserId, sessionUserId)
+            assert.equal(where.claimedAt, null)
+            assert.ok(data.claimedAt < timedOffer.expiresAt)
+            assert.ok(staged.bookingRows[0].appointments.every(({ id }) => id))
+            events.push("timed-hold-transferred")
+            return { count: 1 }
+          },
+        },
         bookingWaitlistOpeningNotice: {
           async updateMany({ where, data }) {
             assert.equal(where.id, WAITLIST_OPENING_ID)
@@ -519,13 +533,15 @@ function loadBookingCreateAction({
     publicBookingActionsSource,
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
+      "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+      "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
       "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
       "@/lib/booking-waitlist-openings": {
         validWaitlistOpeningId: (id) => id === WAITLIST_OPENING_ID,
         readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
-          && caller.userId === sessionUserId ? { claimedBookingGroupId: null } : null,
+          && caller.userId === sessionUserId ? { id: WAITLIST_OPENING_ID, claimedBookingGroupId: null, timedOffer } : null,
         waitlistOpeningSelection: () => waitlistSelection,
       },
       "server-only": {},
@@ -845,17 +861,25 @@ describe("public booking create traffic", () => {
   })
 
   for (const card of [false, true]) {
-    it(`uses the usual ${card ? "card consent" : "full payment"} hold for the exact waitlist opening`, async () => {
+    it(`takes a timed waitlist offer into the ordinary ${card ? "card consent" : "full payment"} hold`, async () => {
       const cardReservePractice = card
         ? { cardReserveFeeCents: 1000, cardReserveCancelHours: 24, cardReserveGraceMinutes: 15 } : null
       const option = { ...BUFFERED_BOOKING_OPTION, status: "CONFIRMED" }
       const waitlistSelection = {
         practiceId: "practice-1", primaryServiceVariantId: "primary-60", addOnServiceVariantIds: ["addon-15"],
         requestedPressureLevel: 3, preferredProviderId: "provider-1",
-        exactOpening: { startsAt: BOOKING_START, optionKey: BUFFERED_BOOKING_SEQUENCE_KEY },
+        exactOpening: { startsAt: BOOKING_START, optionKey: BUFFERED_BOOKING_SEQUENCE_KEY, heldNoticeId: WAITLIST_OPENING_ID },
+      }
+      const timedOffer = { recipientUserId: "buyer", expiresAt: new Date(Date.now() + 12 * 60_000),
+        reservations: [
+          { sortOrder: 0, ownerUserId: "provider-1", startsAt: new Date("2026-09-02T13:45:00Z"),
+            endsAt: new Date("2026-09-02T16:00:00Z"), resourceIds: [] },
+          { sortOrder: 1, ownerUserId: "provider-1", startsAt: new Date("2026-09-02T16:00:00Z"),
+            endsAt: new Date("2026-09-02T16:15:00Z"), resourceIds: [] },
+        ],
       }
       const available = loadBookingCreateAction({
-        sessionUserId: "buyer", requiresPrepayment: !card, cardReservePractice, waitlistSelection,
+        sessionUserId: "buyer", requiresPrepayment: !card, cardReservePractice, waitlistSelection, timedOffer,
         squareMerchant: readySquareSeller, solverOptions: [option],
       })
       const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
@@ -877,6 +901,9 @@ describe("public booking create traffic", () => {
       assert.equal(available.bookingRows[0].prepayment.policyVersion, input.prepaymentPolicyVersion)
       if (card) assert.equal(available.bookingRows[0].prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
       assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
+      assert.equal(available.events.filter((event) => event === "timed-hold-transferred").length, 1)
+      assert.equal(available.bookingRows[0].prepayment.expiresAt.toISOString(), BOOKING_START)
+      assert.notEqual(+available.bookingRows[0].prepayment.expiresAt, +timedOffer.expiresAt)
       assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")
     })
   }

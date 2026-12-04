@@ -149,10 +149,7 @@ export function formatWaitlistWindows(value: Prisma.JsonValue | null, timeZone: 
   ))
 }
 
-/** Expiry is derived from persisted time so read and reservation paths agree. */
-export function openWaitlistEntryWhere(now: Date): Prisma.BookingWaitlistEntryWhereInput {
-  return { status: "OPEN", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }
-}
+export { openWaitlistEntryWhere } from "./waitlist-timed-occupancy.js"
 
 /** Checks strict choices against the complete client-facing visit and leaves legacy choices flexible. */
 export function appointmentMatchesWaitlistRequirements(

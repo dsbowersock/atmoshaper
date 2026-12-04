@@ -2642,6 +2642,7 @@ model Practice {
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
   waitlistCancellationReleases BookingWaitlistCancellationRelease[]
+  waitlistTimedOffers BookingWaitlistTimedOffer[]
   stripeMerchant PracticeStripeMerchant?
   squareMerchant PracticeSquareMerchant?
   calendarAuditLogs CalendarAuditLog[]
@@ -3116,6 +3117,8 @@ model BookingPolicy {
   proximityNoticeEnabled Boolean              @default(false)
   proximityRadiusMiles  Int                   @default(45)
   requireClientAccount  Boolean               @default(false)
+  waitlistTimedOffers   Boolean               @default(false)
+  waitlistOfferMinutes  Int                   @default(15)
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   practice              Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -3323,7 +3326,7 @@ model BookingWaitlistCancellationRelease {
   @@index([practiceId])
 }
 
-// A first-come notice is bound to one released reservation and one recipient.
+// An opening notice binds an exact release to its recipient. Only a timed offer reserves capacity.
 model BookingWaitlistOpeningNotice {
   id                  String   @id @default(uuid())
   releaseEventId      String
@@ -3338,9 +3341,39 @@ model BookingWaitlistOpeningNotice {
   createdAt           DateTime @default(now())
   entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)
+  timedOffer          BookingWaitlistTimedOffer?
 
   @@unique([releaseEventId, recipientEmail], map: "BookingWaitlistOpeningNotice_release_recipient_key")
   @@index([entryId])
+}
+
+// The offer's deadline protects the opening until the ordinary booking takes over.
+model BookingWaitlistTimedOffer {
+  noticeId        String   @id
+  practiceId      String
+  recipientUserId String
+  expiresAt       DateTime
+  claimedAt       DateTime?
+  notice          BookingWaitlistOpeningNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  practice        Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  reservations    BookingWaitlistTimedReservation[]
+
+  @@index([practiceId, recipientUserId, expiresAt])
+}
+
+// One row per service item preserves prep, processing, cleanup and the exact rooms the offer reserved.
+model BookingWaitlistTimedReservation {
+  noticeId    String
+  sortOrder   Int
+  ownerUserId String
+  startsAt    DateTime
+  endsAt      DateTime
+  resourceIds String[]
+  offer       BookingWaitlistTimedOffer @relation(fields: [noticeId], references: [noticeId], onDelete: Cascade)
+
+  @@id([noticeId, sortOrder])
+  @@index([ownerUserId, startsAt])
+  @@index([resourceIds], type: Gin)
 }
 
 model PractitionerCalendarRevision {

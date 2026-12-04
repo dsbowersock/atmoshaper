@@ -13,6 +13,7 @@ import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { hasResourceConflict } from "@/lib/service-catalog"
+import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { assertCanManageTherapistSchedule, lockCalendarOperatorAccess } from "./access"
 
 const ACTIVE_EVENT_STATUSES = ["REQUESTED", "CONFIRMED", "ACTIVE"] as const
@@ -28,18 +29,40 @@ export class OutsideProviderAvailabilityError extends Error {
   }
 }
 
+/** Only a recipient-verified exact claim passes its own notice ID to the shared conflict guards. */
+async function hasWaitlistReservationConflict(
+  db: CalendarDb,
+  scope: Prisma.BookingWaitlistTimedReservationWhereInput,
+  startsAt: Date,
+  endsAt: Date,
+  excludeWaitlistNoticeId?: string,
+) {
+  return Boolean(await db.bookingWaitlistTimedReservation.findFirst({
+    where: {
+      ...scope,
+      startsAt: { lt: endsAt },
+      endsAt: { gt: startsAt },
+      offer: activeWaitlistTimedOfferWhere(new Date()),
+      ...(excludeWaitlistNoticeId ? { noticeId: { not: excludeWaitlistNoticeId } } : {}),
+    },
+    select: { noticeId: true },
+  }))
+}
+
 export async function assertNoCalendarEventConflict({
   db = prisma,
   ownerUserId,
   startsAt,
   endsAt,
   excludeEventId,
+  excludeWaitlistNoticeId,
 }: {
   db?: CalendarDb
   ownerUserId: string
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeWaitlistNoticeId?: string
 }) {
   const events = await db.calendarEvent.findMany({
     where: {
@@ -57,7 +80,8 @@ export async function assertNoCalendarEventConflict({
     },
   })
 
-  if (endsAt <= startsAt || events.length > 0) {
+  if (endsAt <= startsAt || events.length > 0
+    || await hasWaitlistReservationConflict(db, { ownerUserId }, startsAt, endsAt, excludeWaitlistNoticeId)) {
     throw new CalendarReservationConflictError("That calendar time is no longer available.")
   }
 
@@ -75,12 +99,14 @@ export async function assertNoResourceConflict({
   startsAt,
   endsAt,
   excludeEventId,
+  excludeWaitlistNoticeId,
 }: {
   db?: CalendarDb
   resourceIds: string[]
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeWaitlistNoticeId?: string
 }) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   if (uniqueResourceIds.length === 0) return
@@ -102,7 +128,9 @@ export async function assertNoResourceConflict({
     },
   })
 
-  if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })) {
+  if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })
+    || await hasWaitlistReservationConflict(db, { resourceIds: { hasSome: uniqueResourceIds } },
+      startsAt, endsAt, excludeWaitlistNoticeId)) {
     throw new CalendarReservationConflictError("A required room or resource is no longer available.")
   }
 }

@@ -86,6 +86,7 @@ export type BookingOptionModel = {
   waitlistOpening?: {
     id: string
     option: SequenceOption
+    expiresAt?: string
     addOnServiceVariantIds: string[]
     requestedPressureLevel: number
     preferredProviderId: string
@@ -948,6 +949,10 @@ export function BookingPicker({
                   <div className="space-y-1 px-4 text-sm sm:px-6">
                     <p>Arrival {timeLabel(opening.option.startsAt, model.timeZone)}</p>
                     <p>Finish {timeLabel(opening.option.endsAt, model.timeZone)}</p>
+                    {opening.expiresAt && <p>Reserved for you until <time dateTime={opening.expiresAt}>
+                      {new Intl.DateTimeFormat("en-US", { timeZone: model.timeZone, month: "short", day: "numeric",
+                        hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(opening.expiresAt))}
+                    </time>.</p>}
                     {model.locationLabel && <p>{model.locationLabel}</p>}
                     <ul className="list-disc pl-5">{opening.option.items.map((item, index) => {
                       const variant = terms[index]?.variant
