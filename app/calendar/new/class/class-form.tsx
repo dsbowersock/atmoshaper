@@ -5,11 +5,13 @@ import { createClassAction } from "@/app/calendar/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MAX_CLASS_OCCURRENCES } from "@/lib/class-recurrence"
 
 type Option = { id: string; label: string }
 
-export function ClassForm({ practiceId, defaultStartsAt, services, instructors, rooms }: {
+export function ClassForm({ practiceId, timezone, defaultStartsAt, services, instructors, rooms }: {
   practiceId: string
+  timezone: string
   defaultStartsAt: string
   services: Option[]
   instructors: Option[]
@@ -23,10 +25,16 @@ export function ClassForm({ practiceId, defaultStartsAt, services, instructors, 
   const [room, setRoom] = useState("")
   const [capacity, setCapacity] = useState("8")
   const [published, setPublished] = useState(false)
+  const [repeat, setRepeat] = useState("none")
+  const [sessionCount, setSessionCount] = useState("4")
+  const recurring = repeat !== "none"
+  const count = Number(sessionCount)
+  const validCount = Number.isInteger(count) && count >= 2 && count <= MAX_CLASS_OCCURRENCES
 
   return (
     <form action={submit} className="grid gap-4">
       <input type="hidden" name="practiceId" value={practiceId} />
+      <input type="hidden" name="scheduleTimezone" value={timezone} />
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="title">Class title</Label>
@@ -43,6 +51,23 @@ export function ClassForm({ practiceId, defaultStartsAt, services, instructors, 
           <Input id="capacity" name="capacity" type="number" min="1" value={capacity} onChange={(event) => setCapacity(event.target.value)} required />
         </div>
         <ClassSelect label="Room or resource" name="roomResourceId" value={room} onChange={setRoom} options={rooms} required={published} />
+        <div className="space-y-2">
+          <Label htmlFor="repeat">Repeat</Label>
+          <select id="repeat" name="repeat" value={repeat} onChange={(event) => setRepeat(event.target.value)}
+            className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm">
+            <option value="none">Does not repeat</option>
+            <option value="weekly">Weekly</option>
+            <option value="every-other-week">Every other week</option>
+          </select>
+        </div>
+        {recurring && (
+          <div className="space-y-2">
+            <Label htmlFor="sessionCount">Number of sessions</Label>
+            <Input id="sessionCount" name="sessionCount" type="number" min="2" max={MAX_CLASS_OCCURRENCES}
+              value={sessionCount} onChange={(event) => setSessionCount(event.target.value)} aria-describedby="sessionCountHint" required />
+            <p id="sessionCountHint" className="text-sm text-muted-foreground">Includes the first session. All dates use the same local start time in {timezone}.</p>
+          </div>
+        )}
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="clientVisible" checked={published} onChange={(event) => setPublished(event.target.checked)} />
@@ -50,7 +75,9 @@ export function ClassForm({ practiceId, defaultStartsAt, services, instructors, 
       </label>
       {published && rooms.length === 0 && <p className="text-sm text-muted-foreground">Add an active room in the service catalog to publish a client-facing class.</p>}
       {result.message && <p role="alert" className="text-sm text-destructive">{result.message}</p>}
-      <Button type="submit" disabled={pending || (published && rooms.length === 0)}>{pending ? "Creating class…" : "Create class"}</Button>
+      <Button type="submit" disabled={pending || (published && rooms.length === 0)}>
+        {pending ? (recurring ? "Creating sessions…" : "Creating class…") : recurring ? (validCount ? `Create ${count} sessions` : "Create sessions") : "Create class"}
+      </Button>
     </form>
   )
 }
