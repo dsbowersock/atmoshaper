@@ -584,14 +584,26 @@ test("published social links carry the selected service and current booking term
   }
 })
 
+async function submitPublicPageAction(button: Locator) {
+  await expect.poll(() => button.evaluate((node) =>
+    Object.keys(node.closest("form") ?? node).some((name) => name.startsWith("__reactProps")),
+  )).toBe(true)
+  if (test.info().project.use.hasTouch) await button.tap()
+  else await button.click()
+}
+
 async function publishServiceAction(page: Page, settingsPath: string, service: string, action: "Book" | "Request" | "Call", phone?: string) {
   const controls = main(page).getByRole("form", { name: `Public action for ${service}`, exact: true })
   const choice = controls.getByRole("combobox", { name: "Public action", exact: true })
   await choice.selectOption({ label: action })
   if (phone !== undefined) await controls.getByLabel("Public phone number for Call").fill(phone)
-  const saved = page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST")
-  await controls.getByRole("button", { name: "Save public action" }).press("Enter")
-  expect(await (await saved).finished()).toBeNull()
+  const [saved] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes(settingsPath) && response.request().method() === "POST"),
+    submitPublicPageAction(controls.getByRole("button", { name: "Save public action" })),
+  ])
+  // Next can keep streaming the redirect after a successful POST. The visible
+  // confirmation and the subsequent public route checks verify completion.
+  expect(saved.ok()).toBeTruthy()
   await expect(main(page).getByText("Public service action saved.", { exact: true })).toBeVisible()
   await expect(choice.locator("option:checked")).toHaveText(action)
 }
@@ -756,26 +768,26 @@ test("published service actions can first publish, withdraw, and republish a Cal
   try {
     await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { enabled: false, requireClientAccount: true } })
     await page.goto(settingsPath)
-    await main(page).getByRole("button", { name: "Save public page settings" }).press("Enter")
+    await submitPublicPageAction(main(page).getByRole("button", { name: "Save public page settings" }))
     await expect(main(page).getByText("Public page settings saved.", { exact: true })).toBeVisible()
     await publishServiceAction(page, settingsPath, "Policy massage", "Call", "+1 202 555 0103")
     const direct = await page.request.get(`${bookPath}?service=${practice.variantId}&source=owned-action`)
     expect(direct.ok()).toBeTruthy()
     expect(await direct.text()).not.toContain(phoneHref)
 
-    await main(page).getByRole("button", { name: "Publish booking page", exact: true }).press("Enter")
+    await submitPublicPageAction(main(page).getByRole("button", { name: "Publish booking page", exact: true }))
     await expect(main(page).getByText("Booking page published.", { exact: true })).toBeVisible()
     await page.goto(bookPath)
     await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveAttribute("href", phoneHref)
 
     await page.goto(settingsPath)
-    await main(page).getByRole("button", { name: "Unpublish booking page" }).press("Enter")
+    await submitPublicPageAction(main(page).getByRole("button", { name: "Unpublish booking page" }))
     await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
     await page.goto(bookPath)
     await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveCount(0)
 
     await page.goto(settingsPath)
-    await main(page).getByRole("button", { name: "Publish booking page", exact: true }).press("Enter")
+    await submitPublicPageAction(main(page).getByRole("button", { name: "Publish booking page", exact: true }))
     await expect(main(page).getByText("Booking page published.", { exact: true })).toBeVisible()
     expect((await serviceActionAvailability(page, practice.id, practice.variantId)).status()).toBe(400)
     await page.context().clearCookies()

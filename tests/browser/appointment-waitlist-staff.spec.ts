@@ -91,6 +91,7 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
       releaseEventId: automaticReleaseId, entryId: entries[0].id, recipientEmail: oldest.email,
       startsAt: second, optionKey: "synthetic-issued-option", providerUserId: owner.id,
       primaryServiceVariantId: variant.id, deliveryAttemptedAt: new Date(), withdrawnAt: new Date(),
+      withdrawalEmailAttemptedAt: new Date(), withdrawalEmailDeliveredAt: new Date(),
     } })
     const pending = await prisma.bookingWaitlistOpeningNotice.create({ data: {
       releaseEventId: automaticReleaseId, entryId: entries[1].id, recipientEmail: selected.email,
@@ -182,7 +183,7 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
     await clientPage.goto(alertLink)
     await expect(clientPage.getByRole("main").getByRole("button", { name: "Request selected time", exact: true })).toBeVisible()
     await outsiderPage.goto(alertLink)
-    await expect(outsiderPage.getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
+    await expect(outsiderPage.locator("main:visible").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
 
     const audits = await prisma.calendarAuditLog.findMany({ where: { practiceId, action: "WAITLIST_STAFF_RELEASED" } })
     expect(audits.map(({ actorUserId, metadata }) => ({ actorUserId, metadata }))).toEqual([{

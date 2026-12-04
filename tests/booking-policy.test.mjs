@@ -15,9 +15,10 @@ import {
 
 describe("booking policy defaults", () => {
   it("keeps existing public booking behavior when no policy row exists", () => {
-    assert.deepEqual(normalizeBookingPolicy(null), BOOKING_POLICY_DEFAULTS)
+    const normalizedDefaults = { ...BOOKING_POLICY_DEFAULTS, waitlistReleaseMode: "FIRST_COME" }
+    assert.deepEqual(normalizeBookingPolicy(null), normalizedDefaults)
     assert.deepEqual(normalizeBookingPolicy({ maxAdvanceDays: 14, approvalMode: "AUTO_CONFIRM" }), {
-      ...BOOKING_POLICY_DEFAULTS,
+      ...normalizedDefaults,
       maxAdvanceDays: 14,
       approvalMode: "AUTO_CONFIRM",
     })

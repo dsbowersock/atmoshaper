@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import * as bookingPolicy from "../lib/booking-policy.js"
 import * as waitlistCategoryRanking from "../lib/booking-waitlist-category-ranking.ts"
 import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
@@ -139,6 +140,11 @@ test("an unexpired consumed guest notice shows only the accepted terms after can
 const operatorActionSources = await Promise.all(["access", "booking", "events"].map((name) => (
   readFile(new URL(`../app/calendar/actions/${name}.ts`, import.meta.url), "utf8")
 )))
+const waitlistReleasePolicyPath = "lib/booking-waitlist-release-policy.ts"
+const waitlistReleasePolicySource = await readFile(new URL(`../${waitlistReleasePolicyPath}`, import.meta.url), "utf8")
+const waitlistReleasePolicy = load(waitlistReleasePolicySource, waitlistReleasePolicyPath, {
+  "server-only": {}, "@/lib/booking-policy": bookingPolicy,
+})
 
 /** Expose the preflight snapshot and the later locked view at the real action boundary. */
 function revokedOperatorFixture({
@@ -176,7 +182,8 @@ function revokedOperatorFixture({
   Object.assign(deps, { "./access": access, "./revalidation": { revalidateCalendarRoutes() {} },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
   const booking = load(operatorActionSources[1], "booking.ts", {
-    ...deps, "@/lib/booking-policy": {}, "@/lib/public-booking-url": publicBookingUrl,
+    ...deps, "@/lib/booking-policy": bookingPolicy, "@/lib/public-booking-url": publicBookingUrl,
+    "@/lib/booking-waitlist-release-policy": waitlistReleasePolicy,
   })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,
     "@/lib/practice-payments/booking-prepayment": bookingPrepayment,
