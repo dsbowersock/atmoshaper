@@ -383,6 +383,16 @@ The exact #191 source passed both resource-allocation device cases, 160 focused 
 
 #192 is eligible. #205 and #209 are reconciling against this integration.
 
+### Batch 30 · On-site walk-ins
+
+**Integrated head** `5ecc7c33dabbb0b3addedbdfbe3a199c60f754f3` · **Ticket** #209
+
+Authorized staff can record arriving clients, mark them left, or start a booking from their queue. A configured countdown survives refresh. The booking checks current location, provider, and resource eligibility using the shared Calendar allocator. A successful transaction reserves the actual resources and marks the arrival booked. Advance appointment waitlist entries and notices retain their separate scheduling workflow.
+
+All six exact desktop and mobile Chromium cases passed both before and after the independent merge. They verified countdown, current grants, denied openings, simultaneous bookings settling to one appointment, a free pooled room plus the named warmer, and public pooled-room contention. The independently integrated source passed 13 focused suites, 155 harness checks, full lint and TypeScript, Prisma, all 100 fresh migrations, and a populated upgrade preserving the earlier booking and waitlist data. Application and browser fixture blobs match the tested source.
+
+#209 has no direct dependents. #205 is reconciling and #192 remains active. #221 is also eligible.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -454,3 +464,7 @@ Local `0ebe4c1a` CI unit verification finished with 6,333 passes, 10 environment
 Published `62841744978e1c51efb2a8bcab33f951a0825635` added #191, #199, and #208. The prior head passed all four hosted Browser QA lanes, Browser build, the isolated offline-browser job, and both Android journeys. Its Code quality job was still installing Chromium when the new checkpoint superseded it. [Prior hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47257781466) · [Current hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790) · [Current Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552866)
 
 The local unit run on `62841744` exposed a public resource projection assertion tied to the earlier inline query and a separate Calendar test loader missing Next's link dependency. The projection test now checks the exact shared named and pooled selections. The Calendar loader exercises the same privacy assertions with a local link stand-in. Both failures were reproduced separately and the two files passed all 17 tests after the test-only correction.
+
+That run finished with 6,330 passes, eight failures, and 10 environment-dependent skips. The remaining six failures shared a service editor fixture missing the pure allocator import and empty legacy resource relation arrays. The editor fixture now supplies both, and all six cases passed the isolated retry. The exact-head Android Home job lost the emulator during the existing legacy-link case, and one hosted retry was requested. [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552866)
+
+The exact Codex review of `62841744` found that ordinary pay-at-appointment requests can leave the booking group requested after all staff approvals. This prevents confirmation and reminder delivery and rejects the delegated guest attendance link. The supported correction will preserve payment and sibling-approval checks and verify existing records. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794983671) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47262044402)

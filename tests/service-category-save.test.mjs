@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import { readServiceVariantSubmission, ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -29,7 +30,9 @@ function serviceEditor({ fullScheduling = true } = {}) {
       count: async ({ where }) => services.filter((row) => row.practiceId === where.practiceId && row.active && row.id !== where.id?.not).length,
       create: async ({ data }) => {
         const id = `service-${services.length + 1}`
-        const variants = data.variants.create.map((variant, index) => ({ ...variant, id: `${id}-variant-${index}` }))
+        const variants = data.variants.create.map((variant, index) => ({
+          ...variant, id: `${id}-variant-${index}`, resourceRequirements: [], resourcePoolRequirements: [],
+        }))
         const service = { ...data, id, variants }
         services.push(service)
         return service
@@ -48,6 +51,7 @@ function serviceEditor({ fullScheduling = true } = {}) {
     "next/navigation": { redirect: (path) => { throw new Error(path) } },
     "@/lib/prisma": { prisma },
     "@/lib/service-variant-editor": { readServiceVariantSubmission, ServiceCatalogSaveError },
+    "@/lib/calendar-resource-allocation.js": resourceAllocation,
     "@/lib/calendar-resource-name": { resourceNameKey: (value) => value.trim().toLowerCase() },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/membership": {
