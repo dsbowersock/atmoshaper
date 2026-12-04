@@ -13,3 +13,11 @@
 - Serializer seam. Compare fixed UTC literals at a daylight-saving fallback, inspect line folding and the generic fields, and verify stable identity across changed times and invalid-interval denial.
 - Browser seam. Check downloads from **My bookings**, guest management and delegated attendance on desktop and mobile. Use synthetic data that distinguishes client arrival and finish from the practice's wider reservation. Verify a requested booking, expired link, unrelated account, and cancellation while the details page remains open.
 - Run the focused booking and browser-harness tests, changed-file lint and TypeScript. Use the disposable loopback database with the existing provider-disabled browser harness.
+
+## December 4 local results
+
+The original serializer test failed before the export existed. Three serializer cases and seven existing booking cases passed on reconciled application head `50a45a47`, based on integration head `f0d3f9f7`. The browser lane inventory, workflow checks, changed-file lint, TypeScript, Prisma generation, and Prisma validation passed.
+
+The disposable database replayed all 112 starting migrations, then applied the inherited saved Calendar views migration. The new download journey passed on desktop and mobile Chromium at `50a45a47`. Both devices downloaded from the buyer, guest-management, and delegated-attendance pages. The file preserved the two distinct 1:30 a.m. instants of a New York daylight-saving fallback, left out practice reservation buffers and private details, and carried the same UID for the buyer and delegated guest. Requested bookings, alternate accounts, and expired guest links showed no download. The server rejected a download after cancellation from an already open page. The previous application checkpoint also passed both existing booking self-service journeys and both download journeys.
+
+These checks cover browser downloads and their file contents. Import into a third-party calendar app remains unverified.
