@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
+import { availabilityInTimeZone } from "@/lib/fixed-practice-locations"
 import { waitlistReleaseMode } from "@/lib/booking-policy"
 import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices, waitlistLocationId } from "@/lib/booking-waitlist"
@@ -300,13 +301,23 @@ export type WaitlistWorkingHoursRelease = {
 }
 type ReleasedCapacity = (ReleasedEvents[number] | WaitlistWorkingHoursRelease)[]
 
-// A changed schedule can also move the primary start grid. Test the exact
-// reservation against the pre-edit rules with the same slot generator.
-function wasOutsidePreviousHours(item: Option["items"][number], previous: WaitlistWorkingHoursRelease["previousHours"]) {
+/** Check whether a currently available sequence needs provider time opened by this edit. */
+function wasOutsidePreviousHours(item: Option["items"][number], event: WaitlistWorkingHoursRelease, fixedVenue: boolean) {
   const startsAt = new Date(item.startsAt)
   const occupiedStart = new Date(item.occupiedStartsAt)
   const occupiedEnd = new Date(item.occupiedEndsAt)
-  const { date, minute } = calendarDateParts(occupiedStart, previous.timeZone)
+  const { previousHours: previous } = event
+  if (fixedVenue) {
+    // The venue supplies the grid. Compare prior provider coverage only on
+    // the edited practice date, including the part of an overnight booking.
+    const editedStart = new Date(Math.max(+occupiedStart, Date.parse(event.startsAt)))
+    const editedEnd = new Date(Math.min(+occupiedEnd, Date.parse(event.endsAt)))
+    if (editedStart >= editedEnd) return false
+    const wasAvailable = availabilityInTimeZone(previous.timeZone, (date) => date === previous.date ? previous.intervals : [])
+    return !wasAvailable(editedStart, editedEnd)
+  }
+  // Without a venue, the provider's previous hours also supplied the grid.
+  const { date, minute } = calendarDateParts(item.sortOrder > 0 ? occupiedStart : startsAt, previous.timeZone)
   if (date !== previous.date) return false
   const dayOfWeek = new Date(`${date}T00:00:00.000Z`).getUTCDay()
   return !buildAvailabilitySlots({
@@ -315,6 +326,7 @@ function wasOutsidePreviousHours(item: Option["items"][number], previous: Waitli
     bufferBeforeMinutes: (+startsAt - +occupiedStart) / 60_000,
     rules: previous.intervals.map((interval) => ({ ...interval, dayOfWeek })),
     now: new Date(0),
+    includeRepeatedWallTime: true,
     ...(item.sortOrder > 0 ? { occupiedCandidate: { startsAt: occupiedStart, minute } } : {}),
   }).some((slot) => +slot.startsAt === +startsAt)
 }
@@ -326,7 +338,7 @@ function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string
 function usesReleasedCapacity(option: Option, events: ReleasedCapacity) {
   return option.items.some((item) => events.some((event) => {
     if ("previousHours" in event) {
-      return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
+      return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event, Boolean(option.fixedLocationId))
     }
     return (event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event))
       || event.resourceBookings.some((resource) => item.resourceBookings

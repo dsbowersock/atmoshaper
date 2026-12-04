@@ -59,6 +59,7 @@ test("draft reservations recheck the current category, while exact entries and i
   const reservation = { sortOrder: 0, ownerUserId: "provider", startsAt, endsAt, resourceIds: ["room-a"] }
   const reservations = [reservation]
   const { queryWaitlistOpening } = createCompiledModuleLoader(import.meta.url)(source, "booking-waitlist-openings.ts", {
+    "@/lib/fixed-practice-locations": {},
     "server-only": {}, "@/lib/auth-security": {}, "@/lib/calendar": {}, "@/lib/booking-policy": {},
     "@/lib/booking-waitlist-category-ranking": { selectCategoryWaitlistMatch },
     "@/lib/booking-waitlist": { appointmentMatchesWaitlistRequirements: () => true, waitlistLocationId: () => "" },

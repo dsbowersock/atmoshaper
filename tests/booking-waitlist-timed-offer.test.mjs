@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { normalizeBookingPolicy, waitlistReleaseMode } from "../lib/booking-policy.js"
+import * as calendar from "../lib/calendar.js"
+import { availabilityInTimeZone } from "../lib/fixed-practice-locations.ts"
 import { waitlistLocationId } from "../lib/booking-waitlist.ts"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "../lib/booking-waitlist-reservations.ts"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
@@ -73,7 +75,8 @@ test("timed matching preserves the released or previously held capacity footprin
   let candidates = otherOpenings
   let activeOffers = []
   const { matchWaitlistCancellationRelease } = load(source, "lib/booking-waitlist-openings.ts", {
-    "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value }, "@/lib/calendar": {},
+    "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value }, "@/lib/calendar": calendar,
+    "@/lib/fixed-practice-locations": { availabilityInTimeZone },
     "@/lib/booking-policy": { normalizeBookingPolicy, waitlistReleaseMode }, "@/lib/booking-waitlist-category-ranking": {},
     "@/lib/booking-waitlist": {
       appointmentMatchesWaitlistRequirements: () => true, openWaitlistEntryWhere: () => ({}),
@@ -136,6 +139,28 @@ test("timed matching preserves the released or previously held capacity footprin
       occupiedStart: candidate.reservations[0].startsAt, offerMinutes: 30, noticeMinutes: 0, paid: false })
     assert.deepEqual(deadline, prepStartsAt)
     assert.ok(deadline < expiresAt)
+  })
+
+  await t.test("working-hours extensions respect the venue arrival grid and the occupied interval", async () => {
+    const date = "2026-12-05"
+    const iso = (time) => `${date}T${time}:00.000Z`
+    const makeOption = (prep, start, end) => ({
+      ...noticeOption, startsAt: iso(start), endsAt: iso(end),
+      items: [{ ...noticeOption.items[0], startsAt: iso(start), occupiedStartsAt: iso(prep), occupiedEndsAt: iso(end) }],
+    })
+    // The venue opens at 09:05. The previously valid first slot is off the
+    // provider's old 09:00 grid; the later slot needs the extended hours.
+    candidates = [makeOption("09:05", "09:05", "09:35"), makeOption("09:45", "09:50", "10:20")]
+    const edited = { ...release, currentOfferNoticeId: null, reservations: [{
+      ...release.reservations[0], startsAt: iso("00:00"), endsAt: "2026-12-06T00:00:00.000Z",
+      previousHours: { date, timeZone: "UTC", intervals: [{ startMinute: 9 * 60, endMinute: 10 * 60 }] },
+    }] }
+    const matches = () => matchWaitlistCancellationRelease(db, edited, now)
+    assert.deepEqual((await matches()).timedCandidates.map(({ notice }) => notice.startsAt.toISOString()), [iso("09:50")])
+
+    // Without a venue, an edit really can introduce a new provider grid.
+    candidates = [{ ...candidates[0], fixedLocationId: undefined }]
+    assert.deepEqual((await matches()).timedCandidates.map(({ notice }) => notice.startsAt.toISOString()), [iso("09:05")])
   })
 })
 

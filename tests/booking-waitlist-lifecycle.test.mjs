@@ -32,7 +32,9 @@ function matchesQueueWhere(row, where) {
     if (key === "NOT") return !matchesQueueWhere(row, value)
     const current = row[key]
     if (value && typeof value === "object") {
-      if ("in" in value) return value.in.includes(current)
+      if ("in" in value) return value.in.some((candidate) => candidate instanceof Date
+        ? current != null && +current === +candidate
+        : current === candidate)
       if ("not" in value) return current != null && current !== value.not
       if ("gt" in value) return current != null && current > value.gt
       if ("lte" in value) return current != null && current <= value.lte
@@ -271,6 +273,49 @@ test("direct dispatch attempts the committed notices when its release selection 
     return true
   })
   assert.deepEqual(deliveryQueries, [["committed"]])
+})
+
+test("overlapping working-hours releases publish a first-come opening once per entry", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const base = {
+    practiceId: "practice", processedAt: null, nextAttemptAt: null,
+    currentOfferNoticeId: null, expiresAt: afterMinutes(120),
+    reservations: [{ previousHours: { date: "2026-12-04", timeZone: "UTC", intervals: [] } }],
+  }
+  const releases = ["first-edit", "overlapping-edit", "later-edit", "new-venue", "cancellation"].map((id) => ({
+    ...base, id, ...(id === "cancellation" ? { reservations: [] } : {}),
+  }))
+  const written = []
+  const delivered = []
+  // The production transaction shares a practice lock with other releases.
+  let transactions = Promise.resolve()
+  const db = {
+    mode: "FIRST_COME",
+    $transaction: (run) => {
+      transactions = transactions.then(() => run(db))
+      return transactions
+    },
+    bookingWaitlistCancellationRelease: releaseQueue(releases),
+    bookingWaitlistOpeningNotice: {
+      findMany: async (query) => selectQueueRows(written, query),
+      createMany: async ({ data }) => written.push(...data.map((notice) => ({ ...notice, timedOffer: null }))),
+    },
+  }
+  const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
+    db, async (_db, { id }) => ({
+      mode: db.mode, timedCandidates: [], notices: [{
+        releaseEventId: id, entryId: "entry", startsAt: afterMinutes(45),
+        optionKey: id === "new-venue" ? "other-exact-venue" : "exact-opening",
+      }],
+    }), async () => {}, async (ids) => {
+      delivered.push(...written.filter(({ releaseEventId }) => ids.includes(releaseEventId)).map(({ optionKey }) => optionKey))
+    },
+  ))
+  await Promise.all(releases.slice(0, 2).map(({ id }) => dispatchWaitlistCancellationReleases([id])))
+  await dispatchWaitlistCancellationReleases(releases.slice(2).map(({ id }) => id))
+  assert.equal(written.filter(({ releaseEventId }) => ["first-edit", "overlapping-edit"].includes(releaseEventId)).length, 1)
+  assert.deepEqual(written.slice(1).map(({ releaseEventId }) => releaseEventId), ["new-venue", "cancellation"])
+  assert.deepEqual(delivered, ["exact-opening", "other-exact-venue", "exact-opening"])
 })
 
 test("guest verification keeps its browser proof through the committed-receipt recovery window", async () => {

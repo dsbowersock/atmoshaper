@@ -92,14 +92,14 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
         resourceRequirements: { create: { resourceId: room.id } },
       } },
     }, include: { variants: true } })
-    const [cancellingClient, intendedClient, otherClient] = await Promise.all([customer, recipient, other].map((user) => (
+    const [cancellingClient, intendedClient, otherClient] = await prisma.$transaction([customer, recipient, other].map((user) => (
       prisma.practiceClient.create({ data: { practiceId, userId: user.id } })
     )))
     const laterStart = new Date(+startsAt + 2 * 60 * minute)
     const laterEnd = new Date(+endsAt + 2 * 60 * minute)
     const lastStart = new Date(+startsAt + 3 * 60 * minute)
     const lastEnd = new Date(+endsAt + 3 * 60 * minute)
-    const recipientEntries = await Promise.all([
+    const recipientEntries = await prisma.$transaction([
       { startsAt, endsAt }, { startsAt: laterStart, endsAt: laterEnd }, { startsAt: lastStart, endsAt: lastEnd },
     ].map((window) => prisma.bookingWaitlistEntry.create({ data: {
       practiceId, practiceClientId: intendedClient.id, createdById: recipient.id,
@@ -115,19 +115,23 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
       requestWindows: [{ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }],
       expiresAt: endsAt, requestTimeZone: "UTC",
     } })
-    const appointments = await Promise.all([startsAt, laterStart, lastStart].map(async (start) => {
-      const prep = new Date(+start - 15 * minute)
-      const end = new Date(+start + 30 * minute)
-      const event = await prisma.calendarEvent.create({ data: {
-        practiceId, ownerUserId: owner.id, title: service.name, startsAt: prep, endsAt: end,
-        kind: "APPOINTMENT", status: "CONFIRMED", timezone: "UTC",
-        resourceBookings: { create: { resourceId: room.id, startsAt: prep, endsAt: end } },
-      } })
-      return prisma.appointment.create({ data: {
-        practiceId, therapistId: owner.id, practiceClientId: cancellingClient.id, eventId: event.id, serviceTypeId: service.id,
-        serviceVariantId: service.variants[0].id, startsAt: start, endsAt: end, status: "CONFIRMED",
-      } })
-    }))
+    const appointments = await prisma.$transaction(async (tx) => {
+      const appointments = []
+      for (const start of [startsAt, laterStart, lastStart]) {
+        const prep = new Date(+start - 15 * minute)
+        const end = new Date(+start + 30 * minute)
+        const event = await tx.calendarEvent.create({ data: {
+          practiceId, ownerUserId: owner.id, title: service.name, startsAt: prep, endsAt: end,
+          kind: "APPOINTMENT", status: "CONFIRMED", timezone: "UTC",
+          resourceBookings: { create: { resourceId: room.id, startsAt: prep, endsAt: end } },
+        } })
+        appointments.push(await tx.appointment.create({ data: {
+          practiceId, therapistId: owner.id, practiceClientId: cancellingClient.id, eventId: event.id, serviceTypeId: service.id,
+          serviceVariantId: service.variants[0].id, startsAt: start, endsAt: end, status: "CONFIRMED",
+        } }))
+      }
+      return appointments
+    })
     const [canceller, claimant, outsider] = await Promise.all(contexts.map((context) => context.newPage()))
     async function messages() {
       return (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
@@ -204,8 +208,13 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     await expect.poll(async () => (await Promise.all(receipts.map((receipt) => receipt.isVisible()))).filter(Boolean).length).toBe(1)
     const declined = (await receipts[0].isVisible()) ? duplicate : claimant
     await expect(declined.getByText(/The selected appointment is no longer available/)).toBeVisible()
-    const claimed = await prisma.bookingWaitlistTimedOffer.findFirstOrThrow({ where: { notice: { entryId: recipientEntries[2].id } } })
-    await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId: claimed.noticeId }, data: { expiresAt: new Date(Date.now() - minute) } })
+    const noticeId = new URL(lastLink!).pathname.split("/").at(-1)!
+    const groups = await prisma.bookingGroup.findMany({
+      where: { practiceId, practiceClientId: intendedClient.id, appointments: { some: { startsAt: lastStart } } },
+      select: { waitlistOpeningClaim: { select: { id: true, entryId: true } } },
+    })
+    expect(groups).toEqual([{ waitlistOpeningClaim: { id: noticeId, entryId: recipientEntries[2].id } }])
+    await prisma.bookingWaitlistTimedOffer.update({ where: { noticeId }, data: { expiresAt: new Date(Date.now() - minute) } })
     await claimant.reload()
     await expect(claimant.getByRole("link", { name: "Manage booking" })).toBeVisible()
     await expect(claimant.getByRole("button", { name: "Request selected time" })).toHaveCount(0)

@@ -45,9 +45,28 @@ async function processWaitlistCancellationRelease(release: BookingWaitlistCancel
       data: { processedAt: now, nextAttemptAt, ...(!nextAttemptAt && { currentOfferNoticeId: null }) },
     })
     if (mode === "FIRST_COME" && completed.count === 1 && notices.length) {
-      await tx.bookingWaitlistOpeningNotice.createMany({ data: notices, skipDuplicates: true })
+      let pending = notices
+      if (Array.isArray(release.reservations) && release.reservations.some((reservation) =>
+        reservation && typeof reservation === "object" && "previousHours" in reservation)) {
+        // An earlier working-hours snapshot can match the same opening as a
+        // later edit. Read prior first-come notices under the shared practice
+        // lock so overlapping workers cannot both publish that exact link.
+        const prior = await tx.bookingWaitlistOpeningNotice.findMany({
+          where: {
+            entryId: { in: notices.map(({ entryId }) => entryId) },
+            startsAt: { in: notices.map(({ startsAt }) => startsAt) },
+            timedOffer: null,
+          },
+          select: { entryId: true, optionKey: true },
+        })
+        const openingKey = ({ entryId, optionKey }: Pick<typeof notices[number], "entryId" | "optionKey">) =>
+          JSON.stringify([entryId, optionKey])
+        const issued = new Set(prior.map(openingKey))
+        pending = notices.filter((notice) => !issued.has(openingKey(notice)))
+      }
+      if (pending.length) await tx.bookingWaitlistOpeningNotice.createMany({ data: pending, skipDuplicates: true })
     }
-  })
+  }, { isolationLevel: "ReadCommitted" })
 }
 
 /** A failed match yields its place without changing the current offer or successful-match state. */

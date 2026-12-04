@@ -4,7 +4,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
-import { cleanUpWaitlistFixtures } from "./waitlist-fixture-cleanup"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
@@ -51,7 +51,7 @@ test("clients manage private waitlist entries and matching public and staff book
   const windowDate = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     const staff = await browser.newContext({ viewport: page.viewportSize() })
     contexts.push(staff)
     const client = await browser.newContext({ viewport: page.viewportSize() })
@@ -80,7 +80,7 @@ test("clients manage private waitlist entries and matching public and staff book
           startMinute: 540, endMinute: 720, timezone: "UTC" },
       }),
     ])
-    const [service, addOnService] = await Promise.all([
+    const [service, addOnService] = await prisma.$transaction([
       prisma.serviceType.create({
         data: { practiceId, name: "Synthetic Massage", durationMinutes: 60,
           variants: { create: { name: "Restorative", durationMinutes: 60 } } },
@@ -153,7 +153,7 @@ test("clients manage private waitlist entries and matching public and staff book
     await staffPage.reload()
     await expect(staffRequests.getByText("No open waitlist entries.", { exact: true })).toBeVisible()
 
-    const entries = await Promise.all([
+    const entries = await prisma.$transaction([
       { start: "09:00", end: "10:00", addOns: [] },
       { start: "09:00", end: "10:15", addOns: [addOnService.variants[0].id] },
       { start: "10:30", end: "11:45", addOns: [addOnService.variants[0].id] },
@@ -188,14 +188,12 @@ test("clients manage private waitlist entries and matching public and staff book
     await expect(waitlistStatus(clientPage, "Booked")).toBeVisible()
     await clientPage.goto(`/appointment-waitlist/${entries[1].id}`)
     await expect(waitlistStatus(clientPage, "Active")).toBeVisible()
-  } finally {
-    await cleanUpWaitlistFixtures(contexts, async () => {
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
-    })
-  }
+  }, () => contexts, async () => {
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, account.id] } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: [owner.id, account.id] } } })
+  })
 })
 
 test("guest booking approval requires proof from the joining browser before resolving its waitlist entry", async ({ page, browser, baseURL }) => {
@@ -228,7 +226,7 @@ test("guest booking approval requires proof from the joining browser before reso
     await expect(target.getByRole("link", { name: "Manage booking" })).toBeVisible()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     const staff = await browser.newContext({ viewport: page.viewportSize() })
     contexts.push(staff)
     const elsewhere = await browser.newContext({ viewport: page.viewportSize() })
@@ -291,14 +289,12 @@ test("guest booking approval requires proof from the joining browser before reso
     await expect(staffPage.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
     await page.goto(guestLink)
     await expect(waitlistStatus(page, "Booked")).toBeVisible()
-  } finally {
-    await cleanUpWaitlistFixtures(contexts, async () => {
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: owner.id } })
-    })
-  }
+  }, () => contexts, async () => {
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: owner.id } })
+  })
 })
 
 test("a cancellation sends exact openings to category and exact entries and concurrent claims create one approval request", async ({ page, browser, baseURL }) => {
@@ -319,7 +315,7 @@ test("a cancellation sends exact openings to category and exact entries and conc
   const endsAt = new Date(+startsAt + 45 * 60_000)
   const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     for (const user of [customer, first, second]) {
       const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
       contexts.push(context)
@@ -348,7 +344,7 @@ test("a cancellation sends exact openings to category and exact entries and conc
     const category = await prisma.serviceCategory.create({ data: {
       practiceId, name: "Massage", nameKey: createHash("sha256").update("massage").digest("hex"),
     } })
-    const [primary, addOn] = await Promise.all([
+    const [primary, addOn] = await prisma.$transaction([
       prisma.serviceType.create({ data: { practiceId, categoryId: category.id, name: "Synthetic massage", durationMinutes: 30,
         cancellationPolicy: "Contact the practice before changing your appointment.",
         variants: { create: [
@@ -456,15 +452,13 @@ test("a cancellation sends exact openings to category and exact entries and conc
     await expect(winner.getByRole("link", { name: "Manage booking" })).toBeVisible()
     await expect(winner.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     expect(await readMessages()).toHaveLength(2)
-  } finally {
-    await cleanUpWaitlistFixtures(contexts, async () => {
-      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-    })
-  }
+  }, () => contexts, async () => {
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  })
 })
 
 test("waitlist notices honor selected channels, replay once, and stop after withdrawal or leaving", async ({ page, browser, baseURL }) => {
@@ -488,7 +482,7 @@ test("waitlist notices honor selected channels, replay once, and stop after with
   const contexts: BrowserContext[] = []
   let smsCapture: Awaited<ReturnType<typeof startWaitlistSmsCapture>> | undefined
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     for (const user of users) {
       const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
       contexts.push(context)
@@ -641,15 +635,13 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     expect(texts).toHaveLength(2)
     await staff.reload()
     await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
-  } finally {
-    await cleanUpWaitlistFixtures([smsCapture, ...contexts], async () => {
-      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-    })
-  }
+  }, () => smsCapture ? [smsCapture, ...contexts] : contexts, async () => {
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  })
 })
 
 test("category requests offer a concrete eligible service through staff targeting and timed advancement", async ({ page, browser, baseURL }) => {
@@ -669,7 +661,7 @@ test("category requests offer a concrete eligible service through staff targetin
   const endsAt = new Date(`${date}T14:30:00Z`)
   const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     for (const user of [owner, exactClient, originalClient]) {
       const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
       contexts.push(context)
@@ -705,7 +697,7 @@ test("category requests offer a concrete eligible service through staff targetin
         cancellationPolicy: `${name} cancellation terms`,
         variants: { create: { name: `${durationMinutes} minutes`, durationMinutes, priceCents } },
       }, include: { variants: true } })
-    const [standard, , priorityMatch] = await Promise.all([
+    const [standard, , priorityMatch] = await prisma.$transaction([
       createService("Standard massage", 30, 7000),
       createService("Express massage", 15, 9000, [owner.id]),
       createService("Priority massage", 30, 8000, [owner.id]),
@@ -714,7 +706,7 @@ test("category requests offer a concrete eligible service through staff targetin
       createService("Internal massage", 15, 40000, [], false),
     ])
     const variant = standard.variants[0]
-    const [exact, original] = await Promise.all([exactClient, originalClient].map(({ id }) =>
+    const [exact, original] = await prisma.$transaction([exactClient, originalClient].map(({ id }) =>
       prisma.practiceClient.create({ data: { practiceId, userId: id } })))
     await prisma.bookingWaitlistEntry.create({ data: {
       practiceId, practiceClientId: exact.id, createdById: exactClient.id, primaryServiceVariantId: variant.id, requestedPressureLevel: 3,
@@ -853,13 +845,11 @@ test("category requests offer a concrete eligible service through staff targetin
     await expect(staffMain.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0)
     await page.reload()
     await expect(waitlistStatus(page, "Booked")).toBeVisible()
-  } finally {
-    await cleanUpWaitlistFixtures(contexts, async () => {
-      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-    })
-  }
+  }, () => contexts, async () => {
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  })
 })

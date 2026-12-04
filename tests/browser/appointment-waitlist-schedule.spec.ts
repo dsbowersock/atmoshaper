@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
@@ -197,6 +198,60 @@ test("a named schedule can reveal bookable weekly hours on a different weekday",
   } finally {
     await fixture.cleanup()
   }
+})
+
+test("overlapping working-hours releases offer only the new fixed venue slot", async ({ page, browser, baseURL }) => {
+  const sweepSecret = process.env.ATMO_APPOINTMENT_WAITLIST_SWEEP_SECRET
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox || !sweepSecret,
+    "Requires the disposable database, loopback SMTP, and the synthetic sweep secret.")
+  if (!baseURL) throw new Error("Waitlist browser QA needs a base URL.")
+  test.setTimeout(120_000)
+  const fixture = await scheduleFixture(page, browser, baseURL)
+  const { practiceId, owner, date, startsAt } = fixture
+  const dayOfWeek = startsAt.getUTCDay()
+  const existing = new Date(`${date}T14:05:00Z`)
+  const opening = new Date(`${date}T14:50:00Z`)
+  const window = (start: Date) => ({
+    startsAt: start.toISOString(), endsAt: new Date(+start + 30 * minute).toISOString(),
+  })
+
+  await withBrowserFixtureCleanup(async () => {
+    const venue = await prisma.practiceFixedLocation.create({ data: {
+      practiceId, name: "Synthetic fixed venue", timezone: "UTC", published: true,
+      weeklyHours: [{ dayOfWeek, startMinute: 14 * 60 + 5, endMinute: 16 * 60 }],
+    } })
+    const entry = await fixture.waitForWindow(existing)
+    await prisma.bookingWaitlistEntry.update({ where: { id: entry.id }, data: {
+      requestWindows: [window(existing), window(opening)], expiresAt: new Date(window(opening).endsAt),
+      preferredLocationId: venue.id, locationPreference: "REQUIRED",
+    } })
+    await prisma.therapistAvailabilityRule.create({ data: {
+      practiceId, therapistId: owner.id, dayOfWeek, startMinute: 14 * 60, endMinute: 16 * 60, timezone: "UTC",
+    } })
+    // Queue both committed edits before the worker matches their snapshots
+    // against current hours. The venue's first slot fit before either edit.
+    const expiresAt = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000)
+    const edits = [15 * 60, 15 * 60 + 10].map((endMinute) => ({
+      id: randomUUID(), practiceId, expiresAt,
+      reservations: [{
+        practiceId, ownerUserId: owner.id, startsAt: `${date}T00:00:00.000Z`, endsAt: expiresAt.toISOString(),
+        practiceClientId: null, resourceBookings: [],
+        previousHours: { date, timeZone: "UTC", intervals: [{ startMinute: 14 * 60, endMinute }] },
+      }],
+    }))
+    await prisma.bookingWaitlistCancellationRelease.createMany({ data: edits })
+    const response = await page.request.post("/api/appointments/waitlist/advance-offers", {
+      headers: { authorization: `Bearer ${sweepSecret}` },
+    })
+    await expect(response).toBeOK()
+    expect(await prisma.bookingWaitlistOpeningNotice.findMany({
+      where: { entryId: entry.id }, select: { startsAt: true, fixedLocationId: true },
+    })).toEqual([{ startsAt: opening, fixedLocationId: venue.id }])
+    await expect.poll(async () => (await fixture.messages()).length).toBe(1)
+    const claimant = await fixture.context.newPage()
+    await claimant.goto(openingLink((await fixture.messages())[0]))
+    await expect(claimant.locator("main:visible").getByText(/Arrival .*2:50 PM/)).toBeVisible()
+  }, () => [], fixture.cleanup)
 })
 
 test("block removal needs an available room and uses the shorter notice only for waitlist claims", async ({ page, browser, baseURL }) => {

@@ -84,7 +84,7 @@ const publicBookingStateModule = loadCompiledModule(
 const openingsPath = "lib/booking-waitlist-openings.ts"
 const waitlistOpenings = loadCompiledModule(await readFile(new URL("../" + openingsPath, import.meta.url), "utf8"), openingsPath, {
   "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value?.trim().toLowerCase() ?? "" },
-  "@/lib/calendar": {}, "@/lib/booking-policy": {},
+  "@/lib/calendar": {}, "@/lib/booking-policy": {}, "@/lib/fixed-practice-locations": {},
   "@/lib/booking-waitlist-category-ranking": {}, "@/lib/booking-waitlist": bookingWaitlist,
   "@/lib/booking-waitlist-sms": {}, "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
   "@/lib/practice-scheduling-access": {}, "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,

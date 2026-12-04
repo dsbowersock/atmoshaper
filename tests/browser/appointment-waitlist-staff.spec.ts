@@ -72,18 +72,22 @@ test("staff-only mode stops automatic openings while reception can alert, hold, 
       variants: { create: [{ name: "Standard", durationMinutes: 30, priceCents: 6000, bufferAfterMinutes: 15 }] },
     }, include: { variants: true } })
     const [variant] = service.variants
-    const entries = await Promise.all([oldest, selected, other].map(async (user, index) => {
-      const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id, displayName: user.name } })
-      return prisma.bookingWaitlistEntry.create({ data: {
-        practiceId, practiceClientId: client.id, createdById: user.id,
-        ...(user === other ? { primaryServiceVariantId: variant.id } : { requestedCategoryId: category.id }),
-        requestedPressureLevel: 3,
-        requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }, { startsAt: second.toISOString(), endsAt: secondEnd.toISOString() }],
-        expiresAt: secondEnd, requestTimeZone: "UTC",
-        createdAt: new Date(Date.now() - (3 - index) * minute),
-        ...(sms && index === 0 ? { smsConsentPhone: smsPhone, smsConsentedAt: new Date() } : {}),
-      } })
-    }))
+    const entries = await prisma.$transaction(async (tx) => {
+      const entries = []
+      for (const [index, user] of [oldest, selected, other].entries()) {
+        const client = await tx.practiceClient.create({ data: { practiceId, userId: user.id, displayName: user.name } })
+        entries.push(await tx.bookingWaitlistEntry.create({ data: {
+          practiceId, practiceClientId: client.id, createdById: user.id,
+          ...(user === other ? { primaryServiceVariantId: variant.id } : { requestedCategoryId: category.id }),
+          requestedPressureLevel: 3,
+          requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }, { startsAt: second.toISOString(), endsAt: secondEnd.toISOString() }],
+          expiresAt: secondEnd, requestTimeZone: "UTC",
+          createdAt: new Date(Date.now() - (3 - index) * minute),
+          ...(sms && index === 0 ? { smsConsentPhone: smsPhone, smsConsentedAt: new Date() } : {}),
+        } }))
+      }
+      return entries
+    })
     await installSignedInSessionCookie(page.context(), baseURL, staff)
     await installSignedInSessionCookie(clientContext, baseURL, selected)
     await installSignedInSessionCookie(outsiderContext, baseURL, other)
