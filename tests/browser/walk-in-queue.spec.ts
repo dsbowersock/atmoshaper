@@ -177,7 +177,7 @@ test("private walk-in booking checks the opening and a repeated submission creat
     await expect(visibleMain(page).getByText(otherClient)).toHaveCount(0)
     await expect(visibleMain(page).getByText(west.name, { exact: true })).toHaveCount(0)
     await page.goto(foreignComposer!)
-    await expect(visibleMain(page).getByRole("heading", { name: "Walk-in unavailable" })).toBeVisible()
+    await expect(visibleMain(page).getByText("Return to the queue to view the current status.", { exact: true })).toBeVisible()
     await expect(visibleMain(page).getByText(otherClient)).toHaveCount(0)
     await expect(visibleMain(page).getByRole("button", { name: "Create appointment" })).toHaveCount(0)
     await page.goto(fixture.path)

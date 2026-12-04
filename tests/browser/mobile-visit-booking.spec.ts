@@ -172,7 +172,8 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await expect(client.getByText(destination, { exact: false })).toBeVisible()
     await page.goto(calendarPath)
     const appointmentLabel = new RegExp(`Appointment (progress|details) for ${booking.event.title}`)
-    await page.getByRole("button", { name: appointmentLabel }).click()
+    const mobileEvent = `[data-calendar-appointment="${booking.eventId}"]`
+    await page.getByRole("button", { name: appointmentLabel }).and(page.locator(mobileEvent)).click()
     const details = page.getByRole("dialog")
     await expect(details.getByRole("heading", { name: "Mobile visit" })).toBeVisible()
     await expect(details.getByText(destination, { exact: false })).toBeVisible()
@@ -224,7 +225,7 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await installSignedInSessionCookie(restricted, baseURL, staff)
     await staffPage.goto(calendarPath)
     await expect(staffPage.locator(".fc-event").filter({ hasText: officeTitle })).toBeVisible()
-    await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
+    await expect(staffPage.locator(mobileEvent)).toHaveCount(0)
     expect(await staffPage.content()).not.toContain(destination)
   }, () => contexts, async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
