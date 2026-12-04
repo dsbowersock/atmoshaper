@@ -98,6 +98,7 @@ export type BookingOptionModel = {
   appointmentNotices?: { smsEnabled: boolean }
   attendeeBooking?: { guestEmailEnabled: boolean; accountRequiredProviderIds: string[] }
   initialService?: string
+  initialLocationId?: string
   waitlistCategories?: Array<{ id: string; label: string }>
   rebookReturnPath?: string
   waitlistOpening?: {
@@ -359,7 +360,7 @@ export function BookingPicker({
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const opening = model.waitlistOpening
   const locationFieldId = useId()
-  const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? "")
+  const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? model.initialLocationId ?? "")
   const canChooseMobile = Boolean(model.mobileVisit && !opening && !replacement)
   const [isMobileVisit, setIsMobileVisit] = useState(false)
   const [mobileZipInput, setMobileZipInput] = useState("")

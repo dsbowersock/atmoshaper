@@ -17,7 +17,9 @@ current public service variants, published venues, a short list of eligible
 upcoming times, and booking and cancellation rules. It uses the live booking
 allocator with guest rules. Account-required and card or prepayment policies
 direct clients to sign in for times. **Continue to booking** opens the matching
-practice or practitioner booking page in a new tab with the selected service.
+practice or practitioner booking page in a new tab with the selected service
+and published venue. The first-party route checks both selections against the
+current practice catalog and retains them if sign-in is required.
 Clients choose and confirm their appointment on that page. The snippet includes
 a plain booking link for websites that cannot render an iframe.
 
@@ -35,7 +37,7 @@ practice. A document-specific Content Security Policy permits embedding and
 GET form navigation. It keeps scripts, external assets and access to first-party
 frame state disabled. The full booking site owns identity, contact collection,
 appointments and payments. The appointment pilot, private drafts and booking
-management routes have no embed implementation. No schema change is needed.
+management routes have no embed implementation.
 
 ## Verification
 

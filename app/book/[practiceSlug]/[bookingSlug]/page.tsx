@@ -4,11 +4,16 @@ export default async function BrandedBookingPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ service?: string; reschedule?: string }>
+  searchParams: Promise<{ service?: string; location?: string; reschedule?: string }>
   params: Promise<{ practiceSlug: string; bookingSlug: string }>
 }) {
   const { practiceSlug, bookingSlug } = await params
   const stateSlug = practiceSlug
-  const { service, reschedule } = await searchParams
-  return renderPublicBookingPage({ reschedule: typeof reschedule === "string" ? reschedule : undefined, requestedService: typeof service === "string" ? service : undefined, lookup: { kind: "branded", stateSlug, bookingSlug } })
+  const { service, location, reschedule } = await searchParams
+  return renderPublicBookingPage({
+    reschedule: typeof reschedule === "string" ? reschedule : undefined,
+    requestedService: typeof service === "string" ? service : undefined,
+    requestedLocation: typeof location === "string" ? location : undefined,
+    lookup: { kind: "branded", stateSlug, bookingSlug },
+  })
 }

@@ -17,7 +17,7 @@ import { accountClientBookingHref, isClientBookingId } from "@/lib/client-bookin
 import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
@@ -37,8 +37,8 @@ type PublicBookingLookup =
   | { kind: "preview"; practiceId: string }
   | { kind: "waitlist-opening"; openingId: string }
 
-export async function renderPublicBookingPage({ lookup, requestedService, reschedule }: {
-  lookup: PublicBookingLookup; requestedService?: string; reschedule?: string
+export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, reschedule }: {
+  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; reschedule?: string
 }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
@@ -303,10 +303,14 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     service.bookingRole === "PRIMARY"
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
-  // Carry only a currently bookable primary variant through the authentication callback.
+  // Validate shared selections against the current public catalog before preserving them through sign-in.
   const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
     ? requestedService : undefined
-  const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
+  const selectedLocation = requestedLocation && !preview && !openingPath && !reschedule
+    ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
+  const rebookReturnPath = rebookService || selectedLocation
+    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation })
+    : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
       bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()}
@@ -360,6 +364,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const bookingModel = {
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
+    initialLocationId: selectedLocation,
     rebookReturnPath,
     attendeeBooking: !preview && !openingPath && !reschedule && viewerUserId && !isAppointmentPilotPractice(practice.id)
       && policy.allowBookingForOthers && !policy.requireClientAccount

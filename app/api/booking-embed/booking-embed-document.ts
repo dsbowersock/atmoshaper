@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { escapeBookingHtml as escape } from "@/lib/public-booking-sharing"
+import { publicBookingSelectionPath } from "@/lib/public-booking-url"
 
 type EmbedChoice = { id: string; label: string }
 
@@ -49,9 +50,10 @@ function choicesMarkup(choices: EmbedChoice[], selected?: string) {
 /** Returns a standalone public document with no app shell, scripts, account state or cached data. */
 export function bookingEmbedResponse(model?: BookingEmbed, status = 200) {
   const title = model ? `Book with ${model.name}` : "Booking unavailable"
-  const destination = model?.selectedService
-    ? `${model.bookingPath}?service=${encodeURIComponent(model.selectedService.id)}`
-    : model?.bookingPath
+  const destination = model && publicBookingSelectionPath(model.bookingPath, {
+    service: model.selectedService?.id,
+    location: model.selectedLocation,
+  })
   const content = model ? `
     ${model.services.length ? `<form method="get">
       <label>Service <select name="service">${choicesMarkup(model.services, model.selectedService?.id)}</select></label>

@@ -3,7 +3,7 @@ import { once } from "node:events"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
-import { devices, expect, test, type Locator } from "@playwright/test"
+import { devices, expect, test, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -51,6 +51,8 @@ test("published practice and practitioner embeds and QR codes follow current pub
   const otherService = `sharing-other-service-${run}`
   const primaryLocation = `sharing-location-${run}`
   const laterLocation = `sharing-later-${run}`
+  const privateLocation = `sharing-unpublished-${run}`
+  const otherPracticeLocation = `sharing-foreign-${run}`
   const start = new Date()
   start.setUTCDate(start.getUTCDate() + 2)
   start.setUTCHours(15, 0, 0, 0)
@@ -70,6 +72,29 @@ test("published practice and practitioner embeds and QR codes follow current pub
       : "Page not found")
   })
   website.listen(0, "127.0.0.1")
+
+
+  // Both handoffs use the real picker through the last step before reservation submission.
+  async function reviewAvailableTime(booking: Page, timeLabel: RegExp) {
+    const proceed = booking.getByRole("button", { name: "Continue", exact: true })
+    const name = booking.getByLabel("Name", { exact: true })
+    await expect(async () => {
+      if (await proceed.isVisible()) await proceed.click()
+      await expect(name).toBeVisible({ timeout: 1_500 })
+    }).toPass({ timeout: 10_000 })
+    await name.fill("Synthetic visitor")
+    await booking.getByLabel("Email", { exact: true }).fill("synthetic-visitor@example.invalid")
+    await booking.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+    await booking.getByRole("button", { name: "Choose time", exact: true }).click()
+    const datePicker = booking.getByRole("button", { name: "Choose availability date" })
+    await expect(datePicker).toBeVisible()
+    if (!await booking.locator(`[data-public-booking-day="${date}"]`).isVisible()) {
+      await datePicker.click()
+      await booking.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+    }
+    await booking.getByRole("button", { name: timeLabel }).click()
+    await expect(booking.getByRole("button", { name: "Book selected time" })).toBeEnabled()
+  }
 
   try {
     await once(website, "listening")
@@ -98,7 +123,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
           weeklyHours: [{ dayOfWeek, startMinute: 900, endMinute: 960 }] },
         { id: laterLocation, name: "B Later public venue", timezone: "UTC", published: true,
           weeklyHours: [{ dayOfWeek, startMinute: 1020, endMinute: 1080 }] },
-        { name: "Unpublished venue", timezone: "UTC", published: false, weeklyHours: [] },
+        { id: privateLocation, name: "Unpublished venue", timezone: "UTC", published: false, weeklyHours: [] },
       ] },
     } })
     await prisma.practice.create({ data: {
@@ -106,6 +131,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
       bookingPolicy: { create: { enabled: false, publicRosterConfigured: true } },
       memberships: { create: { userId: owner.id, role: "OWNER" } },
       providerBookingPolicies: { create: { providerUserId: owner.id, displayLabel: "Unpublished provider", practitionerSlug: "provider" } },
+      fixedLocations: { create: { id: otherPracticeLocation, name: "Other practice venue", timezone: "UTC", published: true, weeklyHours: [] } },
     } })
     await prisma.serviceType.createMany({ data: [
       { id: primaryService, practiceId, name: "A Published massage", durationMinutes: 30, cancellationPolicy: "Give 48 hours’ notice." },
@@ -144,20 +170,8 @@ test("published practice and practitioner embeds and QR codes follow current pub
       await guest.goto(scanned ?? `${baseURL}${share.target}`)
       await expect(guest.getByRole("heading", { name: share.name, exact: true })).toBeVisible()
       await expect(guest.getByText("A Published massage", { exact: true })).toBeVisible()
-      await guest.getByRole("button", { name: "Continue", exact: true }).click()
-      await guest.getByLabel("Name", { exact: true }).fill("Synthetic visitor")
-      await guest.getByLabel("Email", { exact: true }).fill("synthetic-visitor@example.invalid")
-      await guest.getByLabel("Phone", { exact: true }).fill("202-555-0100")
-      await guest.getByRole("button", { name: "Choose time", exact: true }).click()
-      const datePicker = guest.getByRole("button", { name: "Choose availability date" })
-      await expect(datePicker).toBeVisible()
-      if (!await guest.locator(`[data-public-booking-day="${date}"]`).isVisible()) {
-        await datePicker.click()
-        await guest.locator(`[role="gridcell"][data-day="${date}"] button`).click()
-      }
-      await guest.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ }).click()
+      await reviewAvailableTime(guest, /^3:00\sPM–3:30\sPM$/)
       await expect(guest.getByText("Give 48 hours’ notice.", { exact: false })).toBeVisible()
-      await expect(guest.getByRole("button", { name: "Book selected time" })).toBeEnabled()
 
       const hostPath = `/synthetic-booking-host/${index}`
       websitePages.set(hostPath, code)
@@ -182,10 +196,30 @@ test("published practice and practitioner embeds and QR codes follow current pub
       const [booking] = await Promise.all([
         visitor.waitForEvent("page"), frame.getByRole("link", { name: "Continue to booking" }).click(),
       ])
-      await expect(booking).toHaveURL(`${baseURL}${share.target}?service=${otherService}`)
+      await expect(booking).toHaveURL(`${baseURL}${share.target}?service=${otherService}&location=${laterLocation}`)
       await expect(booking.getByRole("button", { name: /B Published massage/ })).toHaveAttribute("aria-pressed", "true")
+      await expect(booking.getByLabel("Booking location", { exact: true })).toHaveValue(laterLocation)
+      await reviewAvailableTime(booking, /^5:00\sPM–5:30\sPM$/)
       await booking.close()
     }
+
+    for (const location of [privateLocation, otherPracticeLocation]) {
+      await guest.goto(`${baseURL}${publicPath}?location=${location}`)
+      await expect(guest.getByLabel("Booking location", { exact: true })).toHaveValue(primaryLocation)
+    }
+
+    await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: true } })
+    const accountPath = `${practitionerPath}?service=${otherService}&location=${laterLocation}`
+    await guest.goto(`${baseURL}${practitionerEmbedPath}?service=${otherService}&location=${laterLocation}`)
+    await expect(guest.getByText("Continue to booking and sign in to see available times.")).toBeVisible()
+    await expect(guest.locator("time")).toHaveCount(0)
+    await expect(guest.getByRole("link", { name: "Continue to booking" })).toHaveAttribute("href", accountPath)
+    await guest.goto(`${baseURL}${accountPath}`)
+    await expect(guest.getByText("Sign in to request an appointment", { exact: true })).toBeVisible()
+    await expect(guest.getByRole("main").getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+      "href", `/login?callbackUrl=${encodeURIComponent(accountPath)}`,
+    )
+    await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: false } })
 
     const legal = await guest.request.get(`${baseURL}/api/booking-embed/${practiceId}`)
     expect(legal.ok()).toBe(true)

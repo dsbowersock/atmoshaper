@@ -5,12 +5,13 @@ export default async function PractitionerBookingPage({
   searchParams,
 }: {
   params: Promise<{ practiceSlug: string; practitionerSlug: string }>
-  searchParams: Promise<{ service?: string }>
+  searchParams: Promise<{ service?: string; location?: string }>
 }) {
   const { practiceSlug, practitionerSlug } = await params
-  const { service } = await searchParams
+  const { service, location } = await searchParams
   return renderPublicBookingPage({
     lookup: { kind: "therapist", practiceSlug, practitionerSlug },
     requestedService: typeof service === "string" ? service : undefined,
+    requestedLocation: typeof location === "string" ? location : undefined,
   })
 }
