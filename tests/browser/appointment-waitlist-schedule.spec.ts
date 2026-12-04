@@ -114,7 +114,7 @@ test("added hours release an exact opening through the waitlist", async ({ page,
     await expect.poll(async () => (await fixture.messages()).length, { timeout: 10_000 }).toBe(1)
     const claimant = await fixture.context.newPage()
     await claimant.goto(openingLink((await fixture.messages())[0]))
-    await expect(claimant.getByText(/2:00 PM/).first()).toBeVisible()
+    await expect(claimant.locator("main:visible").getByText(/Arrival .*2:00 PM/)).toBeVisible()
     await expect(claimant.getByRole("button", { name: "Book selected time" })).toBeEnabled()
   } finally {
     await fixture.cleanup()
@@ -148,7 +148,7 @@ test("a named schedule can reveal bookable weekly hours on a different weekday",
     await expect.poll(async () => (await fixture.messages()).length, { timeout: 10_000 }).toBe(1)
     const claimant = await fixture.context.newPage()
     await claimant.goto(openingLink((await fixture.messages())[0]))
-    await expect(claimant.getByText(/Arrival .*2:00 PM/)).toBeVisible()
+    await expect(claimant.locator("main:visible").getByText(/Arrival .*2:00 PM/)).toBeVisible()
   } finally {
     await fixture.cleanup()
   }
@@ -217,10 +217,12 @@ test("block removal needs an available room and uses the shorter notice only for
     }).toPass()
     await claimant.getByRole("button", { name: "Continue", exact: true }).click()
     await claimant.getByRole("button", { name: "Choose time", exact: true }).click()
-    await expect(claimant.getByText("No available time fits these services, pressure preference, provider rules, and current capacity.")).toBeVisible()
+    await expect(claimant.locator("main:visible").getByText(
+      "No available time fits these services, pressure preference, provider rules, and current capacity.",
+    )).toBeVisible()
 
     await claimant.goto(openingLink((await fixture.messages())[0]))
-    await expect(claimant.getByText(/4:00 PM/).first()).toBeVisible()
+    await expect(claimant.locator("main:visible").getByText(/Arrival .*4:00 PM/)).toBeVisible()
     await claimant.getByRole("button", { name: "Book selected time" }).click()
     await expect(claimant.getByRole("link", { name: "Manage booking" })).toBeVisible()
     expect(await fixture.messages()).toHaveLength(1)

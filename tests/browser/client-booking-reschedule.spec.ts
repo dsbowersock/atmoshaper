@@ -271,8 +271,9 @@ for (const actor of ["guest", "account"] as const) {
         const link = (await openingMessages())[0].data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
         expect(link).toBeTruthy()
         await page.goto(link!)
-        await expect(page.getByText(/Arrival .*9:00 AM/)).toBeVisible()
-        await expect(page.getByRole("button", { name: actor === "guest" ? "Book selected time" : "Request selected time" })).toBeEnabled()
+        const opening = page.locator("main:visible")
+        await expect(opening.getByText(/Arrival .*9:00 AM/)).toBeVisible()
+        await expect(opening.getByRole("button", { name: actor === "guest" ? "Book selected time" : "Request selected time" })).toBeEnabled()
       }
     } finally {
       await anonymous.close()
