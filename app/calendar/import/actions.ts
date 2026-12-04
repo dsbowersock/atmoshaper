@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client"
 import { after } from "next/server"
 import { revalidatePath } from "next/cache"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { hasGoogleCalendarSyncConfig } from "@/lib/calendar-sync-env"
+import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { isImportEmail, readPracticeImportSubmission, type PracticeImportKind, type PracticeImportRow } from "@/lib/practice-import-input"
@@ -17,6 +19,7 @@ import { importTargetDigest, issueImportReview, verifyImportReview } from "./rev
 
 const importAuditAction = "PRACTICE_RECORDS_IMPORTED"
 const reviewAgain = "The import review has changed or expired. Preview the file again."
+const googleExportBatchSize = 5
 
 function readNoticeCounts(metadata: Prisma.JsonValue) {
   if (!metadata || Array.isArray(metadata) || typeof metadata !== "object") return null
@@ -60,7 +63,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
       where: { id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction },
       select: { metadata: true },
     })
-    if (receipt) return { notices: readNoticeCounts(receipt.metadata) }
+    if (receipt) return { notices: readNoticeCounts(receipt.metadata), createdAppointmentEventIds: [] }
 
     if (kind === "services" || kind === "appointments") await lockImportCatalog(tx, practiceId)
     const matchesReview = (plan: Awaited<ReturnType<typeof planPracticeImport>>) =>
@@ -91,10 +94,21 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
         metadata: { kind, count: plan.ready.length, ...notices },
       },
     })
-    await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
-    return { notices }
+    const createdAppointmentEventIds = await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
+    return { notices, createdAppointmentEventIds }
   }, { timeout: 15_000 })
   if (!applied) return { status: "error", message: reviewAgain } as const
+  const { createdAppointmentEventIds } = applied
+  if (createdAppointmentEventIds.length && hasGoogleCalendarSyncConfig()) {
+    // Use the generic outbound path, which checks the event owner's active dedicated connection.
+    // Keep provider waits outside the transaction and the response for large imports.
+    after(async () => {
+      for (let offset = 0; offset < createdAppointmentEventIds.length; offset += googleExportBatchSize) {
+        const batch = createdAppointmentEventIds.slice(offset, offset + googleExportBatchSize)
+        await Promise.allSettled(batch.map((eventId) => pushCalendarEventToGoogleBestEffort(eventId)))
+      }
+    })
+  }
   if (applied.notices?.emailNotices && canDeliverImportEmail()) {
     after(() => deliverImportEmails(review.receiptId).catch(() => {}))
   }

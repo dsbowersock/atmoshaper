@@ -203,12 +203,13 @@ export async function lockAppointmentImportSlots(db: Prisma.TransactionClient, p
   }
 }
 
-/** Save Calendar occupancy and client-facing appointment times to their respective models. */
+/** Saves Calendar occupancy and client-facing times and returns event IDs for post-commit export. */
 export async function writeAppointmentImport(
   db: Prisma.TransactionClient, practiceId: string, actorUserId: string, plan: AppointmentPlan, noticeAuditId: string | null,
 ) {
   const secret = noticeAuditId ? getAuthSecret() : null
   if (noticeAuditId && !secret) throw new Error("Practice import notices require an authentication secret.")
+  const createdEventIds: string[] = []
   for (const slot of plan.slots) {
     const { therapistId, client, snapshot, serviceTypeId, serviceVariantId, resourceIds, startsAt, endsAt, reservedFrom, reservedUntil } = slot
     const ownership = await snapshotAppointmentOwnership(db, practiceId, therapistId)
@@ -218,6 +219,7 @@ export async function writeAppointmentImport(
     })
     const event = await db.calendarEvent.create({
       data: creation.event as Prisma.CalendarEventUncheckedCreateInput,
+      select: { id: true },
     })
     await db.appointment.create({
       data: {
@@ -246,5 +248,7 @@ export async function writeAppointmentImport(
         data: { eventId: event.id, importAuditId: noticeAuditId, recipientDigest: importNoticeRecipient(secret, event.id, email) },
       })
     }
+    createdEventIds.push(event.id)
   }
+  return createdEventIds
 }
