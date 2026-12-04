@@ -14,7 +14,7 @@ async function withOutlookExportFixture(runTest) {
     return nextResolve(specifier, context)
   } })
   const { prisma } = await import("../lib/prisma.ts")
-  const { OutlookCalendarRequestError, outlookEventTransactionId } = await import("../lib/outlook-calendar-adapter.ts")
+  const { createOutlookCalendarAdapter, OutlookCalendarRequestError, outlookEventTransactionId } = await import("../lib/outlook-calendar-adapter.ts")
   const { encryptCalendarSyncSecret } = await import("../lib/calendar-sync-secrets.ts")
   const { exportOutlookAppointments } = await import("../lib/outlook-calendar-export.ts")
   const { refreshOutlookBusyTime, saveOutlookCalendarSettings } = await import("../lib/outlook-calendar-connection.ts")
@@ -81,7 +81,7 @@ async function withOutlookExportFixture(runTest) {
 
     await runTest({
       prisma, connection, otherOwnerId, providerCalendarId, now, newAppointment, cancel, links, mutations, sync,
-      OutlookCalendarRequestError, outlookEventTransactionId, refresh, save,
+      createOutlookCalendarAdapter, OutlookCalendarRequestError, outlookEventTransactionId, refresh, save,
     })
   } finally {
     if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
@@ -267,4 +267,106 @@ test("Outlook leaves an active first-dispatch receipt for its original sync", fi
     assert.deepEqual(await sync({ findExportIds: async () => new Map([[transaction, "just-created-event"]]) }), retry)
     assert.deepEqual(mutations, [])
     assert.deepEqual(await prisma.externalCalendarEventLink.findUnique({ where: { id: receipt.id } }), receipt)
+  }))
+
+test("Outlook continues exact exports when ambiguous recovery exceeds the Graph page limit", fixtureOptions,
+  () => withOutlookExportFixture(async ({
+    prisma, connection, providerCalendarId, now, newAppointment, cancel, links, mutations, sync,
+    createOutlookCalendarAdapter, outlookEventTransactionId,
+  }) => {
+    const [uncertain, uncertainRetired, known, knownRetired, fresh] = await Promise.all(
+      Array.from({ length: 5 }, (_, index) => newAppointment(index)),
+    )
+    await cancel(uncertainRetired)
+    await cancel(knownRetired)
+    const receipts = await prisma.externalCalendarEventLink.createManyAndReturn({ data: [
+      { calendarEventId: uncertain.id, lastErrorCode: "CREATE_UNCERTAIN" },
+      { calendarEventId: uncertainRetired.id, lastErrorCode: "CREATE_UNCERTAIN" },
+      { calendarEventId: known.id, providerEventId: "known-update" },
+      { calendarEventId: knownRetired.id, providerEventId: "known-retirement" },
+    ].map((data) => ({ ...data, connectionId: connection.id, provider: "OUTLOOK", providerCalendarId, updatedAt: new Date(+now - 60_000) })) })
+    const receiptFor = ({ id }) => receipts.find(({ calendarEventId }) => calendarEventId === id)
+    const transactionFor = (event) => outlookEventTransactionId(connection.id, providerCalendarId, receiptFor(event).id)
+    const pages = []
+    const { findExportIds } = createOutlookCalendarAdapter(async (url, { method }) => {
+      assert.equal(method, "GET")
+      assert.equal(url.origin, "https://graph.microsoft.com")
+      assert.equal(url.pathname, `/v1.0/me/calendars/${providerCalendarId}/events`)
+      assert.equal(url.searchParams.get("$select"), "id,transactionId")
+      const page = Number(url.searchParams.get("$skip") ?? 0)
+      pages.push(page)
+      const next = new URL(url)
+      next.searchParams.set("$skip", String(page + 1))
+      return Response.json({ value: [], "@odata.nextLink": next.href })
+    })
+    const creates = []
+    assert.deepEqual(await sync({ findExportIds, createEvent: async ({ startsAt }) => {
+      creates.push(startsAt)
+      return "fresh-export"
+    } }), retry)
+    assert.deepEqual(pages, Array.from({ length: 30 }, (_, index) => index))
+    assert.deepEqual(creates, [fresh.startsAt])
+    assert.deepEqual(new Set(mutations.map((mutation) => mutation[2])), new Set(["known-update", "known-retirement"]))
+    assert.equal(await links(knownRetired), 0)
+    const remaining = await prisma.externalCalendarEventLink.findMany({ where: { connectionId: connection.id, providerEventId: null } })
+    assert.deepEqual(new Set(remaining.map(({ id }) => id)), new Set([receiptFor(uncertain).id, receiptFor(uncertainRetired).id]))
+    assert.ok(remaining.every((link) => link.lastErrorCode === "CREATE_UNCERTAIN" && link.updatedAt > receiptFor({ id: link.calendarEventId }).updatedAt))
+
+    assert.deepEqual(await sync({ findExportIds: async () => new Map([
+      [transactionFor(uncertain), "recovered-update"], [transactionFor(uncertainRetired), "recovered-retirement"],
+    ]) }), done)
+    assert.deepEqual(new Set(mutations.slice(2).map((mutation) => mutation[2])), new Set(["recovered-update", "recovered-retirement"]))
+    assert.equal(await links(uncertainRetired), 0)
+  }))
+
+test("Outlook requires lookup evidence for the latest ambiguous mapping revision", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, providerCalendarId, now, newAppointment, sync }) => {
+    const uncertain = await newAppointment()
+    const receipt = await prisma.externalCalendarEventLink.create({ data: {
+      connectionId: connection.id, calendarEventId: uncertain.id, provider: "OUTLOOK", providerCalendarId,
+      lastErrorCode: "CREATE_UNCERTAIN", updatedAt: new Date(+now - 60_000),
+    } })
+
+    let creates = 0
+    assert.deepEqual(await sync({
+      findExportIds: async () => {
+        await prisma.externalCalendarEventLink.update({
+          where: { id: receipt.id }, data: { updatedAt: now },
+        })
+        return new Map()
+      },
+      createEvent: async () => { creates++; return "must-not-replay" },
+    }), retry)
+    assert.equal(creates, 0)
+    assert.deepEqual(await sync({
+      createEvent: async () => { creates++; return "current-replay" },
+    }), done)
+    assert.equal(creates, 1)
+  }))
+
+test("Outlook does not replay a fresh candidate that became ambiguous after reservation", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, providerCalendarId, now, newAppointment, sync }) => {
+    const known = await newAppointment()
+    const fresh = await newAppointment(1)
+    const common = { connectionId: connection.id, provider: "OUTLOOK", providerCalendarId }
+    await prisma.externalCalendarEventLink.create({ data: {
+      ...common, calendarEventId: known.id, providerEventId: "known-export", updatedAt: new Date(+now - 120_000),
+    } })
+    const freshLink = await prisma.externalCalendarEventLink.create({ data: {
+      ...common, calendarEventId: fresh.id, updatedAt: new Date(+now - 60_000),
+    } })
+    const calls = []
+    assert.deepEqual(await sync({
+      updateEvent: async ({ eventId }) => {
+        calls.push(eventId)
+        await prisma.externalCalendarEventLink.update({
+          where: { id: freshLink.id }, data: { lastErrorCode: "CREATE_UNCERTAIN" },
+        })
+      },
+      createEvent: async () => { calls.push("unexpected-replay"); return "unexpected-replay" },
+    }), retry)
+    assert.deepEqual(calls, ["known-export"])
+    const remaining = await prisma.externalCalendarEventLink.findUniqueOrThrow({ where: { id: freshLink.id } })
+    assert.equal(remaining.lastErrorCode, "CREATE_UNCERTAIN")
+    assert.equal(remaining.providerEventId, null)
   }))

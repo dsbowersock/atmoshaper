@@ -7,6 +7,7 @@ import { prisma } from "./prisma.ts"
 
 const EXPORT_BATCH_SIZE = 15
 const EXPORT_BUDGET_MS = 30_000
+const RECOVERY_LOOKUP_BUDGET_MS = 10_000
 const EXPORT_TRANSACTION_TIMEOUT_MS = 33_000
 const CREATE_STARTING = "CREATE_STARTING"
 const CREATE_UNCERTAIN = "CREATE_UNCERTAIN"
@@ -20,8 +21,10 @@ async function reserveExportBatch(key: OutlookConnectionKey, calendarId: string,
   return prisma.$transaction(async (tx) => {
     const connection = await lockOutlookConnection(tx, key)
     if (connection.dedicatedCalendarId !== calendarId) throw new Error("The Outlook export calendar changed.")
-    const candidates = await tx.$queryRaw<Array<{ id: string; linkId: string | null; providerEventId: string | null; lastErrorCode: string | null }>>`
-      SELECT e.id, l.id AS "linkId", l."providerEventId", l."lastErrorCode"
+    const candidates = await tx.$queryRaw<Array<{
+      id: string; linkId: string | null; providerEventId: string | null; lastErrorCode: string | null; linkUpdatedAt: Date | null
+    }>>`
+      SELECT e.id, l.id AS "linkId", l."providerEventId", l."lastErrorCode", l."updatedAt" AS "linkUpdatedAt"
       FROM "CalendarEvent" e
       JOIN "Appointment" a ON a."eventId" = e.id
       LEFT JOIN "ExternalCalendarEventLink" l
@@ -75,29 +78,49 @@ export async function exportOutlookAppointments({
   }
   const { batch, more } = await reserveExportBatch(key, calendarId, now)
   const transactionFor = (mappingId: string) => outlookEventTransactionId(connection.id, calendarId, mappingId)
-  const uncertain = batch.filter(({ providerEventId, lastErrorCode }) => !providerEventId && canHaveUnacknowledgedCreate(lastErrorCode))
-  // Before replaying a lost POST, look for its opaque transaction ID on this exact calendar.
-  const recovered = uncertain.length
-    ? await adapter.findExportIds({ ...request, transactionIds: new Set(uncertain.map(({ mappingId }) => transactionFor(mappingId))) })
-    : new Map<string, string>()
-
+  const needsLookup = ({ providerEventId, lastErrorCode }: (typeof batch)[number]) => !providerEventId && canHaveUnacknowledgedCreate(lastErrorCode)
+  const uncertain = batch.filter(needsLookup)
   let incomplete = false
-  for (const candidate of batch) {
-    if (signal.aborted) return { more, incomplete: true }
-    const transactionId = transactionFor(candidate.mappingId)
-    const input = {
-      key, calendarId, eventId: candidate.id, mappingId: candidate.mappingId, request, adapter,
-      transactionId, recoveredEventId: recovered.get(transactionId),
+
+  const syncBatch = async (candidates: typeof batch, recovered?: Map<string, string>) => {
+    for (const candidate of candidates) {
+      if (signal.aborted) {
+        incomplete = true
+        return
+      }
+      const transactionId = transactionFor(candidate.mappingId)
+      const input = {
+        key, calendarId, eventId: candidate.id, mappingId: candidate.mappingId, request, adapter,
+        transactionId, recoveredEventId: recovered?.get(transactionId),
+        checkedRevision: recovered ? candidate.linkUpdatedAt : null,
+      }
+      const receipt = await syncExport(input)
+      const exported = typeof receipt === "boolean" ? receipt : await syncExport({ ...input, dispatchReceipt: receipt })
+      if (!exported) incomplete = true
     }
-    const receipt = await syncExport(input)
-    const exported = typeof receipt === "boolean" ? receipt : await syncExport({ ...input, dispatchReceipt: receipt })
-    if (!exported) incomplete = true
   }
+
+  // Send unrelated exports before scanning potentially large history for lost POSTs.
+  await syncBatch(batch.filter((candidate) => !needsLookup(candidate)))
+  if (!uncertain.length) return { more, incomplete }
+  if (signal.aborted) return { more, incomplete: true }
+  let recovered: Map<string, string> | undefined
+  try {
+    recovered = await adapter.findExportIds({
+      ...request,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(RECOVERY_LOOKUP_BUDGET_MS)]),
+      transactionIds: new Set(uncertain.map(({ mappingId }) => transactionFor(mappingId))),
+    })
+  } catch {
+    // An incomplete scan yields no safe replay evidence.
+    incomplete = true
+  }
+  await syncBatch(uncertain, recovered)
   return { more, incomplete }
 }
 
 async function syncExport({
-  key, calendarId, eventId, mappingId, request, adapter, transactionId, recoveredEventId, dispatchReceipt,
+  key, calendarId, eventId, mappingId, request, adapter, transactionId, recoveredEventId, checkedRevision, dispatchReceipt,
 }: {
   key: OutlookConnectionKey
   calendarId: string
@@ -107,6 +130,7 @@ async function syncExport({
   adapter: OutlookCalendarAdapter
   transactionId: string
   recoveredEventId?: string
+  checkedRevision: Date | null
   dispatchReceipt?: Date
 }): Promise<boolean | Date> {
   return prisma.$transaction(async (tx) => {
@@ -138,16 +162,17 @@ async function syncExport({
     try {
       const retired = event.status === "CANCELLED" || event.appointment.status === "CANCELLED"
         || event.ownerUserId !== key.userId || event.appointment.therapistId !== key.userId
+      if (!existingId && uncertainCreate && !firstDispatch
+        && (retired || checkedRevision?.getTime() !== link.updatedAt.getTime())) {
+        // Preserve the exact mapping and rotate it behind other work. A negative
+        // lookup only permits a replay if it observed the current locked revision.
+        await tx.externalCalendarEventLink.update({
+          where: { id: link.id },
+          data: { lastErrorCode: CREATE_UNCERTAIN },
+        })
+        return false
+      }
       if (retired) {
-        if (!existingId && uncertainCreate && !firstDispatch) {
-          // Move unresolved retirements to the back of the queue while retaining
-          // the mapping and its exact transaction ID for a later lookup.
-          await tx.externalCalendarEventLink.update({
-            where: { id: link.id },
-            data: { lastErrorCode: CREATE_UNCERTAIN },
-          })
-          return false
-        }
         if (existingId) await adapter.deleteEvent({ ...request, eventId: existingId })
         await tx.externalCalendarEventLink.delete({ where: { id: link.id } })
         return true
