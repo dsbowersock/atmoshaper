@@ -435,13 +435,14 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
         return
       }
 
-      if (!otherTab) throw new Error("Mixed gift QA needs a separate client scope.")
+      if (!outsider || !otherTab) throw new Error("Mixed gift QA needs a separate client scope.")
       await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
       await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
       await expect(ownerMain.getByText("Birthday gift · Gift credit", { exact: true })).toHaveCount(1)
       await expect(ownerMain.getByText("$50.00 of $50.00 remaining", { exact: true })).toBeVisible()
       await reviewAppointment(otherTab, booking, date, 9)
       await expect(otherTab.getByRole("combobox", { name: "Gift credit", exact: true })).toHaveCount(0)
+      await otherTab.close()
 
       await selectGift(9, creditLabel, "$50.00")
       await expect(clientMain.getByText("$22.00 due for this service. $0.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
@@ -460,8 +461,8 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
 
       await selectGift(10, creditLabel, "$50.00")
       const secondBooking = await beginMixedPayment()
-      await otherTab.goto(secondBooking)
-      await expect(otherTab.getByText("This page could not be found.", { exact: true })).toBeVisible()
+      const unrelatedPayment = await outsider.request.get(secondBooking)
+      expect(await unrelatedPayment.text()).toContain("This page could not be found.")
       const secondCheckout = await openStripe()
       await payment.notifyCheckout(client, secondCheckout, "paid", false)
       expect(await (await client.request.get(secondBooking)).text()).not.toContain("Stripe confirmed a payment of $22.00")
@@ -471,35 +472,12 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
       await payment.notifyCheckout(client, secondCheckout, "paid")
       expect(payment.checkoutCount()).toBe(2)
 
-      await recordGift("100", "Full gift", "synthetic-full-gift")
-      await selectGift(11, "Full gift", "$100.00")
-      await expect(clientMain.getByText("$0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
-      const submitted = client.waitForRequest((request) => request.method() === "POST"
-        && new URL(request.url()).pathname === booking && Boolean(request.headers()["next-action"]))
-      await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
-      const original = await submitted
-      await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
-      await expect(clientMain.getByText("$72.00 from Full gift applied. $0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
-      const sent = await original.allHeaders()
-      const replay = await client.request.post(original.url(), {
-        headers: { "next-action": sent["next-action"], "content-type": sent["content-type"], "accept": sent.accept },
-        data: original.postDataBuffer()!,
-      })
-      expect(await replay.text()).toContain('"status":"SUCCESS"')
-      expect(payment.checkoutCount()).toBe(2)
-      await page.goto(ledger)
-      await expect(ownerMain.getByText("$0.00 of $50.00 remaining", { exact: true })).toBeVisible()
-      await expect(ownerMain.getByText("$28.00 of $100.00 remaining", { exact: true })).toBeVisible()
-      await page.goto(`/calendar?practice=${practiceId}&date=${date}&view=agenda`)
-      await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(2)
-
       // Booking terms stay frozen even after the owner changes a policy.
       await setCreditCancellationPolicy(page, practiceId, { ordinary: false, late: true, noShow: true })
       const mixedId = new URL(secondBooking).searchParams.get("appointment")
       const mixedManage = `/calendar/my-bookings?appointment=${mixedId}`
-      await otherTab.goto(mixedManage)
-      await expect(otherTab.getByRole("button", { name: "Cancel booking", exact: true })).toHaveCount(0)
-      await otherTab.close()
+      const unrelatedBooking = await outsider.request.get(new URL(mixedManage, baseURL).href)
+      expect(await unrelatedBooking.text()).toContain("This booking is unavailable")
       await client.goto(mixedManage)
       await clientMain.getByRole("button", { name: "Cancel booking", exact: true }).click()
       await expect(clientMain.getByText("Cancellation at least 24 hours before the start: credit returned.")).toBeVisible()
@@ -522,8 +500,29 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL",
       })
       expect(mixed.bookingGroup?.creditRedemption?.creditRestoredAt).toBeTruthy()
 
-      expect(payment.checkoutCount()).toBe(2)
+      await recordGift("100", "Full gift", "synthetic-full-gift")
+      await selectGift(11, "Full gift", "$100.00")
+      await expect(clientMain.getByText("$0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+      const submitted = client.waitForRequest((request) => request.method() === "POST"
+        && new URL(request.url()).pathname === booking && Boolean(request.headers()["next-action"]))
+      await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
+      const original = await submitted
+      await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
+      await expect(clientMain.getByText("$72.00 from Full gift applied. $0.00 due for this service. $28.00 gift credit remaining after booking.", { exact: true })).toBeVisible()
+      const sent = await original.allHeaders()
+      const replay = await client.request.post(original.url(), {
+        headers: { "next-action": sent["next-action"], "content-type": sent["content-type"], "accept": sent.accept },
+        data: original.postDataBuffer()!,
+      })
+      expect(await replay.text()).toContain('"status":"SUCCESS"')
+      await client.close()
+      await page.goto(ledger)
+      await expect(ownerMain.getByText("$50.00 of $50.00 remaining", { exact: true })).toBeVisible()
+      await expect(ownerMain.getByText("$28.00 of $100.00 remaining", { exact: true })).toBeVisible()
+      await page.goto(`/calendar?practice=${practiceId}&date=${date}&view=agenda`)
+      await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(1)
 
+      expect(payment.checkoutCount()).toBe(2)
     } finally {
       await Promise.all([customer.close(), outsider?.close()])
       try {
