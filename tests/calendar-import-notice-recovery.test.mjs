@@ -28,10 +28,16 @@ async function noticeFixture(count, send, canDeliver = true) {
     && (!where.importAuditId || notice.importAuditId === where.importAuditId)
     && (where.attemptedAt === undefined || notice.attemptedAt === where.attemptedAt)
     && (where.deliveredAt === undefined || notice.deliveredAt === where.deliveredAt)
+    && (where.nextAttemptAt === undefined || (where.nextAttemptAt === null
+      ? notice.nextAttemptAt === null : notice.nextAttemptAt && notice.nextAttemptAt <= where.nextAttemptAt.lte))
     && (!where.OR || where.OR.some(({ nextAttemptAt }) =>
       nextAttemptAt === null ? notice.nextAttemptAt === null : notice.nextAttemptAt && notice.nextAttemptAt <= nextAttemptAt.lte))
   const db = { calendarImportNotice: {
-    async findMany({ where }) { return notices.filter((notice) => matches(notice, where)) },
+    async findMany({ where, orderBy, take }) {
+      const matchesQuery = notices.filter((notice) => matches(notice, where))
+      if (orderBy[0].nextAttemptAt) matchesQuery.sort((left, right) => +left.nextAttemptAt - +right.nextAttemptAt)
+      return matchesQuery.slice(0, take)
+    },
     async findUnique({ where }) {
       const notice = notices.find((candidate) => matches(candidate, where))
       return notice ? { ...notice } : null
@@ -111,4 +117,16 @@ test("notice recovery defers an unattempted transport and never sends to a chang
   t.mock.timers.setTime(now + 15 * 60_000)
   assert.deepEqual(await (await post()).json(), { delivered: 1, deferred: 1, uncertain: 0, failed: 0 })
   assert.deepEqual(sent, ["guest-1@example.invalid", "guest-2@example.invalid", "guest-1@example.invalid"])
+})
+
+test("fresh and due retry notices share the first delivery batch before a slow scheduler exhausts its budget", async (t) => {
+  setNoticeEnvironment(t)
+  const { notices, post } = await noticeFixture(10, async () => {
+    t.mock.timers.setTime(now + 13_000)
+    return { delivered: true }
+  })
+  for (const notice of notices.slice(0, 5)) notice.nextAttemptAt = new Date(now - 1)
+  assert.equal((await (await post()).json()).delivered, 5)
+  assert.equal(notices.slice(0, 5).filter(({ deliveredAt }) => deliveredAt).length, 2)
+  assert.equal(notices.slice(5).filter(({ deliveredAt }) => deliveredAt).length, 3)
 })
