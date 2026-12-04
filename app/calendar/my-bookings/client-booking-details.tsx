@@ -7,6 +7,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
+import { AppointmentCalendarButton } from "@/app/book/appointment-calendar-button"
 import { AppointmentNoticeFields } from "@/app/book/appointment-notice-fields"
 import { mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
 import { appointmentProgressLabel } from "@/lib/appointment-progress"
@@ -32,6 +33,8 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   const reschedule = appointmentId ?? (token ? "guest" : "")
   const rescheduleHref = model.reschedulePath && reschedule
     ? `${model.reschedulePath}?reschedule=${encodeURIComponent(reschedule)}${token ? `#${token}` : ""}` : null
+  const calendarAccess = token ? { access: "guest" as const, credential: token }
+    : appointmentId ? { access: "account" as const, credential: appointmentId } : null
 
   function submit(action: "confirm" | "cancel") {
     const baseRevision = booking.revision
@@ -84,6 +87,9 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
             {item.couplesUpdated && <p className="text-sm">The practice updated this appointment.</p>}
             <p className="text-sm">Arrival {date(item.startsAt)}</p>
             <p className="text-sm">Finish {date(item.endsAt)}</p>
+            {item.canAddToCalendar && calendarAccess && (
+              <AppointmentCalendarButton appointmentId={item.id} {...calendarAccess} />
+            )}
             {item.priceCents !== null && item.currency && (
               <p className="text-sm">{new Intl.NumberFormat(undefined, { style: "currency", currency: item.currency }).format(item.priceCents / 100)}</p>
             )}

@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 client appointment calendar downloads
+
+Integrated #230 from verified source `6a203287`. Confirmed clients can download a private calendar event from My bookings, guest booking management, or verified delegated attendance. The file carries the accepted arrival and finish in UTC and uses its persistent appointment revision. Both devices verified a changed venue and time from an already-open page and refused a download after cancellation. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 saved Calendar views
 
 Integrated #224 at `5b30e93d`. Staff can save and reopen day, week, month, and agenda views with provider, venue, and resource filters. Saved views are private to the practice membership. Both devices verified current data, revoked access, and navigation from an unavailable view. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
