@@ -343,6 +343,16 @@ Both device journeys passed on the exact candidate. They covered contention, an 
 
 #208 can start. #199 and the fixed-venue waitlist remain active.
 
+### Batch 26 · Individual fixed venues on the appointment waitlist
+
+**Integrated head** `5c92c58643005f08b077cdbbab0cf57fa9c05c75` · **Acceptance** #178, building on #179, #188, #193, and #222
+
+An entry can require a published fixed venue or prefer one and accept a qualifying alternative. Matching checks current hours and occupancy. The offered venue and publication version must still match when a client claims or moves an appointment. Staff actions recheck current grants for the actual offer venue. Legacy practice-level preferences and existing notice keys retain their original behavior.
+
+Six final Chromium cases passed across desktop and mobile on `52a839b3`, including venue ranking, first-come and timed guest claims, concurrent shared capacity, revocation, and publication changes. Six earlier device cases passed account and guest replacement confirmation and decline. Two earlier mobile fixture failures involved a hidden duplicate and the synthetic SMTP worker lifetime. Both passed after correction. The source also passed 262 focused and CI harness checks, TypeScript, lint, Prisma, and fresh and populated upgrades through 96 migrations. The integrated source and fixtures match the tested candidate. The independent rerun passed 214 focused and harness checks after retrying Chromium through the approved local path.
+
+This completes an acceptance item in the parent specification. The count remains 28 tested sub-issues. #199 and #208 continue, and #191 can start independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
