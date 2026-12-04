@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 guest waitlist claims
+
+Integrated #186 at `0a0cc696`. Guests can claim a timed opening after verifying the inbox on their entry. Forwarded links and reused proof cannot claim it. Desktop and mobile cases covered guest claims, ordinary approval, and the existing account and advancement flows. #213 can start from this branch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 schedule-change waitlist offers and recurring classes
 
 Integrated #182 and #204 at `0877152f`. Bookable schedule changes can release an exact waitlist offer with a practice-configured cutoff. Recurring classes share a series while each occurrence keeps its own occupancy and roster. The combined desktop and mobile acceptance passed after a mobile navigation retry and a controlled worker run. At `a7404bc7`, imported appointments use the existing generic Google Calendar export after commit, with a synthetic provider regression. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
