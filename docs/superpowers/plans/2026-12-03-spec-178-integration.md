@@ -433,6 +433,16 @@ Desktop and mobile exercised masked private busy time, exact venue-local display
 
 #196 can start now. #206 is verifying the class capacity override cleanup, and #229 is verifying the booking embed from a separate origin.
 
+### Batch 35 · Fill a class seat from its waitlist
+
+**Integrated head** `c88d38dec99b6eceb74d4a3fa5d285472deb2b43` · **Ticket** #206
+
+Both the practice and class session must enable the waitlist. A signed-in client can join a full session and claim an available seat. Scoped staff can release a qualifying reservation or seat someone from the queue. The existing class enrollment lock protects the last seat and clears the exact waitlist entry when staff use the separate capacity override. Paid groups, whole-course enrollments, and the appointment waitlist retain their existing reservation flows.
+
+Independent integration reproduced a stale class waitlist entry after an existing capacity override and verified that the transaction now clears only the seated participant. The exact combined app, schema, and tests matched `8ad5a190`. Both device cases passed after addressing a browser selector in the fixture. All 54 combined checks, two lane checks with 47 specs and 94 device assignments, TypeScript, lint, and Prisma passed. A fresh local fixture applied all 106 migrations, and an upgrade from #195 preserved class attendance and appointment waitlist data. [Class waitlist verification](2026-12-04-class-seat-waitlist-206.md)
+
+#206 has no direct dependents. Series changes (#196) and successive multi-service booking (#200) are underway, and #229 is completing embed and QR verification.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
