@@ -132,6 +132,9 @@ test("staff preview clients and services before importing them to their practice
     })
     await staleReview.getByRole("button", { name: "Preview import" }).click()
     await expect(staleReview.getByText("Ready to import.", { exact: true })).toHaveCount(2)
+    expect(await prisma.practiceClient.count({
+      where: { practiceId, email: { equals: "new@example.invalid", mode: "insensitive" } },
+    })).toBe(0)
 
     // The server commits the first request and the browser loses that response.
     const matchesImport = (url: URL) => url.pathname === "/calendar/import"
