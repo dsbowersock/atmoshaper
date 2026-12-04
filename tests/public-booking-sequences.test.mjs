@@ -508,3 +508,51 @@ test("a successive visit honors each chosen provider and the later service's buf
   teamSequencingEnabled = false
   assert.deepEqual(await options(), [])
 })
+
+test("an itinerary change reserves the new service around accepted times and rooms", async () => {
+  const at = (time) => new Date(`2026-12-07T${time}:00.000Z`)
+  const newService = {
+    id: "replacement", serviceTypeId: "type", name: "Shorter", durationMinutes: 20, processingMinutes: 0,
+    bufferBeforeMinutes: 5, bufferAfterMinutes: 0, priceCents: 6500, currency: "USD",
+    serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] },
+    resourceRequirements: [{ resourceId: "new-room", resource: { active: true } }],
+  }
+  const query = (rows = []) => ({ findMany: async () => rows })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", bookingPolicy: { enabled: true, maxAdvanceDays: 1 },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }], providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([newService]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 1, startMinute: 480, endMinute: 720, active: true }]),
+    calendarAvailabilitySchedule: query(),
+    calendarAvailabilityOverride: query(),
+    externalCalendarBusyBlock: query(),
+    calendarEvent: { findMany: async ({ where }) => where.id?.notIn?.includes("original-event") ? [] : [
+      { ownerUserId: "provider", startsAt: at("08:55"), endsAt: at("10:00") },
+    ] },
+    calendarResource: query([{ id: "old-room" }, { id: "new-room" }]),
+    calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(),
+    providerBookingCapacityRule: query(),
+    appointment: query(),
+  }
+  const retained = {
+    serviceVariantId: "retained", providerId: "provider", serviceName: "Accepted stretch", serviceVariantName: "20 minutes",
+    startsAt: at("09:45"), endsAt: at("10:00"), occupiedStartsAt: at("09:40"), occupiedEndsAt: at("10:05"),
+    priceCents: 3500, currency: "USD", massageCapacityMinutes: 0,
+    resourceBookings: [{ resourceId: "old-room", startsAt: at("09:40"), endsAt: at("10:05") }],
+  }
+  const result = await publicBookingSequenceOptions({
+    db, practiceId: "practice", primaryServiceVariantId: newService.id, preferredProviderId: "provider",
+    requestedPressureLevel: 3, successiveServices: [{ serviceVariantId: "retained", providerId: "provider" }],
+    viewerUserId: "client", now: at("08:00"), successiveStartsAt: at("09:00").toISOString(),
+    itineraryChange: { excludeEventIds: ["original-event"], retained: [retained] },
+  })
+  const [choice] = result.options
+  assert.deepEqual(choice?.items.map(({ serviceName, startsAt, endsAt, priceCents, resourceIds }) =>
+    [serviceName, startsAt, endsAt, priceCents, resourceIds]), [
+    ["Massage", at("09:00").toISOString(), at("09:20").toISOString(), 6500, ["new-room"]],
+    ["Accepted stretch", at("09:45").toISOString(), at("10:00").toISOString(), 3500, ["old-room"]],
+  ])
+})

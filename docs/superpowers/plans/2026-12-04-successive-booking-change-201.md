@@ -1,0 +1,48 @@
+# Change one service on a successive itinerary
+
+[Issue #201](https://github.com/dsbowersock/atmoshaper/issues/201) extends the
+signed purchaser’s My bookings details. Start from the confirmed future visit,
+select one component and choose a published replacement that its booked provider
+can offer. Review the entire resulting visit, with prices, provider labels,
+arrival and finish, cancellation terms, payment arrangement and collecting
+business. The signed guest management link keeps its existing capabilities.
+
+## Scheduling and preservation
+
+1. Reuse the account booking loader and the existing successive scheduling
+   solver inside the booking transaction. Keep the arrival and location. A
+   shorter service keeps the original times for subsequent appointments. A
+   longer service can shift following appointments when they still fit. Those
+   appointments retain their accepted service, price, cancellation terms,
+   provider, and actual room allocations.
+2. Verify the client’s booking revision and recompute the reviewed schedule,
+   including buffered provider and resource windows, current location hours,
+   membership and service eligibility, rest, capacity, and private busy blocks.
+   Acquire the same practitioner, practice, catalog, event and resource locks
+   as Calendar writes. Stage affected event intervals inside the transaction
+   to accommodate the database’s immediate provider exclusion constraint.
+3. Preserve the appointment, event, service-item, and booking group identities.
+   Leave the group’s original acceptance key on the original request. Record
+   the previous and accepted terms in Calendar audit history. An exact retry
+   uses the stored acceptance receipt and creates no additional change.
+4. Confirm edits when the practice allows automatic approval. For pay at
+   appointment, the purchaser can accept a changed price. A settled grouped
+   Stripe or Square payment can cover a replacement at the same component
+   price and currency with the original verified seller and payment anchor.
+   Pending, ambiguous, separately paid, mismatched seller, and card-reserve
+   visits require practice handling, as do new approvals and price adjustments
+   to a settled payment. The edit never charges, refunds, or changes a card
+   authorization.
+
+## Verification
+
+- The shared scheduling seam verifies that a shorter replacement can use a
+  different room while an unpublished retained item keeps its original slot,
+  actual room and amount.
+- Run the existing successive browser lane on desktop and mobile. The signed-in
+  cases cover ownership, overlapping old and new reservations, a competing
+  room, a stale review after price and cancellation policy changes, concurrent
+  review revisions, retry, and retained terms and identity. The payment fixture
+  uses a synthetic settled receipt with no provider connection.
+- Run focused booking, payment and browser-harness tests, TypeScript, changed
+  lint, and migration replay on disposable local PostgreSQL.
