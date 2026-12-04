@@ -10,6 +10,7 @@ import {
   cancelPersonalEventAction,
 } from "@/app/calendar/actions"
 import { formatMinuteLabel } from "@/lib/calendar"
+import { allowsCalendarLocation, calendarAccessForMember } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
@@ -109,6 +110,11 @@ export default async function CalendarAvailabilityPage({ searchParams }: { searc
         </AppSurface>
       </AvailabilityShell>
     )
+  }
+
+  if (!allowsCalendarLocation(calendarAccessForMember(membership).view, null)) {
+    return <AvailabilityShell><AppSurface title="Practice availability unavailable"
+      description="Access to items without a fixed location is required to see practice availability." /></AvailabilityShell>
   }
 
   const [therapists, rules, schedules, overrides, blocks] = await Promise.all([

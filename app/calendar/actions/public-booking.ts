@@ -66,6 +66,7 @@ import {
   type PublicWaitlistRequestSelection,
 } from "@/lib/public-booking-idempotency"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
+import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { bookedFixedLocation, fixedLocationAvailability } from "@/lib/fixed-practice-locations"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
@@ -74,6 +75,7 @@ import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStar
 import { normalizePublicRequestId } from "@/lib/public-request-id"
 import {
   STAFF_ROLES,
+  assertCalendarLocationChange,
   assertPracticeAccess,
   currentUserId,
   fieldString,
@@ -868,6 +870,7 @@ async function createBookingSequenceMutation({
   practiceClientId,
   forceStatus,
   waitlistEntryId,
+  staffFixedLocationId,
   guestWaitlistProofs,
   guestOpeningToken,
   publicRequest,
@@ -884,6 +887,7 @@ async function createBookingSequenceMutation({
   practiceClientId?: string
   forceStatus?: "CONFIRMED"
   waitlistEntryId?: string
+  staffFixedLocationId?: string
   guestWaitlistProofs?: ReadonlyMap<string, string>
   guestOpeningToken?: string
   publicRequest?: PreparedPublicBookingRequest
@@ -959,7 +963,7 @@ async function createBookingSequenceMutation({
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       exactOpening,
-      fixedLocationId: publicRequest?.selection.fixedLocationId,
+      fixedLocationId: publicRequest?.selection.fixedLocationId ?? staffFixedLocationId,
       requireFixedLocation: Boolean(publicRequest && !exactOpening),
       draftPreview: access === "private",
       db: tx,
@@ -995,6 +999,19 @@ async function createBookingSequenceMutation({
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
     const venue = context.fixedLocation
+    if (waitlistEntryId && userId) {
+      const access = await assertCalendarLocationChange(tx, practiceId, userId, venue?.id ?? null)
+      if (access.role === "THERAPIST" && option.items.some((item) => item.providerUserId !== userId)) {
+        throw new Error("Therapists can only convert waitlist requests to their own schedule.")
+      }
+      const entry = await tx.bookingWaitlistEntry.findFirst({
+        where: { id: waitlistEntryId, practiceId, ...openWaitlistEntryWhere(new Date()) },
+        select: { preferredLocationId: true },
+      })
+      if (!entry || !canChangeCalendarLocation(access, entry.preferredLocationId === practiceId ? null : entry.preferredLocationId)) {
+        throw new Error("Choose an open waitlist entry.")
+      }
+    }
     const admitsFixedVenue = venue && fixedLocationAvailability(venue)
     if (publicRequest && !exactOpening) {
       // Locations are edited under the same practice lock. Recheck publication and reviewed terms.
@@ -1075,8 +1092,9 @@ async function createBookingSequenceMutation({
         practiceId,
         role: { in: ["OWNER", "STAFF"] },
       },
-      select: { userId: true },
+      select: { userId: true, role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } } },
     })
+    const staffWithVisibility = staffRecipients.filter((member) => allowsCalendarLocation(calendarAccessForMember(member).view, venue?.id ?? null))
     const createdEventIds: string[] = []
     let receiptAppointmentId: string | undefined
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
@@ -1317,7 +1335,7 @@ async function createBookingSequenceMutation({
         actorUserId: userId,
         action: requiresPrepayment && option.status === "CONFIRMED" ? "calendar.booking_prepayment.reserve"
           : status === "CONFIRMED" ? "calendar.booking_sequence.auto_confirm" : plan.auditAction,
-        recipientUserIds: [item.providerUserId, ...staffRecipients.map((recipient) => recipient.userId)],
+        recipientUserIds: [item.providerUserId, ...staffWithVisibility.map((recipient) => recipient.userId)],
         payload: {
           title: snapshot.serviceName,
           appointmentId: appointment.id,
@@ -1765,13 +1783,17 @@ export async function convertWaitlistEntry(formData: FormData) {
       && await appointmentPilotBookingAccess(prisma, entry.practiceId, entry.practiceClient.userId) !== "private")) {
     throw new Error("Choose an open waitlist entry.")
   }
-  const startsAt = localDateTimeToUtc(startsAtValue, entry.practice.timezone)
+  const member = await assertPracticeAccess(entry.practiceId, userId, isAppointmentPilotPractice(entry.practiceId) ? ["OWNER"] : STAFF_ROLES)
+  const fixedLocationId = entry.preferredLocationId !== entry.practiceId ? entry.preferredLocationId : null
+  await assertCalendarLocationChange(prisma, entry.practiceId, userId, fixedLocationId)
+  const venue = fixedLocationId ? await prisma.practiceFixedLocation.findFirst({ where: { id: fixedLocationId, practiceId: entry.practiceId, published: true } }) : null
+  if (fixedLocationId && !venue) throw new Error("Choose an available booking location.")
+  const startsAt = localDateTimeToUtc(startsAtValue, venue?.timezone ?? entry.practice.timezone)
   if (!startsAt) {
     throw new Error("Choose a valid confirmed start time.")
   }
 
-  const membership = await assertPracticeAccess(entry.practiceId, userId, isAppointmentPilotPractice(entry.practiceId) ? ["OWNER"] : STAFF_ROLES)
-  if (membership.role === "THERAPIST" && preferredProviderId !== userId) {
+  if (member.role === "THERAPIST" && preferredProviderId !== userId) {
     throw new Error("Therapists can only convert waitlist requests to their own schedule.")
   }
 
@@ -1785,6 +1807,7 @@ export async function convertWaitlistEntry(formData: FormData) {
     preferredProviderId,
     practiceClientId: entry.practiceClientId,
     forceStatus: "CONFIRMED",
+    staffFixedLocationId: venue?.id,
     waitlistEntryId,
   })
 

@@ -7,7 +7,8 @@ import { completePracticeSetupAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { normalizeCalendarPreferences } from "@/lib/calendar-preferences"
-import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey } from "@/lib/calendar-workspace"
+import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
+import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
 import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
@@ -121,7 +122,8 @@ export default async function CalendarPage({
   }
   const practice = membership.practice
   const canEnrollPayments = membership.role === "OWNER" && canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
-  const workspaceData = await loadCalendarWorkspaceData(practice.id, session.user.id, requestedDate).catch(() => null)
+  const access = calendarAccessForMember(membership)
+  const workspaceData = await loadCalendarWorkspaceData(practice.id, session.user.id, access.view, requestedDate).catch(() => null)
   if (!workspaceData) {
     if (initialScope !== "practice") return personalFallback(true)
     return (
@@ -142,16 +144,24 @@ export default async function CalendarPage({
     ...events.map((event) => {
       const workspaceEvent = buildCalendarWorkspaceEvent(event, preferences)
       const appointment = event.appointment
+      const canChange = canChangeCalendarLocation(access, appointment?.fixedLocationId ?? null)
+      const editable = workspaceEvent.editable && !appointment?.departures?.length && canChange
+        && canRescheduleCalendarEvent({ role: membership.role, actorUserId: session.user.id, event })
       const progress = appointment && event.kind === "APPOINTMENT" && appointment.practiceId === practice.id
         && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
         && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
         ? appointmentProgress({ ...appointment, event }, now) : null
       return {
         ...workspaceEvent,
-        ...(appointment?.departures?.length && { editable: false }),
+        editable,
         extendedProps: {
           ...workspaceEvent.extendedProps,
-          ...(progress && { appointmentProgress: { ...progress, scheduledRevision: event.updatedAt.toISOString() } }),
+          ...(progress && { appointmentProgress: {
+            ...progress,
+            canCheckIn: canChange && progress.canCheckIn,
+            canStartService: canChange && progress.canStartService,
+            scheduledRevision: event.updatedAt.toISOString(),
+          } }),
         },
       }
     }),
@@ -205,7 +215,7 @@ export default async function CalendarPage({
         <nav aria-label="Selected practice management" className="flex flex-wrap items-center gap-3 text-sm">
           <span>{practice.name} · {membership.role === "OWNER" ? "Owner" : membership.role === "THERAPIST" ? "Therapist" : "Staff"}</span>
           <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
-          {membership.role !== "STAFF" && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
+          {membership.role !== "STAFF" && allowsCalendarLocation(access.view, null) && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
@@ -316,14 +326,18 @@ function IndependentPracticeSetup({ reuse, profile }: {
  * hit cannot guarantee later queries succeed; callers must not present missing
  * events, availability or external busy windows as an empty, bookable calendar.
  */
-async function loadCalendarWorkspaceData(practiceId: string, userId: string, requestedDate?: string) {
+async function loadCalendarWorkspaceData(
+  practiceId: string, userId: string, view: ReturnType<typeof calendarAccessForMember>["view"], requestedDate?: string,
+) {
   // A validated deep link or practice switch can display a distant day. Read
   // around that day so missing out-of-window data never looks like free time.
   const { start: windowStart, end: windowEnd } = calendarWorkspaceReadWindow(requestedDate)
+  const seeUnassigned = allowsCalendarLocation(view, null)
   const [events, therapists, preferenceRow, availabilityRules, scheduleIntervals, transferredAppointments] = await Promise.all([
     prisma.calendarEvent.findMany({
       where: {
         practiceId,
+        ...calendarEventLocationWhere(view),
         startsAt: { lt: windowEnd },
         endsAt: { gt: windowStart },
       },
@@ -350,23 +364,23 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       orderBy: { startsAt: "asc" },
       take: 501,
     }),
-    prisma.practiceMembership.findMany({
+    hasCalendarLocations(view) ? prisma.practiceMembership.findMany({
       where: {
         practiceId,
         role: { in: ["OWNER", "THERAPIST"] },
       },
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "asc" },
-    }),
+    }) : [],
     prisma.userPreference.findUnique({
       where: { userId },
       select: { calendarPreferences: true },
     }),
-    prisma.therapistAvailabilityRule.findMany({
+    seeUnassigned ? prisma.therapistAvailabilityRule.findMany({
       where: { practiceId, active: true },
       select: { therapistId: true, startMinute: true, endMinute: true },
-    }),
-    prisma.calendarAvailabilityScheduleInterval.findMany({
+    }) : [],
+    seeUnassigned ? prisma.calendarAvailabilityScheduleInterval.findMany({
       where: {
         active: true,
         schedule: {
@@ -379,12 +393,12 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
         endMinute: true,
         schedule: { select: { therapistId: true } },
       },
-    }),
-    listTransferredPracticeCalendarAppointments(prisma, { practiceId, practitionerId: userId, windowStart, windowEnd }),
+    }) : [],
+    seeUnassigned ? listTransferredPracticeCalendarAppointments(prisma, { practiceId, practitionerId: userId, windowStart, windowEnd }) : [],
   ])
   const providerIds = therapists.map((therapist) => therapist.userId)
   const [externalBusyBlocks, crossPracticeBusyBlocks, waitlistBusyBlocks] = providerIds.length > 0
-    ? await Promise.all([prisma.externalCalendarBusyBlock.findMany({
+    ? await Promise.all([seeUnassigned ? prisma.externalCalendarBusyBlock.findMany({
       where: {
         ownerUserId: { in: providerIds },
         status: "BUSY",
@@ -401,7 +415,7 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       },
       take: 501,
       orderBy: { startsAt: "asc" },
-    }), prisma.calendarEvent.findMany({
+    }) : [], seeUnassigned ? prisma.calendarEvent.findMany({
       where: {
         // The owner sees an authorized appointment projection for these exact source events.
         id: { notIn: transferredAppointments.map(({ appointment }) => appointment.eventId) },
@@ -416,17 +430,21 @@ async function loadCalendarWorkspaceData(practiceId: string, userId: string, req
       select: { ownerUserId: true, startsAt: true, endsAt: true },
       take: 501,
       orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
-    }), prisma.bookingWaitlistTimedReservation.findMany({
+    }) : [], seeUnassigned ? prisma.bookingWaitlistTimedReservation.findMany({
       where: {
         ownerUserId: { in: providerIds },
         startsAt: { lt: windowEnd },
         endsAt: { gt: windowStart },
-        offer: activeWaitlistTimedOfferWhere(new Date()),
+        offer: {
+          ...activeWaitlistTimedOfferWhere(new Date()),
+          // A timed hold does not currently expose its venue in this projection.
+          ...(view.allLocations ? {} : { practiceId: { not: practiceId } }),
+        },
       },
       select: { ownerUserId: true, startsAt: true, endsAt: true, offer: { select: { practiceId: true } } },
       take: 501,
       orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
-    })])
+    }) : []])
     : [[], [], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.

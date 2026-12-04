@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
@@ -31,6 +31,7 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
   const second = new Date(+start + 120 * minute)
   const secondEnd = new Date(+second + 30 * minute)
   const clientContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
+  const ownerContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
   const outsiderContext = await browser.newContext({ viewport: page.viewportSize(), timezoneId: "UTC" })
 
   try {
@@ -41,8 +42,10 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
       } })),
       prisma.practice.create({ data: {
         id: practiceId, slug: practiceId, name: "Synthetic staff waitlist", timezone: "UTC",
-        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true, waitlistTimedOffers: true } },
+        bookingPolicy: { create: { approvalMode: "MANUAL", publicRosterConfigured: true,
+          waitlistTimedOffers: true, waitlistCategoryRanking: "LONGEST_DURATION" } },
         memberships: { create: [{ userId: owner.id, role: "OWNER" }, { userId: staff.id, role: "STAFF" }] },
+        fixedLocations: { create: { name: "Fixed studio", timezone: "UTC", weeklyHours: [], published: false } },
         availabilityRules: { create: { therapistId: owner.id, dayOfWeek: start.getUTCDay(), startMinute: 9 * 60, endMinute: 18 * 60, timezone: "UTC" } },
         providerBookingPolicies: { create: { providerUserId: owner.id, displayLabel: owner.name, practitionerSlug: owner.id } },
       } }),
@@ -51,8 +54,11 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
         membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * minute),
       } }),
     ])
+    const category = await prisma.serviceCategory.create({ data: {
+      practiceId, name: "Massage", nameKey: createHash("sha256").update("massage").digest("hex"),
+    } })
     const service = await prisma.serviceType.create({ data: {
-      practiceId, name: "Synthetic massage", durationMinutes: 30,
+      practiceId, categoryId: category.id, name: "Synthetic massage", durationMinutes: 30,
       variants: { create: [{ name: "Standard", durationMinutes: 30, priceCents: 6000, bufferAfterMinutes: 15 }] },
     }, include: { variants: true } })
     const [variant] = service.variants
@@ -60,7 +66,8 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
       const client = await prisma.practiceClient.create({ data: { practiceId, userId: user.id, displayName: user.name } })
       return prisma.bookingWaitlistEntry.create({ data: {
         practiceId, practiceClientId: client.id, createdById: user.id,
-        primaryServiceVariantId: variant.id, requestedPressureLevel: 3,
+        ...(user === other ? { primaryServiceVariantId: variant.id } : { requestedCategoryId: category.id }),
+        requestedPressureLevel: 3,
         requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }, { startsAt: second.toISOString(), endsAt: secondEnd.toISOString() }],
         expiresAt: secondEnd, requestTimeZone: "UTC",
         createdAt: new Date(Date.now() - (3 - index) * minute),
@@ -70,12 +77,28 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     await installSignedInSessionCookie(page.context(), baseURL, staff)
     await installSignedInSessionCookie(clientContext, baseURL, selected)
     await installSignedInSessionCookie(outsiderContext, baseURL, other)
+    await installSignedInSessionCookie(ownerContext, baseURL, owner)
+    const ownerPage = await ownerContext.newPage()
     const clientPage = await clientContext.newPage()
     const outsiderPage = await outsiderContext.newPage()
     const requests = `/calendar/requests?practice=${practiceId}`
     const messages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { recipient: string; data: string }).filter(({ recipient }) => recipient.includes(run))
     const linkFrom = (message: string) => message.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
+
+    let permissionRevision = 0
+    async function setStaffScope(mode: "selected" | "inherit") {
+      await ownerPage.goto(`/calendar/team/permissions?practice=${practiceId}`)
+      const form = ownerPage.getByRole("form", { name: staff.name })
+      for (const capability of ["Calendar visibility", "Booking changes"]) {
+        const group = form.getByRole("group", { name: capability })
+        await group.getByLabel("Access").selectOption(mode)
+        if (mode === "selected") await group.getByLabel("Fixed studio", { exact: true }).check()
+      }
+      await form.getByRole("button", { name: "Save permissions" }).click()
+      permissionRevision += 1
+      await expect(ownerPage).toHaveURL(new RegExp(`saved=${permissionRevision}$`))
+    }
 
     const queue = async (client: string, startsAt: Date, mode: string, available = true) => {
       await page.goto(requests)
@@ -88,6 +111,17 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     }
     await outsiderPage.goto(requests)
     await expect(outsiderPage.getByRole("form", { name: /Send opening/ })).toHaveCount(0)
+
+    await page.goto(requests)
+    const staleSend = page.getByRole("form", { name: `Send opening to ${selected.name}` })
+    await staleSend.getByLabel("Opening start").fill(start.toISOString().slice(0, 16))
+    await staleSend.getByLabel("Selection reason").fill("Client requested a callback from reception")
+    await setStaffScope("selected")
+    await staleSend.getByRole("button", { name: "Send opening" }).click()
+    await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
+    await expect(page.getByRole("form", { name: /Send opening/ })).toHaveCount(0)
+    expect(await prisma.calendarAuditLog.count({ where: { practiceId, action: "WAITLIST_STAFF_RELEASED" } })).toBe(0)
+    await setStaffScope("inherit")
 
     await queue(selected.name, new Date(+start - minute), "ALERT", false)
     await queue(selected.name, start, "ALERT")
@@ -142,6 +176,14 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     const firstWithdrawal = page.getByRole("form", { name: new RegExp(`Withdraw timed offer.*for ${oldest.name}`) })
     const firstReason = "Provider schedule changed unexpectedly"
     await firstWithdrawal.getByLabel("Withdrawal reason").fill(firstReason)
+    await setStaffScope("selected")
+    await firstWithdrawal.getByRole("button", { name: "Withdraw opening" }).click()
+    await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
+    await expect(firstWithdrawal).toHaveCount(0)
+    expect((await prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({ where: { id: firstNoticeId } })).withdrawnAt).toBeNull()
+    await setStaffScope("inherit")
+    await page.goto(requests)
+    await firstWithdrawal.getByLabel("Withdrawal reason").fill(firstReason)
     await firstWithdrawal.getByRole("button", { name: "Withdraw opening" }).click()
     await expect(page.getByText("Opening withdrawn. The waitlist entry is still active.")).toBeVisible()
     await expect(firstWithdrawal).toHaveCount(0)
@@ -192,7 +234,7 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     if (race.withdrawnAt) expect(updated).toContain(second.toISOString())
     else expect(updated).not.toContain(second.toISOString())
   } finally {
-    await Promise.all([clientContext.close(), outsiderContext.close(), sms?.close()])
+    await Promise.all([clientContext.close(), outsiderContext.close(), ownerContext.close(), sms?.close()])
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: ids } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })

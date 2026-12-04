@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -63,7 +64,7 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   }
   const db = { appointment: { findFirst: async () => fixture } }
   const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
   })
   const quote = async () => appointmentStripeQuote(await loadPaymentAppointment("buyer", "booking"))
   assert.equal(await quote(), null)
@@ -187,7 +188,7 @@ test("one front desk can collect ordinary payments for its two granted merchants
     },
   }
   const { startAppointmentCheckout, listReceptionAppointments, locateReceptionCheckoutReturn, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey: () => "key", stripeHostedUrl: (url) => url,
       verifyStripeMerchant: async (_stripe, connection) => connection.collectionEnabled ? { state: "READY", seller } : { state: "DISABLED" },

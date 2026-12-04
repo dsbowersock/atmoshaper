@@ -58,16 +58,24 @@ export function AppointmentComposer({
   clients,
   services,
   defaultStartsAt = "",
+  practiceTimezone,
+  canCreateUnassigned,
+  locations,
 }: {
   practiceId: string
   therapists: TherapistOption[]
   clients: ClientOption[]
   services: ServiceOption[]
   defaultStartsAt?: string
+  practiceTimezone: string
+  canCreateUnassigned: boolean
+  locations: { id: string; name: string; timezone: string }[]
 }) {
   const [therapistId, setTherapistId] = useState(therapists[0]?.id ?? "")
   const [clientId, setClientId] = useState(clients[0]?.id ?? NEW_CLIENT_VALUE)
-  const [startsAt, setStartsAt] = useState(defaultStartsAt)
+  const [locationId, setLocationId] = useState(canCreateUnassigned ? "" : locations[0]?.id ?? "")
+  const timezone = locations.find(({ id }) => id === locationId)?.timezone ?? practiceTimezone
+  const [startsAt, setStartsAt] = useState(timezone === practiceTimezone ? defaultStartsAt : "")
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(services[0]?.id ? [services[0].id] : [])
   const creatingClient = clientId === NEW_CLIENT_VALUE
   const selectedClient = creatingClient ? null : clients.find((client) => client.id === clientId)
@@ -82,7 +90,7 @@ export function AppointmentComposer({
   const pricedServices = selectedServices.filter((service) => service.priceCents != null)
   const totalPriceCents = pricedServices.length > 0 ? pricedServices.reduce((sum, service) => sum + Number(service.priceCents), 0) : null
   const currency = selectedServices[0]?.currency ?? "USD"
-  const overrideKey = `${therapistId}|${startsAt}|${selectedServiceIds.join(",")}`
+  const overrideKey = `${therapistId}|${locationId}|${startsAt}|${selectedServiceIds.join(",")}`
   const [actionState, formAction, isPending] = useActionState(createAppointmentFormAction, INITIAL_ACTION_STATE)
   const outsideAvailabilityReady = actionState.status === "outside-availability" && actionState.overrideKey === overrideKey
 
@@ -179,6 +187,22 @@ export function AppointmentComposer({
               </div>
               {selectedServiceIds.map((id) => <input key={id} type="hidden" name="serviceVariantIds" value={id} />)}
             </div>
+            {locations.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="fixed-location">Appointment location</Label>
+                <select id="fixed-location" name="fixedLocationId" value={locationId} className="block w-full rounded-md border bg-background p-2"
+                  onChange={(event) => {
+                    const nextId = event.currentTarget.value
+                    const nextTimezone = locations.find(({ id }) => id === nextId)?.timezone ?? practiceTimezone
+                    if (timezone !== nextTimezone) setStartsAt("")
+                    setLocationId(nextId)
+                  }}>
+                  {canCreateUnassigned && <option value="">Without a fixed location</option>}
+                  {locations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+                <p className="text-sm text-muted-foreground">Enter the appointment time in {timezone}.</p>
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="startsAt">Date and time</Label>

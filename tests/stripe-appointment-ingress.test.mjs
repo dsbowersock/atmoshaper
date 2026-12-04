@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -478,7 +479,7 @@ test("receipt reconciliation keeps one payment through pending, success, replay 
     appointmentStripePayment: { update: async ({ data }) => { receiptWrites += 1; Object.assign(payment, data) } },
   }
   const { reconcileAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db },
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
   })
   let session = openSession
@@ -532,7 +533,7 @@ test("unready or changed seller evidence cannot leave a dispatch reservation", a
   }
   let verification
   const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db },
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
@@ -610,7 +611,7 @@ test("a handoff proposal can interrupt an undispatched attempt but a committed c
       },
     }
     const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
-      "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
+      "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
       "./stripe-appointment-provider": {
         APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey,
         verifyStripeMerchant: async () => ({ state: "READY", seller }), stripeHostedUrl: (url) => url,
@@ -671,7 +672,7 @@ test("a timeout after Stripe creates Checkout replays the original request and r
     },
   }
   const { startAppointmentCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db },
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",

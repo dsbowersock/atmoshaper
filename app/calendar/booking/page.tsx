@@ -36,6 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
+import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { fixedLocationHours } from "@/lib/fixed-practice-locations"
 import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
@@ -104,6 +105,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     return <BookingSettingsShell><Notice title="Practice not found" description="Choose a valid practice calendar." /></BookingSettingsShell>
   }
 
+  const locationAccess = calendarAccessForMember(membership)
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
   const merchant = membership.practitionerMerchant
   const routedSquare = membership.practitionerSquareMerchant
@@ -410,7 +412,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
         {canManagePracticePolicy && <TabsContent value="locations">
           <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
-            locations={(practice.fixedLocations ?? []).map((row) => ({ ...row, weeklyHours: fixedLocationHours(row.weeklyHours) }))} />
+            canAdd={locationAccess.view.allLocations && locationAccess.change.allLocations}
+            locations={(practice.fixedLocations ?? []).filter(({ id }) => allowsCalendarLocation(locationAccess.view, id))
+              .map((row) => ({ ...row, weeklyHours: fixedLocationHours(row.weeklyHours), canEdit: canChangeCalendarLocation(locationAccess, row.id) }))} />
         </TabsContent>}
 
         <TabsContent value="public-page" className="space-y-4">

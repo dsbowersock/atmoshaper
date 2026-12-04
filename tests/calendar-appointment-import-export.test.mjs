@@ -120,7 +120,7 @@ async function appointmentImportFixture(waitlistEntries = []) {
     "@/lib/prisma": { prisma },
     "../actions/access": {
       PRACTICE_SCHEDULING_ROLES: ["STAFF"], currentUserId: async () => "staff",
-      assertPracticeAccess: async () => {}, lockCalendarOperatorAccess: async () => {},
+      assertPracticeAccess: async () => {}, lockCalendarOperatorAccess: async () => {}, assertCalendarLocationChange: async () => {},
     },
     "./import-notice-delivery": {},
     "../actions/revalidation": { revalidateCalendarRoutes: () => {} },

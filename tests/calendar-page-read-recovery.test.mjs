@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
@@ -68,7 +69,7 @@ function fixture(options = {}) {
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
     "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
-    "@/lib/prisma": { prisma },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
     "@/components/ui/card": { Card: pass, CardContent: pass, CardDescription: pass, CardHeader: pass, CardTitle: pass },
@@ -333,7 +334,7 @@ test("personal and together views retain the owner when practice reads fail", as
 
 test("switching workspaces reads only the selected verified membership", async () => {
   const second = "invented-second-practice"
-  const input = fixture({ memberships: [practiceId, second].map((id) => ({ practiceId: id, practice: { id, name: id } })) })
+  const input = fixture({ memberships: [practiceId, second].map((id) => ({ practiceId: id, role: "OWNER", practice: { id, name: id } })) })
   const result = await input.run({ practice: second, view: "together" })
   assert.equal(result.workspace.selectedPracticeId, second)
   assert.equal(result.workspace.practiceOptions.length, 2)

@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
 import { readFile } from "node:fs/promises"
@@ -13,6 +14,7 @@ import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
+import * as appointmentProgress from "../lib/appointment-progress.js"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
@@ -120,7 +122,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   }
   const access = load(accessSource, "app/calendar/actions/access.ts", {
     "server-only": {}, "next/navigation": navigation, "@/auth": { getCurrentSession },
-    "@/lib/prisma": { prisma }, "@/lib/calendar-flows": flows,
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma }, "@/lib/calendar-flows": flows,
   })
   const setup = load(source, "app/calendar/actions/setup.ts", {
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
@@ -229,8 +231,9 @@ function fixturePage(app) {
     "next/link": (props) => jsx("a", props),
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
     "@/app/calendar/actions": app.actions,
-    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/appointment-progress": appointmentProgress,
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
     "@/lib/practice-payments/pilot-access": pilotAccess,
@@ -262,7 +265,7 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "next/link": (props) => jsx("a", props),
     "@/app/calendar/actions": app.actions,
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
-    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { ...app.prisma, practiceFixedLocation: { findMany: async () => [] } } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: sweep },
     "@/lib/booking-waitlist": waitlist,
@@ -275,6 +278,8 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
     "@/components/ui/input": {},
     "@/components/ui/label": {},
+    "@/lib/booking-waitlist-staff": { withdrawableWaitlistOpeningWhere: () => ({}) },
+    "./waitlist-opening-controls": {},
     "../calendar-operator-shell": { CalendarOperatorShell: container },
   }).default
 }

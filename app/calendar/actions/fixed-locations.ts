@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { FIXED_LOCATION_WEEKDAYS } from "@/lib/fixed-practice-locations"
 import { isCurrentAppointmentPilotActor, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
-import { currentUserId, fieldString, lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "./access"
+import { assertCalendarLocationChange, currentUserId, fieldString, getCalendarLocationAccess, lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
 
 /** Accepts local wall time, including an end-of-day midnight written as 24:00. */
@@ -54,9 +54,12 @@ export async function saveFixedPracticeLocation(formData: FormData) {
     }
     const data = { name, address, timezone, published, weeklyHours }
     if (locationId) {
+      await assertCalendarLocationChange(tx, practiceId, userId, locationId)
       const result = await tx.practiceFixedLocation.updateMany({ where: { id: locationId, practiceId }, data })
       if (result.count !== 1) throw new Error("Choose a location in this practice.")
     } else {
+      const scope = await getCalendarLocationAccess(tx, practiceId, userId)
+      if (!scope.view.allLocations || !scope.change.allLocations) throw new Error("You do not have permission to add fixed locations.")
       await tx.practiceFixedLocation.create({ data: { practiceId, ...data } })
     }
     // Both availability caches observe the workspace version, including when a venue is unpublished.

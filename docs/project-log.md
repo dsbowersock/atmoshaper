@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 Calendar permissions by role and location
+
+Integrated #222 at `96ef90e3` after correcting two Square visibility and current-role checks. Owners can assign visibility and change rights by location, and stale actions recheck active grants. Desktop and mobile verified revoked access for staff offers and appointment progress. #223 can now use the same authorization. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 arrival and appointment progress
 
 Integrated #210 at `e0f332f6`. Staff and clients can record arrival through established booking access, and authorized staff can start service. The first arrival and the Calendar reservation survive duplicate submissions. Both devices passed the new and adjacent booking journeys. #215 can now use the same authorized arrival path. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

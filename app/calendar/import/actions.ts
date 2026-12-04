@@ -9,7 +9,7 @@ import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { isImportEmail, readPracticeImportSubmission, type PracticeImportKind, type PracticeImportRow } from "@/lib/practice-import-input"
-import { PRACTICE_SCHEDULING_ROLES, assertPracticeAccess, currentUserId, lockCalendarOperatorAccess } from "../actions/access"
+import { PRACTICE_SCHEDULING_ROLES, assertCalendarLocationChange, assertPracticeAccess, currentUserId, lockCalendarOperatorAccess } from "../actions/access"
 import { canDeliverImportEmail, deliverImportEmails } from "./import-notice-delivery"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
 import { lockAppointmentImportSlots } from "./appointment-import"
@@ -37,6 +37,7 @@ export async function previewPracticeImport(practiceId: string, kind: PracticeIm
   const input = readPracticeImportSubmission(kind, rows)
   if (!input) return { status: "error", message: "Choose a valid import file." } as const
 
+  if (kind === "appointments" || kind === "schedules") await assertCalendarLocationChange(prisma, practiceId, userId, null)
   const plan = await planPracticeImport(prisma, practiceId, kind, input)
   const token = plan.ready.length
     ? issueImportReview({ userId, practiceId, kind, input: plan.ready }, plan.targets)
@@ -59,6 +60,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
       : []
     await lockPractitionerCalendar(tx, providerIds)
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
+    if (kind === "appointments" || kind === "schedules") await assertCalendarLocationChange(tx, practiceId, userId, null)
     const receipt = await tx.calendarAuditLog.findFirst({
       where: { id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction },
       select: { metadata: true },

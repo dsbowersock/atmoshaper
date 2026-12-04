@@ -9,7 +9,7 @@ import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
-import { fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
+import { assertCalendarLocationChange, fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
 import { CalendarReservationConflictError, OutsideProviderAvailabilityError } from "./availability"
 import { CalendarRescheduleError, rescheduleCalendarEvent } from "./reschedule"
 import type { CalendarClassAttendance } from "@prisma/client"
@@ -110,6 +110,7 @@ export async function recordClassAttendance(
   try {
     const saved = await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+      await assertCalendarLocationChange(tx, practiceId, userId, null)
       const calendarClass = await tx.calendarClass.findFirst({
         where: { eventId, AND: [{ event: { practiceId } }, staffClassScope(userId)] },
         select: { id: true },

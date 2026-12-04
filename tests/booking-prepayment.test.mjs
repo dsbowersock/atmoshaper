@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -384,7 +385,7 @@ test("a delayed Stripe payment stays with the original merchant after another bu
   } }
   const stripeService = "../lib/practice-payments/appointment-stripe-service.ts"
   const { reconcileAppointmentCheckout } = loadCompiled(readFileSync(new URL(stripeService, import.meta.url), "utf8"), stripeService, {
-    "server-only": {}, "@/lib/prisma": { prisma: tx },
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => assert.fail("released booking cannot sync a confirmation") },
     "./booking-prepayment": prepaymentPolicy, "./booking-prepayment-service": actions, "./booking-card-reserve": cardPolicy,
     "./stripe-appointment-checkout": stripeCheckout, "./stripe-appointment-provider": {},

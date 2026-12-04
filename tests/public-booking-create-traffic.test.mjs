@@ -1,3 +1,4 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
@@ -706,7 +707,7 @@ function loadBookingCreateAction({
           return limiterDecision
         },
       },
-      "@/lib/prisma": { prisma },
+      "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practice-payments/pilot-access": pilotAccess,
       "@/lib/practitioner-calendar-lock": {

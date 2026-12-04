@@ -1,8 +1,9 @@
 import "server-only"
 
 import type { Prisma } from "@prisma/client"
-import { lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "@/app/calendar/actions/access"
+import { getCalendarLocationAccess, lockCalendarOperatorAccess, PRACTICE_SCHEDULING_ROLES } from "@/app/calendar/actions/access"
 import { waitlistHasServiceSelection } from "@/lib/booking-waitlist"
+import { canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { calendarDateParts, localDateTimeToUtc } from "@/lib/calendar"
 import {
   noticeEmail, queryStaffWaitlistOpening, queryWaitlistOpening, recipientSelect, type NoticeDraft,
@@ -40,7 +41,10 @@ async function lockStaffWaitlistAccess(tx: Prisma.TransactionClient, { practiceI
   // Schedule mutations and access changes serialize on the practice before the offer is written.
   const scoped = isAppointmentPilotPractice(practiceId)
   await lockCalendarOperatorAccess(tx, practiceId, actorUserId, scoped ? ["OWNER"] : PRACTICE_SCHEDULING_ROLES)
-  return !scoped || await isCurrentAppointmentPilotActor(tx, "owner", actorUserId, practiceId)
+  if (scoped && !await isCurrentAppointmentPilotActor(tx, "owner", actorUserId, practiceId)) return null
+  // Staff offers currently reserve a generic opening with no stored fixed venue.
+  const access = await getCalendarLocationAccess(tx, practiceId, actorUserId)
+  return canChangeCalendarLocation(access, null) ? access : null
 }
 
 /** Commit a staff selection and its audit together. The notice ID also fences retries of the same form. */
@@ -54,6 +58,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
       include: { practiceClient: { select: recipientSelect }, practice: { select: { timezone: true } } },
     })
     if (!entry) return null
+    const locationId = entry.preferredLocationId === practiceId ? null : entry.preferredLocationId
     const startsAt = localDateTimeToUtc(input.localStart, entry.practice.timezone)
     if (!startsAt || startsAt <= now) return null
     // Reject malformed or nonexistent wall times that the date conversion could normalize.
@@ -75,9 +80,11 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
         timedOffer: { select: { noticeId: true } } },
     })
     if (replay) {
-      return replay.entryId === entryId && replay.releaseEventId === releaseEventId && !replay.withdrawnAt
-        && +replay.startsAt === +startsAt && replay.providerUserId === providerUserId
-        && Boolean(replay.timedOffer) === (mode === "TIMED") && await lockStaffWaitlistAccess(tx, input) ? releaseEventId : null
+      if (replay.entryId !== entryId || replay.releaseEventId !== releaseEventId || replay.withdrawnAt
+        || +replay.startsAt !== +startsAt || replay.providerUserId !== providerUserId
+        || Boolean(replay.timedOffer) !== (mode === "TIMED")) return null
+      const access = await lockStaffWaitlistAccess(tx, input)
+      return access && canChangeCalendarLocation(access, locationId) ? releaseEventId : null
     }
 
     const proposed = await queryStaffWaitlistOpening(tx, entry, providerUserId, startsAt, now)
@@ -86,7 +93,8 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
       ...proposed.reservations.map(({ ownerUserId }) => ownerUserId),
       ...(mode === "TIMED" && recipientUserId ? [recipientUserId] : []),
     ])
-    if (!await lockStaffWaitlistAccess(tx, input) || !await hasPracticeClientScheduling(tx, practiceId)) return null
+    const access = await lockStaffWaitlistAccess(tx, input)
+    if (!access || !canChangeCalendarLocation(access, locationId) || !await hasPracticeClientScheduling(tx, practiceId)) return null
     await lockWaitlistSchedulingRows(tx, practiceId, proposed.reservations)
 
     const notice: NoticeDraft = {
@@ -129,13 +137,15 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
 export async function withdrawStaffWaitlistOpening(input: Operator & { noticeId: string; reason: string }) {
   const { practiceId, actorUserId, noticeId, reason } = input
   return runCommerceTransaction(prisma, async (tx) => {
-    if (!await lockStaffWaitlistAccess(tx, input)) return null
+    const access = await lockStaffWaitlistAccess(tx, input)
+    if (!access) return null
     const now = new Date()
     const scope = { id: noticeId, entry: { practiceId, ...openWaitlistEntryWhere(now) } }
     const notice = await tx.bookingWaitlistOpeningNotice.findFirst({
-      where: scope, select: { releaseEventId: true, entryId: true, withdrawnAt: true },
+      where: scope, select: { releaseEventId: true, entryId: true, withdrawnAt: true,
+        entry: { select: { preferredLocationId: true } } },
     })
-    if (!notice) return null
+    if (!notice || !canChangeCalendarLocation(access, notice.entry.preferredLocationId === practiceId ? null : notice.entry.preferredLocationId)) return null
     if (notice.withdrawnAt) return noticeId
     const changed = await tx.bookingWaitlistOpeningNotice.updateMany({
       where: { ...scope, ...withdrawableWaitlistOpeningWhere(now) }, data: { withdrawnAt: now },

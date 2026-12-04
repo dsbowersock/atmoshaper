@@ -46,6 +46,7 @@ const rscSessionConsumers = [
   "app/calendar/square-reception-payments/page.tsx",
   "app/calendar/stripe-payments/page.tsx",
   "app/calendar/team/page.tsx",
+  "app/calendar/team/permissions/page.tsx",
   "app/calendar/sync/page.tsx",
   "app/education/flashcards/page.tsx",
   "app/education/flashcards/decks/page.tsx",

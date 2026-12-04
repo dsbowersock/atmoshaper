@@ -50,6 +50,7 @@ function fixture(options = {}) {
     } },
     "./revalidation": { revalidateCalendarRoutes: () => calls.push("revalidate") },
     "./access": {
+      assertCalendarLocationChange: async () => {},
       THERAPIST_ROLES: ["OWNER", "THERAPIST"], currentUserId: async () => actor,
       fieldString: (data, key) => String(data.get(key) ?? ""),
       assertPracticeAccess: async () => ({ role: options.role ?? "THERAPIST" }),
