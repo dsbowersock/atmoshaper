@@ -123,10 +123,11 @@ test("each class attendee pays their own held share and verified expiry releases
     await first.goto(organizerUrl)
     await expect(first.getByRole("heading", { name: "Class attendee payments unavailable" })).toBeVisible()
     await first.goto(firstPath)
-    await expect(first.getByText(recipients[0], { exact: true })).toBeVisible()
+    const firstReceipt = first.getByRole("main")
+    await expect(firstReceipt.getByText(recipients[0], { exact: true })).toBeVisible()
     await expect(first.getByText(recipients[1], { exact: true })).toHaveCount(0)
-    await expect(first.getByText("$15.00 USD", { exact: true })).toBeVisible()
-    await expect(first.getByText(classSeller, { exact: true })).toBeVisible()
+    await expect(firstReceipt.getByText("$15.00 USD", { exact: true })).toBeVisible()
+    await expect(firstReceipt.getByText(classSeller, { exact: true })).toBeVisible()
 
     await first.getByRole("button", { name: "Open Stripe Checkout" }).click()
     await expect(first.getByText(/Stripe could not verify the checkout/)).toBeVisible()
@@ -178,7 +179,7 @@ test("each class attendee pays their own held share and verified expiry releases
     ])
     expect(settled.slice(0, 2).map((response) => response?.status())).toEqual([204, 204])
     await expect(first.getByRole("heading", { name: "Class share receipt", exact: true })).toBeVisible()
-    await expect(first.getByText("Payment confirmed. Your seat is reserved.")).toBeVisible()
+    await expect(firstReceipt.getByRole("status").filter({ hasText: "Payment confirmed. Your seat is reserved." })).toBeVisible()
 
     await organizer.reload()
     await expect(paymentRow(organizer, recipients[0]).getByText("Paid", { exact: true })).toBeVisible()
