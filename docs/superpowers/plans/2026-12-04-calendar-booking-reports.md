@@ -27,3 +27,5 @@ The owner's 280 reserved minutes included the clipped cross-midnight reservation
 The report reconciles appointment records owned by the selected practice. Calendar may also display appointments owned by another practice as a read-only transfer projection for the receiving owner. The projection does not add an appointment, capacity use, or booking source to the receiving practice's report.
 
 The focused suites passed 52/52, the CI lane inventory contract passed, and targeted lint, TypeScript, and diff checks passed. The desktop dev server logged chunk-load messages during context teardown after the final assertion. Both browser projects completed successfully.
+
+The branch reconciled to the current integration tip `51cf1d42e5666c85c45841c092f0824f11dd93e0`, including the separately verified client calendar export. The reconciled code head `7f3dad4f5580c17f9af8290175140900b373d32f` passed 55 focused checks, the browser lane contract, changed-file lint, TypeScript, and diff checks. All report application and test paths match the source that passed both browser projects. Independent browser verification of the combined tree is a separate integration check.
