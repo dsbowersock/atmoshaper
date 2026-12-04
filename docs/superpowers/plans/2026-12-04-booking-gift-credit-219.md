@@ -14,3 +14,11 @@
 ## Verification
 
 Verify the owner purchase and client checkout from the booking and Calendar screens on desktop and mobile. Use disposable PostgreSQL, an inert Stripe Checkout fixture, and focused Square adapter checks. Cover split payment, a fully covered booking with surplus credit, original seller and customer boundaries, duplicate checkout submission, failed settlement and retry. Replay the migrations on a clean database and a synthetic database containing an existing #218 package.
+
+## Local results
+
+Application head `281c30b7f7c6c673ee85f381bdea11e59b13b183` incorporates the integrated Square deposit head `528592d1`. Both Chromium projects passed the gift journey and the neighboring pass and package journey. The gift journey checked a $50 gift plus a $22 Stripe payment, a $100 gift covering the visit with $28 left, exact booking replay, duplicate payment notifications, and the staff Calendar entry.
+
+A total of 174 focused tests passed across booking, waitlist, card and prepayment, provider ingress, and reception. The Square test verified a single remainder checkout and settlement at the original location. The ordinary Stripe test verified that both buyer and reception see the reduced amount and that a reconnected account cannot charge it. TypeScript, scoped ESLint, Prisma validation, and clean and populated upgrade migrations passed. The upgrade preserved the prior package balance, original merchant, and commitment.
+
+Processor results come from the controlled Stripe fixture and in-process Square adapter. Any processor sandbox acceptance uses a separately approved test environment.

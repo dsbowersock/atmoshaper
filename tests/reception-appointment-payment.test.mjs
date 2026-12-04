@@ -1,6 +1,7 @@
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
@@ -87,6 +88,38 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   merchant.collectionEnabled = true
   fixture.originalStripeMerchantId = null
   fixture.originalSquareMerchantId = "host-square"
+  assert.equal(await quote(), null)
+})
+
+test("ordinary Stripe collection charges only the gift remainder through its original account", async () => {
+  const merchant = { id: "studio-stripe", practiceId: "studio", accountId: "acct_original",
+    livemode: false, collectionEnabled: true, sellerIdentityKey: "original-seller" }
+  const merchantKey = createHash("sha256").update(JSON.stringify([
+    merchant.practiceId, "STRIPE", merchant.id, merchant.accountId, "test", merchant.sellerIdentityKey,
+  ])).digest("hex")
+  const booking = {
+    id: "appointment", practiceId: "studio", originalMerchantPracticeId: "studio", originalMerchantLabel: "Studio",
+    originalStripeMerchantId: merchant.id, originalSquareMerchantId: null, status: "CONFIRMED",
+    practice: { stripeMerchant: merchant }, departures: [],
+    serviceItems: [{ servicePriceCents: 7200, serviceCurrency: "USD" }],
+    bookingGroup: { creditRedemption: {
+      commitmentId: "appointment", merchantPracticeId: "studio", merchantProvider: "STRIPE", merchantRef: merchant.id,
+      merchantKey, giftState: "APPLIED", amountCents: 3400, serviceAmountCents: 7200, currency: "USD",
+    } },
+  }
+  const db = { appointment: { findFirst: async () => booking } }
+  const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
+    "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
+
+  const quote = async (reception = false) => appointmentStripeQuote(await loadPaymentAppointment("buyer", booking.id), reception)
+  assert.equal((await quote())?.amountCents, 3800)
+  assert.equal((await quote(true))?.amountCents, 3800)
+  merchant.accountId = "acct_reconnected"
+  assert.equal(await quote(), null)
+  merchant.accountId = "acct_original"
+  booking.bookingGroup.creditRedemption.amountCents = 7200
   assert.equal(await quote(), null)
 })
 
