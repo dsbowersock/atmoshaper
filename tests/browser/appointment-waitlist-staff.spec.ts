@@ -313,6 +313,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
   const dateKey = date.toISOString().slice(0, 10)
   const guestContext = await browser.newContext({ viewport: page.viewportSize() })
   const clientPage = await guestContext.newPage()
+  const clientMain = clientPage.getByRole("main")
   const requests = `/calendar/requests?practice=${practiceId}`
 
   const sendForm = () => page.getByRole("form", { name: `Send opening to ${client.name}` })
@@ -382,8 +383,8 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     await expect.poll(findLink).toBeTruthy()
     const opening = (await findLink())!
     await clientPage.goto(opening)
-    await expect(clientPage.getByText("West studio", { exact: true }).first()).toBeVisible()
-    await expect(clientPage.getByText("Time zone · America/Phoenix")).toBeVisible()
+    await expect(clientMain.getByText("West studio", { exact: true }).first()).toBeVisible()
+    await expect(clientMain.getByText("Time zone · America/Phoenix")).toBeVisible()
     await expect(clientPage.getByText("East studio", { exact: true })).toHaveCount(0)
 
     await withdrawForm().getByLabel("Withdrawal reason").fill("Venue unavailable")
@@ -392,7 +393,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     await expect(page.locator("main:visible").getByText(/Check the entry, time, and provider/)).toBeVisible()
     await expect(withdrawForm()).toHaveCount(0)
     await clientPage.reload()
-    await expect(clientPage.getByText("West studio", { exact: true }).first()).toBeVisible()
+    await expect(clientMain.getByText("West studio", { exact: true }).first()).toBeVisible()
 
     await prisma.practiceFixedLocation.update({ where: { id: westId }, data: { published: false } })
     await clientPage.reload()
