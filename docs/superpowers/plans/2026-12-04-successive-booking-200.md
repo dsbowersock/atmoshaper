@@ -45,3 +45,21 @@ practitioner landing page keeps its single-practitioner entry.
   fixture and its recorded hold.
 - Fresh migration replay and an upgrade with an existing booking verify
   persistence compatibility.
+
+## Local verification
+
+Application candidate `1d88e972fc458477c12911388e2459de93586dbf` passed desktop
+and mobile Chromium. On each device the buyer selected the two eligible
+providers, reviewed the buffered schedule and the $100 itinerary, received
+a stale-quote rejection after the second service price changed, and accepted
+the new $105 itinerary at the original arrival. One staff action confirmed
+both appointments. The guest management link showed their accepted client
+times and prices, and Combined Calendar showed both room reservations.
+
+The 130 focused cases passed, including private room availability, provider
+eligibility and cache scope, a synthetic Square hold with one frozen total,
+replay, and complete rollback after the later provider conflicted. The lane
+inventory verifies 48 specs across 96 device and spec pairs. TypeScript,
+changed-file lint, Prisma validation, and the diff check passed. Fresh
+PostgreSQL replayed all 107 migrations, and an upgrade from 106 preserved the
+existing booking-group, appointment, and prepayment snapshots.

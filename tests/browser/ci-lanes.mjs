@@ -47,9 +47,9 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "pwa.spec.ts",
   "resource-pool-booking.spec.ts",
   "service-room-move.spec.ts",
-  "successive-booking.spec.ts",
   "service-variant-editor.spec.ts",
   "solo-practice-switch.spec.ts",
+  "successive-booking.spec.ts",
   "waitlist-booking-fee-waiver.spec.ts",
   "walk-in-queue.spec.ts",
 ]

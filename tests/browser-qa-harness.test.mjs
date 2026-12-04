@@ -421,6 +421,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "service-room-move.spec.ts",
     "service-variant-editor.spec.ts",
     "solo-practice-switch.spec.ts",
+    "successive-booking.spec.ts",
     "waitlist-booking-fee-waiver.spec.ts",
     "walk-in-queue.spec.ts",
   ]
@@ -447,8 +448,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 47)
-  assert.equal(expectedPairs.size, 94)
+  assert.equal(expectedSpecs.length, 48)
+  assert.equal(expectedPairs.size, 96)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -525,6 +526,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/mobile-visit-booking.spec.ts",
           "**/resource-pool-booking.spec.ts",
           "**/service-room-move.spec.ts",
+          "**/successive-booking.spec.ts",
           "**/practice-import.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
@@ -582,6 +584,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/mobile-visit-booking.spec.ts",
           "**/resource-pool-booking.spec.ts",
           "**/service-room-move.spec.ts",
+          "**/successive-booking.spec.ts",
           "**/practice-import.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
