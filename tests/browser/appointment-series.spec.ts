@@ -215,7 +215,7 @@ test("staff create, move and cancel selected series occurrences with locked conf
     const ordered = await prisma.appointment.findMany({
       where: { practiceId, seriesId: { not: null } }, orderBy: { seriesPosition: "asc" },
     })
-    const [, , settled, alternate, history] = ordered
+    const [checkout, prepared, settled, alternate, history] = ordered
     await prisma.$transaction(async (tx) => {
       await tx.practiceFixedLocation.create({ data: {
         id: restrictedLocationId, practiceId, name: "Restricted series location", timezone,
@@ -283,7 +283,7 @@ test("staff create, move and cancel selected series occurrences with locked conf
 
     async function cancel(at: typeof page, date: string, scope: string) {
       const form = formFor(at, date)
-      await manage(at, date).click()
+      if (!(await form.getByLabel("Apply to").isVisible())) await manage(at, date).click()
       await form.getByLabel("Apply to").selectOption(scope)
       await form.getByRole("combobox", { name: "Change", exact: true }).selectOption("cancel")
       await form.getByRole("button", { name: /^Cancel appointments?$/ }).click()
@@ -331,9 +331,103 @@ test("staff create, move and cancel selected series occurrences with locked conf
     await expect(rowFor(page, dates[5])).toContainText(/10:30 AM.*11:15 AM.*confirmed/i)
     await expect(rowFor(page, dates[6])).toContainText(/10:30 AM.*11:15 AM.*confirmed/i)
 
+    const stripeAttemptData = { returnUrl: "https://checkout.example.invalid/return", sellerName: "Synthetic Stripe seller" }
+    const stripePaymentData = { merchantAccountId: `synthetic-series-merchant-${run}`, currency: "usd", amountCents: 7500, livemode: false }
+    await prisma.appointmentStripePayment.create({ data: {
+      ...stripePaymentData, appointmentId: checkout.id, attempts: { create: stripeAttemptData },
+    } })
+    const waitlistEntry = await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: checkout.practiceClientId, primaryServiceVariantId: variantId,
+      requestedPressureLevel: 3, emailNotices: false,
+    } })
+    const stripeAttemptKey = { appointmentId_sequence: { appointmentId: checkout.id, sequence: 1 } }
+    const affectedEventIds = ordered.slice(0, 4).map(({ eventId }) => eventId)
+    async function cancellationEffects() {
+      const appointments = await prisma.appointment.findMany({
+        where: { eventId: { in: affectedEventIds } }, orderBy: { id: "asc" },
+        select: {
+          id: true, status: true, cardReserveCancelledAt: true, updatedAt: true,
+          event: { select: {
+            status: true, blocksAvailability: true, updatedAt: true, resourceBookings: { orderBy: { id: "asc" } },
+          } },
+        },
+      })
+      const [audits, notices, releases] = await Promise.all([
+        prisma.calendarAuditLog.count({ where: { eventId: { in: affectedEventIds } } }),
+        prisma.calendarNotificationIntent.count({ where: { eventId: { in: affectedEventIds } } }),
+        prisma.bookingWaitlistCancellationRelease.count({ where: { practiceId } }),
+      ])
+      return { appointments, audits, notices, releases }
+    }
+
+    await test.step("a checkout claim committed while staff cancellation waits protects the whole series", async () => {
+      // A synthetic checkout claims dispatch with the same lock order used by the payment service.
+      const before = await cancellationEffects()
+      const dispatched = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
+        await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${checkout.id} FOR UPDATE`
+        await cancel(page, dates[2], "series")
+        await expect.poll(async () => {
+          const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS waiting
+          `
+          return row.waiting
+        }, { timeout: 8_000 }).toBe(true)
+        return tx.appointmentStripeCheckoutAttempt.update({
+          where: stripeAttemptKey, data: { dispatchStartedAt: new Date() },
+        })
+      }, { timeout: 15_000 })
+      await expect(formFor(page, dates[2]).getByRole("alert")).toContainText("payment checkout is still unresolved")
+      expect(await cancellationEffects()).toEqual(before)
+      expect(await prisma.appointmentStripeCheckoutAttempt.findUniqueOrThrow({ where: stripeAttemptKey })).toEqual(dispatched)
+
+      const pending = await prisma.appointmentStripeCheckoutAttempt.update({
+        where: stripeAttemptKey, data: { state: "PENDING", sessionId: `cs_test_synthetic_series_${run}` },
+      })
+      await page.reload()
+      await cancel(page, dates[2], "series")
+      await expect(formFor(page, dates[2]).getByRole("alert")).toContainText("payment checkout is still unresolved")
+      expect(await cancellationEffects()).toEqual(before)
+      expect(await prisma.appointmentStripeCheckoutAttempt.findUniqueOrThrow({ where: stripeAttemptKey })).toEqual(pending)
+    })
+    const expired = await prisma.appointmentStripeCheckoutAttempt.update({ where: stripeAttemptKey, data: { state: "EXPIRED" } })
+
+    const squareMerchant = await prisma.practiceSquareMerchant.create({ data: {
+      practiceId, mode: "sandbox", applicationId: `synthetic-series-app-${run}`, merchantId: `synthetic-square-merchant-${run}`,
+      locationId: `synthetic-square-location-${run}`, sellerName: "Synthetic Square seller",
+    } })
+    await prisma.appointment.update({ where: { id: alternate.id }, data: {
+      originalSquareMerchantId: squareMerchant.id, originalMerchantPracticeId: practiceId, originalMerchantLabel: squareMerchant.sellerName,
+    } })
+    const unresolvedSquare = await prisma.appointmentSquarePayment.create({ data: {
+      appointmentId: alternate.id, merchantRef: squareMerchant.id, merchantId: squareMerchant.merchantId!,
+      locationId: squareMerchant.locationId!, mode: squareMerchant.mode, sellerName: squareMerchant.sellerName!,
+      amountCents: 7500, currency: "USD", dispatchStartedAt: new Date(),
+    } })
+    await test.step("unresolved Square dispatch protects the whole series until cancellation is verified", async () => {
+      await page.reload()
+      const before = await cancellationEffects()
+      await cancel(page, dates[2], "following")
+      await expect(formFor(page, dates[2]).getByRole("alert")).toContainText("payment checkout is still unresolved")
+      expect(await cancellationEffects()).toEqual(before)
+      expect(await prisma.appointmentSquarePayment.findUniqueOrThrow({ where: { appointmentId: alternate.id } })).toEqual(unresolvedSquare)
+    })
+    const canceledSquare = await prisma.appointmentSquarePayment.update({
+      where: { appointmentId: alternate.id }, data: { orderId: `synthetic-square-order-${run}`, orderCanceledAt: new Date() },
+    })
+    await prisma.bookingWaitlistEntry.update({ where: { id: waitlistEntry.id }, data: { status: "CANCELLED" } })
+    await prisma.appointmentStripePayment.create({ data: {
+      ...stripePaymentData, appointmentId: prepared.id, attempts: { create: stripeAttemptData },
+    } })
+
     await cancel(page, dates[2], "one")
     await expect(rowFor(page, dates[2])).toContainText("cancelled")
     await expect(rowFor(page, dates[5])).toContainText("confirmed")
+    expect(await prisma.appointmentStripeCheckoutAttempt.findUniqueOrThrow({
+      where: { appointmentId_sequence: { appointmentId: prepared.id, sequence: 1 } },
+    })).toMatchObject({ state: "VOIDED", dispatchStartedAt: null, sessionId: null })
     await cancel(page, dates[6], "following")
     await expect(rowFor(page, dates[6])).toContainText("cancelled")
     await expect(rowFor(page, dates[7])).toContainText("confirmed")
@@ -341,6 +435,12 @@ test("staff create, move and cancel selected series occurrences with locked conf
     await expect(rowFor(page, dates[5])).toContainText("cancelled")
     await expect(rowFor(page, dates[7])).toContainText("cancelled")
     await expect(rowFor(page, historicalDate)).toContainText(/9:00 AM.*9:45 AM.*completed/i)
+    expect(await prisma.appointmentStripeCheckoutAttempt.findUniqueOrThrow({ where: stripeAttemptKey })).toEqual(expired)
+    expect(await prisma.appointmentSquarePayment.findUniqueOrThrow({ where: { appointmentId: alternate.id } })).toEqual(canceledSquare)
+    expect(await prisma.appointment.findUniqueOrThrow({ where: { id: alternate.id } })).toMatchObject({
+      status: "CANCELLED", originalSquareMerchantId: squareMerchant.id, originalMerchantPracticeId: practiceId,
+      originalMerchantLabel: squareMerchant.sellerName,
+    })
 
     const final = await prisma.appointment.findUniqueOrThrow({ where: { id: settled.id }, include: {
       stripePayment: true, serviceItems: true, event: { include: { resourceBookings: true, notificationIntents: true } },
@@ -356,8 +456,11 @@ test("staff create, move and cancel selected series occurrences with locked conf
       "calendar.event.reschedule", "calendar.appointment.cancel",
     ]))
   } finally {
+    await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
     await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
+    await prisma.appointmentSquarePayment.deleteMany({ where: { appointment: { practiceId } } })
     await prisma.calendarEvent.deleteMany({ where: { practiceId: { in: [practiceId, otherPracticeId] } } })
+    await prisma.practiceSquareMerchant.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, rival.id, client.id, staff.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
