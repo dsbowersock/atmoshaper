@@ -9,6 +9,7 @@ import { canRescheduleCalendarEvent } from "@/lib/calendar-workspace"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
+import { CapacityOverrideForm } from "./capacity-override-form"
 import { AttendanceForm } from "./attendance-form"
 import { SessionTimeForm } from "./session-time-form"
 
@@ -18,7 +19,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
   const calendarClass = userId && await isCalendarDatabaseReady() ? await prisma.calendarClass.findFirst({
     where: { eventId, ...staffClassScope(userId) },
     select: {
-      capacity: true, roomResource: true, clientVisible: true, seriesId: true,
+      id: true, capacity: true, roomResource: true, roomResourceId: true, clientVisible: true, seriesId: true, enrollmentStatus: true,
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       instructor: { select: { name: true } },
       event: { select: {
@@ -59,6 +60,16 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
   }) : []
   const canChange = canChangeCalendarLocation(access, null)
   const canMove = canChange && calendarClass.seriesId && canRescheduleCalendarEvent({ role: member?.role, actorUserId: userId, event })
+  const canOverride = canChange && allowsCalendarLocation(access.overrideCapacity, null)
+    && calendarClass.roomResourceId && calendarClass.enrollmentStatus === "OPEN"
+    && event.status === "CONFIRMED" && event.blocksAvailability && startsAt > new Date()
+    && enrollments.length >= calendarClass.capacity
+  const additionalClients = canOverride ? await prisma.practiceClient.findMany({
+    where: { practiceId: event.practiceId, classEnrollments: { none: { classId: calendarClass.id } } },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    take: 100,
+    select: { id: true, displayName: true, user: { select: { name: true, email: true } } },
+  }) : []
   const localStart = `${date}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 
   return (
@@ -70,7 +81,9 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           <div><dt className="font-medium">Instructor</dt><dd>{calendarClass.instructor.name || "Instructor"}</dd></div>
           <div><dt className="font-medium">Room</dt><dd>{calendarClass.roomResource || "Unassigned"}</dd></div>
           <div><dt className="font-medium">Visibility</dt><dd>{calendarClass.clientVisible ? "Client-facing" : "Practice only"}</dd></div>
-          <div><dt className="font-medium">Capacity</dt><dd>{enrollments.length} of {calendarClass.capacity} seats reserved</dd></div>
+          <div><dt className="font-medium">Capacity</dt><dd>{enrollments.length > calendarClass.capacity
+            ? `${enrollments.length} reserved · published capacity ${calendarClass.capacity}`
+            : `${enrollments.length} of ${calendarClass.capacity} seats reserved`}</dd></div>
         </dl>
         {sessions.length > 1 && (
           <nav aria-label="Class sessions" className="mt-4">
@@ -105,6 +118,9 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
             ))}
           </ul>
         )}
+        {additionalClients.length > 0 && <CapacityOverrideForm practiceId={event.practiceId} eventId={eventId}
+          startsAt={event.startsAt.toISOString()} endsAt={event.endsAt.toISOString()}
+          clients={additionalClients.map(({ id, displayName, user }) => ({ id, label: displayName || user?.name || user?.email || "Participant" }))} />}
       </AppSurface>
     </CalendarOperatorShell>
   )

@@ -1,3 +1,4 @@
+import { AppointmentRefundPanel } from "../appointment-refund-panel"
 import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { loadSquareAppointment } from "@/lib/practice-payments/square-appointment-service"
 import Link from "next/link"
@@ -79,6 +80,8 @@ export default async function ReceptionPayments({ searchParams }: {
             <dd>{amount === null ? "Unavailable" : money.format(amount / 100)}</dd></div>
         </dl>
         {payment?.paidAt && <p role="status">Stripe confirmed payment{payment.sellerName ? " to " + payment.sellerName : ""}.</p>}
+        {payment?.paidAt && <AppointmentRefundPanel userId={userId} practiceId={practiceId}
+          appointmentId={appointment.id} provider="stripe" />}
         {hold?.state === "PAID_REVIEW" && <p role="status">Payment needs merchant review. The booking hold was released.</p>}
         {outstanding && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
         {!payment?.paidAt && check && outstanding && <Link className="underline" href={check}>Check payment with Stripe</Link>}

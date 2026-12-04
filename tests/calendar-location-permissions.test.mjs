@@ -32,3 +32,27 @@ test("legacy members and owners retain full access, while malformed explicit sco
   assert.equal(allowsCalendarLocation(access.view, "east"), false)
   assert.deepEqual(calendarLocationWhere(east), { fixedLocationId: { in: ["east"] } })
 })
+
+test("refund and capacity privileges are independent, location-scoped and denied to unconfigured staff", () => {
+  const membership = {
+    role: "STAFF",
+    practice: { calendarRoleDefaults: { STAFF: { view: east, change: east, refund: east } } },
+  }
+  const access = calendarAccessForMember(membership)
+  assert.equal(allowsCalendarLocation(access.refund, "east"), true)
+  assert.equal(allowsCalendarLocation(access.refund, "west"), false)
+  assert.equal(allowsCalendarLocation(access.overrideCapacity, null), false)
+
+  const explicit = calendarAccessForMember({
+    ...membership,
+    calendarAccessOverride: { refund: west, overrideCapacity: { ...east, unassigned: true } },
+  })
+  assert.equal(allowsCalendarLocation(explicit.view, "west"), false)
+  assert.equal(allowsCalendarLocation(explicit.refund, "west"), true)
+  assert.equal(allowsCalendarLocation(explicit.overrideCapacity, null), true)
+  assert.equal(allowsCalendarLocation(calendarAccessForMember({ role: "STAFF" }).refund, "east"), false)
+  assert.equal(allowsCalendarLocation(calendarAccessForMember({ role: "OWNER" }).overrideCapacity, null), true)
+  const therapist = { role: "THERAPIST", calendarAccessOverride: { refund: west, overrideCapacity: west } }
+  assert.equal(allowsCalendarLocation(calendarAccessForMember(therapist).refund, "west"), false)
+  assert.equal(allowsCalendarLocation(calendarAccessForMember(therapist).overrideCapacity, "west"), true)
+})
