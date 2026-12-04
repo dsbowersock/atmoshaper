@@ -17,6 +17,7 @@ const loadImportModule = async (name, dependencies) => {
 const practiceId = "synthetic-practice"
 const providerEmail = "provider@example.invalid"
 const client = { id: "saved-client", email: "client@example.invalid", userId: null }
+const serviceCategory = "synthetic-service-category"
 
 async function appointmentImportFixture(waitlistEntries = []) {
   const targetEventIds = ["calendar-event-one", "calendar-event-two"]
@@ -33,9 +34,10 @@ async function appointmentImportFixture(waitlistEntries = []) {
       const pendingAppointments = new Map()
       const pendingReceipts = []
       const pendingWaitlistEntries = structuredClone(waitlistEntries)
-      const candidateEntries = ({ status, practiceId, practiceClientId, primaryServiceVariantId }) => (
+      const candidateEntries = ({ status, practiceId, practiceClientId, AND: [{ OR: services }] }) => (
         pendingWaitlistEntries.filter((entry) => entry.status === status && entry.practiceId === practiceId
-          && entry.practiceClientId === practiceClientId && entry.primaryServiceVariantId === primaryServiceVariantId)
+          && entry.practiceClientId === practiceClientId
+          && services.some((service) => Object.entries(service).every(([field, value]) => entry[field] === value)))
       )
       const result = await work({
         ...prisma,
@@ -54,6 +56,7 @@ async function appointmentImportFixture(waitlistEntries = []) {
             const id = `appointment-for-${data.eventId}`
             pendingAppointments.set(id, {
               ...data, id, event: pendingEvents.get(data.eventId), serviceItems: [data.serviceItems.create],
+              serviceType: { categoryId: serviceCategory },
             })
             return { id }
           },
@@ -168,6 +171,8 @@ test("staff appointment import closes only waitlist entries satisfied by the con
   }
   const entries = [
     matching,
+    { ...matching, id: "matching-category", primaryServiceVariantId: null, requestedCategoryId: serviceCategory },
+    { ...matching, id: "other-category", primaryServiceVariantId: null, requestedCategoryId: "other-category" },
     { ...matching, id: "fixed-location", preferredLocationId: "required-room", locationPreference: "REQUIRED" },
     { ...matching, id: "other-provider", preferredProviderId: "other-provider" },
     { ...matching, id: "other-time", requestWindows: [{ startsAt: "2099-12-01T10:00:00.000Z", endsAt: "2099-12-01T10:30:00.000Z" }] },
@@ -176,10 +181,11 @@ test("staff appointment import closes only waitlist entries satisfied by the con
   const { applyAndFinishResponse, appointmentRows, previewPracticeImport } = await appointmentImportFixture(entries)
   const rows = [appointmentRows[0]]
   const review = await previewPracticeImport(practiceId, "appointments", rows)
-  assert.deepEqual(entries.map(({ status }) => status), ["OPEN", "OPEN", "OPEN", "OPEN", "OPEN"])
+  assert.ok(entries.every(({ status }) => status === "OPEN"))
 
   await applyAndFinishResponse("appointments", rows, review.token)
   assert.deepEqual(Object.fromEntries(entries.map(({ id, status }) => [id, status])), {
-    matching: "BOOKED", "fixed-location": "OPEN", "other-provider": "OPEN", "other-time": "OPEN", "other-practice": "OPEN",
+    matching: "BOOKED", "matching-category": "BOOKED", "other-category": "OPEN",
+    "fixed-location": "OPEN", "other-provider": "OPEN", "other-time": "OPEN", "other-practice": "OPEN",
   })
 })
