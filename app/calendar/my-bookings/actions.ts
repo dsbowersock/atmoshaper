@@ -2,12 +2,16 @@
 
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
+import { cookies } from "next/headers"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+import { waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
+import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningMatchesReplacement } from "@/lib/booking-waitlist-openings"
 import { getCurrentSession } from "@/auth"
 import { getBookingReplacementSource, getClientBooking, setClientAppointmentNoticeChoice, updateClientBooking } from "@/lib/client-bookings"
 import { appointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
+import { prisma } from "@/lib/prisma"
 import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
 
 /** Guest links are opened with a POST so the capability is absent from the URL sent to the server. */
@@ -71,7 +75,9 @@ export async function submitAppointmentNoticePreferences(input: { token?: string
 }
 
 /** Resolve the original through the same access policy as My bookings. */
-export async function openClientBookingReplacement(input: { practiceId: string; appointmentId?: string; token?: string }) {
+export async function openClientBookingReplacement(input: {
+  practiceId: string; appointmentId?: string; token?: string; openingId?: string
+}) {
   if (!input || typeof input.practiceId !== "string" || input.practiceId.length > 191) return null
   try {
     const session = input.token === undefined ? await getCurrentSession() : null
@@ -82,7 +88,17 @@ export async function openClientBookingReplacement(input: { practiceId: string; 
         ? { userId, appointmentId: input.appointmentId }
         : null
     const source = credential && await getBookingReplacementSource(credential)
-    return source && source.practiceId === input.practiceId && source.model.reschedulePath ? source.model : null
+    if (!source || source.practiceId !== input.practiceId || !source.model.reschedulePath) return null
+    if (input.openingId !== undefined) {
+      if (typeof input.openingId !== "string" || !validWaitlistOpeningId(input.openingId)) return null
+      const notice = await readWaitlistOpening(prisma, input.openingId, {
+        userId: userId ?? null,
+        guestEmail: userId ? undefined : source.guestEmail ?? undefined,
+        guestBrowserToken: userId ? undefined : (await cookies()).get(waitlistGuestOpeningCookieName(input.openingId))?.value,
+      })
+      if (notice?.claimedBookingGroupId || !waitlistOpeningMatchesReplacement(notice, source)) return null
+    }
+    return source.model
   } catch {
     return null
   }

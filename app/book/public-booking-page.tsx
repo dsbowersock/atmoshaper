@@ -12,6 +12,7 @@ import { readWaitlistOpening, resolveWaitlistOpening, validWaitlistOpeningId, wa
 import { WaitlistGuestVerification } from "@/app/appointment-waitlist/openings/[openingId]/guest-verification"
 import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions"
 import { accountClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
+import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
@@ -64,6 +65,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     return <UnavailableWaitlistOpening signInPath={viewerUserId ? null : openingPath}
       guestOpeningId={!viewerUserId && validWaitlistOpeningId(lookup.openingId) ? lookup.openingId : undefined} />
   }
+  if (openingPath && !notice?.timedOffer) reschedule = undefined
 
   const practiceWhere = lookup.kind === "waitlist-opening"
     ? { id: notice!.entry.practiceId }
@@ -208,20 +210,24 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
 
   const claim = notice?.claimedBookingGroup
   // Staff can review ordinary booking items independently. Read their current statuses for the receipt.
-  if (claim && claim.status !== "CANCELLED" && claim.appointments.every(({ status }) => status !== "CANCELLED")) {
+  const activeClaim = claim && claim.status !== "CANCELLED" && claim.appointments.every(({ status }) => status !== "CANCELLED")
+  if (claim && (activeClaim || claim.replacement)) {
     const [first] = claim.appointments
     const last = claim.appointments.at(-1)
-    if (claim.prepayment) redirect(`${APPOINTMENT_PAYMENT_PATH}?appointment=${encodeURIComponent(claim.prepayment.anchorAppointmentId)}`)
+    if (activeClaim && claim.prepayment) redirect(`${APPOINTMENT_PAYMENT_PATH}?appointment=${encodeURIComponent(claim.prepayment.anchorAppointmentId)}`)
     if (first && last) {
       const guestReceipt = notice && !viewerUserId ? (await cookies()).get(waitlistOpeningReceiptCookie(notice.id))?.value : null
       const managementHref = viewerUserId ? accountClientBookingHref(first.id)
         : guestReceipt?.startsWith("/book/manage/guest#") ? guestReceipt : null
       const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: practice.timezone })
+      const confirmed = claim.appointments.every(({ status }) => status === "CONFIRMED")
+      const title = claim.replacement
+        ? (!activeClaim ? "Replacement no longer active" : confirmed ? "Replacement confirmed" : "Replacement requested")
+        : confirmed ? "Appointment confirmed" : "Appointment request sent"
       return (
         <BookingShell practiceName={practice.name}>
           <BookingShellSection>
-            <AppSurface title={claim.appointments.every(({ status }) => status === "CONFIRMED")
-              ? "Appointment confirmed" : "Appointment request sent"}>
+            <AppSurface title={title}>
               <p>Arrival {formatter.format(first.startsAt)}</p>
               <p>Finish {formatter.format(last.endsAt)}</p>
               {managementHref && <Link prefetch={false} className="text-sm text-primary underline" href={managementHref}>Manage booking</Link>}
@@ -238,6 +244,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       expiresAt: notice.timedOffer?.expiresAt.toISOString(),
       verifiedGuestEmail: notice.timedOffer && !viewerUserId ? notice.recipientEmail : undefined }
     : undefined
+  const waitlistCandidates = notice?.timedOffer && exactOption && viewerUserId && !reschedule
+    ? await listWaitlistReplacementBookings({
+      practiceId: practice.id, practiceClientId: notice.entry.practiceClientId,
+      userId: viewerUserId, startsAt: notice.startsAt,
+    })
+    : []
 
   const bookableServices = practice.serviceTypes
     .map((service) => ({
@@ -419,6 +431,27 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
       {classSchedule}
       {waitlistOpening?.expiresAt && (
         <BookingShellSection>
+          {!reschedule && openingPath && (!viewerUserId || waitlistCandidates.length > 0) && (
+            <AppSurface title="Move an existing booking">
+              {viewerUserId ? (
+                <ul className="space-y-2">
+                  {waitlistCandidates.map((original) => (
+                    <li key={original.id}>
+                      <Link prefetch={false} className="text-sm text-primary underline"
+                        href={`${openingPath}?reschedule=${encodeURIComponent(original.id)}`}>
+                        Move {original.name} · {new Intl.DateTimeFormat(undefined, {
+                          dateStyle: "medium", timeStyle: "short", timeZone: original.timeZone,
+                        }).format(original.startsAt)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Link prefetch={false} className="text-sm text-primary underline" href={`${openingPath}?reschedule=guest`}>Move an existing booking</Link>
+              )}
+            </AppSurface>
+          )}
+          {reschedule && openingPath && <Link prefetch={false} className="text-sm text-primary underline" href={openingPath}>Back to the opening</Link>}
           <form action={declineWaitlistOpeningAction}>
             <input type="hidden" name="openingId" value={waitlistOpening.id} />
             <Button type="submit" variant="outline">Decline this offer</Button>

@@ -353,7 +353,9 @@ export function BookingPicker({
   const fixedLocation = model.fixedLocations?.find(({ id }) => id === chosenLocationId) ?? model.fixedLocations?.[0]
   const fixedLocationId = fixedLocation?.id ?? ""
   const timeZone = fixedLocation?.timezone ?? model.timeZone
-  const [activeStep, setActiveStep] = useState<BookingStep>(opening ? model.viewer.isSignedIn ? "time" : "details" : "services")
+  const [activeStep, setActiveStep] = useState<BookingStep>(opening
+    ? (model.viewer.isSignedIn || replacement ? "time" : "details")
+    : "services")
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(opening?.requestedPressureLevel ?? 3)
@@ -1015,7 +1017,7 @@ export function BookingPicker({
                 />}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-                  {(!opening || !model.viewer.isSignedIn) && <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>}
+                  {(!opening || needsGuestContact) && <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>}
                   {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
                   <form action={bookingFormAction} aria-busy={bookingPending}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
