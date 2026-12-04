@@ -465,6 +465,18 @@ Independent review checked availability, locking and rollback, frozen prices, re
 
 #201 and #202 can start after this checkpoint.
 
+### Batch 38 · Share practice and practitioner booking
+
+**Integrated head** `d3b5aea0187bf17ba917fe459e1c5a340f10e7fe` · **Ticket** #229
+
+Calendar offers copyable embeds and downloadable QR codes for published practice and practitioner booking. The dedicated embed reads current public services, booking rules, providers, and venue availability. Continuing opens first-party booking with valid service, venue, and provider selections. Account-only services use the first-party sign-in flow, and hidden or unpublished choices are excluded.
+
+Independent review found and corrected an availability mismatch when a practice requires an explicit provider: a busy first provider no longer prevents browsing an available provider. Both devices verified this case, current venue continuity, publication and account rules, and decoded practice and practitioner QR images on a separate website origin. The combined #229 and #200 journeys passed all four device and spec combinations. Only the final mobile selector changed between `7fd8e821` and `4c722dd5`. All 116 focused checks, two lane assertions with 49 specs and 98 device assignments, TypeScript, lint, Prisma, and the disposable database upgrade passed. [Booking sharing verification](2026-12-04-booking-sharing-229.md)
+
+On the published `bbff6d34` head, hosted Code quality passed 6,347 unit tests with 10 environment-dependent skips. Both Android jobs and Browser build passed. The local full unit run passed 6,346 tests with the same skips and an inherited Chromium screenshot capture interruption. All six tests in the affected file passed in an isolated retry on the same head. The remaining hosted browser jobs were still running at this checkpoint. [Hosted Code quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47268659960/job/144825707624) · [Android checks](https://github.com/dsbowersock/atmoshaper/actions/runs/47268659958)
+
+#229 has no direct dependents. #190, #201, and #202 are underway.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

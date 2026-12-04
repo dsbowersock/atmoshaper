@@ -103,6 +103,8 @@ export type BookingOptionModel = {
   appointmentNotices?: { smsEnabled: boolean }
   attendeeBooking?: { guestEmailEnabled: boolean; accountRequiredProviderIds: string[] }
   initialService?: string
+  initialLocationId?: string
+  initialProviderId?: string
   waitlistCategories?: Array<{ id: string; label: string }>
   rebookReturnPath?: string
   waitlistOpening?: {
@@ -364,7 +366,7 @@ export function BookingPicker({
   const initialProviderPreference = providerPreferenceModel(model.providers)
   const opening = model.waitlistOpening
   const locationFieldId = useId()
-  const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? "")
+  const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? model.initialLocationId ?? "")
   const canChooseMobile = Boolean(model.mobileVisit && !opening && !replacement)
   const [isMobileVisit, setIsMobileVisit] = useState(false)
   const [mobileZipInput, setMobileZipInput] = useState("")
@@ -383,7 +385,9 @@ export function BookingPicker({
   const [visitProviders, setVisitProviders] = useState<Record<string, string>>({})
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(opening?.requestedPressureLevel ?? 3)
-  const [preferredProviderId, setPreferredProviderId] = useState(opening?.preferredProviderId ?? initialProviderPreference.defaultProviderId)
+  const [preferredProviderId, setPreferredProviderId] = useState(
+    opening?.preferredProviderId ?? model.initialProviderId ?? initialProviderPreference.defaultProviderId,
+  )
   const [distanceNotice, setDistanceNotice] = useState("")
   const [sequenceOptions, setSequenceOptions] = useState<SequenceOption[]>([])
   const [sequenceLoading, setSequenceLoading] = useState(false)
@@ -430,6 +434,8 @@ export function BookingPicker({
     ? model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id)) : model.providers,
   [isMobileVisit, model.mobileVisit, model.providers])
   const providerPreference = useMemo(() => providerPreferenceModel(availableProviders), [availableProviders])
+  // A fixed-venue share can select a provider that is unavailable for mobile visits.
+  const defaultProviderId = (isMobileVisit ? undefined : model.initialProviderId) ?? providerPreference.defaultProviderId
   const bookablePrimaryServices = isMobileVisit ? model.primaryServices.map((service) => ({
     ...service, variants: service.variants.filter(({ id }) => model.mobileVisit?.services.includes(id)),
   })).filter(({ variants }) => variants.length) : model.primaryServices
@@ -507,8 +513,8 @@ export function BookingPicker({
   const canContinueToTime = guestContactComplete && visitProvidersComplete
 
   useEffect(() => {
-    if (!opening) setPreferredProviderId(providerPreference.defaultProviderId)
-  }, [opening, providerPreference.defaultProviderId])
+    if (!opening) setPreferredProviderId(defaultProviderId)
+  }, [opening, defaultProviderId])
 
   useEffect(() => {
     setHeroStepIndicatorTarget(document.getElementById("public-booking-step-indicators"))

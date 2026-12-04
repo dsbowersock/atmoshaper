@@ -59,7 +59,7 @@ async function bookingPolicyPractice(ownerPage: Page, baseURL: string, initialHo
   }
 
   return {
-    id, date, start, end, owner, newcomer, returning, settingsPath, appointment,
+    id, date, start, end, owner, newcomer, returning, variantId, settingsPath, appointment,
     async times(client: Page) {
       const response = await client.request.post(`/api/book/${id}/sequence-options`, {
         data: { primaryServiceVariantId: variantId, requestedPressureLevel: 3 },
@@ -106,6 +106,8 @@ test("client eligibility filters current public times and invalidates a stale se
     return context
   }))
   const [firstVisit, returningVisit] = await Promise.all(contexts.map((context) => context.newPage()))
+  const guestContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  const guest = await guestContext.newPage()
 
   async function saveEligibility(label: string) {
     await page.goto(practice.settingsPath)
@@ -123,8 +125,23 @@ test("client eligibility filters current public times and invalidates a stale se
     await practice.appointment(new Date(+practice.start + 60 * 60_000), new Date(+practice.end + 60 * 60_000), "CONFIRMED", "Retained policy visit")
     await chooseFirstTime(firstVisit, practice.id, practice.date)
     await saveEligibility("Returning clients only")
+    const sharedPath = `/book/${practice.id}?service=${practice.variantId}`
+    const embed = await guest.request.get(`/api/booking-embed/${practice.id}?service=${practice.variantId}`)
+    expect(embed.ok()).toBeTruthy()
+    expect(await embed.text()).toContain("Continue to booking and sign in to see available times.")
+    await guest.goto(sharedPath)
+    await expect(main(guest).getByRole("heading", { name: "Sign in to request an appointment" })).toBeVisible()
+    const signIn = await main(guest).getByRole("link", { name: "Sign in", exact: true }).getAttribute("href")
+    expect(new URL(signIn ?? "", baseURL).searchParams.get("callbackUrl")).toBe(sharedPath)
+    const guestAvailability = await guest.request.post(`/api/book/${practice.id}/sequence-options`, {
+      data: { primaryServiceVariantId: practice.variantId, requestedPressureLevel: 3 },
+    })
+    expect(guestAvailability.status()).toBe(401)
+    expect(guestAvailability.headers()["cache-control"]).toBe("private, no-store")
     expect(await practice.times(firstVisit)).toEqual([])
     expect(await practice.times(returningVisit)).toContain(practice.start.toISOString())
+    await returningVisit.goto(sharedPath)
+    await expect(main(returningVisit).getByRole("button", { name: /^(Continue|Choose time)$/ }).first()).toBeVisible()
     await main(firstVisit).getByRole("button", { name: "Book selected time" }).click()
     await expect(main(firstVisit).getByRole("button", { name: "Refresh times" })).toBeVisible()
 
@@ -137,7 +154,7 @@ test("client eligibility filters current public times and invalidates a stale se
     await page.goto(`/calendar?practice=${practice.id}&date=${practice.date}&view=agenda`)
     await expect(main(page).getByText("Retained policy visit", { exact: true }).first()).toBeVisible()
   } finally {
-    await Promise.all(contexts.map((context) => context.close()))
+    await Promise.all([...contexts, guestContext].map((context) => context.close()))
     await practice.cleanup()
   }
 })

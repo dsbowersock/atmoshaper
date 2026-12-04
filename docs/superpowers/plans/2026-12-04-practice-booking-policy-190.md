@@ -14,3 +14,9 @@
 2. Use the same eligibility decision in the public route and final booking transaction. Keep restricted availability outside the shared cache. Protect practice and provider policy changes with the existing Calendar lock sequence. Preserve the explicit shorter waitlist notice window for exact offers.
 3. Align availability and the final workload check so earlier completed and still-confirmed appointments count in the relevant period. Limit the history read to the recent period and the provider's possible rest window.
 4. Confirm settings and stale submissions on the existing desktop/mobile public booking and staff Calendar seams. Verify both client groups, schedule exceptions, notice and advance windows, capacity, and continued visibility of a compatible prior booking. Run focused tests against disposable PostgreSQL.
+
+## Verification
+
+- The baseline HTTP regression found no eligibility control and exposed a time after an earlier appointment exhausted the daily limit. The combined share baseline also displayed an empty schedule to guests under a restricted policy. The corrected embed explains the restriction and links to sign-in through the public booking page with the selected service.
+- The populated local PostgreSQL upgrade retained an existing policy's notice and advance settings, assigned open eligibility, and preserved its confirmed appointment and Calendar event. A restricted policy can recognize an earlier guest booking after the client signs in with the email used for that visit.
+- The desktop and mobile journeys cover recurring hours and an exception, advance and notice windows, earlier workload, stale availability after a capacity change, both eligibility modes, and preservation of an existing booked appointment. Exact waitlist openings keep their separate notice window and can use an already verified claim to identify a guest.

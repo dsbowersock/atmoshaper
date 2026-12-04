@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { LockKeyhole } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { bookingClientIsEligible } from "@/lib/booking-client-eligibility"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { namedResourceRequirementsSelect, resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
@@ -18,7 +18,7 @@ import { accountClientBookingHref, isClientBookingId } from "@/lib/client-bookin
 import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
@@ -38,8 +38,8 @@ type PublicBookingLookup =
   | { kind: "preview"; practiceId: string }
   | { kind: "waitlist-opening"; openingId: string }
 
-export async function renderPublicBookingPage({ lookup, requestedService, reschedule }: {
-  lookup: PublicBookingLookup; requestedService?: string; reschedule?: string
+export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, requestedProvider, reschedule }: {
+  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; requestedProvider?: string; reschedule?: string
 }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
@@ -305,10 +305,23 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     service.bookingRole === "PRIMARY"
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
-  // Carry only a currently bookable primary variant through the authentication callback.
-  const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
-    ? requestedService : undefined
-  const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
+  // Validate shared selections against the current public catalog before preserving them through sign-in.
+  const selectedService = !openingPath && requestedService
+    ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
+  const rebookService = selectedService ? requestedService : undefined
+  const acceptsShareSelections = !preview && !openingPath && !reschedule
+  const selectedLocation = acceptsShareSelections && requestedLocation
+    ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
+  const eligibleServiceProviders = publiclyBookableProviders.filter(({ userId }) => (
+    !selectedService?.eligibleProviderIds.length || selectedService.eligibleProviderIds.includes(userId)
+  ))
+  const selectedProvider = acceptsShareSelections && !therapist && !policy.anyProviderEnabled && requestedProvider
+    ? eligibleServiceProviders.find(({ userId, requireClientAccount }) => (
+      userId === requestedProvider && (!requireClientAccount || viewerUserId)
+    ))?.userId : undefined
+  const rebookReturnPath = rebookService || selectedLocation || selectedProvider
+    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider })
+    : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
       bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()}
@@ -320,12 +333,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const accountReturnPath = !openingPath && !guestReschedule && reschedule && isClientBookingId(reschedule)
     ? `${bookingReturnPath}${rebookReturnPath ? "&" : "?"}reschedule=${encodeURIComponent(reschedule)}`
     : bookingReturnPath
-  const restrictedEligibility = policy.clientEligibility !== "ANY_CLIENT"
-  const eligibilityRequirement = restrictedEligibility
-    ? `This practice accepts online appointments from ${policy.clientEligibility === "NEW_CLIENTS" ? "new" : "returning"} clients only.`
-    : undefined
+  const serviceRequiresAccount = acceptsShareSelections && selectedService && eligibleServiceProviders.length > 0
+    && eligibleServiceProviders.every(({ requireClientAccount }) => requireClientAccount)
+  const eligibilityRequirement = bookingClientEligibilityDescription(policy.clientEligibility)
+  const restrictedEligibility = Boolean(eligibilityRequirement)
   if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount
-    || therapist?.requireClientAccount || (restrictedEligibility && !notice))) {
+    || therapist?.requireClientAccount || serviceRequiresAccount || (restrictedEligibility && !notice))) {
     return (
       <BookingShell practiceName={pageName}>
         {classSchedule}
@@ -380,6 +393,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const bookingModel = {
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
+    initialLocationId: selectedLocation,
+    initialProviderId: selectedProvider,
     rebookReturnPath,
     attendeeBooking: !preview && !openingPath && !reschedule && viewerUserId && !isAppointmentPilotPractice(practice.id)
       && policy.allowBookingForOthers && !policy.requireClientAccount && !restrictedEligibility
@@ -618,7 +633,7 @@ function CalendarUnavailableNotice() {
   )
 }
 
-function AccountRequiredCard({ bookingPath, eligibilityRequirement }: { bookingPath: string; eligibilityRequirement?: string }) {
+function AccountRequiredCard({ bookingPath, eligibilityRequirement }: { bookingPath: string; eligibilityRequirement?: string | null }) {
   const loginHref = `/login?callbackUrl=${encodeURIComponent(bookingPath)}`
   const registerHref = `/register?callbackUrl=${encodeURIComponent(bookingPath)}`
 
