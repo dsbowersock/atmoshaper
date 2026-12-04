@@ -1617,19 +1617,22 @@ describe("public booking create traffic", () => {
     assert.equal(action.bookingRows[0].entryChannel, "DISCOVERY")
   })
 
-  it("books normally without attributing forged, foreign-practice, or unsupported channel claims", async () => {
+  it("books normally without attributing forged, foreign-practice, or unsupported entry claims", async () => {
     const secret = "synthetic-first-party-attribution"
-    const valid = publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-1", secret)
-    for (const entryToken of [
-      publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-2", secret),
-      valid.slice(0, -1) + "é",
-      valid.replace("discovery", "verified-partner"),
-      "DISCOVERY",
-    ]) {
-      const action = loadBookingCreateAction({ bookingLinkSecret: secret })
-      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken }))
-      assert.equal(result.status, "SUCCESS")
-      assert.equal(action.bookingRows[0].entryChannel ?? null, null)
+    for (const [source, channel] of [["discovery", "DISCOVERY"], ["social", "SOCIAL_LINK"]]) {
+      const valid = publicBookingEntry.createPublicBookingEntryToken(source, "practice-1", secret)
+      for (const entryToken of [
+        publicBookingEntry.createPublicBookingEntryToken(source, "practice-2", secret),
+        valid.slice(0, -1) + (valid.endsWith("a") ? "b" : "a"),
+        valid.slice(0, -1) + "é",
+        valid.replace(source, "verified-partner"),
+        channel,
+      ]) {
+        const action = loadBookingCreateAction({ bookingLinkSecret: secret })
+        const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken }))
+        assert.equal(result.status, "SUCCESS")
+        assert.equal(action.bookingRows[0].entryChannel ?? null, null)
+      }
     }
   })
 

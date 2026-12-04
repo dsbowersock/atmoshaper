@@ -25,8 +25,9 @@ import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-prefere
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { legalPublicBookingPath, publicBookingPathForPractice, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
+import { legalPublicBookingPath, publicBookingPathForPractice, publicBookingSelectionPath, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -148,6 +149,26 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   // A saved link remains unavailable to share when its practice loses scheduling access.
   const canShareBooking = published && !privatePilot && Boolean(legalBookingPath)
     && await hasPracticeClientScheduling(prisma, practice.id).catch(() => false)
+  // Both destinations open the practice-wide picker, including bookings without a fixed location.
+  const canShareSocialBooking = canShareBooking && canManagePracticePolicy
+    && locationAccess.view.allLocations && locationAccess.change.allLocations && canChangeCalendarLocation(locationAccess, null)
+  const socialServiceLinks = canShareSocialBooking ? practice.serviceTypes.flatMap((service) => {
+    if (!service.clientVisible || service.bookingRole !== "PRIMARY") return []
+    return service.variants.filter((variant) => variant.clientVisible && practice.memberships.some(({ userId }) =>
+      isPublicBookingProvider(policy.publicRosterConfigured, providerPolicyByUserId.get(userId))
+      && isServiceProviderEligible(userId, service.eligibleProviderIds, variant.eligibleProviderIds),
+    )).map((variant) => {
+      const label = variant.name === service.name ? service.name : `${service.name} · ${variant.name}`
+      return {
+        path: publicBookingSelectionPath(activeBookingPath, { service: variant.id, source: "social" }),
+        label: `${label} · ${variant.durationMinutes} min`,
+      }
+    })
+  }) : []
+  const socialBookingLinks = socialServiceLinks.length ? {
+    practicePath: publicBookingSelectionPath(activeBookingPath, { source: "social" }),
+    serviceLinks: socialServiceLinks,
+  } : undefined
   const practitionerShares = canShareBooking && policy.staffVisibility === "PUBLIC_LABELS"
     ? practice.memberships.flatMap((provider) => {
       if (!canManagePracticePolicy && provider.userId !== session.user.id) return []
@@ -587,7 +608,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           )}
-          {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath} activePath={activeBookingPath} />}
+          {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath}
+            activePath={activeBookingPath} socialBookingLinks={socialBookingLinks} />}
           {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>

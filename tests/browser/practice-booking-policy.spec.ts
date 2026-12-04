@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { devices, expect, test, type Page } from "@playwright/test"
+import { hashPassword } from "../../lib/auth-security.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -83,7 +84,7 @@ async function chooseFirstTime(page: Page, practiceId: string, date: string) {
   await chooseFirstTimeOnCurrentPage(page, date)
 }
 
-async function chooseFirstTimeOnCurrentPage(page: Page, date: string) {
+async function showTimesOnCurrentPage(page: Page, date: string) {
   const chooseTime = main(page).getByRole("button", { name: "Choose time", exact: true })
   await expect(async () => {
     if (!await chooseTime.isVisible()) await main(page).getByRole("button", { name: "Continue", exact: true }).click()
@@ -96,6 +97,10 @@ async function chooseFirstTimeOnCurrentPage(page: Page, date: string) {
     await datePicker.click()
     await page.locator(`[role="gridcell"][data-day="${date}"] button`).click()
   }
+}
+
+async function chooseFirstTimeOnCurrentPage(page: Page, date: string) {
+  await showTimesOnCurrentPage(page, date)
   await main(page).getByRole("button", { name: /^10:00\sAM–10:30\sAM$/ }).click()
 }
 
@@ -416,6 +421,136 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)
     await client.goto(selectedPath)
     await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)
+  } finally {
+    await clientContext.close()
+    await practice.cleanup()
+  }
+})
+
+test("published social links carry the selected service and current booking terms through sign-in and reporting", async ({ page, browser, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Social booking link Browser QA needs a base URL.")
+  test.setTimeout(150_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const socialServiceId = `${practice.id}-social-service`
+  const password = `synthetic-${randomUUID()}!`
+  const settings = `${practice.settingsPath}&tab=public-page`
+  const brandedPath = `/book/ohio/${practice.id}`
+  const practicePath = `${brandedPath}?source=social`
+  const servicePath = `${brandedPath}?service=${socialServiceId}&source=social`
+  const copyName = "Copy social booking link"
+  const destinationLabel = "Social link destination"
+  const clientContext = await browser.newContext({
+    ...(testInfo.project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
+    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+  })
+  const client = await clientContext.newPage()
+
+  try {
+    await prisma.practice.update({ where: { id: practice.id }, data: {
+      publicBookingStateSlug: "ohio", publicBookingSlug: practice.id,
+      bookingPolicy: { update: { requireClientAccount: true } },
+      memberships: { create: { userId: practice.returning.id, role: "STAFF" } },
+    } })
+    const service = await prisma.serviceType.create({ data: {
+      practiceId: practice.id, name: "Social massage", durationMinutes: 30, cancellationPolicy: "Original cancellation terms.",
+      variants: { create: { id: socialServiceId, name: "Restorative session", durationMinutes: 30, priceCents: 7500 } },
+    } })
+    await prisma.serviceType.create({ data: {
+      practiceId: practice.id, name: "Internal intake", durationMinutes: 30, clientVisible: false,
+      variants: { create: { name: "Hidden intake offer", durationMinutes: 30 } },
+    } })
+    await prisma.serviceType.create({ data: {
+      practiceId: practice.id, name: "Unstaffed consultation", durationMinutes: 30, eligibleProviderIds: [practice.newcomer.id],
+      variants: { create: { name: "Ineligible consultation offer", durationMinutes: 30 } },
+    } })
+    await prisma.user.update({ where: { id: practice.newcomer.id }, data: {
+      passwordCredential: { create: { passwordHash: await hashPassword(password) } },
+    } })
+
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL })
+    await page.goto(settings)
+    const card = main(page).getByRole("region", { name: "Public booking page", exact: true })
+    await card.getByText("Social booking link", { exact: true }).click()
+    const destination = card.getByLabel(destinationLabel)
+    const copy = card.getByRole("button", { name: copyName })
+    await expect(destination.locator("option")).toHaveText([
+      "Practice booking page", "Policy massage · Standard · 30 min", "Social massage · Restorative session · 30 min",
+    ])
+    await copy.click()
+    await expect(card.getByRole("status")).toHaveText("Social booking link copied.")
+    const copiedPracticeUrl = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copiedPracticeUrl).toBe(`${baseURL}${practicePath}`)
+    await destination.selectOption({ label: "Social massage · Restorative session · 30 min" })
+    await copy.click()
+    await expect(card.getByRole("status")).toHaveText("Social booking link copied.")
+    const copiedUrl = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copiedUrl).toBe(`${baseURL}${servicePath}`)
+
+    await installSignedInSessionCookie(clientContext, baseURL, practice.returning)
+    await clientContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL })
+    await client.goto(settings)
+    const staffCard = main(client).getByRole("region", { name: "Public booking page", exact: true })
+    await staffCard.getByText("Social booking link", { exact: true }).click()
+    await staffCard.getByRole("button", { name: copyName }).click()
+    await expect(staffCard.getByRole("status")).toHaveText("Social booking link copied.")
+    expect(await client.evaluate(() => navigator.clipboard.readText())).toBe(copiedPracticeUrl)
+    await prisma.practiceMembership.updateMany({ where: { practiceId: practice.id, userId: practice.returning.id }, data: {
+      calendarAccessOverride: { change: { allLocations: false, locationIds: [], unassigned: true } },
+    } })
+    await client.reload()
+    await expect(main(client).getByRole("region", { name: "Public booking page", exact: true })).toBeVisible()
+    await expect(main(client).getByText("Social booking link", { exact: true })).toHaveCount(0)
+    await clientContext.clearCookies()
+    const signIn = main(client).getByRole("link", { name: "Sign in", exact: true })
+    await client.goto(copiedPracticeUrl)
+    await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(practicePath)}`)
+
+    await prisma.$transaction([
+      prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { approvalMode: "MANUAL" } }),
+      prisma.serviceType.update({ where: { id: service.id }, data: { cancellationPolicy: "Give 24 hours’ notice." } }),
+      prisma.therapistAvailabilityRule.updateMany({ where: { practiceId: practice.id }, data: { startMinute: 615 } }),
+    ])
+    await client.goto(copiedUrl)
+    await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(servicePath)}`)
+    await signIn.click()
+    const submit = client.getByRole("button", { name: "Sign in with email" })
+    await expect.poll(() => submit.evaluate((node) =>
+      Object.keys(node).some((property) => property.startsWith("__reactProps")),
+    )).toBe(true)
+    await client.getByLabel("Email", { exact: true }).fill(practice.newcomer.email)
+    await client.getByLabel("Password", { exact: true }).fill(password)
+    await submit.click()
+    await expect(client).toHaveURL(copiedUrl)
+    await expect(main(client).getByRole("button", { name: /Social massage/ })).toHaveAttribute("aria-pressed", "true")
+    await showTimesOnCurrentPage(client, practice.date)
+    await expect(main(client).getByRole("button", { name: /^10:00\sAM–10:30\sAM$/ })).toHaveCount(0)
+    await main(client).getByRole("button", { name: /^10:15\sAM–10:45\sAM$/ }).click()
+    await expect(main(client).getByText(/Social massage cancellation policy\. Give 24 hours’ notice\./)).toBeVisible()
+    await main(client).getByRole("button", { name: "Request selected time" }).click()
+    await expect(main(client).getByRole("heading", { name: "Appointment request sent" })).toBeVisible()
+    await main(client).getByRole("link", { name: "Manage booking" }).click()
+    await expect(client).toHaveURL(/\/calendar\/my-bookings\?appointment=/)
+    await expect(main(client).getByText(/Arrival.*10:15\sAM/)).toBeVisible()
+    await expect(prisma.bookingGroup.findFirstOrThrow({ where: { practiceId: practice.id }, select: { entryChannel: true } }))
+      .resolves.toEqual({ entryChannel: "SOCIAL_LINK" })
+
+    await page.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
+    const socialSource = main(page).locator("dl > div").filter({ has: page.getByText("Social booking link", { exact: true }) })
+    await expect(socialSource.locator("dd")).toHaveText("1")
+
+    await prisma.serviceType.update({ where: { id: service.id }, data: { clientVisible: false } })
+    await page.goto(settings)
+    await card.getByText("Social booking link", { exact: true }).click()
+    await expect(destination.locator("option")).toHaveText(["Practice booking page", "Policy massage · Standard · 30 min"])
+    await clientContext.clearCookies()
+    await client.goto(copiedUrl)
+    await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(practicePath)}`)
+    await page.getByRole("button", { name: "Unpublish booking page" }).click()
+    await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
+    await expect(main(page).getByText("Social booking link", { exact: true })).toHaveCount(0)
+    await client.goto(copiedUrl)
+    await expect(main(client).getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
   } finally {
     await clientContext.close()
     await practice.cleanup()

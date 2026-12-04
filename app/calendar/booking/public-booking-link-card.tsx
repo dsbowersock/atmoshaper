@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react"
 import { Copy, Download, ExternalLink, QrCode, Share2 } from "lucide-react"
 import { AppInset, AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { publicBookingEmbedCode } from "@/lib/public-booking-sharing"
 
 type PublicBookingLinkCardProps = {
@@ -11,6 +12,7 @@ type PublicBookingLinkCardProps = {
   activePath: string
   legalPath?: string
   practitioner?: boolean
+  socialBookingLinks?: { practicePath: string; serviceLinks: { path: string; label: string }[] }
 }
 
 const subscribeToOrigin = () => () => {}
@@ -21,16 +23,19 @@ function linkActionErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error"
 }
 
-/** Shares only the public address supplied by the authorized booking settings page. */
-export function PublicBookingLinkCard({ name, activePath, legalPath, practitioner }: PublicBookingLinkCardProps) {
+/** Shares only public destinations supplied by the authorized booking settings page. */
+export function PublicBookingLinkCard({ name, activePath, legalPath, practitioner, socialBookingLinks }: PublicBookingLinkCardProps) {
   const origin = useSyncExternalStore(subscribeToOrigin, browserOrigin, serverOrigin)
   const [message, setMessage] = useState("")
   const [qr, setQr] = useState<{ url: string; image: string }>()
+  const [selectedSocialPath, setSelectedSocialPath] = useState("")
   const activeUrl = origin + activePath
   const legalUrl = legalPath && origin + legalPath
   const embedCode = origin ? publicBookingEmbedCode(origin, activePath, name) : ""
   const title = practitioner ? `${name} booking page` : "Public booking page"
   const qrImage = qr?.url === activeUrl ? qr.image : undefined
+  const socialPath = socialBookingLinks?.serviceLinks.find(({ path }) => path === selectedSocialPath)?.path ?? socialBookingLinks?.practicePath
+  const socialUrl = socialPath && origin + socialPath
 
   async function copyActiveLink() {
     try {
@@ -48,6 +53,16 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
       setMessage("Embed code copied.")
     } catch {
       setMessage("Unable to copy embed code. Select and copy it from the text area.")
+    }
+  }
+
+  async function copySocialLink() {
+    if (!socialUrl) return
+    try {
+      await navigator.clipboard.writeText(socialUrl)
+      setMessage("Social booking link copied.")
+    } catch {
+      setMessage("Unable to copy the social booking link. Select and copy it from the URL field.")
     }
   }
 
@@ -114,6 +129,32 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
             </a>
           </Button>
         </div>
+        {socialBookingLinks && (
+          <details className="min-w-0 rounded-md border border-border/70 p-3">
+            <summary className="cursor-pointer text-sm font-medium">Social booking link</summary>
+            <div className="mt-3 grid min-w-0 gap-3">
+              <label className="grid min-w-0 gap-2 text-sm">
+                Social link destination
+                <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-md"
+                  value={socialPath} onChange={(event) => {
+                    setSelectedSocialPath(event.target.value)
+                    setMessage("")
+                  }}>
+                  <option value={socialBookingLinks.practicePath}>Practice booking page</option>
+                  {socialBookingLinks.serviceLinks.map(({ path, label }) => <option key={path} value={path}>{label}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-2 text-sm">
+                Social booking URL
+                <Input readOnly value={socialUrl} />
+              </label>
+              <Button type="button" variant="outline" className="w-fit" disabled={!origin} onClick={copySocialLink}>
+                <Copy className="size-4" />
+                Copy social booking link
+              </Button>
+            </div>
+          </details>
+        )}
         <details className="min-w-0 rounded-md border border-border/70 p-3">
           <summary className="cursor-pointer text-sm font-medium">Website embed and QR code</summary>
           <div className="mt-3 grid min-w-0 gap-3">
