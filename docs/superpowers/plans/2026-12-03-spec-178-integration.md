@@ -235,6 +235,26 @@ All 14 desktop and mobile cases passed on runtime source `38c17919`. They covere
 
 #213 has no direct dependents. #185 and #214 are running, while #194, #222, and #224 remain eligible.
 
+### Batch 15 · Appointment confirmations and reminders
+
+**Integrated head** `7cc3f2287f5bb712c4c84253ec8f35709ce81a8b` · **Ticket** #214
+
+Practices choose confirmation and reminder timing. Clients can choose email, opt-in SMS, or no reminder. Messages use existing scoped management links and omit appointment details. Retries use durable delivery records. Consent is attached to the stable booking anchor so revoking it still works after staff reorder appointments in a sequence.
+
+The exact four-case desktop and mobile retry passed notice delivery and the account waitlist move, including the reordered sequence opt-out and active receipt. The previous combined browser run passed nine cases and one hidden receipt duplicate required a more precise assertion. The final source passed 114 focused checks, 155 browser harness assertions covering 32 specs and 64 pairs, lint, TypeScript, Prisma, and fresh and upgrade migrations. Independent integration passed all 162 CI harness checks and upgraded the disposable baseline through 85 migrations. The coordinator's first device run passed both mobile cases, while two desktop assertions matched hidden navigation markup. Scoping them to the visible receipt passed all four device cases on retry.
+
+#210 has started. Its tested integration will make #215 eligible. Hosted scheduling, its dedicated secret, migration, and live provider activation need separate approval.
+
+### Batch 16 · Staff-led waitlist offers
+
+**Integrated head** `4bd8b122d5095cf42586c31eecc95081c099ed6d` · **Ticket** #185
+
+Authorized staff can alert a selected client or reserve a timed offer with an explicit private override reason. Staff can withdraw that opening with a reason. The withdrawal releases only the affected hold, preserves the entry, and sends a generic message through the client's chosen authorized channels.
+
+Six desktop and mobile Chromium cases passed on the exact ticket source `d580913e`, covering targeted alerts, exclusive holds, concurrent withdrawal and claim, both controlled channels, and the existing advancement and guest proofs. All 66 focused and 162 CI harness cases, typecheck, full lint, Prisma, and fresh and populated legacy upgrades passed. The integration retained the 19 ticket paths byte for byte and preserved the independent visible-receipt test updates. The integrated source passed separate staff-offer browser cases on both devices, focused and harness runs with the same counts, and the disposable upgrade through 86 migrations.
+
+#185 has no direct dependents. #222 will apply its Calendar location rule to the existing generic offer scope. #188 started independently from #180.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.

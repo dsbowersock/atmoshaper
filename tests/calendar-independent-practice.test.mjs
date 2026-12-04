@@ -125,7 +125,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   })
   const setup = load(source, "app/calendar/actions/setup.ts", {
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
+    "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": {},
     "@/lib/booking-waitlist-working-hours": {}, "@/lib/booking-waitlist-mail": {},
@@ -276,6 +276,8 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
     "@/components/ui/input": {},
     "@/components/ui/label": {},
+    "@/lib/booking-waitlist-staff": { withdrawableWaitlistOpeningWhere: () => ({}) },
+    "./waitlist-opening-controls": {},
     "../calendar-operator-shell": { CalendarOperatorShell: container },
   }).default
 }

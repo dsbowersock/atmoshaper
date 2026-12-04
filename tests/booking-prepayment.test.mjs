@@ -65,7 +65,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   }
   const clientBookings = loadCompiled(clientBookingSource, "lib/client-bookings.ts", {
     "server-only": {},
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: tx },
+    "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/auth-env": {},
@@ -81,7 +81,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   })
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: {} },
+    "@/lib/prisma": { prisma: {} },
     "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
     "@/lib/client-bookings": clientBookings,
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },

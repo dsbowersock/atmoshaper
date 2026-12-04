@@ -221,6 +221,22 @@ export function sendWaitlistOpeningEmail(email: string, url: string, practiceId:
   )
 }
 
+/** A withdrawal uses the same release gate and budget as the original email. */
+export function sendWaitlistWithdrawalEmail(email: string, practiceId: string, leaveUrl?: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return Promise.resolve({ delivered: false, notAttempted: true })
+  }
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    `Waitlist update from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    ["The appointment opening is no longer available. Your waitlist entry remains active.",
+      ...(leaveUrl ? [`Leave the waitlist: ${leaveUrl}`] : []),
+    ].join("\n\n"),
+    practiceId,
+  )
+}
+
 /** Send the browser-bound code without adding appointment or practice details to the email. */
 export function sendWaitlistGuestVerificationEmail(email: string, code: string, practiceId: string): Promise<MailResult> {
   return sendMail(

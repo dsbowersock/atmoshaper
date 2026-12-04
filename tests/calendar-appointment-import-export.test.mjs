@@ -1,4 +1,3 @@
-import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -118,7 +117,7 @@ async function appointmentImportFixture(waitlistEntries = []) {
       exports.push({ id, committed: committedEvents.has(id) })
     } },
     "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
+    "@/lib/prisma": { prisma },
     "../actions/access": {
       PRACTICE_SCHEDULING_ROLES: ["STAFF"], currentUserId: async () => "staff",
       assertPracticeAccess: async () => {}, lockCalendarOperatorAccess: async () => {}, assertCalendarLocationChange: async () => {},

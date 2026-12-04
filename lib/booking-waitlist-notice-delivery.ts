@@ -15,6 +15,7 @@ export function pendingWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpe
   return {
     startsAt: { gt: now },
     claimedBookingGroupId: null,
+    withdrawnAt: null,
     entry: openWaitlistEntryWhere(now),
     AND: [
       { OR: [{ timedOffer: null }, { timedOffer: activeWaitlistTimedOfferWhere(now) }] },

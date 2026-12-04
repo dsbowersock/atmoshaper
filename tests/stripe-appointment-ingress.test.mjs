@@ -74,7 +74,7 @@ test("Stripe setup and restricted collection use separate credentials and enroll
   const actions = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
     "next/navigation": { redirect: (url) => { throw new Error(url) } },
     "@/auth": { getCurrentSession: async () => ({ user: { id: userId } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { $transaction: (run) => { transactions += 1; return run(tx) } } },
+    "@/lib/prisma": { prisma: { $transaction: (run) => { transactions += 1; return run(tx) } } },
     "@/app/calendar/actions/access": {
       fieldString: (form, key) => form.get(key) ?? "",
       lockCalendarOperatorAccess: async () => { if (!currentOwner) throw new Error("removed Owner") },
@@ -335,7 +335,7 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   })
   const { GET } = moduleWith("../app/calendar/stripe-payments/callback/route.ts", {
     "@/auth": { getCurrentSession: async () => ({ user: { id: "owner_fixture" } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { ...tx, $transaction: (run) => run(tx) } },
+    "@/lib/prisma": { prisma: { ...tx, $transaction: (run) => run(tx) } },
     "@/app/calendar/actions/access": { lockCalendarOperatorAccess: async () => undefined },
     "@/lib/practice-payments/appointment-stripe-merchant": flow,
     "@/lib/practice-payments/stripe-appointment-provider": provider,
@@ -356,7 +356,7 @@ test("existing-account callback consumes its OAuth handoff once even when Stripe
   const { enrollPracticeStripeMerchant } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
     "next/navigation": { redirect: (url) => { throw new Error(url) } },
     "@/auth": { getCurrentSession: async () => ({ user: { id: "owner_fixture" } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
+    "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
     "@/app/calendar/actions/access": {
       lockCalendarOperatorAccess: async () => undefined,
       fieldString: (form, key) => form.get(key),
@@ -395,7 +395,7 @@ test("only a current Owner can confirm the exact public seller shown for a pract
   const { confirmPracticeStripeSeller } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
     "next/navigation": { redirect: (url) => { throw new Error(url) } },
     "@/auth": { getCurrentSession: async () => ({ user: { id: actor } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
+    "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
     "@/app/calendar/actions/access": {
       lockCalendarOperatorAccess: async (_tx, practiceId, userId, roles) => {
         assert.equal(practiceId, merchant.practiceId)
@@ -443,7 +443,7 @@ test("live enablement without complete pilot settings cannot open merchant enrol
   const { enrollPracticeStripeMerchant } = moduleWith("../app/calendar/actions/stripe-appointment.ts", {
     "next/navigation": { redirect: (url) => { throw new Error(url) } },
     "@/auth": { getCurrentSession: async () => ({ user: { id: "owner" } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { $transaction: async () => { transactions += 1 } } },
+    "@/lib/prisma": { prisma: { $transaction: async () => { transactions += 1 } } },
     "@/app/calendar/actions/access": { fieldString: (form, key) => form.get(key) },
     "@/lib/practice-payments/stripe-appointment-provider": {
       PRACTICE_STRIPE_PATH: "/calendar/stripe-payments",

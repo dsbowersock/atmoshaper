@@ -86,7 +86,7 @@ test("an outsider or unknown member cannot cause a calendar revision write", asy
 
 const mailSource = await readFile(new URL("../lib/practice-departure-mail.ts", import.meta.url), "utf8")
 const { deliverPracticeDepartureNotice } = load(mailSource, "lib/practice-departure-mail.ts", {
-  "server-only": {}, "@/lib/auth-env": {}, "@/lib/auth-mail": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": {},
+  "server-only": {}, "@/lib/auth-env": {}, "@/lib/auth-mail": {}, "@/lib/prisma": {},
   "@/lib/practice-departure-capability": capability,
 })
 

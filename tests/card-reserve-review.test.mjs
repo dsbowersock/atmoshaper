@@ -562,7 +562,7 @@ test("changing only the end, then returning to the accepted timing, leaves fee c
   db.calendarResourceBooking.updateMany = async () => {}
   const { rescheduleCalendarEvent } = load("../app/calendar/actions/reschedule.ts", {
     "next/cache": { revalidatePath: () => {} },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
+    "@/lib/prisma": { prisma: db },
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },

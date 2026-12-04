@@ -844,6 +844,25 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   if (prepayment) {
     await prisma.$transaction(async (tx) => {
       const current = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
+      if (nextStatus === "CONFIRMED") {
+        // Approval opens checkout for a paid replacement, which may release the original later.
+        const move = await tx.bookingReplacement.findUnique({
+          where: { bookingGroupId: prepayment.bookingGroupId },
+          select: { originalAppointment: { select: {
+            practiceId: true, fixedLocationId: true, therapistId: true,
+            bookingGroup: { select: { appointments: { select: { practiceId: true, fixedLocationId: true, therapistId: true } } } },
+          } } },
+        })
+        if (move) {
+          const original = move.originalAppointment
+          const source = original ? original.bookingGroup?.appointments ?? [original] : []
+          if (source.some((row) => row.practiceId !== appointment.practiceId
+            || (current.role === "THERAPIST" && row.therapistId !== userId))) {
+            throw new Error("This appointment request is no longer available for review.")
+          }
+          await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
+        }
+      }
       await reviewBookingPrepayment(tx, prepayment.bookingGroupId, appointment.practiceId, userId, current.role,
         nextStatus === "CONFIRMED", (locations) => assertCalendarLocationChange(tx, appointment.practiceId, userId, ...locations))
     })

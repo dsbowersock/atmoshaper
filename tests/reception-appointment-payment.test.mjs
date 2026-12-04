@@ -318,7 +318,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
         return { receipts: [{ paymentIntentId: "pi_late", amountCents: 10000, paidAt: new Date("2026-11-30T12:00:00Z") }], hasOlder: false }
       },
     },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
+    "@/lib/prisma": { prisma: { practiceMembership: { findUnique: async () => ({
       role: "OWNER", practice: { name: "Shared Practice", timezone: "America/New_York" },
     }) } } },
     "@/lib/practice-payments/appointment-stripe-service": {
@@ -361,7 +361,7 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
     "next/link": () => null, "next/navigation": { redirect },
     "@/app/calendar/actions/stripe-appointment": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
+    "@/lib/prisma": { prisma: { appointment: { findMany: async () => [] } } },
     "@/lib/rsc-session": { getCurrentRscSession: async () => userId && ({ user: { id: userId } }) },
     "@/lib/practice-payments/appointment-stripe-service": {
       locateClientCheckoutReturn: async () => null,
@@ -403,7 +403,7 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},
     "@/components/ui/app-surface": {}, "@/components/ui/button": {}, "@/lib/calendar-practice-navigation": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
-    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
+    "@/lib/prisma": { prisma: { appointment: { findMany: async ({ where }) => {
       assert.equal(where.practiceClient.userId, "buyer")
       if (where.practiceId?.not === "private-workspace") return []
       const eligible = where.OR.find((option) => option.status === "CONFIRMED")?.AND[0].OR
