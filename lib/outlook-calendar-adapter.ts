@@ -62,7 +62,11 @@ function utcDate(value: unknown) {
     throw new Error("Invalid Outlook Calendar interval.")
   }
   const parsed = new Date(date.dateTime.endsWith("Z") ? date.dateTime : `${date.dateTime}Z`)
-  if (!Number.isFinite(parsed.getTime())) throw new Error("Invalid Outlook Calendar interval.")
+  // Date can roll an invalid day into the next month. Graph's fractional seconds
+  // may exceed millisecond precision, so compare through whole UTC seconds.
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 19) !== date.dateTime.slice(0, 19)) {
+    throw new Error("Invalid Outlook Calendar interval.")
+  }
   return parsed
 }
 
@@ -92,6 +96,7 @@ function graphContinuation(value: unknown, initial: URL) {
 type GraphRequest = { accessToken: string; signal?: AbortSignal }
 type CalendarRequest = GraphRequest & { calendarId: string }
 type OutlookEventTimes = { startsAt: Date; endsAt: Date }
+export type OutlookExportLookup = { matches: Map<string, string>; complete: boolean }
 
 /** Graph POST retries reuse a scoped opaque key; the source appointment ID stays inside AtmoShaper. */
 export function outlookEventTransactionId(connectionId: string, calendarId: string, mappingId: string) {
@@ -156,20 +161,24 @@ export function createOutlookCalendarAdapter(fetcher: typeof fetch = fetch) {
     }
   }
 
-  async function collection<T>(initial: URL, request: GraphRequest, project: (item: Partial<T>) => void) {
+  async function collection<T>(initial: URL, request: GraphRequest, project: (item: Partial<T>) => void, hasAllMatches?: () => boolean) {
     const visited = new Set<string>()
     let url = initial
     for (let page = 0; page < PAGE_LIMIT; page++) {
-      if (visited.has(url.href)) break
+      if (visited.has(url.href)) throw new Error("Invalid Outlook Calendar continuation.")
       visited.add(url.href)
       const data = await (await graph(url, request)).json()
       if (!Array.isArray(data.value) || data.value.some((item: unknown) => !item || typeof item !== "object")) {
         throw new Error("Incomplete Outlook Calendar data.")
       }
       for (const item of data.value) project(item)
-      if (!Object.hasOwn(data, "@odata.nextLink")) return
+      if (!Object.hasOwn(data, "@odata.nextLink")) return true
       url = graphContinuation(data["@odata.nextLink"], initial)
+      if (hasAllMatches?.()) return false
     }
+    // Catalog and busy reads require every page. Export lookup can keep positive
+    // matches while marking the missing identities as unresolved.
+    if (hasAllMatches) return false
     throw new Error("Outlook Calendar data exceeded the sync limit.")
   }
 
@@ -223,17 +232,17 @@ export function createOutlookCalendarAdapter(fetcher: typeof fetch = fetch) {
       })
       return [...intervals.values()]
     },
-    async findExportIds({ calendarId, transactionIds, ...request }: CalendarRequest & { transactionIds: Set<string> }) {
+    async findExportIds({ calendarId, transactionIds, ...request }: CalendarRequest & { transactionIds: Set<string> }): Promise<OutlookExportLookup> {
       const matches = new Map<string, string>()
       const url = graphUrl(`/me/calendars/${segment(calendarId)}/events`, { $select: "id,transactionId" })
-      await collection<{ id: string; transactionId: string }>(url, request, ({ id, transactionId }) => {
+      const complete = await collection<{ id: string; transactionId: string }>(url, request, ({ id, transactionId }) => {
         if (!transactionId || !transactionIds.has(transactionId)) return
         if (!providerId(id) || (matches.has(transactionId) && matches.get(transactionId) !== id)) {
           throw new Error("Outlook appointment identity was ambiguous.")
         }
         matches.set(transactionId, id)
-      })
-      return matches
+      }, () => matches.size === transactionIds.size)
+      return { matches, complete }
     },
     async createEvent({ calendarId, transactionId, startsAt, endsAt, ...request }: CalendarRequest & OutlookEventTimes & { transactionId: string }) {
       const data = await (await graph(graphUrl(`/me/calendars/${segment(calendarId)}/events`, { $select: "id" }), request, "POST", {

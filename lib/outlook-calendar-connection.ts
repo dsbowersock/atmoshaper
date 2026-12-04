@@ -90,7 +90,7 @@ export async function connectOutlookCalendar({
     if (active && active.providerAccountId !== providerAccountId) {
       throw new Error("Disconnect the current Outlook account before connecting another.")
     }
-    if (active) await lockOutlookConnection(tx, { userId, connectionId: active.id })
+    const locked = active && await lockOutlookConnection(tx, { userId, connectionId: active.id })
     const tokenPatch = {
       ...encryptedTokenPatch(token),
       encryptedRefreshToken: encryptCalendarSyncSecret(refreshToken),
@@ -98,7 +98,7 @@ export async function connectOutlookCalendar({
     const connection = await tx.calendarConnection.upsert({
       where: { userId_provider_providerAccountId: { userId, provider: "OUTLOOK", providerAccountId } },
       create: { userId, provider: "OUTLOOK", providerAccountId, ...tokenPatch },
-      update: { ...tokenPatch, status: "ACTIVE", statusReason: null, ...(active && { updatedAt: nextOutlookRevision(active.updatedAt) }) },
+      update: { ...tokenPatch, status: "ACTIVE", statusReason: null, ...(locked && { updatedAt: nextOutlookRevision(locked.updatedAt) }) },
     })
     await saveCalendarCatalog(tx, connection.id, calendars)
     return connection.id
@@ -148,7 +148,7 @@ export async function prepareOutlookSync(key: OutlookConnectionKey, adapter: Out
   })
 }
 
-/** Pin a verified dedicated calendar. Replace it only after the owned catalog no longer lists it. */
+/** Keep a dedicated calendar pinned while the verified catalog still permits exports to it. */
 export async function saveOutlookCalendarSettings({
   key, sourceIds, targetSourceId, adapter = createOutlookCalendarAdapter(),
 }: { key: OutlookConnectionKey; sourceIds: string[]; targetSourceId?: string; adapter?: OutlookCalendarAdapter }) {
@@ -168,18 +168,18 @@ export async function saveOutlookCalendarSettings({
     const targetSource = sources.find(({ id }) => id === targetSourceId)
     const target = catalog.find(({ id }) => id === targetSource?.providerCalendarId)
     const previousTarget = current.dedicatedCalendarId
-    const pinnedTarget = previousTarget && activeIds.has(previousTarget) ? previousTarget : null
-    if (targetSourceId && (!target?.canExport || (pinnedTarget && target.id !== pinnedTarget))) {
+    const pinnedTarget = catalog.find(({ id, canExport }) => id === previousTarget && canExport)
+    if (targetSourceId && (!target?.canExport || (pinnedTarget && target.id !== pinnedTarget.id))) {
       throw new Error("Choose a writable, dedicated Outlook Calendar.")
     }
     const dedicatedCalendarId = target?.id ?? previousTarget
     if (target && previousTarget && target.id !== previousTarget) {
       await assertNoActiveOutlookExport(tx, current.id)
-      // A missing calendar may still hold appointments. Keep exact receipts unless
+      // An unavailable calendar may still hold appointments. Keep exact receipts unless
       // the provider never accepted the create, so a replacement cannot duplicate it.
       await tx.externalCalendarEventLink.deleteMany({
         where: { connectionId: current.id, provider: "OUTLOOK", providerCalendarId: previousTarget, providerEventId: null,
-          OR: [{ lastErrorCode: null }, { lastErrorCode: { in: ["SYNC_FAILED", OUTLOOK_EXPORT_RECREATE_MISSING] } }] },
+          OR: [{ lastErrorCode: null }, { lastErrorCode: "SYNC_FAILED" }] },
       })
     }
     const exportCalendars = new Set([dedicatedCalendarId, ...(await tx.externalCalendarEventLink.findMany({
@@ -216,22 +216,20 @@ export async function refreshOutlookBusyTime({
   const { connection, accessToken } = await prepareOutlookSync(key, adapter)
   const window = calendarSyncWindow(now)
   const signal = AbortSignal.timeout(25_000)
+  const catalog = await adapter.listCalendars({ accessToken, signal })
+  const activeIds = new Set(catalog.map(({ id }) => id))
   const selectedSources = connection.sources.filter(({ providerCalendarId, selectedForBusySync }) =>
-    selectedForBusySync && providerCalendarId !== connection.dedicatedCalendarId)
-  const [catalog, results] = await Promise.all([
-    adapter.listCalendars({ accessToken, signal }),
-    Promise.all(selectedSources.map(async (source) => ({
-      source,
-      intervals: await adapter.listBusy({ accessToken, calendarId: source.providerCalendarId, ...window, signal }),
-    }))),
-  ])
+    selectedForBusySync && providerCalendarId !== connection.dedicatedCalendarId && activeIds.has(providerCalendarId))
+  // A missing source will be removed with its blocks when the verified catalog
+  // is committed. A failed read of a remaining source preserves the snapshot.
+  const results = await Promise.all(selectedSources.map(async (source) => ({
+    source,
+    intervals: await adapter.listBusy({ accessToken, calendarId: source.providerCalendarId, ...window, signal }),
+  })))
   await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [key.userId])
     const current = await lockOutlookConnection(tx, key)
     if (current.updatedAt.getTime() !== connection.updatedAt.getTime()) throw new Error("Outlook Calendar settings changed. Sync again.")
-    if (results.some(({ source }) => !catalog.some(({ id }) => id === source.providerCalendarId))) {
-      throw new Error("Outlook busy calendars changed. Review the selections and try again.")
-    }
     await saveCalendarCatalog(tx, current.id, catalog)
     for (const { source, intervals } of results) {
       await replaceBusyIntervals(tx, key, source, intervals)

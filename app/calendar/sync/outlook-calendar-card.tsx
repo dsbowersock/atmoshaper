@@ -8,6 +8,8 @@ import { decryptCalendarSyncSecret } from "@/lib/calendar-sync-secrets"
 import { prisma } from "@/lib/prisma"
 import { disconnectOutlookCalendarAction, saveOutlookSettingsAction, syncOutlookCalendarAction } from "./outlook-actions"
 
+const BUSY_REFRESH_FAILED = "Outlook busy time could not be refreshed. Existing blocks were kept."
+
 const MESSAGES = {
   access: "Calendar sync is available to provider accounts with external sync access.",
   connected: "Outlook Calendar is connected. Choose which calendars to use.",
@@ -16,7 +18,10 @@ const MESSAGES = {
   unavailable: "Outlook Calendar sync is unavailable for this account or environment.",
   "settings-error": "Check your Outlook selections. Choose up to eight blocking calendars and a separate writable export calendar.",
   saved: "Outlook settings saved. Select Sync Outlook to apply the latest availability and export appointments.",
-  "busy-error": "Outlook busy time could not be refreshed. Existing blocks were kept. Try again.",
+  "busy-error": `${BUSY_REFRESH_FAILED} Appointment export sync finished.`,
+  "busy-export-error": `${BUSY_REFRESH_FAILED} Some appointment exports need another sync.`,
+  "busy-more": `${BUSY_REFRESH_FAILED} Select Sync Outlook again to continue exporting appointments.`,
+  "busy-reconciliation": `${BUSY_REFRESH_FAILED} Some canceled exports still need confirmation from Outlook. Select Sync Outlook later to check them again.`,
   "export-error": "Outlook busy time was refreshed. Some appointment exports need another sync.",
   more: "Outlook busy time was refreshed. Select Sync Outlook again to continue exporting appointments.",
   reconciliation: "Some canceled exports still need confirmation from Outlook. Select Sync Outlook later to check them again.",
@@ -85,8 +90,8 @@ export async function OutlookCalendarCard({ userId, allowed, status }: { userId:
                   </label>
                 ))}
               </fieldset>
-              {target ? (
-                <p className="text-sm">Appointment export calendar {calendarLabel(target.label)}{target.outboundEligible ? "" : " (not writable)"}</p>
+              {target?.outboundEligible ? (
+                <p className="text-sm">Appointment export calendar {calendarLabel(target.label)}</p>
               ) : (
                 <label className="grid gap-2 text-sm font-medium">
                   Calendar for appointment exports

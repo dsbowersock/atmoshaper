@@ -42,18 +42,20 @@ export async function saveOutlookSettingsAction(formData: FormData) {
 /** Refresh private busy time and run the next bounded batch of generic appointments. */
 export async function syncOutlookCalendarAction(formData: FormData) {
   const key = await ownConnection(formData)
+  let busyRefreshed = true
   try {
     await refreshOutlookBusyTime({ key })
   } catch {
-    finish("busy-error")
+    busyRefreshed = false
   }
-  let result
+  let exportStatus = "export-error"
   try {
-    result = await exportOutlookAppointments({ key })
+    const result = await exportOutlookAppointments({ key })
+    exportStatus = result.incomplete ? "export-error" : result.more ? "more" : result.reconciliationRequired ? "reconciliation" : "synced"
   } catch {
-    finish("export-error")
+    // Export and busy refresh each verify ownership and can complete independently.
   }
-  finish(result.incomplete ? "export-error" : result.more ? "more" : result.reconciliationRequired ? "reconciliation" : "synced")
+  finish(busyRefreshed ? exportStatus : exportStatus === "synced" ? "busy-error" : `busy-${exportStatus}`)
 }
 
 /** Owner-authorized credential removal stays available when external sync access is disabled. */
