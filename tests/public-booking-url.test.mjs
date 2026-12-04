@@ -85,6 +85,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/booking-waitlist-mail": {},
     "@/app/appointment-waitlist/actions": {},
     "@/lib/client-booking-access": {},
+    "@/lib/client-bookings": { listWaitlistReplacementBookings: async () => [] },
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/practice-payments/booking-card-reserve": cardPolicy,
