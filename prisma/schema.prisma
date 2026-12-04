@@ -332,6 +332,11 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum BookingAttendeeKind {
+  GUEST
+  DEPENDENT
+}
+
 enum AppointmentNoticeChannel {
   EMAIL
   SMS
@@ -3022,6 +3027,10 @@ model CalendarBlock {
 }
 
 model Appointment {
+  // Delegated booking identity stays separate from the purchaser's PracticeClient.
+  attendeeKind BookingAttendeeKind?
+  attendeeName String?
+  attendeeEmail String?
   bookingPrepaymentAnchor BookingPrepayment?
   replacementRequests  BookingReplacement[]
   noShowFee             AppointmentNoShowFee?
@@ -3230,6 +3239,7 @@ model BookingPolicy {
   proximityNoticeEnabled Boolean              @default(false)
   proximityRadiusMiles  Int                   @default(45)
   requireClientAccount  Boolean               @default(false)
+  allowBookingForOthers Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
   waitlistMinNoticeMinutes Int?

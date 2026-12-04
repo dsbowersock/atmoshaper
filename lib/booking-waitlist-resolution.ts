@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "./booking-waitlist.ts"
 
 const appointmentSelection = {
-  id: true, practiceId: true, practiceClientId: true, createdById: true,
+  id: true, practiceId: true, practiceClientId: true, createdById: true, attendeeKind: true,
   bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
   startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true, mobileVisitAddress: true,
   event: { select: { status: true } },
@@ -17,8 +17,8 @@ export async function closeConfirmedBookingWaitlistEntries(
   { staffBooking = false } = {},
 ) {
   const anchor = await tx.appointment.findUnique({ where: { id: appointmentId }, select: appointmentSelection })
-  // Current waitlists match in-office bookings; a mobile destination is a separate commitment.
-  if (!anchor || anchor.mobileVisitAddress) return
+  // The practice waitlist matches the client's own in-office visits.
+  if (!anchor || anchor.mobileVisitAddress || anchor.attendeeKind) return
 
   let appointments = [anchor]
   let creator = anchor.createdById
@@ -48,8 +48,9 @@ export async function closeConfirmedBookingWaitlistEntries(
   }
 
   const primary = appointments[0]
-  if (!primary?.serviceVariantId || primary.mobileVisitAddress || appointments.some((appointment) => (
-    appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
+  if (!primary?.serviceVariantId || appointments.some((appointment) => (
+    appointment.mobileVisitAddress || appointment.attendeeKind
+    || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
     || appointment.status !== "CONFIRMED" || appointment.event.status !== "CONFIRMED"
   ))) return
 

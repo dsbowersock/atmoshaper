@@ -118,6 +118,9 @@ export async function findPublicBookingRequest(
         select: {
           id: true,
           bookingGroupOrder: true,
+          attendeeKind: true,
+          attendeeName: true,
+          attendeeEmail: true,
           bookingLocation: true,
           fixedLocationId: true,
           bookingLocationVersion: true,

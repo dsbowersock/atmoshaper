@@ -75,7 +75,7 @@ async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
 /** Paid or authorized source appointments need staff handling to preserve refund and fee decisions. */
 function canReplaceBooking(rows: Booking, now: Date) {
   return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
-    row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    !row.attendeeKind && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment
     && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
@@ -97,7 +97,7 @@ function bookingNoticeAnchor(rows: readonly Row[]) {
 function clientAppointmentProgress(row: Row, now: Date) {
   if (row.event.practiceId !== row.practiceId || row.event.kind !== "APPOINTMENT") return null
   const progress = appointmentProgress(row, now)
-  return progress && { state: progress.state, canCheckIn: progress.canCheckIn }
+  return progress && { state: progress.state, canCheckIn: !row.attendeeKind && progress.canCheckIn }
 }
 
 function bookingModel(rows: Booking, now: Date) {
@@ -125,6 +125,11 @@ function bookingModel(rows: Booking, now: Date) {
   return {
     revision: bookingRevision(rows),
     practiceName: first.practice.name,
+    attendeeName: first.attendeeName ?? null,
+    contactForMove: first.startsAt > now && Boolean(
+      (first.attendeeKind && first.status === "CONFIRMED")
+      || (first.mobileVisitAddress && (first.status === "CONFIRMED" || first.status === "REQUESTED")),
+    ),
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
     initialService: first.serviceVariantId,
     timeZone: first.bookingTimezone ?? first.event.timezone,
@@ -146,12 +151,12 @@ function bookingModel(rows: Booking, now: Date) {
     cardNoticeHours: cancelHours,
     hasPayment,
     contactPractice: requiresPractice || unresolvedPayment,
-    appointmentNotices: noticeAnchor
+    appointmentNotices: noticeAnchor?.attendeeKind !== "GUEST" && noticeAnchor
       && rows.some(({ status, startsAt }) => (status === "CONFIRMED" || status === "REQUESTED") && startsAt > now)
       && (noticeAnchor.noticeChannel || first.practice.bookingPolicy?.confirmationDelayMinutes != null
         || first.practice.bookingPolicy?.reminderLeadMinutes != null)
       ? { choice: { channel: noticeAnchor.noticeChannel, phone: noticeAnchor.noticeSmsPhone }, smsEnabled: hasWaitlistSmsDelivery() } : null,
-    rebookHref: isPastVisit && publicPath ? first.serviceVariantId
+    rebookHref: isPastVisit && publicPath && !first.attendeeKind ? first.serviceVariantId
       ? `${publicPath}?service=${encodeURIComponent(first.serviceVariantId)}`
       : publicPath : null,
   }
@@ -180,7 +185,7 @@ export async function getClientBookingSmsContext(db: Db, credential: ClientBooki
 export async function listClientBookings(userId: string) {
   const now = new Date()
   const where = { practiceClient: { userId }, OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }] }
-  const select = { id: true, startsAt: true, status: true, serviceName: true, bookingTimezone: true,
+  const select = { id: true, startsAt: true, status: true, serviceName: true, bookingTimezone: true, attendeeName: true,
     serviceType: { select: { name: true } }, event: { select: {
       timezone: true,
       notificationIntents: {
@@ -358,7 +363,7 @@ export async function updateClientBooking(
 export async function getBookingReplacementSource(credential: ClientBookingCredential) {
   const now = new Date()
   const rows = await readBooking(prisma, credential, now)
-  if (!rows) return null
+  if (!rows || rows.some(({ attendeeKind }) => attendeeKind)) return null
   const [original] = rows
   return {
     originalAppointmentId: original.id,

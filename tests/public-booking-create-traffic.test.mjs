@@ -1,3 +1,4 @@
+import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
@@ -238,6 +239,8 @@ function loadBookingCreateAction({
   addOnCancellationPolicy = null,
   squareMerchant = null,
   practitionerSquarePolicyKey = null,
+  delegatePolicy = null,
+  providerDelegatePolicies = [],
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -348,6 +351,8 @@ function loadBookingCreateAction({
         },
         practice: prisma.practice,
         practiceFixedLocation: { findFirst: async () => null },
+        bookingPolicy: { findUnique: async () => delegatePolicy },
+        providerBookingPolicy: { findMany: async () => providerDelegatePolicies },
         practiceMembership: prisma.practiceMembership,
         practiceSquareMerchant: { findUnique: async () => squareMerchant },
         practiceStripeMerchant: { findUnique: async ({ where }) => where.practiceId === "practice-1" ? stripeMerchant : practitionerMerchant },
@@ -470,6 +475,10 @@ function loadBookingCreateAction({
             group?.appointments.push({
               id,
               bookingGroupOrder: data.bookingGroupOrder,
+              attendeeKind: data.attendeeKind,
+              attendeeName: data.attendeeName,
+              attendeeEmail: data.attendeeEmail,
+              noticeChannel: data.noticeChannel,
               serviceVariantId: data.serviceVariantId,
               therapistId: data.therapistId,
               startsAt: data.startsAt,
@@ -724,6 +733,7 @@ function loadBookingCreateAction({
       "@/lib/mobile-practice-visits": mobilePracticeVisits,
       "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
+      "@/lib/booking-attendee": bookingAttendee,
       "@/lib/public-booking-sequences": {
         PublicBookingCatalogUnavailableError,
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
@@ -903,6 +913,55 @@ describe("public booking create traffic", () => {
     assert.equal(prepayment.squareLocationId, readySquareSeller.locationId)
     assert.equal(prepayment.squareLocationName, readySquareSeller.locationName)
     assert.deepEqual(await available.requestBookingSequence({ status: "IDLE" }, form), result)
+  })
+
+  it("reserves a guest visit under the purchaser's exact reviewed merchant and replay scope", async () => {
+    const policy = { enabled: true, allowBookingForOthers: true, requireClientAccount: false,
+      confirmationDelayMinutes: 0, reminderLeadMinutes: null }
+    const attendee = { attendeeKind: "GUEST", attendeeName: "Avery Guest", attendeeEmail: "attendee@example.invalid",
+      attendeePermission: "yes" }
+    const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+      originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+    const options = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller,
+      solverOptions: [{ ...BUFFERED_BOOKING_OPTION, status: "CONFIRMED" }], delegatePolicy: policy }
+    const form = (overrides = {}) => bookingForm({ ...attendee, sequenceOptionKey: BUFFERED_BOOKING_SEQUENCE_KEY,
+      expectedBookingStatus: "CONFIRMED", prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY,
+      prepaymentTotal: "10000", merchantTerms: [reviewedMerchant, reviewedMerchant], ...overrides })
+    const request = (fixture, formData) => fixture.requestBookingSequence({ status: "IDLE" }, formData)
+
+    const allowed = loadBookingCreateAction(options)
+    const receipt = await request(allowed, form())
+    assert.equal(receipt.status, "SUCCESS")
+    assert.match(receipt.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+    const [booking] = allowed.bookingRows
+    assert.equal(booking.practiceClient.userId, "buyer")
+    assert.equal(booking.practiceClient.email, "account@example.com")
+    assert.equal(allowed.durable.contactWrites, 1)
+    assert.equal(booking.prepayment.state, "AWAITING_PAYMENT")
+    assert.equal(booking.prepayment.amountCents, 10_000)
+    assert.equal(booking.prepayment.merchantAccountId, readySquareSeller.merchantId)
+    assert.equal(booking.appointments[0].noticeChannel, "EMAIL")
+    assert.deepEqual(booking.appointments.map(({ attendeeKind, attendeeName, attendeeEmail }) => [attendeeKind, attendeeName, attendeeEmail]),
+      [["GUEST", "Avery Guest", "attendee@example.invalid"], ["GUEST", "Avery Guest", "attendee@example.invalid"]])
+    assert.deepEqual(await request(allowed, form()), receipt)
+    assert.equal((await request(allowed, form({ attendeeEmail: "different@example.invalid" }))).status, "CONFLICT")
+    assert.equal(allowed.bookingRows.length, 1)
+    assert.equal(allowed.resourceReservations.length, 2)
+
+    const deniedCases = [
+      [{ ...options, sessionUserId: null }, {}, "VALIDATION_ERROR"],
+      [{ ...options, delegatePolicy: { ...policy, allowBookingForOthers: false } }, {}, "SELECTION_UNAVAILABLE"],
+      [{ ...options, providerDelegatePolicies: [{ requireClientAccount: true }] }, {}, "SELECTION_UNAVAILABLE"],
+      [options, { attendeeEmail: "account@example.com" }, "SELECTION_UNAVAILABLE"],
+      [options, { merchantTerms: ["a".repeat(64), reviewedMerchant] }, "SELECTION_UNAVAILABLE"],
+    ]
+    for (const [fixtureOptions, overrides, expectedStatus] of deniedCases) {
+      const denied = loadBookingCreateAction(fixtureOptions)
+      assert.equal((await request(denied, form(overrides))).status, expectedStatus)
+      assert.equal(denied.bookingRows.length, 0)
+      assert.equal(denied.durable.calendarEvents, 0)
+      assert.equal(denied.durable.quotaCharges, 0)
+    }
   })
 
   for (const card of [false, true]) {
@@ -1231,6 +1290,21 @@ describe("public booking create traffic", () => {
     assert.equal(result.status, "CONFLICT")
     assert.equal(result.receipt, undefined)
     assert.deepEqual(action.limiterCalls, [])
+  })
+
+  it("rejects a delegated mobile booking before looking up or writing a reservation", async () => {
+    const action = loadBookingCreateAction({ sessionUserId: "account-1" })
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({
+      addOnServiceVariantIds: [],
+      mobilePostalCode: "44101",
+      mobileStreet: "123 Synthetic Avenue",
+      mobileLocality: "Synthetic City",
+      mobileRegion: "OH",
+      attendeeKind: "DEPENDENT",
+      attendeeName: "Synthetic Attendee",
+    }))
+    assert.equal(result.status, "VALIDATION_ERROR")
+    assert.equal(action.events.includes("group-create"), false)
   })
 
   it("accepts signed-in replay only when createdBy and practice-client user mappings agree", async () => {

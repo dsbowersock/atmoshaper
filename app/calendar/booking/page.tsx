@@ -264,6 +264,13 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                       <Checkbox name="requireClientAccount" defaultChecked={policy.requireClientAccount} />
                       <span>Require client accounts</span>
                     </label>
+                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
+                      <Checkbox name="allowBookingForOthers" defaultChecked={policy.allowBookingForOthers} />
+                      <span>Allow booking for guests and dependents</span>
+                    </label>
+                    <p className="self-center text-sm text-muted-foreground">
+                      The purchaser signs in. Guest email requires a confirmation or reminder time below.
+                    </p>
                     <div className="space-y-2">
                       <Label>Approval mode</Label>
                       <Select name="approvalMode" defaultValue={policy.approvalMode}>

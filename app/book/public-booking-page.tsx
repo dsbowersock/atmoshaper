@@ -18,7 +18,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
-import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
 import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMerchantSelection, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -119,6 +119,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             proximityNoticeEnabled: true,
             proximityRadiusMiles: true,
             requireClientAccount: true,
+            allowBookingForOthers: true,
             confirmationDelayMinutes: true,
             reminderLeadMinutes: true,
             waitlistCategoryRanking: true,
@@ -343,6 +344,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     rebookReturnPath,
+    attendeeBooking: !preview && !openingPath && !reschedule && viewerUserId && !isAppointmentPilotPractice(practice.id)
+      && policy.allowBookingForOthers && !policy.requireClientAccount
+      ? {
+        guestEmailEnabled: practice.bookingPolicy?.confirmationDelayMinutes != null || practice.bookingPolicy?.reminderLeadMinutes != null,
+        accountRequiredProviderIds: publiclyBookableProviders.filter(({ requireClientAccount }) => requireClientAccount).map(({ userId }) => userId),
+      } : undefined,
     appointmentNotices: practice.bookingPolicy?.confirmationDelayMinutes != null || practice.bookingPolicy?.reminderLeadMinutes != null
       ? { smsEnabled: hasWaitlistSmsDelivery() } : undefined,
     waitlistOpening,

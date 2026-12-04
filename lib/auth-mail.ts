@@ -329,11 +329,15 @@ export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER", managem
   return `${intro}\n\nOpen your booking or change your message preferences: ${managementUrl}`
 }
 
-export function sendAppointmentNoticeEmail(email: string, kind: "CONFIRMATION" | "REMINDER", url: string, practiceId: string) {
+export function sendAppointmentNoticeEmail(
+  email: string, kind: "CONFIRMATION" | "REMINDER", url: string, practiceId: string, attendanceOnly = false,
+) {
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return Promise.resolve({ delivered: false, notAttempted: true as const })
   }
   const subject = kind === "CONFIRMATION" ? "Booking confirmation" : "Booking reminder"
+  const attendanceMessage = kind === "CONFIRMATION" ? "Your visit is confirmed." : "This is a reminder about your visit."
   return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
-    `${PUBLIC_PRODUCT_IDENTITY.name} ${subject.toLowerCase()}`, appointmentNoticeText(kind, url), practiceId)
+    `${PUBLIC_PRODUCT_IDENTITY.name} ${subject.toLowerCase()}`,
+    attendanceOnly ? `${attendanceMessage}\n\nOpen your attendance details: ${url}` : appointmentNoticeText(kind, url), practiceId)
 }
