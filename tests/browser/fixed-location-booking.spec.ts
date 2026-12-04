@@ -142,7 +142,8 @@ test("staff publish fixed location hours and concurrent client bookings share th
     await winner.receipt.getByText("Published hours", { exact: true }).click()
     await expect(winner.receipt.getByRole("listitem").filter({ hasText: day })).toBeVisible()
 
-    await winner.client.getByRole("link", { name: "Manage booking" }).click()
+    await winner.receipt.getByRole("link", { name: "Manage booking" }).click()
+    await expect(winner.client).toHaveURL(/\/book\/manage\/guest#/)
     await expect(winner.client.getByText(winner.venue, { exact: true })).toBeVisible()
     const venueForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Save location", exact: true }) })
       .filter({ has: page.getByLabel("Location name").and(page.locator(`[value="${winner.venue}"]`)) })
