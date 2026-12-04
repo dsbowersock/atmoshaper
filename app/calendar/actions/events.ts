@@ -1064,7 +1064,29 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         },
       })
     }
-    if (nextStatus === "CONFIRMED") await closeConfirmedBookingWaitlistEntries(tx, couplesBooking ? rows[0].id : appointment.id)
+    if (nextStatus === "CONFIRMED") {
+      // Ordinary requests are reviewed one item at a time. The scheduling lock
+      // serializes practice approvals, so the final item can confirm the group.
+      if (appointment.bookingGroupId && !linkedGroupId) {
+        await tx.bookingGroup.updateMany({
+          where: {
+            id: appointment.bookingGroupId,
+            practiceId: appointment.practiceId,
+            practiceClientId: appointment.practiceClientId,
+            status: "REQUESTED",
+            couplesBooking: false,
+            prepayment: null,
+            replacement: null,
+            appointments: { some: {}, every: {
+              practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId, status: "CONFIRMED",
+              event: { practiceId: appointment.practiceId, kind: "APPOINTMENT", status: "CONFIRMED", blocksAvailability: true },
+            } },
+          },
+          data: { status: "CONFIRMED" },
+        })
+      }
+      await closeConfirmedBookingWaitlistEntries(tx, couplesBooking ? rows[0].id : appointment.id)
+    }
     const waitlistReleaseId = await queueWaitlistCancellationRelease(tx, cancelledReservations)
     return { releasedOriginalEvents, waitlistReleaseId }
   })

@@ -6,7 +6,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("purchasers manage guest and dependent bookings while guests see only their attendance", async ({ page, browser, baseURL }) => {
+test("staff approve ordinary guest and dependent bookings before scoped notices and attendance are available", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
   const secret = process.env.ATMO_APPOINTMENT_NOTICE_SWEEP_SECRET
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox || !secret,
@@ -27,18 +27,21 @@ test("purchasers manage guest and dependent bookings while guests see only their
   const day = start.toISOString().slice(0, 10)
   const bookingPath = `/book/${practiceId}`
   const policyPath = `/calendar/booking?practice=${practiceId}`
+  const requestsPath = `/calendar/requests?practice=${practiceId}`
+  const isMobile = test.info().project.name === "mobile-chromium"
   const contexts = await Promise.all([1, 2].map(() => browser.newContext({
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch: isMobile,
   })))
   const [purchaserPage, guestPage] = await Promise.all(contexts.map((context) => context.newPage()))
 
-  async function chooseTime(target: Page, time: RegExp) {
+  async function chooseTime(target: Page, time: RegExp, withAddOn = false) {
     await target.goto(bookingPath)
     const serviceChoice = target.getByRole("button", { name: /Synthetic attendee service/ })
     await expect(async () => {
       if (await serviceChoice.getAttribute("aria-pressed") !== "true") await serviceChoice.click()
       await expect(serviceChoice).toHaveAttribute("aria-pressed", "true", { timeout: 500 })
     }).toPass({ timeout: 8000 })
+    if (withAddOn) await target.getByRole("button", { name: /Synthetic attendee add-on.*Extra time/ }).click()
     await target.getByRole("button", { name: "Continue", exact: true }).click()
     await target.getByRole("button", { name: "Choose time", exact: true }).click()
     const bookingDay = target.locator(`[data-public-booking-day="${day}"]`)
@@ -52,6 +55,24 @@ test("purchasers manage guest and dependent bookings while guests see only their
     await target.getByRole("button", { name: time }).click()
   }
 
+  async function notices() {
+    const lines = (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
+    return lines.map((line) => JSON.parse(line) as { recipient: string; data: string })
+      .filter(({ recipient }) => recipient === guest.email || recipient === buyer.email)
+  }
+
+  const sweep = () => page.request.post("/api/appointments/notices/deliver", {
+    headers: { authorization: "Bearer " + secret },
+  })
+
+  async function confirmRequest(service: string, remaining: number) {
+    const request = page.locator("div").filter({ hasText: service }).filter({
+      has: page.getByRole("button", { name: "Confirm", exact: true }),
+    }).last()
+    await request.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(remaining)
+  }
+
   try {
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: { ...user, emailVerified: new Date(),
@@ -62,12 +83,16 @@ test("purchasers manage guest and dependent bookings while guests see only their
       prisma.practice.create({ data: {
         id: practiceId, slug: practiceId, name: "Synthetic attendee practice", timezone: "UTC",
         publicLocationLabel: "Synthetic Office",
-        bookingPolicy: { create: { approvalMode: "AUTO_CONFIRM", confirmationDelayMinutes: 0 } },
+        bookingPolicy: { create: { approvalMode: "MANUAL", confirmationDelayMinutes: 0, reminderLeadMinutes: 2880 } },
         memberships: { create: { userId: owner.id, role: "OWNER" } },
         availabilityRules: { create: { therapistId: owner.id, dayOfWeek: start.getUTCDay(), startMinute: 15 * 60,
           endMinute: 17 * 60, timezone: "UTC" } },
-        serviceTypes: { create: { name: "Synthetic attendee service", durationMinutes: 30,
-          variants: { create: { name: "Synthetic attendee visit", durationMinutes: 30, priceCents: 6500 } } } },
+        serviceTypes: { create: [
+          { name: "Synthetic attendee service", durationMinutes: 30,
+            variants: { create: { name: "Synthetic attendee visit", durationMinutes: 30, priceCents: 6500 } } },
+          { name: "Synthetic attendee add-on", durationMinutes: 15, bookingRole: "ADD_ON",
+            variants: { create: { name: "Extra time", durationMinutes: 15 } } },
+        ] },
       } }),
       prisma.membershipSubscription.create({ data: {
         userId: owner.id, stripeSubscriptionId: `synthetic-attendee-sub-${run}`, stripeCustomerId: `synthetic-attendee-customer-${run}`,
@@ -87,12 +112,12 @@ test("purchasers manage guest and dependent bookings while guests see only their
     expect((await saved).ok()).toBeTruthy()
     await expect(permission).toBeChecked()
 
-    await chooseTime(purchaserPage, /^3:00\sPM–3:30\sPM$/)
+    await chooseTime(purchaserPage, /^3:00\sPM–3:45\sPM$/, true)
     await purchaserPage.getByRole("radio", { name: "A guest" }).check()
     await purchaserPage.getByLabel("Attendee name").fill(guestName)
     await purchaserPage.getByLabel("Attendee email").fill(guest.email)
     await purchaserPage.getByRole("checkbox", { name: /permission to book/ }).check()
-    await purchaserPage.getByRole("button", { name: "Book selected time" }).click()
+    await purchaserPage.getByRole("button", { name: "Request selected time" }).click()
     const receipt = purchaserPage.locator("main:visible").getByRole("link", { name: "Manage booking" })
     await expect(receipt).toBeVisible()
     const managementPath = (await receipt.getAttribute("href"))!
@@ -106,14 +131,14 @@ test("purchasers manage guest and dependent bookings while guests see only their
     await guestPage.goto("/calendar/appointment-payments")
     await expect(guestPage.getByText(/Synthetic attendee (service|practice)/)).toHaveCount(0)
 
-    await chooseTime(purchaserPage, /^3:30\sPM–4:00\sPM$/)
+    await chooseTime(purchaserPage, /^3:45\sPM–4:15\sPM$/)
     await expect(purchaserPage.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ })).toHaveCount(0)
     await purchaserPage.getByRole("radio", { name: "My dependent" }).check()
     await purchaserPage.getByLabel("Attendee name").fill(childName)
     await expect(purchaserPage.getByLabel("Attendee email")).toHaveCount(0)
     await purchaserPage.getByRole("checkbox", { name: /permission to book/ }).check()
     await purchaserPage.getByRole("radio", { name: "Email messages" }).check()
-    await purchaserPage.getByRole("button", { name: "Book selected time" }).click()
+    await purchaserPage.getByRole("button", { name: "Request selected time" }).click()
     await expect(receipt).toBeVisible()
     const dependentPath = (await receipt.getAttribute("href"))!
     await guestPage.goto(dependentPath)
@@ -124,17 +149,32 @@ test("purchasers manage guest and dependent bookings while guests see only their
     await expect(page.getByText(childName, { exact: true }).first()).toBeVisible()
     await expect(page.getByText(buyer.name, { exact: true })).toHaveCount(0)
 
-    const sweep = () => page.request.post("/api/appointments/notices/deliver", {
-      headers: { authorization: "Bearer " + secret },
-    })
+    await page.goto(requestsPath)
+    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(3)
+    expect((await sweep()).ok()).toBeTruthy()
+    expect(await notices()).toHaveLength(0)
+
+    // The main service is independently reviewable, but its notices wait for the full itinerary.
+    await page.getByRole("button", { name: "Confirm", exact: true }).first().click()
+    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(2)
+    expect((await sweep()).ok()).toBeTruthy()
+    expect(await notices()).toHaveLength(0)
+    await confirmRequest("Synthetic attendee add-on", 1)
+    await confirmRequest("Synthetic attendee service", 0)
+
     const responses = await Promise.all([sweep(), sweep()])
     expect(responses.every((response) => response.ok())).toBeTruthy()
-    const lines = (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
-    const notices = lines.map((line) => JSON.parse(line) as { recipient: string; data: string })
-      .filter(({ recipient }) => recipient === guest.email || recipient === buyer.email)
-    expect(notices.map(({ recipient }) => recipient).sort()).toEqual([guest.email, buyer.email].sort())
-    const guestNotice = notices.find(({ recipient }) => recipient === guest.email)!.data
-    const buyerNotice = notices.find(({ recipient }) => recipient === buyer.email)!.data
+    const delivered = await notices()
+    for (const [recipient, subject] of [[guest.email, "visit"], [buyer.email, "booking"]]) {
+      const messages = delivered.filter((message) => message.recipient === recipient)
+      expect(messages).toHaveLength(2)
+      expect(messages.some(({ data }) => data.includes(`Your ${subject} is confirmed.`))).toBeTruthy()
+      expect(messages.some(({ data }) => data.includes(`This is a reminder about your ${subject}.`))).toBeTruthy()
+    }
+    expect((await sweep()).ok()).toBeTruthy()
+    expect(await notices()).toHaveLength(4)
+    const guestNotice = delivered.find(({ recipient }) => recipient === guest.email)!.data
+    const buyerNotice = delivered.find(({ recipient }) => recipient === buyer.email)!.data
     const attendanceLink = guestNotice.match(/https?:\/\/\S+\/book\/attendance#[\w.-]+/)?.[0]
     expect(attendanceLink).toBeTruthy()
     expect(guestNotice).not.toContain("/calendar/my-bookings")
@@ -145,6 +185,7 @@ test("purchasers manage guest and dependent bookings while guests see only their
     await guestPage.goto(attendanceLink!)
     await expect(guestPage.getByRole("heading", { name: "Appointment attendance" })).toBeVisible()
     await expect(guestPage.getByText("Synthetic attendee service", { exact: true })).toBeVisible()
+    await expect(guestPage.getByText("Synthetic attendee add-on", { exact: true })).toBeVisible()
     await expect(guestPage.getByText("Synthetic Office", { exact: true })).toBeVisible()
     await expect(guestPage.getByText(/65\.00|payment|refund|Purchaser|Riley Dependent/i)).toHaveCount(0)
     await expect(guestPage.getByRole("button", { name: /cancel|reschedule/i })).toHaveCount(0)
