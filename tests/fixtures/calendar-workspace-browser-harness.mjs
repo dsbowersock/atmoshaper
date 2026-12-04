@@ -22,6 +22,7 @@ export async function createCalendarWorkspaceBrowserBundle() {
   }
   export async function saveCalendarPreferencesAction(input){window.__calendarWrites.push(input)}
   export async function rescheduleCalendarEventAction(input){window.__calendarWrites.push(input)}
+  export async function updateCalendarAppointmentProgress(input){window.__calendarWrites.push(input)}
   `)
   const router = dataModule(`export const useRouter=()=>({push:(url)=>window.__calendarNavigation.push(url),replace:(url)=>window.__calendarNavigation.push(url)});`)
   const entry = dataModule(`
@@ -61,6 +62,7 @@ export async function createCalendarWorkspaceBrowserBundle() {
     ]},
     optimization:{minimize:false},plugins:[
       new webpack.NormalModuleReplacementPlugin(/^@\/app\/(wellness\/calendar-actions|calendar\/actions)$/, (resource)=>{resource.request=actions}),
+      new webpack.NormalModuleReplacementPlugin(/^\.\/actions\/appointment-progress$/, (resource)=>{resource.request=actions}),
       new webpack.NormalModuleReplacementPlugin(/^next\/navigation$/, (resource)=>{resource.request=router}),
       {apply(owner){owner.hooks.compilation.tap("CalendarStylesheetTrace",(compilation)=>{
         const span={traceChild:()=>span,traceFn:(fn)=>fn(),traceAsyncFn:(fn)=>fn()}

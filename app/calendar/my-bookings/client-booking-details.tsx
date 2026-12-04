@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
 import { AppointmentNoticeFields } from "@/app/book/appointment-notice-fields"
-import { submitAppointmentNoticePreferences, submitClientBookingAction } from "./actions"
+import { appointmentProgressLabel } from "@/lib/appointment-progress"
+import { submitAppointmentNoticePreferences, submitClientBookingAction, submitClientBookingCheckIn } from "./actions"
 import { clientBookingDate, clientBookingStatus } from "./display"
 
 export function ClientBookingDetails({ booking, appointmentId, token }: {
@@ -46,16 +47,33 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
     })
   }
 
+  function checkIn(targetAppointmentId: string) {
+    const baseRevision = booking.revision
+    setUpdate((current) => current?.message ? { ...current, message: "" } : current)
+    startTransition(async () => {
+      try {
+        const result = await submitClientBookingCheckIn({ appointmentId, token, targetAppointmentId, revision: model.revision })
+        setUpdate({ baseRevision, model: result?.model ?? updatedModel, message: result?.checkedIn
+          ? "Your check-in was recorded." : "Check-in is unavailable. Review your appointment details or contact the practice." })
+      } catch {
+        setUpdate({ baseRevision, model: updatedModel, message: "Check-in could not be completed. Try again." })
+      }
+    })
+  }
+
   return (
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       <ul className="space-y-3">
-        {model.appointments.map((item, index) => (
-          <li key={index}>
+        {model.appointments.map((item) => (
+          <li key={item.id}>
             <p className="font-medium">{item.name}{item.variant ? ` · ${item.variant}` : ""}</p>
-            <p className="text-sm">{clientBookingStatus(item.status)}</p>
+            <p className="text-sm">{item.progress && item.progress.state !== "SCHEDULED"
+              ? appointmentProgressLabel(item.progress.state) : clientBookingStatus(item.status)}</p>
             <p className="text-sm">Arrival {date(item.startsAt)}</p>
             <p className="text-sm">Finish {date(item.endsAt)}</p>
+            {item.progress?.canCheckIn && <Button className="mt-2" disabled={pending}
+              onClick={() => checkIn(item.id)}>Check in</Button>}
             {item.cancellationPolicy && <p className="mt-1 whitespace-pre-line text-sm">{item.cancellationPolicy}</p>}
           </li>
         ))}

@@ -7,7 +7,7 @@ import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mai
 import { waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningMatchesReplacement } from "@/lib/booking-waitlist-openings"
 import { getCurrentSession } from "@/auth"
-import { getBookingReplacementSource, getClientBooking, setClientAppointmentNoticeChoice, updateClientBooking } from "@/lib/client-bookings"
+import { checkInClientBooking, getBookingReplacementSource, getClientBooking, setClientAppointmentNoticeChoice, updateClientBooking } from "@/lib/client-bookings"
 import { appointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -55,6 +55,30 @@ export async function submitClientBookingAction(input: {
   }
 }
 
+
+/** Use the same exact booking access as account and guest management actions. */
+export async function submitClientBookingCheckIn(input: {
+  appointmentId?: string; token?: string; revision: string; targetAppointmentId: string
+}) {
+  if (!input || typeof input.targetAppointmentId !== "string"
+    || typeof input.revision !== "string" || !/^[0-9a-f]{64}$/.test(input.revision)) return null
+  try {
+    const userId = input.token === undefined ? (await getCurrentSession())?.user?.id : undefined
+    const credential = typeof input.token === "string" && input.token.length <= 138 ? { token: input.token }
+      : userId && typeof input.appointmentId === "string" && input.appointmentId.length <= 80
+        ? { userId, appointmentId: input.appointmentId } : null
+    if (!credential) return null
+
+    const result = await checkInClientBooking(credential, input.revision, input.targetAppointmentId)
+    if (result?.changed) {
+      revalidatePath("/calendar")
+      revalidatePath("/calendar/my-bookings")
+    }
+    return result
+  } catch {
+    return null
+  }
+}
 
 /** Save contact choices only after authorizing the same scoped booking as the management page. */
 export async function submitAppointmentNoticePreferences(input: { token?: string; appointmentId?: string }, form: FormData) {
