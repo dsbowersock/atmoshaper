@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Locator, type Page } from "@playwright/test"
+import { devices, expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -746,8 +746,16 @@ test("course enrollment reserves a place in each session and gives staff a separ
 
     await sessionLink(3).click()
     const laterDate = new Date(+day + 14 * 86_400_000).toISOString().slice(0, 10)
-    await roster.getByLabel("New session start").fill(`${laterDate}T11:10`)
-    await roster.getByRole("button", { name: "Move this session" }).click()
+    const movePath = new URL(page.url()).pathname
+    const updatedStart = `${laterDate}T11:10`
+    // Refill the controlled field if streaming replaces the roster during hydration.
+    await expect(async () => {
+      await roster.getByLabel("New session start").fill(updatedStart)
+      await Promise.all([
+        page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === movePath, { timeout: 2_000 }),
+        roster.getByRole("button", { name: "Move this session" }).click({ timeout: 2_000 }),
+      ])
+    }).toPass({ timeout: 15_000 })
     await expect(roster.getByText("Session time updated.", { exact: true })).toBeVisible()
     await submitBooking(student, enroll(student, raceCourse))
     await expect(course(student, raceCourse).getByRole("alert")).toHaveText("The course schedule changed. Refresh the page and review all sessions.")
@@ -769,10 +777,30 @@ test("course enrollment reserves a place in each session and gives staff a separ
     await allowDropIns(true)
 
     await Promise.all([student, challenger].map((client) => client.reload()))
-    await Promise.all([
-      submitBooking(student, enroll(student, raceCourse)),
-      submitBooking(challenger, dropInButtons(challenger, raceCourse).last()),
-    ])
+    // Release both submissions only after Chromium has dispatched the overlapping requests.
+    const competingClients = [student, challenger]
+    const bookingRoute = `**${bookingPath}`
+    let submissions = 0
+    let release!: () => void
+    const bothSubmitted = new Promise<void>((resolve) => { release = resolve })
+    const holdSubmission = async (route: Route) => {
+      if (route.request().method() === "POST") {
+        submissions += 1
+        if (submissions === competingClients.length) release()
+        await bothSubmitted
+      }
+      await route.continue()
+    }
+    await Promise.all(competingClients.map((client) => client.route(bookingRoute, holdSubmission)))
+    try {
+      await Promise.all([
+        submitBooking(student, enroll(student, raceCourse)),
+        submitBooking(challenger, dropInButtons(challenger, raceCourse).last()),
+      ])
+    } finally {
+      release()
+      await Promise.all(competingClients.map((client) => client.unroute(bookingRoute, holdSubmission)))
+    }
     await expect.poll(async () => (
       await confirmed(student, raceCourse).isVisible()
       || await course(student, raceCourse).getByRole("alert").filter({ hasText: "At least one session is full." }).isVisible()
