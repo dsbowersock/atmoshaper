@@ -18,7 +18,7 @@ const { HomeDashboard: ServerHomeDashboard } = loadAttributionComponent("compone
  * links. Only the shell footprint is simulated; no account/services are loaded. */
 export async function createHomeDashboardBundle() {
   const {webpack}=require("next/dist/compiled/webpack/webpack")
-  const link=moduleUrl(`import React from 'react';export default React.forwardRef(function Link({children,...props},ref){return React.createElement('a',{...props,ref},children)})`)
+  const link=moduleUrl(`import React from 'react';export default React.forwardRef(function Link({children,prefetch,...props},ref){return React.createElement('a',{...props,ref},children)})`)
   const entry=moduleUrl(`import React from 'react';import {createRoot,hydrateRoot} from 'react-dom/client';
     import {HomeDashboard} from ${JSON.stringify(path.join(root,"components/home/home-dashboard.tsx"))};
     import {resolveHomeDashboard} from ${JSON.stringify(path.join(root,"lib/home-dashboard.js"))};
