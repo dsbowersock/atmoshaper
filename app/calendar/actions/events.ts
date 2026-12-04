@@ -974,10 +974,11 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         eventId: row.eventId,
         actorUserId: userId,
         action: auditAction,
-        recipientUserIds: [row.practiceClient.userId, row.therapistId].filter((id): id is string => Boolean(id)),
+        recipientUserIds: [(!couplesBooking || row.bookingGroupOrder === 0) && row.practiceClient.userId,
+          row.therapistId].filter((id): id is string => Boolean(id)),
         payload: {
           action: notificationAction,
-          title: row.serviceName ?? row.serviceType.name,
+          title: couplesBooking ? "Couples visit" : row.serviceName ?? row.serviceType.name,
           appointmentId: row.id,
           startsAt: row.startsAt.toISOString(),
           endsAt: row.endsAt.toISOString(),

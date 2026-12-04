@@ -1022,6 +1022,7 @@ async function createBookingSequenceMutation({
     // A committed replay can succeed after the appointment is approved.
     const option = context.options.find((candidate) => candidate.startsAt === requestedStart
       && (!publicRequest || (candidate.status === publicRequest.expectedBookingStatus
+        && Boolean(candidate.couplesBooking) === publicRequest.selection.couplesBooking
         && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
