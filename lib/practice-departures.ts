@@ -239,14 +239,15 @@ const handoffSelect = {
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
     startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true, bookingGroupId: true,
-    practiceClient: { select: { userId: true } },
     bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true,
-      prepayment: { select: { state: true } }, creditRedemption: { select: { cancellationPolicy: true } } } },
+      prepayment: { select: { state: true } },
+      creditRedemption: { select: { cancellationPolicy: true, credit: { select: { purchaserUserId: true } } } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
-    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
+    event: { select: { ownerUserId: true, status: true, startsAt: true, endsAt: true,
+      resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
   } },
   notices: {
     select: { id: true, revision: true, createdAt: true, emailAttemptedAt: true, emailDeliveredAt: true },
@@ -512,7 +513,8 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   for (const practiceId of [...practiceIds].filter((id): id is string => Boolean(id)).sort()) {
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
   }
-  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel" || snapshot.handoverKind) {
+  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel"
+    || input.operation === "reassign" || snapshot.handoverKind) {
     await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${snapshot.appointment.eventId} FOR UPDATE`
   }
   const handoff = await getHandoff()
@@ -642,9 +644,10 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
 
   // A transferred provider can end the visit but the source booking owns the credit.
   const appointment = handoff.appointment
-  if (state === "CANCELLED" && calendarEventId && appointment.bookingGroup?.creditRedemption?.cancellationPolicy) {
+  const redemption = appointment.bookingGroup?.creditRedemption
+  if (state === "CANCELLED" && calendarEventId && redemption?.cancellationPolicy) {
     await recordBookingCreditCancellation(tx, {
-      practiceId: appointment.practiceId, purchaserUserId: appointment.practiceClient.userId, startsAt: appointment.startsAt,
+      practiceId: appointment.practiceId, purchaserUserId: redemption.credit.purchaserUserId, startsAt: appointment.startsAt,
       recordedAt: now, commitment: { appointmentId: appointment.id, bookingGroupId: appointment.bookingGroupId }, reason: "cancel",
     })
   }

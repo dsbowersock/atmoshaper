@@ -54,7 +54,7 @@ export function readServiceResourceCatalog(tx: Db, practiceId: string, variantId
       id: true, updatedAt: true, clientVisible: true, eligibleProviderIds: true, concurrentPackageName: true, concurrentPackageVariantIds: true, durationMinutes: true, processingMinutes: true,
       bufferBeforeMinutes: true, bufferAfterMinutes: true,
       serviceType: { select: { updatedAt: true, clientVisible: true, bookingRole: true, eligibleProviderIds: true,
-        couplesBooking: true, roomMove: serviceRoomMoveSelect } },
+        couplesBooking: true, roomMove: serviceRoomMoveSelect, publicEntryAction: true } },
       resourceRequirements: namedResourceRequirementsSelect,
       resourcePoolRequirements: resourcePoolRequirementsSelect,
     },

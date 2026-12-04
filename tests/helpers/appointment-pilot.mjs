@@ -5,6 +5,7 @@ import * as paymentDomain from "../../lib/practice-payments/domain.js"
 import * as appointmentMerchantOwnership from "../../lib/practice-appointment-ownership.ts"
 import * as bookingPrepayment from "../../lib/practice-payments/booking-prepayment.js"
 import * as appointmentNoticePreferences from "../../lib/appointment-notice-preferences.ts"
+import * as publicServiceEntry from "../../lib/public-service-entry.js"
 import { readFileSync } from "node:fs"
 import { createCompiledModuleLoader } from "./compiled-module.mjs"
 
@@ -43,6 +44,7 @@ export function createAppointmentPilotModuleLoader(parentUrl) {
     "@/app/book/booking-credit-choice": {},
     "@/lib/practice-payments/booking-prepayment.js": bookingPrepayment,
     "@/lib/appointment-notice-preferences": appointmentNoticePreferences,
+    "@/lib/public-service-entry": publicServiceEntry,
     "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => false, hasWaitlistSmsDelivery: () => false },
     "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
     ...dependencies,

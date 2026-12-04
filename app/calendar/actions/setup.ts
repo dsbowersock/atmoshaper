@@ -9,7 +9,7 @@ import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mai
 import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@/lib/booking-waitlist-working-hours"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
-import { dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
+import { availabilityIntervalBounds, calendarDateParts, dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
@@ -136,12 +136,17 @@ export async function createAvailabilityOverride(formData: FormData) {
   if (kind === "OPEN" && (startMinute === null || endMinute === null || endMinute <= startMinute)) {
     throw new Error("Open overrides need valid start and end times.")
   }
+  // Civil dates can start after midnight. Store the first instant on the selected date.
+  const [day] = availabilityIntervalBounds(date, { startMinute: 0, endMinute: 1440 }, practice.timezone)
+  if (!day || calendarDateParts(day.startsAt, practice.timezone).date !== date) {
+    throw new Error("Choose a valid date for this practice.")
+  }
 
   await writeTherapistAvailability(practiceId, userId, therapistId, kind === "OPEN" ? { date } : null, (tx) => tx.calendarAvailabilityOverride.create({
     data: {
       practiceId,
       therapistId,
-      date: dateAtMinute(date, 0, practice.timezone),
+      date: day.startsAt,
       kind: kind as "OPEN" | "CLOSED" | "BLACKOUT" | "HOLIDAY",
       reason: reason || null,
       timezone: practice.timezone,

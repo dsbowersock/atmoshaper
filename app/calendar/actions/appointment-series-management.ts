@@ -290,7 +290,13 @@ async function changeOccurrences(
       await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { blocksAvailability: false } })
     }
     for (const [index, row] of current.entries()) {
-      await writeOccurrenceChange(tx, practiceId, userId, row, lockedAt, moves[index])
+      const move = moves[index]
+      // Snapshot checks can take long enough for another selected start to pass.
+      if (move && move.startsAt <= new Date()) {
+        const date = appointmentSeriesLocalStart(move.clientStartsAt, occurrenceTimezone(row)).slice(0, 10)
+        throw new SeriesChangeError(`Appointment on ${date} could not be moved. Choose a future appointment time.`)
+      }
+      await writeOccurrenceChange(tx, practiceId, userId, row, lockedAt, move)
     }
     const releaseId = change === "cancel"
       ? await queueWaitlistCancellationRelease(tx, released)

@@ -115,10 +115,12 @@ describe("advanced calendar availability", () => {
       { dayOfWeek: 0, startMinute: 0, endMinute: 240 },
       { dayOfWeek: 0, startMinute: 23 * 60, endMinute: 24 * 60 },
     ]
+    const overrides = []
     const db = {
       therapistAvailabilityRule: { findMany: async () => rules },
       calendarAvailabilitySchedule: { findMany: async () => [] },
-      calendarAvailabilityOverride: { findMany: async () => [] },
+      calendarAvailabilityOverride: { findMany: async ({ where }) => overrides.filter((override) =>
+        where.OR.some(({ date: { gte, lt } }) => override.date >= gte && override.date < lt)) },
     }
     const path = "../app/calendar/actions/availability.ts"
     const { assertProviderAvailability } = createCompiledModuleLoader(import.meta.url)(
@@ -162,6 +164,17 @@ describe("advanced calendar availability", () => {
     rules.push({ dayOfWeek: 0, startMinute: 0, endMinute: 1440 }, { dayOfWeek: 6, startMinute: 0, endMinute: 1440 })
     await assertProviderAvailability({ ...input, timezone: "America/St_Johns", spanLocalDays: true,
       startsAt: new Date("2009-11-01T02:30:00Z"), endsAt: new Date("2009-11-01T02:31:30Z") })
+
+    const timezone = "America/Havana"
+    const [springDay] = calendar.availabilityIntervalBounds("2024-03-10", { startMinute: 0, endMinute: 1440 }, timezone)
+    assert.equal(springDay.startsAt.toISOString(), "2024-03-10T05:00:00.000Z")
+    overrides.push({ date: springDay.startsAt, kind: "CLOSED", intervals: [] })
+    for (const spanLocalDays of [false, true]) {
+      await assertProviderAvailability({ ...input, timezone, spanLocalDays,
+        startsAt: new Date("2024-03-10T04:30:00Z"), endsAt: new Date("2024-03-10T05:00:00Z") })
+      await assert.rejects(assertProviderAvailability({ ...input, timezone, spanLocalDays,
+        startsAt: new Date("2024-03-10T05:00:00Z"), endsAt: new Date("2024-03-10T05:30:00Z") }), /outside the provider's availability/)
+    }
   })
 
   it("joins interleaved venue hours when an offset change turns Sunday back into Saturday", () => {

@@ -52,6 +52,7 @@ async function sendMail(
   subject: string,
   text: string,
   actorId?: string,
+  beforeDispatch?: () => Promise<boolean>,
 ): Promise<MailResult> {
   // Durable practice mail claims can be retried only with proof that SMTP never began.
   const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT" || mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
@@ -102,6 +103,8 @@ async function sendMail(
       : undefined,
   })
 
+  // Run the import's durable fence after all readiness checks and immediately before SMTP.
+  if (beforeDispatch && !await beforeDispatch()) return unavailable
   let deliveryTimer: ReturnType<typeof setTimeout> | undefined
   try {
     const delivery = transporter.sendMail({
@@ -188,7 +191,7 @@ export function sendAppointmentHandoffEmail(email: string, url: string, actorId:
 }
 
 /** Generic copy keeps imported appointment details out of email. */
-export function sendCalendarImportEmail(email: string, actorId: string): Promise<MailResult> {
+export function sendCalendarImportEmail(email: string, actorId: string, beforeDispatch: () => Promise<boolean>): Promise<MailResult> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false, notAttempted: true })
   return sendMail(
     "PRACTICE_IMPORT",
@@ -196,6 +199,7 @@ export function sendCalendarImportEmail(email: string, actorId: string): Promise
     `Appointment notice from ${PUBLIC_PRODUCT_IDENTITY.name}`,
     `A practice moved its appointment schedule to ${PUBLIC_PRODUCT_IDENTITY.name}. For details about your existing booking, contact the practice directly. If you were not expecting this notice, you can ignore it.`,
     actorId,
+    beforeDispatch,
   )
 }
 

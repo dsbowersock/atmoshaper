@@ -4,8 +4,10 @@ import { isImportEmail } from "./practice-import-input.ts"
 
 export const CALENDAR_APPOINTMENT_IMPORT_ACTION = "calendar.appointment.import"
 
-type NoticeDb = Pick<Prisma.TransactionClient, "calendarImportNotice">
-type SendNotice = (address: string, actorUserId: string) => Promise<boolean | "not-attempted">
+type NoticeDb = Pick<Prisma.TransactionClient, "calendarImportNotice" | "$executeRaw">
+type SendNotice = (
+  address: string, actorUserId: string, beforeDispatch: () => Promise<boolean>,
+) => Promise<boolean | "not-attempted">
 const retryDelayMs = 15 * 60_000
 
 /** Both the import response and scheduler must respect the same durable attempt fence. */
@@ -53,37 +55,52 @@ export async function deliverCalendarImportNotice(
     await db.calendarImportNotice.updateMany({ where: due, data: { nextAttemptAt: new Date(+attemptTime + retryDelayMs) } })
     return "deferred"
   }
-  const claim = await db.calendarImportNotice.updateMany({
-    where: {
-      ...due, recipientDigest: notice.recipientDigest,
-      event: {
-        status: "CONFIRMED", blocksAvailability: true, startsAt: { gt: attemptTime },
-        appointment: { status: "CONFIRMED", practiceClient: { email: rawEmail, userId: null } },
-      },
-    },
-    data: { attemptedAt: attemptTime, nextAttemptAt: null },
-  })
-  if (claim.count !== 1) return "deferred"
-
+  let claimed = false
   let delivered: Awaited<ReturnType<SendNotice>>
   try {
-    delivered = await send(email, audit.actorUserId)
+    delivered = await send(email, audit.actorUserId, async () => {
+      // Materialize the locked rows before evaluating the wall clock. SMTP can
+      // begin only after this statement commits the durable attempt marker.
+      claimed = (await db.$executeRaw`
+        WITH eligible AS MATERIALIZED (
+          SELECT n."eventId", e."startsAt", n."nextAttemptAt"
+          FROM "CalendarEvent" e
+          JOIN "Appointment" a ON a."eventId" = e.id
+          JOIN "PracticeClient" c ON c.id = a."practiceClientId"
+          JOIN "CalendarImportNotice" n ON n."eventId" = e.id
+          JOIN "CalendarAuditLog" audit ON audit.id = n."importAuditId"
+          WHERE n."eventId" = ${eventId} AND n."recipientDigest" = ${notice.recipientDigest}
+            AND n."attemptedAt" IS NULL AND n."deliveredAt" IS NULL
+            AND audit."actorUserId" = ${audit.actorUserId} AND audit.action = 'PRACTICE_RECORDS_IMPORTED'
+            AND e."practiceId" = audit."practiceId" AND a."practiceId" = audit."practiceId" AND c."practiceId" = audit."practiceId"
+            AND e.status = 'CONFIRMED' AND e."blocksAvailability" AND a.status = 'CONFIRMED'
+            AND c.email = ${rawEmail} AND c."userId" IS NULL
+          FOR UPDATE OF e, a, c, n
+        )
+        UPDATE "CalendarImportNotice" n SET "attemptedAt" = ${attemptTime}, "nextAttemptAt" = NULL
+        FROM eligible
+        WHERE n."eventId" = eligible."eventId" AND eligible."startsAt" > (clock_timestamp() AT TIME ZONE 'UTC')
+          AND (eligible."nextAttemptAt" IS NULL OR eligible."nextAttemptAt" <= (clock_timestamp() AT TIME ZONE 'UTC'))
+      `) === 1
+      return claimed
+    })
   } catch {
-    // A transport error cannot establish that the provider did not receive the message.
-    return "uncertain"
+    // A failure after the dispatch fence cannot establish what SMTP received.
+    if (claimed) return "uncertain"
+    delivered = "not-attempted"
   }
 
-  if (delivered === "not-attempted") {
+  if (!claimed) {
+    // Denied readiness or a changed recipient never sets the attempt marker.
     await db.calendarImportNotice.updateMany({
-      where: { eventId, attemptedAt: attemptTime, deliveredAt: null },
-      data: { attemptedAt: null, nextAttemptAt: new Date(Date.now() + retryDelayMs) },
+      where: due, data: { nextAttemptAt: new Date(Date.now() + retryDelayMs) },
     })
     return "deferred"
   }
-  if (delivered) {
+  if (delivered === true) {
     await db.calendarImportNotice.updateMany({
       where: { eventId, attemptedAt: attemptTime, deliveredAt: null }, data: { deliveredAt: new Date() },
     })
   }
-  return delivered ? "delivered" : "uncertain"
+  return delivered === true ? "delivered" : "uncertain"
 }

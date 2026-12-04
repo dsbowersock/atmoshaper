@@ -28,6 +28,10 @@ Fifteen old, unresolved retirements could fill each export batch indefinitely. T
 
 The PostgreSQL regression verified that a confirmed sixteenth appointment exports on the next sync, a later recovery deletes the exact retired event, and another connection and its mapping remain intact. All 70 focused Outlook and Google checks passed with synthetic provider behavior after applying 117 migrations to a clean disposable PostgreSQL database. TypeScript and targeted ESLint passed.
 
+### Missing export calendar
+
+After a complete catalog refresh or reconnect, the same account can select a new writable, non-default export calendar if its pinned calendar is missing. Settings verify the missing target and the replacement against the current catalog under the connection lock. Confirmed and ambiguous receipts stay on their original calendar. The replacement can export new appointments and those whose earlier create was never accepted. Calendars with retained export receipts stay outside the busy selection so exported appointments do not block their own schedule.
+
 ## External acceptance
 
 An approved Entra application registration, authorized synthetic Outlook mailbox, and isolated writable non-default calendar are required. After separate authorization, set `OUTLOOK_CALENDAR_ENABLED`, `OUTLOOK_CALENDAR_CLIENT_ID`, `OUTLOOK_CALENDAR_CLIENT_SECRET`, `OUTLOOK_CALENDAR_REDIRECT_URI`, and `CALENDAR_SYNC_ENCRYPTION_KEY` in the isolated environment. Verify actual consent, selected-calendar view pagination, creation and subsequent updates or cancellation on the intended target, and disconnect. Leave #231 open until this provider-connected journey has been verified.

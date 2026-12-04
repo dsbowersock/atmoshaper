@@ -17,6 +17,7 @@ async function withOutlookExportFixture(runTest) {
   const { OutlookCalendarRequestError, outlookEventTransactionId } = await import("../lib/outlook-calendar-adapter.ts")
   const { encryptCalendarSyncSecret } = await import("../lib/calendar-sync-secrets.ts")
   const { exportOutlookAppointments } = await import("../lib/outlook-calendar-export.ts")
+  const { refreshOutlookBusyTime, saveOutlookCalendarSettings } = await import("../lib/outlook-calendar-connection.ts")
   Object.assign(process.env, {
     OUTLOOK_CALENDAR_ENABLED: "true",
     OUTLOOK_CALENDAR_CLIENT_ID: "synthetic-client",
@@ -50,13 +51,16 @@ async function withOutlookExportFixture(runTest) {
       encryptedAccessToken: encryptCalendarSyncSecret("synthetic-token"), accessTokenExpiresAt: new Date(+now + 600_000),
     } })
     const key = { userId: ownerId, connectionId: connection.id }
-    const newAppointment = () => prisma.calendarEvent.create({ data: {
-      practiceId, title: "Synthetic booking", ownerUserId: ownerId, kind: "APPOINTMENT", startsAt, endsAt, status: "CONFIRMED",
-      appointment: { create: {
-        practiceId, practiceClientId: practice.clients[0].id, serviceTypeId: practice.serviceTypes[0].id,
-        therapistId: ownerId, startsAt, endsAt, status: "CONFIRMED",
-      } },
-    } })
+    const newAppointment = (offsetHours = 0) => {
+      const times = { startsAt: new Date(+startsAt + offsetHours * 3_600_000), endsAt: new Date(+endsAt + offsetHours * 3_600_000) }
+      return prisma.calendarEvent.create({ data: {
+        practiceId, title: "Synthetic booking", ownerUserId: ownerId, kind: "APPOINTMENT", ...times, status: "CONFIRMED",
+        appointment: { create: {
+          practiceId, practiceClientId: practice.clients[0].id, serviceTypeId: practice.serviceTypes[0].id,
+          therapistId: ownerId, ...times, status: "CONFIRMED",
+        } },
+      } })
+    }
     const cancel = (event) => prisma.calendarEvent.update({ where: { id: event.id },
       data: { status: "CANCELLED", appointment: { update: { status: "CANCELLED" } } },
     })
@@ -70,10 +74,14 @@ async function withOutlookExportFixture(runTest) {
       deleteEvent: async ({ calendarId, eventId }) => { mutations.push(["delete", calendarId, eventId]) },
     }
     const sync = (overrides) => exportOutlookAppointments({ key, now, adapter: { ...adapter, ...overrides } })
+    const refresh = (catalog) => refreshOutlookBusyTime({ key, now, adapter: { ...adapter, listCalendars: async () => catalog } })
+    const save = (catalog, targetSourceId, sourceIds = []) => saveOutlookCalendarSettings({
+      key, sourceIds, targetSourceId, adapter: { ...adapter, listCalendars: async () => catalog },
+    })
 
     await runTest({
       prisma, connection, otherOwnerId, providerCalendarId, now, newAppointment, cancel, links, mutations, sync,
-      OutlookCalendarRequestError, outlookEventTransactionId,
+      OutlookCalendarRequestError, outlookEventTransactionId, refresh, save,
     })
   } finally {
     if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
@@ -85,6 +93,47 @@ async function withOutlookExportFixture(runTest) {
 
 const done = { more: false, incomplete: false }
 const retry = { more: false, incomplete: true }
+
+test("Outlook replacement requires a missing pin and keeps confirmed or ambiguous receipts on the original calendar", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, providerCalendarId, newAppointment, refresh, save, sync }) => {
+    const previous = { id: providerCalendarId, label: "Original", canExport: true }
+    const replacement = { id: "replacement-outlook-export", label: "Replacement", canExport: true }
+    const catalog = [previous, replacement]
+    await refresh(catalog)
+    const replacementSource = await prisma.externalCalendarSource.findFirstOrThrow({ where: {
+      connectionId: connection.id, providerCalendarId: replacement.id,
+    } })
+    await assert.rejects(save(catalog, replacementSource.id), /writable, dedicated Outlook Calendar/)
+
+    const confirmed = await newAppointment()
+    const uncertain = await newAppointment(1)
+    const undispatched = await newAppointment(2)
+    const fresh = await newAppointment(3)
+    await prisma.externalCalendarEventLink.createMany({ data: [
+      { calendarEventId: confirmed.id, providerEventId: "already-exported" },
+      { calendarEventId: uncertain.id, lastErrorCode: "CREATE_UNCERTAIN" },
+      { calendarEventId: undispatched.id },
+    ].map((data) => ({ ...data, connectionId: connection.id, provider: "OUTLOOK", providerCalendarId })) })
+    await refresh([replacement])
+    assert.equal(await prisma.externalCalendarSource.count({ where: { connectionId: connection.id, providerCalendarId } }), 0)
+    await save([replacement], replacementSource.id)
+    let creates = 0
+    assert.deepEqual(await sync({
+      listCalendars: async () => [replacement],
+      createEvent: async ({ calendarId }) => {
+        assert.equal(calendarId, replacement.id)
+        return `new-export-${++creates}`
+      },
+    }), done)
+    assert.equal(creates, 2)
+    const receipts = await prisma.externalCalendarEventLink.findMany({ where: { connectionId: connection.id } })
+    assert.deepEqual(new Map(receipts.map(({ calendarEventId, providerCalendarId }) => [calendarEventId, providerCalendarId])), new Map([
+      [confirmed.id, previous.id], [uncertain.id, previous.id], [undispatched.id, replacement.id], [fresh.id, replacement.id],
+    ]))
+    await refresh(catalog)
+    const returned = await prisma.externalCalendarSource.findFirstOrThrow({ where: { connectionId: connection.id, providerCalendarId } })
+    await assert.rejects(save(catalog, undefined, [returned.id]), /separate calendars for busy time and exports/)
+  }))
 
 test("Outlook retires only safe intents and updates existing exports beyond the initial booking window", fixtureOptions,
   () => withOutlookExportFixture(async ({

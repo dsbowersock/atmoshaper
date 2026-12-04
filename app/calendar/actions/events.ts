@@ -31,6 +31,7 @@ import {
   sanitizeCalendarAuditMetadata,
 } from "@/lib/calendar-flows"
 import { prisma } from "@/lib/prisma"
+import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { calculateServiceEndTime } from "@/lib/service-catalog"
 import {
   PRACTICE_SCHEDULING_ROLES,
@@ -816,10 +817,17 @@ export async function requestAppointment(formData: FormData) {
     if (await tx.practiceFixedLocation.findFirst({ where: { practiceId, published: true }, select: { id: true } })) {
       throw new Error("Use this practice’s public booking page to choose an appointment location.")
     }
+    const [policy] = await tx.$queryRaw<Array<{ approvalMode: string }>>`
+      SELECT "approvalMode"::text AS "approvalMode" FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE
+    `
     const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])
     if (!variants[0]?.clientVisible || !variants[0].serviceType.clientVisible
       || +variants[0].updatedAt !== +serviceVariant.updatedAt || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
       throw new Error("The service changed. Reload the appointment form and try again.")
+    }
+    // The legacy entry point must honor the same online admission rule as public booking.
+    if (!publicServiceCanSchedule(variants[0].serviceType.publicEntryAction, policy?.approvalMode ?? "MANUAL")) {
+      throw new Error("This service does not accept online appointment requests.")
     }
     const resourceSlots = staffAppointmentResourceSlots(variants, practiceId, startsAt, endsAt)
     await lockAppointmentSchedulingRows(tx, {

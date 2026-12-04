@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
+import { registerHooks } from "node:module"
 import test from "node:test"
 import * as importNotices from "../lib/calendar-import-notices.ts"
+import { isBrowserQaDatabaseTargetAuthorized } from "../scripts/assert-browser-qa-database-target.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const load = createCompiledModuleLoader(import.meta.url)
@@ -9,7 +12,7 @@ const now = +new Date("2099-12-01T08:00:00Z")
 const secret = "synthetic-mail-secret"
 const schedulerSecret = "synthetic-scheduler-secret"
 
-async function noticeFixture(count, send, canDeliver = true) {
+async function noticeFixture(count, send, { canDeliver = true, beforeClaim, prepareMail } = {}) {
   const notices = Array.from({ length: count }, (_, index) => {
     const eventId = `event-${index}`
     const email = `guest-${index}@example.invalid`
@@ -40,7 +43,7 @@ async function noticeFixture(count, send, canDeliver = true) {
     },
     async findUnique({ where }) {
       const notice = notices.find((candidate) => matches(candidate, where))
-      return notice ? { ...notice } : null
+      return notice ? structuredClone(notice) : null
     },
     async updateMany({ where, data }) {
       const notice = notices.find((candidate) => matches(candidate, where))
@@ -48,12 +51,32 @@ async function noticeFixture(count, send, canDeliver = true) {
       Object.assign(notice, data)
       return { count: 1 }
     },
+  }, async $executeRaw(parts, eventId, recipientDigest, actorUserId, email, attemptedAt) {
+    const statement = parts.join("?")
+    assert.match(statement, /FOR UPDATE OF e, a, c, n/)
+    assert.match(statement, /eligible\."startsAt" > \(clock_timestamp\(\) AT TIME ZONE 'UTC'\)/)
+    assert.match(statement, /c\.email = \? AND c\."userId" IS NULL/)
+    assert.match(statement, /n\."recipientDigest" = \?/)
+    await beforeClaim?.(notices.find((notice) => notice.eventId === eventId))
+    const claimTime = new Date()
+    const notice = notices.find((entry) => matches(entry, { eventId, ...importNotices.dueCalendarImportNoticeWhere(claimTime) }))
+    if (!notice || notice.recipientDigest !== recipientDigest || notice.importAudit.actorUserId !== actorUserId
+      || notice.event.startsAt <= claimTime || notice.event.status !== "CONFIRMED" || !notice.event.blocksAvailability
+      || notice.event.appointment.status !== "CONFIRMED" || notice.event.appointment.practiceClient.userId
+      || notice.event.appointment.practiceClient.email !== email) return 0
+    Object.assign(notice, { attemptedAt, nextAttemptAt: null })
+    return 1
   } }
   const workerPath = "app/calendar/import/import-notice-delivery.ts"
   const worker = load(await readFile(new URL(`../${workerPath}`, import.meta.url), "utf8"), workerPath, {
     "server-only": {},
     "@/lib/auth-env": { getAuthSecret: () => secret },
-    "@/lib/auth-mail": { isPracticeInvitationMailConfigured: () => canDeliver, sendCalendarImportEmail: send },
+    "@/lib/auth-mail": { isPracticeInvitationMailConfigured: () => canDeliver, async sendCalendarImportEmail(email, actorId, beforeDispatch) {
+      const unavailable = { delivered: false, notAttempted: true }
+      if (prepareMail && !await prepareMail(email)) return unavailable
+      if (!await beforeDispatch()) return unavailable
+      return send(email, actorId)
+    } },
     "@/lib/calendar-import-notices": importNotices,
     "@/lib/prisma": { prisma: db },
   })
@@ -104,10 +127,16 @@ test("the appointment scheduler recovers notices left by the import time budget 
 test("notice recovery defers an unattempted transport and never sends to a changed recipient", async (t) => {
   setNoticeEnvironment(t)
   const sent = []
+  let canSendFirst = false
   const { notices, post } = await noticeFixture(3, async (email) => {
     sent.push(email)
-    if (email === "guest-1@example.invalid" && sent.length === 1) return { delivered: false, notAttempted: true }
     return { delivered: true }
+  }, {
+    prepareMail(email) {
+      if (email !== "guest-1@example.invalid" || canSendFirst) return true
+      canSendFirst = true
+      return false
+    },
   })
   notices[0].event.appointment.practiceClient.email = "replacement@example.invalid"
   assert.deepEqual(await (await post()).json(), { delivered: 1, deferred: 2, uncertain: 0, failed: 0 })
@@ -116,7 +145,52 @@ test("notice recovery defers an unattempted transport and never sends to a chang
   assert.deepEqual(await (await post()).json(), { delivered: 0, deferred: 0, uncertain: 0, failed: 0 })
   t.mock.timers.setTime(now + 15 * 60_000)
   assert.deepEqual(await (await post()).json(), { delivered: 1, deferred: 1, uncertain: 0, failed: 0 })
-  assert.deepEqual(sent, ["guest-1@example.invalid", "guest-2@example.invalid", "guest-1@example.invalid"])
+  assert.deepEqual(sent, ["guest-2@example.invalid", "guest-1@example.invalid"])
+})
+
+test("the durable claim rejects a changed contact, changed digest, and elapsed start after the notice read", async (t) => {
+  setNoticeEnvironment(t)
+  const sent = []
+  const { notices, post } = await noticeFixture(4, async (email) => {
+    sent.push(email)
+    return { delivered: true }
+  }, {
+    beforeClaim(notice) {
+      if (notice.eventId === "event-0") notice.event.appointment.practiceClient.email = "changed@example.invalid"
+      if (notice.eventId === "event-1") notice.recipientDigest = "changed"
+      if (notice.eventId === "event-2") t.mock.timers.setTime(+notice.event.startsAt)
+    },
+  })
+  notices[2].event.startsAt = new Date(now + 1_000)
+  assert.deepEqual(await (await post()).json(), { delivered: 1, deferred: 3, uncertain: 0, failed: 0 })
+  assert.deepEqual(sent, ["guest-3@example.invalid"])
+  assert.ok(notices.slice(0, 3).every(({ attemptedAt }) => attemptedAt === null))
+})
+
+test("a failed pre-SMTP deferral can retry while an ambiguous transport result stays claimed", async (t) => {
+  setNoticeEnvironment(t)
+  const sent = []
+  let interrupted = true
+  const { db, notices, post } = await noticeFixture(2, async (email) => {
+    sent.push(email)
+    return { delivered: email === "guest-0@example.invalid" }
+  }, {
+    prepareMail(email) {
+      if (email === "guest-0@example.invalid" && interrupted) throw new Error("stopped before SMTP")
+      return true
+    },
+  })
+  const update = db.calendarImportNotice.updateMany
+  db.calendarImportNotice.updateMany = async (args) => {
+    if (args.data.nextAttemptAt && interrupted) throw new Error("deferral write unavailable")
+    return update(args)
+  }
+  assert.deepEqual(await (await post()).json(), { delivered: 0, deferred: 0, uncertain: 1, failed: 1 })
+  assert.equal(notices[0].attemptedAt, null)
+  assert.ok(notices[1].attemptedAt)
+  interrupted = false
+  assert.deepEqual(await (await post()).json(), { delivered: 1, deferred: 0, uncertain: 0, failed: 0 })
+  assert.deepEqual(sent, ["guest-1@example.invalid", "guest-0@example.invalid"])
 })
 
 test("fresh and due retry notices share the first delivery batch before a slow scheduler exhausts its budget", async (t) => {
@@ -129,4 +203,81 @@ test("fresh and due retry notices share the first delivery batch before a slow s
   assert.equal((await (await post()).json()).delivered, 5)
   assert.equal(notices.slice(0, 5).filter(({ deliveredAt }) => deliveredAt).length, 2)
   assert.equal(notices.slice(5).filter(({ deliveredAt }) => deliveredAt).length, 3)
+})
+
+test("PostgreSQL checks the start after waiting for locked reservation rows", {
+  skip: !isBrowserQaDatabaseTargetAuthorized() && "Requires an authorized disposable PostgreSQL database.",
+}, async () => {
+  const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+    if (specifier === "server-only") return { url: "data:text/javascript,export%20%7B%7D", shortCircuit: true }
+    return nextResolve(specifier, context)
+  } })
+  const { prisma } = await import("../lib/prisma.ts")
+  const actorId = `import-notice-${randomUUID()}`
+  let practiceId
+  try {
+    const email = "import-notice@example.invalid"
+    await prisma.user.create({ data: { id: actorId, email: `${actorId}@example.invalid` } })
+    const practice = await prisma.practice.create({
+      data: {
+        slug: actorId, name: "Synthetic import practice", timezone: "UTC",
+        clients: { create: { displayName: "Synthetic contact", email } },
+        serviceTypes: { create: { name: "Synthetic appointment", durationMinutes: 30 } },
+      },
+      include: { clients: true, serviceTypes: true },
+    })
+    practiceId = practice.id
+    const startsAt = new Date(Date.now() + 60_000)
+    const endsAt = new Date(+startsAt + 30 * 60_000)
+    const event = await prisma.calendarEvent.create({ data: {
+      practiceId, title: "Synthetic appointment", ownerUserId: actorId, kind: "APPOINTMENT", startsAt, endsAt, status: "CONFIRMED",
+      appointment: { create: {
+        practiceId, practiceClientId: practice.clients[0].id, serviceTypeId: practice.serviceTypes[0].id,
+        therapistId: actorId, startsAt, endsAt, status: "CONFIRMED",
+      } },
+    } })
+    const audit = await prisma.calendarAuditLog.create({ data: { practiceId, actorUserId: actorId, action: "PRACTICE_RECORDS_IMPORTED" } })
+    await prisma.calendarImportNotice.create({ data: {
+      eventId: event.id, importAuditId: audit.id, recipientDigest: importNotices.importNoticeRecipient(secret, event.id, email),
+    } })
+    const claimStarted = Promise.withResolvers()
+    let pending
+    let smtpCalls = 0
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${event.id} FOR UPDATE`
+      pending = importNotices.deliverCalendarImportNotice(prisma, event.id, {
+        secret, async send(_email, _actorId, beforeDispatch) {
+          const claiming = beforeDispatch()
+          claimStarted.resolve()
+          if (!await claiming) return "not-attempted"
+          smtpCalls++
+          return true
+        },
+      })
+      await claimStarted.promise
+      // Make the event start after the read, and keep the lock until that time has passed.
+      await tx.$executeRaw`UPDATE "CalendarEvent" SET "startsAt" = (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '200 milliseconds' WHERE id = ${event.id}`
+      await tx.$queryRaw`SELECT pg_sleep(0.3)::text`
+    })
+    assert.equal(await pending, "deferred")
+    assert.equal(smtpCalls, 0)
+    const notice = await prisma.calendarImportNotice.findUniqueOrThrow({ where: { eventId: event.id } })
+    assert.equal(notice.attemptedAt, null)
+
+    await prisma.calendarEvent.update({ where: { id: event.id }, data: { startsAt } })
+    await prisma.calendarImportNotice.update({ where: { eventId: event.id }, data: { nextAttemptAt: null } })
+    const send = async (_email, _actorId, beforeDispatch) => {
+      if (!await beforeDispatch()) return "not-attempted"
+      smtpCalls++
+      return true
+    }
+    const results = await Promise.all([1, 2].map(() => importNotices.deliverCalendarImportNotice(prisma, event.id, { secret, send })))
+    assert.deepEqual(results.sort(), ["deferred", "delivered"])
+    assert.equal(smtpCalls, 1)
+  } finally {
+    if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
+    await prisma.user.deleteMany({ where: { id: actorId } })
+    await prisma.$disconnect()
+    hooks.deregister()
+  }
 })

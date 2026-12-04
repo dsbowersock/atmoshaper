@@ -93,7 +93,7 @@ describe("global authentication mail ceiling", () => {
   it("uses generic copy and the import mail limit for an opted-in Calendar notice", async () => {
     const fixture = loadAuthMail()
     const result = await withSmtpConfig(true, () => fixture.module.sendCalendarImportEmail(
-      "synthetic-guest@example.test", "owner-account",
+      "synthetic-guest@example.test", "owner-account", async () => true,
     ))
     assert.equal(result.delivered, true)
     assert.deepEqual(fixture.limiterCalls, [{ operation: "EMAIL_PRACTICE_IMPORT", actorId: "owner-account" }])
@@ -112,6 +112,22 @@ describe("global authentication mail ceiling", () => {
     assert.equal(result.delivered, false)
     assert.deepEqual(fixture.limiterCalls, [{ operation: "EMAIL_PRACTICE_INVITATION", actorId: "owner-account" }])
     assert.deepEqual(fixture.transportOptions, [])
+  })
+
+  it("does not claim a rate-limited import or send an import whose dispatch fence denies it", async () => {
+    const fixture = loadAuthMail({ decisions: [{ allowed: false }, { allowed: true }] })
+    let dispatchChecks = 0
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await withSmtpConfig(true, () => fixture.module.sendCalendarImportEmail(
+        "synthetic-guest@example.test", "owner-account", async () => {
+          dispatchChecks++
+          return false
+        },
+      ))
+      assert.deepEqual(result, { delivered: false, notAttempted: true })
+    }
+    assert.equal(dispatchChecks, 1)
+    assert.deepEqual(fixture.messages, [])
   })
 
   it("reports that quota prevented an appointment notice from reaching SMTP", async () => {

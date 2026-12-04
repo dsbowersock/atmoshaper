@@ -40,9 +40,13 @@ export async function OutlookCalendarCard({ userId, allowed, status }: { userId:
     select: {
       id: true, dedicatedCalendarId: true, lastSyncedAt: true,
       sources: { select: { id: true, providerCalendarId: true, label: true, selectedForBusySync: true, outboundEligible: true } },
+      eventLinks: { where: { provider: "OUTLOOK" }, select: { providerCalendarId: true }, distinct: ["providerCalendarId"] },
     },
   })
   const target = connection?.sources.find((source) => source.providerCalendarId === connection.dedicatedCalendarId)
+  const exportCalendarIds = new Set([
+    connection?.dedicatedCalendarId, ...(connection?.eventLinks.map(({ providerCalendarId }) => providerCalendarId) ?? []),
+  ])
   const message = typeof status === "string" && Object.hasOwn(MESSAGES, status) ? MESSAGES[status as keyof typeof MESSAGES] : null
   return (
     <Card className={appSurfaceClassName}>
@@ -73,15 +77,15 @@ export async function OutlookCalendarCard({ userId, allowed, status }: { userId:
               <input type="hidden" name="connectionId" value={connection.id} />
               <fieldset className="grid gap-2">
                 <legend className="text-sm font-medium">Outlook calendars that block scheduling</legend>
-                {connection.sources.filter((source) => source.providerCalendarId !== connection.dedicatedCalendarId).map((source) => (
+                {connection.sources.filter((source) => !exportCalendarIds.has(source.providerCalendarId)).map((source) => (
                   <label key={source.id} className="flex items-center gap-3 rounded-md border p-3 text-sm">
                     <input type="checkbox" name="outlookSourceId" value={source.id} defaultChecked={source.selectedForBusySync} />
                     {calendarLabel(source.label)}
                   </label>
                 ))}
               </fieldset>
-              {connection.dedicatedCalendarId ? (
-                <p className="text-sm">Appointment export calendar {target ? calendarLabel(target.label) : "unavailable"}</p>
+              {target ? (
+                <p className="text-sm">Appointment export calendar {calendarLabel(target.label)}{target.outboundEligible ? "" : " (not writable)"}</p>
               ) : (
                 <label className="grid gap-2 text-sm font-medium">
                   Calendar for appointment exports
@@ -91,7 +95,11 @@ export async function OutlookCalendarCard({ userId, allowed, status }: { userId:
                       <option key={source.id} value={source.id}>{calendarLabel(source.label)}</option>
                     ))}
                   </select>
-                  <span className="font-normal text-muted-foreground">Choose a separate Outlook calendar you created for AtmoShaper appointments. This choice is saved for this Outlook account.</span>
+                  <span className="font-normal text-muted-foreground">
+                    {connection.dedicatedCalendarId
+                      ? "The previous calendar is unavailable. Choose a replacement for new exports. Existing exports remain linked to the previous calendar."
+                      : "Choose a separate Outlook calendar you created for AtmoShaper appointments. This choice is saved for this Outlook account."}
+                  </span>
                 </label>
               )}
               <Button type="submit" variant="secondary" className="w-fit">Save Outlook settings</Button>

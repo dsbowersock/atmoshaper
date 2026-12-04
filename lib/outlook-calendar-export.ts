@@ -26,7 +26,8 @@ async function reserveExportBatch(key: OutlookConnectionKey, calendarId: string,
       JOIN "Appointment" a ON a."eventId" = e.id
       LEFT JOIN "ExternalCalendarEventLink" l
         ON l."calendarEventId" = e.id AND l."connectionId" = ${key.connectionId}
-      WHERE (
+      -- Receipts on a former target still own their appointment identity.
+      WHERE (l.id IS NULL OR l."providerCalendarId" = ${calendarId}) AND ((
         e."ownerUserId" = ${key.userId} AND a."therapistId" = ${key.userId}
         AND e.status = 'CONFIRMED' AND a.status = 'CONFIRMED'
         AND (l."providerEventId" IS NOT NULL OR l."lastErrorCode" IN (${CREATE_STARTING}, ${CREATE_UNCERTAIN})
@@ -35,7 +36,7 @@ async function reserveExportBatch(key: OutlookConnectionKey, calendarId: string,
       ) OR (
         l.id IS NOT NULL AND (e.status = 'CANCELLED' OR a.status = 'CANCELLED'
           OR e."ownerUserId" IS DISTINCT FROM ${key.userId} OR a."therapistId" <> ${key.userId})
-      )
+      ))
       ORDER BY COALESCE(l."updatedAt", e."updatedAt"), e.id
       LIMIT ${EXPORT_BATCH_SIZE + 1}
     `

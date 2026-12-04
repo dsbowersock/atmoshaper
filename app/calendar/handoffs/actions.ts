@@ -49,8 +49,7 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
     },
     async checkReassignment(tx, handoff, therapistId) {
       const { practiceId, practice, event, eventId, fixedLocationId } = handoff.appointment
-      const startsAt = handoff.originalStartsAt
-      const endsAt = handoff.originalEndsAt
+      const { startsAt, endsAt } = event
       // Check the rooms already booked for this appointment. Keep its service and room snapshots intact.
       const resourceIds = event.resourceBookings.map(({ resourceId }) => resourceId)
       try {

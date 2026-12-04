@@ -453,7 +453,8 @@ test("staff import upcoming appointments with distinct client and reservation ti
     const sent: string[] = []
     const secret = process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim()
     if (!secret) throw new Error("An authentication secret is required for browser QA.")
-    const send = async (address: string) => {
+    const send = async (address: string, _actorId: string, beforeDispatch: () => Promise<boolean>) => {
+      if (!await beforeDispatch()) return "not-attempted" as const
       sent.push(address)
       return true
     }

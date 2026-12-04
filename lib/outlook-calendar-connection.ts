@@ -109,7 +109,7 @@ export async function prepareOutlookSync(key: OutlookConnectionKey, adapter: Out
   }, { timeout: 22_000 })
 }
 
-/** Accept only sources from the owned catalog and pin one verified non-default writable export calendar. */
+/** Pin a verified dedicated calendar. Replace it only after the owned catalog no longer lists it. */
 export async function saveOutlookCalendarSettings({
   key, sourceIds, targetSourceId, adapter = createOutlookCalendarAdapter(),
 }: { key: OutlookConnectionKey; sourceIds: string[]; targetSourceId?: string; adapter?: OutlookCalendarAdapter }) {
@@ -128,11 +128,26 @@ export async function saveOutlookCalendarSettings({
     }
     const targetSource = sources.find(({ id }) => id === targetSourceId)
     const target = catalog.find(({ id }) => id === targetSource?.providerCalendarId)
-    if (targetSourceId && (!target?.canExport || (current.dedicatedCalendarId && target.id !== current.dedicatedCalendarId))) {
+    const previousTarget = current.dedicatedCalendarId
+    const pinnedTarget = previousTarget && activeIds.has(previousTarget) ? previousTarget : null
+    if (targetSourceId && (!target?.canExport || (pinnedTarget && target.id !== pinnedTarget))) {
       throw new Error("Choose a writable, dedicated Outlook Calendar.")
     }
-    const dedicatedCalendarId = current.dedicatedCalendarId ?? target?.id
-    if (sources.some(({ id, providerCalendarId }) => selected.has(id) && providerCalendarId === dedicatedCalendarId)) {
+    const dedicatedCalendarId = target?.id ?? previousTarget
+    if (target && previousTarget && target.id !== previousTarget) {
+      // A missing calendar may still hold appointments. Keep exact receipts unless
+      // the provider never accepted the create, so a replacement cannot duplicate it.
+      await tx.externalCalendarEventLink.deleteMany({
+        where: { connectionId: current.id, provider: "OUTLOOK", providerCalendarId: previousTarget, providerEventId: null,
+          OR: [{ lastErrorCode: null }, { lastErrorCode: "SYNC_FAILED" }] },
+      })
+    }
+    const exportCalendars = new Set([dedicatedCalendarId, ...(await tx.externalCalendarEventLink.findMany({
+      where: { connectionId: current.id, provider: "OUTLOOK" },
+      select: { providerCalendarId: true },
+      distinct: ["providerCalendarId"],
+    })).map(({ providerCalendarId }) => providerCalendarId)])
+    if (sources.some(({ id, providerCalendarId }) => selected.has(id) && exportCalendars.has(providerCalendarId))) {
       throw new Error("Choose separate calendars for busy time and exports.")
     }
 
@@ -163,14 +178,21 @@ export async function refreshOutlookBusyTime({
   const signal = AbortSignal.timeout(25_000)
   const selectedSources = connection.sources.filter(({ providerCalendarId, selectedForBusySync }) =>
     selectedForBusySync && providerCalendarId !== connection.dedicatedCalendarId)
-  const results = await Promise.all(selectedSources.map(async (source) => ({
-    source,
-    intervals: await adapter.listBusy({ accessToken, calendarId: source.providerCalendarId, ...window, signal }),
-  })))
+  const [catalog, results] = await Promise.all([
+    adapter.listCalendars({ accessToken, signal }),
+    Promise.all(selectedSources.map(async (source) => ({
+      source,
+      intervals: await adapter.listBusy({ accessToken, calendarId: source.providerCalendarId, ...window, signal }),
+    }))),
+  ])
   await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [key.userId])
     const current = await lockOutlookConnection(tx, key)
     if (current.updatedAt.getTime() !== connection.updatedAt.getTime()) throw new Error("Outlook Calendar settings changed. Sync again.")
+    if (results.some(({ source }) => !catalog.some(({ id }) => id === source.providerCalendarId))) {
+      throw new Error("Outlook busy calendars changed. Review the selections and try again.")
+    }
+    await saveCalendarCatalog(tx, current.id, catalog)
     for (const { source, intervals } of results) {
       await replaceBusyIntervals(tx, key, source, intervals)
     }

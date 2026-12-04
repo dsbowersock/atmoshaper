@@ -2,7 +2,7 @@ import "server-only"
 
 import { Prisma } from "@prisma/client"
 import { timedResourceWindows, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
-import { availabilityIntervalBounds, calendarDateCandidatesInRange, dateAtMinute } from "@/lib/calendar"
+import { availabilityIntervalBounds, calendarDateCandidatesInRange } from "@/lib/calendar"
 import {
   availabilityRangeOverrideState,
   calendarDateParts,
@@ -195,8 +195,8 @@ export async function assertProviderAvailability({
   spanLocalDays?: boolean
 }) {
   const { date } = calendarDateParts(startsAt, timezone)
-  const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
-  if (!spanLocalDays && endsAt > nextDayStart) {
+  const dayBounds = availabilityIntervalBounds(date, { startMinute: 0, endMinute: 1440 }, timezone)
+  if (!spanLocalDays && !dayBounds.some((range) => range.startsAt <= startsAt && range.endsAt >= endsAt)) {
     throw new CalendarReservationConflictError("Calendar events must stay within one local availability day.")
   }
   const overrideRanges = spanLocalDays
@@ -204,7 +204,7 @@ export async function assertProviderAvailability({
         const ranges = availabilityIntervalBounds(localDate, { startMinute: 0, endMinute: 1440 }, timezone)
         return ranges.some((range) => range.startsAt < endsAt && range.endsAt > startsAt) ? ranges : []
       })
-    : null
+    : dayBounds
 
   const [weeklyRules, schedules, overrides] = await Promise.all([
     db.therapistAvailabilityRule.findMany({
@@ -220,9 +220,7 @@ export async function assertProviderAvailability({
       where: {
         practiceId,
         therapistId,
-        ...(overrideRanges
-          ? { OR: overrideRanges.map(({ startsAt, endsAt }) => ({ date: { gte: startsAt, lt: endsAt } })) }
-          : { date: { gte: dateAtMinute(date, 0, timezone), lt: nextDayStart } }),
+        OR: overrideRanges.map(({ startsAt, endsAt }) => ({ date: { gte: startsAt, lt: endsAt } })),
       },
       include: { intervals: true },
       orderBy: { createdAt: "asc" },

@@ -151,10 +151,12 @@ const waitlistReleasePolicy = load(waitlistReleasePolicySource, waitlistReleaseP
 function revokedOperatorFixture({
   role = "STAFF", currentRole = null, targetRole = "THERAPIST", therapistCount = 1,
   calendarAccessOverride, replacement = null, fixedLocationId = null, venue = null, linkedAppointment = null,
+  publicRequest,
 } = {}) {
   const writes = []
   const locks = []
-  const variant = { id: "variant", updatedAt: new Date(0), serviceType: { updatedAt: new Date(0) } }
+  const variant = { id: "variant", updatedAt: new Date(0), clientVisible: true,
+    serviceType: { updatedAt: new Date(0), clientVisible: true, publicEntryAction: publicRequest?.entryAction } }
   class CalendarReservationConflictError extends Error {}
   class OutsideProviderAvailabilityError extends Error {}
   const practice = { id: "practice", slug: "practice", timezone: "UTC" }
@@ -164,6 +166,7 @@ function revokedOperatorFixture({
   const tx = {
     $queryRaw: async (sql) => {
       if (sql.join("").includes('FROM "Practice"')) locks.push("practice")
+      if (sql.join("").includes('FROM "BookingPolicy"')) return [{ approvalMode: publicRequest?.approvalMode }]
       return [{ id: practice.id }]
     },
     practice: practiceDelegate,
@@ -185,7 +188,9 @@ function revokedOperatorFixture({
         bookingGroup: { prepayment: { bookingGroupId: "booking" } } },
       findMany: async () => [linkedAppointment],
     },
-    practiceMembership: { findUnique: async () => ({ role, calendarAccessOverride }), findFirst: async () => ({ id: "target" }), count: async () => 1 },
+    practiceMembership: { findUnique: async () => ({ role, calendarAccessOverride }), findFirst: async () => ({ id: "target" }),
+      findMany: async () => [], count: async () => 1 },
+    user: { findUnique: async () => ({ email: "guest@example.invalid" }) },
     $transaction: (work) => work(tx),
   }
   const deps = { "server-only": {}, "next/navigation": { redirect: () => { throw new Error("redirected") } },
@@ -207,13 +212,16 @@ function revokedOperatorFixture({
     "@/lib/class-recurrence": {},
     "@/lib/calendar-sync-conflicts": {},
     "@/lib/practice-scheduling-access": {}, "@/lib/practice-appointment-ownership": {}, "@/lib/auth-security": {},
-    "@/lib/practice-payments/booking-prepayment-service": { reviewBookingPrepayment: async () => writes.push("prepayment review") },
+    "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => null,
+      reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
-    "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {},
+    "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {
+      calculateServiceEndTime: ({ startsAt }) => new Date(+startsAt + 30 * 60_000),
+    },
     "./availability": {
       CalendarReservationConflictError, OutsideProviderAvailabilityError,
-      lockAppointmentSchedulingRows: async () => { if (linkedAppointment) throw new Error("reservation reached") },
+      lockAppointmentSchedulingRows: async () => { if (linkedAppointment || publicRequest) throw new Error("reservation reached") },
       sweepAppointmentSchedulingPrepayments: async () => locks.push("sweep"),
       lockAppointmentSchedulingBusySources: async () => locks.push("busy sources"),
       assertProviderAvailability: async () => { throw new Error("provider check reached") },
@@ -221,6 +229,7 @@ function revokedOperatorFixture({
     "./service-catalog": {
       selectedServiceVariantIds: () => [],
       getServiceVariantForScheduling: async () => variant,
+      serviceSnapshotForCreate: () => ({}),
       serviceCompositionEndTime: (start) => new Date(+start + 30 * 60_000),
     },
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
@@ -231,6 +240,24 @@ function revokedOperatorFixture({
   })
   return { ...booking, ...events, writes, locks }
 }
+
+test("the legacy online request checks the locked public entry action and approval mode before reserving", async () => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries({
+    practiceId: "practice", therapistId: "provider", serviceVariantId: "variant", startsAt: "2031-01-06T21:30:00Z",
+  })) form.set(key, value)
+  for (const [entryAction, approvalMode, error] of [
+    ["CALL", "MANUAL", /does not accept online appointment requests/],
+    ["REQUEST", "AUTO_CONFIRM", /does not accept online appointment requests/],
+    [undefined, undefined, /reservation reached/],
+    ["BOOK", "AUTO_CONFIRM", /reservation reached/],
+    ["REQUEST", "MANUAL", /reservation reached/],
+  ]) {
+    const fixture = revokedOperatorFixture({ publicRequest: { entryAction, approvalMode } })
+    await assert.rejects(fixture.requestAppointment(form), error)
+    assert.deepEqual(fixture.writes, [])
+  }
+})
 
 test("a removed Staff member cannot clear or change the public booking link after preflight", async () => {
   const fixture = revokedOperatorFixture()
@@ -362,6 +389,92 @@ test("only the current destination practitioner can approve a transferred reques
   assert.deepEqual(statuses, ["CONFIRMED", "CONFIRMED"])
   assert.equal(handoff.state, "TRANSFERRED")
   assert.equal(handoff.revision, 3)
+})
+
+test("handoff cancellation restores the recorded purchaser's credit for a dependent appointment once", async () => {
+  const now = new Date("2031-01-01T12:00:00Z")
+  const cancellationPolicy = { cancellationHours: 1, ordinary: true, late: false, noShow: false }
+  for (const attendeeId of [null, "attendee"]) {
+    const creditRedemption = { cancellationPolicy, credit: { purchaserUserId: "purchaser" } }
+    const handoff = {
+      id: "handoff", practitionerId: "provider", state: "OWNER_RESOLUTION", revision: 2, originalStartsAt: original.startsAt,
+      appointment: { id: "appointment", eventId: "event", practiceId: "practice", bookingOwnership: "PRACTICE",
+        bookingGroupId: "group", startsAt: original.startsAt, status: "CONFIRMED", practiceClient: { userId: attendeeId },
+        bookingGroup: { couplesBooking: false, creditRedemption } },
+    }
+    const outcomes = []
+    const db = {
+      revisionWrites: [],
+      $queryRaw: async () => [],
+      practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
+      practiceAppointmentDeparture: { findUnique: async () => handoff,
+        update: async ({ data }) => { Object.assign(handoff, data); return { notices: [] } } },
+      calendarEvent: { update: async () => {} },
+      appointment: { update: async () => {} },
+      bookingPolicy: { updateMany: async () => {} },
+      bookingCreditRedemption: {
+        findFirst: async ({ where }) => {
+          assert.deepEqual(where, { target: "APPOINTMENT", targetId: "appointment", commitmentId: "appointment", bookingGroupId: "group",
+            merchantPracticeId: "practice", credit: { practiceId: "practice", purchaserUserId: "purchaser" } })
+          return { id: "redemption", creditId: "credit", cancellationPolicy, giftState: null }
+        },
+        updateMany: async ({ data }) => { outcomes.push(data); return { count: 1 } },
+      },
+      bookingCredit: { update: async ({ where, data }) => {
+        assert.equal(where.purchaserUserId, "purchaser")
+        outcomes.push(data)
+      } },
+    }
+    const input = { id: handoff.id, revision: 2, operation: "cancel", practiceId: "practice", actor: { id: "owner", email: null, emailVerified: false } }
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, "CANCELLED")
+    assert.equal((await updatePracticeAppointmentHandoff(db, input, now)).status, "handoff-unavailable")
+    assert.deepEqual(outcomes, [
+      { cancellationOutcome: "ORDINARY_CANCELLATION", cancellationRecordedAt: now, creditRestoredAt: now },
+      { remainingUnits: { increment: 1 } },
+    ])
+  }
+})
+
+test("handoff reassignment checks the full reservation and the individual room windows", async () => {
+  const path = "../app/calendar/handoffs/actions.ts"
+  const startsAt = new Date(+original.startsAt - 5 * 60_000)
+  const endsAt = new Date(+original.endsAt + 10 * 60_000)
+  const resourceBookings = [{ resourceId: "room", startsAt: original.startsAt, endsAt: original.endsAt }]
+  const handoff = { originalStartsAt: original.startsAt, originalEndsAt: original.endsAt, appointment: {
+    practiceId: "practice", eventId: "event", fixedLocationId: "location", practice: { timezone: "UTC" },
+    event: { startsAt, endsAt, resourceBookings },
+  } }
+  const windows = []
+  const providerCheck = async ({ startsAt, endsAt }) => { windows.push([startsAt, endsAt]) }
+  const tx = { calendarResource: { count: async () => 1 } }
+  const action = load(await readFile(new URL(path, import.meta.url), "utf8"), path, {
+    "next/navigation": { redirect: (target) => { throw new Error(target) } },
+    "next/cache": { revalidatePath() {} },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "owner" } }) },
+    "@/lib/auth-env": { getAuthSecret: () => "" },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/calendar-sync-service": {},
+    "@/lib/practice-departures": { RejectedDepartureWrite: class extends Error {}, async updatePracticeAppointmentHandoff(_tx, input) {
+      await input.checkReassignment(tx, handoff, "replacement")
+      return { status: "RESOLVED", noticeIds: [] }
+    } },
+    "@/lib/practice-departure-mail": { notifyPracticeDepartureClients: async () => {} },
+    "@/lib/prisma": {},
+    "@/lib/supporter-sponsorship/transaction": { withSupporterSponsorshipTransaction: (_db, work) => work(tx) },
+    "../actions/access": { fieldString: (form, name) => form.get(name) ?? "" },
+    "../actions/availability": {
+      lockAppointmentSchedulingRows: (_tx, input) => providerCheck(input),
+      assertProviderAvailability: providerCheck, assertNoCalendarEventConflict: providerCheck,
+      async assertNoResourceWindowConflict(input) { assert.deepEqual(input.windows, resourceBookings) },
+    },
+    "../actions/revalidation": { revalidateCalendarRoutes() {} },
+  })
+  const form = new FormData()
+  for (const [key, value] of Object.entries({ handoffId: "handoff", revision: "2", operation: "reassign", therapistId: "replacement" })) {
+    form.set(key, value)
+  }
+  await assert.rejects(action.updateAppointmentHandoffAction(form), /status=RESOLVED/)
+  assert.deepEqual(windows, Array(3).fill([startsAt, endsAt]))
 })
 
 for (const [name, bookingGroup] of [

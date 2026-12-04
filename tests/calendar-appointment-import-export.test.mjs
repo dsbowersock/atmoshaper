@@ -323,15 +323,15 @@ test("an exact saved appointment is a duplicate even while its dynamic room is o
 })
 
 test("schedule import includes late bookings before a skipped midnight and excludes the next civil date", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2027-03-13T12:00:00Z") })
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2024-03-09T12:00:00Z") })
   const timezone = "America/Havana"
-  const rows = [{ line: 2, cells: [providerEmail, "2027-03-13", "09:00", "17:00"] }]
-  const startsAt = new Date("2027-03-14T04:15:00Z")
-  const endsAt = new Date("2027-03-14T05:00:00Z")
+  const rows = [{ line: 2, cells: [providerEmail, "2024-03-09", "09:00", "17:00"] }]
+  const startsAt = new Date("2024-03-10T04:15:00Z")
+  const endsAt = new Date("2024-03-10T05:00:00Z")
   const { previewPracticeImport } = await importFixture([], false, { timezone, existingBookings: [{ startsAt, endsAt }] })
   assert.equal((await previewPracticeImport(practiceId, "schedules", rows)).rows[0].status, "conflict")
   const nextDay = await importFixture([], false, { timezone, existingBookings: [{
-    startsAt: endsAt, endsAt: new Date("2027-03-14T05:30:00Z"),
+    startsAt: endsAt, endsAt: new Date("2024-03-10T05:30:00Z"),
   }] })
   assert.equal((await nextDay.previewPracticeImport(practiceId, "schedules", rows)).rows[0].status, "ready")
 })

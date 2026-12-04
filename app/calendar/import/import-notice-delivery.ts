@@ -36,8 +36,8 @@ export async function deliverImportEmails(importAuditId?: string) {
   for (let offset = 0; offset < notices.length && Date.now() < deadline; offset += 5) {
     const outcomes = await Promise.allSettled(notices.slice(offset, offset + 5).map(({ eventId }) => deliverCalendarImportNotice(prisma, eventId, {
       secret,
-      async send(email, actorUserId) {
-        const result = await sendCalendarImportEmail(email, actorUserId)
+      async send(email, actorUserId, beforeDispatch) {
+        const result = await sendCalendarImportEmail(email, actorUserId, beforeDispatch)
         return result.notAttempted ? "not-attempted" : result.delivered
       },
     })))
