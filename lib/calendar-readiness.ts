@@ -48,8 +48,57 @@ type CalendarModelDelegate = (typeof CALENDAR_MODEL_DELEGATES)[number]
 
 type CalendarPrismaClient = typeof prisma & Partial<Record<CalendarModelDelegate, unknown>>
 
+// Keep the readiness predicate and its diagnostics on the same schema inventory.
+const CALENDAR_REQUIRED_TABLES = [
+  "Practice",
+  "PracticeFixedLocation",
+  "PracticeMobileVisitSettings",
+  "PracticeMembership",
+  "PracticeClient",
+  "ServiceType",
+  "ServiceTypeRoomMove",
+  "ServiceCategory",
+  "ServiceVariant",
+  "CalendarResource",
+  "CalendarResourcePool",
+  "CalendarResourcePoolMember",
+  "ServiceVariantResourcePool",
+  "ServiceVariantResource",
+  "CalendarResourceBooking",
+  "TherapistAvailabilityRule",
+  "CalendarAvailabilitySchedule",
+  "CalendarAvailabilityScheduleInterval",
+  "CalendarAvailabilityOverride",
+  "CalendarAvailabilityOverrideInterval",
+  "CalendarEvent",
+  "PractitionerCalendarRevision",
+  "CalendarBlock",
+  "Appointment",
+  "AppointmentServiceItem",
+  "CalendarClass",
+  "CalendarClassSeries",
+  "AppointmentSeries",
+  "CalendarClassEnrollment",
+  "BookingCredit",
+  "BookingCreditRedemption",
+  "CalendarClassWaitlistEntry",
+  "CalendarClassGroupOrder",
+  "CalendarClassAttendeeGroup",
+  "CalendarClassAttendeeShare",
+  "CalendarClassAttendeeAttempt",
+  "CalendarReminder",
+  "CalendarAuditLog",
+  "CalendarNotificationIntent",
+  "PracticeHandover",
+  "PracticeAppointmentDeparture",
+  "PracticeSquareMerchant",
+  "PracticeAppointmentDepartureNotice",
+]
+
 type CalendarReadinessRow = {
   ready: boolean | null
+  missingTables: string[]
+  missingColumns: string[]
 }
 
 export const CALENDAR_UNAVAILABLE_MESSAGE = "Calendar is temporarily unavailable. Please try again later."
@@ -72,15 +121,18 @@ async function loadCalendarDatabaseReadiness() {
 
   try {
     const rows = await prisma.$queryRaw<CalendarReadinessRow[]>`
-      SELECT COALESCE(
-        bool_and(to_regclass(format('%I.%I', 'public', table_name)) IS NOT NULL),
-        false
-      ) AND NOT EXISTS (
-        SELECT 1
+      WITH missing_tables AS (
+        SELECT table_name
+        FROM unnest(${CALENDAR_REQUIRED_TABLES}::text[]) AS required(table_name)
+        WHERE to_regclass(format('%I.%I', 'public', table_name)) IS NULL
+      ), missing_columns AS (
+        SELECT table_name, column_name
         FROM (VALUES
           ('Practice', 'independentOwnerId'),
           ('Practice', 'billingDelegatedAt'),
           ('Practice', 'schedulingSponsorMembershipId'),
+          ('Practice', 'calendarRoleDefaults'),
+          ('Practice', 'calendarAccessRevision'),
           ('PracticeAppointmentDeparture', 'handoverKind'),
           ('PracticeSupporterSponsorship', 'expectedPayerUserId'),
           ('PracticeMembership', 'practitionerOwnershipOfferedAt'),
@@ -89,6 +141,7 @@ async function loadCalendarDatabaseReadiness() {
           ('PracticeMembership', 'practitionerMerchantId'),
           ('PracticeMembership', 'practitionerSquareMerchantId'),
           ('PracticeMembership', 'practitionerSquareOffer'),
+          ('PracticeMembership', 'calendarAccessOverride'),
           ('Appointment', 'bookingOwnership'),
           ('Appointment', 'seriesId'),
           ('Appointment', 'seriesPosition'),
@@ -130,105 +183,21 @@ async function loadCalendarDatabaseReadiness() {
             AND a.attname = ownership_columns.column_name
             AND a.attnum > 0 AND NOT a.attisdropped
         )
-      ) AS "ready"
-      FROM unnest(ARRAY[
-        'Practice',
-        'PracticeFixedLocation',
-        'PracticeMobileVisitSettings',
-        'PracticeMembership',
-        'PracticeClient',
-        'ServiceType',
-        'ServiceTypeRoomMove',
-        'ServiceCategory',
-        'ServiceVariant',
-        'CalendarResource',
-        'CalendarResourcePool',
-        'CalendarResourcePoolMember',
-        'ServiceVariantResourcePool',
-        'ServiceVariantResource',
-        'CalendarResourceBooking',
-        'TherapistAvailabilityRule',
-        'CalendarAvailabilitySchedule',
-        'CalendarAvailabilityScheduleInterval',
-        'CalendarAvailabilityOverride',
-        'CalendarAvailabilityOverrideInterval',
-        'CalendarEvent',
-        'PractitionerCalendarRevision',
-        'CalendarBlock',
-        'Appointment',
-        'AppointmentServiceItem',
-        'CalendarClass',
-        'CalendarClassSeries',
-        'AppointmentSeries',
-        'CalendarClassEnrollment',
-        'BookingCredit',
-        'BookingCreditRedemption',
-        'CalendarClassWaitlistEntry',
-        'CalendarClassGroupOrder',
-        'CalendarClassAttendeeGroup',
-        'CalendarClassAttendeeShare',
-        'CalendarClassAttendeeAttempt',
-        'CalendarReminder',
-        'CalendarAuditLog',
-        'CalendarNotificationIntent',
-        'PracticeHandover',
-        'PracticeAppointmentDeparture',
-        'PracticeSquareMerchant',
-        'PracticeAppointmentDepartureNotice'
-      ]) AS required(table_name)
+      )
+      SELECT NOT EXISTS (SELECT 1 FROM missing_tables)
+        AND NOT EXISTS (SELECT 1 FROM missing_columns) AS "ready",
+        ARRAY(SELECT table_name FROM missing_tables ORDER BY table_name) AS "missingTables",
+        ARRAY(SELECT table_name || '.' || column_name FROM missing_columns ORDER BY table_name, column_name) AS "missingColumns"
     `
 
-    const ready = rows[0]?.ready === true
+    const [schema] = rows
+    const ready = schema?.ready === true
 
-    if (!ready && process.env.NODE_ENV !== "production") {
-      const missing = await prisma.$queryRaw<Array<{ tableName: string }>>`
-        SELECT table_name AS "tableName"
-        FROM unnest(ARRAY[
-          'Practice',
-          'PracticeMembership',
-          'PracticeClient',
-          'ServiceType',
-        'ServiceTypeRoomMove',
-          'ServiceCategory',
-          'ServiceVariant',
-          'CalendarResource',
-        'CalendarResourcePool',
-        'CalendarResourcePoolMember',
-        'ServiceVariantResourcePool',
-          'ServiceVariantResource',
-          'CalendarResourceBooking',
-          'TherapistAvailabilityRule',
-          'CalendarAvailabilitySchedule',
-          'CalendarAvailabilityScheduleInterval',
-          'CalendarAvailabilityOverride',
-          'CalendarAvailabilityOverrideInterval',
-          'CalendarEvent',
-          'PractitionerCalendarRevision',
-          'CalendarBlock',
-          'Appointment',
-          'AppointmentServiceItem',
-          'CalendarClass',
-          'CalendarClassSeries',
-          'AppointmentSeries',
-          'CalendarClassEnrollment',
-          'BookingCredit',
-          'BookingCreditRedemption',
-          'CalendarClassWaitlistEntry',
-          'CalendarClassGroupOrder',
-          'CalendarClassAttendeeGroup',
-          'CalendarClassAttendeeShare',
-          'CalendarClassAttendeeAttempt',
-          'CalendarReminder',
-          'CalendarAuditLog',
-          'CalendarNotificationIntent',
-          'PracticeHandover',
-          'PracticeAppointmentDeparture',
-          'PracticeSquareMerchant',
-        'PracticeAppointmentDepartureNotice'
-        ]) AS required(table_name)
-        WHERE to_regclass(format('%I.%I', 'public', table_name)) IS NULL
-      `
-      console.warn("Calendar readiness check failed; missing tables:", missing.map((row) => row.tableName).join(", "))
+    if (!ready && schema && process.env.NODE_ENV !== "production") {
+      console.warn("Calendar readiness check failed.", {
+        missingTables: schema.missingTables,
+        missingColumns: schema.missingColumns,
+      })
     }
 
     return ready

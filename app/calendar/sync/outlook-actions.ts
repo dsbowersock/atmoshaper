@@ -53,7 +53,7 @@ export async function syncOutlookCalendarAction(formData: FormData) {
   } catch {
     finish("export-error")
   }
-  finish(result.incomplete ? "export-error" : result.more ? "more" : "synced")
+  finish(result.incomplete ? "export-error" : result.more ? "more" : result.reconciliationRequired ? "reconciliation" : "synced")
 }
 
 /** Owner-authorized credential removal stays available when external sync access is disabled. */

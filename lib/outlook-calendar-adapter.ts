@@ -245,6 +245,17 @@ export function createOutlookCalendarAdapter(fetcher: typeof fetch = fetch) {
     async updateEvent({ calendarId, eventId, startsAt, endsAt, ...request }: CalendarRequest & OutlookEventTimes & { eventId: string }) {
       await graph(graphUrl(`/me/calendars/${segment(calendarId)}/events/${segment(eventId)}`, { $select: "id" }), request, "PATCH", eventPayload({ startsAt, endsAt }))
     },
+    /** A scoped read can confirm absence before replacing a previously acknowledged export. */
+    async hasEvent({ calendarId, eventId, ...request }: CalendarRequest & { eventId: string }) {
+      try {
+        const response = await graph(graphUrl(`/me/calendars/${segment(calendarId)}/events/${segment(eventId)}`, { $select: "id" }), request)
+        if ((await response.json()).id !== eventId) throw new Error("Outlook did not return the expected appointment identity.")
+        return true
+      } catch (error) {
+        if (error instanceof OutlookCalendarRequestError && error.status === 404) return false
+        throw error
+      }
+    },
     async deleteEvent({ calendarId, eventId, ...request }: CalendarRequest & { eventId: string }) {
       try {
         await graph(graphUrl(`/me/calendars/${segment(calendarId)}/events/${segment(eventId)}`), request, "DELETE")

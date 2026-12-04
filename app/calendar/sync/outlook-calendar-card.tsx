@@ -19,9 +19,10 @@ const MESSAGES = {
   "busy-error": "Outlook busy time could not be refreshed. Existing blocks were kept. Try again.",
   "export-error": "Outlook busy time was refreshed. Some appointment exports need another sync.",
   more: "Outlook busy time was refreshed. Select Sync Outlook again to continue exporting appointments.",
+  reconciliation: "Some canceled exports still need confirmation from Outlook. Select Sync Outlook later to check them again.",
   synced: "Outlook Calendar is up to date.",
   disconnected: "Outlook Calendar was disconnected.",
-  "disconnect-error": "That Outlook Calendar connection could not be disconnected.",
+  "disconnect-error": "That Outlook Calendar connection could not be disconnected. If a sync is running, wait until it finishes and try again.",
 } as const
 
 function calendarLabel(label: string | null) {

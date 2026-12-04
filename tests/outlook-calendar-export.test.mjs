@@ -15,9 +15,9 @@ async function withOutlookExportFixture(runTest) {
   } })
   const { prisma } = await import("../lib/prisma.ts")
   const { createOutlookCalendarAdapter, OutlookCalendarRequestError, outlookEventTransactionId } = await import("../lib/outlook-calendar-adapter.ts")
-  const { encryptCalendarSyncSecret } = await import("../lib/calendar-sync-secrets.ts")
+  const { decryptCalendarSyncSecret, encryptCalendarSyncSecret } = await import("../lib/calendar-sync-secrets.ts")
   const { exportOutlookAppointments } = await import("../lib/outlook-calendar-export.ts")
-  const { refreshOutlookBusyTime, saveOutlookCalendarSettings } = await import("../lib/outlook-calendar-connection.ts")
+  const { disconnectOutlookCalendar, prepareOutlookSync, refreshOutlookBusyTime, saveOutlookCalendarSettings } = await import("../lib/outlook-calendar-connection.ts")
   Object.assign(process.env, {
     OUTLOOK_CALENDAR_ENABLED: "true",
     OUTLOOK_CALENDAR_CLIENT_ID: "synthetic-client",
@@ -82,6 +82,8 @@ async function withOutlookExportFixture(runTest) {
     await runTest({
       prisma, connection, otherOwnerId, providerCalendarId, now, newAppointment, cancel, links, mutations, sync,
       createOutlookCalendarAdapter, OutlookCalendarRequestError, outlookEventTransactionId, refresh, save,
+      encryptCalendarSyncSecret, decryptCalendarSyncSecret,
+      prepare: (options) => prepareOutlookSync(key, options), disconnect: () => disconnectOutlookCalendar(key),
     })
   } finally {
     if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
@@ -93,6 +95,210 @@ async function withOutlookExportFixture(runTest) {
 
 const done = { more: false, incomplete: false }
 const retry = { more: false, incomplete: true }
+const reconciliation = { ...done, reconciliationRequired: true }
+
+async function whileProviderIsPaused(task) {
+  let timer
+  try {
+    return await Promise.race([
+      task,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("The database operation waited for Outlook.")), 1500) }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+test("Outlook token refresh shares a concurrent winner without holding its connection lock", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, prepare, encryptCalendarSyncSecret, decryptCalendarSyncSecret }) => {
+    const refreshToken = "synthetic-original-refresh"
+    await prisma.calendarConnection.update({ where: { id: connection.id }, data: {
+      encryptedRefreshToken: encryptCalendarSyncSecret(refreshToken),
+      accessTokenExpiresAt: null,
+    } })
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    const token = (name) => ({
+      accessToken: name, refreshToken: `${name}-refresh`, expiresAt: new Date(Date.now() + 600_000), grantedScopes: "User.Read Calendars.ReadWrite",
+    })
+    const first = prepare({
+      refreshToken: async (_config, original) => {
+        assert.equal(original, refreshToken)
+        entered.resolve()
+        await resume.promise
+        return token("old-flight")
+      },
+      accountId: async () => connection.providerAccountId,
+    })
+    try {
+      await whileProviderIsPaused(entered.promise)
+      const winner = await whileProviderIsPaused(prepare({
+        refreshToken: async (_config, original) => {
+          assert.equal(original, refreshToken)
+          return token("accepted-flight")
+        },
+        accountId: async () => connection.providerAccountId,
+      }))
+      assert.equal(winner.accessToken, "accepted-flight")
+    } finally {
+      resume.resolve()
+      await first
+    }
+    assert.equal((await first).accessToken, "accepted-flight")
+    const saved = await prisma.calendarConnection.findUniqueOrThrow({ where: { id: connection.id } })
+    assert.equal(decryptCalendarSyncSecret(saved.encryptedRefreshToken), "accepted-flight-refresh")
+    const cached = await prepare({ refreshToken: async () => { throw new Error("The cached path cannot call Outlook.") } })
+    assert.equal(cached.accessToken, "accepted-flight")
+  }))
+
+test("Outlook refresh cannot restore credentials after disconnect", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, prepare, disconnect, encryptCalendarSyncSecret }) => {
+    await prisma.calendarConnection.update({ where: { id: connection.id }, data: {
+      encryptedRefreshToken: encryptCalendarSyncSecret("synthetic-original-refresh"),
+      accessTokenExpiresAt: null,
+    } })
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    const stale = assert.rejects(prepare({
+      refreshToken: async () => {
+        entered.resolve()
+        await resume.promise
+        return { accessToken: "stale-access", refreshToken: "stale-refresh", expiresAt: new Date(Date.now() + 600_000), grantedScopes: "" }
+      },
+      accountId: async () => connection.providerAccountId,
+    }), /active Outlook Calendar connection/)
+    try {
+      await whileProviderIsPaused(entered.promise)
+      await whileProviderIsPaused(disconnect())
+    } finally {
+      resume.resolve()
+      await Promise.allSettled([stale])
+    }
+    await stale
+    const saved = await prisma.calendarConnection.findUniqueOrThrow({ where: { id: connection.id } })
+    assert.deepEqual([saved.status, saved.encryptedRefreshToken, saved.encryptedAccessToken], ["DISCONNECTED", "", null])
+  }))
+
+test("a local cancellation proceeds during an Outlook create and the next sync removes the exact event", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, newAppointment, cancel, disconnect, links, mutations, providerCalendarId, refresh, save, sync }) => {
+    const event = await newAppointment()
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    const first = sync({ createEvent: async () => {
+      entered.resolve()
+      await resume.promise
+      return "created-before-reconciliation"
+    } })
+    let cancellation
+    try {
+      await whileProviderIsPaused(entered.promise)
+      cancellation = cancel(event)
+      await whileProviderIsPaused(cancellation)
+      await assert.rejects(whileProviderIsPaused(disconnect()), /current Outlook export/)
+      assert.equal((await prisma.calendarConnection.findUniqueOrThrow({ where: { id: connection.id } })).status, "ACTIVE")
+      const replacement = [{ id: "replacement-outlook-export", label: "Replacement", canExport: true }]
+      await whileProviderIsPaused(refresh(replacement))
+      const source = await prisma.externalCalendarSource.findFirstOrThrow({ where: { connectionId: connection.id, providerCalendarId: replacement[0].id } })
+      await assert.rejects(whileProviderIsPaused(save(replacement, source.id)), /current Outlook export/)
+      assert.equal((await prisma.calendarConnection.findUniqueOrThrow({ where: { id: connection.id } })).dedicatedCalendarId, providerCalendarId)
+      assert.deepEqual(await whileProviderIsPaused(sync()), retry)
+    } finally {
+      resume.resolve()
+      await Promise.all([first, cancellation])
+    }
+    assert.deepEqual(await first, done)
+    assert.deepEqual(await sync(), done)
+    assert.deepEqual(mutations, [["delete", providerCalendarId, "created-before-reconciliation"]])
+    assert.equal(await links(event), 0)
+    await disconnect()
+  }))
+
+test("an Outlook move remains eligible when a scheduling update commits during the preceding Graph update", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, now, newAppointment, providerCalendarId, sync, mutations }) => {
+    const event = await newAppointment()
+    assert.deepEqual(await sync({ createEvent: async () => "known-outlook-event" }), done)
+    const move = (days, revision) => {
+      const startsAt = new Date(+now + days * 86_400_000)
+      const endsAt = new Date(+startsAt + 1_800_000)
+      return prisma.calendarEvent.update({
+        where: { id: event.id }, data: {
+          startsAt, endsAt, updatedAt: new Date(+now + revision), appointment: { update: { startsAt, endsAt } },
+        },
+      })
+    }
+    const firstTime = await move(8, 60_000)
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    const first = sync({ updateEvent: async ({ startsAt }) => {
+      assert.deepEqual(startsAt, firstTime.startsAt)
+      entered.resolve()
+      await resume.promise
+    } })
+    let secondMove
+    try {
+      await whileProviderIsPaused(entered.promise)
+      secondMove = move(9, 120_000)
+      await whileProviderIsPaused(secondMove)
+    } finally {
+      resume.resolve()
+      await Promise.all([first, secondMove])
+    }
+    const secondTime = await secondMove
+    assert.deepEqual(await first, done)
+    assert.deepEqual(await sync(), done)
+    assert.deepEqual(mutations, [["update", providerCalendarId, "known-outlook-event", secondTime.startsAt]])
+  }))
+
+test("Outlook replaces a proven missing event with a new transaction identity beyond the initial window", fixtureOptions,
+  () => withOutlookExportFixture(async ({
+    prisma, connection, providerCalendarId, now, newAppointment, sync, OutlookCalendarRequestError, outlookEventTransactionId,
+  }) => {
+    const event = await newAppointment()
+    let originalTransaction
+    assert.deepEqual(await sync({ createEvent: async ({ transactionId }) => {
+      originalTransaction = transactionId
+      return "missing-remote-event"
+    } }), done)
+    const where = { connectionId_calendarEventId: { connectionId: connection.id, calendarEventId: event.id } }
+    const originalMapping = await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })
+    const startsAt = new Date(+now + 270 * 86_400_000)
+    const endsAt = new Date(+startsAt + 1_800_000)
+    await prisma.calendarEvent.update({ where: { id: event.id }, data: {
+      startsAt, endsAt, updatedAt: new Date(+now + 60_000), appointment: { update: { startsAt, endsAt } },
+    } })
+    const notFound = async () => { throw new OutlookCalendarRequestError(404) }
+    assert.deepEqual(await sync({ updateEvent: notFound, hasEvent: async () => true }), retry)
+    assert.equal((await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })).id, originalMapping.id)
+    assert.deepEqual(await sync({
+      updateEvent: notFound,
+      hasEvent: async () => false,
+      findExportIds: async () => new Map([[originalTransaction, "recovered-remote-event"]]),
+    }), retry)
+    const recovered = await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })
+    assert.deepEqual([recovered.id, recovered.providerEventId], [originalMapping.id, "recovered-remote-event"])
+    assert.deepEqual(await sync({
+      updateEvent: notFound,
+      hasEvent: async (request) => {
+        assert.deepEqual([request.calendarId, request.eventId], [providerCalendarId, "recovered-remote-event"])
+        return false
+      },
+      findExportIds: async ({ transactionIds }) => {
+        assert.deepEqual([...transactionIds], [originalTransaction])
+        return new Map()
+      },
+    }), retry)
+    const replacement = await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })
+    assert.notEqual(replacement.id, originalMapping.id)
+    assert.equal(replacement.providerEventId, null)
+    assert.deepEqual(await sync({ createEvent: async (request) => {
+      assert.equal(request.calendarId, providerCalendarId)
+      assert.deepEqual([request.startsAt, request.endsAt], [startsAt, endsAt])
+      assert.equal(request.transactionId, outlookEventTransactionId(connection.id, providerCalendarId, replacement.id))
+      assert.notEqual(request.transactionId, originalTransaction)
+      return "replacement-remote-event"
+    } }), done)
+    assert.equal((await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })).providerEventId, "replacement-remote-event")
+  }))
 
 test("Outlook replacement requires a missing pin and keeps confirmed or ambiguous receipts on the original calendar", fixtureOptions,
   () => withOutlookExportFixture(async ({ prisma, connection, providerCalendarId, newAppointment, refresh, save, sync }) => {
@@ -173,7 +379,7 @@ test("Outlook retires only safe intents and updates existing exports beyond the 
     } }), retry)
     assert.deepEqual(await sync({ createEvent: async () => { throw new OutlookCalendarRequestError(400) } }), retry)
     await cancel(lost)
-    assert.deepEqual(await sync(), retry)
+    assert.deepEqual(await sync(), reconciliation)
     assert.equal(await links(lost), 1)
     assert.deepEqual(await sync({ findExportIds: async () => new Map([[transaction, "recovered-outlook-id"]]) }), done)
     assert.equal(await links(lost), 0)
@@ -224,10 +430,10 @@ test("Outlook rotates a full batch of unresolved retirements and later deletes a
       },
     })
 
-    assert.deepEqual(await runSync(), { more: true, incomplete: true })
+    assert.deepEqual(await runSync(), { ...reconciliation, more: true })
     assert.deepEqual(scans[0], allRetiredTransactions)
     assert.deepEqual(mutations, [])
-    assert.deepEqual(await runSync(), { more: true, incomplete: true })
+    assert.deepEqual(await runSync(), reconciliation)
     assert.deepEqual(mutations, [["create", providerCalendarId, "synthetic-token"]])
     assert.equal(scans[1].size, 14)
     assert.ok([...scans[1]].every((transaction) => allRetiredTransactions.has(transaction)))
@@ -236,7 +442,7 @@ test("Outlook rotates a full batch of unresolved retirements and later deletes a
     })
     assert.equal(healthyMapping.providerEventId, "healthy-outlook-event")
 
-    assert.deepEqual(await runSync(new Map([[transactionFor(retired[0]), "recovered-retired-event"]])), retry)
+    assert.deepEqual(await runSync(new Map([[transactionFor(retired[0]), "recovered-retired-event"]])), reconciliation)
     assert.deepEqual(scans[2], allRetiredTransactions)
     assert.deepEqual(mutations, [
       ["create", providerCalendarId, "synthetic-token"],
@@ -247,8 +453,29 @@ test("Outlook rotates a full batch of unresolved retirements and later deletes a
     })
     assert.deepEqual(new Set(remaining.map(transactionFor)), new Set(retired.slice(1).map(transactionFor)))
     assert.ok(remaining.every((link) => link.providerCalendarId === providerCalendarId))
+    assert.ok(remaining.every((link) => link.lastErrorCode === "CREATE_RECONCILIATION_REQUIRED"))
     assert.deepEqual(await prisma.calendarConnection.findUnique({ where: { id: otherConnection.id } }), otherConnection)
     assert.deepEqual(await prisma.externalCalendarEventLink.findUnique({ where: { id: otherLink.id } }), otherLink)
+  }))
+
+test("Outlook reports an unselected reconciliation receipt after all selected retirements recover", fixtureOptions,
+  () => withOutlookExportFixture(async ({ prisma, connection, providerCalendarId, now, newAppointment, cancel, mutations, sync, outlookEventTransactionId }) => {
+    for (let index = 0; index < 16; index++) {
+      const event = await newAppointment()
+      await cancel(event)
+      await prisma.externalCalendarEventLink.create({ data: {
+        connectionId: connection.id, calendarEventId: event.id, provider: "OUTLOOK", providerCalendarId,
+        lastErrorCode: "CREATE_RECONCILIATION_REQUIRED", updatedAt: new Date(+now - 120_000 + index),
+      } })
+    }
+    const findExportIds = async ({ transactionIds }) => new Map([...transactionIds].map((id) => [id, `recovered-${id}`]))
+    assert.deepEqual(await sync({ findExportIds }), reconciliation)
+    assert.equal(mutations.length, 15)
+    const remaining = await prisma.externalCalendarEventLink.findFirstOrThrow({ where: { connectionId: connection.id } })
+    assert.deepEqual(await sync({ findExportIds }), done)
+    assert.equal(mutations.length, 16)
+    assert.deepEqual(mutations.at(-1), ["delete", providerCalendarId,
+      `recovered-${outlookEventTransactionId(connection.id, providerCalendarId, remaining.id)}`])
   }))
 
 test("Outlook leaves an active first-dispatch receipt for its original sync", fixtureOptions,

@@ -49,6 +49,27 @@ test("generic Outlook create, update, and delete stay on the chosen calendar wit
   assert.equal(Object.hasOwn(calls[2].body, "transactionId"), false)
 })
 
+test("Outlook checks only the exact exported identity and accepts absence only for a 404", async () => {
+  const responses = [
+    Response.json({ id: "event/id", subject: "SYNTHETIC PRIVATE TITLE" }),
+    new Response(null, { status: 404 }),
+    new Response(null, { status: 403 }),
+    Response.json({ id: "another-event" }),
+  ]
+  const adapter = createOutlookCalendarAdapter(async (url, init) => {
+    assert.equal(init.method, "GET")
+    assert.equal(url.pathname, "/v1.0/me/calendars/chosen%2Fcalendar/events/event%2Fid")
+    assert.equal(url.searchParams.get("$select"), "id")
+    assert.match(new Headers(init.headers).get("Prefer"), /IdType="ImmutableId"/)
+    return responses.shift()
+  })
+  const request = { accessToken: "fixture", calendarId: "chosen/calendar", eventId: "event/id" }
+  assert.equal(await adapter.hasEvent(request), true)
+  assert.equal(await adapter.hasEvent(request), false)
+  await assert.rejects(adapter.hasEvent(request), { status: 403 })
+  await assert.rejects(adapter.hasEvent(request), /expected appointment identity/)
+})
+
 test("Outlook stays off without explicit complete settings and OAuth state is encrypted, user bound, and expiring", async () => {
   const { getOutlookCalendarConfig } = await import("../lib/outlook-calendar-config.ts")
   const { createOutlookCalendarState, readOutlookCalendarState } = await import("../lib/outlook-calendar-state.ts")

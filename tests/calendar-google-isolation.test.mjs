@@ -31,9 +31,15 @@ it("serializes source selection with calendar busy checks and imports after comm
     "@/lib/calendar-sync-access": { assertGoogleCalendarSyncAccess: async () => {} },
     "@/lib/calendar-sync-constants": constants,
     "@/lib/calendar-sync-service": { syncGoogleConnectionSources: async ({ connectionId }) => calls.push(["import", connectionId]) },
+    "@/lib/practitioner-calendar-lock": calendarLock,
     "@/lib/prisma": { prisma: {
       async $transaction(callback) {
         await callback({
+          async $executeRaw(parts, ...parameters) {
+            assert.match(parts.join(" "), /"PractitionerCalendarRevision".*ON CONFLICT.*"revision" \+ 1/s)
+            assert.deepEqual(parameters, ["user-a"])
+            calls.push(["revision"])
+          },
           async $queryRaw(parts, ...parameters) {
             assert.match(parts.join(" "), /"CalendarConnection".*"provider" = 'GOOGLE'.*"status" = 'ACTIVE'.*FOR UPDATE/s)
             assert.deepEqual(parameters, ["connection", "user-a"])
@@ -62,7 +68,7 @@ it("serializes source selection with calendar busy checks and imports after comm
   form.append("sourceId", "unowned")
   await google.saveGoogleCalendarSourceSelectionAction(form)
   assert.deepEqual(calls, [
-    ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
+    ["revision"], ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
     ["commit"], ["import", "connection"], ["redirect", "/calendar/sync?google=saved"],
   ])
 })
@@ -173,6 +179,7 @@ describe("Google disconnect creation-intent boundary", () => {
         "@/lib/calendar-sync-access": {},
         "@/lib/calendar-sync-constants": constants,
         "@/lib/calendar-sync-service": {},
+        "@/lib/practitioner-calendar-lock": calendarLock,
         "@/lib/prisma": { prisma: { calendarConnection: { deleteMany: async ({ where }) => {
           const index = rows.findIndex((item) => matchesConnectionWhere(item, where))
           if (index < 0) return { count: 0 }

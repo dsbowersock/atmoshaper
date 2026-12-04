@@ -10,6 +10,12 @@ import { prisma } from "./prisma.ts"
 
 export type OutlookConnectionKey = { userId: string; connectionId: string }
 const MAX_BUSY_SOURCES = 8
+export const OUTLOOK_EXPORT_CREATE_STARTING = "CREATE_STARTING"
+export const OUTLOOK_EXPORT_WRITE_STARTING = "WRITE_STARTING"
+export const OUTLOOK_EXPORT_RECREATE_MISSING = "RECREATE_MISSING"
+export const OUTLOOK_EXPORT_BUDGET_MS = 30_000
+// Keep a claim active beyond the provider deadline while its receipt commits.
+export const OUTLOOK_EXPORT_CLAIM_MS = OUTLOOK_EXPORT_BUDGET_MS + 3_000
 
 /** Scoped fence shared by refresh, settings, busy publication, outbound writes and disconnect. */
 export async function lockOutlookConnection(tx: Prisma.TransactionClient, { userId, connectionId }: OutlookConnectionKey) {
@@ -23,6 +29,19 @@ export async function lockOutlookConnection(tx: Prisma.TransactionClient, { user
     where: { id: matched.id },
     include: { sources: true },
   })
+}
+
+/** Let the active dispatcher finish before removing its credentials or pin. */
+async function assertNoActiveOutlookExport(tx: Prisma.TransactionClient, connectionId: string) {
+  const activeExport = await tx.externalCalendarEventLink.findFirst({
+    where: {
+      connectionId, provider: "OUTLOOK",
+      lastErrorCode: { in: [OUTLOOK_EXPORT_CREATE_STARTING, OUTLOOK_EXPORT_WRITE_STARTING] },
+      updatedAt: { gt: new Date(Date.now() - OUTLOOK_EXPORT_CLAIM_MS) },
+    },
+    select: { id: true },
+  })
+  if (activeExport) throw new Error("Wait for the current Outlook export to finish, then try again.")
 }
 
 function encryptedTokenPatch(token: OutlookToken) {
@@ -86,27 +105,47 @@ export async function connectOutlookCalendar({
   })
 }
 
-/** Rotate the refresh token under the owned connection lock and verify the refreshed mailbox identity. */
+function cachedOutlookAccessToken(connection: { encryptedAccessToken: string | null; accessTokenExpiresAt: Date | null }) {
+  if (!connection.encryptedAccessToken || !connection.accessTokenExpiresAt
+    || connection.accessTokenExpiresAt.getTime() <= Date.now() + 60_000) return null
+  return decryptCalendarSyncSecret(connection.encryptedAccessToken)
+}
+
+/** Refresh outside the transaction, then publish only over the exact active credentials. */
 export async function prepareOutlookSync(key: OutlookConnectionKey, adapter: OutlookCalendarAdapter) {
   const config = getOutlookCalendarConfig()
   if (!config) throw new Error("Outlook Calendar is unavailable.")
+  const snapshot = await prisma.calendarConnection.findFirst({
+    where: { id: key.connectionId, userId: key.userId, provider: "OUTLOOK", status: "ACTIVE" },
+    include: { sources: true },
+  })
+  if (!snapshot) throw new Error("Choose an active Outlook Calendar connection.")
+  const cached = cachedOutlookAccessToken(snapshot)
+  if (cached) return { connection: snapshot, accessToken: cached }
+
+  // Microsoft leaves a refresh token valid after use. A concurrent refresh can
+  // safely share the stored winner, including across application processes.
+  const token = await adapter.refreshToken(config, decryptCalendarSyncSecret(snapshot.encryptedRefreshToken))
+  if (await adapter.accountId({ accessToken: token.accessToken }) !== snapshot.providerAccountId) {
+    throw new Error("Outlook Calendar account could not be verified.")
+  }
   return prisma.$transaction(async (tx) => {
     const connection = await lockOutlookConnection(tx, key)
-    if (connection.encryptedAccessToken && connection.accessTokenExpiresAt
-      && connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
-      return { connection, accessToken: decryptCalendarSyncSecret(connection.encryptedAccessToken) }
-    }
-    const token = await adapter.refreshToken(config, decryptCalendarSyncSecret(connection.encryptedRefreshToken))
-    if (await adapter.accountId({ accessToken: token.accessToken }) !== connection.providerAccountId) {
-      throw new Error("Outlook Calendar account could not be verified.")
+    if (connection.providerAccountId !== snapshot.providerAccountId
+      || connection.updatedAt.getTime() !== snapshot.updatedAt.getTime()
+      || connection.encryptedRefreshToken !== snapshot.encryptedRefreshToken
+      || connection.encryptedAccessToken !== snapshot.encryptedAccessToken) {
+      const winner = connection.providerAccountId === snapshot.providerAccountId && cachedOutlookAccessToken(connection)
+      if (winner) return { connection, accessToken: winner }
+      throw new Error("Outlook Calendar settings changed. Sync again.")
     }
     const updated = await tx.calendarConnection.update({
       where: { id: connection.id },
-      data: encryptedTokenPatch(token),
+      data: { ...encryptedTokenPatch(token), updatedAt: nextOutlookRevision(connection.updatedAt) },
       include: { sources: true },
     })
     return { connection: updated, accessToken: token.accessToken }
-  }, { timeout: 22_000 })
+  })
 }
 
 /** Pin a verified dedicated calendar. Replace it only after the owned catalog no longer lists it. */
@@ -135,11 +174,12 @@ export async function saveOutlookCalendarSettings({
     }
     const dedicatedCalendarId = target?.id ?? previousTarget
     if (target && previousTarget && target.id !== previousTarget) {
+      await assertNoActiveOutlookExport(tx, current.id)
       // A missing calendar may still hold appointments. Keep exact receipts unless
       // the provider never accepted the create, so a replacement cannot duplicate it.
       await tx.externalCalendarEventLink.deleteMany({
         where: { connectionId: current.id, provider: "OUTLOOK", providerCalendarId: previousTarget, providerEventId: null,
-          OR: [{ lastErrorCode: null }, { lastErrorCode: "SYNC_FAILED" }] },
+          OR: [{ lastErrorCode: null }, { lastErrorCode: { in: ["SYNC_FAILED", OUTLOOK_EXPORT_RECREATE_MISSING] } }] },
       })
     }
     const exportCalendars = new Set([dedicatedCalendarId, ...(await tx.externalCalendarEventLink.findMany({
@@ -230,6 +270,7 @@ export async function disconnectOutlookCalendar(key: OutlookConnectionKey) {
   await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [key.userId])
     const connection = await lockOutlookConnection(tx, key)
+    await assertNoActiveOutlookExport(tx, connection.id)
     await tx.externalCalendarSource.deleteMany({ where: { connectionId: connection.id } })
     await tx.calendarConnection.update({
       where: { id: connection.id },
