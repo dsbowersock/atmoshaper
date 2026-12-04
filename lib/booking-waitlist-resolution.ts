@@ -4,7 +4,7 @@ import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "
 const appointmentSelection = {
   id: true, practiceId: true, practiceClientId: true, createdById: true, attendeeKind: true,
   bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
-  startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true,
+  startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true, mobileVisitAddress: true,
   event: { select: { status: true } },
   serviceType: { select: { categoryId: true } },
   serviceItems: { orderBy: { sortOrder: "asc" }, select: { serviceVariantId: true } },
@@ -17,8 +17,8 @@ export async function closeConfirmedBookingWaitlistEntries(
   { staffBooking = false } = {},
 ) {
   const anchor = await tx.appointment.findUnique({ where: { id: appointmentId }, select: appointmentSelection })
-  // The purchaser did not fill their waitlist request when someone else is attending.
-  if (!anchor || anchor.attendeeKind) return
+  // The practice waitlist matches the client's own in-office visits.
+  if (!anchor || anchor.mobileVisitAddress || anchor.attendeeKind) return
 
   let appointments = [anchor]
   let creator = anchor.createdById
@@ -51,7 +51,8 @@ export async function closeConfirmedBookingWaitlistEntries(
 
   const primary = appointments[0]
   if (!primary?.serviceVariantId || appointments.some((appointment) => (
-    (!couplesBooking && appointment.attendeeKind) || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
+    appointment.mobileVisitAddress || (!couplesBooking && appointment.attendeeKind)
+    || appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
     || appointment.status !== "CONFIRMED" || appointment.event.status !== "CONFIRMED"
   ))) return
 

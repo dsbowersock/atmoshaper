@@ -4,6 +4,7 @@ import { useActionState, useCallback, useEffect, useId, useMemo, useRef, useStat
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
+import { MOBILE_VISIT_LABEL, mobilePostalCode, mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
 import type { FixedLocation } from "@/lib/fixed-practice-locations"
 import { FixedLocationDetails } from "../fixed-location-details"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
@@ -82,6 +83,7 @@ type SequenceOption = {
   couplesBooking?: true
   fixedLocationId?: string
   fixedLocationVersion?: string
+  mobileVisitKey?: string
   startsAt: string
   endsAt: string
   status: string
@@ -92,6 +94,7 @@ type SequenceOption = {
 export type BookingOptionModel = {
   practiceId: string
   fixedLocations?: FixedLocation[]
+  mobileVisit?: { providers: string[]; services: string[] }
   appointmentNotices?: { smsEnabled: boolean }
   attendeeBooking?: { guestEmailEnabled: boolean; accountRequiredProviderIds: string[] }
   initialService?: string
@@ -309,7 +312,7 @@ export function BookingPicker({
         descriptorKey: JSON.stringify([
           formData.get("practiceId"), formData.get("primaryServiceVariantId"),
           formData.get("preferredProviderId"), formData.get("requestedPressureLevel"), String(formData.get("fixedLocationId") ?? ""),
-          formData.get("couplesBooking") === "yes",
+          String(formData.get("mobilePostalCode") ?? ""), formData.get("couplesBooking") === "yes",
           ...formData.getAll("addOnServiceVariantIds"),
         ]),
         optionKey: String(formData.get("sequenceOptionKey") ?? ""),
@@ -356,7 +359,12 @@ export function BookingPicker({
   const opening = model.waitlistOpening
   const locationFieldId = useId()
   const [chosenLocationId, setChosenLocationId] = useState(replacement?.model.fixedLocation?.id ?? "")
-  const fixedLocation = model.fixedLocations?.find(({ id }) => id === chosenLocationId) ?? model.fixedLocations?.[0]
+  const canChooseMobile = Boolean(model.mobileVisit && !opening && !replacement)
+  const [isMobileVisit, setIsMobileVisit] = useState(false)
+  const [mobileZipInput, setMobileZipInput] = useState("")
+  const postalCode = isMobileVisit ? mobilePostalCode(mobileZipInput) : ""
+  const fixedLocation = isMobileVisit ? undefined
+    : model.fixedLocations?.find(({ id }) => id === chosenLocationId) ?? model.fixedLocations?.[0]
   const fixedLocationId = fixedLocation?.id ?? ""
   const timeZone = fixedLocation?.timezone ?? model.timeZone
   const [activeStep, setActiveStep] = useState<BookingStep>(opening
@@ -404,14 +412,20 @@ export function BookingPicker({
   )
   const bookingRetrySeconds = usePublicBookingRetryWindow(visibleBookingActionState)
   const waitlistRetrySeconds = usePublicBookingRetryWindow(visibleWaitlistActionState)
-  const providerPreference = useMemo(() => providerPreferenceModel(model.providers), [model.providers])
+  const availableProviders = useMemo(() => isMobileVisit
+    ? model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id)) : model.providers,
+  [isMobileVisit, model.mobileVisit, model.providers])
+  const providerPreference = useMemo(() => providerPreferenceModel(availableProviders), [availableProviders])
+  const bookablePrimaryServices = isMobileVisit ? model.primaryServices.map((service) => ({
+    ...service, variants: service.variants.filter(({ id }) => model.mobileVisit?.services.includes(id)),
+  })).filter(({ variants }) => variants.length) : model.primaryServices
   const addOnVariantOrder = useMemo(() => model.addOnServices.flatMap((service) => service.variants.map((variant) => variant.id)), [model.addOnServices])
   const selectedPrimary = model.primaryServices.flatMap((service) => service.variants).find(({ id }) => id === selectedPrimaryVariantId)
-  const allowsCouplesBooking = Boolean(model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
+  const allowsCouplesBooking = Boolean(!isMobileVisit && model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
   const couplesBooking = allowsCouplesBooking && requestedCouplesBooking
   const orderedSelectedAddOnVariantIds = useMemo(() => (
-    opening?.addOnServiceVariantIds ?? (couplesBooking ? [] : addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId)))
-  ), [opening, couplesBooking, addOnVariantOrder, selectedAddOnVariantIds])
+    isMobileVisit || couplesBooking ? [] : opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
+  ), [isMobileVisit, couplesBooking, opening, addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, timeZone, selectedWeekStartKey), [timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
@@ -508,12 +522,12 @@ export function BookingPicker({
   useEffect(() => {
     suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [couplesBooking, fixedLocationId, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (opening) return
     setSequenceHasSuppressedOption(false)
-    if (!selectedPrimaryVariantId) {
+    if (!selectedPrimaryVariantId || (isMobileVisit && !postalCode)) {
       setSequenceOptions([])
       setSequenceError("")
       setSequenceLoaded(false)
@@ -537,6 +551,7 @@ export function BookingPicker({
           preferredProviderId,
           fixedLocationId,
           ...(couplesBooking && { couplesBooking: true }),
+          ...(isMobileVisit ? { mobilePostalCode: postalCode } : {}),
         }
         if (previewOptionsAction) {
           const options = await previewOptionsAction(selection)
@@ -570,6 +585,11 @@ export function BookingPicker({
           setSequenceLoaded(true)
           return
         }
+        if (!response.ok && isMobileVisit && typeof payload.error === "string") {
+          setSequenceError(payload.error)
+          setSequenceLoaded(true)
+          return
+        }
         if (!response.ok) {
           throw new Error("Unable to load available times.")
         }
@@ -599,7 +619,7 @@ export function BookingPicker({
         }
       }
     })
-  }, [couplesBooking, fixedLocationId, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -638,8 +658,7 @@ export function BookingPicker({
     }
     const rejected = rejectedSequence.current
     const descriptorKey = JSON.stringify([
-      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel), fixedLocationId,
-      couplesBooking,
+      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel), fixedLocationId, postalCode, couplesBooking,
       ...orderedSelectedAddOnVariantIds,
     ])
     if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
@@ -705,9 +724,10 @@ export function BookingPicker({
         : receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
       {replacement && <p className="text-sm">{receipt.confirmed
         ? "Your original appointment was released." : "Your original appointment stays in place while the practice reviews your request."}</p>}
-      <p className="text-sm">Arrival {timeLabel(receipt.startsAt, receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location))}</p>
-      <p className="text-sm">Finish {timeLabel(receipt.endsAt, receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location))}</p>
+      <p className="text-sm">Arrival {timeLabel(receipt.startsAt, receipt.mobileVisit?.timezone ?? receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location || receipt.mobileVisit))}</p>
+      <p className="text-sm">Finish {timeLabel(receipt.endsAt, receipt.mobileVisit?.timezone ?? receipt.location?.timezone ?? model.timeZone, Boolean(receipt.location || receipt.mobileVisit))}</p>
       {receipt.location && <FixedLocationDetails location={receipt.location} />}
+      {receipt.mobileVisit && <p className="text-sm">{MOBILE_VISIT_LABEL} · {mobileVisitAddressLabel(receipt.mobileVisit.address)}</p>}
       {receipt.managementHref && (
         <Link className="text-sm text-primary underline" prefetch={false} href={receipt.managementHref}>Manage booking</Link>
       )}
@@ -746,24 +766,39 @@ export function BookingPicker({
               <CardDescription>Build one continuous booking request. Add-ons are scheduled after the primary service.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
-            {fixedLocation && <div className="grid gap-2">
-              {(model.fixedLocations?.length ?? 0) > 1 && <div className="grid gap-2">
-                <Label htmlFor={locationFieldId}>Booking location</Label>
-                <select id={locationFieldId} value={fixedLocationId} className="w-full rounded-md border border-input bg-background px-3 py-2 sm:max-w-sm"
-                  onChange={(event) => {
-                    setChosenLocationId(event.target.value)
-                    setSelectedSequenceKey("")
-                    setSelectedWeekStartKey("")
-                    startNewBookingRequest()
-                  }}>
-                  {model.fixedLocations?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                </select>
-              </div>}
-              <FixedLocationDetails location={fixedLocation} />
+            {(canChooseMobile || (model.fixedLocations?.length ?? 0) > 1) && <div className="grid gap-2">
+              <Label htmlFor={locationFieldId}>Booking location</Label>
+              <select id={locationFieldId} value={isMobileVisit ? "mobile-visit" : fixedLocationId}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 sm:max-w-sm"
+                onChange={(event) => {
+                  const visit = event.target.value === "mobile-visit"
+                  setIsMobileVisit(visit)
+                  if (visit && preferredProviderId && !model.mobileVisit?.providers.includes(preferredProviderId)) {
+                    const providers = model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id))
+                    setPreferredProviderId(providerPreferenceModel(providers).defaultProviderId)
+                  }
+                  setChosenLocationId(visit ? "" : event.target.value)
+                  setSelectedSequenceKey("")
+                  setSelectedWeekStartKey("")
+                  const choices = model.primaryServices.flatMap(({ variants }) => variants)
+                    .filter(({ id }) => !visit || model.mobileVisit?.services.includes(id))
+                  if (!choices.some(({ id }) => id === selectedPrimaryVariantId)) setSelectedPrimaryVariantId(choices[0]?.id ?? "")
+                  startNewBookingRequest()
+                }}>
+                {model.fixedLocations?.length ? model.fixedLocations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)
+                  : <option value="">{model.locationLabel ?? "At the practice"}</option>}
+                {canChooseMobile && <option value="mobile-visit">{MOBILE_VISIT_LABEL}</option>}
+              </select>
+            </div>}
+            {fixedLocation && <FixedLocationDetails location={fixedLocation} />}
+            {isMobileVisit && <div className="grid max-w-xs gap-2">
+              <Label htmlFor={`${locationFieldId}-zip`}>Visit ZIP code</Label>
+              <Input id={`${locationFieldId}-zip`} type="text" inputMode="numeric" maxLength={5} autoComplete="postal-code"
+                value={mobileZipInput} onChange={(event) => setMobileZipInput(event.target.value)} />
             </div>}
             <div className="grid gap-2">
               <p className="text-sm font-medium">Primary service</p>
-              {model.primaryServices.flatMap((service) => service.variants.map((variant) => {
+              {bookablePrimaryServices.flatMap((service) => service.variants.map((variant) => {
                 const price = moneyLabel(variant.priceCents, variant.currency)
                 const selected = variant.id === selectedPrimaryVariantId
 
@@ -808,7 +843,7 @@ export function BookingPicker({
                   ? ` ${moneyLabel(selectedPrimary.priceCents, selectedPrimary.currency)} per person.` : ""}</span></span>
               </label>
             )}
-            {!couplesBooking && model.addOnServices.length > 0 ? (
+            {!isMobileVisit && !couplesBooking && model.addOnServices.length > 0 ? (
               <>
                 <Separator />
                 <div className="grid gap-2">
@@ -845,7 +880,7 @@ export function BookingPicker({
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="button" className="bg-primary hover:bg-brand-orange-glow" onClick={() => setActiveStep("details")}>
+              <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={isMobileVisit && !postalCode} onClick={() => setActiveStep("details")}>
                 Continue
               </Button>
             </div>
@@ -900,7 +935,7 @@ export function BookingPicker({
                   <div className="grid gap-2">
                     <p className="text-sm font-medium">Provider preference</p>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {model.providers.map((provider) => (
+                      {availableProviders.map((provider) => (
                         <button
                           key={provider.id || "any-provider"}
                           type="button"
@@ -1011,6 +1046,7 @@ export function BookingPicker({
                 >
                   {sequenceRetrySeconds > 0 ? `Try again in ${sequenceRetrySeconds}s` : "Try again"}
                 </Button>
+                {isMobileVisit && <Button type="button" variant="outline" className="mt-4 ml-2" onClick={() => setActiveStep("services")}>Change ZIP code</Button>}
               </div>
             ) : opening || sequenceWeekGrid.weeks.length > 0 ? (
               <>
@@ -1046,11 +1082,12 @@ export function BookingPicker({
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
                   {(!opening || needsGuestContact) && <Button type="button" variant="outline" onClick={() => setActiveStep("details")}>Back</Button>}
                   {previewOptionsAction ? <p className="text-sm text-muted-foreground">Appointment submission is disabled in preview.</p> : (
-                  <form action={bookingFormAction} aria-busy={bookingPending}>
+                  <form action={bookingFormAction} aria-busy={bookingPending} className={isMobileVisit ? "grid w-full gap-3" : undefined}>
                     <input type="hidden" name="requestId" value={bookingRequestId} />
                     {opening && <input type="hidden" name="waitlistOpeningId" value={opening.id} />}
                     <input type="hidden" name="practiceId" value={model.practiceId} />
                     {fixedLocationId && <input type="hidden" name="fixedLocationId" value={fixedLocationId} />}
+                    {isMobileVisit && <MobileVisitAddressFields postalCode={postalCode} /> }
                     <input type="hidden" name="primaryServiceVariantId" value={selectedPrimaryVariantId} />
                     {couplesBooking && <input type="hidden" name="couplesBooking" value="yes" />}
                     {orderedSelectedAddOnVariantIds.map((variantId) => (
@@ -1149,7 +1186,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
               </div>
             )}
-            {!opening && !replacement && !couplesBooking && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
+            {!isMobileVisit && !opening && !replacement && !couplesBooking && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 grid gap-3 rounded-lg border border-border/80 bg-background/50 p-4 sm:mx-6 sm:p-6">
                 <div>
                   <h3 className="font-medium">Waitlist</h3>
@@ -1263,7 +1300,7 @@ export function BookingPicker({
         </Card>
       ) : null}
 
-      {model.proximity.enabled && !fixedLocation ? (
+      {model.proximity.enabled && !fixedLocation && !isMobileVisit ? (
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
           <AppSurface
             title="Practice location"
@@ -1283,7 +1320,7 @@ export function BookingPicker({
 function BookingRecipientFields({ model, option }: { model: BookingOptionModel; option?: SequenceOption | null }) {
   const notices = model.appointmentNotices && <AppointmentNoticeFields smsEnabled={model.appointmentNotices.smsEnabled} />
   const attendeeBooking = model.attendeeBooking
-  const eligible = option && attendeeBooking && option.items.every(({ providerUserId }) =>
+  const eligible = option && !option.mobileVisitKey && attendeeBooking && option.items.every(({ providerUserId }) =>
     !attendeeBooking.accountRequiredProviderIds.includes(providerUserId))
   return eligible
     ? <BookingAttendeeFields key={String(Boolean(option.couplesBooking))} requireOther={option.couplesBooking}
@@ -1526,7 +1563,7 @@ function WeeklyAvailabilityPicker({
                   {day.slots.map((slot) => {
                     const optionKey = sequenceOptionKey(slot.option)
                     const selected = optionKey === selectedSequenceKey
-                    const repeatedTimes = slot.option.fixedLocationId
+                    const repeatedTimes = slot.option.fixedLocationId || slot.option.mobileVisitKey
                       ? [...new Set(day.slots.filter(({ startMinutes }) => startMinutes === slot.startMinutes)
                         .map(({ option }) => option.startsAt))] : []
                     const isRepeated = repeatedTimes.length > 1
@@ -1567,10 +1604,10 @@ function WeeklyAvailabilityPicker({
             <div>
               <p className="flex items-center gap-2 font-medium">
                 <Clock data-icon="inline-start" className="text-brand-orange" />
-                Arrival {timeLabel(selectedOption.startsAt, timeZone, Boolean(selectedOption.fixedLocationId))}
+                Arrival {timeLabel(selectedOption.startsAt, timeZone, Boolean(selectedOption.fixedLocationId || selectedOption.mobileVisitKey))}
               </p>
             </div>
-            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone, Boolean(selectedOption.fixedLocationId))}</Badge>
+            <Badge variant="outline">Finish {timeLabel(selectedOption.endsAt, timeZone, Boolean(selectedOption.fixedLocationId || selectedOption.mobileVisitKey))}</Badge>
           </div>
           <div className="mt-3 grid gap-2">
             {selectedOption.items.map((item) => (
@@ -1693,5 +1730,24 @@ function AccountBenefitsCard({
           <Input id="guestPhone" name="guestPhone" type="tel" value={guestPhone} onChange={(event) => onGuestPhoneChange(event.target.value)} autoComplete="tel" required />
         </div>
     </AppSurface>
+  )
+}
+
+function MobileVisitAddressFields({ postalCode }: { postalCode: string }) {
+  return (
+    <fieldset className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
+      <legend className="px-1 font-medium">Visit address</legend>
+      <input type="hidden" name="mobilePostalCode" value={postalCode} />
+      <Label className="grid gap-2 sm:col-span-2">Street address and unit
+        <Input name="mobileStreet" autoComplete="street-address" maxLength={150} required />
+      </Label>
+      <Label className="grid gap-2">City
+        <Input name="mobileLocality" autoComplete="address-level2" maxLength={80} required />
+      </Label>
+      <Label className="grid gap-2">State abbreviation
+        <Input name="mobileRegion" autoComplete="address-level1" maxLength={2} pattern="[A-Za-z]{2}" required />
+      </Label>
+      <p className="text-sm text-muted-foreground sm:col-span-2">ZIP code {postalCode}</p>
+    </fieldset>
   )
 }

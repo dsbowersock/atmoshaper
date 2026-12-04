@@ -69,6 +69,7 @@ import {
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
 import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { bookedFixedLocation, fixedLocationAvailability } from "@/lib/fixed-practice-locations"
+import { MOBILE_VISIT_LABEL, mobileVisitAvailability, mobileVisitKey, readMobileVisitAddress, type MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
@@ -135,6 +136,7 @@ type WaitlistSelection = PublicWaitlistRequestSelection & {
   guestManagementTokenHash: string | null
 }
 type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
+  mobileVisitAddress?: MobileVisitAddress
   replacement?: BookingReplacementRequest
   attendee: BookingAttendee | null
   couplesBooking: boolean
@@ -278,6 +280,11 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
   const fixedLocationId = fieldString(formData, "fixedLocationId")
+  const mobilePostalCode = fieldString(formData, "mobilePostalCode")
+  const mobileVisitAddress = mobilePostalCode ? readMobileVisitAddress({
+    postalCode: mobilePostalCode, street: fieldString(formData, "mobileStreet"),
+    locality: fieldString(formData, "mobileLocality"), region: fieldString(formData, "mobileRegion"),
+  }) : null
   const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
   const waitlistOpeningId = fieldString(formData, "waitlistOpeningId")
   const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
@@ -291,6 +298,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
     || (fixedLocationId && !boundedPublicBookingIdentifier(fixedLocationId))
+    || (mobilePostalCode && (!mobileVisitAddress || fixedLocationId || replacement || waitlistOpeningId))
     || (waitlistOpeningId && (fixedLocationId || !validWaitlistOpeningId(waitlistOpeningId)))
     || !requestedPressureLevel
     || !startsAtValue
@@ -309,8 +317,8 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   }
 
   const attendee = parseBookingAttendee(formData)
-  if (attendee && (!userId || replacement || waitlistOpeningId)) {
-    throw new Error("Booking for someone else requires a new appointment and a purchaser account.")
+  if (attendee && (!userId || replacement || waitlistOpeningId || mobileVisitAddress)) {
+    throw new Error("Booking for someone else requires a new at-practice appointment and a purchaser account.")
   }
   if (couplesBooking && (!attendee || addOnServiceVariantIds.length)) {
     throw new Error("Choose another attendee for a couples visit without add-ons.")
@@ -340,6 +348,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     requestedStartsAt: startsAt.toISOString(),
     preferredProviderId,
     ...(fixedLocationId ? { fixedLocationId } : {}),
+    ...(mobileVisitAddress ? { mobilePostalCode: mobileVisitAddress.postalCode } : {}),
   }
   const owner = publicBookingRequestOwner(selection)
   return {
@@ -359,7 +368,8 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     prepaymentTotal,
     cardReserveTerms,
     waitlistOpeningId,
-    selection: { ...selection, waitlistOpeningId, sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
+    selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
+      sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
       attendee, couplesBooking, replacement: replacement?.request },
     owner,
     limiterOwner: userId
@@ -478,7 +488,9 @@ function publicBookingPersistedSelectionMatches(
   }
 
   const appointments = existing.appointments
-  // Keep contact data out of the request key. Compare the stored snapshot after verifying purchaser ownership.
+  // Compare private destination and attendee snapshots only after verifying purchaser ownership.
+  const savedDestination = readMobileVisitAddress(appointments[0]?.mobileVisitAddress)
+  if (JSON.stringify(savedDestination) !== JSON.stringify(selection.mobileVisitAddress ?? null)) return false
   if (appointments.some((row, index) => {
     const attendee = selection.couplesBooking && index === 0 ? null : selection.attendee
     return (row.attendeeKind ?? null) !== (attendee?.attendeeKind ?? null)
@@ -504,6 +516,8 @@ function publicBookingPersistedSelectionMatches(
       startsAt: selection.requestedStartsAt,
       fixedLocationId: appointments[0].fixedLocationId ?? undefined,
       fixedLocationVersion: appointments[0].bookingLocationVersion?.toISOString(),
+      mobileVisitKey: savedDestination && appointments[0].bookingLocationVersion
+        ? mobileVisitKey(savedDestination.postalCode, appointments[0].bookingLocationVersion) : undefined,
       items: appointments.map((appointment) => ({
         providerUserId: appointment.therapistId,
         serviceVariantId: appointment.serviceVariantId,
@@ -579,10 +593,12 @@ function publicBookingReplayReceipt(
   const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
   const location = bookedFixedLocation(first)
+  const mobileAddress = readMobileVisitAddress(first.mobileVisitAddress)
   return {
     ...bookingManagementReceipt(first.id, existing, last.endsAt),
     ...(location ? { location } : {}),
     ...(existing.couplesBooking && { couplesBooking: true as const }),
+    ...(mobileAddress && first.bookingTimezone ? { mobileVisit: { address: mobileAddress, timezone: first.bookingTimezone } } : {}),
     startsAt: first.startsAt.toISOString(),
     endsAt: last.endsAt.toISOString(),
     confirmed: existing.appointments.every(({ status }) => status === "CONFIRMED"),
@@ -925,6 +941,7 @@ async function createBookingSequenceMutation({
     if (publicRequest) await acquirePublicRequestLock(tx, publicRequest.owner)
     const openingId = publicRequest?.waitlistOpeningId
     const replacement = publicRequest?.selection.replacement
+    const mobileAddress = publicRequest?.selection.mobileVisitAddress
     const notice = openingId ? await readWaitlistOpening(tx, openingId, {
       userId, guestEmail: userId ? undefined : clientIdentity?.guestEmail, guestBrowserToken: guestOpeningToken,
     }) : null
@@ -989,6 +1006,7 @@ async function createBookingSequenceMutation({
       exactOpening,
       fixedLocationId: publicRequest?.selection.fixedLocationId ?? staffFixedLocationId,
       couplesBooking: publicRequest?.selection.couplesBooking,
+      mobilePostalCode: mobileAddress?.postalCode,
       requireFixedLocation: Boolean(publicRequest && !exactOpening),
       draftPreview: access === "private",
       db: tx,
@@ -1024,6 +1042,19 @@ async function createBookingSequenceMutation({
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
     const venue = context.fixedLocation
+    const mobileVisit = context.mobileVisit
+    let admitsMobileVisit: ReturnType<typeof mobileVisitAvailability> | null = null
+    if (mobileAddress) {
+      // Publication and coverage may have changed while the provider lock was acquired.
+      const current = await tx.practiceMobileVisitSettings.findUnique({ where: { practiceId }, include: { practice: { select: { timezone: true } } } })
+      if (!current?.published || current.updatedAt.getTime() !== mobileVisit?.updatedAt.getTime()
+        || current.travelMinutes !== mobileVisit.travelMinutes || current.practice.timezone !== context.practice.timezone
+        || !current.postalCodes.includes(mobileAddress.postalCode) || !current.serviceVariantIds.includes(primaryServiceVariantId)
+        || !current.providerIds.includes(option.items[0].providerUserId)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available mobile visit.")
+      }
+      admitsMobileVisit = mobileVisitAvailability(context.practice.timezone, current.weeklyHours)
+    }
     const attendee = publicRequest?.selection.attendee
     const couplesBooking = option.couplesBooking === true
     if (attendee) {
@@ -1055,7 +1086,7 @@ async function createBookingSequenceMutation({
       }
     }
     const admitsFixedVenue = venue && fixedLocationAvailability(venue)
-    if (publicRequest && !exactOpening) {
+    if (publicRequest && !exactOpening && !mobileAddress) {
       // Locations are edited under the same practice lock. Recheck publication and reviewed terms.
       const current = await tx.practiceFixedLocation.findFirst({
         where: { practiceId, published: true, ...(venue ? { id: venue.id } : {}) },
@@ -1312,11 +1343,14 @@ async function createBookingSequenceMutation({
         massageCapacityMinutes: item.massageCapacityMinutes,
         timeZone: context.practice.timezone,
       })
+      if (admitsMobileVisit && !admitsMobileVisit(itemStartsAt, itemEndsAt)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose a time inside mobile visit hours.")
+      }
       if (admitsFixedVenue && !admitsFixedVenue(itemStartsAt, itemEndsAt)) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking location.")
       }
       await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt,
-        endsAt: itemEndsAt, timezone: context.practice.timezone, spanLocalDays: Boolean(venue) })
+        endsAt: itemEndsAt, timezone: context.practice.timezone, spanLocalDays: Boolean(venue || mobileVisit) })
       const heldNoticeId = exactOpening?.heldNoticeId
       await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt,
         excludeWaitlistNoticeId: heldNoticeId })
@@ -1362,6 +1396,12 @@ async function createBookingSequenceMutation({
             bookingLocationAddress: venue.address,
             bookingLocationHours: venue.weeklyHours,
             bookingTimezone: venue.timezone,
+          } : {}),
+          ...(mobileAddress && mobileVisit ? {
+            mobileVisitAddress: mobileAddress,
+            bookingLocation: MOBILE_VISIT_LABEL,
+            bookingLocationVersion: mobileVisit.updatedAt,
+            bookingTimezone: context.practice.timezone,
           } : {}),
           practiceClientId: practiceClient.id,
           ...((attending || couplesBooking) && !venue && { bookingLocation: context.practice.publicLocationLabel }),
@@ -1523,6 +1563,7 @@ async function createBookingSequenceMutation({
         ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
         ...(couplesBooking && { couplesBooking: true as const }),
         ...(venue ? { location: { name: venue.name, timezone: venue.timezone, address: venue.address, weeklyHours: venue.weeklyHours } } : {}),
+        ...(mobileAddress ? { mobileVisit: { address: mobileAddress, timezone: context.practice.timezone } } : {}),
         startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",
       },
       createdEventIds,

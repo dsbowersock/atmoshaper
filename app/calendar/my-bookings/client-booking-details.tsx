@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
 import { AppointmentNoticeFields } from "@/app/book/appointment-notice-fields"
+import { mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
 import { appointmentProgressLabel } from "@/lib/appointment-progress"
 import { submitAppointmentNoticePreferences, submitClientBookingAction, submitClientBookingCheckIn } from "./actions"
 import { clientBookingDate, clientBookingStatus } from "./display"
@@ -66,6 +67,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       {model.attendeeName && <p className="text-sm">For {model.attendeeName}</p>}
       {model.couplesBooking && <p className="font-medium">Couples visit</p>}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
+      {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
       <ul className="space-y-3">
         {model.appointments.map((item) => (
           <li key={item.id}>

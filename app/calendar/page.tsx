@@ -11,6 +11,7 @@ import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buil
 import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
 import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
+import { MOBILE_VISIT_LABEL, readMobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { prisma } from "@/lib/prisma"
 import { listTransferredPracticeCalendarAppointments } from "@/lib/practice-departure-calendar"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
@@ -147,6 +148,8 @@ export default async function CalendarPage({
       const canChange = canChangeCalendarLocation(access, appointment?.fixedLocationId ?? null)
       const editable = workspaceEvent.editable && !appointment?.departures?.length && canChange
         && canRescheduleCalendarEvent({ role: membership.role, actorUserId: session.user.id, event })
+      // The event query already enforces the unassigned view grant; keep addresses out of busy and export projections.
+      const address = appointment && allowsCalendarLocation(access.view, null) ? readMobileVisitAddress(appointment.mobileVisitAddress) : null
       const progress = appointment && event.kind === "APPOINTMENT" && appointment.practiceId === practice.id
         && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
         && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
@@ -156,6 +159,13 @@ export default async function CalendarPage({
         editable,
         extendedProps: {
           ...workspaceEvent.extendedProps,
+          ...(appointment && address ? {
+            locationLabel: MOBILE_VISIT_LABEL,
+            mobileVisit: {
+              address, timezone: appointment.bookingTimezone ?? event.timezone,
+              startsAt: appointment.startsAt.toISOString(), endsAt: appointment.endsAt.toISOString(),
+            },
+          } : {}),
           ...(progress && { appointmentProgress: {
             ...progress,
             canCheckIn: canChange && progress.canCheckIn,

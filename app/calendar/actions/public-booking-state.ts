@@ -1,6 +1,15 @@
+import type { MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import type { FixedLocationDisplay } from "@/lib/fixed-practice-locations"
 
-export type PublicBookingReceipt = { startsAt: string; endsAt: string; confirmed: boolean; managementHref?: string; location?: FixedLocationDisplay; couplesBooking?: true }
+export type PublicBookingReceipt = {
+  startsAt: string
+  endsAt: string
+  confirmed: boolean
+  managementHref?: string
+  location?: FixedLocationDisplay
+  mobileVisit?: { address: MobileVisitAddress; timezone: string }
+  couplesBooking?: true
+}
 
 export type PublicBookingActionState =
   | { status: "IDLE" }

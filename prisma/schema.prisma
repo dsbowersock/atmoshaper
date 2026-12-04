@@ -2666,6 +2666,7 @@ model Practice {
   calendarRoleDefaults Json?
   calendarAccessRevision Int @default(0)
   fixedLocations   PracticeFixedLocation[]
+  mobileVisitSettings PracticeMobileVisitSettings?
   serviceTypes      ServiceType[]
   serviceCategories ServiceCategory[]
   calendarResources CalendarResource[]
@@ -2704,6 +2705,19 @@ model PracticeFixedLocation {
 
   @@unique([id, practiceId])
   @@index([practiceId, published])
+}
+
+// One bounded service area and travel policy per practice.
+model PracticeMobileVisitSettings {
+  practiceId        String   @id
+  published         Boolean  @default(false)
+  postalCodes       String[] @default([])
+  providerIds       String[] @default([])
+  serviceVariantIds String[] @default([])
+  weeklyHours       Json
+  travelMinutes     Int
+  updatedAt         DateTime @updatedAt
+  practice          Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
 }
 
 enum PracticeHandoverScope {
@@ -3052,6 +3066,8 @@ model Appointment {
   bookingLocationVersion DateTime?
   bookingTimezone String?
   bookingLocationAddress String?
+  /// Private client destination. Never use in provider calendar exports or messages.
+  mobileVisitAddress Json?
   bookingLocationHours Json?
   fixedLocation PracticeFixedLocation? @relation(fields: [fixedLocationId, practiceId], references: [id, practiceId], onDelete: NoAction)
   originalMerchantPracticeId String?

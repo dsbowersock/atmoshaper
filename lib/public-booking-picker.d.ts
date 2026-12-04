@@ -6,6 +6,7 @@ export type ProviderPreference = {
 export type SequenceOptionLike = {
   fixedLocationId?: string
   fixedLocationVersion?: string
+  mobileVisitKey?: string
   startsAt: string
   endsAt?: string
   status?: string

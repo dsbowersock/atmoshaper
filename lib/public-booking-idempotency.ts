@@ -27,6 +27,7 @@ export type PublicBookingRequestSelection = Readonly<{
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
   fixedLocationId?: string
+  mobilePostalCode?: string
   requestedStartsAt: string
   preferredProviderId: string
 }>
@@ -47,7 +48,10 @@ type PublicRequestLockTransaction = {
 
 /** Builds the booking row owner from immutable selection fields only. */
 export function publicBookingRequestOwner(input: PublicBookingRequestSelection): PublicRequestOwner {
-  assertExactSelectionFields(input, input.fixedLocationId ? [...BOOKING_SELECTION_FIELDS, "fixedLocationId"] : BOOKING_SELECTION_FIELDS)
+  assertExactSelectionFields(input, [
+    ...BOOKING_SELECTION_FIELDS, ...(input.fixedLocationId ? ["fixedLocationId"] : []),
+    ...(input.mobilePostalCode ? ["mobilePostalCode"] : []),
+  ])
   return publicRequestOwner({
     namespace: "public-booking-v1",
     requestId: input.requestId,
@@ -60,7 +64,7 @@ export function publicBookingRequestOwner(input: PublicBookingRequestSelection):
       preferredProviderId: input.preferredProviderId,
     }), ...(input.fixedLocationId ? [{
       label: "fixedLocationId" as const, value: canonicalIdentifier(input.fixedLocationId, "fixed location"),
-    }] : [])],
+    }] : []), ...(input.mobilePostalCode ? [{ label: "mobileVisit" as const, value: "yes" }] : [])],
   })
 }
 
@@ -122,6 +126,7 @@ export async function findPublicBookingRequest(
           fixedLocationId: true,
           bookingLocationVersion: true,
           bookingLocationAddress: true,
+          mobileVisitAddress: true,
           bookingLocationHours: true,
           bookingTimezone: true,
           servicePriceCents: true,
