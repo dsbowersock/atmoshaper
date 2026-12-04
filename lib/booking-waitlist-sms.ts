@@ -56,3 +56,9 @@ export function sendWaitlistOpeningSms(input: {
   const message = `${PUBLIC_PRODUCT_IDENTITY.name}: A waitlist opening is ${input.timed ? "reserved for you" : "available"}. View the opening: ${input.openingUrl}\nLeave waitlist: ${input.leaveUrl}`
   return sendControlledBookingSms({ key: `waitlist-opening:${input.noticeId}:sms`, phone: input.phone, message })
 }
+
+/** The withdrawal has an independent delivery identity and omits the staff reason. */
+export function sendWaitlistWithdrawalSms(noticeId: string, phone: string, leaveUrl: string) {
+  const message = `${PUBLIC_PRODUCT_IDENTITY.name}: The appointment opening is no longer available. Your waitlist entry remains active.\nLeave waitlist: ${leaveUrl}`
+  return sendControlledBookingSms({ key: `waitlist-withdrawal:${noticeId}:sms`, phone, message })
+}
