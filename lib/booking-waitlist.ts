@@ -199,7 +199,14 @@ export function publishedCategoryWaitlistVariants(db: Prisma.TransactionClient, 
   return db.serviceVariant.findMany({
     where: {
       active: true, clientVisible: true,
-      serviceType: { practiceId, categoryId: { in: categoryIds }, active: true, clientVisible: true, bookingRole: "PRIMARY" },
+      serviceType: {
+        practiceId, categoryId: { in: categoryIds }, active: true, clientVisible: true, bookingRole: "PRIMARY",
+        OR: [
+          { publicEntryAction: null },
+          { publicEntryAction: "BOOK" },
+          { publicEntryAction: "REQUEST", practice: { bookingPolicy: { approvalMode: "MANUAL" } } },
+        ],
+      },
     },
     select: {
       id: true, durationMinutes: true, priceCents: true, currency: true, eligibleProviderIds: true,

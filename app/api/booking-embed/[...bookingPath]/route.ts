@@ -1,6 +1,7 @@
 import { requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { consumeOperationalRateLimit } from "@/lib/operational-rate-limit"
@@ -54,7 +55,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
       serviceTypes: { where: { active: true, clientVisible: true, bookingRole: "PRIMARY" },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: {
-          name: true, cancellationPolicy: true, eligibleProviderIds: true,
+          name: true, cancellationPolicy: true, eligibleProviderIds: true, publicEntryAction: true,
           variants: { where: { active: true, clientVisible: true },
             orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }, { id: "asc" }],
             select: { id: true, name: true, durationMinutes: true, priceCents: true, currency: true, eligibleProviderIds: true } },
@@ -87,10 +88,11 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   if (!bookingPath) return bookingEmbedResponse(undefined, 404)
 
   const visibleProviders = practitioner ? [practitioner] : providers
-  const services = practice.serviceTypes.flatMap(({ name, cancellationPolicy, eligibleProviderIds, variants }) =>
+  const services = practice.serviceTypes.filter(({ publicEntryAction }) => publicServiceCanSchedule(publicEntryAction, policy.approvalMode))
+    .flatMap(({ name, cancellationPolicy, eligibleProviderIds, publicEntryAction, variants }) =>
     variants.map((variant) => ({
       id: variant.id, name: variant.name, durationMinutes: variant.durationMinutes,
-      priceCents: variant.priceCents, currency: variant.currency, serviceName: name, cancellationPolicy,
+      priceCents: variant.priceCents, currency: variant.currency, serviceName: name, cancellationPolicy, request: publicEntryAction === "REQUEST",
       providerIds: visibleProviders.filter(({ id }) => isServiceProviderEligible(id, eligibleProviderIds, variant.eligibleProviderIds)).map(({ id }) => id),
     })).filter(({ providerIds }) => providerIds.length))
   const params = new URL(request.url).searchParams

@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
+import * as bookingPolicyRules from "../lib/booking-policy.js"
+import * as publicServiceEntry from "../lib/public-service-entry.js"
+
 const source = await readFile(new URL("../app/calendar/actions/booking-publication.ts", import.meta.url), "utf8")
 const load = createAppointmentPilotModuleLoader(import.meta.url)
 
@@ -16,7 +19,7 @@ function publicationAction(bookingPolicy) {
       },
     },
     practiceFixedLocation: { findMany: async () => [] },
-    serviceVariant: { findMany: async () => [{ id: "primary" }] },
+    serviceVariant: { findMany: async () => [{ id: "primary", serviceType: { publicEntryAction: null } }] },
     bookingPolicy: {
       async upsert({ update }) { enabled = update.enabled },
     },
@@ -24,6 +27,9 @@ function publicationAction(bookingPolicy) {
   const actions = load(source, "booking-publication.test.ts", {
     "next/navigation": { redirect: (path) => { throw new Error(path) } },
     "@prisma/client": { Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } } },
+    "@/lib/booking-policy": bookingPolicyRules,
+    "@/lib/public-service-entry": publicServiceEntry,
+    "@/lib/service-catalog": {},
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/prisma": { prisma: { $transaction: (mutate) => mutate(tx) } },
     "@/lib/public-practice-discovery": {},

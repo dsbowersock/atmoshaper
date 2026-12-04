@@ -1,0 +1,12 @@
+# Practice-owned service actions
+
+[Issue #236](https://github.com/dsbowersock/atmoshaper/issues/236) adds the practice-owned Book, Request, and Call actions for public primary services.
+
+1. In Calendar → Booking → Public page, a current Owner of a published practice with client scheduling access can save an action for a service with an active, client-visible variant and an eligible public practitioner. A service with no saved action keeps ordinary booking. Call stores a separately entered public practice phone number. Choosing any other action or ordinary booking clears that number.
+2. Publish the selected action on the current practice and eligible practitioner booking pages. Book enters the existing appointment picker under the practice's current policy. Request appears only under manual approval and uses the same sign-in, availability, accepted terms, approval, and payment rules. A Call link hands the request to the client's device. The application makes no call or booking from that link.
+3. Keep Call and currently unsupported Request services out of online booking options, embeds, discoverable offers, social link choices, and category waitlist matches. A current public service link can display the explicitly published Call contact. A Request link under automatic approval stops before the picker. The shared solver checks all new service items each time it reads availability or accepts a booking. An accepted booking keeps the entry point's `OWNED_ACTION` attribution through the existing signed practice entry token.
+4. Verify the first-party path on disposable PostgreSQL and pinned desktop and mobile Chromium. Exercise the owner form, account gates, stale availability and policy, current terms, the appointment receipt, attribution in Calendar reports, and withdrawal of the public contact. Check the existing hosted browser booking fixture still bundles.
+
+## Assisted booking verification
+
+The ordinary flow can serve a human helper and still applies the client's own booking rules. Provider-specific acceptance remains open. Identify a supported assisted-booking provider with confirmed service and approval behavior. Obtain an eligible synthetic practice or business account and authorized access to configure and exercise the provider. Acceptance must cover the provider's actual eligibility, current availability, required approval, and cancellation or payment terms before the partner channel can count as complete. No external provider connection, call, payment, or message is enabled by this implementation.

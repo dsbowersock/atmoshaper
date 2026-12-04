@@ -45,6 +45,8 @@ import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocat
 import { fixedLocationHours } from "@/lib/fixed-practice-locations"
 import { MobileVisitSettings } from "./mobile-visit-settings"
 import { FixedLocationSettings } from "./fixed-location-settings"
+import { PublicServiceEntrySettings } from "./public-service-entry-settings"
+import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
 
 const weekdays = [
@@ -155,12 +157,17 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   // Both destinations open the practice-wide picker, including bookings without a fixed location.
   const canShareSocialBooking = canShareBooking && canManagePracticePolicy
     && locationAccess.view.allLocations && locationAccess.change.allLocations && canChangeCalendarLocation(locationAccess, null)
-  const socialServiceLinks = canShareSocialBooking ? practice.serviceTypes.flatMap((service) => {
+  const publicServiceOffers = canShareBooking ? practice.serviceTypes.flatMap((service) => {
     if (!service.clientVisible || service.bookingRole !== "PRIMARY") return []
-    return service.variants.filter((variant) => variant.clientVisible && practice.memberships.some(({ userId }) =>
+    const offers = service.variants.filter((variant) => variant.clientVisible && practice.memberships.some(({ userId }) =>
       isPublicBookingProvider(policy.publicRosterConfigured, providerPolicyByUserId.get(userId))
       && isServiceProviderEligible(userId, service.eligibleProviderIds, variant.eligibleProviderIds),
-    )).map((variant) => {
+    ))
+    return offers.length ? [{ service, offers }] : []
+  }) : []
+  const socialServiceLinks = canShareSocialBooking ? publicServiceOffers.flatMap(({ service, offers }) => {
+    if (!publicServiceCanSchedule(service.publicEntryAction, policy.approvalMode)) return []
+    return offers.map((variant) => {
       const label = variant.name === service.name ? service.name : `${service.name} · ${variant.name}`
       return {
         path: publicBookingSelectionPath(activeBookingPath, { service: variant.id, source: "social" }),
@@ -194,6 +201,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     "scheduling-unavailable": "This practice needs active client scheduling access before publishing.",
     "discovery-enabled": "Practice discovery enabled.",
     "discovery-disabled": "Practice removed from discovery.",
+    "service-action-saved": "Public service action saved.",
+    "service-action-phone": "Enter an international practice phone number starting with +.",
+    "service-action-approval": "Set the booking policy to manual approval before publishing a Request action.",
+    "service-action-unavailable": "Service actions require an active public primary service with a publicly bookable practitioner.",
     "discovery-unavailable": "Discovery requires a published booking page, scheduling access, and a primary service with a publicly bookable practitioner.",
   }
   const publicationMessage = Object.entries(publicationMessages).find(([status]) => status === query?.publication)?.[1]
@@ -643,6 +654,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 </Button>
               </div>
             </AppSurface>
+          )}
+          {membership.role === "OWNER" && canShareBooking && publicServiceOffers.length > 0 && (
+            <PublicServiceEntrySettings practiceId={practice.id} manualApproval={policy.approvalMode === "MANUAL"}
+              services={publicServiceOffers.map(({ service }) => service)} />
           )}
           {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath}
             activePath={activeBookingPath} socialBookingLinks={socialBookingLinks} />}

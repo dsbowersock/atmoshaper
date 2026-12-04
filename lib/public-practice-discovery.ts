@@ -5,6 +5,7 @@ import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { legalPublicBookingPath, publicBookingPathForPractice, publicBookingSelectionPath } from "@/lib/public-booking-url"
+import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
 
 export const PRACTICE_DISCOVERY_PATH = "/find-a-practice"
@@ -19,14 +20,14 @@ const visibleService = {
 } satisfies Prisma.ServiceTypeWhereInput
 const discoverySelect = {
   id: true, name: true, slug: true, publicBookingStateSlug: true, publicBookingSlug: true, publicLocationLabel: true,
-  bookingPolicy: { select: { enabled: true, publicRosterConfigured: true } },
+  bookingPolicy: { select: { enabled: true, publicRosterConfigured: true, approvalMode: true } },
   memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } },
   providerBookingPolicies: { select: { providerUserId: true, publiclyBookable: true, practitionerSlug: true } },
   serviceTypes: {
     where: visibleService,
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: {
-      name: true, eligibleProviderIds: true,
+      name: true, eligibleProviderIds: true, publicEntryAction: true,
       variants: {
         where: visibleVariant,
         orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }, { id: "asc" }],
@@ -45,12 +46,15 @@ function matchesDiscoveryText(value: string | null, query: string) {
 /** Project only public names, approved location label, durations and ordinary booking links. */
 function publicPracticeListing(practice: DiscoveryCandidate, query = "") {
   if (!practice.bookingPolicy?.enabled || isAppointmentPilotPractice(practice.id) || !legalPublicBookingPath(practice)) return null
+  const approvalMode = practice.bookingPolicy.approvalMode
   const bookingPath = publicBookingPathForPractice(practice)
   const providerPolicy = new Map(practice.providerBookingPolicies.map((policy) => [policy.providerUserId, policy]))
   const publicProviders = practice.memberships.map(({ userId }) => userId)
     .filter((id) => isPublicBookingProvider(practice.bookingPolicy?.publicRosterConfigured ?? false, providerPolicy.get(id)))
   const practiceMatches = matchesDiscoveryText(practice.name, query) || matchesDiscoveryText(practice.publicLocationLabel, query)
-  const offers = practice.serviceTypes.flatMap((service) => service.variants
+  const offers = practice.serviceTypes.filter((service) =>
+    publicServiceCanSchedule(service.publicEntryAction, approvalMode),
+  ).flatMap((service) => service.variants
     .filter((variant) => (practiceMatches || matchesDiscoveryText(service.name, query) || matchesDiscoveryText(variant.name, query))
       && publicProviders.some((provider) => isServiceProviderEligible(provider, service.eligibleProviderIds, variant.eligibleProviderIds)))
     .map((variant) => ({

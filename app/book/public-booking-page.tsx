@@ -21,6 +21,7 @@ import { declineWaitlistOpeningAction } from "@/app/appointment-waitlist/actions
 import { accountClientBookingHref, isClientBookingId } from "@/lib/client-booking-access"
 import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
+import { publicServiceCallPhone, publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingLinkSource, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
 import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
@@ -161,6 +162,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
             description: true,
             cancellationPolicy: true,
             bookingRole: true,
+            publicEntryAction: true,
+            publicCallPhone: true,
             couplesBooking: true,
             roomMove: { select: { serviceTypeId: true } },
             categoryChoice: { select: { id: true, name: true, parent: { select: { name: true } } } },
@@ -323,14 +326,37 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   }
 
   const publicProviderIds = publiclyBookableProviders.map(({ userId }) => userId)
-  const primaryServices = bookableServices.filter(({ bookingRole }) => bookingRole === "PRIMARY").map((service) => ({
+  const publicPrimaryServices = bookableServices.filter(({ bookingRole }) => bookingRole === "PRIMARY").map((service) => ({
     ...service, variants: visibleOffers(service, therapist ? [therapist.userId] : publicProviderIds),
   })).filter(({ variants }) => variants.length)
+  const primaryServices = publicPrimaryServices.filter(({ publicEntryAction }) =>
+    publicServiceCanSchedule(publicEntryAction, policy.approvalMode))
+  const acceptsShareSelections = !preview && !openingPath && !reschedule
+  const showPublicActions = acceptsShareSelections && !privateBooking
+  const unavailableService = showPublicActions && requestedService
+    ? publicPrimaryServices.find(({ publicEntryAction, variants }) => !publicServiceCanSchedule(publicEntryAction, policy.approvalMode)
+      && variants.some(({ id }) => id === requestedService))
+    : undefined
+  if (unavailableService) {
+    // A stale service URL must not silently select a different online appointment.
+    const phone = unavailableService.publicEntryAction === "CALL" ? publicServiceCallPhone(unavailableService.publicCallPhone) : null
+    return (
+      <BookingShell practiceName={pageName}>
+        <BookingShellSection>
+          <AppSurface title={unavailableService.name}>
+            {phone ? <ServiceCallLink name={unavailableService.name} phone={phone} />
+              : <p>This service is currently unavailable for online booking.</p>}
+            <Link prefetch={false} className="text-sm text-primary underline" href={currentBookingPath}>See other services</Link>
+          </AppSurface>
+        </BookingShellSection>
+      </BookingShell>
+    )
+  }
+
   // Validate shared selections against the current public catalog before preserving them through sign-in.
   const selectedService = !openingPath && requestedService
     ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
   const rebookService = selectedService ? requestedService : undefined
-  const acceptsShareSelections = !preview && !openingPath && !reschedule
   const selectedLocation = acceptsShareSelections && requestedLocation
     ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
   const sharedOffer = selectedService?.variants.find(({ id }) => id === rebookService)
@@ -340,7 +366,34 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       userId === requestedProvider && (!requireClientAccount || viewerUserId)
     ))?.userId : undefined
   const linkSource = acceptsShareSelections && !privateBooking ? publicBookingLinkSource(requestedSource) : undefined
-  const source = linkSource === "discovery" && !practice.bookingPolicy?.discoveryEnabled ? undefined : linkSource
+  const source = (linkSource === "discovery" && !practice.bookingPolicy?.discoveryEnabled)
+    || (linkSource === "owned-action" && selectedService?.publicEntryAction !== "BOOK" && selectedService?.publicEntryAction !== "REQUEST")
+    ? undefined : linkSource
+  type ServiceEntryLink = { id: string; name: string } & ({ phone: string } | { action: "Book" | "Request"; path: string })
+  const serviceEntryLinks = showPublicActions && source !== "owned-action"
+    ? publicPrimaryServices.flatMap<ServiceEntryLink>((service) => {
+      if (service.publicEntryAction === "CALL") {
+        const phone = publicServiceCallPhone(service.publicCallPhone)
+        return phone ? [{ id: service.id, name: service.name, phone }] : []
+      }
+      if (!service.publicEntryAction || !publicServiceCanSchedule(service.publicEntryAction, policy.approvalMode)) return []
+      const action = service.publicEntryAction === "REQUEST" ? "Request" : "Book"
+      return service.variants.map((variant) => ({
+        id: variant.id, name: variant.name === service.name ? service.name : `${service.name} · ${variant.name}`,
+        action, path: publicBookingSelectionPath(currentBookingPath, { service: variant.id, location: selectedLocation, source: "owned-action" }),
+      }))
+    }) : []
+  const serviceEntryActions = serviceEntryLinks.length > 0 ? (
+    <BookingShellSection>
+      <AppSurface title="Service actions" contentClassName="flex flex-row flex-wrap gap-2">
+        {serviceEntryLinks.map((link) => "phone" in link
+          ? <ServiceCallLink key={link.id} name={link.name} phone={link.phone} />
+          : <Button key={link.id} asChild variant="outline" className="h-auto whitespace-normal text-left">
+            <Link prefetch={false} href={link.path}>{link.action} {link.name}</Link>
+          </Button>)}
+      </AppSurface>
+    </BookingShellSection>
+  ) : null
   const entryToken = source ? createPublicBookingEntryToken(source, practice.id, getAuthSecret()) : undefined
   const rebookReturnPath = rebookService || selectedLocation || selectedProvider || source
     ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider, source })
@@ -365,6 +418,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     || therapist?.requireClientAccount || serviceRequiresAccount || (restrictedEligibility && !notice))) {
     return (
       <BookingShell practiceName={pageName}>
+        {serviceEntryActions}
         {classSchedule}
         <BookingShellSection>
           {guestReschedule
@@ -380,6 +434,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     && !await bookingClientIsEligible(prisma, practice.id, policy.clientEligibility, { userId: viewerUserId })) {
     return (
       <BookingShell practiceName={pageName}>
+        {serviceEntryActions}
         {classSchedule}
         <BookingShellSection>
           <AppSurface title="Online appointments unavailable for this account"
@@ -398,7 +453,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       ...variant, providerIds: variant.providerIds.filter((id) => guestProviderIds.includes(id)),
     })).filter(({ providerIds }) => providerIds.length),
   })).filter(({ variants }) => variants.length)
-  const addOnServices = bookableServices.filter(({ bookingRole }) => bookingRole === "ADD_ON").map((service) => ({
+  const addOnServices = bookableServices.filter(({ bookingRole, publicEntryAction }) =>
+    bookingRole === "ADD_ON" && publicServiceCanSchedule(publicEntryAction, policy.approvalMode)).map((service) => ({
     ...service, variants: visibleOffers(service, guestProviderIds),
   })).filter(({ variants }) => variants.length)
   const providerPreferences = therapist ? [{ id: therapist.userId, label: therapist.label }] : [
@@ -571,6 +627,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
           </nav>
         </BookingShellSection>
       ) : null}
+      {serviceEntryActions}
       {classSchedule}
       {waitlistOpening?.expiresAt && (
         <BookingShellSection>
@@ -618,7 +675,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
         <BookingReplacementPicker key={reschedule} model={bookingModel} original={reschedule} />
       ) : (
         <BookingPicker
-          key={waitlistOpening?.id ?? therapist?.userId ?? practice.id}
+          key={source === "owned-action" ? `owned-action:${rebookService}` : waitlistOpening?.id ?? therapist?.userId ?? practice.id}
           model={bookingModel}
           waitlistSmsEnabled={hasWaitlistSmsDelivery()}
           previewOptionsAction={preview ? previewBookingSequenceOptions.bind(null, practice.id) : undefined}
@@ -626,6 +683,12 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       )}
     </BookingShell>
   )
+}
+
+function ServiceCallLink({ name, phone }: { name: string; phone: string }) {
+  return <Button asChild variant="outline" className="h-auto whitespace-normal text-left">
+    <a href={`tel:${phone}`}>Call about {name}</a>
+  </Button>
 }
 
 function BookingShell({ practiceName, children }: { practiceName: string; children: React.ReactNode }) {

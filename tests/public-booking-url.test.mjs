@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as bookingClientEligibility from "../lib/booking-client-eligibility.ts"
 import * as bookingPolicy from "../lib/booking-policy.js"
+import * as publicServiceEntry from "../lib/public-service-entry.js"
 import * as serviceCatalog from "../lib/service-catalog.js"
 import * as calendarResourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
@@ -85,6 +86,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/auth-env": { getAuthSecret: () => "" },
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/service-catalog": serviceCatalog,
+    "@/lib/public-service-entry": publicServiceEntry,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-resource-allocation.js": calendarResourceAllocation,
     "@/lib/public-booking-availability-cache": {},

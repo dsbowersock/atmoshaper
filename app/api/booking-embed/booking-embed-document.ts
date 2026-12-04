@@ -8,7 +8,7 @@ type BookingEmbed = {
   name: string
   bookingPath: string
   services: EmbedChoice[]
-  selectedService?: { id: string; cancellationPolicy: string | null }
+  selectedService?: { id: string; cancellationPolicy: string | null; request?: boolean }
   locations: EmbedChoice[]
   selectedLocation?: string
   providers: EmbedChoice[]
@@ -71,7 +71,7 @@ export function bookingEmbedResponse(model?: BookingEmbed, status = 200) {
     <h2>Booking rules</h2>
     <ul>${model.rules.map((rule) => `<li>${escape(rule)}</li>`).join("")}</ul>
     ${model.selectedService?.cancellationPolicy ? `<p class="policy">Cancellation policy. ${escape(model.selectedService.cancellationPolicy)}</p>` : ""}
-    ${destination ? `<a class="book" href="${escape(destination)}" target="_blank" rel="noopener noreferrer">Continue to booking</a>` : ""}
+    ${destination ? `<a class="book" href="${escape(destination)}" target="_blank" rel="noopener noreferrer">${model.selectedService?.request ? "Continue to request" : "Continue to booking"}</a>` : ""}
   ` : "<p>Online booking is currently unavailable.</p>"
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

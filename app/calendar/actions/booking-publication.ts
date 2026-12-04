@@ -2,6 +2,9 @@
 
 import { notFound, redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
+import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { publicServiceCallPhone, publicServiceCanSchedule } from "@/lib/public-service-entry"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { canEnablePublicPracticeDiscovery } from "@/lib/public-practice-discovery"
@@ -34,7 +37,7 @@ async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: strin
       slug: true,
       publicBookingSlug: true,
       publicBookingStateSlug: true,
-      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true } },
+      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true, approvalMode: true } },
     },
   })
   if (!practice) notFound()
@@ -128,7 +131,7 @@ export async function setPublicBookingPublication(formData: FormData) {
           clientVisible: true,
           serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
         },
-        select: { id: true },
+        select: { id: true, serviceType: { select: { publicEntryAction: true } } },
       })
       if (variants.length === 0) return { practice, status: "needs-service" }
       // Legacy live pages keep their roster fallback. New publications require
@@ -137,12 +140,14 @@ export async function setPublicBookingPublication(formData: FormData) {
         return { practice, status: "needs-roster" }
       }
 
+      const approvalMode = normalizeBookingPolicy(practice.bookingPolicy).approvalMode
       const venues = await tx.practiceFixedLocation.findMany({
         where: { practiceId, published: true }, select: { id: true },
       })
       let hasAvailableTime = false
       for (const fixedLocationId of venues.length ? venues.map(({ id }) => id) : [undefined]) {
-        for (const { id } of variants) {
+        for (const { id, serviceType } of variants) {
+          if (!publicServiceCanSchedule(serviceType.publicEntryAction, approvalMode)) continue
           const { options } = await publicBookingSequenceOptions({
             practiceId, fixedLocationId, primaryServiceVariantId: id, requestedPressureLevel: 3,
             viewerUserId: userId, maxOptions: 1, draftPreview: true, publicationCheck: true, db: tx,
@@ -164,6 +169,54 @@ export async function setPublicBookingPublication(formData: FormData) {
     })
     return { practice, status: publish ? "published" : "draft" }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 })
+  finishPublication(result.practice, result.status)
+}
+
+/** Save an explicit primary-service action under the same practice and roster as public booking. */
+export async function savePublicServiceEntryAction(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const serviceId = fieldString(formData, "serviceId")
+  const choice = fieldString(formData, "publicEntryAction")
+  if (isAppointmentPilotPractice(practiceId) || !["DEFAULT", "BOOK", "REQUEST", "CALL"].includes(choice)) notFound()
+
+  const result = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    const publicEntryAction = choice === "BOOK" || choice === "REQUEST" || choice === "CALL" ? choice : null
+    const publicCallPhone = publicEntryAction === "CALL" ? publicServiceCallPhone(formData.get("publicCallPhone")) : null
+    if (publicEntryAction === "CALL" && !publicCallPhone) return { practice, status: "service-action-phone" }
+    const policy = normalizeBookingPolicy(practice.bookingPolicy)
+    if (publicEntryAction === "REQUEST" && policy.approvalMode !== "MANUAL") return { practice, status: "service-action-approval" }
+    if (!practice.bookingPolicy?.enabled || !await hasPracticeClientScheduling(tx, practiceId)) {
+      return { practice, status: "service-action-unavailable" }
+    }
+
+    const service = await tx.serviceType.findFirst({
+      where: { id: serviceId, practiceId },
+      select: {
+        active: true, clientVisible: true, bookingRole: true, eligibleProviderIds: true,
+        variants: { where: { active: true, clientVisible: true }, select: { eligibleProviderIds: true } },
+      },
+    })
+    if (!service) notFound()
+    if (publicEntryAction) {
+      const [members, providerPolicies] = await Promise.all([
+        tx.practiceMembership.findMany({ where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } }),
+        tx.providerBookingPolicy.findMany({ where: { practiceId }, select: { providerUserId: true, publiclyBookable: true } }),
+      ])
+      const policiesByProvider = new Map(providerPolicies.map((row) => [row.providerUserId, row]))
+      const eligible = service.active && service.clientVisible && service.bookingRole === "PRIMARY"
+        && members.some(({ userId }) => isPublicBookingProvider(policy.publicRosterConfigured, policiesByProvider.get(userId))
+          && service.variants.some((variant) => isServiceProviderEligible(userId, service.eligibleProviderIds, variant.eligibleProviderIds)))
+      if (!eligible) return { practice, status: "service-action-unavailable" }
+    }
+
+    await tx.serviceType.update({ where: { id: serviceId, practiceId }, data: { publicEntryAction, publicCallPhone } })
+    // Fence stale availability fallback entries from before this publication change.
+    await tx.practice.update({ where: { id: practiceId }, data: { updatedAt: new Date() } })
+    return { practice, status: "service-action-saved" }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   finishPublication(result.practice, result.status)
 }
 

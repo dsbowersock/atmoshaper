@@ -91,13 +91,14 @@ test("client availability shows a 30-minute appointment and excludes private-tim
     bufferBeforeMinutes: 0,
     serviceType: { name: "Stretch", bookingRole: "ADD_ON", eligibleProviderIds: [] },
   }
+  let approvalMode = "MANUAL"
   let providerBlocks = []
   let resourceBlocks = []
   const query = (rows = []) => ({ findMany: async () => rows })
   const db = {
     practice: { findUnique: async () => ({
       timezone: "UTC",
-      bookingPolicy: { enabled: true, maxAdvanceDays: 1 },
+      bookingPolicy: { enabled: true, maxAdvanceDays: 1, approvalMode },
       memberships: [{ userId: "provider", user: { name: "Provider" } }],
       providerBookingPolicies: [],
     }) },
@@ -162,6 +163,17 @@ test("client availability shows a 30-minute appointment and excludes private-tim
   primary.bufferAfterMinutes = 5
   addOn.bufferBeforeMinutes = 0
   assert.deepEqual(await options([addOn.id]), [])
+
+  primary.serviceType.publicEntryAction = "REQUEST"
+  assert.equal((await options())[0].status, "REQUESTED")
+  approvalMode = "AUTO_CONFIRM"
+  await assert.rejects(options(), /Choose available booking services/)
+
+  primary.serviceType.publicEntryAction = "CALL"
+  await assert.rejects(options(), /Choose available booking services/)
+
+  primary.serviceType.publicEntryAction = "BOOK"
+  assert.equal((await options())[0].status, "CONFIRMED")
 })
 
 test("provider-specific variants only offer valid assignments and bind the displayed visit price", async () => {

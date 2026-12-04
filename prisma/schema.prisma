@@ -482,6 +482,12 @@ enum ServiceBookingRole {
   ADD_ON
 }
 
+enum ServicePublicEntryAction {
+  BOOK
+  REQUEST
+  CALL
+}
+
 enum BookingGroupStatus {
   REQUESTED
   CONFIRMED
@@ -2877,6 +2883,8 @@ model ServiceType {
   bufferMinutes   Int           @default(0)
   clientVisible   Boolean       @default(true)
   bookingRole     ServiceBookingRole @default(PRIMARY)
+  publicEntryAction ServicePublicEntryAction?
+  publicCallPhone String?
   countsTowardMassageCapacity Boolean @default(true)
   classEligible   Boolean       @default(false)
   couplesBooking  Boolean       @default(false)
