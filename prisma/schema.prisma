@@ -2689,6 +2689,7 @@ model Practice {
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  walkIns           PracticeWalkIn[]
   waitlistCancellationReleases BookingWaitlistCancellationRelease[]
   waitlistTimedOffers BookingWaitlistTimedOffer[]
   stripeMerchant PracticeStripeMerchant?
@@ -2711,6 +2712,7 @@ model PracticeFixedLocation {
   updatedAt   DateTime @updatedAt
   practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   appointments Appointment[]
+  walkIns      PracticeWalkIn[]
 
   @@unique([id, practiceId])
   @@index([practiceId, published])
@@ -3112,6 +3114,7 @@ model Appointment {
   stripePayment    AppointmentStripePayment?
   squarePayment    AppointmentSquarePayment?
   departures       PracticeAppointmentDeparture[]
+  walkIn           PracticeWalkIn?
 
   @@index([practiceId, startsAt])
   @@index([status, startsAt])
@@ -3120,6 +3123,30 @@ model Appointment {
   @@index([serviceVariantId])
   @@index([bookingGroupId, bookingGroupOrder])
   @@index([originalSquareMerchantId])
+}
+
+enum PracticeWalkInStatus {
+  WAITING
+  LEFT
+  BOOKED
+}
+
+// An on-site arrival is separate from requests to hear about future openings.
+model PracticeWalkIn {
+  id                String               @id @default(cuid())
+  practiceId        String
+  fixedLocationId   String?
+  clientName        String               @db.VarChar(80)
+  arrivedAt         DateTime             @default(now())
+  countdownEndsAt   DateTime?
+  status            PracticeWalkInStatus @default(WAITING)
+  appointmentId     String?              @unique
+  updatedAt         DateTime             @updatedAt
+  practice          Practice             @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  fixedLocation     PracticeFixedLocation? @relation(fields: [fixedLocationId, practiceId], references: [id, practiceId], onDelete: NoAction)
+  appointment       Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([practiceId, fixedLocationId, status, arrivedAt], map: "PracticeWalkIn_queue_idx")
 }
 
 // One transport attempt per notice occurrence, even when the channel preference changes.
