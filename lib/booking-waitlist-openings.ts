@@ -150,7 +150,7 @@ async function evaluateWaitlistOpening(
       practiceId: entry.practiceId, primaryServiceVariantId,
       addOnServiceVariantIds: entry.addOnServiceVariantIds, requestedPressureLevel: entry.requestedPressureLevel,
       preferredProviderId: providerUserId, ...scope, now, maxOptions: 1, db,
-      viewerUserId: userId, draftPreview: access === "private",
+      viewerUserId: userId, verifiedPracticeClientId: entry.practiceClientId, draftPreview: access === "private",
     })
     const [option] = context.options
     if (!option || !fitsEntry(entry, option, context.practice)) return null
@@ -345,6 +345,7 @@ async function findOpening(
         practiceId: practice.id, primaryServiceVariantId, addOnServiceVariantIds: entry.addOnServiceVariantIds,
         requestedPressureLevel: entry.requestedPressureLevel, preferredProviderId, viewerUserId, fixedLocationId: locationId ?? undefined,
         now, maxOptions: Number.MAX_SAFE_INTEGER, db: tx, draftPreview: access === "private",
+        verifiedPracticeClientId: entry.practiceClientId,
         release: { startsAt, endsAt, matches: match },
       })
       const paid = context.practice.bookingPaymentMode === "FULL_PREPAYMENT" || context.practice.bookingPaymentMode === "CARD_TO_RESERVE"

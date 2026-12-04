@@ -48,7 +48,8 @@ import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { readProviderBookingWorkload } from "@/lib/provider-booking-workload"
 import { lockedBookingPaymentMode, practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
 import { CARD_RESERVE_POLICY, cardReserveQuote, cardReserveTermsKey, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
@@ -888,30 +889,9 @@ export async function assertProviderBookingPolicyLimits({
   timeZone: string
   excludeAppointmentId?: string
 }) {
-  const existingAppointments = await tx.appointment.findMany({
-    where: {
-      practiceId,
-      therapistId: provider.userId,
-      ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
-      status: { in: ["REQUESTED", "CONFIRMED"] },
-      NOT: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } },
-    },
-    select: {
-      therapistId: true,
-      event: { select: { startsAt: true, endsAt: true } },
-      status: true,
-      requestedPressureLevel: true,
-      massageCapacityMinutes: true,
-    },
+  const existingBookings = await readProviderBookingWorkload(tx, {
+    practiceId, providerUserIds: [provider.userId], earliestStart: startsAt, now: new Date(), excludeAppointmentId,
   })
-  const existingBookings = existingAppointments.map((appointment) => ({
-    providerUserId: appointment.therapistId,
-    startsAt: appointment.event.startsAt,
-    endsAt: appointment.event.endsAt,
-    status: appointment.status,
-    requestedPressureLevel: appointment.requestedPressureLevel,
-    massageCapacityMinutes: appointment.massageCapacityMinutes,
-  }))
   const capacityRules = await tx.providerBookingCapacityRule.findMany({
     where: { practiceId, providerUserId: provider.userId, active: true },
   })
@@ -1059,6 +1039,7 @@ async function createBookingSequenceMutation({
     // A successive visit has explicit assignments, so search only the submitted day and
     // arrival. This accepts late dates even if earlier availability filled the public grid.
     const successiveServices = publicRequest?.selection.successiveServices
+    const verifiedPracticeClientId = notice?.entry.practiceClientId ?? (waitlistEntryId ? practiceClientId : undefined)
     const context = await publicBookingSequenceOptions({
       practiceId,
       ...(successiveServices && { successiveServices, successiveStartsAt: startsAt.toISOString() }),
@@ -1067,6 +1048,8 @@ async function createBookingSequenceMutation({
       requestedPressureLevel,
       preferredProviderId,
       viewerUserId: userId,
+      verifiedPracticeClientId,
+      eligibilityUserId: waitlistEntryId ? null : userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       exactOpening,
       fixedLocationId: publicRequest?.selection.fixedLocationId ?? staffFixedLocationId,
@@ -1108,6 +1091,9 @@ async function createBookingSequenceMutation({
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    // Publication may write only the policy row. Lock it as well as the practice
+    // so a client booking can retry against changed admission rules.
+    await tx.$queryRaw`SELECT id FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE`
     const venue = context.fixedLocation
     const mobileVisit = context.mobileVisit
     let admitsMobileVisit: ReturnType<typeof mobileVisitAvailability> | null = null
@@ -1123,6 +1109,9 @@ async function createBookingSequenceMutation({
       admitsMobileVisit = mobileVisitAvailability(context.practice.timezone, current.weeklyHours)
     }
     const attendee = publicRequest?.selection.attendee
+    if (attendee && context.policy.clientEligibility !== "ANY_CLIENT") {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "Contact the practice to book for someone else.")
+    }
     const couplesBooking = option.couplesBooking === true
     if (attendee) {
       // Practice and provider settings writers take the conflicting practice lock.
@@ -1652,9 +1641,7 @@ async function createBookingSequenceMutation({
   // state is returned from the successful attempt and never accumulated outside it.
   let result: Awaited<ReturnType<typeof mutate>>
   try {
-    result = publicRequest
-      ? await runCommerceTransaction(prisma, mutate)
-      : await prisma.$transaction(mutate)
+    result = await runCommerceTransaction(prisma, mutate)
   } catch (error) {
     if (!publicRequest || !isPrismaUniqueConstraintError(error)) throw error
     const replay = await publicBookingReplayIfPresent(publicRequest)

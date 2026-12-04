@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto"
+import { expect, test, type Page } from "@playwright/test"
+import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
+import { prisma } from "../../lib/prisma"
+import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+
+const main = (page: Page) => page.locator("main:visible")
+
+/** A populated disposable practice drives the production staff and client routes. */
+async function bookingPolicyPractice(ownerPage: Page, baseURL: string, initialHours = true) {
+  const id = `booking-policy-${randomUUID()}`
+  const [owner, newcomer, returning] = ["owner", "new", "returning"].map((role) => ({
+    id: `${id}-${role}`, name: `Synthetic ${role}`, email: `${id}-${role}@example.invalid`, authSessionVersion: 0,
+  }))
+  const day = new Date(Date.now() + 2 * 86_400_000)
+  const date = day.toISOString().slice(0, 10)
+  const start = new Date(`${date}T10:00:00Z`)
+  const end = new Date(`${date}T10:30:00Z`)
+  const variantId = `${id}-variant`
+  await prisma.$transaction([
+    ...[owner, newcomer, returning].map((user) => prisma.user.create({ data: {
+      ...user, emailVerified: new Date(), legalAcceptances: {
+        create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })),
+      },
+    } })),
+    prisma.membershipSubscription.create({ data: {
+      userId: owner.id, stripeSubscriptionId: id, stripeCustomerId: id, membershipLevel: "SUPPORTER", status: "active",
+      currentPeriodEnd: new Date(Date.now() + 3_600_000),
+    } }),
+    prisma.practice.create({ data: {
+      id, slug: id, name: "Synthetic policy studio", timezone: "UTC", publicLocationLabel: "Main studio",
+      bookingPolicy: { create: { enabled: true, approvalMode: "AUTO_CONFIRM" } },
+      memberships: { create: { userId: owner.id, role: "OWNER" } },
+      ...(initialHours && { availabilityRules: { create: {
+        therapistId: owner.id, dayOfWeek: day.getUTCDay(), startMinute: 600, endMinute: 690, timezone: "UTC",
+      } } }),
+    } }),
+  ])
+  const service = await prisma.serviceType.create({ data: {
+    practiceId: id, name: "Policy massage", durationMinutes: 30,
+    variants: { create: { id: variantId, name: "Standard", durationMinutes: 30, priceCents: 5500 } },
+  } })
+  // Older guest appointments are identified through the client’s verified account address.
+  const practiceClient = await prisma.practiceClient.create({ data: { practiceId: id, email: returning.email.toUpperCase() } })
+  const settingsPath = `/calendar/booking?practice=${id}`
+  await installSignedInSessionCookie(ownerPage.context(), baseURL, owner)
+
+  async function appointment(startsAt: Date, endsAt: Date, status: "CONFIRMED" | "COMPLETED", title: string) {
+    await prisma.calendarEvent.create({ data: {
+      practiceId: id, ownerUserId: owner.id, title, kind: "APPOINTMENT", visibility: "PRACTICE", timezone: "UTC",
+      startsAt, endsAt, status, blocksAvailability: true,
+      appointment: { create: {
+        practiceId: id, therapistId: owner.id, practiceClientId: practiceClient.id, serviceTypeId: service.id,
+        serviceVariantId: variantId, serviceName: title, startsAt, endsAt, status, requestedPressureLevel: 3,
+        massageCapacityMinutes: 30,
+      } },
+    } })
+  }
+
+  return {
+    id, date, start, end, owner, newcomer, returning, variantId, settingsPath, appointment,
+    async times(client: Page) {
+      const response = await client.request.post(`/api/book/${id}/sequence-options`, {
+        data: { primaryServiceVariantId: variantId, requestedPressureLevel: 3 },
+      })
+      expect(response.ok()).toBeTruthy()
+      const result = await response.json() as { options: { startsAt: string }[] }
+      return result.options.map(({ startsAt }) => startsAt)
+    },
+    async cleanup() {
+      await prisma.practice.delete({ where: { id } })
+      const userIds = [owner.id, newcomer.id, returning.id]
+      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+    },
+  }
+}
+
+async function chooseFirstTime(page: Page, practiceId: string, date: string) {
+  await page.goto(`/book/${practiceId}`)
+  const chooseTime = main(page).getByRole("button", { name: "Choose time", exact: true })
+  await expect(async () => {
+    if (!await chooseTime.isVisible()) await main(page).getByRole("button", { name: "Continue", exact: true }).click()
+    await expect(chooseTime).toBeVisible({ timeout: 800 })
+  }).toPass()
+  await chooseTime.click()
+  const datePicker = main(page).getByRole("button", { name: "Choose availability date" })
+  await expect(datePicker).toBeVisible()
+  if (!await main(page).locator(`[data-public-booking-day="${date}"]`).isVisible()) {
+    await datePicker.click()
+    await page.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+  }
+  await main(page).getByRole("button", { name: /^10:00\sAM–10:30\sAM$/ }).click()
+}
+
+test("client eligibility filters current public times and invalidates a stale selection", async ({ page, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")
+  test.setTimeout(150_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const contexts = await Promise.all([practice.newcomer, practice.returning].map(async (user) => {
+    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+    await installSignedInSessionCookie(context, baseURL, user)
+    return context
+  }))
+  const [firstVisit, returningVisit] = await Promise.all(contexts.map((context) => context.newPage()))
+  const guestContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  const guest = await guestContext.newPage()
+
+  async function saveEligibility(label: string) {
+    await page.goto(practice.settingsPath)
+    await main(page).getByLabel("Online appointment eligibility").selectOption({ label }, { timeout: 5_000 })
+    const saved = page.waitForResponse((response) => response.url().includes(practice.settingsPath) && response.request().method() === "POST")
+    await main(page).getByRole("button", { name: "Save booking policy" }).press("Enter")
+    expect(await (await saved).finished()).toBeNull()
+    await page.reload()
+    await expect(main(page).getByLabel("Online appointment eligibility").locator("option:checked")).toHaveText(label)
+  }
+
+  try {
+    const previousStart = new Date(Date.now() - 3 * 86_400_000)
+    await practice.appointment(previousStart, new Date(+previousStart + 30 * 60_000), "COMPLETED", "Synthetic completed visit")
+    await practice.appointment(new Date(+practice.start + 60 * 60_000), new Date(+practice.end + 60 * 60_000), "CONFIRMED", "Retained policy visit")
+    await chooseFirstTime(firstVisit, practice.id, practice.date)
+    await saveEligibility("Returning clients only")
+    const sharedPath = `/book/${practice.id}?service=${practice.variantId}`
+    const embed = await guest.request.get(`/api/booking-embed/${practice.id}?service=${practice.variantId}`)
+    expect(embed.ok()).toBeTruthy()
+    const embedHtml = await embed.text()
+    expect(embedHtml).toContain("Continue to booking and sign in to see available times.")
+    expect(embedHtml).toContain(`href="${sharedPath}"`)
+    await guest.goto(sharedPath)
+    await expect(main(guest).getByText("This practice accepts online appointments from returning clients only.", { exact: false })).toBeVisible()
+    const signIn = await main(guest).getByRole("link", { name: "Sign in", exact: true }).getAttribute("href")
+    expect(new URL(signIn ?? "", baseURL).searchParams.get("callbackUrl")).toBe(sharedPath)
+    const guestAvailability = await guest.request.post(`/api/book/${practice.id}/sequence-options`, {
+      data: { primaryServiceVariantId: practice.variantId, requestedPressureLevel: 3 },
+    })
+    expect(guestAvailability.status()).toBe(401)
+    expect(guestAvailability.headers()["cache-control"]).toBe("private, no-store")
+    expect(await practice.times(firstVisit)).toEqual([])
+    expect(await practice.times(returningVisit)).toContain(practice.start.toISOString())
+    await returningVisit.goto(sharedPath)
+    await expect(main(returningVisit).getByRole("button", { name: /^(Continue|Choose time)$/ }).first()).toBeVisible()
+    await main(firstVisit).getByRole("button", { name: "Book selected time" }).click()
+    await expect(main(firstVisit).getByRole("button", { name: "Refresh times" })).toBeVisible()
+
+    await saveEligibility("New clients only")
+    expect(await practice.times(returningVisit)).toEqual([])
+    expect(await practice.times(firstVisit)).toContain(practice.start.toISOString())
+    await chooseFirstTime(firstVisit, practice.id, practice.date)
+    await main(firstVisit).getByRole("button", { name: "Book selected time" }).click()
+    await expect(main(firstVisit).getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+    await page.goto(`/calendar?practice=${practice.id}&date=${practice.date}&view=agenda`)
+    await expect(main(page).getByText("Retained policy visit", { exact: true }).first()).toBeVisible()
+  } finally {
+    await Promise.all([...contexts, guestContext].map((context) => context.close()))
+    await practice.cleanup()
+  }
+})
+
+test("staff schedule, notice, advance, and massage workload settings stay in sync with booking", async ({ page, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")
+  test.setTimeout(150_000)
+  const practice = await bookingPolicyPractice(page, baseURL, false)
+  const clientContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  await installSignedInSessionCookie(clientContext, baseURL, practice.newcomer)
+  const client = await clientContext.newPage()
+  const availabilityPath = `/calendar/availability?practice=${practice.id}`
+
+  async function saveWindow(noticeMinutes: string, advanceDays: string) {
+    await page.goto(practice.settingsPath)
+    await main(page).getByLabel("Minimum notice minutes").fill(noticeMinutes)
+    await main(page).getByLabel("Max advance days").fill(advanceDays)
+    await submitSettings("Save booking policy")
+  }
+
+  async function submitSettings(label: string) {
+    const saved = page.waitForResponse((response) => response.url().includes("/calendar/") && response.request().method() === "POST")
+    await main(page).getByRole("button", { name: label, exact: true }).press("Enter")
+    expect(await (await saved).finished()).toBeNull()
+  }
+
+  async function rejectSelectedTime() {
+    await main(client).getByRole("button", { name: "Book selected time" }).click()
+    await expect(main(client).getByRole("button", { name: "Refresh times" })).toBeVisible()
+  }
+
+  try {
+    expect(await practice.times(client)).toEqual([])
+    await page.goto(availabilityPath)
+    const recurring = main(page).locator("form").filter({ has: page.getByRole("button", { name: "Add weekly hours" }) })
+    await recurring.getByRole("combobox").filter({ hasText: "Monday" }).click()
+    const day = practice.start.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })
+    await page.getByRole("option", { name: day, exact: true }).click()
+    await recurring.getByLabel("Start", { exact: true }).fill("10:00")
+    await recurring.getByLabel("End", { exact: true }).fill("11:30")
+    await submitSettings("Add weekly hours")
+    await expect.poll(() => practice.times(client)).toContain(practice.start.toISOString())
+
+    await chooseFirstTime(client, practice.id, practice.date)
+    await saveWindow("5760", "7")
+    expect(await practice.times(client)).toEqual([])
+    await rejectSelectedTime()
+    await saveWindow("0", "1")
+    expect(await practice.times(client)).toEqual([])
+    await saveWindow("0", "7")
+    expect(await practice.times(client)).toContain(practice.start.toISOString())
+
+    await practice.appointment(new Date(+practice.start + 60 * 60_000), new Date(+practice.end + 60 * 60_000), "CONFIRMED", "Existing workload visit")
+    await chooseFirstTime(client, practice.id, practice.date)
+    await main(page).getByRole("tab", { name: "Capacity" }).click()
+    await main(page).locator('input[name="capacityMaxMinutes0"]').fill("30")
+    await submitSettings("Save capacity rules")
+    expect(await practice.times(client)).toEqual([])
+    await rejectSelectedTime()
+    await main(page).getByRole("tab", { name: "Capacity" }).click()
+    await main(page).locator('input[name="capacityMaxMinutes0"]').clear()
+    await submitSettings("Save capacity rules")
+    expect(await practice.times(client)).toContain(practice.start.toISOString())
+
+    await chooseFirstTime(client, practice.id, practice.date)
+    await page.goto(availabilityPath)
+    await main(page).getByRole("tab", { name: "Overrides" }).click()
+    await main(page).getByLabel("Date", { exact: true }).fill(practice.date)
+    await main(page).getByRole("combobox").filter({ hasText: "Open interval" }).click()
+    await page.getByRole("option", { name: "Closed", exact: true }).click()
+    await submitSettings("Add override")
+    expect(await practice.times(client)).toEqual([])
+    await rejectSelectedTime()
+  } finally {
+    await clientContext.close()
+    await practice.cleanup()
+  }
+})
+
+test("earlier visits still use the provider’s workload allowance", async ({ request }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  const id = `policy-red-${randomUUID()}`
+  const owner = { id, name: "Policy RED", email: `${id}@example.invalid`, authSessionVersion: 0 }
+  await prisma.user.create({ data: { ...owner, emailVerified: new Date(), legalAcceptances: {
+    create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })),
+  } } })
+  try {
+    await prisma.membershipSubscription.create({ data: { userId: id, stripeSubscriptionId: id, stripeCustomerId: id,
+      membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3600000) } })
+    const now = new Date()
+    const period = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", hourCycle: "h23" }).format(now)
+    const timezone = Number(period) >= 22 || Number(period) < 2 ? "America/Los_Angeles" : "UTC"
+    const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(now))
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(now)
+    await prisma.practice.create({ data: { id, slug: id, name: "Policy RED studio", timezone,
+      bookingPolicy: { create: { enabled: true, approvalMode: "AUTO_CONFIRM" } },
+      memberships: { create: { userId: id, role: "OWNER" } },
+      providerBookingPolicies: { create: { providerUserId: id, dailyAppointmentLimit: 1 } },
+      availabilityRules: { create: { therapistId: id, dayOfWeek: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekday),
+        timezone, startMinute: (h + 1) * 60, endMinute: (h + 2) * 60 } },
+    } })
+    const client = await prisma.practiceClient.create({ data: { practiceId: id, userId: id } })
+    const service = await prisma.serviceType.create({ data: { practiceId: id, name: "Policy RED massage", durationMinutes: 30,
+      variants: { create: { id, name: "Standard", durationMinutes: 30 } } } })
+    const end = new Date(+now - 15 * 60_000)
+    const startsAt = new Date(+end - 30 * 60_000)
+    await prisma.calendarEvent.create({ data: { practiceId: id, ownerUserId: id, title: "Earlier visit", kind: "APPOINTMENT",
+      visibility: "PRACTICE", timezone, startsAt, endsAt: end, status: "CONFIRMED", blocksAvailability: true,
+      appointment: { create: { practiceId: id, therapistId: id, practiceClientId: client.id, serviceTypeId: service.id,
+        serviceVariantId: id, startsAt, endsAt: end, status: "CONFIRMED", massageCapacityMinutes: 30 } } } })
+    const availability = await request.post(`/api/book/${id}/sequence-options`, { data: { primaryServiceVariantId: id, requestedPressureLevel: 3 } })
+    expect(availability.ok()).toBeTruthy()
+    expect((await availability.json()).options).toEqual([])
+  } finally {
+    await prisma.practice.deleteMany({ where: { id } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: id } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: id } })
+    await prisma.user.deleteMany({ where: { id } })
+  }
+})

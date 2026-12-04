@@ -21,8 +21,9 @@ import {
 import { revalidateCalendarRoutes } from "./revalidation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { appointmentNoticeTiming } from "@/lib/appointment-notice-preferences"
-import { BOOKING_POLICY_DEFAULTS } from "@/lib/booking-policy"
+import { BOOKING_POLICY_DEFAULTS, normalizeBookingClientEligibility } from "@/lib/booking-policy"
 import {
   normalizePublicBookingSlug,
   normalizePublicBookingStateSlug,
@@ -76,6 +77,10 @@ export async function saveBookingPolicy(formData: FormData) {
       ? "HIGHEST_SERVICE_PRICE" as const : "LONGEST_WAITING" as const,
   } : {}
 
+  // An older in-flight settings form cannot reset a newer eligibility choice.
+  const clientPolicy = formData.has("clientEligibility") ? {
+    clientEligibility: normalizeBookingClientEligibility(fieldString(formData, "clientEligibility")),
+  } : {}
   const confirmation = formData.get("confirmationDelayMinutes")
   const reminder = formData.get("reminderLeadMinutes")
   const confirmationDelayMinutes = appointmentNoticeTiming(confirmation, 0)
@@ -135,6 +140,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         allowBookingForOthers: fieldBoolean(formData, "allowBookingForOthers"),
+        ...clientPolicy,
         ...classWaitlistPolicy,
         ...waitlistPolicy,
         ...waitlistCutoff,
@@ -155,6 +161,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         allowBookingForOthers: fieldBoolean(formData, "allowBookingForOthers"),
+        ...clientPolicy,
         ...classWaitlistPolicy,
         ...waitlistPolicy,
         ...waitlistCutoff,
@@ -225,6 +232,11 @@ export async function saveProviderBookingPolicy(formData: FormData) {
   await assertPracticeTherapist(practiceId, providerUserId)
 
   await prisma.$transaction(async (tx) => {
+    // Availability caches and in-flight bookings both observe provider policy writes.
+    await lockPractitionerCalendar(tx, [providerUserId])
+    const member = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    assertCanManageTherapistSchedule(member.role, userId, providerUserId)
+    await assertPracticeTherapist(practiceId, providerUserId, tx)
     const settings = {
       displayLabel: fieldString(formData, "displayLabel") || null,
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
@@ -277,6 +289,11 @@ export async function saveProviderCapacityRules(formData: FormData) {
   }).filter(Boolean) as Prisma.ProviderBookingCapacityRuleCreateManyInput[]
 
   await prisma.$transaction(async (tx) => {
+    // Availability caches and in-flight bookings both observe provider policy writes.
+    await lockPractitionerCalendar(tx, [providerUserId])
+    const member = await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+    assertCanManageTherapistSchedule(member.role, userId, providerUserId)
+    await assertPracticeTherapist(practiceId, providerUserId, tx)
     await tx.providerBookingCapacityRule.deleteMany({
       where: { practiceId, providerUserId },
     })

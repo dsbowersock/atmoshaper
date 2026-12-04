@@ -184,6 +184,7 @@ export async function previewBookingSequenceOptions(practiceId: string, selectio
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       draftPreview: true,
+      eligibilityPreview: true,
       db: tx,
     })
     return options
