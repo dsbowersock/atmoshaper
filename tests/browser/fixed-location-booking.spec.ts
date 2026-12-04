@@ -254,6 +254,7 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
   const guest = (role: string) => ({ name: `Waitlist ${role}`, email: `venue-${role}-${run}@example.invalid` })
   const strictGuest = guest("required")
   const flexibleGuest = guest("flexible")
+  const preferredGuest = guest("preferred")
   const early = new Date(Date.now() + 2 * 86_400_000)
   early.setUTCHours(14, 0, 0, 0)
   const finish = new Date(+early + 30 * 60_000)
@@ -295,6 +296,17 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
     await expect(target.getByRole("button", { name: "Book selected time" })).toBeEnabled()
   }
 
+  async function cancelBooking(appointmentId: string) {
+    await page.goto(`/calendar/my-bookings?appointment=${appointmentId}`)
+    const confirmCancel = page.getByRole("button", { name: "Yes, cancel booking" })
+    await expect(async () => {
+      if (!(await confirmCancel.isVisible())) await page.getByRole("button", { name: "Cancel booking", exact: true }).click()
+      await expect(confirmCancel).toBeVisible({ timeout: 600 })
+    }).toPass()
+    await confirmCancel.click()
+    await expect(page.getByText("Your booking was cancelled.")).toBeVisible()
+  }
+
   try {
     await prisma.user.create({ data: { ...owner, emailVerified: new Date(),
       legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -324,12 +336,13 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
     })
     const [variant] = service.variants
     const ownerClient = await prisma.practiceClient.create({ data: { practiceId, userId: owner.id } })
-    const cancelled = await prisma.calendarEvent.create({ data: {
+    const blockedBooking = (startsAt: Date, endsAt: Date, fixedLocationId: string) => prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", status: "CONFIRMED", title: "Synthetic existing appointment",
-      startsAt: early, endsAt: finish, blocksAvailability: true, timezone: "UTC",
+      startsAt, endsAt, blocksAvailability: true, timezone: "UTC",
       appointment: { create: { practiceId, therapistId: owner.id, practiceClientId: ownerClient.id, serviceTypeId: service.id,
-        serviceVariantId: variant.id, fixedLocationId: westId, startsAt: early, endsAt: finish, status: "CONFIRMED" } },
+        serviceVariantId: variant.id, fixedLocationId, startsAt, endsAt, status: "CONFIRMED" } },
     }, include: { appointment: true } })
+    const cancelled = await blockedBooking(early, finish, westId)
 
     await join(strictPage, strictGuest, "REQUIRED")
     await join(flexiblePage, flexibleGuest, "PREFERRED")
@@ -337,14 +350,7 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
     const flexibleManagement = flexiblePage.url()
 
     await installSignedInSessionCookie(page.context(), baseURL, owner)
-    await page.goto(`/calendar/my-bookings?appointment=${cancelled.appointment!.id}`)
-    const confirmCancel = page.getByRole("button", { name: "Yes, cancel booking" })
-    await expect(async () => {
-      if (!(await confirmCancel.isVisible())) await page.getByRole("button", { name: "Cancel booking", exact: true }).click()
-      await expect(confirmCancel).toBeVisible({ timeout: 600 })
-    }).toPass()
-    await confirmCancel.click()
-    await expect(page.getByText("Your booking was cancelled.")).toBeVisible()
+    await cancelBooking(cancelled.appointment!.id)
     await expect.poll(async () => (await openingMessages()).map(({ recipient }) => recipient)).toEqual([flexibleGuest.email])
 
     const opening = linkFrom((await openingMessages())[0].data)
@@ -368,6 +374,24 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
     await expect(flexiblePage.getByText("Booked", { exact: true })).toBeVisible()
     await strictPage.goto(strictManagement)
     await expect(strictPage.getByText("Active", { exact: true })).toBeVisible()
+
+    // Both venues now fit. The requested venue wins even though East sorts first
+    // and the released provider was previously scheduled there.
+    const laterStart = new Date(`${date}T15:00:00Z`)
+    const laterEnd = new Date(`${date}T15:30:00Z`)
+    const earlierBooking = await blockedBooking(laterStart, laterEnd, eastId)
+    const preferredClient = await prisma.practiceClient.create({ data: { practiceId, email: preferredGuest.email } })
+    await prisma.bookingWaitlistEntry.create({ data: {
+      practiceId, practiceClientId: preferredClient.id, requestedPressureLevel: 3, primaryServiceVariantId: variant.id,
+      preferredLocationId: westId, locationPreference: "PREFERRED",
+      requestWindows: [{ startsAt: laterStart.toISOString(), endsAt: laterEnd.toISOString() }], expiresAt: laterEnd,
+    } })
+    await cancelBooking(earlierBooking.appointment!.id)
+    const findPreferredMessage = async () => (await openingMessages()).find(({ recipient }) => recipient === preferredGuest.email)
+    await expect.poll(findPreferredMessage).toBeTruthy()
+    await flexiblePage.goto(linkFrom((await findPreferredMessage())!.data)!)
+    await reviewGuestClaim(flexiblePage, preferredGuest)
+    await expect(flexiblePage.getByText("20 West Street", { exact: true }).first()).toBeVisible()
 
     // Pre-migration keys have no venue suffix, even when a practice later publishes fixed venues.
     const legacyStart = new Date(`${date}T16:00:00Z`)
