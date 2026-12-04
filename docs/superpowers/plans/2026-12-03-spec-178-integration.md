@@ -501,6 +501,10 @@ Independent review reproduced a failure to replay the original booking request a
 
 The combined #190 and #201 head exposed five compiled practice-departure tests whose Booking action fixture lacked the existing practitioner Calendar lock dependency. The fixture now shares that dependency across the Booking and Calendar action loaders. All 17 practice-departure tests passed in isolation, including the five authorization cases that failed before the fixture correction.
 
+The separate #196 checkout correction is integrated at `88925cd232cd86eebd09baa19219ee3f1daeb3ee` and matches the app and browser tests at `f9eddb71`. The original app cancelled all four upcoming occurrences after a Stripe dispatch won the shared lock. The corrected path checks every selected occurrence after acquiring the locks used by payment dispatch. An unresolved Stripe or Square operation blocks the full cancellation before reservation, audit, notification, or waitlist writes. A successful cancellation closes unused Stripe preparations and preserves settled and verified-closed receipts. Both device cases passed, as did 72 independently repeated tests, lane checks, TypeScript, lint, and Prisma against the disposable 108-migration schema. Exact follow-up review remains pending. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4795624776) · [Checkout validation](2026-12-04-appointment-series-196.md)
+
+The compiled booking URL test also lacked the shared eligibility helper introduced by #190. Passing the real helper restored all three canonical and practitioner link checks. #202 is validating the combined package on both devices, and the separate #216 and #218 tickets have started.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

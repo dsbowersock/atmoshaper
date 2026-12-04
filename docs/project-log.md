@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 series cancellation checkout correction
+
+Integrated the #196 checkout correction at `88925cd2`. A dispatched checkout that has yet to settle or close blocks cancellation of the selected appointment scope. Both devices verified the dispatch race, unchanged reservations on refusal, and preservation of settled and closed receipts. [Correction and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 change one service in a visit
 
 Integrated #201 at `e3cdf4e7`. A signed-in client can review and accept a single service change in a successive visit, retaining the original booking, appointment, and payment identities. The reviewed time, room, and price must still fit at submission. Both devices verified that a stale edit or conflict preserves the existing visit and that the original booking request still replays. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
