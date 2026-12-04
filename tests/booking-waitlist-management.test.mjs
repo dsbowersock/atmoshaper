@@ -1,8 +1,14 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { test } from "node:test"
-import { leaveManagedWaitlistEntry, managedWaitlistScope, managedWaitlistStatus } from "../lib/booking-waitlist-management.ts"
-import { appointmentMatchesWaitlistRequirements, waitlistLocationChoices } from "../lib/booking-waitlist.ts"
+import * as management from "../lib/booking-waitlist-management.ts"
+import { closeConfirmedBookingWaitlistEntries } from "../lib/booking-waitlist-resolution.ts"
+import * as waitlist from "../lib/booking-waitlist.ts"
+import { createCompiledModuleLoader, createElement, findElements } from "./helpers/compiled-module.mjs"
+
+const { leaveManagedWaitlistEntry, managedWaitlistScope, managedWaitlistStatus } = management
+const { appointmentMatchesWaitlistRequirements, waitlistLocationChoices } = waitlist
 
 const entryId = "cm0waitlist1234567890123456"
 const guestToken = "a9".repeat(32)
@@ -81,4 +87,121 @@ test("removing the historical public label leaves only published venues for new 
   const practice = { id: "practice", publicLocationLabel: null, fixedLocations: [{ id: "east" }] }
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "PREFERRED" }, practice), ["east"])
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "REQUIRED" }, practice), [])
+})
+
+/** Filter synthetic records using the query shapes involved in management and confirmation. */
+function matchesWaitlistWhere(row, where) {
+  return Object.entries(where).every(([key, value]) => {
+    if (key === "AND") return value.every((condition) => matchesWaitlistWhere(row, condition))
+    if (key === "OR") return value.some((condition) => matchesWaitlistWhere(row, condition))
+    if (key === "NOT") return !matchesWaitlistWhere(row, value)
+    if (value && typeof value === "object") {
+      if ("gt" in value) return row[key] > value.gt
+      if ("in" in value) return value.in.includes(row[key])
+      return matchesWaitlistWhere(row[key], value)
+    }
+    return row[key] === value
+  })
+}
+
+test("account management retains controls for an older active entry alongside recent history", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const practice = {
+    id: "practice", name: "Studio", timezone: "UTC", fixedLocations: [], providerBookingPolicies: [], memberships: [],
+  }
+  const active = {
+    id: entryId, createdById: "client-1", practiceClient: { userId: "client-1" }, status: "OPEN", expiresAt: null,
+    smsConsentedAt: now, smsWithdrawnAt: null, emailNotices: true, addOnServiceVariantIds: [], practice,
+  }
+  const expired = { ...active, id: "expired", expiresAt: now }
+  const history = [expired, ...Array.from({ length: 51 }, (_, index) => ({ ...active, id: `closed-${index}`, status: "BOOKED" }))]
+  const rows = [{ ...active, id: "other-client", practiceClient: { userId: "client-2" } }, ...history, active]
+  const source = await readFile(new URL("../app/appointment-waitlist/waitlist-entries.tsx", import.meta.url), "utf8")
+  const load = createCompiledModuleLoader(import.meta.url)
+  const { WaitlistEntries } = load(source, "app/appointment-waitlist/waitlist-entries.tsx", {
+    "react/jsx-runtime": { jsx: createElement, jsxs: createElement },
+    "next/link": "link",
+    "next/headers": { cookies: async () => new Map() },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "client-1" } }) },
+    "@/lib/prisma": { prisma: {
+      bookingWaitlistEntry: { async findMany({ where, take }) {
+        return rows.filter((row) => matchesWaitlistWhere(row, where)).slice(0, take)
+      } },
+      $transaction: (queries) => Promise.all(queries),
+    } },
+    "@/lib/booking-waitlist-management": management,
+    "@/lib/booking-waitlist": waitlist,
+    "@/lib/public-booking-url": { publicBookingPathForPractice: () => null },
+    "@/components/ui/app-surface": { AppSurface: "surface" },
+    "@/components/ui/button": { Button: "button" },
+    "./actions": {},
+  })
+  const tree = await WaitlistEntries({})
+  const cards = findElements(tree, ({ type }) => type === "surface")
+  assert.deepEqual(cards.map(({ key }) => key), [active.id, ...history.slice(0, 50).map(({ id }) => id)])
+  assert.equal(cards[1].props.description, "Expired")
+  assert.deepEqual(findElements(tree, ({ type }) => type === "button").map(({ props }) => props.children), [
+    "Leave waitlist", "Turn off SMS notices",
+  ])
+})
+
+function confirmedWaitlistFixture({ replacement = false, fixedLocationId = null, publicLocationLabel = null, bookingLocation = null } = {}) {
+  const appointment = {
+    id: "appointment", practiceId: "practice", practiceClientId: "client", createdById: "client-1",
+    bookingGroupId: replacement ? "group" : null, source: "CLIENT_REQUEST", status: "CONFIRMED",
+    serviceVariantId: "primary", event: { status: "CONFIRMED" }, serviceType: { categoryId: null }, serviceItems: [],
+    therapistId: "provider", startsAt: new Date("2026-12-04T15:00:00Z"), endsAt: new Date("2026-12-04T16:00:00Z"),
+    fixedLocationId, bookingLocation, practice: { id: "practice", publicLocationLabel },
+  }
+  const entry = {
+    practiceId: "practice", practiceClientId: "client", createdById: "client-1", practiceClient: { userId: "client-1" },
+    status: "OPEN", expiresAt: null, primaryServiceVariantId: "primary", addOnServiceVariantIds: [], requestWindows: null,
+  }
+  const rows = []
+  const tx = {
+    appointment: { findUnique: async () => appointment },
+    $queryRaw: async () => [],
+    bookingGroup: { findUnique: async () => ({
+      practiceId: "practice", practiceClientId: "client", createdById: "client-1", verifiedGuestWaitlistEntryIds: [],
+      waitlistOpeningClaim: { entryId: "claimed" }, replacement: { bookingGroupId: "group" }, appointments: [appointment],
+    }) },
+    bookingWaitlistEntry: {
+      findMany: async ({ where }) => rows.filter((row) => matchesWaitlistWhere(row, where)),
+      async updateMany({ where, data }) {
+        for (const row of rows.filter((entry) => matchesWaitlistWhere(entry, where))) Object.assign(row, data)
+      },
+    },
+  }
+  return { appointment, entry, rows, tx }
+}
+
+test("a confirmed replacement closes the claimed staff entry and excludes expired entries", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  const { appointment, entry, rows, tx } = confirmedWaitlistFixture({ replacement: true })
+  rows.push(
+    { ...entry, id: "claimed", createdById: null },
+    { ...entry, id: "account" },
+    { ...entry, id: "expired", expiresAt: now },
+    { ...entry, id: "other-staff-entry", createdById: null },
+  )
+  await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+  assert.deepEqual(rows.map(({ status }) => status), ["BOOKED", "BOOKED", "OPEN", "OPEN"])
+})
+
+test("confirmation resolves a required practice venue from its saved or current label", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now })
+  for (const [fixture, expected] of [
+    [{ publicLocationLabel: "Public studio" }, ["BOOKED", "OPEN"]],
+    [{ bookingLocation: "Previously accepted studio" }, ["BOOKED", "OPEN"]],
+    [{ fixedLocationId: "fixed", bookingLocation: "Fixed studio", publicLocationLabel: "Public studio" }, ["OPEN", "BOOKED"]],
+    [{}, ["OPEN", "OPEN"]],
+  ]) {
+    const { appointment, entry, rows, tx } = confirmedWaitlistFixture(fixture)
+    rows.push(
+      { ...entry, id: "practice-wide", preferredLocationId: "practice", locationPreference: "REQUIRED" },
+      { ...entry, id: "fixed-venue", preferredLocationId: "fixed", locationPreference: "REQUIRED" },
+    )
+    await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+    assert.deepEqual(rows.map(({ status }) => status), expected)
+  }
 })

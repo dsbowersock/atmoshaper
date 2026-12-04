@@ -1,9 +1,10 @@
+import type { Prisma } from "@prisma/client"
 import Link from "next/link"
 import { cookies } from "next/headers"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
 import { managedWaitlistScope, managedWaitlistStatus } from "@/lib/booking-waitlist-management"
-import { formatWaitlistWindows, validWaitlistEntryId, waitlistGuestCookieName, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
+import { formatWaitlistWindows, openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -11,31 +12,45 @@ import { leaveWaitlistAction, returnToWaitlistBookingAction, withdrawWaitlistSms
 
 const statusLabels = { OPEN: "Active", EXPIRED: "Expired", CANCELLED: "Left waitlist", BOOKED: "Booked" }
 
+const entryQuery = {
+  select: {
+    id: true, status: true, expiresAt: true, emailNotices: true, smsConsentedAt: true, smsWithdrawnAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
+    requestedCategory: { select: { name: true, parent: { select: { name: true } } } },
+    addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
+    preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
+    practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
+      publicBookingStateSlug: true, publicBookingSlug: true,
+      fixedLocations: { where: { published: true }, select: { id: true, name: true } },
+      bookingPolicy: { select: { staffVisibility: true } },
+      providerBookingPolicies: { where: { publiclyBookable: true }, select: { providerUserId: true, displayLabel: true } },
+      memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: {
+        userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } },
+      } },
+    } },
+  },
+  orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+} satisfies Prisma.BookingWaitlistEntryFindManyArgs
+
+/** Keep active entries manageable even when the account has a long history. */
+async function loadEntries(scope: Prisma.BookingWaitlistEntryWhereInput | null, entryId: string | undefined, now: Date) {
+  if (!scope) return []
+  if (entryId) return prisma.bookingWaitlistEntry.findMany({ ...entryQuery, where: scope })
+  const active = openWaitlistEntryWhere(now)
+  // Read both groups in one snapshot so a concurrent leave cannot duplicate or hide a row.
+  const [open, history] = await prisma.$transaction([
+    prisma.bookingWaitlistEntry.findMany({ ...entryQuery, where: { AND: [scope, active] } }),
+    prisma.bookingWaitlistEntry.findMany({ ...entryQuery, where: { AND: [scope, { NOT: active }] }, take: 50 }),
+  ], { isolationLevel: "RepeatableRead" })
+  return [...open, ...history]
+}
+
 export async function WaitlistEntries({ entryId }: { entryId?: string }) {
   const [session, cookieStore] = await Promise.all([getCurrentRscSession(), cookies()])
   const userId = session?.user?.id ?? null
   const guestToken = validWaitlistEntryId(entryId) ? cookieStore.get(waitlistGuestCookieName(entryId))?.value : undefined
   const scope = managedWaitlistScope({ userId, entryId, guestToken })
-  const entries = scope ? await prisma.bookingWaitlistEntry.findMany({
-    where: scope,
-    select: {
-      id: true, status: true, expiresAt: true, emailNotices: true, smsConsentedAt: true, smsWithdrawnAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
-      requestedCategory: { select: { name: true, parent: { select: { name: true } } } },
-      addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
-      preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
-      practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
-        publicBookingStateSlug: true, publicBookingSlug: true,
-        fixedLocations: { where: { published: true }, select: { id: true, name: true } },
-        bookingPolicy: { select: { staffVisibility: true } },
-        providerBookingPolicies: { where: { publiclyBookable: true }, select: { providerUserId: true, displayLabel: true } },
-        memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: {
-          userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } },
-        } },
-      } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  }) : []
+  const now = new Date()
+  const entries = await loadEntries(scope, entryId, now)
   const variantIds = [...new Set(entries.flatMap((row) => [
     ...(row.primaryServiceVariantId ? [row.primaryServiceVariantId] : []),
     ...row.addOnServiceVariantIds,
@@ -45,8 +60,6 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
     select: { id: true, name: true, serviceType: { select: { name: true } } },
   }) : []
   const variantLabels = new Map(variants.map((variant) => [variant.id, `${variant.serviceType.name} · ${variant.name}`]))
-  const now = new Date()
-
   return (
     <section className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold">Appointment waitlist</h1>

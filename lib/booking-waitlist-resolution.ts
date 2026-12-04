@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client"
-import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "./booking-waitlist.ts"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, waitlistLocationId } from "./booking-waitlist.ts"
 
 const appointmentSelection = {
   id: true, practiceId: true, practiceClientId: true, createdById: true, attendeeKind: true,
@@ -16,9 +16,13 @@ export async function closeConfirmedBookingWaitlistEntries(
   appointmentId: string,
   { staffBooking = false } = {},
 ) {
-  const anchor = await tx.appointment.findUnique({ where: { id: appointmentId }, select: appointmentSelection })
+  const selected = await tx.appointment.findUnique({
+    where: { id: appointmentId },
+    select: { ...appointmentSelection, practice: { select: { id: true, publicLocationLabel: true } } },
+  })
   // The practice waitlist matches the client's own in-office visits.
-  if (!anchor || anchor.mobileVisitAddress || anchor.attendeeKind) return
+  if (!selected || selected.mobileVisitAddress || selected.attendeeKind) return
+  const { practice, ...anchor } = selected
 
   let appointments = [anchor]
   let creator = anchor.createdById
@@ -80,27 +84,34 @@ export async function closeConfirmedBookingWaitlistEntries(
     }
     : { id: { in: verifiedGuestEntryIds }, createdById: null, practiceClient: { userId: null } }
   const scope: Prisma.BookingWaitlistEntryWhereInput = {
-    ...openWaitlistEntryWhere(now),
     practiceId: anchor.practiceId,
     practiceClientId: anchor.practiceClientId,
-    AND: [{ OR: [
-      { primaryServiceVariantId: primary.serviceVariantId },
-      ...(primary.serviceType.categoryId ? [{ requestedCategoryId: primary.serviceType.categoryId }] : []),
-      // The linked offer records the category decision even if the practice later edits its catalog.
-      ...(claimedEntryId ? [{ id: claimedEntryId, requestedCategoryId: { not: null } }] : []),
-    ] }],
-    ...(!isStaffBooking && clientScope),
+    AND: [
+      openWaitlistEntryWhere(now),
+      { OR: [
+        { primaryServiceVariantId: primary.serviceVariantId },
+        ...(primary.serviceType.categoryId ? [{ requestedCategoryId: primary.serviceType.categoryId }] : []),
+        // The linked offer records the category decision even if the practice later edits its catalog.
+        ...(claimedEntryId ? [{ id: claimedEntryId, requestedCategoryId: { not: null } }] : []),
+      ] },
+      ...(!isStaffBooking ? [clientScope] : []),
+    ],
   }
 
   const candidates = await tx.bookingWaitlistEntry.findMany({ where: scope, select: {
     id: true, addOnServiceVariantIds: true, preferredProviderId: true, providerPreference: true,
     preferredLocationId: true, locationPreference: true, requestWindows: true,
   } })
+  // A saved generic venue still identifies the practice if its public label changes before confirmation.
+  const locationId = waitlistLocationId(primary.fixedLocationId, {
+    ...practice,
+    publicLocationLabel: primary.bookingLocation || practice.publicLocationLabel,
+  })
   const matchingIds = candidates.filter((entry) => entry.addOnServiceVariantIds.length === addOnVariantIds.length
     && [...entry.addOnServiceVariantIds].sort().every((id, index) => id === addOnVariantIds[index])
     && appointmentMatchesWaitlistRequirements(entry, {
       startsAt: primary.startsAt.toISOString(), endsAt: endsAt.toISOString(), providerId: primary.therapistId,
-      locationId: primary.fixedLocationId ?? (primary.bookingLocation ? anchor.practiceId : ""),
+      locationId,
     })).map(({ id }) => id)
   if (!matchingIds.length) return
 

@@ -184,6 +184,7 @@ test("matching exact and category waitlist entries close after verified payment 
     Object.assign(appointment, {
       practiceClientId: "client", bookingGroupId: hold.bookingGroupId, source: "CLIENT_REQUEST",
       serviceVariantId: "massage", serviceItems: [{ serviceVariantId: "massage" }], serviceType: { categoryId: "bodywork" },
+      practice: { id: appointment.practiceId, publicLocationLabel: null },
     })
     tx.appointment.findUnique = async () => appointment
     tx.bookingGroup.findUnique = async () => ({
@@ -191,16 +192,23 @@ test("matching exact and category waitlist entries close after verified payment 
       verifiedGuestWaitlistEntryIds: [], waitlistOpeningClaim: null, appointments: [appointment],
     })
     let status = "OPEN"
+    let readScope
     tx.bookingWaitlistEntry = {
       findMany: async ({ where }) => {
+        readScope = where
         assert.equal(where.practiceId, appointment.practiceId)
         assert.equal(where.practiceClientId, "client")
-        assert.equal(where.createdById, "buyer")
-        assert.deepEqual(where.AND[0].OR, [{ primaryServiceVariantId: "massage" }, { requestedCategoryId: "bodywork" }])
+        const [active, services, owner] = where.AND
+        assert.equal(active.status, "OPEN")
+        const [withoutExpiry, withExpiry] = active.OR
+        assert.deepEqual(withoutExpiry, { expiresAt: null })
+        assert.ok(withExpiry.expiresAt.gt instanceof Date)
+        assert.deepEqual(services.OR, [{ primaryServiceVariantId: "massage" }, { requestedCategoryId: "bodywork" }])
+        assert.deepEqual(owner, { createdById: "buyer", practiceClient: { userId: "buyer" } })
         return ["waiting-client", "waiting-category"].map((id) => ({ id, addOnServiceVariantIds: [], requestWindows: null }))
       },
       updateMany: async ({ where, data }) => {
-        assert.equal(where.AND[0].status, "OPEN")
+        assert.deepEqual(where.AND[0], readScope)
         assert.deepEqual(where.AND[1].id.in, ["waiting-client", "waiting-category"])
         status = data.status
         return { count: 1 }

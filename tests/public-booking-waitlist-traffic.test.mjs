@@ -376,6 +376,7 @@ function loadWaitlistAction({
       "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => "PAY_AT_APPOINTMENT" },
       "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {
+        cookies: async () => ({ set: () => {} }),
         async headers() {
           events.push("headers")
           return new Headers({ "x-forwarded-for": "198.51.100.8" })
@@ -865,10 +866,14 @@ describe("public booking waitlist traffic", () => {
     waitlistNoticeChannel: "SMS", waitlistSmsConsent: "yes", waitlistSmsPhone: "+1 (202) 555-0165",
   }
 
-  it("rejects new SMS-only enrollment when safe SMS delivery is unavailable", async () => {
+  it("rejects new SMS-only enrollment when safe SMS delivery is unavailable", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
     const action = loadWaitlistAction({ sessionUserId: "account-1" })
     const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm(textNoticeSelection))
-    assert.equal(result.status, "VALIDATION_ERROR")
+    assert.deepEqual(result, {
+      status: "VALIDATION_ERROR",
+      message: "Text notices are unavailable for this number. Choose Email to join the waitlist.",
+    })
     assert.equal(action.durable.entries, 0)
     assert.equal(action.durable.quotaCharges, 0)
   })
@@ -908,15 +913,26 @@ describe("public booking waitlist traffic", () => {
 
   it("rejects a skipped local clock time before recording a guest or quota charge", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-13T12:00:00.000Z") })
-    const action = loadWaitlistAction({ sessionUserId: "account-1" })
-    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({
+    const action = loadWaitlistAction()
+    const join = (start) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({
       preferredStartsAt: "", preferredProviderId: "", windowTimeZone: "America/New_York",
-      windowStartsAt: ["2027-03-14T02:30"], windowEndsAt: ["2027-03-14T04:00"],
+      windowStartsAt: [start], windowEndsAt: ["2027-03-14T04:00"],
+      guestManagementToken: "a9".repeat(32),
     }))
-    assert.equal(result.status, "VALIDATION_ERROR")
+    const result = await join("2027-03-14T02:30")
+    assert.deepEqual(result, {
+      status: "VALIDATION_ERROR",
+      message: "Review your waitlist window dates and times in the practice time zone.",
+    })
     assert.equal(action.durable.entries, 0)
     assert.equal(action.durable.contactWrites, 0)
+    assert.ok(!action.events.includes("contact-write"))
     assert.equal(action.durable.quotaCharges, 0)
+
+    assert.equal((await join("2027-03-14T03:30")).status, "SUCCESS")
+    assert.equal(action.waitlistRows[0].createdById, null)
+    assert.equal(action.durable.contactWrites, 1)
+    assert.equal(action.durable.quotaCharges, 1)
   })
 
   it("accepts a published fixed venue and fences a different or removed venue before creating another entry", async (t) => {
