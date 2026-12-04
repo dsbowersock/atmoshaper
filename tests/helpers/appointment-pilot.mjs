@@ -37,6 +37,7 @@ export function createAppointmentPilotModuleLoader(parentUrl) {
   return (source, fileName, dependencies) => loadModule(source, fileName, {
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-payments/booking-credits": bookingCredits,
+    "@/lib/practice-payments/booking-credit-cancellation": bookingCreditCancellation,
     "@/lib/practice-payments/booking-credit-cancellation-write": cancellationWrite,
     "./booking-credits": bookingCredits,
     "@/app/book/booking-credit-choice": {},
