@@ -51,7 +51,7 @@ test("waitlist deadlines honor the optional shortcut and leave sequential approv
   assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: true, occupiedStart: at("14:51") }), null)
 })
 
-test("timed advancement matches a different variant only on the prior opening's exact footprint", async () => {
+test("timed matching preserves the released or previously held capacity footprint", async (t) => {
   const startsAt = at("15:00")
   const endsAt = at("15:30")
   const held = [{ sortOrder: 0, ownerUserId: "original-provider", startsAt, endsAt, resourceIds: ["original-room"] }]
@@ -70,6 +70,7 @@ test("timed advancement matches a different variant only on the prior opening's 
   const source = await readFile(new URL("../lib/booking-waitlist-openings.ts", import.meta.url), "utf8")
   const load = createCompiledModuleLoader(import.meta.url)
   let candidates = otherOpenings
+  let activeOffers = []
   const { matchWaitlistCancellationRelease } = load(source, "lib/booking-waitlist-openings.ts", {
     "server-only": {}, "@/lib/auth-security": { normalizeEmail: (value) => value }, "@/lib/calendar": {},
     "@/lib/booking-policy": { normalizeBookingPolicy, waitlistReleaseMode }, "@/lib/booking-waitlist-category-ranking": {},
@@ -101,15 +102,40 @@ test("timed advancement matches a different variant only on the prior opening's 
       findFirst: async () => ({ startsAt, providerUserId: "original-provider", fixedLocationId: "original-venue",
         primaryServiceVariantId: "more-expensive-variant", timedOffer: { reservations: held } }),
     },
-    bookingWaitlistTimedOffer: { findMany: async () => [] },
+    bookingWaitlistTimedOffer: { findMany: async () => activeOffers },
   }
   const release = { id: "release", practiceId: "practice", createdAt: now, currentOfferNoticeId: "prior-notice",
     reservations: [{ practiceId: "practice", ownerUserId: "original-provider", practiceClientId: "cancelled-client",
       startsAt: startsAt.toISOString(), endsAt: at("16:00").toISOString(), resourceBookings: [] }] }
-  assert.deepEqual((await matchWaitlistCancellationRelease(db, release, now)).timedCandidates, [])
-  candidates = [...otherOpenings, noticeOption]
-  const matches = (await matchWaitlistCancellationRelease(db, release, now)).timedCandidates
-  assert.deepEqual(matches.map(({ notice, reservations }) => [notice.primaryServiceVariantId, reservations]), [["eligible-variant", held]])
+  await t.test("advancement accepts a different variant only on the prior exact footprint", async () => {
+    assert.deepEqual((await matchWaitlistCancellationRelease(db, release, now)).timedCandidates, [])
+    candidates = [...otherOpenings, noticeOption]
+    const matches = (await matchWaitlistCancellationRelease(db, release, now)).timedCandidates
+    assert.deepEqual(matches.map(({ notice, reservations }) => [notice.primaryServiceVariantId, reservations]), [["eligible-variant", held]])
+
+    // A disjoint active offer is temporary. Reservation decides whether it still blocks this recipient.
+    activeOffers = [{ recipientUserId: null, notice: { recipientEmail: "recipient@example.invalid" } }]
+    assert.equal((await matchWaitlistCancellationRelease(db, release, now)).timedCandidates.length, 1)
+  })
+
+  await t.test("a later same-day opening needs released capacity and its deadline precedes prep", async () => {
+    activeOffers = []
+    const expiresAt = at("14:10")
+    const initialRelease = { ...release, expiresAt, currentOfferNoticeId: null,
+      reservations: [{ ...release.reservations[0], startsAt: at("14:05").toISOString(), endsAt: expiresAt.toISOString() }] }
+    candidates = [noticeOption]
+    assert.deepEqual((await matchWaitlistCancellationRelease(db, initialRelease, now)).timedCandidates, [])
+
+    const prepStartsAt = at("14:08")
+    candidates = [{ ...noticeOption, startsAt: at("14:12").toISOString(),
+      items: [{ ...noticeOption.items[0], occupiedStartsAt: prepStartsAt.toISOString() }] }]
+    const [candidate] = (await matchWaitlistCancellationRelease(db, initialRelease, now)).timedCandidates
+    assert.ok(candidate.notice.startsAt > expiresAt)
+    const deadline = waitlistTimedOfferDeadline({ now, startsAt: candidate.notice.startsAt,
+      occupiedStart: candidate.reservations[0].startsAt, offerMinutes: 30, noticeMinutes: 0, paid: false })
+    assert.deepEqual(deadline, prepStartsAt)
+    assert.ok(deadline < expiresAt)
+  })
 })
 
 test("a definitive no-attempt after switching to staff-only frees only the unused automatic hold", async (t) => {
@@ -135,7 +161,7 @@ test("a definitive no-attempt after switching to staff-only frees only the unuse
     await t.test(scenario.name, async () => {
       let staffOnly = false
       let practiceLocked = false
-      let transportCalls = 0
+      const transportEntries = []
       const attemptedAt = scenario.channel === "email" ? "deliveryAttemptedAt" : "smsDeliveryAttemptedAt"
       const deliveredAt = scenario.channel === "email" ? "deliveredAt" : "smsDeliveredAt"
       const releaseEventId = scenario.manual ? "staff-waitlist:release" : "release"
@@ -184,9 +210,7 @@ test("a definitive no-attempt after switching to staff-only frees only the unuse
         },
       }
       const simulateTransport = async () => {
-        transportCalls++
-        assert.ok(notice[attemptedAt])
-        assert.equal(practiceLocked, false)
+        transportEntries.push({ practiceLocked, attempted: Boolean(notice[attemptedAt]) })
         if (!scenario.keepTimed) {
           await db.$transaction(async (tx) => {
             await policy.lockWaitlistReleaseMode(tx, "practice")
@@ -225,12 +249,13 @@ test("a definitive no-attempt after switching to staff-only frees only the unuse
         "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere: () => ({}), openWaitlistEntryWhere: () => ({}) },
       })
       await deliverWaitlistOpeningNotices([releaseEventId])
-      assert.equal(transportCalls, 1)
+      assert.deepEqual(transportEntries, [{ practiceLocked: false, attempted: true }])
+      assert.equal(staffOnly, !scenario.keepTimed)
       if (scenario.retire) {
         assert.equal(notice, null, "the unused notice and its cascading timed reservation are removed")
         staffOnly = false
         await deliverWaitlistOpeningNotices([releaseEventId])
-        assert.equal(transportCalls, 1, "switching back cannot retry retired automation")
+        assert.equal(transportEntries.length, 1, "switching back cannot retry retired automation")
       } else {
         assert.ok(notice)
         assert.equal(Boolean(notice[attemptedAt]), Boolean(scenario.attempted))

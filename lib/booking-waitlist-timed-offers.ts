@@ -11,6 +11,7 @@ import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect
   type OpeningIdentity, type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
 import { lockWaitlistReleaseMode } from "@/lib/booking-waitlist-release-policy"
 import { sameWaitlistReservations, waitlistReservationCreateData, type WaitlistReservation } from "@/lib/booking-waitlist-reservations"
+import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -18,6 +19,7 @@ import { prisma } from "@/lib/prisma"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere, waitlistTimedOfferDeadline } from "@/lib/waitlist-timed-occupancy.js"
 
 type ReleaseAttempt = Pick<BookingWaitlistCancellationRelease, "id" | "practiceId" | "processedAt" | "nextAttemptAt" | "currentOfferNoticeId">
+type TimedOfferReservation = "RESERVED" | "RECIPIENT_BUSY" | "UNAVAILABLE"
 
 /** Claim only the due release state the matcher saw before acquiring scheduling locks. */
 export function waitlistReleaseAttemptWhere(release: ReleaseAttempt, now: Date): Prisma.BookingWaitlistCancellationReleaseWhereInput {
@@ -70,55 +72,64 @@ export function exactWaitlistOfferExpiry(opening: NonNullable<Awaited<ReturnType
  * Reserve one eligible client's exact provider and rooms under the same
  * locks as booking. Client and release ownership are fenced in this commit.
  */
-export async function reserveCancellationTimedOffer(release: ReleaseAttempt, candidate: WaitlistTimedCandidate) {
+export async function reserveCancellationTimedOffer(release: ReleaseAttempt, candidate: WaitlistTimedCandidate): Promise<TimedOfferReservation> {
   const { practiceId } = release
   const { notice, recipientUserId, reservations } = candidate
   const providers = reservations.map(({ ownerUserId }) => ownerUserId)
   return runCommerceTransaction(prisma, async (tx) => {
     await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
-    if (await lockWaitlistReleaseMode(tx, practiceId) !== "TIMED") return false
-    // A serializable contact lookup also fences competing guest offers
-    // across disjoint providers and duplicate guest client records.
-    const active = await tx.bookingWaitlistTimedOffer.findFirst({
-      where: activeWaitlistRecipientWhere(practiceId, recipientUserId, notice.recipientEmail, new Date()),
-      select: { noticeId: true },
-    })
-    if (active || !await hasPracticeClientScheduling(tx, practiceId)) return false
+    if (await lockWaitlistReleaseMode(tx, practiceId) !== "TIMED"
+      || !await hasPracticeClientScheduling(tx, practiceId)) return "UNAVAILABLE"
 
     await lockWaitlistSchedulingRows(tx, practiceId, reservations)
+    // Order the channel recheck with preference and consent writes on the entry.
+    await tx.$queryRaw`SELECT id FROM "BookingWaitlistEntry" WHERE id = ${notice.entryId} FOR UPDATE`
     const now = new Date()
     const entry = await tx.bookingWaitlistEntry.findFirst({
       where: { ...openWaitlistEntryWhere(now), id: notice.entryId, practiceId, practiceClient: { userId: recipientUserId } },
       include: { practiceClient: { select: recipientSelect } },
     })
     if (!entry || (entry.createdById && entry.createdById !== recipientUserId)
-      || noticeEmail(entry.practiceClient) !== notice.recipientEmail) return false
+      || noticeEmail(entry.practiceClient) !== notice.recipientEmail) return "UNAVAILABLE"
 
-    if (!notice.emailSelected && (!notice.recipientSmsPhone || entry.smsConsentPhone !== notice.recipientSmsPhone
-      || !entry.smsConsentedAt || entry.smsWithdrawnAt)) return false
+    const emailSelected = entry.emailNotices
+    const phone = notice.recipientSmsPhone
+    const recipientSmsPhone = phone && entry.smsConsentPhone === phone && entry.smsConsentedAt
+      && !entry.smsWithdrawnAt && acceptsWaitlistSmsNumber(phone) ? phone : null
+    if (!emailSelected && !recipientSmsPhone) return "UNAVAILABLE"
 
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now, reservations)
-    if (!opening || !sameWaitlistReservations(reservations, opening.reservations)) return false
+    if (!opening || !sameWaitlistReservations(reservations, opening.reservations)) return "UNAVAILABLE"
 
-    const expiresAt = exactWaitlistOfferExpiry(opening, new Date())
-    if (!expiresAt) return false
+    // Retry a busy recipient only when the exact opening is still bookable.
+    // The serializable contact lookup fences competing guest offers across providers.
+    const active = await tx.bookingWaitlistTimedOffer.findFirst({
+      where: activeWaitlistRecipientWhere(practiceId, recipientUserId, notice.recipientEmail, new Date()),
+      select: { noticeId: true },
+    })
+    const reservedAt = new Date()
+    const expiresAt = exactWaitlistOfferExpiry(opening, reservedAt)
+    if (!expiresAt) return "UNAVAILABLE"
+    if (active) return "RECIPIENT_BUSY"
 
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
-      where: waitlistReleaseAttemptWhere(release, new Date()),
-      data: { processedAt: new Date(), currentOfferNoticeId: notice.id, nextAttemptAt: expiresAt },
+      where: waitlistReleaseAttemptWhere(release, reservedAt),
+      data: { processedAt: reservedAt, currentOfferNoticeId: notice.id, nextAttemptAt: expiresAt },
     })
-    if (completed.count !== 1) return false
+    if (completed.count !== 1) return "UNAVAILABLE"
 
     await tx.bookingWaitlistOpeningNotice.create({
       data: {
         ...notice,
+        emailSelected,
+        recipientSmsPhone,
         timedOffer: { create: {
           practiceId, recipientUserId, expiresAt,
           reservations: { createMany: { data: waitlistReservationCreateData(reservations) } },
         } },
       },
     })
-    return true
+    return "RESERVED"
   })
 }
 

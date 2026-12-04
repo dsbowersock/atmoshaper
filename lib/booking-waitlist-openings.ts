@@ -15,7 +15,6 @@ import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations, type WaitlistReservation } from "./booking-waitlist-reservations"
 import { PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
-import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 
 type Db = Prisma.TransactionClient
 type Option = Awaited<ReturnType<typeof publicBookingSequenceOptions>>["options"][number]
@@ -451,7 +450,7 @@ export async function matchWaitlistCancellationRelease(
 
   const categoryRanking = practice.bookingPolicy?.waitlistCategoryRanking
   const categoryIds = [...new Set(entries.flatMap(({ requestedCategoryId }) => requestedCategoryId ? [requestedCategoryId] : []))]
-  const [variants, categoryVariants, priorNotices, activeOffers, retired] = await Promise.all([
+  const [variants, categoryVariants, priorNotices, retired] = await Promise.all([
     tx.serviceVariant.findMany({
       where: { id: { in: [...new Set(entries.flatMap((entry) => [
         ...(entry.primaryServiceVariantId ? [entry.primaryServiceVariantId] : []), ...entry.addOnServiceVariantIds,
@@ -463,10 +462,6 @@ export async function matchWaitlistCancellationRelease(
     release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findMany({
       where: { releaseEventId: release.id },
       select: { recipientEmail: true, recipientSmsPhone: true, timedOffer: { select: { recipientUserId: true } } },
-    }) : [],
-    timed ? tx.bookingWaitlistTimedOffer.findMany({
-      where: { practiceId, ...activeWaitlistTimedOfferWhere(now) },
-      select: { recipientUserId: true, notice: { select: { recipientEmail: true } } },
     }) : [],
     release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findFirst({
       where: {
@@ -485,18 +480,15 @@ export async function matchWaitlistCancellationRelease(
   ]))
   const recipients = new Set(priorNotices.map(({ recipientEmail }) => recipientEmail))
   const smsRecipients = new Set(priorNotices.map(({ recipientSmsPhone }) => recipientSmsPhone))
-  const unavailableUsers = new Set([
-    ...priorNotices.map(({ timedOffer }) => timedOffer?.recipientUserId),
-    ...activeOffers.map(({ recipientUserId }) => recipientUserId),
-  ])
-  const unavailableGuests = new Set(activeOffers.flatMap((offer) => offer.recipientUserId ? [] : [offer.notice.recipientEmail]))
+  // Reservation checks active offers while it locks the exact opening. A disjoint hold may end before the next sweep.
+  const priorUsers = new Set(priorNotices.map(({ timedOffer }) => timedOffer?.recipientUserId))
   const cancelledClients = new Set(released.map((event) => event.practiceClientId))
   const providerIds = practice.memberships.map(({ userId }) => userId)
   for (const entry of entries) {
     const recipientEmail = noticeEmail(entry.practiceClient)
     const recipientUserId = entry.practiceClient.userId
     if (!recipientEmail || recipients.has(recipientEmail) || cancelledClients.has(entry.practiceClientId)
-      || (timed && ((recipientUserId ? unavailableUsers.has(recipientUserId) : unavailableGuests.has(recipientEmail))
+      || (timed && ((recipientUserId && priorUsers.has(recipientUserId))
         || (entry.createdById && entry.createdById !== recipientUserId)))) continue
     // SMS is an independent channel; the stored email still identifies the account or guest opening.
     const phone = entry.smsConsentPhone

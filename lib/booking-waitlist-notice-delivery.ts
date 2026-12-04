@@ -106,32 +106,49 @@ async function deliverWaitlistSms(notice: OpeningNotice, openingUrl: string, lea
   }
 }
 
-/** Resolve the same opening once and fence each selected channel independently. */
+async function deliverWaitlistNoticeChannels(id: string) {
+  const notice = await readCurrentWaitlistOpening(prisma, id)
+  if (!notice || !await resolveWaitlistOpening(prisma, notice)) return []
+  const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
+  const leaveUrl = waitlistMessageLeaveUrl(id)
+  return Promise.allSettled([
+    ...(notice.emailSelected && !notice.deliveryAttemptedAt ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
+    ...(notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt ? [deliverWaitlistSms(notice, openingUrl, leaveUrl)] : []),
+  ])
+}
+
+/** Resolve one committed opening and finish both channel attempts and retry bookkeeping before reporting failures. */
+export async function deliverWaitlistOpeningNotice(id: string) {
+  const failures: unknown[] = []
+  try {
+    const attempts = await deliverWaitlistNoticeChannels(id)
+    for (const attempt of attempts) if (attempt.status === "rejected") failures.push(attempt.reason)
+  } catch (error) {
+    failures.push(error)
+  }
+  try {
+    // Only still-pending channels justify a retry. Overlapping sweeps cannot extend a new deferral.
+    const now = new Date()
+    await prisma.bookingWaitlistOpeningNotice.updateMany({
+      where: { id, ...dueWaitlistNoticeWhere(now) },
+      data: { deliveryRetryAt: new Date(+now + deliveryRetryDelayMs) },
+    })
+  } catch (error) {
+    failures.push(error)
+  }
+  if (failures.length) throw new AggregateError(failures, "Waitlist opening notice delivery failed.")
+}
+
+/** Dispatch due notices for a committed event, with independent batches of transport attempts. */
 export async function deliverWaitlistOpeningNotices(eventIds: string[]) {
   const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
     where: { releaseEventId: { in: eventIds }, ...dueWaitlistNoticeWhere(new Date()) },
     select: { id: true },
   })
+  const failures: unknown[] = []
   for (let index = 0; index < pending.length; index += 8) {
-    await Promise.allSettled(pending.slice(index, index + 8).map(async ({ id }) => {
-      try {
-        const notice = await readCurrentWaitlistOpening(prisma, id)
-        if (!notice || !await resolveWaitlistOpening(prisma, notice)) return
-        const openingUrl = new URL(waitlistOpeningPath(id), getSiteUrl()).href
-        const leaveUrl = waitlistMessageLeaveUrl(id)
-        await Promise.allSettled([
-          ...(notice.emailSelected && !notice.deliveryAttemptedAt ? [deliverWaitlistEmail(notice, openingUrl, leaveUrl)] : []),
-          ...(notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt ? [deliverWaitlistSms(notice, openingUrl, leaveUrl)] : []),
-        ])
-      } finally {
-        // Leave temporarily unavailable openings and channels that never reached transport eligible for a future sweep.
-        // Only still-pending channels justify a retry, and overlapping sweeps cannot extend a new deferral.
-        const now = new Date()
-        await prisma.bookingWaitlistOpeningNotice.updateMany({
-          where: { id, ...dueWaitlistNoticeWhere(now) },
-          data: { deliveryRetryAt: new Date(+now + deliveryRetryDelayMs) },
-        })
-      }
-    }))
+    const attempts = await Promise.allSettled(pending.slice(index, index + 8).map(({ id }) => deliverWaitlistOpeningNotice(id)))
+    for (const attempt of attempts) if (attempt.status === "rejected") failures.push(attempt.reason)
   }
+  if (failures.length) throw new AggregateError(failures, "Waitlist opening delivery batch failed.")
 }
