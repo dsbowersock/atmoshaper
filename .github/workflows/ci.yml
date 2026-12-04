@@ -60,12 +60,51 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Unit tests
-        run: npm run test
+        run: npm run test:ci-node
 
       - name: Encrypted backup process and file boundaries
         # Hosted Ubuntu includes Python. These fixtures use invented subprocess
         # data only; the separate optional age round-trip has a local receipt.
         run: npm run test:database-backup
+
+      - name: Verify issue publication recovery
+        run: npm run test:issue-publication
+
+  offline_background_browser:
+    name: Offline background browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ATMOSHAPER_OFFLINE_EVIDENCE_DIR: test-results/offline-background
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for offline background acceptance
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify bundled offline renderers
+        run: npm run test:offline-background-browser
+
+      - name: Upload offline background evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: offline-background-qa-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/offline-background
+          if-no-files-found: ignore
+          retention-days: 7
 
   browser_build:
     name: Browser build
@@ -200,6 +239,7 @@ jobs:
     name: qa
     needs:
       - code_quality
+      - offline_background_browser
       - browser_build
       - browser_qa
     if: ${{ always() }}
@@ -210,12 +250,14 @@ jobs:
       - name: Aggregate upstream results
         env:
           CODE_QUALITY_RESULT: ${{ needs.code_quality.result }}
+          OFFLINE_BACKGROUND_RESULT: ${{ needs.offline_background_browser.result }}
           BROWSER_BUILD_RESULT: ${{ needs.browser_build.result }}
           BROWSER_QA_RESULT: ${{ needs.browser_qa.result }}
         run: |
           failed=0
           for dependency_result in \
             "code_quality=$CODE_QUALITY_RESULT" \
+            "offline_background_browser=$OFFLINE_BACKGROUND_RESULT" \
             "browser_build=$BROWSER_BUILD_RESULT" \
             "browser_qa=$BROWSER_QA_RESULT"; do
             dependency="${dependency_result%%=*}"
