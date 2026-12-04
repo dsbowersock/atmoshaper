@@ -293,6 +293,26 @@ Both exact final device journeys passed, with 154 focused tests, TypeScript, lin
 
 #188 has no direct dependents. Matching an individual fixed venue remains open in the parent acceptance scope. #197 and #223 are in progress.
 
+### Batch 21 · Refund and class capacity permissions
+
+**Integrated head** `969b07263dda5e50c774b325c8f85ee52503d58f` · **Ticket** #223
+
+Owners can grant distinct refund and class capacity permissions with Calendar location scope. Staff refund access also requires authority for the original merchant. An authorized class override admits one named attendee with a private audit reason and respects room and instructor reservations.
+
+The tested runtime `9c8c8d47` passed desktop and mobile refund handoff and class capacity cases, existing recurring class and Calendar role journeys, 296 focused checks, TypeScript, lint, and Prisma. Calendar entry used keyboard activation where the grid overlay intercepted pointer activation. Integration preserved the runtime and independently passed 64 focused checks, all 162 CI harness checks, TypeScript, and changed-file lint. The existing 91 local migrations apply.
+
+#223 has no direct dependents. #197 is ready for integration and #194 is verifying the travel booking flow.
+
+### Batch 22 · Guest and dependent appointments
+
+**Integrated head** `e55eefcd3a0b937e6e91f27443ccf0b684815831` · **Ticket** #197
+
+Practices can allow a signed-in purchaser to name another attendee. The purchaser retains payment, receipt, and booking changes. Staff Calendar shows who is attending, and a guest receives a read-only attendance link that expires at the end of the visit and revokes on cancellation. Dependent notices go to the purchaser.
+
+Desktop and mobile delegated bookings and ordinary guest and account self-service passed all four cases on `dda52e42`. The ticket also passed 152 focused checks, all 162 CI harness checks, TypeScript, lint, Prisma, and fresh and populated upgrades through 92 migrations. The combined source passed another delegated desktop booking and 76 focused tests. Integration verified that all #197 and #223 paths matched their independently tested candidates.
+
+#198 and #207 can start. #194 is combining its separately tested travel workflow with the integrated purchaser and attendee changes.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -324,3 +344,7 @@ The delivery recovery correction at `da82de14d909f720adfb9e9d3fec7e9d3233c69e` d
 Upstream [#238](https://github.com/dsbowersock/atmoshaper/pull/238) advanced main to `36b3deac` during work on `877b8692`. PR #237 reported a merge conflict and two startup failures from the new review workflow. The local reconciliation retained both sets of project notes and the CI assertions. The scheduling runtime and schema retain the previous integration blobs. The next push will run against the reconciled base; substantive CodeRabbit coverage still needs a completed service receipt. [Review workflow run](https://github.com/dsbowersock/atmoshaper/actions/runs/47249988341)
 
 The #222 pre-merge validation held candidate `920b6c8d` because the Square detail query could lose the current-owner predicate and fee actions could bypass current Calendar visibility. Commit `9125af0f` preserves both receipt predicates and rechecks location under the fee lock. Both focused regressions failed before the correction and passed after it. The corrected #222 implementation and its #210 scope changes are integrated at `96ef90e3`.
+
+The full local suite at `877b8692` ran 6,316 tests, with 6,292 passes, 14 failures, and 10 environment-dependent skips. The import test data now supplies its category at `27165949`, the compiled practice departure loader recognizes category ranking at `f76676d2`, and the Square fixture loads real Calendar location permissions. Exact focused reruns passed the affected 2 import, 16 practice and departure, and 17 Square tests. The corrections were confined to test fixtures. Current-head CI must confirm the combined result.
+
+Codex review of `877b8692` identified the practice and venue timezone split in staff appointment availability and missing Google Calendar export after verified SMS cancellation. Review of `27165949` identified the missing category-only filter in working-hour openings. These three findings are being corrected together. The trusted review job recognized the latest Codex receipt and reported its unresolved finding. [Staff booking timezone](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316441) · [SMS cancellation export](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316444) · [Category working-hour openings](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794347708) · [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47251124218)

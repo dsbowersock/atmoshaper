@@ -31,6 +31,7 @@ test("a saved-card fee settles only against its original customer, location, amo
 
 import { readFile } from "node:fs/promises"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import * as calendarLocationPermissions from "../lib/calendar-location-permissions.js"
 import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as domain from "../lib/practice-payments/domain.js"
@@ -256,6 +257,7 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
   }
   const shared = {
     "server-only": {}, "@/lib/prisma": { prisma: db }, "./booking-card-reserve": cardReserve,
+    "@/lib/calendar-location-permissions": calendarLocationPermissions,
     "./domain": domain, "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => undefined },
     "@/lib/calendar-sync-service": {},

@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 delegated booking and Calendar refund permissions
+
+Integrated #223 at `969b0726` for separate refund and class capacity permissions, and #197 at `e55eefcd` for purchaser-managed appointments for a guest or dependent. Desktop and mobile verified the permission gates, purchaser ownership, guest attendance access, and Calendar attendee labels. #198 and #207 are eligible. [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 SMS booking actions and category waitlist
 
 Integrated #215 at `97ef2466` for scoped booking actions from verified SMS replies and #188 at `102dbaf6` for category requests and immutable service selection. Both passed desktop and mobile. At `da82de14`, unavailable earlier notices no longer occupy every delivery recovery batch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
