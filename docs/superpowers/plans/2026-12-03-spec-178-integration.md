@@ -499,6 +499,8 @@ Independent review reproduced a failure to replay the original booking request a
 
 #201 has no direct dependents. #202 is ready to reconcile the concurrent package against this source. The #196 checkout correction and #216 Stripe deposit work proceed independently.
 
+The combined #190 and #201 head exposed five compiled practice-departure tests whose Booking action fixture lacked the existing practitioner Calendar lock dependency. The fixture now shares that dependency across the Booking and Calendar action loaders. All 17 practice-departure tests passed in isolation, including the five authorization cases that failed before the fixture correction.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
