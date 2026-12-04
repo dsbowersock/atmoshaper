@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, LogIn, MapPin, Plus, SlidersHorizontal, UserPlus, UserRound } from "lucide-react"
+import { WaitlistNoticeFields } from "./waitlist-notice-fields"
 import { joinBookingWaitlistAction, requestBookingSequenceAction } from "@/app/calendar/actions"
 import {
   createBrowserPublicBookingRequestId,
@@ -257,10 +258,12 @@ export function BookingPicker({
   model,
   previewOptionsAction,
   replacement,
+  waitlistSmsEnabled = false,
 }: {
   model: BookingOptionModel
   replacement?: BookingReplacementReview
   previewOptionsAction?: (selection: unknown) => Promise<SequenceOption[]>
+  waitlistSmsEnabled?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -1151,6 +1154,7 @@ export function BookingPicker({
                     </div>
                   </fieldset>
                   <GuestHiddenContactInputs isSignedIn={model.viewer.isSignedIn} guestName={guestName} guestEmail={guestEmail} guestPhone={guestPhone} />
+                  <WaitlistNoticeFields smsEnabled={waitlistSmsEnabled} disabled={waitlistPending} />
                   <PublicBookingActionStatus state={visibleWaitlistActionState} retrySeconds={waitlistRetrySeconds} />
                   {visibleWaitlistActionState.status === "VALIDATION_ERROR" || visibleWaitlistActionState.status === "CONFLICT" ? (
                     <Button type="button" variant="outline" className="mt-2" disabled={waitlistPending} onClick={startNewWaitlistRequest}>

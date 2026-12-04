@@ -7,7 +7,7 @@ import { formatWaitlistWindows, validWaitlistEntryId, waitlistGuestCookieName, W
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { leaveWaitlistAction, returnToWaitlistBookingAction } from "./actions"
+import { leaveWaitlistAction, returnToWaitlistBookingAction, withdrawWaitlistSmsAction } from "./actions"
 
 const statusLabels = { OPEN: "Active", EXPIRED: "Expired", CANCELLED: "Left waitlist", BOOKED: "Booked" }
 
@@ -19,7 +19,7 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
   const entries = scope ? await prisma.bookingWaitlistEntry.findMany({
     where: scope,
     select: {
-      id: true, status: true, expiresAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
+      id: true, status: true, expiresAt: true, emailNotices: true, smsConsentedAt: true, smsWithdrawnAt: true, requestedPressureLevel: true, primaryServiceVariantId: true,
       addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
       preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
       practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
@@ -80,11 +80,20 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
             {row.preferredProviderId ? <p className="text-sm">{row.providerPreference === "REQUIRED" ? "Required" : "Preferred"} provider {providerName || "Selected provider"}</p> : null}
             {row.preferredLocationId ? <p className="text-sm">{row.locationPreference === "REQUIRED" ? "Required" : "Preferred"} location {practice.publicLocationLabel || "Selected practice location"}</p> : null}
             <p className="text-sm">Pressure preference {row.requestedPressureLevel}</p>
+            <p className="text-sm">Opening notices {row.smsConsentedAt && !row.smsWithdrawnAt
+              ? row.emailNotices ? "Email and SMS" : "SMS"
+              : row.emailNotices ? "Email" : "Off"}</p>
             <div className="flex flex-wrap items-center gap-3">
               {status === "OPEN" ? (
                 <form action={leaveWaitlistAction}>
                   <input type="hidden" name="entryId" value={row.id} />
                   <Button type="submit" variant="outline">Leave waitlist</Button>
+                </form>
+              ) : null}
+              {status === "OPEN" && row.smsConsentedAt && !row.smsWithdrawnAt ? (
+                <form action={withdrawWaitlistSmsAction}>
+                  <input type="hidden" name="entryId" value={row.id} />
+                  <Button type="submit" variant="outline">Turn off SMS notices</Button>
                 </form>
               ) : null}
               {bookingPath && (!userId && status === "OPEN" ? (

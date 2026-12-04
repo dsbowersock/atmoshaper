@@ -1,11 +1,9 @@
 import "server-only"
 
-import { sendWaitlistOpeningEmail } from "@/lib/auth-mail"
-import { getSiteUrl } from "@/lib/auth-env"
-import { matchWaitlistCancellationRelease, readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
+import { matchWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { reserveCancellationTimedOffer, waitlistReleaseAttemptWhere } from "@/lib/booking-waitlist-timed-offers"
 import { prisma } from "@/lib/prisma"
-import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
+import { deliverWaitlistOpeningNotices, pendingWaitlistNoticeWhere } from "@/lib/booking-waitlist-notice-delivery"
 
 /** Only unprocessed releases or retired offers can run through the matcher. */
 function dueWaitlistReleaseWhere(now: Date) {
@@ -38,34 +36,12 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
       }
     })
   }
-  const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
-    where: { releaseEventId: { in: eventIds }, startsAt: { gt: new Date() }, deliveryAttemptedAt: null },
-    select: { id: true, entry: { select: { practiceClient: { select: { userId: true } } } } },
-  })
-  for (let index = 0; index < pending.length; index += 8) {
-    await Promise.allSettled(pending.slice(index, index + 8).map(async ({ id, entry }) => {
-      const notice = await readWaitlistOpening(prisma, id, { userId: entry.practiceClient.userId })
-      if (!notice || !await resolveWaitlistOpening(prisma, notice)) return
-      const url = new URL(waitlistOpeningPath(id), getSiteUrl()).href
-      const claimed = await prisma.bookingWaitlistOpeningNotice.updateMany({
-        where: { id, deliveryAttemptedAt: null },
-        data: { deliveryAttemptedAt: new Date() },
-      })
-      if (claimed.count !== 1) return
-      const result = await sendWaitlistOpeningEmail(notice.recipientEmail, url, notice.entry.practiceId, notice.timedOffer?.expiresAt)
-      if (result.notAttempted || result.delivered) {
-        await prisma.bookingWaitlistOpeningNotice.update({
-          where: { id },
-          data: result.delivered ? { deliveredAt: new Date() } : { deliveryAttemptedAt: null },
-        })
-      }
-    }))
-  }
+  await deliverWaitlistOpeningNotices(eventIds)
 }
 
 /**
- * Bound scheduler work and isolate failed releases. Include live offers with
- * unsent intents so a worker interrupted after reservation can resume delivery.
+ * Bound scheduler work and isolate failed releases. Include unsent intents so a
+ * worker interrupted after committing an opening can resume each channel.
  */
 export async function sweepDueWaitlistOffers() {
   const now = new Date()
@@ -75,7 +51,7 @@ export async function sweepDueWaitlistOffers() {
       select: { id: true }, orderBy: [{ expiresAt: "asc" }, { id: "asc" }], take: 8,
     }),
     prisma.bookingWaitlistOpeningNotice.findMany({
-      where: { deliveryAttemptedAt: null, timedOffer: activeWaitlistTimedOfferWhere(now) },
+      where: pendingWaitlistNoticeWhere(now),
       select: { releaseEventId: true }, orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 8,
     }),
   ])
