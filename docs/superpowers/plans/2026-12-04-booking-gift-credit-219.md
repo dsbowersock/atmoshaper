@@ -22,6 +22,6 @@ Application head `281c30b7f7c6c673ee85f381bdea11e59b13b183` incorporates the int
 
 A total of 174 focused tests passed across booking, waitlist, card and prepayment, provider ingress, and reception. The Square test verified a single remainder checkout and settlement at the original location. The ordinary Stripe test verified that both buyer and reception see the reduced amount and that a reconnected account cannot charge it. TypeScript, scoped ESLint, Prisma validation, and clean and populated upgrade migrations passed. The upgrade preserved the prior package balance, original merchant, and commitment.
 
-The approval expiry regression races two sweeps, then retries. It verifies that the slot and balance are released once, while future requests, ordinary approvals, and applied credit retain their existing state.
+The approval expiry correction at `a33e0f98` restores the balance of obsolete mixed requests. The focused regression races two sweeps and retries, checking one release while future requests, ordinary approvals, and applied credit retain their existing state. Both Chromium projects passed the separate browser case at `1ac58bd1`. Each submitted a manual request, advanced the fixture clock past the approval cutoff, and checked that the $28 balance returned once with zero Stripe Checkout starts. Square mixed checkout now links to the same booking management page as Square deposits.
 
 Processor results come from the controlled Stripe fixture and in-process Square adapter. Any processor sandbox acceptance uses a separately approved test environment.
