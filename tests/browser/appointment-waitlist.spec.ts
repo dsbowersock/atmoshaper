@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { createServer } from "node:http"
 import { expect, test, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
 async function continueToBookingDetails(page: Page) {
   const next = page.getByRole("button", { name: "Choose time", exact: true })
@@ -454,22 +454,8 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     "Requires a disposable database and the controlled SMS, SMTP, and sweep fixtures.")
   if (!baseURL || !smsEndpoint || !mailbox) throw new Error("Waitlist SMS QA requires loopback fixtures.")
   test.setTimeout(120_000)
-  const smsUrl = new URL(smsEndpoint)
-  expect(smsUrl.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-  const texts: { to: string; message: string; key: string | undefined }[] = []
-  const smsServer = createServer(async (request, response) => {
-    if (request.method !== "POST" || request.url !== "/waitlist-sms") {
-      response.writeHead(404).end()
-      return
-    }
-    let body = ""
-    for await (const chunk of request) body += chunk
-    texts.push({ ...JSON.parse(body), key: request.headers["idempotency-key"] })
-    response.writeHead(204).end()
-  })
-  await new Promise<void>((resolve, reject) => {
-    smsServer.once("error", reject).listen(Number(smsUrl.port), "127.0.0.1", resolve)
-  })
+  const smsCapture = await startWaitlistSmsCapture(smsEndpoint)
+  const { texts } = smsCapture
 
   const run = randomUUID()
   const identity = (name: string) => ({
@@ -613,7 +599,7 @@ test("waitlist notices honor selected channels, replay once, and stop after with
     await staff.reload()
     await expect(staff.getByText(`Client: ${smsOnly.name}`)).toHaveCount(0)
   } finally {
-    await new Promise<void>((resolve) => smsServer.close(() => resolve()))
+    await smsCapture.close()
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })

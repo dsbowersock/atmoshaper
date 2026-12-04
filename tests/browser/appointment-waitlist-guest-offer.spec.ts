@@ -5,9 +5,11 @@ import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
 test("a guest verifies the recorded email before seeing or claiming a timed opening", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
+  const smsEndpoint = process.env.ATMO_WAITLIST_SMS_TEST_URL
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires disposable PostgreSQL and loopback SMTP.")
   if (!baseURL || !mailbox) throw new Error("The guest offer fixture needs a base URL and mailbox.")
   test.setTimeout(120_000)
@@ -36,6 +38,9 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
       .filter(({ recipient }) => recipient === guestEmail)
   }
 
+  const smsCapture = smsEndpoint ? await startWaitlistSmsCapture(smsEndpoint) : null
+  const guestPhone = "+12025550168"
+  const openingEmailCount = smsCapture ? 0 : 1
   try {
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
@@ -74,6 +79,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
       preferredProviderId: owner.id, providerPreference: "REQUIRED",
       requestWindows: [{ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }],
       expiresAt: endsAt, requestTimeZone: "UTC",
+      ...(smsCapture ? { emailNotices: false, smsConsentPhone: guestPhone, smsConsentedAt: new Date() } : {}),
     } })
     const event = await prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, title: service.name, startsAt: occupiedStart, endsAt,
@@ -95,24 +101,25 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     }).toPass()
     await confirm.click()
     await expect(canceller.getByText("Your booking was cancelled.")).toBeVisible()
-    await expect.poll(async () => (await messages()).length, { timeout: 15_000 }).toBe(1)
-    const [openingMail] = await messages()
-    const link = openingMail.data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
+    if (smsCapture) await expect.poll(() => smsCapture.texts.map(({ to }) => to), { timeout: 15_000 }).toEqual([guestPhone])
+    await expect.poll(async () => (await messages()).length, { timeout: 15_000 }).toBe(openingEmailCount)
+    const openingMessage = smsCapture ? smsCapture.texts[0].message : (await messages())[0].data
+    const link = openingMessage.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
     expect(link).toBeTruthy()
     await forwarded.goto(link!)
     await expect(forwarded.getByRole("button", { name: "Send verification code" })).toBeVisible()
     await expect(forwarded.getByRole("main").getByText(practiceName)).toHaveCount(0)
     await expect(forwarded.getByText(/Reserved for you until/)).toHaveCount(0)
     await expect(forwarded.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
-    await expect.poll(async () => (await messages()).length).toBe(1)
+    await expect.poll(async () => (await messages()).length).toBe(openingEmailCount)
 
     await claimant.goto(link!)
     const staleVerification = await claimant.context().newPage()
     await staleVerification.goto(link!)
     await claimant.getByRole("button", { name: "Send verification code" }).click()
     await expect(claimant.getByText(/a code will be sent/)).toBeVisible()
-    await expect.poll(async () => (await messages()).length).toBe(2)
-    const verificationCode = (await messages())[1].data.match(/\r?\n([A-Za-z0-9_-]{12})\r?\n/)?.[1]
+    await expect.poll(async () => (await messages()).length).toBe(openingEmailCount + 1)
+    const verificationCode = (await messages())[openingEmailCount].data.match(/\r?\n([A-Za-z0-9_-]{12})\r?\n/)?.[1]
     expect(verificationCode).toBeTruthy()
 
     async function submitCode(page: Page) {
@@ -202,6 +209,7 @@ test("a guest verifies the recorded email before seeing or claiming a timed open
     await winner.getByRole("link", { name: "Manage booking" }).click()
     await expect(winner.getByRole("main").getByText("Confirmed by the practice", { exact: true })).toBeVisible()
   } finally {
+    await smsCapture?.close()
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
