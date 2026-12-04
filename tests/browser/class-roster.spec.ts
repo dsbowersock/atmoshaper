@@ -114,11 +114,12 @@ test("staff publish a class and concurrent client bookings fill only the availab
       reviewAppointment(second, "Portable massage", instructor.name, firstTime),
     ])
     await fillClass(page, classTitle, "09:00")
-    const roster = page.getByRole("heading", { name: "Class roster" })
+    const rosterContent = page.getByRole("main")
+    const roster = rosterContent.getByRole("heading", { name: "Class roster" })
     await expect(roster).toBeVisible()
     const rosterPath = new URL(page.url()).pathname
-    await expect(page.getByText("0 of 1 seats reserved")).toBeVisible()
-    await expect(page.getByText("Synthetic studio")).toBeVisible()
+    await expect(rosterContent.getByText("0 of 1 seats reserved", { exact: true })).toBeVisible()
+    await expect(rosterContent.getByText("Synthetic studio", { exact: true })).toBeVisible()
     await outside.goto(rosterPath)
     await expect(outside.getByText("Class roster unavailable")).toBeVisible()
 
@@ -175,14 +176,14 @@ test("staff publish a class and concurrent client bookings fill only the availab
     await expect(winner.getByText("Your seat is reserved.", { exact: true })).toBeVisible()
 
     await page.goto(rosterPath)
-    await expect(page.getByText("1 of 1 seats reserved")).toBeVisible()
-    await expect(page.getByText(outcomes[0] ? ada.name : lin.name, { exact: true })).toBeVisible()
-    await expect(page.getByText(outcomes[0] ? lin.name : ada.name, { exact: true })).toHaveCount(0)
-    await page.getByLabel("Attendance").selectOption("ATTENDED")
-    await page.getByRole("button", { name: "Save attendance" }).click()
-    await expect(page.getByText("Attendance saved.")).toBeVisible()
+    await expect(rosterContent.getByText("1 of 1 seats reserved", { exact: true })).toBeVisible()
+    await expect(rosterContent.getByText(outcomes[0] ? ada.name : lin.name, { exact: true })).toBeVisible()
+    await expect(rosterContent.getByText(outcomes[0] ? lin.name : ada.name, { exact: true })).toHaveCount(0)
+    await rosterContent.getByLabel("Attendance").selectOption("ATTENDED")
+    await rosterContent.getByRole("button", { name: "Save attendance" }).click()
+    await expect(rosterContent.getByText("Attendance saved.", { exact: true })).toBeVisible()
     await page.reload()
-    await expect(page.getByLabel("Attendance")).toHaveValue("ATTENDED")
+    await expect(rosterContent.getByLabel("Attendance")).toHaveValue("ATTENDED")
   } finally {
     await Promise.all(accounts.map((account) => account.close()))
     await prisma.practice.deleteMany({ where: { id: practiceId } })
