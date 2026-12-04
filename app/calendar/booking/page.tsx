@@ -15,8 +15,9 @@ import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { bookingDepositPolicy } from "@/lib/practice-payments/booking-prepayment"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
-import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
@@ -113,7 +114,12 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const merchant = membership.practitionerMerchant
   const routedSquare = membership.practitionerSquareMerchant
   const collectingBusiness = routedSquare?.sellerName ?? merchant?.practice.name
-  const prepaymentPolicyKey = routedSquare ? squarePractitionerPolicyKey(routedSquare) : merchant && practitionerPrepaymentKey(merchant)
+  const savedDeposit = bookingDepositPolicy(practice)
+  const requiresDeposit = practice.bookingPaymentMode === "DEPOSIT"
+  const prepaymentPolicyKey = requiresDeposit
+    ? !routedSquare && merchant && savedDeposit && practitionerPrepaymentKey(merchant, savedDeposit)
+    : routedSquare ? squarePractitionerPolicyKey(routedSquare) : merchant && practitionerPrepaymentKey(merchant)
+  const acceptedPrepaymentKey = requiresDeposit ? membership.depositPolicyKey : membership.prepaymentPolicyKey
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
     ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
@@ -121,7 +127,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const square = canUseOnlinePayments ? squareConfig() : null
   const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
-  const stripeAvailable = canUseOnlinePayments && Boolean(appointmentStripeCreationConfig())
+  const stripe = canUseOnlinePayments ? appointmentStripeCreationConfig() : null
+  const stripeAvailable = Boolean(stripe)
+  const depositAvailable = membership.role === "OWNER" && holdConfigured && stripe
+    && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode)
   const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
   const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments
@@ -196,11 +205,13 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
             <Card className={appSurfaceClassName}>
               <CardHeader>
                 <CardTitle>Booking payment</CardTitle>
-                <CardDescription>Full prepayment confirms an appointment after the collecting business’s processor verifies the complete payment. Manual requests open payment after approval.</CardDescription>
+                <CardDescription>Full prepayment and deposits confirm an appointment after the collecting business verifies payment. Manual requests open payment after approval.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {membership.role === "OWNER" && query?.payment === "square-routes" &&
                   <p role="status">The collecting business is unavailable for this payment policy. Review its payment settings.</p>}
+                {membership.role === "OWNER" && query?.payment === "deposit-terms" &&
+                  <p role="status">Enter a fixed deposit of at least $0.50 or a percentage from 0.01 to 99.99.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
                 {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
@@ -224,9 +235,23 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
                     <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
                     <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && practice.bookingPaymentMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
+                    <option value="DEPOSIT" disabled={!depositAvailable && !requiresDeposit}>Deposit</option>
                     <option value="CARD_TO_RESERVE" disabled={!cardReserveAvailable && practice.bookingPaymentMode !== "CARD_TO_RESERVE"}>Card to reserve</option>
                   </select>
                   {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
+                  {(depositAvailable || requiresDeposit) && <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Stripe deposit terms</legend>
+                    <p className="text-sm text-muted-foreground">Clients pay the deposit to confirm and pay the remaining balance at the appointment. The deposit must be at least $0.50 and less than the booking total.</p>
+                    <Label htmlFor="booking-deposit-kind">Deposit type</Label>
+                    <select id="booking-deposit-kind" name="depositKind" className="block rounded-md border bg-background p-2"
+                      defaultValue={savedDeposit?.kind ?? "fixed"}>
+                      <option value="fixed">Fixed amount in USD</option>
+                      <option value="percent">Percentage</option>
+                    </select>
+                    <Label htmlFor="booking-deposit-value">Deposit value</Label>
+                    <input id="booking-deposit-value" name="depositValue" inputMode="decimal" className="block rounded-md border bg-background p-2"
+                      defaultValue={savedDeposit ? (savedDeposit.value / 100).toFixed(2) : ""} />
+                  </fieldset>}
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Card to reserve terms</legend>
                     <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>
@@ -251,10 +276,13 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 {collectingBusiness && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="policyKey" value={prepaymentPolicyKey} />
-                  <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>
-                  {membership.prepaymentPolicyKey === prepaymentPolicyKey
-                    ? <p role="status">Prepayment policy accepted.</p>
-                    : <Button type="submit">Accept prepayment policy</Button>}
+                  {requiresDeposit && savedDeposit
+                    ? <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect a deposit of {savedDeposit.kind === "fixed"
+                      ? formatPaymentMoney(savedDeposit.value) : `${savedDeposit.value / 100}%`} before confirmation.</p>
+                    : <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>}
+                  {acceptedPrepaymentKey === prepaymentPolicyKey
+                    ? <p role="status">{requiresDeposit ? "Deposit" : "Prepayment"} policy accepted.</p>
+                    : <Button type="submit">Accept {requiresDeposit ? "deposit" : "prepayment"} policy</Button>}
                 </form>}
                 {collectingBusiness && reserveKey && <form action={acceptPractitionerCardReservePolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />

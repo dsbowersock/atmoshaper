@@ -2648,6 +2648,7 @@ enum PracticeBookingPaymentMode {
   FULL_PREPAYMENT
   PAY_AT_APPOINTMENT
   CARD_TO_RESERVE
+  DEPOSIT
 }
 
 model Practice {
@@ -2661,6 +2662,8 @@ model Practice {
   publicBookingStateSlug String?
   publicBookingSlug String?
   bookingPaymentMode PracticeBookingPaymentMode?
+  bookingDepositFixedCents Int?
+  bookingDepositBasisPoints Int?
   cardReserveFeeCents Int?
   cardReserveCancelHours Int?
   cardReserveGraceMinutes Int?
@@ -2790,6 +2793,7 @@ model PracticeInvitation {
 model PracticeMembership {
   calendarAccessOverride Json?
   prepaymentPolicyKey String?
+  depositPolicyKey String?
   cardReservePolicyKey String?
   id         String       @id @default(cuid())
   practiceId String
@@ -3449,6 +3453,8 @@ model BookingPrepayment {
   squareLocationName    String?
   livemode             Boolean
   amountCents          Int
+  depositTotalCents    Int?
+  depositTermsKey      String?
   state                BookingPrepaymentState
   expiresAt            DateTime?
   bookingGroup         BookingGroup           @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade, map: "BookingPrepayment_group_fkey")

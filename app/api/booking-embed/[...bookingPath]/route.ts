@@ -1,3 +1,4 @@
+import { requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
 import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -93,7 +94,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const eligibleProviders = (practitioner ? [practitioner] : providers).filter(({ id }) =>
     !service?.eligibleProviderIds.length || service.eligibleProviderIds.includes(id))
   const guestProviders = eligibleProviders.filter(({ accountRequired }) => !accountRequired)
-  const paymentRequired = practice.bookingPaymentMode === "FULL_PREPAYMENT" || practice.bookingPaymentMode === "CARD_TO_RESERVE"
+  const paymentRequired = requiresOnlineBookingPayment(practice.bookingPaymentMode)
   const eligibilityRequirement = bookingClientEligibilityDescription(policy.clientEligibility)
   const accountRequired = policy.requireClientAccount || paymentRequired || Boolean(eligibilityRequirement)
     || (eligibleProviders.length > 0 && guestProviders.length === 0)
@@ -106,6 +107,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   if (policy.minNoticeMinutes > 0) rules.push(`Book at least ${policy.minNoticeMinutes} minutes in advance.`)
   rules.push(`Book up to ${policy.maxAdvanceDays} days ahead.`)
   if (practice.bookingPaymentMode === "FULL_PREPAYMENT") rules.push("Full online payment is required to confirm.")
+  if (practice.bookingPaymentMode === "DEPOSIT") rules.push("An online deposit is required to confirm.")
   if (practice.bookingPaymentMode === "CARD_TO_RESERVE") rules.push("A card is required to reserve.")
   if (accountRequired) rules.push("A client account is required for this booking.")
   if (eligibilityRequirement) rules.push(eligibilityRequirement)

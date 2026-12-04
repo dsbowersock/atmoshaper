@@ -38,7 +38,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
 import { MAX_PUBLIC_ADD_ONS, MAX_PUBLIC_SUCCESSIVE_SERVICES } from "@/lib/public-booking-constants"
-import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
+import { formatPaymentMoney } from "@/lib/practice-payments/domain"
+import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingDepositQuote, bookingDepositTermsKey, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
 import { cn } from "@/lib/utils"
 import type { BookingReplacementReview } from "../booking-replacement-picker"
@@ -123,6 +124,7 @@ export type BookingOptionModel = {
     approvalMode: "MANUAL" | "AUTO_CONFIRM"
     anyProviderEnabled: boolean
     prepaymentPolicyVersion?: string
+    depositPolicy?: ReturnType<typeof bookingDepositPolicy>
     waitlistFeeWaived?: boolean
     cardReserveTerms?: { feeCents: number | null; cancelHours: number | null; graceMinutes: number | null }
     requireClientAccount: boolean
@@ -488,11 +490,15 @@ export function BookingPicker({
   const paymentRows = terms.map(({ priceCents, currency, merchant }) => ({
     merchantRef: merchant?.processor ? merchant.reviewKey : undefined, amountCents: priceCents, currency,
   }))
-  const { cardReserveTerms: reserveTerms, waitlistFeeWaived } = model.policy
+  const { cardReserveTerms: reserveTerms, waitlistFeeWaived, depositPolicy } = model.policy
   const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
   const cardQuote = reserveTerms ? cardReserveQuote(paymentRows, reserveTerms, waitlistFeeWaived) : null
   const reserveTermsKey = reserveTerms && cardQuote ? cardReserveTermsKey(reserveTerms, cardQuote, waitlistFeeWaived) : ""
-  const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
+  const requiresDeposit = model.policy.prepaymentPolicyVersion === BOOKING_DEPOSIT_POLICY
+  const depositQuote = requiresDeposit && terms.every(({ merchant }) => merchant?.processor === "Stripe")
+    ? bookingDepositQuote(paymentRows, depositPolicy) : null
+  const prepaidTotal = reserveTerms ? cardQuote?.totalCents ?? null : requiresDeposit ? depositQuote?.amountCents ?? null
+    : requiresPrepayment ? fullPrepaymentAmount(paymentRows) : null
   const prepaymentUnavailable = requiresPrepayment && selectedSequenceOption && prepaidTotal === null
   const displayedBookingStatus = selectedSequenceOption?.status ?? sequenceOptions[0]?.status
     ?? (model.policy.approvalMode === "AUTO_CONFIRM" ? "CONFIRMED" : "REQUESTED")
@@ -1223,8 +1229,15 @@ export function BookingPicker({
                     {requiresPrepayment && <>
                       <input type="hidden" name="prepaymentPolicyVersion" value={model.policy.prepaymentPolicyVersion} />
                       <input type="hidden" name="prepaymentTotal" value={prepaidTotal ?? ""} />
-                      {prepaymentUnavailable ? <p role="status">Online payment needs services priced in USD from one collecting business with a processor.</p>
-                        : prepaidTotal !== null && !reserveTerms && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
+                      {depositQuote && depositPolicy && <>
+                        <input type="hidden" name="depositTerms" value={bookingDepositTermsKey(depositPolicy, depositQuote)} />
+                        <p>Deposit {formatPaymentMoney(depositQuote.amountCents)}</p>
+                        <p>Remaining balance at the appointment {formatPaymentMoney(depositQuote.balanceCents)}</p>
+                      </>}
+                      {prepaymentUnavailable ? <p role="status">{requiresDeposit
+                        ? "A Stripe deposit requires one collecting business and a USD deposit of at least $0.50 that is below the booking total."
+                        : "Online payment needs services priced in USD from one collecting business with a processor."}</p>
+                        : prepaidTotal !== null && !reserveTerms && !requiresDeposit && <p>Full prepayment {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(prepaidTotal / 100)}</p>}
                       {reserveTerms && cardQuote && <fieldset key={reviewedSequenceKey + reserveTermsKey} className="space-y-2">
                         <legend className="font-semibold">Card to reserve</legend>
                         <input type="hidden" name="cardReserveTerms" value={reserveTermsKey} />

@@ -1,3 +1,4 @@
+import { requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import Link from "next/link"
 import { Check, Clock, X } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -298,7 +299,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
                       }))}
                     />}
                   {entry.primaryServiceVariantId && defaultVenue
-                    && eligibleProviders.length > 0 && membership.practice.bookingPaymentMode !== "FULL_PREPAYMENT" && membership.practice.bookingPaymentMode !== "CARD_TO_RESERVE" && <form action={convertWaitlistEntryAction} className="grid gap-3">
+                    && eligibleProviders.length > 0 && !requiresOnlineBookingPayment(membership.practice.bookingPaymentMode) && <form action={convertWaitlistEntryAction} className="grid gap-3">
                     <input type="hidden" name="waitlistEntryId" value={entry.id} />
                     {openingVenues.length > 1 ? <div className="space-y-2">
                       <Label htmlFor={`waitlist-venue-${entry.id}`}>Appointment location</Label>

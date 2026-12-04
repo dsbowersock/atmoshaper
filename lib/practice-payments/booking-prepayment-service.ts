@@ -7,7 +7,10 @@ import { prisma } from "@/lib/prisma"
 import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
-import { bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, prepaymentDeadline } from "./booking-prepayment"
+import {
+  BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingPrepaymentOutcome,
+  elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, prepaymentDeadline,
+} from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { squareConfig } from "./square-appointment-provider"
@@ -62,10 +65,40 @@ export async function lockedBookingPaymentMode(tx: Db, practiceId: string) {
 }
 
 /** A practitioner accepts the exact assigned merchant and payment policy version. */
-export function practitionerPrepaymentKey(merchant: { id: string; accountId: string | null }) {
+export function practitionerPrepaymentKey(
+  merchant: { id: string; accountId: string | null }, deposit?: NonNullable<ReturnType<typeof bookingDepositPolicy>>,
+) {
   return merchant.accountId && createHash("sha256").update(JSON.stringify([
-    FULL_PREPAYMENT_POLICY, merchant.id, merchant.accountId,
+    deposit ? BOOKING_DEPOSIT_POLICY : FULL_PREPAYMENT_POLICY,
+    merchant.id, merchant.accountId, ...(deposit ? [deposit.kind, deposit.value] : []),
   ])).digest("hex")
+}
+
+const stripeDepositMerchant = {
+  select: { accountId: true, collectionEnabled: true, livemode: true, sellerIdentityKey: true, sellerConfirmedById: true,
+    practice: { select: { memberships: { where: { role: "OWNER" }, select: { userId: true } } } },
+  },
+} satisfies Prisma.PracticeStripeMerchantDefaultArgs
+
+/** Settings require at least one active Stripe route. The booking still verifies the selected seller. */
+export async function stripeBookingDepositAvailable(db: Db, practiceId: string, livemode: boolean) {
+  const practice = await db.practice.findUnique({
+    where: { id: practiceId },
+    select: {
+      stripeMerchant: stripeDepositMerchant,
+      squareMerchant: { select: { useForNewAppointments: true } },
+      memberships: {
+        where: { role: { in: ["OWNER", "THERAPIST"] } },
+        select: { practitionerSquareMerchantId: true, practitionerMerchant: stripeDepositMerchant },
+      },
+    },
+  })
+  return practice?.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) => {
+    if (practitionerSquareMerchantId || (!practitionerMerchant && practice.squareMerchant?.useForNewAppointments)) return false
+    const merchant = practitionerMerchant ?? practice.stripeMerchant
+    return Boolean(merchant?.accountId && merchant.collectionEnabled && merchant.livemode === livemode
+      && merchant.sellerIdentityKey && merchant.practice.memberships.some(({ userId }) => userId === merchant.sellerConfirmedById))
+  }) ?? false
 }
 
 /** Keep payment settlement and timeout/decline mutually exclusive for every row in a booking. */

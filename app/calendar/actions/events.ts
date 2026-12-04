@@ -1,3 +1,4 @@
+import { requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { after } from "next/server"
 import { revalidatePath } from "next/cache"
 import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
@@ -806,7 +807,7 @@ export async function requestAppointment(formData: FormData) {
     await lockPractitionerCalendar(tx, [therapistId])
     // Checkout takes the practice fence before the booking hold.
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
-    if (paymentMode === "FULL_PREPAYMENT" || paymentMode === "CARD_TO_RESERVE") {
+    if (requiresOnlineBookingPayment(paymentMode)) {
       throw new Error("Use this practice’s public booking page to review and accept the payment or card terms.")
     }
     const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])

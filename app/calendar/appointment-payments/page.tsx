@@ -120,6 +120,8 @@ export default async function AppointmentPayments({ searchParams }: {
   if (hold && hold.anchorAppointmentId !== appointment.id) {
     redirect(APPOINTMENT_PAYMENT_PATH + "?appointment=" + encodeURIComponent(hold.anchorAppointmentId))
   }
+  const depositTotal = hold?.depositTotalCents
+  const depositBalance = hold && depositTotal != null ? depositTotal - hold.amountCents : null
   const quote = creation && appointmentStripeQuote(appointment)
   const cardHold = card && await loadClientCardHold(userId, appointmentId)
   const cardSeller = creation && cardHold && await confirmedCardReserveSeller(cardHold, creation).catch(() => null)
@@ -138,7 +140,7 @@ export default async function AppointmentPayments({ searchParams }: {
     : null
 
   return (
-    <AppSurface title={card ? "Card to reserve" : "Appointment payment"} description={summary}>
+    <AppSurface title={card ? "Card to reserve" : depositBalance !== null ? "Appointment deposit" : "Appointment payment"} description={summary}>
       <div className="space-y-4">
         <Link className="underline" href={APPOINTMENT_PAYMENT_PATH}>All appointment payments</Link>
         {location && <FixedLocationDetails location={location} />}
@@ -178,16 +180,24 @@ export default async function AppointmentPayments({ searchParams }: {
           && <p role="status">Stripe verified your card setup. Your appointment is confirmed.</p>}
         {appointment.status === "NO_SHOW" && <p role="status">The practice marked this appointment as a no-show.</p>}
         {appointment.status === "CANCELLED" && <p role="status">This appointment was canceled.</p>}
+        {hold && depositBalance !== null && depositTotal != null && <dl className="grid gap-2">
+          <div><dt>Booking total</dt><dd>{money(depositTotal)}</dd></div>
+          <div><dt>Deposit</dt><dd>{money(hold.amountCents)}</dd></div>
+          <div><dt>{appointment.status === "CANCELLED" ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
+            <dd>{money(depositBalance)}</dd></div>
+        </dl>}
         {payment?.paidAt && <p role="status">
-          Stripe confirmed a payment of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
+          Stripe confirmed a {depositBalance !== null ? "deposit" : "payment"} of {money(payment.amountCents)}{payment.sellerName ? ` to ${payment.sellerName}` : ""}.
           {payment.statementDescriptor && ` Stripe’s statement descriptor was ${payment.statementDescriptor}.`}
         </p>}
         {hold?.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before payment opens.</p>}
         {hold?.state === "AWAITING_PAYMENT" && hold.expiresAt && <p role="status">
           {!unresolved && !attempt?.sessionId && <>Start Stripe Checkout before {dateLabel(bookingPrepaymentCheckoutStartBy(hold.expiresAt), appointment.practice.timezone, "medium")}. </>}
-          Stripe must verify full payment by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
+          Stripe must verify {depositBalance !== null ? "the deposit" : "full payment"} by {dateLabel(hold.expiresAt, appointment.practice.timezone)} to confirm your booking.
         </p>}
         {hold?.state === "CONFIRMED" && appointment.status === "CONFIRMED" && <p role="status">Your booking is confirmed.</p>}
+        {depositBalance !== null && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
+          && <Link className="underline" href={"/calendar/my-bookings?appointment=" + encodeURIComponent(appointment.id)}>Manage booking</Link>}
         {hold?.state === "RELEASED" && <p role="status">This booking hold ended. You can choose another available time.</p>}
         {hold?.state === "PAID_REVIEW" && <p role="status">A verified payment needs review by the collecting business. The appointment was not confirmed.</p>}
         {!payment?.paidAt && unresolved && (!hold || hold.state === "AWAITING_PAYMENT") && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
@@ -208,7 +218,7 @@ export default async function AppointmentPayments({ searchParams }: {
             <input type="hidden" name="statementDescriptor" value={seller.statementDescriptor} />
             <input type="hidden" name="sellerIdentityKey" value={seller.sellerIdentityKey} />
             <input type="hidden" name="amountCents" value={quote.amountCents} />
-            <Button type="submit">{waiting ? "Return to Stripe Checkout" : "Pay with Stripe"}</Button>
+            <Button type="submit">{waiting ? "Return to Stripe Checkout" : depositBalance !== null ? "Pay deposit with Stripe" : "Pay with Stripe"}</Button>
           </form>
         )}
         {!card && !seller && !payment?.paidAt && !unresolved && (!hold || hold.state === "AWAITING_PAYMENT")
