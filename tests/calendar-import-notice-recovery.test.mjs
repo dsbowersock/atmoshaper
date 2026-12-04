@@ -214,11 +214,14 @@ test("PostgreSQL checks the start after waiting for locked reservation rows", {
     if (specifier === "server-only") return { url: "data:text/javascript,export%20%7B%7D", shortCircuit: true }
     return nextResolve(specifier, context)
   } })
-  const { prisma } = await import("../lib/prisma.ts")
   const actorId = `import-notice-${randomUUID()}`
+  let prisma
   let practiceId
   let pending
+  const failures = []
   try {
+    const database = await import("../lib/prisma.ts")
+    prisma = database.prisma
     const email = "import-notice@example.invalid"
     await prisma.user.create({ data: { id: actorId, email: `${actorId}@example.invalid` } })
     const practice = await prisma.practice.create({
@@ -295,11 +298,24 @@ test("PostgreSQL checks the start after waiting for locked reservation rows", {
     const results = await Promise.all([1, 2].map(() => importNotices.deliverCalendarImportNotice(prisma, event.id, { secret, send })))
     assert.deepEqual(results.sort(), ["deferred", "delivered"])
     assert.equal(smtpCalls, 1)
+  } catch (error) {
+    failures.push(error)
   } finally {
+    // Let the notice claim release its database connection before removing rows.
     await pending?.catch(() => {})
-    if (practiceId) await prisma.practice.delete({ where: { id: practiceId } })
-    await prisma.user.deleteMany({ where: { id: actorId } })
-    await prisma.$disconnect()
-    hooks.deregister()
+    for (const cleanUp of [
+      () => practiceId && prisma.practice.delete({ where: { id: practiceId } }),
+      () => prisma?.user.deleteMany({ where: { id: actorId } }),
+      () => prisma?.$disconnect(),
+      () => hooks.deregister(),
+    ]) {
+      try {
+        await cleanUp()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
   }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) throw new AggregateError(failures, "Import notice test and fixture failures")
 })

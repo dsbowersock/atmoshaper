@@ -6,6 +6,7 @@ import { availabilityIntervalBounds } from "../../lib/calendar.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
 test("staff-only mode stops automatic openings while reception can alert, hold, and withdraw", async ({ page, browser, baseURL }) => {
@@ -358,7 +359,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     } },
   })
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     guestContext = await browser.newContext({ viewport: page.viewportSize() })
     const clientPage = await guestContext.newPage()
     const clientMain = clientPage.getByRole("main")
@@ -482,15 +483,11 @@ test("staff release and withdraw at the actual venue using current grants", asyn
     expect(await prisma.bookingWaitlistOpeningNotice.findFirst({
       where: { entry: { practiceId }, startsAt: second.startsAt }, select: { startsAt: true, fixedLocationId: true },
     })).toEqual({ startsAt: second.startsAt, fixedLocationId: westId })
-  } finally {
-    try {
-      await guestContext?.close()
-    } finally {
-      await prisma.calendarEvent.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-    }
-  }
+  }, () => guestContext ? [guestContext] : [], async () => {
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  })
 })

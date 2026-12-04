@@ -800,20 +800,25 @@ test("course enrollment reserves a place in each session and gives staff a separ
       }
       await route.continue()
     }
-    await Promise.all(competingClients.map((client) => client.route(bookingRoute, holdSubmission)))
-    try {
-      await Promise.all([
-        submitAndExpect(enroll(student, raceCourse), confirmed(student, raceCourse).or(
-          course(student, raceCourse).getByRole("alert").filter({ hasText: "At least one session is full." }),
-        )),
-        submitAndExpect(dropInButtons(challenger, raceCourse).last(), course(challenger, raceCourse).getByRole("status")
-          .filter({ hasText: /This class is full\.|Your seat is reserved\./ })),
-      ])
-      expect(submissions.size).toBe(2)
-    } finally {
-      release()
-      await Promise.all(competingClients.map((client) => client.unroute(bookingRoute, holdSubmission)))
-    }
+    const routeResources: { close: () => Promise<void> }[] = []
+    await withBrowserFixtureCleanup(async () => {
+      try {
+        for (const client of competingClients) {
+          await client.route(bookingRoute, holdSubmission)
+          routeResources.push({ close: () => client.unroute(bookingRoute, holdSubmission) })
+        }
+        await Promise.all([
+          submitAndExpect(enroll(student, raceCourse), confirmed(student, raceCourse).or(
+            course(student, raceCourse).getByRole("alert").filter({ hasText: "At least one session is full." }),
+          )),
+          submitAndExpect(dropInButtons(challenger, raceCourse).last(), course(challenger, raceCourse).getByRole("status")
+            .filter({ hasText: /This class is full\.|Your seat is reserved\./ })),
+        ])
+        expect(submissions.size).toBe(2)
+      } finally {
+        release()
+      }
+    }, () => routeResources, async () => {})
     const courseWon = await confirmed(student, raceCourse).isVisible()
     await expect(course(challenger, raceCourse).getByRole("status")
       .filter({ hasText: courseWon ? "This class is full." : "Your seat is reserved." })).toBeVisible()

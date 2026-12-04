@@ -23,6 +23,7 @@ test("staff can correct a rejected walk-in without re-entering the other details
   const slots = []
   let cursor
   let previousActionState
+  let pending = false
   let effect
   function useState(initial) {
     const slot = cursor++
@@ -34,7 +35,14 @@ test("staff can correct a rejected walk-in without re-entering the other details
     useState,
     useActionState(action, initial) {
       const [state, setState] = useState(initial)
-      return [state, async (values) => setState(await action(state, values)), false]
+      return [state, async (values) => {
+        pending = true
+        try {
+          setState(await action(state, values))
+        } finally {
+          pending = false
+        }
+      }, pending]
     },
     useEffect(callback, [actionState]) {
       if (actionState === previousActionState) return
@@ -78,7 +86,12 @@ test("staff can correct a rejected walk-in without re-entering the other details
   assert.equal(field(failed, "countdownMinutes").props.value, "241")
 
   fill(failed, "countdownMinutes", "12")
-  await submit(render())
+  const submission = submit(render())
+  const pendingForm = render()
+  const lockedFields = findElement(pendingForm, (node) => node.type === "fieldset" && node.props.disabled)
+  assert.ok(lockedFields, "The submitted draft stays locked until the response arrives.")
+  for (const name of ["clientName", "fixedLocationId", "countdownMinutes"]) assert.ok(field(lockedFields, name))
+  await submission
   assert.deepEqual(attempted, [
     { clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "241" },
     { clientName: "Fictional client", fixedLocationId: "south", countdownMinutes: "12" },

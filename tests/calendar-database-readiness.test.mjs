@@ -18,6 +18,34 @@ function readinessFor(prisma) {
   }).isCalendarDatabaseReady()
 }
 
+function readinessClient({ missingDelegate, query }) {
+  return new Proxy({ $queryRaw: query }, {
+    get(client, name) {
+      if (name === missingDelegate) return undefined
+      return Reflect.get(client, name) ?? {}
+    },
+  })
+}
+
+test("Calendar readiness rejects a Prisma client without the walk-in delegate before querying", async () => {
+  let queries = 0
+  const prisma = readinessClient({
+    missingDelegate: "practiceWalkIn",
+    query: async () => { queries++; return [{ ready: true }] },
+  })
+  assert.equal(await readinessFor(prisma), false)
+  assert.equal(queries, 0)
+})
+
+test("Calendar readiness includes the walk-in table in the schema probe", async () => {
+  let probedTables
+  const prisma = readinessClient({
+    query: async (_sql, tables) => { probedTables = tables; return [{ ready: true }] },
+  })
+  assert.equal(await readinessFor(prisma), true)
+  assert.ok(probedTables.includes("PracticeWalkIn"))
+})
+
 test("Calendar readiness rejects missing location permissions and names the exact missing schema objects", options, async (t) => {
   const { prisma } = await import("../lib/prisma.ts")
   const warn = t.mock.method(console, "warn", () => {})
@@ -37,8 +65,9 @@ test("Calendar readiness rejects missing location permissions and names the exac
 
       await tx.$executeRaw`ALTER TABLE "PracticeFixedLocation" RENAME TO "FixturePracticeFixedLocation"`
       await tx.$executeRaw`ALTER TABLE "PracticeMobileVisitSettings" RENAME TO "FixturePracticeMobileVisitSettings"`
+      await tx.$executeRaw`ALTER TABLE "PracticeWalkIn" RENAME TO "FixturePracticeWalkIn"`
       assert.equal(await readinessFor(tx), false)
-      assert.deepEqual(warn.mock.calls.at(-1).arguments[1].missingTables, ["PracticeFixedLocation", "PracticeMobileVisitSettings"])
+      assert.deepEqual(warn.mock.calls.at(-1).arguments[1].missingTables, ["PracticeFixedLocation", "PracticeMobileVisitSettings", "PracticeWalkIn"])
       throw rollback
     }), (error) => error === rollback)
     assert.equal(await readinessFor(prisma), true)

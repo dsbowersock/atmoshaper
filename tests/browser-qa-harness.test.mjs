@@ -52,6 +52,24 @@ test("browser fixture cleanup retains the test failure and attempts every teardo
   }
 })
 
+test("browser fixture cleanup removes rows even when resource discovery fails", async () => {
+  const primary = new Error("journey assertion failed")
+  const resourceError = new Error("resources could not be listed")
+  const databaseError = new Error("database fixture could not be removed")
+
+  await assert.rejects(withBrowserFixtureCleanup(async () => {
+    throw primary
+  }, () => {
+    throw resourceError
+  }, async () => {
+    throw databaseError
+  }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [primary, resourceError, databaseError])
+    return true
+  })
+})
+
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8")
 }

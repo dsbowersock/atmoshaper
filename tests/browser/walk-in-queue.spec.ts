@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 async function createPractice() {
@@ -112,8 +113,7 @@ test("private walk-in booking checks the opening and a repeated submission creat
   test.setTimeout(150_000)
   const fixture = await createPractice()
   const { owner, staff, practiceId } = fixture
-  const ownerContext = await browser.newContext({ viewport: page.viewportSize() })
-  const visitorContext = await browser.newContext({ viewport: page.viewportSize() })
+  const contexts: BrowserContext[] = []
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const dayOfWeek = new Date(date).getUTCDay()
   const start = (time: string) => new Date(`${date}T${time}:00Z`)
@@ -122,7 +122,11 @@ test("private walk-in booking checks the opening and a repeated submission creat
   const waitlistClient = "Synthetic advance request"
   const visibleMain = (tab: Page) => tab.locator("main:visible")
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const ownerContext = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(ownerContext)
+    const visitorContext = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(visitorContext)
     const [east, west, namedResource, busyRoom, freeRoom] = await prisma.$transaction([
       prisma.practiceFixedLocation.create({ data: { practiceId, name: "East studio", timezone: "UTC", published: true,
         weeklyHours: [{ dayOfWeek, startMinute: 540, endMinute: 990 }] } }),
@@ -173,6 +177,7 @@ test("private walk-in booking checks the opening and a repeated submission creat
     await expect(visibleMain(page).getByText(otherClient)).toHaveCount(0)
     await expect(visibleMain(page).getByText(west.name, { exact: true })).toHaveCount(0)
     await page.goto(foreignComposer!)
+    await expect(visibleMain(page).getByRole("heading", { name: "Walk-in unavailable" })).toBeVisible()
     await expect(visibleMain(page).getByText(otherClient)).toHaveCount(0)
     await expect(visibleMain(page).getByRole("button", { name: "Create appointment" })).toHaveCount(0)
     await page.goto(fixture.path)
@@ -221,8 +226,5 @@ test("private walk-in booking checks the opening and a repeated submission creat
     await visitor.goto(`/book/${practiceId}`)
     await expect(visibleMain(visitor).getByText("Synthetic massage", { exact: true }).first()).toBeVisible()
     await expect(visibleMain(visitor).getByText(/Synthetic (East|West) arrival/)).toHaveCount(0)
-  } finally {
-    await Promise.all([ownerContext.close(), visitorContext.close()])
-    await fixture.cleanUp()
-  }
+  }, () => contexts, fixture.cleanUp)
 })

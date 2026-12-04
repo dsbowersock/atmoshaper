@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -27,12 +27,7 @@ test("mobile booking reserves travel around private commitments and keeps the ad
   const calendarPath = `/calendar?practice=${practiceId}&date=${date}`
   const destination = "123 Synthetic Avenue"
   const isMobile = testInfo.project.name === "mobile-chromium"
-  const guests = await Promise.all([0, 1, 2].map(() => browser.newContext({
-    viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
-  })))
-  const [client, racingMobile, racingOffice] = await Promise.all(guests.map((guest) => guest.newPage()))
-  const restricted = await browser.newContext({ viewport: page.viewportSize() })
-  const staffPage = await restricted.newPage()
+  const contexts: BrowserContext[] = []
 
   async function chooseVisit(visitor: Page, index: number, code: string | null) {
     await visitor.goto(bookingPath)
@@ -69,6 +64,19 @@ test("mobile booking reserves travel around private commitments and keeps the ad
   }
 
   await withBrowserFixtureCleanup(async () => {
+    async function openGuest() {
+      const guest = await browser.newContext({
+        viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
+      })
+      contexts.push(guest)
+      return guest.newPage()
+    }
+    const client = await openGuest()
+    const racingMobile = await openGuest()
+    const racingOffice = await openGuest()
+    const restricted = await browser.newContext({ viewport: page.viewportSize() })
+    contexts.push(restricted)
+    const staffPage = await restricted.newPage()
     await prisma.$transaction(async (tx) => {
       for (const person of [owner, staff]) await tx.user.create({ data: { ...person, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -119,7 +127,12 @@ test("mobile booking reserves travel around private commitments and keeps the ad
 
     let addressInRead = false
     client.on("request", (request) => {
-      if (request.url().includes("/sequence-options") && request.postData()?.includes(destination)) addressInRead = true
+      const { pathname, searchParams } = new URL(request.url())
+      if (pathname !== availabilityPath) return
+      if (request.postData()?.includes(destination)
+        || Array.from(searchParams).some(([key, value]) => key.includes(destination) || value.includes(destination))) {
+        addressInRead = true
+      }
     })
     await chooseVisit(client, 0, "99999")
     await expect(client.getByRole("paragraph").filter({ hasText: "Mobile visits are unavailable in this service area." })).toBeVisible()
@@ -173,7 +186,11 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     const officeBody = await officeAvailability.text()
     expect(officeBody).not.toContain(destination)
     expect(officeBody).not.toContain("Private neighboring commitment")
-    const officeStarts = JSON.parse(officeBody).options.map(({ startsAt }: { startsAt: string }) => startsAt)
+    // The sequence endpoint uses the practice's booking window. Require an
+    // offered time on the fixture day before checking the missing travel times.
+    const { options } = JSON.parse(officeBody) as { options: { startsAt: string }[] }
+    const officeStarts = options.map(({ startsAt }) => startsAt).filter((start) => start.startsWith(date))
+    expect(officeStarts).toContain(at("12:30").toISOString())
     expect(officeStarts).not.toContain(at("15:00").toISOString())
     expect(officeStarts).not.toContain(at("16:00").toISOString())
 
@@ -209,7 +226,7 @@ test("mobile booking reserves travel around private commitments and keeps the ad
     await expect(staffPage.locator(".fc-event").filter({ hasText: officeTitle })).toBeVisible()
     await expect(staffPage.getByRole("button", { name: appointmentLabel })).toHaveCount(0)
     expect(await staffPage.content()).not.toContain(destination)
-  }, () => [...guests, restricted], async () => {
+  }, () => contexts, async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, staff.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })

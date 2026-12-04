@@ -32,13 +32,14 @@ export function AddWalkInForm({ practiceId, locations, canAddUnassigned }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     // React's automatic action reset can clear native controls on a validation response.
     event.preventDefault()
+    // Capture the editable values before the pending fieldset disables them.
     const fields = new FormData(event.currentTarget)
     startTransition(() => action(fields))
   }
   return (
     <form action={action} onSubmit={submit} aria-label="Add walk-in" className="space-y-3">
       <input type="hidden" name="practiceId" value={practiceId} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <fieldset disabled={pending} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-2">
           <Label htmlFor="walk-in-name">Client name</Label>
           <Input id="walk-in-name" name="clientName" required maxLength={80} autoComplete="off"
@@ -57,7 +58,7 @@ export function AddWalkInForm({ practiceId, locations, canAddUnassigned }: {
             {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
           </select>
         </div>}
-      </div>
+      </fieldset>
       <Button type="submit" disabled={pending}>Add walk-in</Button>
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     </form>

@@ -13,9 +13,13 @@ export async function withBrowserFixtureCleanup(
     failures.push(error)
   }
 
-  const closed = await Promise.allSettled(resources().map(async (fixture) => fixture.close()))
-  for (const result of closed) {
-    if (result.status === "rejected") failures.push(result.reason)
+  try {
+    const closed = await Promise.allSettled(resources().map(async (fixture) => fixture.close()))
+    for (const result of closed) {
+      if (result.status === "rejected") failures.push(result.reason)
+    }
+  } catch (error) {
+    failures.push(error)
   }
   try {
     await removeFixtures()

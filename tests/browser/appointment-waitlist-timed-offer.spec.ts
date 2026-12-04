@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 async function cancelBooking(page: Page, appointmentId: string) {
@@ -31,11 +32,7 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
   }))
   const users = [owner, customer, recipient, other, secondProvider]
   const staff = page
-  const contexts = await Promise.all([customer, recipient, other].map(async (user) => {
-    const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-    await installSignedInSessionCookie(context, baseURL, user)
-    return context
-  }))
+  const contexts: BrowserContext[] = []
   const startsAt = new Date(Date.now() + 2 * 86_400_000)
   startsAt.setUTCHours(14, 0, 0, 0)
   const minute = 60_000
@@ -43,7 +40,12 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
   const occupiedStartsAt = new Date(+startsAt - 15 * minute)
   const date = startsAt.toISOString().slice(0, 10)
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (const user of [customer, recipient, other]) {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      contexts.push(context)
+      await installSignedInSessionCookie(context, baseURL, user)
+    }
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -209,11 +211,10 @@ test("only the timed recipient can claim, and an expired unclaimed opening retur
     await expect(claimant.getByRole("button", { name: "Request selected time" })).toHaveCount(0)
     expect(await available()).not.toContain(lastStart.toISOString())
     expect(await messages()).toHaveLength(2)
-  } finally {
-    await Promise.all(contexts.map((context) => context.close()))
+  }, () => contexts, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-  }
+  })
 })

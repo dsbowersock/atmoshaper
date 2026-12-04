@@ -77,10 +77,12 @@ test("prepaid appointment packages and class passes settle once and remain visib
   const bookPath = `/book/${practiceId}`
   const creditsPath = `/calendar/booking/credits?practice=${practiceId}`
   const browserOptions = { ...(isMobile ? devices["Pixel 7"] : devices["Desktop Chrome"]), locale: "en-US", timezoneId: "UTC" }
-  const buyerContext = await browser.newContext(browserOptions)
-  const visitorContext = await browser.newContext(browserOptions)
-
+  const contexts: BrowserContext[] = []
   await withBrowserFixtureCleanup(async () => {
+    const buyerContext = await browser.newContext(browserOptions)
+    contexts.push(buyerContext)
+    const visitorContext = await browser.newContext(browserOptions)
+    contexts.push(visitorContext)
     await prisma.$transaction([
       ...[owner, buyer, visitor].map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -245,7 +247,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     expect(cancelledSeat.classEnrollmentId).toBeNull()
     expect(cancelledSeat.cancellationOutcome).toBe("ORDINARY_CANCELLATION")
     expect(cancelledSeat.creditRestoredAt).toBeTruthy()
-  }, () => [buyerContext, visitorContext], async () => {
+  }, () => contexts, async () => {
     await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const users = [owner.id, buyer.id, visitor.id]
