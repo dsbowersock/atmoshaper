@@ -127,6 +127,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": {},
+    "@/lib/booking-waitlist-working-hours": {}, "@/lib/booking-waitlist-mail": {},
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {

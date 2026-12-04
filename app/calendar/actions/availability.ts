@@ -249,6 +249,7 @@ export async function lockAppointmentSchedulingRows(
     resourceIds,
     startsAt,
     endsAt,
+    prepaymentSlots = [{ startsAt, endsAt }],
     eventIds = [],
     practitionerLocked = false,
     sequenceLocksHeld = false,
@@ -260,6 +261,7 @@ export async function lockAppointmentSchedulingRows(
     resourceIds: string[]
     startsAt: Date
     endsAt: Date
+    prepaymentSlots?: Array<{ startsAt: Date; endsAt: Date }>
     eventIds?: string[]
     practitionerLocked?: boolean
     sequenceLocksHeld?: boolean
@@ -278,7 +280,10 @@ export async function lockAppointmentSchedulingRows(
   }
 
   if (!sequenceLocksHeld) {
-    await sweepAppointmentSchedulingPrepayments(tx, [{ therapistId, resourceIds: uniqueResourceIds, startsAt, endsAt }])
+    // A series locks its bounded span but only sweeps prepayments at its actual sessions.
+    await sweepAppointmentSchedulingPrepayments(tx, prepaymentSlots.map((slot) => ({
+      ...slot, therapistId, resourceIds: uniqueResourceIds,
+    })))
   }
   const memberships = await tx.$queryRaw<Array<{ role: string }>>`
     SELECT role::text AS role

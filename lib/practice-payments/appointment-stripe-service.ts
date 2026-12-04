@@ -1,4 +1,7 @@
 import "server-only"
+
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
@@ -450,7 +453,9 @@ export async function startAppointmentCheckout(
       ? stripeHostedUrl(session.url, "checkout.stripe.com") : null }
   }, { timeout: 29_000 })
   if (outcome && "error" in outcome) throw outcome.error
-  await Promise.all((outcome?.confirmedEventIds ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  const confirmedEventIds = outcome?.confirmedEventIds ?? []
+  await Promise.all(confirmedEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmedEventIds.length) after(() => dispatchWaitlistCancellationReleases(confirmedEventIds))
   return outcome?.url ?? null
 }
 
@@ -476,6 +481,7 @@ export async function reconcileAppointmentCheckout(stripe: Stripe, livemode: boo
     return persistStripeSession(tx, current, session, signal.type)
   })
   await Promise.all(confirmedEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmedEventIds.length) after(() => dispatchWaitlistCancellationReleases(confirmedEventIds))
 }
 
 /** Return query parameters have no authority unless they match the signed-in client's saved Session. */

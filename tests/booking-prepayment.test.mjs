@@ -66,7 +66,10 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,
     "@/lib/auth-env": {},
-    "@/lib/booking-waitlist-openings": {},
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCancellationRelease: async () => [],
+      queueWaitlistCancellationRelease: async () => null,
+    },
     "@/lib/practitioner-calendar-lock": {},
     "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/practice-payments/booking-card-reserve": cardPolicy,

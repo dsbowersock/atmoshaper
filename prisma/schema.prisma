@@ -2648,6 +2648,7 @@ model Practice {
   availabilitySchedules CalendarAvailabilitySchedule[]
   availabilityOverrides CalendarAvailabilityOverride[]
   calendarEvents    CalendarEvent[]
+  calendarClassSeries CalendarClassSeries[]
   calendarBlocks    CalendarBlock[]
   appointments      Appointment[]
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
@@ -3133,6 +3134,7 @@ model BookingPolicy {
   requireClientAccount  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
+  waitlistMinNoticeMinutes Int?
   waitlistTimedPriority BookingWaitlistTimedPriority @default(LONGEST_WAITING)
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
@@ -3434,12 +3436,28 @@ model CalendarEvent {
   @@index([kind, status])
 }
 
+model CalendarClassSeries {
+  id            String          @id @default(cuid())
+  practiceId    String
+  firstStartsAt DateTime
+  timezone      String
+  intervalWeeks Int
+  sessionCount  Int
+  createdAt     DateTime        @default(now())
+  practice      Practice        @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  sessions      CalendarClass[]
+
+  @@index([practiceId])
+}
+
 model CalendarClass {
   id               String                        @id @default(cuid())
   eventId          String                        @unique
   instructorId     String
   serviceTypeId    String?
   serviceVariantId String?
+  seriesId         String?
+  seriesPosition   Int?
   capacity         Int
   enrollmentStatus CalendarClassEnrollmentStatus @default(OPEN)
   roomResource     String?
@@ -3461,6 +3479,7 @@ model CalendarClass {
   instructor       User                          @relation("CalendarClassInstructor", fields: [instructorId], references: [id], onDelete: Cascade)
   serviceType      ServiceType?                  @relation(fields: [serviceTypeId], references: [id], onDelete: SetNull)
   serviceVariant   ServiceVariant?               @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
+  series           CalendarClassSeries?          @relation(fields: [seriesId], references: [id], onDelete: NoAction)
 
   room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
   enrollments       CalendarClassEnrollment[]
@@ -3469,6 +3488,7 @@ model CalendarClass {
   @@index([enrollmentStatus])
   @@index([serviceVariantId])
   @@index([roomResourceId])
+  @@unique([seriesId, seriesPosition])
 }
 
 model CalendarClassEnrollment {

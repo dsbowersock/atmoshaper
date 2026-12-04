@@ -14,6 +14,7 @@ function moduleWith(relative, dependencies) {
   return loadCompiled(readFileSync(new URL(relative, import.meta.url), "utf8"), relative, {
     "@/lib/practice-payments/pilot-access": loadAppointmentPilotAccess(),
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async () => {} },
+    "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async () => {} },
     "./booking-prepayment": {},
     "./booking-prepayment-service": {},
     "./booking-card-reserve": cardPolicy,

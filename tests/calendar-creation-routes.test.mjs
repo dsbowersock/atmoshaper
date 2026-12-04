@@ -356,7 +356,7 @@ describe("calendar creation route wiring", () => {
     assert.match(availabilityActions, /eventIds = \[\]/)
     assert.match(availabilityActions, /id IN \(\$\{Prisma\.join\(uniqueEventIds\)\}\)/)
     assert.match(availabilityActions, /ORDER BY id[\s\S]+FOR UPDATE/)
-    assert.match(body, /const rescheduledEvent = await prisma\.\$transaction\(async \(tx\) => \{/)
+    assert.match(body, /const \{ rescheduledEvent, releaseId \} = await prisma\.\$transaction\(async \(tx\) => \{/)
 
     const snapshotOwnerIndex = body.indexOf("const snapshotOwnerUserId = event.ownerUserId")
     const schedulingLockIndex = body.indexOf("await lockAppointmentSchedulingRows(tx,")

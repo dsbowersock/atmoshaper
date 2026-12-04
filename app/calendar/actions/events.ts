@@ -14,8 +14,10 @@ import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-res
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { classRosterPath } from "@/lib/class-booking"
+import { buildRecurringClassSchedule, ClassScheduleError } from "@/lib/class-recurrence"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { lockedBookingPaymentMode, reviewBookingPrepayment } from "@/lib/practice-payments/booking-prepayment-service"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -411,7 +413,9 @@ export async function createClass(_previousState: CreateClassState, formData: Fo
     rosterPath = await createClassMutation(formData)
   } catch (error) {
     unstable_rethrow(error)
-    if (error instanceof ClassPublicationError || error instanceof CalendarReservationConflictError || error instanceof OutsideProviderAvailabilityError) {
+    if (error instanceof ClassPublicationError || error instanceof ClassScheduleError
+      || error instanceof CalendarReservationConflictError || error instanceof OutsideProviderAvailabilityError
+      || error instanceof ExternalCalendarBusyConflictError) {
       return { message: error.message }
     }
     return { message: "Could not create the class. Verify the selected service, instructor, and time." }
@@ -419,7 +423,7 @@ export async function createClass(_previousState: CreateClassState, formData: Fo
   redirect(rosterPath)
 }
 
-/** A class reserves its room and instructor once for the entire session, including private buffers. */
+/** Publish all selected dates together, with separate events and buffered reservations per session. */
 async function createClassMutation(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -430,11 +434,20 @@ async function createClassMutation(formData: FormData) {
   const capacity = Number(fieldString(formData, "capacity"))
   const clientVisible = fieldBoolean(formData, "clientVisible")
   const practice = await getPracticeOrThrow(practiceId)
-  const classStart = localDateTimeToUtc(fieldString(formData, "startsAt"), practice.timezone)
 
   await assertPracticeTherapist(practiceId, instructorId)
   await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
 
+  const firstStart = fieldString(formData, "startsAt")
+  const repeat = fieldString(formData, "repeat")
+  const recurring = repeat !== "" && repeat !== "none"
+  if (recurring && fieldString(formData, "scheduleTimezone") !== practice.timezone) {
+    throw new ClassPublicationError("The practice time zone changed. Reload the form to review the schedule.")
+  }
+  const series = recurring
+    ? buildRecurringClassSchedule(firstStart, repeat, fieldString(formData, "sessionCount"), practice.timezone)
+    : null
+  const classStart = series?.sessions[0].startsAt ?? localDateTimeToUtc(firstStart, practice.timezone)
   if (!serviceVariantId || !classStart) throw new ClassPublicationError("Choose a class service and valid start time.")
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 2147483647) {
     throw new ClassPublicationError("Enter a valid seat capacity.")
@@ -443,77 +456,100 @@ async function createClassMutation(formData: FormData) {
 
   const serviceVariant = await getServiceVariantForScheduling({ practiceId, serviceVariantId, providerUserId: instructorId, classEligible: true })
   const snapshot = serviceSnapshotForCreate(serviceVariant)
-  const startsAt = new Date(+classStart - snapshot.serviceBufferBeforeMinutes * 60_000)
-  const endsAt = calculateServiceEndTime({ startsAt, variant: serviceVariant })
+  const reservations = (series?.sessions ?? [{ date: firstStart.slice(0, 10), startsAt: classStart }])
+    .map(({ date, startsAt: sessionStart }) => {
+      const startsAt = new Date(+sessionStart - snapshot.serviceBufferBeforeMinutes * 60_000)
+      return { date, startsAt, endsAt: calculateServiceEndTime({ startsAt, variant: serviceVariant }) }
+    })
   const resourceIds = [...new Set([...serviceResourceIds(serviceVariant), ...(roomResourceId ? [roomResourceId] : [])])]
   const title = fieldString(formData, "title") || `${snapshot.serviceName} class`
   if (title.length > 120) throw new ClassPublicationError("Enter a class title of 120 characters or fewer.")
-  const plan = buildCalendarCreationPlan({
-    flow: "CLASS",
-    practiceId,
-    actorUserId: userId,
-    targetUserId: instructorId,
-    startsAt,
-    endsAt,
-    title,
-    timezone: practice.timezone,
-    visibility: clientVisible ? "CLIENT_VISIBLE" : "PRACTICE",
-  })
-  const eventId = await prisma.$transaction(async (tx) => {
+  const eventIds = await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, {
-      practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true,
+      practiceId, therapistId: instructorId, resourceIds, requirePracticeTherapist: true,
+      startsAt: reservations[0].startsAt,
+      endsAt: reservations[reservations.length - 1].endsAt,
+      prepaymentSlots: reservations,
       operator: { userId, roles: PRACTICE_SCHEDULING_ROLES },
     })
+    if (series) {
+      const currentPractice = await tx.practice.findUnique({ where: { id: practiceId }, select: { timezone: true } })
+      if (currentPractice?.timezone !== practice.timezone) {
+        throw new ClassPublicationError("The practice time zone changed. Reload the form to review the schedule.")
+      }
+    }
     const room = roomResourceId ? await tx.calendarResource.findFirst({
       where: { id: roomResourceId, practiceId, active: true }, select: { id: true, name: true },
     }) : null
     if (roomResourceId && !room) throw new ClassPublicationError("Choose an active room from this practice.")
-    await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
-    await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
-    await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
-    const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
-
-    await tx.calendarClass.create({
+    const seriesRow = series ? await tx.calendarClassSeries.create({
       data: {
-        eventId: event.id,
-        instructorId,
-        serviceTypeId: serviceVariant.serviceTypeId,
-        serviceVariantId: serviceVariant.id,
-        capacity,
-        roomResourceId: room?.id,
-        roomResource: room?.name,
-        clientVisible,
-        ...snapshot,
+        practiceId, firstStartsAt: classStart, timezone: practice.timezone,
+        intervalWeeks: series.intervalWeeks, sessionCount: reservations.length,
       },
-    })
-
-    if (resourceIds.length > 0) {
-      await tx.calendarResourceBooking.createMany({
-        data: resourceIds.map((resourceId) => ({
-          eventId: event.id,
-          resourceId,
-          startsAt,
-          endsAt,
-        })),
-        skipDuplicates: true,
+      select: { id: true },
+    }) : null
+    const createdIds = []
+    for (const [index, { date, startsAt, endsAt }] of reservations.entries()) {
+      try {
+        await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
+        await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
+        await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
+      } catch (error) {
+        if (series && (error instanceof CalendarReservationConflictError || error instanceof OutsideProviderAvailabilityError
+          || error instanceof ExternalCalendarBusyConflictError)) {
+          throw new ClassPublicationError(`Session on ${date} could not be created. ${error.message}`)
+        }
+        throw error
+      }
+      const plan = buildCalendarCreationPlan({
+        flow: "CLASS", practiceId, actorUserId: userId, targetUserId: instructorId, startsAt, endsAt, title,
+        timezone: practice.timezone, visibility: clientVisible ? "CLIENT_VISIBLE" : "PRACTICE",
       })
+      const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
+      await tx.calendarClass.create({
+        data: {
+          eventId: event.id,
+          instructorId,
+          serviceTypeId: serviceVariant.serviceTypeId,
+          serviceVariantId: serviceVariant.id,
+          ...(seriesRow ? { seriesId: seriesRow.id, seriesPosition: index + 1 } : {}),
+          capacity,
+          roomResourceId: room?.id,
+          roomResource: room?.name,
+          clientVisible,
+          ...snapshot,
+        },
+      })
+      if (resourceIds.length > 0) {
+        await tx.calendarResourceBooking.createMany({
+          data: resourceIds.map((resourceId) => ({ eventId: event.id, resourceId, startsAt, endsAt })),
+          skipDuplicates: true,
+        })
+      }
+      await writeCalendarAuditAndNotifications(tx, {
+        practiceId,
+        eventId: event.id,
+        actorUserId: userId,
+        action: plan.auditAction,
+        recipientUserIds: userId === instructorId ? [] : [instructorId],
+        payload: { title, instructorId, capacity, roomResourceId: room?.id, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds },
+      })
+      createdIds.push(event.id)
     }
+    return createdIds
+  }, series ? { timeout: 20_000 } : undefined)
 
-    await writeCalendarAuditAndNotifications(tx, {
-      practiceId,
-      eventId: event.id,
-      actorUserId: userId,
-      action: plan.auditAction,
-      recipientUserIds: userId === instructorId ? [] : [instructorId],
-      payload: { title, instructorId, capacity, roomResourceId: room?.id, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds },
+  if (series) {
+    after(async () => {
+      for (const id of eventIds) await pushCalendarEventToGoogleBestEffort(id)
     })
-    return event.id
-  })
-
-  await pushCalendarEventToGoogleBestEffort(eventId)
+  } else {
+    await pushCalendarEventToGoogleBestEffort(eventIds[0])
+  }
   revalidateCalendarRoutes(practice.slug)
-  return classRosterPath(eventId)
+  return classRosterPath(eventIds[0])
 }
 
 export async function createReminder(formData: FormData) {
@@ -887,8 +923,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     return { releasedOriginalEvents, waitlistReleaseId }
   })
 
-  if (waitlistReleaseId) after(() => dispatchWaitlistCancellationReleases([waitlistReleaseId]))
   await Promise.all([...requestEventIds, ...releasedOriginalEvents].map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  const releaseIds = waitlistReleaseId ? [waitlistReleaseId, ...releasedOriginalEvents] : releasedOriginalEvents
+  if (releaseIds.length) after(() => dispatchWaitlistCancellationReleases(releaseIds))
 
   revalidateCalendarRoutes(appointment.practice.slug)
   redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)

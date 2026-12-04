@@ -23,6 +23,7 @@ const setup = load(setupSource + "\nexport { lockPracticeSlugAllocation }", "app
   "server-only": {}, "next/cache": {}, "next/navigation": {}, "@/lib/prisma": {},
   "@/lib/calendar": {}, "@/lib/calendar-readiness": {}, "@/lib/membership": {},
   "@/lib/independent-practice-setup": {}, "@/lib/practitioner-calendar-lock": {},
+  "@/lib/booking-waitlist-working-hours": {}, "@/lib/booking-waitlist-mail": {},
   "@/lib/service-catalog": {}, "@/lib/account-surface-data": {}, "./access": {},
 })
 const ids = load(await read("lib/public-request-id.ts"), "lib/public-request-id.lock-test.ts")

@@ -58,6 +58,7 @@ export type PublicBookingSequenceContext = {
     minNoticeMinutes: number
     waitlistTimedOffers: boolean
     waitlistOfferMinutes: number
+    waitlistMinNoticeMinutes: number | null
   }
   variants: any[]
   selections: any[]
@@ -66,6 +67,8 @@ export type PublicBookingSequenceContext = {
   allowGuestBooking: boolean
   accountMode: string
 }
+
+export function nextBookingDates(count: number, timeZone?: string, now?: Date): string[]
 
 export function normalizePublicBookingSequenceDescriptor(input: unknown): PublicBookingSequenceDescriptor
 

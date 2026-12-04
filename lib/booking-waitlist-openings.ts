@@ -3,6 +3,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
+import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
@@ -160,29 +161,84 @@ export async function captureWaitlistCancellationRelease(tx: Db, eventIds: strin
   }))
 }
 
+/** Snapshot a blocking Calendar event whose cancellation or move releases its former reservation. */
+export async function captureWaitlistCalendarBlockRelease(tx: Db, eventId: string, now = new Date()) {
+  const event = await tx.calendarEvent.findFirst({
+    where: {
+      id: eventId, kind: { in: ["PERSONAL", "CLASS"] }, blocksAvailability: true,
+      status: { in: ["ACTIVE", "CONFIRMED", "REQUESTED"] }, endsAt: { gt: now },
+    },
+    select: {
+      id: true, practiceId: true, ownerUserId: true, startsAt: true, endsAt: true,
+      resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } },
+    },
+  })
+  return event ? [{
+    id: event.id, practiceId: event.practiceId, ownerUserId: event.ownerUserId,
+    ...serializedInterval(event), practiceClientId: null,
+    resourceBookings: event.resourceBookings.map((resource) => ({
+      resourceId: resource.resourceId, ...serializedInterval(resource),
+    })),
+  }] : []
+}
+
 function serializedInterval(interval: { startsAt: Date; endsAt: Date }) {
   return { startsAt: interval.startsAt.toISOString(), endsAt: interval.endsAt.toISOString() }
 }
 
 type ReleasedEvents = Awaited<ReturnType<typeof captureWaitlistCancellationRelease>>
+export type WaitlistWorkingHoursRelease = {
+  id: string
+  practiceId: string
+  ownerUserId: string
+  startsAt: string
+  endsAt: string
+  practiceClientId: null
+  resourceBookings: []
+  previousHours: { date: string; timeZone: string; intervals: { startMinute: number; endMinute: number }[] }
+}
+type ReleasedCapacity = (ReleasedEvents[number] | WaitlistWorkingHoursRelease)[]
+
+// A changed schedule can also move the primary start grid. Test the exact
+// reservation against the pre-edit rules with the same slot generator.
+function wasOutsidePreviousHours(item: Option["items"][number], previous: WaitlistWorkingHoursRelease["previousHours"]) {
+  const startsAt = new Date(item.startsAt)
+  const occupiedStart = new Date(item.occupiedStartsAt)
+  const occupiedEnd = new Date(item.occupiedEndsAt)
+  const { date, minute } = calendarDateParts(occupiedStart, previous.timeZone)
+  if (date !== previous.date) return false
+  const dayOfWeek = new Date(`${date}T00:00:00.000Z`).getUTCDay()
+  return !buildAvailabilitySlots({
+    date, timeZone: previous.timeZone,
+    serviceDurationMinutes: (+occupiedEnd - +occupiedStart) / 60_000,
+    bufferBeforeMinutes: (+startsAt - +occupiedStart) / 60_000,
+    rules: previous.intervals.map((interval) => ({ ...interval, dayOfWeek })),
+    now: new Date(0),
+    ...(item.sortOrder > 0 ? { occupiedCandidate: { startsAt: occupiedStart, minute } } : {}),
+  }).some((slot) => +slot.startsAt === +startsAt)
+}
 
 function overlaps(startsAt: string, endsAt: string, interval: { startsAt: string; endsAt: string }) {
   return startsAt < interval.endsAt && interval.startsAt < endsAt
 }
 
-function usesReleasedCapacity(option: Option, events: ReleasedEvents, resourcesByVariant: Map<string, string[]>) {
-  return option.items.some((item) => events.some((event) => (
-    event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event)
-  ) || event.resourceBookings.some((resource) => (
-    resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
-      && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
-  ))))
+function usesReleasedCapacity(option: Option, events: ReleasedCapacity, resourcesByVariant: Map<string, string[]>) {
+  return option.items.some((item) => events.some((event) => {
+    if ("previousHours" in event) {
+      return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
+    }
+    return (event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event))
+      || event.resourceBookings.some((resource) => (
+        resourcesByVariant.get(item.serviceVariantId)?.includes(resource.resourceId)
+          && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
+      ))
+  }))
 }
 
 async function findOpening(
   tx: Db,
   entry: WaitlistEntry,
-  released: ReleasedEvents,
+  released: ReleasedCapacity,
   practice: { id: string; publicLocationLabel: string | null; bookingPolicy: { anyProviderEnabled: boolean } | null },
   providerIds: string[],
   resourcesByVariant: Map<string, string[]>,
@@ -226,11 +282,15 @@ async function findOpening(
     ?? options[0] ?? null
 }
 
-/** Commit the released capacity with the cancellation. Matching happens after provider and resource locks are released. */
+/** Use the stored Calendar event identity for a cancellation that can happen once. */
 export async function queueWaitlistCancellationRelease(tx: Db, released: ReleasedEvents) {
+  return queueWaitlistCapacityRelease(tx, released[0]?.id, released)
+}
+
+/** Record capacity under the mutation's identity so replays reuse the existing delivery fence. */
+export async function queueWaitlistCapacityRelease(tx: Db, sourceId: string | undefined, released: ReleasedCapacity, now = new Date()) {
   const source = released[0]
-  if (!source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
-  const now = new Date()
+  if (!sourceId || !source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
   const entry = await tx.bookingWaitlistEntry.findFirst({
     where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, primaryServiceVariantId: { not: null } },
     select: { id: true },
@@ -238,10 +298,10 @@ export async function queueWaitlistCancellationRelease(tx: Db, released: Release
   if (!entry) return null
   const expiresAt = new Date(Math.max(...released.map((event) => Date.parse(event.endsAt))))
   await tx.bookingWaitlistCancellationRelease.createMany({
-    data: { id: source.id, practiceId: source.practiceId, reservations: released, expiresAt, createdAt: now },
+    data: { id: sourceId, practiceId: source.practiceId, reservations: released, expiresAt, createdAt: now },
     skipDuplicates: true,
   })
-  return source.id
+  return sourceId
 }
 
 /** Builds one notice per eligible recipient from the server-generated reservation snapshot. */
@@ -251,7 +311,7 @@ export async function matchWaitlistCancellationRelease(
   now = new Date(),
 ) {
   const { practiceId } = release
-  const released = release.reservations as ReleasedEvents
+  const released = release.reservations as ReleasedCapacity
   const entries = await tx.bookingWaitlistEntry.findMany({
     where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, primaryServiceVariantId: { not: null } },
     include: noticeInclude.entry.include,
