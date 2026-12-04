@@ -313,6 +313,28 @@ Desktop and mobile delegated bookings and ordinary guest and account self-servic
 
 #198 and #207 can start. #194 is combining its separately tested travel workflow with the integrated purchaser and attendee changes.
 
+### Batch 23 · Mobile appointments and travel
+
+**Integrated head** `c0647d2d5a2e82c32b624588a9980ed3f71a560c` · **Ticket** #194
+
+Practices can publish exact five-digit US ZIP codes, practice-local weekly hours, eligible providers and services, and the travel allowance for each leg. The final booking checks the coverage and settings revision and reserves both legs with prep and cleanup. The booking client and staff with unassigned Calendar viewing rights can see the submitted address. Confirmations retain the accepted service time.
+
+Six desktop and mobile Chromium cases passed on combined runtime `16b893ba` for mobile booking, fixed-location contention, and guest and dependent booking. Two further device cases passed on the final public availability fixture `f9e72b07`. The source passed 261 focused tests, all 162 CI harness tests with 39 specs and 78 project and spec pairs, TypeScript, targeted lint, Prisma, and fresh and populated upgrades through 93 migrations. Independent integration verified identical app, schema, and browser fixture paths, and repeated 162 focused and 162 harness checks. The travel allowance uses practice configuration and avoids routing services.
+
+#194 has no direct dependents. #198 can use the combined booking selection guard, and #207 can start from #197 and #203.
+
+## Provider verification dependencies
+
+Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
+
+| Ticket | Required approval or access |
+| --- | --- |
+| #231 Outlook provider Calendar | An approved Microsoft Entra test application, synthetic Outlook mailbox, and isolated target calendar for delegated busy reads and generic writes. [Microsoft Graph free/busy](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0) · [Event creation](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) |
+| #232 Apple provider Calendar | An authorized synthetic iCloud account, revocable app-specific test credential, and isolated target calendar for busy reads and generic writes. [Apple Calendar app access](https://support.apple.com/en-us/102654) |
+| #233 Reserve with Google | Actions Center partner approval for an eligible integration, Partner Portal Sandbox access, and a qualifying synthetic listing for partner bookings. [Platform policies](https://developers.google.com/actions-center/verticals/appointments/redirect/policies/platform-policies) · [Sandbox setup](https://developers.google.com/actions-center/verticals/appointments/redirect/integration-steps/setup) |
+| #234 Social channels | An eligible test Page or business profile and authorization to configure and exercise a partner booking action, alongside owned-link attribution checks. [Meta booking action buttons](https://en-gb.facebook.com/business/news/instagram/making-it-easier-to-do-business-on-instagram/) |
+| #236 Assisted booking | Approved test access for the supported assisted provider. Owned book, request, and call actions can be exercised locally. |
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -347,4 +369,10 @@ The #222 pre-merge validation held candidate `920b6c8d` because the Square detai
 
 The full local suite at `877b8692` ran 6,316 tests, with 6,292 passes, 14 failures, and 10 environment-dependent skips. The import test data now supplies its category at `27165949`, the compiled practice departure loader recognizes category ranking at `f76676d2`, and the Square fixture loads real Calendar location permissions. Exact focused reruns passed the affected 2 import, 16 practice and departure, and 17 Square tests. The corrections were confined to test fixtures. Current-head CI must confirm the combined result.
 
-Codex review of `877b8692` identified the practice and venue timezone split in staff appointment availability and missing Google Calendar export after verified SMS cancellation. Review of `27165949` identified the missing category-only filter in working-hour openings. These three findings are being corrected together. The trusted review job recognized the latest Codex receipt and reported its unresolved finding. [Staff booking timezone](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316441) · [SMS cancellation export](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316444) · [Category working-hour openings](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794347708) · [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47251124218)
+Codex review of `877b8692` identified the practice and venue timezone split in staff appointment availability and missing Google Calendar export after verified SMS cancellation. Review of `27165949` identified the category-only filter in working-hour openings, and review of `6c27bbb6` identified missing waitlist releases when a shift import adds bookable hours. The trusted review job recognized the `27165949` receipt and reported its unresolved finding. [Staff booking timezone](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316441) · [SMS cancellation export](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794316444) · [Category working-hour openings](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794347708) · [Imported-hours openings](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794461164) · [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47251124218)
+
+The four corrections are integrated at `cce23ba9f0a32603d81e95e99421cb3d827eceaa`. Its application and tests match exact tested source `e7525c14`. Staff creation, replacement approval, and rescheduling evaluate the provider's practice-local hours while the venue determines local entry and display. The manual override retains the selected venue. Authenticated SMS cancellation exports only newly cancelled events after commit. Both availability editing and shift import can queue openings for a category-only entry, and import replay leaves the original release intact.
+
+Six Chromium cases passed on desktop and mobile, covering venue time, explicit override, manual category-only release, and a replay-safe imported shift. Typed source checks, lint, Prisma generation, 156 focused tests, and 12 independent integration tests passed. The SMS provider check used a synthetic two-event Google sink. Correction follow-up review is pending. #198 and #207 continue from the integrated source.
+
+The complete local CI unit suite at published `6c27bbb6` passed 6,317 tests with 10 environment-dependent skips. The isolated offline browser job, browser build, and Android installed-tools journey passed in hosted CI. The hosted Android Home job lost its emulator during the legacy-link journey and was retried once on the same head. [Local suite counterpart](https://github.com/dsbowersock/atmoshaper/actions/runs/47252290078) · [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47252289870)

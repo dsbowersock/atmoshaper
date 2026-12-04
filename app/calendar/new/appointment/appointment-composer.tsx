@@ -108,6 +108,8 @@ export function AppointmentComposer({
       <input type="hidden" name="practiceId" value={practiceId} />
       <input type="hidden" name="overrideKey" value={overrideKey} />
       <input type="hidden" name="allowOutsideAvailability" value={outsideAvailabilityReady ? "true" : "false"} />
+      {/* The retry uses the selected venue even if the form action resets the native select. */}
+      <input type="hidden" name="fixedLocationId" value={locationId} />
       <div className="space-y-4">
         <Card className={appSurfaceClassName}>
           <CardHeader>
@@ -190,7 +192,7 @@ export function AppointmentComposer({
             {locations.length > 0 && (
               <div className="space-y-2">
                 <Label htmlFor="fixed-location">Appointment location</Label>
-                <select id="fixed-location" name="fixedLocationId" value={locationId} className="block w-full rounded-md border bg-background p-2"
+                <select id="fixed-location" value={locationId} className="block w-full rounded-md border bg-background p-2"
                   onChange={(event) => {
                     const nextId = event.currentTarget.value
                     const nextTimezone = locations.find(({ id }) => id === nextId)?.timezone ?? practiceTimezone

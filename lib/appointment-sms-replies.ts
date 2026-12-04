@@ -66,6 +66,6 @@ export async function applyAppointmentSmsReply({ eventId, from, text }: { eventI
   if (!result?.changed) return { response: unavailable }
   return {
     response: { reply: action === "confirm" ? "Attendance confirmed." : "Booking cancelled." },
-    changed: true, practiceSlug: result.practiceSlug,
+    changed: true, practiceSlug: result.practiceSlug, cancelledEventIds: result.cancelledEventIds,
   }
 }

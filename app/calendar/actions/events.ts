@@ -169,8 +169,8 @@ async function createAppointmentMutation(formData: FormData) {
   await assertCalendarLocationChange(prisma, practiceId, userId, fixedLocationId)
   const venue = fixedLocationId ? await prisma.practiceFixedLocation.findFirst({ where: { id: fixedLocationId, practiceId } }) : null
   if (fixedLocationId && !venue) throw new Error("Choose a valid appointment location.")
-  const timezone = venue?.timezone ?? practice.timezone
-  const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), timezone)
+  const appointmentTimezone = venue?.timezone ?? practice.timezone
+  const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), appointmentTimezone)
   const notes = operationalCalendarNote(formData)
 
   await assertPracticeTherapist(practiceId, therapistId)
@@ -200,7 +200,7 @@ async function createAppointmentMutation(formData: FormData) {
     startsAt,
     endsAt,
     title,
-    timezone,
+    timezone: appointmentTimezone,
     visibility: "PRACTICE",
   })
   let createdEventId = ""
@@ -224,7 +224,8 @@ async function createAppointmentMutation(formData: FormData) {
       therapistId,
       startsAt,
       endsAt,
-      timezone,
+      timezone: practice.timezone,
+      spanLocalDays: Boolean(venue),
       allowOutsideAvailability,
     })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
@@ -832,7 +833,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
           resourceBookings: { select: { resourceId: true } },
         },
       },
-      practice: { select: { slug: true } },
+      practice: { select: { slug: true, timezone: true } },
       practiceClient: { select: { userId: true } },
       bookingGroup: { select: {
         prepayment: { select: { bookingGroupId: true } }, replacement: { select: { bookingGroupId: true } },
@@ -935,7 +936,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       await assertCalendarLocationChange(tx, row.practiceId, userId, current.fixedLocationId)
       if (nextStatus === "CONFIRMED") {
         if (replacement) {
-          await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId, timezone: row.event.timezone, spanLocalDays: Boolean(row.fixedLocationId) })
+          await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId,
+            timezone: appointment.practice.timezone, spanLocalDays: Boolean(current.fixedLocationId) })
         }
         await assertNoCalendarEventConflict({
           db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
