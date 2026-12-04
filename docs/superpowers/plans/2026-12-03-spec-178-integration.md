@@ -313,6 +313,28 @@ Desktop and mobile delegated bookings and ordinary guest and account self-servic
 
 #198 and #207 can start. #194 is combining its separately tested travel workflow with the integrated purchaser and attendee changes.
 
+### Batch 23 · Mobile appointments and travel
+
+**Integrated head** `c0647d2d5a2e82c32b624588a9980ed3f71a560c` · **Ticket** #194
+
+Practices can publish exact five-digit US ZIP codes, practice-local weekly hours, eligible providers and services, and the travel allowance for each leg. The final booking checks the coverage and settings revision and reserves both legs with prep and cleanup. The booking client and staff with unassigned Calendar viewing rights can see the submitted address. Confirmations retain the accepted service time.
+
+Six desktop and mobile Chromium cases passed on combined runtime `16b893ba` for mobile booking, fixed-location contention, and guest and dependent booking. Two further device cases passed on the final public availability fixture `f9e72b07`. The source passed 261 focused tests, all 162 CI harness tests with 39 specs and 78 project and spec pairs, TypeScript, targeted lint, Prisma, and fresh and populated upgrades through 93 migrations. Independent integration verified identical app, schema, and browser fixture paths, and repeated 162 focused and 162 harness checks. The travel allowance uses practice configuration and avoids routing services.
+
+#194 has no direct dependents. #198 can use the combined booking selection guard, and #207 can start from #197 and #203.
+
+## Provider verification dependencies
+
+Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
+
+| Ticket | Required approval or access |
+| --- | --- |
+| #231 Outlook provider Calendar | An approved Microsoft Entra test application, synthetic Outlook mailbox, and isolated target calendar for delegated busy reads and generic writes. [Microsoft Graph free/busy](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0) · [Event creation](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) |
+| #232 Apple provider Calendar | An authorized synthetic iCloud account, revocable app-specific test credential, and isolated target calendar for busy reads and generic writes. [Apple Calendar app access](https://support.apple.com/en-us/102654) |
+| #233 Reserve with Google | Actions Center partner approval for an eligible integration, Partner Portal Sandbox access, and a qualifying synthetic listing for partner bookings. [Platform policies](https://developers.google.com/actions-center/verticals/appointments/redirect/policies/platform-policies) · [Sandbox setup](https://developers.google.com/actions-center/verticals/appointments/redirect/integration-steps/setup) |
+| #234 Social channels | An eligible test Page or business profile and authorization to configure and exercise a partner booking action, alongside owned-link attribution checks. [Meta booking action buttons](https://en-gb.facebook.com/business/news/instagram/making-it-easier-to-do-business-on-instagram/) |
+| #236 Assisted booking | Approved test access for the supported assisted provider. Owned book, request, and call actions can be exercised locally. |
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.

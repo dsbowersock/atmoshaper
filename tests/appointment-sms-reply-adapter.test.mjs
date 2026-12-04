@@ -64,3 +64,61 @@ test("the synthetic reply adapter accepts only fresh signatures for bounded fict
   const untrustedSender = JSON.stringify({ ...envelope, from: "+12025550223" })
   assert.equal(await verifyControlledAppointmentSmsReply(signedRequest(untrustedSender), secret), null)
 })
+
+test("a successful signed cancellation synchronizes every cancelled Calendar event without exporting a replay", async (t) => {
+  environment(t)
+  const cancelledEventIds = ["synthetic-first-event", "synthetic-second-event"]
+  const exports = []
+  const receipt = new Set()
+  const expiresAt = new Date(Date.now() + 60_000)
+  const appointmentId = "synthetic-appointment"
+  const replyPath = "../lib/appointment-sms-replies.ts"
+  const { applyAppointmentSmsReply } = load(readFileSync(new URL(replyPath, import.meta.url), "utf8"), replyPath, {
+    "server-only": {},
+    "@/lib/auth-env": {},
+    "@/lib/client-booking-access": {},
+    "@/lib/appointment-sms-reply-scope": {
+      appointmentSmsReplyDigest: (kind, value) => `${kind}:${value}`,
+      appointmentSmsReplyScope: () => ({ anchorId: appointmentId, expiresAt, phone: envelope.from, digest: "scope" }),
+    },
+    "@/lib/prisma": { prisma: { appointmentNoticeDelivery: { async findUnique() {
+      return { deliveredAt: new Date(), smsReplyExpiresAt: expiresAt, smsReplyScope: "scope", kind: "CONFIRMATION",
+        appointmentId, appointment: { id: appointmentId, practiceClient: { userId: "synthetic-account" } } }
+    } } } },
+    "@/lib/client-bookings": {
+      getClientBooking: async () => ({ revision: "current" }),
+      async updateClientBooking(_credential, revision, action, guard) {
+        assert.equal(revision, "current")
+        assert.equal(action, "cancel")
+        const tx = { appointmentSmsReplyReceipt: { async createMany({ data }) {
+          if (receipt.has(data.providerEventDigest)) return { count: 0 }
+          receipt.add(data.providerEventDigest)
+          return { count: 1 }
+        } } }
+        if (!await guard(tx, new Date(), [])) return { changed: false }
+        return { changed: true, practiceSlug: "synthetic-practice", cancelledEventIds }
+      },
+    },
+  })
+  const routePath = "../app/api/appointments/notices/sms-reply/route.ts"
+  const { POST } = load(readFileSync(new URL(routePath, import.meta.url), "utf8"), routePath, {
+    "next/cache": { revalidatePath() {} },
+    "@/app/calendar/actions/revalidation": { revalidateCalendarRoutes() {} },
+    "@/lib/appointment-sms-reply-adapter": { controlledAppointmentSmsReplySecret, verifyControlledAppointmentSmsReply },
+    "@/lib/appointment-sms-replies": { applyAppointmentSmsReply },
+    "@/lib/calendar-sync-service": { async pushCalendarEventToGoogleBestEffort(eventId) {
+      assert.ok(receipt.has(`event:${envelope.eventId}`))
+      exports.push(eventId)
+      return { pushed: eventId !== cancelledEventIds[0] }
+    } },
+  })
+
+  const cancellation = JSON.stringify({ ...envelope, text: "CANCEL 0123456789abcdef01234567" })
+  const accepted = await POST(signedRequest(cancellation))
+  assert.equal(accepted.status, 200)
+  assert.deepEqual(await accepted.json(), { reply: "Booking cancelled." })
+  const replay = await POST(signedRequest(cancellation))
+  assert.equal(replay.status, 200)
+  assert.deepEqual(await replay.json(), { reply: "This reply could not be applied. Open your booking link for available actions." })
+  assert.deepEqual(exports, cancelledEventIds)
+})

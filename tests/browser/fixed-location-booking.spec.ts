@@ -160,3 +160,80 @@ test("staff publish fixed location hours and concurrent client bookings share th
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
 })
+
+test("staff enter a venue-local time and check the provider's practice-local hours", async ({ page, context, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Fixed location browser QA needs a base URL.")
+  test.setTimeout(120_000)
+  const run = randomUUID()
+  const practiceId = `fixed-staff-${run}`
+  const venueId = `fixed-staff-venue-${run}`
+  const owner = { id: `fixed-staff-owner-${run}`, name: "Synthetic owner", email: `fixed-staff-${run}@example.invalid`, authSessionVersion: 0 }
+  const day = new Date(Date.now() + 2 * 86_400_000)
+  day.setUTCHours(12, 0, 0, 0)
+  const date = day.toISOString().slice(0, 10)
+  const practiceZone = "America/New_York"
+  const venueZone = "America/Los_Angeles"
+  const calendarPath = `/calendar/new/appointment?practice=${practiceId}`
+  const main = page.locator("main:visible")
+
+  async function openAppointmentForm() {
+    await page.goto(calendarPath)
+    const location = main.getByLabel("Appointment location")
+    await expect.poll(() => location.evaluate((element) =>
+      Object.keys(element).some((name) => name.startsWith("__reactProps")),
+    )).toBe(true)
+    await location.selectOption(venueId)
+    await expect(main.getByText(`Enter the appointment time in ${venueZone}.`)).toBeVisible()
+  }
+
+  try {
+    await prisma.user.create({ data: {
+      ...owner, emailVerified: new Date(),
+      legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+        documentKey: key, documentVersion: version,
+      })) },
+    } })
+    await prisma.practice.create({ data: {
+      id: practiceId, slug: practiceId, name: "Synthetic bi-coastal practice", timezone: practiceZone,
+      memberships: { create: { userId: owner.id, role: "OWNER" } },
+      fixedLocations: { create: { id: venueId, name: "West studio", timezone: venueZone, published: true,
+        weeklyHours: [{ dayOfWeek: day.getUTCDay(), startMinute: 540, endMinute: 1080 }] } },
+      availabilityRules: { create: {
+        therapistId: owner.id, dayOfWeek: day.getUTCDay(), startMinute: 540, endMinute: 1020, timezone: practiceZone,
+      } },
+      serviceTypes: { create: { name: "Synthetic massage", durationMinutes: 30,
+        variants: { create: { name: "Standard", durationMinutes: 30 } } } },
+      clients: { create: { displayName: "Synthetic appointment client" } },
+    } })
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await openAppointmentForm()
+
+    // 4 pm in Los Angeles is already 7 pm in New York, outside the provider's 9–5 day.
+    await main.getByLabel("Date and time").fill(`${date}T16:00`)
+    await main.getByRole("button", { name: "Create appointment", exact: true }).click()
+    await expect(main.getByRole("button", { name: "Create outside availability" })).toBeVisible()
+    expect(await prisma.appointment.count({ where: { practiceId } })).toBe(0)
+    // Changing the time clears the override. The new venue-local time is covered by the provider.
+    await main.getByLabel("Date and time").fill(`${date}T10:00`)
+    await main.getByRole("button", { name: "Create appointment", exact: true }).click()
+    await expect(page).toHaveURL(/\/calendar\?practice=/)
+    const saved = await prisma.appointment.findFirstOrThrow({ where: { practiceId }, include: { event: true } })
+    expect(saved).toMatchObject({ fixedLocationId: venueId, bookingTimezone: venueZone, event: { timezone: venueZone } })
+    expect(new Intl.DateTimeFormat("en-GB", { timeZone: venueZone, hour: "2-digit", minute: "2-digit" }).format(saved.startsAt)).toBe("10:00")
+
+    await openAppointmentForm()
+    await main.getByLabel("Date and time").fill(`${date}T16:00`)
+    await main.getByRole("button", { name: "Create appointment", exact: true }).click()
+    await main.getByRole("button", { name: "Create outside availability" }).click()
+    await expect(page).toHaveURL(/\/calendar\?practice=/)
+    const localTime = new Intl.DateTimeFormat("en-GB", { timeZone: venueZone, hour: "2-digit", minute: "2-digit" })
+    await expect.poll(async () => (await prisma.appointment.findMany({ where: { practiceId }, orderBy: { startsAt: "asc" } }))
+      .map(({ startsAt, fixedLocationId }) => [localTime.format(startsAt), fixedLocationId]), { timeout: 5000 })
+      .toEqual([["10:00", venueId], ["16:00", venueId]])
+  } finally {
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: owner.id } })
+  }
+})

@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client"
 import { after } from "next/server"
 import { revalidatePath } from "next/cache"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { hasGoogleCalendarSyncConfig } from "@/lib/calendar-sync-env"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -65,7 +66,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
       where: { id: review.receiptId, practiceId, actorUserId: userId, action: importAuditAction },
       select: { metadata: true },
     })
-    if (receipt) return { notices: readNoticeCounts(receipt.metadata), createdAppointmentEventIds: [] }
+    if (receipt) return { notices: readNoticeCounts(receipt.metadata) }
 
     if (kind === "services" || kind === "appointments") await lockImportCatalog(tx, practiceId)
     const matchesReview = (plan: Awaited<ReturnType<typeof planPracticeImport>>) =>
@@ -96,11 +97,11 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
         metadata: { kind, count: plan.ready.length, ...notices },
       },
     })
-    const createdAppointmentEventIds = await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
-    return { notices, createdAppointmentEventIds }
+    const effects = await writePracticeImport(tx, practiceId, userId, plan, notices ? review.receiptId : null)
+    return { notices, ...effects }
   }, { timeout: 15_000 })
   if (!applied) return { status: "error", message: reviewAgain } as const
-  const { createdAppointmentEventIds } = applied
+  const { createdAppointmentEventIds = [], waitlistReleaseIds = [] } = applied
   if (createdAppointmentEventIds.length && hasGoogleCalendarSyncConfig()) {
     // Use the generic outbound path, which checks the event owner's active dedicated connection.
     // Keep provider waits outside the transaction and the response for large imports.
@@ -114,6 +115,7 @@ export async function applyPracticeImport(practiceId: string, kind: PracticeImpo
   if (applied.notices?.emailNotices && canDeliverImportEmail()) {
     after(() => deliverImportEmails(review.receiptId).catch(() => {}))
   }
+  if (waitlistReleaseIds.length) after(() => dispatchWaitlistCancellationReleases(waitlistReleaseIds))
   revalidateCalendarRoutes()
   revalidatePath("/calendar/new/appointment")
   revalidatePath("/calendar/services")

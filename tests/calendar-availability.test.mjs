@@ -107,7 +107,7 @@ describe("advanced calendar availability", () => {
     })
   })
 
-  it("accepts picked slots that cross the autumn clock change or end exactly at local midnight", async () => {
+  it("accepts clock changes and enforces availability across practice midnight unless staff explicitly override", async () => {
     const timeZone = "America/New_York"
     const date = "2026-11-01"
     const rules = [
@@ -147,9 +147,14 @@ describe("advanced calendar availability", () => {
       assert.equal(slot?.endsAt.toISOString(), end)
       await assertProviderAvailability({ ...input, startsAt: slot.startsAt, endsAt: slot.endsAt })
     }
-    await assert.rejects(assertProviderAvailability({
+    const overnight = {
       ...input, startsAt: new Date("2026-11-02T04:30:00Z"), endsAt: new Date("2026-11-02T05:15:00Z"),
-    }), /stay within one local availability day/)
+    }
+    await assert.rejects(assertProviderAvailability(overnight), /stay within one local availability day/)
+    await assert.rejects(assertProviderAvailability({ ...overnight, spanLocalDays: true }), /outside the provider's availability/)
+    await assertProviderAvailability({ ...overnight, spanLocalDays: true, allowOutsideAvailability: true })
+    rules.push({ dayOfWeek: 1, startMinute: 0, endMinute: 30 })
+    await assertProviderAvailability({ ...overnight, spanLocalDays: true })
   })
 
   it("accepts both occurrences of a repeated availability interval while keeping its gap closed", () => {

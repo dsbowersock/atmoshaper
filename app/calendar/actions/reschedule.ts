@@ -200,6 +200,7 @@ export async function rescheduleCalendarEvent(
         startsAt,
         endsAt,
         timezone: currentEvent.practice.timezone,
+        spanLocalDays: Boolean(currentEvent.appointment?.fixedLocationId),
         allowOutsideAvailability,
       })
     }

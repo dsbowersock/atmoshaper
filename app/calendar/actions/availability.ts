@@ -207,9 +207,9 @@ export async function assertProviderAvailability({
     })),
   })
 
-  // Fixed venue appointments may span midnight when both days provide continuous hours.
+  // Fixed venues may span practice-local midnight. A deliberate staff override still skips the hours check.
   if (spanLocalDays) {
-    if (!availabilityInTimeZone(timezone, (localDate) => resolveDay(localDate).intervals)(startsAt, endsAt)) {
+    if (!allowOutsideAvailability && !availabilityInTimeZone(timezone, (localDate) => resolveDay(localDate).intervals)(startsAt, endsAt)) {
       throw new OutsideProviderAvailabilityError()
     }
     return

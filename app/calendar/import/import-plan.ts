@@ -160,7 +160,7 @@ export async function planPracticeImport(db: Prisma.TransactionClient, practiceI
 }
 
 /**
- * Writes reviewed records and returns the Calendar event IDs created by an appointment import.
+ * Writes reviewed records and returns committed effects for Calendar export or waitlist dispatch.
  * Imported service variants require staff activation and resource setup before scheduling.
  */
 export async function writePracticeImport(
@@ -169,18 +169,17 @@ export async function writePracticeImport(
   actorUserId: string,
   plan: Awaited<ReturnType<typeof planPracticeImport>>,
   noticeAuditId: string | null,
-): Promise<string[]> {
+): Promise<{ createdAppointmentEventIds?: string[]; waitlistReleaseIds?: string[] }> {
   if (plan.kind === "clients") {
     await applyClientImport(db, practiceId, plan.ready)
-    return []
+    return {}
   }
 
   if (plan.kind === "appointments") {
-    return writeAppointmentImport(db, practiceId, actorUserId, plan, noticeAuditId)
+    return { createdAppointmentEventIds: await writeAppointmentImport(db, practiceId, actorUserId, plan, noticeAuditId) }
   }
   if (plan.kind === "schedules") {
-    await writeScheduleImport(db, practiceId, actorUserId, plan)
-    return []
+    return { waitlistReleaseIds: await writeScheduleImport(db, practiceId, actorUserId, plan) }
   }
 
   const groups = [...plan.groups.values()]
@@ -216,5 +215,5 @@ export async function writePracticeImport(
     }))
   })
   await db.serviceVariant.createMany({ data: variants })
-  return []
+  return {}
 }

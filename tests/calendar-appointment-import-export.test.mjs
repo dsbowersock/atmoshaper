@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { intervalsOverlap } from "../lib/calendar.js"
+import * as calendar from "../lib/calendar.js"
+import * as availability from "../lib/calendar-availability.js"
+import * as policy from "../lib/booking-policy.js"
+import * as sequences from "../lib/public-booking-sequences.js"
+import * as waitlist from "../lib/booking-waitlist.ts"
 import { buildCalendarCreationPlan } from "../lib/calendar-flows.js"
 import * as waitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import * as importInput from "../lib/practice-import-input.ts"
@@ -19,13 +23,19 @@ const providerEmail = "provider@example.invalid"
 const client = { id: "saved-client", email: "client@example.invalid", userId: null }
 const serviceCategory = "synthetic-service-category"
 
-async function appointmentImportFixture(waitlistEntries = []) {
+async function importFixture(waitlistEntries = [], hasScheduleWaitlist = false) {
   const targetEventIds = ["calendar-event-one", "calendar-event-two"]
   const receipts = new Map()
   const committedEvents = new Set()
   const afterResponse = []
   const exports = []
   const importedClients = []
+  const committedOverrides = []
+  const committedReleases = new Map()
+  const dispatches = []
+  const savedOverrides = (rows) => ({ async findMany({ where: { therapistId, date: { gte, lt } } }) {
+    return rows.filter((row) => row.therapistId === therapistId && row.date >= gte && row.date < lt)
+  } })
 
   // Simulate transaction visibility for appointment rows and waitlist changes.
   const prisma = {
@@ -34,6 +44,8 @@ async function appointmentImportFixture(waitlistEntries = []) {
       const pendingAppointments = new Map()
       const pendingReceipts = []
       const pendingWaitlistEntries = structuredClone(waitlistEntries)
+      const pendingOverrides = structuredClone(committedOverrides)
+      const pendingReleases = new Map()
       const candidateEntries = ({ status, practiceId, practiceClientId, AND: [{ OR: services }] }) => (
         pendingWaitlistEntries.filter((entry) => entry.status === status && entry.practiceId === practiceId
           && entry.practiceClientId === practiceClientId
@@ -45,7 +57,15 @@ async function appointmentImportFixture(waitlistEntries = []) {
           findFirst: async ({ where }) => receipts.get(where.id),
           create: async ({ data }) => pendingReceipts.push(data),
         },
-        calendarEvent: { create: async ({ data }) => {
+        calendarAvailabilityOverride: { ...savedOverrides(pendingOverrides), async create({ data }) {
+          const id = `override-${pendingOverrides.length + 1}`
+          pendingOverrides.push({ ...data, id, intervals: data.intervals.create })
+          return { id }
+        } },
+        bookingWaitlistCancellationRelease: { async createMany({ data }) {
+          pendingReleases.set(data.id, data)
+        } },
+        calendarEvent: { ...prisma.calendarEvent, create: async ({ data }) => {
           const id = targetEventIds[pendingEvents.size]
           pendingEvents.set(id, data)
           return { id }
@@ -63,6 +83,7 @@ async function appointmentImportFixture(waitlistEntries = []) {
           findUnique: async ({ where }) => pendingAppointments.get(where.id),
         },
         bookingWaitlistEntry: {
+          findFirst: async () => hasScheduleWaitlist ? { practice: { timezone: "UTC", bookingPolicy: { maxAdvanceDays: 14 } } } : null,
           findMany: async ({ where }) => candidateEntries(where),
           updateMany: async ({ where: { AND: [scope, ids] }, data }) => {
             for (const entry of candidateEntries(scope)) {
@@ -74,11 +95,17 @@ async function appointmentImportFixture(waitlistEntries = []) {
       })
       for (const eventId of pendingEvents.keys()) committedEvents.add(eventId)
       for (const receipt of pendingReceipts) receipts.set(receipt.id, receipt)
+      for (const [id, release] of pendingReleases) committedReleases.set(id, release)
+      committedOverrides.splice(0, committedOverrides.length, ...pendingOverrides)
       waitlistEntries.splice(0, waitlistEntries.length, ...pendingWaitlistEntries)
       return result
     },
     $queryRaw: async () => [client],
     practice: { findUniqueOrThrow: async () => ({ timezone: "UTC" }) },
+    calendarAvailabilityOverride: savedOverrides(committedOverrides),
+    calendarAvailabilitySchedule: { findMany: async () => [] },
+    therapistAvailabilityRule: { findMany: async () => [] },
+    calendarEvent: { findMany: async () => [] },
     serviceVariant: { findMany: async () => [{
       id: "variant", name: "Standard", serviceTypeId: "service",
       serviceType: { name: "Synthetic service", eligibleProviderIds: [] },
@@ -101,19 +128,35 @@ async function appointmentImportFixture(waitlistEntries = []) {
     "@/lib/auth-env": authEnv,
     "@/lib/booking-waitlist-resolution": waitlistResolution,
     "@/lib/calendar-import-notices": {},
-    "@/lib/calendar": { intervalsOverlap },
+    "@/lib/calendar": calendar,
     "@/lib/calendar-flows": { buildCalendarCreationPlan },
     "@/lib/calendar-sync-conflicts": {},
     "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership: async () => ({}) },
     "./schedule-scope": providers,
   })
+  const workingHoursPath = "lib/booking-waitlist-working-hours.ts"
+  const workingHours = load(await readFile(new URL(`../${workingHoursPath}`, import.meta.url), "utf8"), workingHoursPath, {
+    "server-only": {}, "@/lib/calendar": calendar, "@/lib/calendar-availability": availability, "@/lib/booking-policy": policy,
+    "@/lib/public-booking-sequences": sequences, "@/lib/booking-waitlist": waitlist,
+    "./booking-waitlist-openings": { async queueWaitlistCapacityRelease(tx, id, reservations) {
+      await tx.bookingWaitlistCancellationRelease.createMany({ data: { id, reservations } })
+      return id
+    } },
+  })
+  const scheduleImport = await loadImportModule("schedule-import", {
+    "@/lib/calendar": calendar, "@/lib/calendar-availability": availability,
+    "@/lib/booking-waitlist-working-hours": workingHours, "./schedule-scope": providers,
+  })
   const importPlan = await loadImportModule("import-plan", {
-    "@/lib/service-variant-editor": {}, "./appointment-import": appointmentImport, "./schedule-import": {},
+    "@/lib/service-variant-editor": {}, "./appointment-import": appointmentImport, "./schedule-import": scheduleImport,
   })
   const reviewToken = await loadImportModule("review-token", { "@/lib/auth-env": authEnv })
   const { applyPracticeImport, previewPracticeImport } = await loadImportModule("actions", {
     "next/server": { after: (work) => afterResponse.push(work) },
     "next/cache": { revalidatePath: () => {} },
+    "@/lib/booking-waitlist-mail": { async dispatchWaitlistCancellationReleases(ids) {
+      dispatches.push(ids.map((id) => ({ id, committed: committedReleases.has(id) })))
+    } },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-sync-env": { hasGoogleCalendarSyncConfig: () => true },
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async (id) => {
@@ -141,12 +184,13 @@ async function appointmentImportFixture(waitlistEntries = []) {
     for (const work of afterResponse.splice(0)) await work()
   }
 
-  return { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds }
+  return { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds,
+    committedOverrides, committedReleases, dispatches }
 }
 
 test("staff import exports newly committed appointment events once through generic Google sync", async () => {
   const { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds } =
-    await appointmentImportFixture()
+    await importFixture()
   const clientRows = [{ line: 2, cells: ["New synthetic client", "new@example.invalid", ""] }]
   const appointmentReview = await previewPracticeImport(practiceId, "appointments", appointmentRows)
   const clientReview = await previewPracticeImport(practiceId, "clients", clientRows)
@@ -178,7 +222,7 @@ test("staff appointment import closes only waitlist entries satisfied by the con
     { ...matching, id: "other-time", requestWindows: [{ startsAt: "2099-12-01T10:00:00.000Z", endsAt: "2099-12-01T10:30:00.000Z" }] },
     { ...matching, id: "other-practice", practiceId: "other-practice" },
   ]
-  const { applyAndFinishResponse, appointmentRows, previewPracticeImport } = await appointmentImportFixture(entries)
+  const { applyAndFinishResponse, appointmentRows, previewPracticeImport } = await importFixture(entries)
   const rows = [appointmentRows[0]]
   const review = await previewPracticeImport(practiceId, "appointments", rows)
   assert.ok(entries.every(({ status }) => status === "OPEN"))
@@ -188,4 +232,21 @@ test("staff appointment import closes only waitlist entries satisfied by the con
     matching: "BOOKED", "matching-category": "BOOKED", "other-category": "OPEN",
     "fixed-location": "OPEN", "other-provider": "OPEN", "other-time": "OPEN", "other-practice": "OPEN",
   })
+})
+
+test("staff schedule imports offer new working hours once after the dated shifts commit", async () => {
+  const { applyAndFinishResponse, previewPracticeImport, committedOverrides, committedReleases, dispatches } = await importFixture([], true)
+  const dates = [2, 3].map((offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10))
+  const rows = dates.map((date, index) => ({ line: index + 2, cells: [providerEmail, date, "09:00", "12:00"] }))
+  const review = await previewPracticeImport(practiceId, "schedules", rows)
+  assert.ok(review.token)
+  assert.deepEqual([committedOverrides.length, committedReleases.size, dispatches.length], [0, 0, 0])
+
+  await applyAndFinishResponse("schedules", rows, review.token)
+  assert.equal(committedOverrides.length, 2)
+  assert.deepEqual([...committedReleases.values()].flatMap(({ reservations }) => reservations.map(({ previousHours }) => previousHours)),
+    dates.map((date) => ({ date, timeZone: "UTC", intervals: [] })))
+  assert.deepEqual(dispatches, [[...committedReleases.keys()].map((id) => ({ id, committed: true }))])
+  await applyAndFinishResponse("schedules", rows, review.token)
+  assert.deepEqual([committedOverrides.length, dispatches.length], [2, 1])
 })
