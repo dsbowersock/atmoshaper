@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Locator, type Page } from "@playwright/test"
 import { hashPassword } from "../../lib/auth-security.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
@@ -440,11 +440,24 @@ test("published social links carry the selected service and current booking term
   const servicePath = `${brandedPath}?service=${socialServiceId}&source=social`
   const copyName = "Copy social booking link"
   const destinationLabel = "Social link destination"
-  const clientContext = await browser.newContext({
-    ...(testInfo.project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
+  const mobile = testInfo.project.name === "mobile-chromium"
+  const device = {
+    ...(mobile ? devices["Pixel 7"] : devices["Desktop Chrome"]),
     viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-  })
-  const client = await clientContext.newPage()
+  }
+  let actorContext = page.context()
+
+  // Switch identities in fresh contexts while keeping only one renderer active.
+  async function switchActor() {
+    await actorContext.close()
+    actorContext = await browser.newContext(device)
+    return actorContext.newPage()
+  }
+
+  function openSocialDetails(card: Locator) {
+    const disclosure = card.getByText("Social booking link", { exact: true })
+    return mobile ? disclosure.tap() : disclosure.click()
+  }
 
   try {
     await prisma.practice.update({ where: { id: practice.id }, data: {
@@ -471,7 +484,7 @@ test("published social links carry the selected service and current booking term
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL })
     await page.goto(settings)
     const card = main(page).getByRole("region", { name: "Public booking page", exact: true })
-    await card.getByText("Social booking link", { exact: true }).click()
+    await openSocialDetails(card)
     const destination = card.getByLabel(destinationLabel)
     const copy = card.getByRole("button", { name: copyName })
     await expect(destination.locator("option")).toHaveText([
@@ -487,21 +500,22 @@ test("published social links carry the selected service and current booking term
     const copiedUrl = await page.evaluate(() => navigator.clipboard.readText())
     expect(copiedUrl).toBe(`${baseURL}${servicePath}`)
 
-    await installSignedInSessionCookie(clientContext, baseURL, practice.returning)
-    await clientContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL })
-    await client.goto(settings)
-    const staffCard = main(client).getByRole("region", { name: "Public booking page", exact: true })
-    await staffCard.getByText("Social booking link", { exact: true }).click()
+    const staff = await switchActor()
+    await installSignedInSessionCookie(actorContext, baseURL, practice.returning)
+    await actorContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL })
+    await staff.goto(settings)
+    const staffCard = main(staff).getByRole("region", { name: "Public booking page", exact: true })
+    await openSocialDetails(staffCard)
     await staffCard.getByRole("button", { name: copyName }).click()
     await expect(staffCard.getByRole("status")).toHaveText("Social booking link copied.")
-    expect(await client.evaluate(() => navigator.clipboard.readText())).toBe(copiedPracticeUrl)
+    expect(await staff.evaluate(() => navigator.clipboard.readText())).toBe(copiedPracticeUrl)
     await prisma.practiceMembership.updateMany({ where: { practiceId: practice.id, userId: practice.returning.id }, data: {
       calendarAccessOverride: { change: { allLocations: false, locationIds: [], unassigned: true } },
     } })
-    await client.reload()
-    await expect(main(client).getByRole("region", { name: "Public booking page", exact: true })).toBeVisible()
-    await expect(main(client).getByText("Social booking link", { exact: true })).toHaveCount(0)
-    await clientContext.clearCookies()
+    await staff.reload()
+    await expect(staffCard).toBeVisible()
+    await expect(main(staff).getByText("Social booking link", { exact: true })).toHaveCount(0)
+    const client = await switchActor()
     const signIn = main(client).getByRole("link", { name: "Sign in", exact: true })
     await client.goto(copiedPracticeUrl)
     await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(practicePath)}`)
@@ -535,24 +549,30 @@ test("published social links carry the selected service and current booking term
     await expect(prisma.bookingGroup.findFirstOrThrow({ where: { practiceId: practice.id }, select: { entryChannel: true } }))
       .resolves.toEqual({ entryChannel: "SOCIAL_LINK" })
 
-    await page.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
-    const socialSource = main(page).locator("dl > div").filter({ has: page.getByText("Social booking link", { exact: true }) })
-    await expect(socialSource.locator("dd")).toHaveText("1")
-
     await prisma.serviceType.update({ where: { id: service.id }, data: { clientVisible: false } })
-    await page.goto(settings)
-    await card.getByText("Social booking link", { exact: true }).click()
-    await expect(destination.locator("option")).toHaveText(["Practice booking page", "Policy massage · Standard · 30 min"])
-    await clientContext.clearCookies()
+    await actorContext.clearCookies()
     await client.goto(copiedUrl)
     await expect(signIn).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(practicePath)}`)
-    await page.getByRole("button", { name: "Unpublish booking page" }).click()
-    await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
-    await expect(main(page).getByText("Social booking link", { exact: true })).toHaveCount(0)
-    await client.goto(copiedUrl)
-    await expect(main(client).getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
+
+    const owner = await switchActor()
+    await installSignedInSessionCookie(actorContext, baseURL, practice.owner)
+    await owner.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
+    const socialSource = main(owner).locator("dl > div").filter({ has: owner.getByText("Social booking link", { exact: true }) })
+    await expect(socialSource.locator("dd")).toHaveText("1")
+
+    await owner.goto(settings)
+    const latestShareCard = main(owner).getByRole("region", { name: "Public booking page", exact: true })
+    await openSocialDetails(latestShareCard)
+    await expect(latestShareCard.getByLabel(destinationLabel).locator("option"))
+      .toHaveText(["Practice booking page", "Policy massage · Standard · 30 min"])
+    await owner.getByRole("button", { name: "Unpublish booking page" }).click()
+    await expect(main(owner).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
+    await expect(main(owner).getByText("Social booking link", { exact: true })).toHaveCount(0)
+    const visitor = await switchActor()
+    await visitor.goto(copiedUrl)
+    await expect(main(visitor).getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
   } finally {
-    await clientContext.close()
+    await actorContext.close()
     await practice.cleanup()
   }
 })
