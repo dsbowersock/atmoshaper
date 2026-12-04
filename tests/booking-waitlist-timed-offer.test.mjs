@@ -111,3 +111,132 @@ test("timed advancement matches a different variant only on the prior opening's 
   const matches = (await matchWaitlistCancellationRelease(db, release, now)).timedCandidates
   assert.deepEqual(matches.map(({ notice, reservations }) => [notice.primaryServiceVariantId, reservations]), [["eligible-variant", held]])
 })
+
+test("a definitive no-attempt after switching to staff-only frees only the unused automatic hold", async (t) => {
+  const load = createCompiledModuleLoader(import.meta.url)
+  const [policySource, deliverySource] = await Promise.all([
+    readFile(new URL("../lib/booking-waitlist-release-policy.ts", import.meta.url), "utf8"),
+    readFile(new URL("../lib/booking-waitlist-notice-delivery.ts", import.meta.url), "utf8"),
+  ])
+  const policy = load(policySource, "lib/booking-waitlist-release-policy.ts", {
+    "server-only": {}, "@/lib/booking-policy": { waitlistReleaseMode },
+  })
+  const cases = [
+    { name: "unused automatic email", channel: "email", retire: true },
+    { name: "unused automatic SMS", channel: "sms", retire: true },
+    { name: "ambiguous email", channel: "email", attempted: true },
+    { name: "delivered SMS", channel: "sms", attempted: true, delivered: true },
+    { name: "email with another attempted channel", channel: "email", otherAttempt: true },
+    { name: "claimed hold", channel: "email", claimed: true },
+    { name: "manual hold", channel: "sms", manual: true },
+    { name: "email while timed mode remains enabled", channel: "email", keepTimed: true },
+  ]
+  for (const scenario of cases) {
+    await t.test(scenario.name, async () => {
+      let staffOnly = false
+      let practiceLocked = false
+      let transportCalls = 0
+      const attemptedAt = scenario.channel === "email" ? "deliveryAttemptedAt" : "smsDeliveryAttemptedAt"
+      const deliveredAt = scenario.channel === "email" ? "deliveredAt" : "smsDeliveredAt"
+      const releaseEventId = scenario.manual ? "staff-waitlist:release" : "release"
+      let notice = {
+        id: "notice", entryId: "entry", releaseEventId, recipientEmail: "guest@example.invalid",
+        emailSelected: scenario.channel === "email", recipientSmsPhone: scenario.channel === "sms" ? "+12125550123" : null,
+        entry: { practiceId: "practice", practiceClient: { userId: null } },
+        timedOffer: { expiresAt: at("15:30"), claimedAt: null },
+        deliveryAttemptedAt: null, deliveredAt: null, smsDeliveryAttemptedAt: scenario.otherAttempt ? now : null,
+        smsDeliveredAt: null, claimedBookingGroupId: null, withdrawnAt: null, deliveryRetryAt: null,
+      }
+      const eligibleForDelivery = () => notice && !notice.claimedBookingGroupId && (!staffOnly || scenario.manual)
+        && ((notice.emailSelected && !notice.deliveryAttemptedAt) || (notice.recipientSmsPhone && !notice.smsDeliveryAttemptedAt))
+      const db = {
+        $queryRaw: async (strings) => {
+          if (strings[0].includes('"Practice"')) practiceLocked = true
+        },
+        bookingPolicy: { findUnique: async () => ({ waitlistStaffOnly: staffOnly, waitlistTimedOffers: true }) },
+        bookingWaitlistCancellationRelease: { updateMany: async () => ({ count: 1 }) },
+        bookingWaitlistOpeningNotice: {
+          findMany: async () => eligibleForDelivery() ? [{ id: notice.id }] : [],
+          updateMany: async ({ data }) => {
+            if (!notice || (data.deliveryRetryAt && !eligibleForDelivery())) return { count: 0 }
+            if (!scenario.manual && Object.hasOwn(data, attemptedAt)) assert.ok(practiceLocked)
+            Object.assign(notice, data)
+            return { count: 1 }
+          },
+          update: async ({ data }) => { Object.assign(notice, data) },
+          deleteMany: async ({ where }) => {
+            assert.ok(practiceLocked)
+            if (!notice || notice.releaseEventId.startsWith(where.NOT.releaseEventId.startsWith)
+              || (where.id && where.id !== notice.id)
+              || ((where.timedOffer || where.OR) && notice.timedOffer.claimedAt)
+              || ["deliveryAttemptedAt", "deliveredAt", "smsDeliveryAttemptedAt", "smsDeliveredAt", "claimedBookingGroupId", "withdrawnAt"]
+                .some((field) => where[field] === null && notice[field] !== null)) return { count: 0 }
+            notice = null
+            return { count: 1 }
+          },
+        },
+        $transaction: async (run) => {
+          try {
+            return await run(db)
+          } finally {
+            practiceLocked = false
+          }
+        },
+      }
+      const simulateTransport = async () => {
+        transportCalls++
+        assert.ok(notice[attemptedAt])
+        assert.equal(practiceLocked, false)
+        if (!scenario.keepTimed) {
+          await db.$transaction(async (tx) => {
+            await policy.lockWaitlistReleaseMode(tx, "practice")
+            if (!scenario.manual) assert.deepEqual(await tx.bookingPolicy.findUnique(), {
+              waitlistStaffOnly: false, waitlistTimedOffers: true,
+            })
+            staffOnly = true
+            await policy.retireAutomaticWaitlistReleases(tx, "practice")
+          })
+          assert.ok(notice, "the in-flight attempt is conservatively kept at the switch")
+        }
+        if (scenario.claimed) {
+          notice.claimedBookingGroupId = "booking"
+          notice.timedOffer.claimedAt = now
+        }
+      }
+      const { deliverWaitlistOpeningNotices } = load(deliverySource, "lib/booking-waitlist-notice-delivery.ts", {
+        "server-only": {}, "@/lib/auth-env": { getSiteUrl: () => "http://127.0.0.1:3000" },
+        "@/lib/auth-mail": { sendWaitlistOpeningEmail: async () => {
+          await simulateTransport()
+          return scenario.attempted ? { delivered: false } : { delivered: false, notAttempted: true }
+        } },
+        "@/lib/booking-waitlist-message-leave": { waitlistMessageLeaveUrl: () => "http://127.0.0.1:3000/leave" },
+        "@/lib/booking-waitlist-openings": {
+          readCurrentWaitlistOpening: async () => notice, resolveWaitlistOpening: async () => true, waitlistOpeningPath: () => "/opening",
+        },
+        "@/lib/booking-waitlist-release-policy": policy,
+        "@/lib/booking-waitlist-sms": {
+          hasWaitlistSmsDelivery: () => true, acceptsWaitlistSmsNumber: () => true,
+          sendWaitlistOpeningSms: async () => {
+            await simulateTransport()
+            return scenario.delivered ? "DELIVERED" : "NOT_ATTEMPTED"
+          },
+        },
+        "@/lib/prisma": { prisma: db },
+        "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere: () => ({}), openWaitlistEntryWhere: () => ({}) },
+      })
+      await deliverWaitlistOpeningNotices([releaseEventId])
+      assert.equal(transportCalls, 1)
+      if (scenario.retire) {
+        assert.equal(notice, null, "the unused notice and its cascading timed reservation are removed")
+        staffOnly = false
+        await deliverWaitlistOpeningNotices([releaseEventId])
+        assert.equal(transportCalls, 1, "switching back cannot retry retired automation")
+      } else {
+        assert.ok(notice)
+        assert.equal(Boolean(notice[attemptedAt]), Boolean(scenario.attempted))
+        assert.equal(Boolean(notice[deliveredAt]), Boolean(scenario.delivered))
+        if (scenario.keepTimed) assert.ok(notice.deliveryRetryAt, "ordinary no-attempts retain retry eligibility")
+      }
+    })
+  }
+})

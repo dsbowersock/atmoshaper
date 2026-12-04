@@ -5,7 +5,9 @@ import { getSiteUrl } from "@/lib/auth-env"
 import { sendWaitlistOpeningEmail } from "@/lib/auth-mail"
 import { waitlistMessageLeaveUrl } from "@/lib/booking-waitlist-message-leave"
 import { readCurrentWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
-import { hasAutomaticWaitlistRelease, lockWaitlistReleaseMode, staffWaitlistReleasePrefix } from "@/lib/booking-waitlist-release-policy"
+import {
+  hasAutomaticWaitlistRelease, lockWaitlistReleaseMode, retireUnattemptedAutomaticWaitlistOffer, staffWaitlistReleasePrefix,
+} from "@/lib/booking-waitlist-release-policy"
 import { acceptsWaitlistSmsNumber, hasWaitlistSmsDelivery, sendWaitlistOpeningSms } from "@/lib/booking-waitlist-sms"
 import { prisma } from "@/lib/prisma"
 import { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere } from "@/lib/waitlist-timed-occupancy.js"
@@ -43,6 +45,17 @@ export function dueWaitlistNoticeWhere(now: Date): Prisma.BookingWaitlistOpening
   }
 }
 
+/** Settle proof that transport never started under the same mode lock as the attempt. */
+async function resetWaitlistDeliveryAttempt(notice: OpeningNotice, field: "deliveryAttemptedAt" | "smsDeliveryAttemptedAt") {
+  await prisma.$transaction(async (tx) => {
+    const { id, entry: { practiceId } } = notice
+    const staffOnly = hasAutomaticWaitlistRelease(notice.releaseEventId)
+      && await lockWaitlistReleaseMode(tx, practiceId) === "STAFF_ONLY"
+    await tx.bookingWaitlistOpeningNotice.updateMany({ where: { id }, data: { [field]: null } })
+    if (staffOnly && notice.timedOffer) await retireUnattemptedAutomaticWaitlistOffer(tx, practiceId, id)
+  })
+}
+
 async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl?: string) {
   const { id, recipientEmail, entry, timedOffer } = notice
   const attempted = await prisma.$transaction(async (tx) => {
@@ -56,11 +69,10 @@ async function deliverWaitlistEmail(notice: OpeningNotice, url: string, leaveUrl
   })
   if (!attempted) return
   const result = await sendWaitlistOpeningEmail(recipientEmail, url, entry.practiceId, timedOffer?.expiresAt, !entry.practiceClient.userId, leaveUrl)
-  if (result.notAttempted || result.delivered) {
-    await prisma.bookingWaitlistOpeningNotice.update({
-      where: { id },
-      data: result.delivered ? { deliveredAt: new Date() } : { deliveryAttemptedAt: null },
-    })
+  if (result.delivered) {
+    await prisma.bookingWaitlistOpeningNotice.update({ where: { id }, data: { deliveredAt: new Date() } })
+  } else if (result.notAttempted) {
+    await resetWaitlistDeliveryAttempt(notice, "deliveryAttemptedAt")
   }
 }
 
@@ -87,11 +99,10 @@ async function deliverWaitlistSms(notice: OpeningNotice, openingUrl: string, lea
   const { id, recipientSmsPhone: phone, timedOffer } = notice
   if (!phone || !leaveUrl || !acceptsWaitlistSmsNumber(phone) || !await claimWaitlistSmsAttempt(notice, phone)) return
   const result = await sendWaitlistOpeningSms({ noticeId: id, phone, openingUrl, leaveUrl, timed: Boolean(timedOffer) })
-  if (result !== "AMBIGUOUS") {
-    await prisma.bookingWaitlistOpeningNotice.update({
-      where: { id },
-      data: result === "DELIVERED" ? { smsDeliveredAt: new Date() } : { smsDeliveryAttemptedAt: null },
-    })
+  if (result === "DELIVERED") {
+    await prisma.bookingWaitlistOpeningNotice.update({ where: { id }, data: { smsDeliveredAt: new Date() } })
+  } else if (result === "NOT_ATTEMPTED") {
+    await resetWaitlistDeliveryAttempt(notice, "smsDeliveryAttemptedAt")
   }
 }
 
