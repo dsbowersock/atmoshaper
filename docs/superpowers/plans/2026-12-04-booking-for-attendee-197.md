@@ -54,3 +54,21 @@ the exact intended attendee on future multi-attendee bookings.
 
 No clinical notes, intake content, hosted clinical storage, or live payment and
 mail providers are involved in this work.
+
+## Verification
+
+Application source at `dda52e42` passed the new delegated booking journey and
+the existing client self-service journey on desktop and mobile Chromium. The
+guest received attendance details through loopback email, could open them
+without signing in, and lost access when the purchaser cancelled. An existing
+account with the guest’s email could not open the purchaser’s booking or
+payment page. Staff Calendar displayed the two attendee names.
+
+The focused suites passed 152 checks. They exercised the exact Square
+prepayment hold from the booking action with inert provider fixtures, including
+merchant review, replay, and denial of changed attendee details. The 162 CI
+harness checks covered 38 browser specs and 76 project/spec pairs. TypeScript,
+targeted lint, Prisma validation, and the diff check passed. Fresh local
+PostgreSQL applied 92 migrations. A populated 91-migration database upgraded
+with the original self-booking and purchaser intact. The database rejected a
+dependent contact and a guest without a contact.
