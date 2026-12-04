@@ -705,9 +705,10 @@ test("category requests offer a concrete eligible service through staff targetin
         cancellationPolicy: `${name} cancellation terms`,
         variants: { create: { name: `${durationMinutes} minutes`, durationMinutes, priceCents } },
       }, include: { variants: true } })
-    const [standard] = await Promise.all([
+    const [standard, , priorityMatch] = await Promise.all([
       createService("Standard massage", 30, 7000),
       createService("Express massage", 15, 9000, [owner.id]),
+      createService("Priority massage", 30, 8000, [owner.id]),
       createService("Long massage", 45, 25000),
       createService("Other provider massage", 15, 30000, [therapist.id]),
       createService("Internal massage", 15, 40000, [], false),
@@ -816,14 +817,32 @@ test("category requests offer a concrete eligible service through staff targetin
     const releases = async () => (await messages()).filter(({ data }) => /\/appointment-waitlist\/openings\//.test(data))
     await expect.poll(async () => (await releases()).map(({ recipient }) => recipient)).toEqual([categoryClient.email, exactClient.email])
     const latestLink = async () => (await releases()).at(-1)!.data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
-    await exactPage.goto(await latestLink())
-    await expect(exactPage.getByText(/Standard massage · 30 minutes/)).toBeVisible()
-    await exactPage.getByRole("button", { name: "Decline this offer" }).click()
+    const heldOffer = async (link: string) => prisma.bookingWaitlistOpeningNotice.findUniqueOrThrow({
+      where: { id: new URL(link).pathname.split("/").at(-1)! },
+      select: {
+        primaryServiceVariantId: true,
+        timedOffer: { select: { reservations: { select: { ownerUserId: true, startsAt: true, endsAt: true } } } },
+      },
+    })
+    const expectedHold = { reservations: [{ ownerUserId: owner.id, startsAt, endsAt }] }
+    const exactLink = await latestLink()
+    expect(await heldOffer(exactLink)).toEqual({ primaryServiceVariantId: variant.id, timedOffer: expectedHold })
+    await exactPage.goto(exactLink)
+    const exactMain = exactPage.getByRole("main")
+    await expect(exactMain.getByRole("listitem").filter({ hasText: /Standard massage · 30 minutes/ })).toBeVisible()
+    await exactMain.getByRole("button", { name: "Decline this offer" }).click()
     await expect.poll(async () => (await releases()).map(({ recipient }) => recipient)).toEqual([categoryClient.email, exactClient.email, categoryClient.email])
 
+    // Timed advancement keeps the original hold, so only an equal-length
+    // service can win the category ranking for this release.
+    const advancedLink = await latestLink()
+    const timedCategoryOffer = { primaryServiceVariantId: priorityMatch.variants[0].id, timedOffer: expectedHold }
+    expect(await heldOffer(advancedLink)).toEqual(timedCategoryOffer)
     await saveRank("LOWEST_PRICE")
-    await page.goto(await latestLink())
-    await expectExpress()
+    expect(await heldOffer(advancedLink)).toEqual(timedCategoryOffer)
+    await page.goto(advancedLink)
+    await expect(clientMain.getByRole("listitem").filter({ hasText: /Priority massage · 30 minutes.*\$80/ })).toBeVisible()
+    await expect(clientMain.getByText("Priority massage cancellation policy. Priority massage cancellation terms", { exact: true })).toBeVisible()
     await expect(clientMain.getByText(/Reserved for you until/)).toBeVisible()
     await page.getByRole("button", { name: "Request selected time" }).click()
     await expect(clientMain.getByText("Appointment request sent", { exact: true })).toBeVisible()
