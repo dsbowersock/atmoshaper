@@ -521,6 +521,18 @@ The Android Home job on `99e9fe26` stopped before instrumentation when the SDK s
 
 #189 has started. #216 is exercising the Stripe deposit journey against inert checkout fixtures, and #218 is building scoped prepaid pass redemption.
 
+### Batch 42 · Collect Stripe booking deposits
+
+**Integrated head** `6fd0db21171f94a2c2ea8250a136f35ad37416cc` · **Ticket** #216
+
+Practices can require a fixed or percentage deposit through the existing Stripe appointment checkout. The accepted terms freeze the visit total, deposit, balance, and original collecting business. Booking and staff Calendar distinguish deposits from full prepayment. Failure releases the held reservation, and reconciliation and refund authorization remain scoped to the original merchant receipt.
+
+Independent review corrected the public and staff labels that still called a deposit full payment. The exact application `aa47621a` passed all four deposit and adjacent package journeys on desktop and mobile, 177 independently focused tests, lint, TypeScript, and Prisma. Fresh and populated checks reached 110 migrations and preserved old policy, holds, consent, and receipt records. Provider tests used a local Stripe fixture. Authentic Stripe Sandbox coverage requires separate authorization for a test Connect merchant, signing setup, and HTTPS callback. [Stripe deposit verification](2026-12-04-stripe-booking-deposits-216.md)
+
+The published `99e9fe26` head passed 6,356 local unit tests with 10 environment-dependent skips. Hosted Code quality, Browser build, the offline-browser job, and both Android checks passed. Android Home passed after the one job retry. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781487) · [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781449)
+
+#217 has started from the shared Stripe deposit policy. #189 continues its quote replay and provider eligibility corrections, and #218 is checking the pass redemption journey.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
