@@ -74,8 +74,9 @@ test("staff publish fixed location hours and concurrent client bookings share th
       await datePicker.click()
       await client.locator(`[role="gridcell"][data-day="${date}"] button`).click()
     }
-    await expect(dayColumn.getByRole("button", { name: blocked })).toHaveCount(0)
-    await dayColumn.getByRole("button", { name: time }).click()
+    await expect(dayColumn).toBeVisible()
+    await expect(client.getByRole("button", { name: blocked })).toHaveCount(0)
+    await client.getByRole("button", { name: time }).click()
   }
 
   try {

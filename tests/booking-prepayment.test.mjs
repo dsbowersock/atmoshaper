@@ -1,3 +1,4 @@
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -65,6 +66,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
     "server-only": {},
     "@/lib/prisma": { prisma: tx },
     "@/lib/calendar-import-notices": calendarImportNotices,
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/auth-env": {},
     "@/lib/booking-waitlist-openings": {
       captureWaitlistCancellationRelease: async () => [],
