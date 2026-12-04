@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { createClientBookingToken } from "../../lib/client-booking-access"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
@@ -66,6 +66,18 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
       startsAt: pastStart, endsAt: pastEnd, status: "COMPLETED", serviceName: "Past synthetic massage", servicePriceCents: 6500,
       serviceCancellationPolicy: "Policy for the previous visit.",
     } })
+    const upcomingStart = new Date(+bookedDate + 2 * 60 * 60_000)
+    const upcomingEnd = new Date(+upcomingStart + 30 * 60_000)
+    const upcomingEvent = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", title: "Upcoming synthetic massage",
+      startsAt: upcomingStart, endsAt: upcomingEnd, status: "CONFIRMED", timezone: "UTC",
+      visibility: "PRACTICE", blocksAvailability: true,
+    } })
+    const upcoming = await prisma.appointment.create({ data: {
+      practiceId, therapistId: owner.id, practiceClientId: practiceClient.id, eventId: upcomingEvent.id,
+      serviceTypeId, serviceVariantId: followupId, startsAt: upcomingStart, endsAt: upcomingEnd,
+      status: "CONFIRMED", serviceName: "Upcoming synthetic massage",
+    } })
     await installSignedInSessionCookie(context, baseURL, owner)
     await installSignedInSessionCookie(account, baseURL, buyer)
     const guest = await anonymous.newPage()
@@ -104,6 +116,14 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await manage.click()
     await expect(guest.getByText(/Online cancellation deadline/)).toBeVisible()
     await expect(guest.getByText("Please contact the practice about changes.")).toBeVisible()
+    const managementAction = async (route: Route) => {
+      if (route.request().method() === "POST") await route.abort("failed")
+      else await route.continue()
+    }
+    await guest.route("**/book/manage/guest", managementAction)
+    await guest.getByRole("button", { name: "Confirm attendance" }).click()
+    await expect(guest.getByText("This booking action could not be completed. Try again.")).toBeVisible()
+    await guest.unroute("**/book/manage/guest", managementAction)
     await guest.getByRole("button", { name: "Confirm attendance" }).click()
     await expect(guest.getByText("Your confirmation was saved.")).toBeVisible()
 
@@ -114,10 +134,12 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await buyerPage.goto(`/calendar/my-bookings?appointment=${guestBooking.id}`)
     await expect(buyerPage.getByText("This booking is unavailable")).toBeVisible()
     const expired = createClientBookingToken(guestBooking, new Date(Date.now() - 1), process.env.AUTH_SECRET ?? "")
-    const invalid = await anonymous.newPage()
-    await invalid.goto(`/book/manage/guest#${expired}`)
-    await expect(invalid.getByText("This booking link is unavailable")).toBeVisible()
-    await invalid.close()
+    await guest.evaluate((token) => { window.location.hash = token }, expired)
+    await expect(guest.getByText("This booking link is unavailable")).toBeVisible()
+    await expect(guest.getByRole("button", { name: "Cancel booking", exact: true })).toHaveCount(0)
+    await guest.goBack()
+    await expect(guest.getByText("You confirmed you’ll attend.")).toBeVisible()
+    await expect(guest.getByText("Your confirmation was saved.")).toHaveCount(0)
 
     await guest.getByRole("button", { name: "Cancel booking", exact: true }).click()
     await guest.getByRole("button", { name: "Yes, cancel booking" }).click()
@@ -134,6 +156,44 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await buyerPage.getByRole("link", { name: "Book again" }).click()
     await expect(buyerPage.getByRole("button", { name: /Follow-up massage.*\$95\.00/ })).toHaveAttribute("aria-pressed", "true")
     await expect(buyerPage.getByRole("button", { name: "Book selected time" })).toHaveCount(0)
+
+    await buyerPage.goto(`/calendar/my-bookings?appointment=${upcoming.id}`)
+    await buyerPage.getByRole("button", { name: "Confirm attendance" }).click()
+    await expect(buyerPage.getByText("Your confirmation was saved.")).toBeVisible()
+    await expect(buyerPage.getByText("You confirmed you’ll attend.")).toBeVisible()
+    await prisma.appointment.update({
+      where: { id: upcoming.id }, data: { serviceName: "Updated synthetic massage", clientConfirmedAt: null },
+    })
+    await buyerPage.getByRole("link", { name: /Upcoming synthetic massage/ }).click()
+    await expect(buyerPage.getByRole("link", { name: /Updated synthetic massage/ })).toBeVisible()
+    await expect(buyerPage.getByRole("button", { name: "Confirm attendance" })).toBeVisible()
+    await expect(buyerPage.getByText("Your confirmation was saved.")).toHaveCount(0)
+
+    const rebookPath = `${bookingPath}?service=${followupId}`
+    const unrelatedQuery = "callbackUrl=https%3A%2F%2Fexample.invalid&reschedule=unrelated"
+    async function expectBookingCallbacks(expectedPath: string) {
+      await expect(guest.getByRole("link", { name: "Sign in", exact: true }))
+        .toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent(expectedPath)}`)
+      await expect(guest.getByRole("link", { name: "Create free account", exact: true }))
+        .toHaveAttribute("href", `/register?callbackUrl=${encodeURIComponent(expectedPath)}`)
+    }
+
+    await guest.goto(`${rebookPath}&callbackUrl=https%3A%2F%2Fexample.invalid#unused`)
+    await guest.getByRole("button", { name: "Continue", exact: true }).click()
+    await guest.getByRole("button", { name: "Sign in or create account" }).click()
+    await expectBookingCallbacks(rebookPath)
+
+    await guest.goto(bookingPath)
+    await guest.getByRole("button", { name: /Follow-up massage/ }).click()
+    await guest.getByRole("button", { name: "Continue", exact: true }).click()
+    await guest.getByRole("button", { name: "Sign in or create account" }).click()
+    await expectBookingCallbacks(bookingPath)
+
+    await prisma.bookingPolicy.update({ where: { practiceId }, data: { requireClientAccount: true } })
+    await guest.goto(`${rebookPath}&${unrelatedQuery}#unused`)
+    await expectBookingCallbacks(rebookPath)
+    await guest.goto(`${bookingPath}?service=unavailable&${unrelatedQuery}`)
+    await expectBookingCallbacks(bookingPath)
   } finally {
     await anonymous.close()
     await account.close()

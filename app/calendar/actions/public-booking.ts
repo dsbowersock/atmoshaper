@@ -965,7 +965,10 @@ async function createBookingSequenceMutation({
     })
     const replacement = publicRequest?.selection.replacement
     const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
-    if ((replacement || publicRequest?.cancellationPolicies) && publicRequest?.cancellationPolicies !== JSON.stringify(cancellationPolicies)) {
+    const hasCancellationTerms = cancellationPolicies.some(([, policy]) => Boolean(policy?.trim()))
+    // Client submissions accept the currently published terms. Staff conversions do not use the client form.
+    if (publicRequest && (replacement || hasCancellationTerms || publicRequest.cancellationPolicies)
+      && publicRequest.cancellationPolicies !== JSON.stringify(cancellationPolicies)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The cancellation policy changed. Review the current booking terms.")
     }
     if (replacement) {

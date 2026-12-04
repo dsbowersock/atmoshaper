@@ -13,9 +13,12 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   appointmentId?: string
   token?: string
 }) {
-  const [updatedModel, setUpdatedModel] = useState<ClientBookingModel | null>(null)
+  const [update, setUpdate] = useState<{ baseRevision: string; model?: ClientBookingModel; message: string }>()
+  // Use action data while the incoming booking still represents the revision before the action.
+  const sameBaseRevision = update?.baseRevision === booking.revision
+  const updatedModel = sameBaseRevision ? update.model : undefined
   const model = updatedModel ?? booking
-  const [message, setMessage] = useState("")
+  const message = sameBaseRevision || update?.model?.revision === booking.revision ? update?.message : ""
   const [showCancellation, setShowCancellation] = useState(false)
   const [pending, startTransition] = useTransition()
   const date = (value: string) => clientBookingDate(value, model.timeZone)
@@ -24,14 +27,20 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
     ? `${model.reschedulePath}?reschedule=${encodeURIComponent(reschedule)}${token ? `#${token}` : ""}` : null
 
   function submit(action: "confirm" | "cancel") {
+    const baseRevision = booking.revision
+    setUpdate((current) => current?.message ? { ...current, message: "" } : current)
     startTransition(async () => {
-      const result = await submitClientBookingAction({ appointmentId, token, action, revision: model.revision })
-      if (result?.model) setUpdatedModel(result.model)
-      setShowCancellation(false)
-      setMessage(result?.changed
-        ? action === "cancel" ? "Your booking was cancelled." : "Your confirmation was saved."
-        : result?.model ? "This booking has changed or the action deadline has passed. Review the current details."
-          : "This booking action is unavailable. Reopen your booking to try again.")
+      try {
+        const result = await submitClientBookingAction({ appointmentId, token, action, revision: model.revision })
+        setShowCancellation(false)
+        const message = result?.changed
+          ? action === "cancel" ? "Your booking was cancelled." : "Your confirmation was saved."
+          : result?.model ? "This booking has changed or the action deadline has passed. Review the current details."
+            : "This booking action is unavailable. Reopen your booking to try again."
+        setUpdate({ baseRevision, model: result?.model ?? updatedModel, message })
+      } catch {
+        setUpdate({ baseRevision, model: updatedModel, message: "This booking action could not be completed. Try again." })
+      }
     })
   }
 
