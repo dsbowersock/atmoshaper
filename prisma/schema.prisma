@@ -461,6 +461,12 @@ enum BookingApprovalMode {
   AUTO_CONFIRM
 }
 
+enum BookingClientEligibility {
+  ANY_CLIENT
+  NEW_CLIENTS
+  RETURNING_CLIENTS
+}
+
 enum BookingStaffVisibility {
   PUBLIC_LABELS
   HIDE_STAFF
@@ -3371,6 +3377,7 @@ model BookingPolicy {
   proximityRadiusMiles  Int                   @default(45)
   requireClientAccount  Boolean               @default(false)
   allowBookingForOthers Boolean               @default(false)
+  clientEligibility     BookingClientEligibility @default(ANY_CLIENT)
   classWaitlistEnabled  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)

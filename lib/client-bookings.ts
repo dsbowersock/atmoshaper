@@ -16,6 +16,7 @@ import { captureWaitlistCancellationRelease, queueWaitlistCancellationRelease } 
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
+import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment.js"
 import { CARD_RESERVE_POLICY } from "@/lib/practice-payments/booking-card-reserve"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import {
@@ -24,28 +25,32 @@ import {
 
 const bookingInclude = {
   practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
-    bookingPolicy: { select: { enabled: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
+    bookingPaymentMode: true, bookingPolicy: { select: { enabled: true, approvalMode: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
   practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
-  event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true, practiceId: true, kind: true } },
+  event: { select: { startsAt: true, endsAt: true, timezone: true, status: true, blocksAvailability: true, updatedAt: true, practiceId: true, kind: true, ownerUserId: true,
+    resourceBookings: { orderBy: [{ startsAt: "asc" }, { id: "asc" }], select: { id: true, resourceId: true, startsAt: true, endsAt: true } },
+  } },
   departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
-  stripePayment: { select: { paidAt: true, attempts: {
+  stripePayment: { select: { paidAt: true, amountCents: true, currency: true, merchantAccountId: true, livemode: true, attempts: {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
   } } },
-  squarePayment: { select: { paidAt: true, orderCanceledAt: true } },
-  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true, prepayment: {
-    select: { state: true, policyVersion: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
+  squarePayment: { select: { paidAt: true, orderCanceledAt: true, amountCents: true, currency: true, merchantRef: true, merchantId: true, locationId: true, bookingPrepayment: true } },
+  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, status: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true, prepayment: {
+    select: { state: true, policyVersion: true, amountCents: true, itemCount: true, anchorAppointmentId: true,
+      paymentProvider: true, merchantRef: true, merchantAccountId: true, sellerIdentityKey: true, squareLocationId: true, livemode: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
   } } },
 } satisfies Prisma.AppointmentInclude
 
 export type ClientBookingCredential = { userId: string; appointmentId: string } | { token: string }
 type Row = Prisma.AppointmentGetPayload<{ include: typeof bookingInclude }>
-type Booking = [Row, ...Row[]]
+export type ClientBookingRows = [Row, ...Row[]]
+type Booking = ClientBookingRows
 type Db = Prisma.TransactionClient
 type BookingSmsContext = Parameters<typeof appointmentSmsReplyScope>
 export type ClientBookingActionGuard = (tx: Db, now: Date, context: BookingSmsContext) => Promise<boolean>
 
-async function readBooking(db: Db, credential: ClientBookingCredential, now: Date): Promise<Booking | null> {
+export async function readBooking(db: Db, credential: ClientBookingCredential, now: Date): Promise<Booking | null> {
   const id = "token" in credential ? clientBookingTokenId(credential.token) : credential.appointmentId
   if (!id || !isClientBookingId(id)) return null
   const anchor = await db.appointment.findFirst({
@@ -80,8 +85,53 @@ function canReplaceBooking(rows: Booking, now: Date) {
     && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
 
+/**
+ * Keep the accepted checkout on its existing anchor. Only a verified, settled
+ * full prepayment can be reused, with the same item amount and currency.
+ */
+export function clientItineraryPayment(rows: Booking) {
+  const first = rows[0]
+  const hold = first.bookingGroup?.prepayment
+  const mode = first.practice.bookingPaymentMode
+  if (rows.some((row) => row.cardReserveOriginalStart || row.cardReserveCancelledAt)) return null
+  if (!hold && !rows.some((row) => row.stripePayment || row.squarePayment)) {
+    return mode === null || mode === "PAY_AT_APPOINTMENT" ? "PAY_AT_APPOINTMENT" as const : null
+  }
+
+  if (mode !== "FULL_PREPAYMENT" || hold?.state !== "CONFIRMED" || hold.policyVersion !== FULL_PREPAYMENT_POLICY
+    || hold.cardConsent || hold.itemCount !== rows.length) return null
+  const anchor = rows.find(({ id }) => id === hold.anchorAppointmentId)
+  if (!anchor || rows.some((row) => row !== anchor && (row.stripePayment || row.squarePayment))) return null
+  const stripe = anchor.stripePayment
+  const square = anchor.squarePayment
+  const paid = hold.paymentProvider === "STRIPE" && !square && stripe?.paidAt
+    && !stripe.attempts.length && stripe.merchantAccountId === hold.merchantAccountId && stripe.livemode === hold.livemode
+    ? stripe : hold.paymentProvider === "SQUARE" && !stripe && square?.paidAt && !square.orderCanceledAt && square.bookingPrepayment
+      && square.merchantRef === hold.merchantRef && square.merchantId === hold.merchantAccountId
+      && square.locationId === hold.squareLocationId ? square : null
+  const total = rows.reduce((sum, { servicePriceCents }) => sum + (servicePriceCents ?? 0), 0)
+  return paid && total === paid.amountCents && total === hold.amountCents && rows.every((row) =>
+    row.servicePriceCents !== null && row.serviceCurrency?.toUpperCase() === paid.currency.toUpperCase()
+    && (hold.paymentProvider === "STRIPE" ? row.originalStripeMerchantId : row.originalSquareMerchantId) === hold.merchantRef)
+    ? "FULL_PREPAYMENT" as const : null
+}
+
+/** An edit starts with an intact future successive visit owned by the signed-in client. */
+export function canChangeClientItinerary(rows: Booking, now: Date) {
+  const first = rows[0]
+  return rows.length > 1 && rows.length <= 4 && first.bookingGroup?.successiveVisitOptionKey
+    && first.bookingGroup.status === "CONFIRMED" && !first.bookingGroup.couplesBooking
+    && first.practice.bookingPolicy?.enabled && first.practice.bookingPolicy.approvalMode === "AUTO_CONFIRM"
+    && clientItineraryPayment(rows) && rows.every((row, index) =>
+      row.bookingGroupOrder === index && row.status === "CONFIRMED" && row.event.status === "CONFIRMED"
+      && row.event.blocksAvailability && row.event.kind === "APPOINTMENT" && row.event.ownerUserId === row.therapistId
+      && row.event.practiceId === first.practiceId && row.event.startsAt > now && row.fixedLocationId === first.fixedLocationId
+      && !row.mobileVisitAddress && !row.attendeeKind && !row.checkedInAt && !row.serviceStartedAt
+      && row.departures.length === 0 && Boolean(row.serviceVariantId))
+}
+
 /** Bind submissions to the appointment and Calendar state shown before the client acted. */
-function bookingRevision(rows: Booking) {
+export function bookingRevision(rows: Booking) {
   return createHash("sha256").update(JSON.stringify(rows.map((row) => [
     row.id, row.updatedAt, row.event.updatedAt, row.bookingGroup?.prepayment?.state,
   ]))).digest("hex")
@@ -100,7 +150,7 @@ function clientAppointmentProgress(row: Row, now: Date) {
   return progress && { state: progress.state, canCheckIn: !row.attendeeKind && progress.canCheckIn }
 }
 
-function bookingModel(rows: Booking, now: Date) {
+export function bookingModel(rows: Booking, now: Date) {
   const [first] = rows
   const noticeAnchor = bookingNoticeAnchor(rows)
   const hold = first.bookingGroup?.prepayment
@@ -120,6 +170,7 @@ function bookingModel(rows: Booking, now: Date) {
       || (row.squarePayment && !row.squarePayment.paidAt && !row.squarePayment.orderCanceledAt)))
   const hasPayment = rows.some((row) => row.stripePayment?.paidAt || row.squarePayment?.paidAt)
   const isPastVisit = rows.every((row) => row.endsAt <= now && (row.status === "COMPLETED" || row.status === "CONFIRMED"))
+  const canChangeItinerary = Boolean(first.practiceClient.userId && canChangeClientItinerary(rows, now))
   const publicPath = first.practice.bookingPolicy?.enabled === true
     ? publicBookingPathForPractice(first.practice) : ""
   return {
@@ -128,9 +179,10 @@ function bookingModel(rows: Booking, now: Date) {
     couplesBooking: first.bookingGroup?.couplesBooking === true,
     successiveVisit: Boolean(first.bookingGroup?.successiveVisitOptionKey),
     concurrentPackage: first.bookingGroup?.concurrentPackageName ?? null,
+    canChangeItinerary,
     attendeeName: first.attendeeName ?? null,
     contactForMove: first.startsAt > now && Boolean(
-      ((first.attendeeKind || first.bookingGroup?.couplesBooking || first.bookingGroup?.successiveVisitOptionKey || first.bookingGroup?.concurrentPackageOptionKey) && first.status === "CONFIRMED")
+      ((first.attendeeKind || first.bookingGroup?.couplesBooking || first.bookingGroup?.concurrentPackageOptionKey || (first.bookingGroup?.successiveVisitOptionKey && !canChangeItinerary)) && first.status === "CONFIRMED")
       || (first.mobileVisitAddress && (first.status === "CONFIRMED" || first.status === "REQUESTED")),
     ),
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,

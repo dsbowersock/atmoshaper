@@ -13,6 +13,7 @@ import { normalizeBookingPolicy, isPublicBookingProvider, bookingStatusForApprov
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
 import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
 import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
+import { readProviderBookingWorkload } from "../lib/provider-booking-workload.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -243,6 +244,7 @@ function loadBookingCreateAction({
   practitionerSquarePolicyKey = null,
   delegatePolicy = null,
   providerDelegatePolicies = [],
+  existingProviderAppointments = [],
   couplesBooking = false,
   concurrentPackage = null,
 } = {}) {
@@ -363,7 +365,8 @@ function loadBookingCreateAction({
         __staged: staged,
         __startRevision: startRevision,
         async $queryRaw(strings, ...values) {
-          if (concurrentPackage && strings[0].includes('"ProviderBookingPolicy"')) return []
+          if (strings[0].includes('"BookingPolicy"')) return []
+          if (concurrentPackage && strings[0]?.includes('"ProviderBookingPolicy"')) return []
           if (couplesBooking && strings[0].includes('"ServiceType"')) return [{ id: "service-primary" }]
           assert.match(values[0], /^public-booking-v1:/)
           release = await mutex.acquire()
@@ -489,9 +492,9 @@ function loadBookingCreateAction({
         },
         appointment: {
           async findUnique() { return null },
-          async findMany() {
+          async findMany({ where }) {
             events.push("appointment-policy-read")
-            return []
+            return existingProviderAppointments.filter(({ therapistId }) => where.therapistId.in.includes(therapistId))
           },
           async create({ data }) {
             events.push("appointment-create")
@@ -511,6 +514,7 @@ function loadBookingCreateAction({
               startsAt: data.startsAt,
               endsAt: data.endsAt,
               status: data.status,
+              originalMerchantPracticeId: data.originalMerchantPracticeId,
               originalMerchantLabel: data.originalMerchantLabel,
               originalStripeMerchantId: data.originalStripeMerchantId,
               originalSquareMerchantId: data.originalSquareMerchantId,
@@ -754,6 +758,7 @@ function loadBookingCreateAction({
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practice-payments/pilot-access": pilotAccess,
+      "@/lib/provider-booking-workload": { readProviderBookingWorkload },
       "@/lib/practitioner-calendar-lock": {
         async lockPractitionerCalendar() { events.push("practitioner-lock") },
       },
@@ -785,7 +790,7 @@ function loadBookingCreateAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
             },
-            policy: { minNoticeMinutes: 0 },
+            policy: { ...normalizeBookingPolicy({ minNoticeMinutes: 0 }) },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: catalog,
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions.map((option) => ({
@@ -998,10 +1003,54 @@ describe("public booking create traffic", () => {
       ["provider-1", 8000], ["provider-2", 2000],
     ])
     assert.deepEqual(await request(available), result)
+    // A purchaser edit changes the live service and times, while the original
+    // sequence and settlement still own the initial public booking request.
+    booking.appointments[0].serviceVariantId = "replacement-75"
+    booking.appointments[0].endsAt = new Date("2026-09-02T16:15:00.000Z")
+    booking.appointments[1].startsAt = booking.appointments[0].endsAt
+    booking.appointments[1].endsAt = new Date("2026-09-02T16:30:00.000Z")
+    booking.prepayment.state = "CONFIRMED"
+    const revised = structuredClone(booking)
+    const operations = { ...available.durable }
+    assert.deepEqual(await request(available), result)
     assert.equal((await request(available, form({
       successiveServices: JSON.stringify([{ serviceVariantId: second.serviceVariantId, providerId: "provider-1" }]),
     }))).status, "CONFLICT")
-    assert.equal(available.bookingRows.length, 1)
+    assert.equal((await request(available, form({
+      successiveServices: JSON.stringify([{ serviceVariantId: "replacement-75", providerId: "provider-2" }]),
+    }))).status, "CONFLICT")
+    assert.equal((await request(available, form({
+      merchantTerms: [reviewedMerchant, "a".repeat(64)],
+    }))).status, "CONFLICT")
+    assert.deepEqual(available.bookingRows, [revised])
+    assert.deepEqual(available.durable, operations)
+  })
+
+  it("reopens the revised pay-at-appointment itinerary from the exact original request", async () => {
+    const [first, second] = BOOKING_OPTION.items
+    const laterService = { serviceVariantId: second.serviceVariantId, providerId: "provider-2" }
+    const key = sequenceOptionKey({ ...BOOKING_OPTION, successiveVisit: true, items: [
+      { ...first, priceCents: 8000, currency: "usd" },
+      { ...second, providerUserId: laterService.providerId, priceCents: 2000, currency: "usd" },
+    ] })
+    const booking = storedBookingRow({ selection: bookingSelection({ addOnServiceVariantIds: [] }), userId: "buyer" })
+    booking.successiveVisitOptionKey = key
+    Object.assign(booking.appointments[0], { id: "appointment-lead", status: "CONFIRMED" })
+    Object.assign(booking.appointments[1], { therapistId: laterService.providerId, status: "CONFIRMED",
+      serviceVariantId: "replacement", endsAt: new Date("2026-09-02T15:30:00.000Z") })
+    const fixture = loadBookingCreateAction({ existingRows: [booking], sessionUserId: "buyer" })
+    const form = bookingForm({ addOnServiceVariantIds: [], sequenceOptionKey: key, successiveServices: JSON.stringify([laterService]) })
+
+    const result = await fixture.requestBookingSequence({ status: "IDLE" }, form)
+    assert.equal(result.status, "SUCCESS")
+    assert.deepEqual(result.receipt, {
+      confirmed: true, startsAt: BOOKING_START, endsAt: "2026-09-02T15:30:00.000Z", successiveVisit: true,
+      managementHref: "/calendar/my-bookings?appointment=appointment-lead",
+    })
+    form.set("successiveServices", JSON.stringify([{ ...laterService, serviceVariantId: "replacement" }]))
+    assert.equal((await fixture.requestBookingSequence({ status: "IDLE" }, form)).status, "CONFLICT")
+    assert.deepEqual(fixture.limiterCalls, [])
+    assert.doesNotMatch(fixture.events.join(","), /solver|group-create|event-create|google-push/)
   })
 
   it("reserves one concurrent checkout and rolls back the whole package when a provider conflicts", async () => {
@@ -1018,7 +1067,7 @@ describe("public booking create traffic", () => {
     const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
       originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
     const fixtureOptions = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller, solverOptions: [option],
-      concurrentPackage: option.concurrentPackage, delegatePolicy: { enabled: true, approvalMode: "AUTO_CONFIRM" } }
+      concurrentPackage: option.concurrentPackage, delegatePolicy: { enabled: true, approvalMode: "AUTO_CONFIRM", minNoticeMinutes: 0 } }
     const form = (overrides = {}) => bookingForm({
       addOnServiceVariantIds: [], expectedBookingStatus: "CONFIRMED", concurrentServiceVariantIds: '["addon-15"]',
       sequenceOptionKey: sequenceOptionKey(option), prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY,
@@ -1036,6 +1085,22 @@ describe("public booking create traffic", () => {
     assert.equal((await request(hiddenProvider)).status, "SELECTION_UNAVAILABLE")
     assert.equal(hiddenProvider.durable.appointments, 0)
 
+    const changedEligibility = loadBookingCreateAction({ ...fixtureOptions,
+      delegatePolicy: { ...fixtureOptions.delegatePolicy, clientEligibility: "RETURNING_CLIENTS" } })
+    assert.equal((await request(changedEligibility)).status, "SELECTION_UNAVAILABLE")
+    assert.equal(changedEligibility.durable.appointments, 0)
+
+    const providerAtLimit = loadBookingCreateAction({ ...fixtureOptions,
+      providerDelegatePolicies: [{ providerUserId: "provider-2", dailyAppointmentLimit: 1 }],
+      existingProviderAppointments: [{ therapistId: "provider-2", status: "COMPLETED", requestedPressureLevel: 3,
+        massageCapacityMinutes: 0, event: { startsAt: new Date("2026-09-02T12:00:00Z"), endsAt: new Date("2026-09-02T12:30:00Z") } }],
+    })
+    assert.equal((await request(providerAtLimit)).status, "SELECTION_UNAVAILABLE")
+    assert.ok(providerAtLimit.events.includes("appointment-create"))
+    assert.equal(providerAtLimit.durable.appointments, 0)
+    assert.deepEqual(providerAtLimit.resourceReservations, [])
+    assert.deepEqual(providerAtLimit.bookingRows, [])
+
     const available = loadBookingCreateAction(fixtureOptions)
     const stalePackage = { ...option, concurrentPackage: "Old package name" }
     assert.equal((await request(available, form({ sequenceOptionKey: sequenceOptionKey(stalePackage) }))).status, "SELECTION_UNAVAILABLE")
@@ -1051,6 +1116,7 @@ describe("public booking create traffic", () => {
       ["provider-1", BOOKING_START, 8000], ["provider-2", BOOKING_START, 2000],
     ])
     assert.deepEqual(await request(available), result)
+    assert.equal((await request(available, form({ merchantTerms: [reviewedMerchant, "a".repeat(64)] }))).status, "CONFLICT")
     assert.equal((await request(available, form({ concurrentServiceVariantIds: '["different"]' }))).status, "CONFLICT")
     assert.equal(available.bookingRows.length, 1)
 

@@ -612,7 +612,7 @@ describe("public booking availability traffic", () => {
     assert.equal(response.status, 404)
     assert.deepEqual(await response.json(), { error: "Practice not found" })
     assert.equal(route.practiceReads.length, 1)
-    assert.deepEqual(route.practiceReads[0].select, { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } })
+    assert.deepEqual(route.practiceReads[0].select, { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true, clientEligibility: true } } })
     assert.deepEqual(route.limiterCalls, [])
     assert.doesNotMatch(route.events.join(","), /session|network|limiter|policy|solver/)
   })
@@ -655,7 +655,7 @@ describe("public booking availability traffic", () => {
     ])
     assert.deepEqual(route.practiceReads[0], {
       where: { slug: "practice-slug" },
-      select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
+      select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true, clientEligibility: true } } },
     })
     assert.deepEqual(route.limiterCalls, [{
       operation: "BOOKING_AVAILABILITY",

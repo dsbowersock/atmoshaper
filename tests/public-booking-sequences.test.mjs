@@ -587,3 +587,59 @@ test("a published concurrent package assigns distinct eligible providers and act
   stretch.bufferAfterMinutes = 6
   assert.equal(await nine(), undefined)
 })
+
+test("an itinerary change keeps accepted rooms and counts completed work without counting the original visit twice", async () => {
+  const at = (time) => new Date(`2026-12-07T${time}:00.000Z`)
+  const newService = {
+    id: "replacement", serviceTypeId: "type", name: "Shorter", durationMinutes: 20, processingMinutes: 0,
+    bufferBeforeMinutes: 5, bufferAfterMinutes: 0, priceCents: 6500, currency: "USD",
+    serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: [] },
+    resourceRequirements: [{ resourceId: "new-room", resource: { active: true } }],
+  }
+  const query = (rows = []) => ({ findMany: async () => rows })
+  let dailyAppointmentLimit = 3
+  const original = { eventId: "original-event", therapistId: "provider", status: "CONFIRMED",
+    event: { startsAt: at("08:55"), endsAt: at("09:40") } }
+  const completed = { eventId: "completed-event", therapistId: "provider", status: "COMPLETED",
+    event: { startsAt: at("07:30"), endsAt: at("07:55") } }
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC", bookingPolicy: { enabled: true, maxAdvanceDays: 1, dailyAppointmentLimit },
+      memberships: [{ userId: "provider", user: { name: "Provider" } }], providerBookingPolicies: [],
+    }) },
+    serviceVariant: query([newService]),
+    therapistAvailabilityRule: query([{ therapistId: "provider", dayOfWeek: 1, startMinute: 480, endMinute: 720, active: true }]),
+    calendarAvailabilitySchedule: query(),
+    calendarAvailabilityOverride: query(),
+    externalCalendarBusyBlock: query(),
+    calendarEvent: { findMany: async ({ where }) => where.id?.notIn?.includes("original-event") ? [] : [
+      { ownerUserId: "provider", startsAt: at("08:55"), endsAt: at("10:00") },
+    ] },
+    calendarResource: query([{ id: "old-room" }, { id: "new-room" }]),
+    calendarResourceBooking: query(),
+    bookingWaitlistTimedReservation: query(),
+    providerBookingCapacityRule: query(),
+    appointment: { findMany: async ({ where }) => [original, completed].filter(({ eventId, status }) =>
+      !where.eventId?.notIn?.includes(eventId) && where.status.in.includes(status)) },
+  }
+  const retained = {
+    serviceVariantId: "retained", providerId: "provider", serviceName: "Accepted stretch", serviceVariantName: "20 minutes",
+    startsAt: at("09:45"), endsAt: at("10:00"), occupiedStartsAt: at("09:40"), occupiedEndsAt: at("10:05"),
+    priceCents: 3500, currency: "USD", massageCapacityMinutes: 0,
+    resourceBookings: [{ resourceId: "old-room", startsAt: at("09:40"), endsAt: at("10:05") }],
+  }
+  const options = () => publicBookingSequenceOptions({
+    db, practiceId: "practice", primaryServiceVariantId: newService.id, preferredProviderId: "provider",
+    requestedPressureLevel: 3, successiveServices: [{ serviceVariantId: "retained", providerId: "provider" }],
+    viewerUserId: "client", now: at("08:00"), successiveStartsAt: at("09:00").toISOString(),
+    itineraryChange: { excludeEventIds: ["original-event"], retained: [retained] },
+  })
+  const [choice] = (await options()).options
+  assert.deepEqual(choice?.items.map(({ serviceName, startsAt, endsAt, priceCents, resourceIds }) =>
+    [serviceName, startsAt, endsAt, priceCents, resourceIds]), [
+    ["Massage", at("09:00").toISOString(), at("09:20").toISOString(), 6500, ["new-room"]],
+    ["Accepted stretch", at("09:45").toISOString(), at("10:00").toISOString(), 3500, ["old-room"]],
+  ])
+  dailyAppointmentLimit = 2
+  assert.deepEqual((await options()).options, [])
+})

@@ -477,6 +477,28 @@ On the published `bbff6d34` head, hosted Code quality passed 6,347 unit tests wi
 
 #229 has no direct dependents. #190, #201, and #202 are underway.
 
+Published `a2d45d29838c54d140a6eaa28806c844ebb2fbde` with 40 integrated sub-issues, including #196, #200, and #229. The full exact local unit suite passed 6,353 tests with 10 environment-dependent skips. Hosted Android, Browser build, and the isolated offline-renderer job passed. Codex found that a staff series cancellation could release a reservation while an already-dispatched ordinary checkout remains collectible. The trusted check recorded the unresolved finding. The correction is underway in an isolated worktree. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47271245700) · [Android checks](https://github.com/dsbowersock/atmoshaper/actions/runs/47271245904) · [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4795624776) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47271715201)
+
+### Batch 39 · Keep booking rules and provider workload consistent
+
+**Integrated head** `88c0ed42778c8a762267bfabf60c0ba68654cb43` · **Ticket** #190
+
+Practice booking settings can allow everyone or restrict online booking to new or returning clients. A restricted rule uses the visitor's verified practice history, with a sign-in handoff for the public picker and embed. Listing and reserving use the same provider workload evidence, including qualifying appointments earlier in the day. Staff conversion checks the verified recipient linked to the active practice waitlist entry.
+
+The conversion regression reproduced an incorrect booking for a returning visitor under a new-client rule. Both devices verified that the expected refusal leaves the entry open and shows staff feedback, and that the returning-client rule allows the same verified recipient, even with older guest history. All eight exact desktop and mobile cases passed, covering recurring hours, schedule exceptions, notice, advance windows, workload, current client eligibility, and stale submissions. Independent verification passed 133 focused tests, two lane checks, TypeScript, lint, and Prisma. Earlier fresh and populated migration checks used the same migration. [Booking policy verification](2026-12-04-practice-booking-policy-190.md)
+
+#190 has no direct dependents. #201 is rerunning its reconciled device journeys, #202 is awaiting its combined browser rerun, #216 has started, and the separate #196 checkout correction is preparing its regression run.
+
+### Batch 40 · Change one service in a successive visit
+
+**Integrated head** `e3cdf4e7853f9d270c886cb5fcf4c8d5121eda7d` · **Ticket** #201
+
+A signed-in purchaser can change one service with its booked provider and venue in an auto-confirmed visit. The reviewed replacement, affected times, and actual room reservations commit together. Other services retain their booked terms, and a failed or stale submission preserves the whole original visit. Pay-at-appointment visits accept changed prices. Verified settled prepayment remains attached when the selected amount, currency, and seller match. Practice handling is required for settled price adjustments, card authorizations, and manual reapproval.
+
+Independent review reproduced a failure to replay the original booking request after a service changed. The fix uses the original accepted key and checks the submitted original service, provider, and seller. It returns the existing receipt or checkout anchor, and altered descriptors do not change any booking or payment. Eight combined desktop and mobile cases passed at source `c7f7d1cd`, together with 159 focused tests, 162 harness checks, lint, TypeScript, Prisma, and 108 fresh disposable migrations. Development-server closed-stream messages appeared during replay. Browser and database assertions passed. [Itinerary change verification](2026-12-04-successive-booking-change-201.md)
+
+#201 has no direct dependents. #202 is ready to reconcile the concurrent package against this source. The #196 checkout correction and #216 Stripe deposit work proceed independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

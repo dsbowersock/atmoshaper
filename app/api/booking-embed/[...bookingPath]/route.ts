@@ -1,5 +1,5 @@
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
-import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { bookingClientEligibilityDescription, isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { consumeOperationalRateLimit } from "@/lib/operational-rate-limit"
 import { prisma } from "@/lib/prisma"
@@ -94,7 +94,8 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
     !service?.eligibleProviderIds.length || service.eligibleProviderIds.includes(id))
   const guestProviders = eligibleProviders.filter(({ accountRequired }) => !accountRequired)
   const paymentRequired = practice.bookingPaymentMode === "FULL_PREPAYMENT" || practice.bookingPaymentMode === "CARD_TO_RESERVE"
-  const accountRequired = policy.requireClientAccount || paymentRequired
+  const eligibilityRequirement = bookingClientEligibilityDescription(policy.clientEligibility)
+  const accountRequired = policy.requireClientAccount || paymentRequired || Boolean(eligibilityRequirement)
     || (eligibleProviders.length > 0 && guestProviders.length === 0)
   // When the practice requires a provider choice, query only the selected eligible public provider.
   const providerChoices = service && !practitioner && !policy.anyProviderEnabled && !accountRequired ? guestProviders : []
@@ -107,6 +108,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   if (practice.bookingPaymentMode === "FULL_PREPAYMENT") rules.push("Full online payment is required to confirm.")
   if (practice.bookingPaymentMode === "CARD_TO_RESERVE") rules.push("A card is required to reserve.")
   if (accountRequired) rules.push("A client account is required for this booking.")
+  if (eligibilityRequirement) rules.push(eligibilityRequirement)
 
   const timezone = location?.timezone ?? practice.timezone
   let availabilityMessage = service ? "No times are currently available for this selection." : "No services are currently available."

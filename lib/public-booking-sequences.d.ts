@@ -1,5 +1,6 @@
 import type { ResourceBookingWindow } from "./calendar-resource-allocation.js"
 import type { MobileVisitSettings } from "./mobile-practice-visits.ts"
+import type { ItinerarySchedulingChange } from "./public-booking-itinerary.js"
 import type { FixedLocation } from "./fixed-practice-locations.ts"
 
 export const MAX_PUBLIC_ADD_ONS: 3
@@ -80,6 +81,8 @@ export type PublicBookingSequenceContext = {
     publicRosterConfigured: boolean
     dailyAppointmentLimit?: number | null
     minNoticeMinutes: number
+    maxAdvanceDays: number
+    clientEligibility: import("@prisma/client").BookingClientEligibility
     waitlistTimedOffers: boolean
     waitlistOfferMinutes: number
     waitlistMinNoticeMinutes: number | null
@@ -128,6 +131,9 @@ export function publicBookingSequenceOptions(input: {
   mobilePostalCode?: string
   preferredProviderId?: string
   viewerUserId?: string | null
+  verifiedPracticeClientId?: string
+  eligibilityUserId?: string | null
+  eligibilityPreview?: boolean
   now?: Date
   maxOptions?: number
   draftPreview?: boolean
@@ -136,6 +142,7 @@ export function publicBookingSequenceOptions(input: {
   requireFixedLocation?: boolean
   successiveStartsAt?: string
   concurrentStartsAt?: string
+  itineraryChange?: ItinerarySchedulingChange
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any

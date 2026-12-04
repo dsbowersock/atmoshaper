@@ -11,6 +11,7 @@ import { mobileVisitAddressLabel } from "@/lib/mobile-practice-visits"
 import { appointmentProgressLabel } from "@/lib/appointment-progress"
 import { submitAppointmentNoticePreferences, submitClientBookingAction, submitClientBookingCheckIn } from "./actions"
 import { clientBookingDate, clientBookingStatus } from "./display"
+import { ItineraryChangeForm } from "./itinerary-change-form"
 
 export function ClientBookingDetails({ booking, appointmentId, token }: {
   booking: ClientBookingModel
@@ -24,6 +25,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   const model = updatedModel ?? booking
   const message = sameBaseRevision || update?.model?.revision === booking.revision ? update?.message : ""
   const [showCancellation, setShowCancellation] = useState(false)
+  const [itineraryTarget, setItineraryTarget] = useState<string>()
   const [pending, startTransition] = useTransition()
   const date = (value: string) => clientBookingDate(value, model.timeZone)
   const reschedule = appointmentId ?? (token ? "guest" : "")
@@ -86,6 +88,17 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
             {item.progress?.canCheckIn && <Button className="mt-2" disabled={pending}
               onClick={() => checkIn(item.id)}>Check in</Button>}
             {item.cancellationPolicy && <p className="mt-1 whitespace-pre-line text-sm">{item.cancellationPolicy}</p>}
+            {model.canChangeItinerary && appointmentId && !token && (
+              itineraryTarget === item.id ? <ItineraryChangeForm
+                key={model.revision} appointmentId={appointmentId} revision={model.revision} target={item}
+                onClose={() => setItineraryTarget(undefined)}
+                onChange={(next) => {
+                  setItineraryTarget(undefined)
+                  setUpdate({ baseRevision: booking.revision, model: next, message: "Your itinerary was updated." })
+                }} />
+                : <Button type="button" className="mt-2" variant="outline" onClick={() => setItineraryTarget(item.id)}>
+                  Change {item.name}</Button>
+            )}
           </li>
         ))}
       </ul>
