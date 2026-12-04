@@ -2,9 +2,15 @@
 
 ## December 3 scheduling and booking integration
 
-Spec #178 is in progress on `codex/spec-178`, starting from verified main commit `dc1b0b30`. Twenty-one sub-issues are integrated. The solo-practice switch (#228) passed desktop and mobile, including import, publication, confirmation, rescheduling, synthetic reception checkout, rebooking, and an exact waitlist cancellation claim. The waitlist, fixed-location, class, reminder, check-in, and Calendar permissions journeys passed both devices. #222 makes refunds and capacity overrides (#223) eligible. Category waitlist requests (#188) and SMS booking actions (#215) are in progress. PR #237 remains a draft. Its CodeRabbit app review exceeded the file limit and the committed-range CLI attempt failed on the WebSocket connection. [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) · [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Dependency graph and checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+Spec #178 is in progress on `codex/spec-178`, starting from verified main commit `dc1b0b30`. Twenty-three sub-issues are integrated. The solo-practice switch (#228) passed desktop and mobile, including import, publication, confirmation, rescheduling, synthetic reception checkout, rebooking, and an exact waitlist cancellation claim. The waitlist, fixed-location, class, reminder, check-in, Calendar permissions, and SMS booking action journeys passed both devices. #197 and #223 are in progress. Individual fixed-venue waitlist matching remains open. PR #237 remains a draft. Its CodeRabbit app review exceeded the file limit and the committed-range CLI attempt failed on the WebSocket connection. [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) · [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Dependency graph and checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
 
 Desktop and mobile acceptance uses disposable local PostgreSQL and controlled provider fixtures. GitHub CI runs on the integration branch with Vercel previews disabled for that branch. Provider verification, deployment, and hosted migrations require their applicable approvals.
+
+## December 3 scheduling and booking parity
+
+[Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) and its 58 linked tickets define the implementation. Start with the [scheduling and booking guide](wiki/scheduling-and-booking.md) for the glossary, availability decision, waitlist plan, and worktree preflight. The first improvement is the appointment waitlist, and the first complete acceptance journey is a solo practice switching to AtmoShaper.
+
+The service-editor [PR #176](https://github.com/dsbowersock/atmoshaper/pull/176) merged at `dc1b0b30`. [PR #177](https://github.com/dsbowersock/atmoshaper/pull/177) is the follow-up for reassignment and approval conflicts during prep or cleanup. The GitHub PRs carry live status. Production rollout and the hosted category migration remain separate approval decisions.
 
 ## December 3 private practice service editor candidate
 

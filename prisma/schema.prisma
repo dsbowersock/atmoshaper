@@ -3465,6 +3465,7 @@ model BookingWaitlistOpeningNotice {
   recipientSmsPhone   String?
   smsDeliveryAttemptedAt DateTime?
   smsDeliveredAt      DateTime?
+  deliveryRetryAt     DateTime?
   withdrawnAt         DateTime?
   withdrawalEmailAttemptedAt DateTime?
   withdrawalEmailDeliveredAt DateTime?

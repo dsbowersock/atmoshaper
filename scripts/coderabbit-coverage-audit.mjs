@@ -1,4 +1,5 @@
 import {readFile,writeFile} from 'node:fs/promises'
+import {readCodeRabbitGitHubReceipts} from './coderabbit-github-receipts.mjs'
 import {readGit,isGitAncestor,readGitDiffPaths,readGitTree,selectReviewBaseline,reachableReviewedBlobs,assertCliReceiptIdentity,validateCompletedCliReceipt,assertCompleteGitHistory} from './coderabbit-coverage-proof.mjs'
 
 assertCompleteGitHistory()
@@ -22,35 +23,9 @@ function tree(commit){
 }
 /** Keep the batch object's content hash separate from its review-state identity. */
 function blobOf(state){return state===null?null:state.split(' ')[2]}
-/** Only substantive file-selection receipts count. Skipped checks, bot presence
- * and empty review submissions do not establish source coverage. */
-function receipts(record){
-  const comments=issues.find(item=>item.pr===record.pr)?.comments??[]
-  return [...(record.data?.reviews??[]),...comments].filter(review=>['coderabbitai','coderabbitai[bot]'].includes(review.author?.login??review.user?.login)).flatMap(review=>{
-    // Mutable walkthrough comments can list files before the service finishes.
-    // A zero-finding completion may update that comment instead of submitting a
-    // PR review. Accept explicit finished/risk coverage, never file selection alone.
-    const body=review.body??''
-    const status=/<!-- recent_review_status_start -->([\s\S]*?)<!-- recent_review_status_end -->/.exec(body)?.[1]
-    if(status&&!/No actionable comments were generated in the recent review\./.test(status))return []
-    if(/<!-- review_in_progress|Review skipped|Rate limit exceeded/i.test(body))return []
-    const isSubmission=Boolean(review.submitted_at&&['COMMENTED','APPROVED','CHANGES_REQUESTED'].includes(review.state))
-    const finished=comments.some(comment=>['coderabbitai','coderabbitai[bot]'].includes(comment.author?.login??comment.user?.login)&&/Review finished\./.test(comment.body??'')&&Date.parse(comment.updated_at??comment.created_at)>=Date.parse(review.updated_at??review.created_at))
-    const range=/\bbetween ([a-f0-9]{40}) and ([a-f0-9]{40})/.exec(body)
-    const selected=/Files selected for processing(?::\s*|\s*\()(\d+)\)?\s*(?:<\/strong>)?<\/summary>([\s\S]*?)<\/details>/.exec(body)
-    if(!range||!selected)return []
-    const risk=/<!-- final_review_risk_coverage:({[^\n]+}) -->/.exec(body)
-    const coverage=risk?JSON.parse(risk[1]):null
-    const reviewedHead=coverage?.kind==='reviewed'&&coverage.sourceCommitId===range[2]&&coverage.coveredCommitId===range[2]
-    // Older zero-finding receipts predate risk/status metadata. Their explicit
-    // outcome must be inside the same completed recent-review block as the range.
-    const legacyBlock=/<!-- recent_review_start -->([\s\S]*?)<!-- recent_review_end -->/.exec(body)?.[1]
-    const legacyComplete=!status&&legacyBlock?.includes(range[0])&&/No actionable comments were generated/.test(legacyBlock)
-    if(!isSubmission&&!(status&&finished)&&!reviewedHead&&!legacyComplete)return []
-    const paths=[...selected[2].matchAll(/^\* `([^`]+)`/gm)].map(match=>match[1])
-    const unavailable=new Set([...review.body.matchAll(/Files not fully reviewed[^<]*<\/summary>([\s\S]*?)<\/details>/g)].flatMap(match=>[...match[1].matchAll(/^\*\s+`?([^`\n]+)`?\s*$/gm)].map(row=>row[1].trim())))
-    return [{pr:record.pr,id:review.id,at:review.submitted_at??review.updated_at??review.created_at,base:range[1],head:range[2],selected:Number(selected[1]),parsed:paths.length,paths:paths.filter(path=>!unavailable.has(path)),unavailable:[...unavailable]}]
-  })
+function receipts(record) {
+  const comments = issues.find(item => item.pr === record.pr)?.comments ?? []
+  return readCodeRabbitGitHubReceipts(record.pr, record.data?.reviews ?? [], comments)
 }
 /** Admit only completed CLI ranges with their raw outcome, exact Git diff and
  * frozen source tree. The ledger alone is not proof of a successful review. */

@@ -1,6 +1,6 @@
 # Scheduling, booking, and Calendar integration for #178
 
-[Specification #178](https://github.com/dsbowersock/atmoshaper/issues/178) owns the acceptance criteria. The integration branch is `codex/spec-178` from GitHub `main` at `dc1b0b3079f5227444f11a68807a250cf7b25e67`.
+[Specification #178](https://github.com/dsbowersock/atmoshaper/issues/178) owns the acceptance criteria. The integration branch `codex/spec-178` started from verified GitHub `main` at `dc1b0b3079f5227444f11a68807a250cf7b25e67`. It then incorporated main commit `36b3deac4f12c48c746e93267f87cfef13dff094`, which introduced the isolated offline browser job and the trusted review-coverage workflow.
 
 ## Implementation order
 
@@ -273,6 +273,26 @@ Eight desktop and mobile cases passed, including fixed-location contention, stal
 
 #223 can start because #203 and #222 are integrated. #215 and #188 remain in progress.
 
+### Batch 19 · SMS booking actions
+
+**Integrated head** `97ef24663c17e48ad52bb58838c3dcc47fbecfe6` · **Ticket** #215
+
+A verified adapter callback ties a reply to its delivered booking notice and current consent. Supported replies can confirm attendance, cancel, or record arrival using the ordinary booking rules. An eligible reschedule reply returns the existing scoped review link. Expired, unauthorized, repeated, and unrecognized replies leave bookings unchanged.
+
+The four latest desktop and mobile SMS and Calendar cases passed. Earlier exact runtime verification passed 12 device cases, 217 focused checks, lint, TypeScript, Prisma, fresh and upgrade migrations, and browser-lane registration. The integrated head passed the full 162-test CI harness with 36 specs and 72 pairs. Hosted SMS still needs an approved provider, credentials, and activation.
+
+#215 has no direct dependents.
+
+### Batch 20 · Category waitlist requests
+
+**Integrated head** `102dbaf6c9cbda9832c881ac1c547d30c353c0ad` · **Ticket** #188
+
+Clients can join for an eligible category where enabled. Practices can rank eligible services by price or duration while keeping the existing client priority order. The offer freezes the chosen service and shows its actual booking terms. Required provider, location, and time preferences still apply.
+
+Both exact final device journeys passed, with 154 focused tests, TypeScript, lint, and the upgrade to 90 migrations. Prior 30-case browser coverage and six combined role-scope cases passed on the corresponding runtime, including a mixed-category claim race and stale staff actions after access revocation. Independent integration passed 143 focused and 162 CI harness checks. The upgrade preserved legacy exact-service notices and reservations.
+
+#188 has no direct dependents. Matching an individual fixed venue remains open in the parent acceptance scope. #197 and #223 are in progress.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -297,6 +317,10 @@ Codex completed review of the 154-path head `6b46a1ce0459008ef0a2afbd87b72700491
 
 At `6b46a1ce`, Code quality, Browser build, both Android jobs, and browser lanes 1 and 4 passed. Lanes 2 and 3 were cancelled when the newer `7266803a` workflow started. The latter publishes 19 tested sub-issues and its CI is running. Codex completed review of the 198-path head and found that unavailable unsent openings can repeatedly occupy the bounded delivery recovery batch. This follow-up remains open. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794106239) · [Current CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862781) · [Current Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862885)
 
-Code quality at `7266803a` recorded five failures in existing harnesses. Three Calendar cases lacked the staff waitlist dependency in the compiled fixture and passed on the integrated #222 source. The two remaining cases reproduced locally. The compatibility correction retains explicit fixed-field mail construction and registers the existing booking replacement helper in the URL fixture. All 16 affected cases and the authentication mail checks passed locally. The next published head will verify them in hosted CI. [Code quality job](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862781/job/144749106821)
+Code quality at `7266803a` recorded five failures in existing harnesses. Three Calendar cases lacked the staff waitlist dependency in the compiled fixture and passed on the integrated #222 source. The two remaining cases reproduced locally. The compatibility correction retains explicit fixed-field mail construction and registers the existing booking replacement helper in the URL fixture. All 16 affected cases and the authentication mail checks passed locally. Two hosted browser lanes failed because the public-booking Webpack fixture did not include the new venue, reminder, and waitlist notice components. The fixture now bundles the existing child components and location formatter. All 24 desktop and mobile cases passed. Lanes 3 and 4 and both Android jobs passed on the published head. The next published head will verify the fixture corrections in CI. [Code quality job](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862781/job/144749106821) · [Browser lanes](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862781)
+
+The delivery recovery correction at `da82de14d909f720adfb9e9d3fec7e9d3233c69e` defers still-eligible undelivered notices for 60 seconds and processes new delivery intents first. Existing ambiguity fences remain in place. The regression reproduced the stale batch on both devices. The corrected standalone source passed 16 browser cases and 45 focused tests. The #188 combination at `a4476a3f` passed six browser cases, 47 focused tests, Prisma, lint, TypeScript, and the disposable upgrade. The final local merge preserves #215 and registers 37 specs and 74 browser pairs. Correction review remains pending.
+
+Upstream [#238](https://github.com/dsbowersock/atmoshaper/pull/238) advanced main to `36b3deac` during work on `877b8692`. PR #237 reported a merge conflict and two startup failures from the new review workflow. The local reconciliation retained both sets of project notes and the CI assertions. The scheduling runtime and schema retain the previous integration blobs. The next push will run against the reconciled base; substantive CodeRabbit coverage still needs a completed service receipt. [Review workflow run](https://github.com/dsbowersock/atmoshaper/actions/runs/47249988341)
 
 The #222 pre-merge validation held candidate `920b6c8d` because the Square detail query could lose the current-owner predicate and fee actions could bypass current Calendar visibility. Commit `9125af0f` preserves both receipt predicates and rechecks location under the fee lock. Both focused regressions failed before the correction and passed after it. The corrected #222 implementation and its #210 scope changes are integrated at `96ef90e3`.

@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 SMS booking actions and category waitlist
+
+Integrated #215 at `97ef2466` for scoped booking actions from verified SMS replies and #188 at `102dbaf6` for category requests and immutable service selection. Both passed desktop and mobile. At `da82de14`, unavailable earlier notices no longer occupy every delivery recovery batch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 Calendar permissions by role and location
 
 Integrated #222 at `96ef90e3` after correcting two Square visibility and current-role checks. Owners can assign visibility and change rights by location, and stale actions recheck active grants. Desktop and mobile verified revoked access for staff offers and appointment progress. #223 can now use the same authorization. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
@@ -55,6 +59,10 @@ Integrated #227 at `3125703d` and combined #180 and #212 at `4613e17f`. Staff ca
 ## December 3 scheduling spec integration batches 1–3
 
 Started from remote main `dc1b0b30`, verified all 58 sub-issues and 44 native blocking links, and created the isolated integration branch. Integrated #211 at `dd248a8d`, #226 at `23424ffb`, and #179 at `dbc4ee84`. Desktop and mobile Chromium verified booking management, preview and import, and private appointment waitlist management. The confirmed frontier includes cancellation offers, matching booking closure, client rescheduling, booking reports, and schedule and booking import. [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Test receipts and graph](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 scheduling workflow follow-up
+
+[Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) has 58 linked implementation tickets and 44 native blocking relationships. GitHub main now requires a pull request, resolved review threads, and passing `qa`. The [workflow plan](superpowers/plans/2026-12-03-agent-workflow-retro.md) records the receipt-check rollout, isolated browser evidence, and reusable ticket publisher. The scheduling implementation continues on its own branch.
 
 ## December 3 practice service editor integration
 

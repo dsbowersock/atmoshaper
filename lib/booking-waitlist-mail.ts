@@ -3,7 +3,7 @@ import "server-only"
 import { matchWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { reserveCancellationTimedOffer, waitlistReleaseAttemptWhere } from "@/lib/booking-waitlist-timed-offers"
 import { prisma } from "@/lib/prisma"
-import { deliverWaitlistOpeningNotices, pendingWaitlistNoticeWhere } from "@/lib/booking-waitlist-notice-delivery"
+import { deliverWaitlistOpeningNotices, dueWaitlistNoticeWhere } from "@/lib/booking-waitlist-notice-delivery"
 import { deliverWaitlistWithdrawals, pendingWaitlistWithdrawalWhere } from "@/lib/booking-waitlist-withdrawal-delivery"
 
 /** Only unprocessed releases or retired offers can run through the matcher. */
@@ -52,8 +52,10 @@ export async function sweepDueWaitlistOffers() {
       select: { id: true }, orderBy: [{ expiresAt: "asc" }, { id: "asc" }], take: 8,
     }),
     prisma.bookingWaitlistOpeningNotice.findMany({
-      where: pendingWaitlistNoticeWhere(now),
-      select: { releaseEventId: true }, orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 8,
+      where: dueWaitlistNoticeWhere(now),
+      select: { releaseEventId: true }, take: 8,
+      // Prefer new notices even if the worker runs less often than the deferral delay.
+      orderBy: [{ deliveryRetryAt: { sort: "asc", nulls: "first" } }, { startsAt: "asc" }, { id: "asc" }],
     }),
     prisma.bookingWaitlistOpeningNotice.findMany({
       where: pendingWaitlistWithdrawalWhere(now),
