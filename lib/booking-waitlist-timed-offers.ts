@@ -7,7 +7,7 @@ import {
   sweepAppointmentSchedulingPrepayments,
 } from "@/app/calendar/actions/availability"
 import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
-  type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
+  type OpeningIdentity, type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
 import { sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -31,7 +31,7 @@ export function waitlistReleaseAttemptWhere(release: ReleaseAttempt, now: Date):
 }
 
 /**
- * Reserve one eligible account's exact provider and rooms under the same
+ * Reserve one eligible client's exact provider and rooms under the same
  * locks as booking. Client and release ownership are fenced in this commit.
  */
 export async function reserveCancellationTimedOffer(release: ReleaseAttempt, candidate: WaitlistTimedCandidate) {
@@ -43,11 +43,14 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
   }))
 
   return runCommerceTransaction(prisma, async (tx) => {
-    // A recipient can hold only one opening across entries, even if separate
-    // cancellations involve disjoint providers and rooms.
-    await lockPractitionerCalendar(tx, [...providers, recipientUserId])
+    await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
+    // A serializable contact lookup also fences competing guest offers
+    // across disjoint providers and duplicate guest client records.
     const active = await tx.bookingWaitlistTimedOffer.findFirst({
-      where: { practiceId, recipientUserId, ...activeWaitlistTimedOfferWhere(new Date()) },
+      where: {
+        practiceId, recipientUserId, ...activeWaitlistTimedOfferWhere(new Date()),
+        ...(!recipientUserId && { AND: [{ notice: { recipientEmail: notice.recipientEmail } }] }),
+      },
       select: { noticeId: true },
     })
     if (active || !await hasPracticeClientScheduling(tx, practiceId)) return false
@@ -101,13 +104,13 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
 }
 
 /** The recipient may retire this offer without closing any waitlist entry. */
-export async function declineWaitlistTimedOffer(openingId: string, userId: string) {
+export async function declineWaitlistTimedOffer(openingId: string, caller: OpeningIdentity) {
   return runCommerceTransaction(prisma, async (tx) => {
-    const notice = await readWaitlistOpening(tx, openingId, { userId })
+    const notice = await readWaitlistOpening(tx, openingId, caller)
     if (!notice?.timedOffer || notice.claimedBookingGroupId) return null
     const now = new Date()
     const declined = await tx.bookingWaitlistTimedOffer.updateMany({
-      where: { noticeId: openingId, recipientUserId: userId, ...activeWaitlistTimedOfferWhere(now) },
+      where: { noticeId: openingId, recipientUserId: caller.userId, ...activeWaitlistTimedOfferWhere(now) },
       data: { declinedAt: now },
     })
     if (declined.count !== 1) return null

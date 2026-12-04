@@ -99,6 +99,7 @@ export async function findPublicBookingRequest(
       requestedPressureLevel: true,
       practiceClient: { select: { userId: true, email: true } },
       replacement: { select: { originalAppointmentId: true, originalRevision: true } },
+      waitlistOpeningClaim: { select: { id: true } },
       prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true,
         cardConsent: { select: { termsKey: true } } } },
       appointments: {
