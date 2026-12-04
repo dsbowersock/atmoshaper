@@ -62,6 +62,9 @@ export async function saveBookingPolicy(formData: FormData) {
       ? Math.min(365 * 24 * 60, minNoticeMinutes, Math.max(0, fieldInteger(formData, "waitlistMinNoticeMinutes", minNoticeMinutes)))
       : null,
   } : {}
+  const classWaitlistPolicy = formData.has("classWaitlistSettings") ? {
+    classWaitlistEnabled: fieldBoolean(formData, "classWaitlistEnabled"),
+  } : {}
   const waitlistPolicy = formData.has("waitlistOfferMinutes") ? {
     waitlistTimedOffers: fieldBoolean(formData, "waitlistTimedOffers"),
     waitlistOfferMinutes: Math.min(120, Math.max(1,
@@ -132,6 +135,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         allowBookingForOthers: fieldBoolean(formData, "allowBookingForOthers"),
+        ...classWaitlistPolicy,
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,
@@ -151,6 +155,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         allowBookingForOthers: fieldBoolean(formData, "allowBookingForOthers"),
+        ...classWaitlistPolicy,
         ...waitlistPolicy,
         ...waitlistCutoff,
         ...waitlistPriority,

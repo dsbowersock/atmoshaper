@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## December 3 class seat waitlist
+
+Integrated #206 at `c88d38de`. Owners can enable separate waitlists for eligible unpaid class sessions. Clients can join a full session and claim an open seat. Scoped staff can release an eligible reservation and seat a waiting client. A staff capacity override clears the seated person's entry in the same transaction. Desktop and mobile verified last-seat contention and the independent appointment waitlist. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 appointment series preview and booking
+
+Integrated #195 at `4c6a1821`. Staff can preview weekly or alternate-week appointments, choose available dates, and open the resulting series from Calendar. Desktop and mobile verified private conflicts, a competing room reservation before save, subset selection, replay, and public availability. #196 is ready to implement series changes. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 waitlist booking fee terms
 
 Integrated #221 at `8e0283eb`. A practice can publish a late-cancellation and no-show fee waiver for verified waitlist claims. The buyer accepts the waiver and still completes card setup. The accepted fee and claim reference remain auditable. Desktop and mobile verified exact-claim terms, staff authorization, and manual review of earlier signed terms. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

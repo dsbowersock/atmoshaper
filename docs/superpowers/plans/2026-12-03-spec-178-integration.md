@@ -423,6 +423,26 @@ Both exact device cases passed, covering verified claims, forged or stale submis
 
 #221 has no direct dependents. #206 is reconciling practice Booking settings and test registration, #195 remains active, and #229 has started.
 
+### Batch 34 · Preview and reserve an appointment series
+
+**Integrated head** `4c6a18219e98a985010a7903ee81157d9095985e` · **Ticket** #195
+
+Staff can preview a weekly or alternate-week series, choose available dates, and open its individually timed appointments from Calendar. The commit rechecks authorized practice, provider, room, and venue availability. A newly conflicting date rolls back the selected set, and a replay returns the original series.
+
+Desktop and mobile exercised masked private busy time, exact venue-local display, a competing room reservation between preview and save, subset selection, replay, and matching public availability. The candidate passed 102 scheduling tests, 41 route and session tests, 10 lane and Calendar fixture checks, TypeScript, lint, Prisma validation, and fresh and populated checks through 105 migrations. The independent integration matched the tested application, schema, and browser fixtures and passed 87 focused checks plus advisory-lock, lane-registration, and TypeScript checks. The populated fixture retained appointment terms, booking-group links, and payment holds. [Series implementation](2026-12-04-appointment-series-195.md)
+
+#196 can start now. #206 is verifying the class capacity override cleanup, and #229 is verifying the booking embed from a separate origin.
+
+### Batch 35 · Fill a class seat from its waitlist
+
+**Integrated head** `c88d38dec99b6eceb74d4a3fa5d285472deb2b43` · **Ticket** #206
+
+Both the practice and class session must enable the waitlist. A signed-in client can join a full session and claim an available seat. Scoped staff can release a qualifying reservation or seat someone from the queue. The existing class enrollment lock protects the last seat and clears the exact waitlist entry when staff use the separate capacity override. Paid groups, whole-course enrollments, and the appointment waitlist retain their existing reservation flows.
+
+Independent integration reproduced a stale class waitlist entry after an existing capacity override and verified that the transaction now clears only the seated participant. The exact combined app, schema, and tests matched `8ad5a190`. Both device cases passed after addressing a browser selector in the fixture. All 54 combined checks, two lane checks with 47 specs and 94 device assignments, TypeScript, lint, and Prisma passed. A fresh local fixture applied all 106 migrations, and an upgrade from #195 preserved class attendance and appointment waitlist data. [Class waitlist verification](2026-12-04-class-seat-waitlist-206.md)
+
+#206 has no direct dependents. Series changes (#196) and successive multi-service booking (#200) are underway, and #229 is completing embed and QR verification.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -508,3 +528,5 @@ Integrated the three-path correction at `f1b3d90f58cb71c21ebb45b6cc8c6ddc35de8e0
 All four hosted browser lanes passed on `62841744`, alongside Browser build, the isolated offline-browser job, and the Android retry. The later full local run at `dd290764` passed 6,332 tests with 10 environment-dependent skips, five compiled departure fixture errors repaired in #192, and one existing Chimer viewport timeout. The standalone Chimer retry on the same source passed. [Hosted browsers](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790)
 
 Published `43c767f494d6a8f46d9ca8c8aec2de6a9a6abfd7` added #192, #205, #209, and the ordinary approval correction. Codex completed the exact review with zero findings, the verified approval thread was resolved, and the trusted check still reports incomplete CodeRabbit coverage. The full exact local run passed 6,340 tests with 10 environment-dependent skips and a single older fee-consent fixture failure. The #221 fixture now provides the adapter for the shared resource-window check and the precise regression passed. [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47265929227) · [Published CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47265239052)
+
+Hosted Code quality on `43c767f4` reproduced the same fee-consent failure and totals. Browser lane 2 passed 224 cases and failed one inherited narrow launcher check on mobile on both attempts. The launcher fixture now measures the region exposed to visitors while the fallback and streamed dashboard overlap briefly. The original six-link and overflow assertions passed on desktop and mobile after the fixture change. Hosted lanes 3 and 4, Browser build, the offline browser job, and the Android retry passed. [Hosted Code quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47265239052/job/144814135134) · [Browser lane 2](https://github.com/dsbowersock/atmoshaper/actions/runs/47265239052/job/144816033863) · [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47265239070)

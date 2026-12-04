@@ -81,6 +81,8 @@ export async function overrideClassCapacity(
       const enrollment = await tx.calendarClassEnrollment.create({
         data: { classId: current.id, practiceClientId: client.id }, select: { id: true },
       })
+      // The override satisfies this participant's waitlist entry for this session.
+      await tx.calendarClassWaitlistEntry.deleteMany({ where: { classId: current.id, practiceClientId: client.id } })
       await tx.calendarAuditLog.create({ data: {
         practiceId, eventId, actorUserId: userId, action: "CLASS_CAPACITY_OVERRIDDEN",
         metadata: { classId: current.id, enrollmentId: enrollment.id, reason, capacity: current.capacity, reservedAfter: reserved + 1 },

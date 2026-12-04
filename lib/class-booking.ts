@@ -2,6 +2,8 @@ import "server-only"
 
 import type { CalendarClassAttendance, CalendarClassGroupStatus, Prisma } from "@prisma/client"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
+import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { prisma } from "@/lib/prisma"
 
 export const CLASS_ATTENDANCE_LABELS: Record<CalendarClassAttendance, string> = {
@@ -15,6 +17,28 @@ export type CourseSessionTime = { id: string; startsAt: string; endsAt: string }
 
 export function classRosterPath(eventId: string) {
   return `/calendar/classes/${encodeURIComponent(eventId)}`
+}
+
+/** Hold publication and scheduling access steady while a participant's seat decision runs. */
+export async function classReservationPolicy(tx: Prisma.TransactionClient, practiceId: string, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR SHARE`
+  const policy = await tx.bookingPolicy.findUnique({
+    where: { practiceId }, select: { enabled: true, publicRosterConfigured: true, classWaitlistEnabled: true },
+  })
+  const access = await appointmentPilotBookingAccess(tx, practiceId, userId)
+  if (access === "denied" || (access === "public" && !policy?.enabled)
+    || !await hasPracticeClientScheduling(tx, practiceId)) return null
+  return { rosterConfigured: policy?.publicRosterConfigured ?? false, classWaitlistEnabled: policy?.classWaitlistEnabled ?? false }
+}
+
+/** Paid packages and courses without drop-ins have their own enrollment rules. */
+export function offersUnpaidIndividualClassSeats(session: {
+  groupSeatPriceCents: number | null
+  attendeePaidEnabled: boolean
+  series: { courseEnrollmentEnabled: boolean; courseDropInAllowed: boolean } | null
+}) {
+  return session.groupSeatPriceCents === null && !session.attendeePaidEnabled
+    && (!session.series?.courseEnrollmentEnabled || session.series.courseDropInAllowed)
 }
 
 /** A legacy free-text room is a display label and cannot admit online seat claims. */
@@ -107,7 +131,7 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
     orderBy: [{ event: { startsAt: "asc" } }, { id: "asc" }],
     select: {
       id: true, instructorId: true, capacity: true, roomResource: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
-      seriesPosition: true,
+      seriesPosition: true, waitlistEnabled: true,
       series: { select: { id: true, sessionCount: true, courseEnrollmentEnabled: true, courseDropInAllowed: true } },
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
       event: { select: { title: true, startsAt: true, endsAt: true } },
@@ -119,6 +143,7 @@ export async function getPublicClasses(practiceId: string, viewerUserId: string,
         take: 1,
       },
       enrollments: { where: { practiceClient: { userId: viewerUserId } }, select: { id: true, courseEnrollment: true }, take: 1 },
+      waitlistEntries: { where: { practiceClient: { practiceId, userId: viewerUserId } }, select: { startsAt: true, endsAt: true }, take: 1 },
       groupOrders: {
         where: { OR: [activeClassGroupHold(now), { purchaserUserId: viewerUserId, status: "PAID" }] },
         select: { id: true, seatCount: true, status: true, purchaserUserId: true },

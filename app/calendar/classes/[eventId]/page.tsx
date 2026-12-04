@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classAttendeeStatus, classRosterPath, currentClassAttendeeCommitment, staffClassScope } from "@/lib/class-booking"
+import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classAttendeeStatus, classRosterPath, currentClassAttendeeCommitment, offersUnpaidIndividualClassSeats, staffClassScope } from "@/lib/class-booking"
 import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { calendarDateParts } from "@/lib/calendar-availability"
@@ -12,6 +12,8 @@ import { CalendarOperatorShell } from "../../calendar-operator-shell"
 import { CapacityOverrideForm } from "./capacity-override-form"
 import { AttendanceForm } from "./attendance-form"
 import { SessionTimeForm } from "./session-time-form"
+import { manageStaffClassWaitlist, setClassWaitlist } from "../../actions/class-waitlist"
+import { ClassWaitlistControl } from "./class-waitlist-control"
 
 export default async function ClassRosterPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
@@ -22,12 +24,16 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     select: {
       id: true, capacity: true, roomResource: true, roomResourceId: true, clientVisible: true, seriesId: true, enrollmentStatus: true,
       serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
+      waitlistEnabled: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
+      series: { select: { courseEnrollmentEnabled: true, courseDropInAllowed: true } },
+      room: { select: { practiceId: true, active: true } },
       instructor: { select: { name: true } },
       event: { select: {
         practiceId: true, title: true, startsAt: true, endsAt: true, timezone: true,
-        kind: true, status: true, ownerUserId: true, blocksAvailability: true,
+        kind: true, status: true, ownerUserId: true, blocksAvailability: true, visibility: true,
         practice: { select: {
           calendarRoleDefaults: true,
+          bookingPolicy: { select: { classWaitlistEnabled: true } },
           memberships: { where: { userId }, select: { role: true, calendarAccessOverride: true }, take: 1 },
         } },
       } },
@@ -44,7 +50,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
-        select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, practiceClient: {
+        select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, groupOrderId: true, attendeeShareId: true, practiceClient: {
           select: { displayName: true, user: { select: { name: true, email: true } } },
         } },
       },
@@ -74,6 +80,19 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     },
   }) : []
   const canChange = canChangeCalendarLocation(access, null)
+  const showWaitlist = calendarClass.clientVisible && calendarClass.enrollmentStatus === "OPEN"
+    && event.kind === "CLASS" && event.status === "CONFIRMED" && event.blocksAvailability && event.visibility === "CLIENT_VISIBLE"
+    && calendarClass.room?.active && calendarClass.room.practiceId === event.practiceId && startsAt > now
+    && offersUnpaidIndividualClassSeats(calendarClass)
+  const practiceWaitlists = event.practice.bookingPolicy?.classWaitlistEnabled === true
+  const waitlistOpen = showWaitlist && practiceWaitlists && calendarClass.waitlistEnabled
+  const waitlistParams = [event.practiceId, eventId, startsAt.toISOString(), endsAt.toISOString()] as const
+  const waitlistEntries = waitlistOpen ? await prisma.calendarClassWaitlistEntry.findMany({
+    where: { classId: calendarClass.id, startsAt, endsAt, practiceClient: { practiceId: event.practiceId, userId: { not: null } } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, practiceClient: { select: { displayName: true, user: { select: { name: true, email: true } } } } },
+  }) : []
+  const canPlace = canChange && enrollments.length + held + attendeeHeld < calendarClass.capacity
   const canMove = canChange && calendarClass.seriesId && canRescheduleCalendarEvent({ role: member?.role, actorUserId: userId, event })
   const canOverride = canChange && allowsCalendarLocation(access.overrideCapacity, null)
     && calendarClass.roomResourceId && calendarClass.enrollmentStatus === "OPEN"
@@ -96,7 +115,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           <div><dt className="font-medium">Instructor</dt><dd>{calendarClass.instructor.name || "Instructor"}</dd></div>
           <div><dt className="font-medium">Room</dt><dd>{calendarClass.roomResource || "Unassigned"}</dd></div>
           <div><dt className="font-medium">Visibility</dt><dd>{calendarClass.clientVisible ? "Client-facing" : "Practice only"}</dd></div>
-          <div><dt className="font-medium">Capacity</dt><dd>{enrollments.length > calendarClass.capacity
+          <div><dt className="font-medium">Capacity</dt><dd aria-live="polite">{enrollments.length > calendarClass.capacity
             ? `${enrollments.length} reserved · published capacity ${calendarClass.capacity}`
             : `${enrollments.length} of ${calendarClass.capacity} seats reserved`}</dd></div>
         </dl>
@@ -138,18 +157,48 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
-            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, practiceClient }) => (
+            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, groupOrderId, attendeeShareId, practiceClient }) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
                   {courseEnrollment && <div className="text-sm text-muted-foreground">Course enrollment</div>}
                 </div>
-                {canChange
-                  ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
-                  : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
+                <div className="flex flex-wrap items-end gap-2">
+                  {canChange
+                    ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
+                    : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
+                  {canChange && waitlistOpen && attendance === "RESERVED" && practiceClient && !courseEnrollment && !groupOrderId && !attendeeShareId && (
+                    <ClassWaitlistControl submitAction={manageStaffClassWaitlist.bind(null, ...waitlistParams, "release", id)} label="Release seat" />
+                  )}
+                </div>
               </li>
             ))}
           </ul>
+        )}
+        {showWaitlist && (calendarClass.waitlistEnabled || (practiceWaitlists && canChange)) && (
+          <section aria-label="Class waitlist" className="mt-4 space-y-3 border-t pt-4">
+            <h2 className="font-medium">Class waitlist</h2>
+            {!practiceWaitlists && <p className="text-sm text-muted-foreground">Class waitlists are paused in practice booking settings.</p>}
+            {canChange && (
+              <ClassWaitlistControl submitAction={setClassWaitlist.bind(null, ...waitlistParams, !calendarClass.waitlistEnabled)}
+                label={calendarClass.waitlistEnabled ? "Disable waitlist for this class" : "Enable waitlist for this class"} />
+            )}
+            {waitlistOpen && (waitlistEntries.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No one is waiting for this class.</p>
+            ) : (
+              <ul className="divide-y border-y">
+                {waitlistEntries.map(({ id, practiceClient }) => (
+                  <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                    <span className="break-words">{practiceClient.displayName || practiceClient.user?.name || practiceClient.user?.email || "Participant"}</span>
+                    {canPlace && (
+                      <ClassWaitlistControl submitAction={manageStaffClassWaitlist.bind(null, ...waitlistParams, "place", id)}
+                        label="Place in available seat" />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </section>
         )}
         {additionalClients.length > 0 && <CapacityOverrideForm practiceId={event.practiceId} eventId={eventId}
           startsAt={event.startsAt.toISOString()} endsAt={event.endsAt.toISOString()}
