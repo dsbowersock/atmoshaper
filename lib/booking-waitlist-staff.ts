@@ -109,7 +109,7 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     }
     const validatedAt = new Date()
     if (entry.expiresAt && entry.expiresAt <= validatedAt) return null
-    const opening = await queryWaitlistOpening(tx, { ...notice, entry }, validatedAt)
+    const opening = await queryWaitlistOpening(tx, { ...notice, entry }, validatedAt, proposed.reservations)
     if (!opening || !sameWaitlistReservations(proposed.reservations, opening.reservations)) return null
 
     const existing = await tx.bookingWaitlistOpeningNotice.findFirst({

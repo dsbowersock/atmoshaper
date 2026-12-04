@@ -1,5 +1,4 @@
 import type { ScheduledPublicBookingSequenceOption } from "./public-booking-sequences.js"
-import { serviceResourceIds } from "./service-catalog.js"
 
 export type WaitlistReservation = {
   sortOrder: number
@@ -9,19 +8,14 @@ export type WaitlistReservation = {
   resourceIds: string[]
 }
 
-/** Freeze room identities in deterministic order so a catalog edit can be detected at claim. */
-export function waitlistReservationRooms(variants: Array<{ id: string } & Parameters<typeof serviceResourceIds>[0]>) {
-  return new Map(variants.map((variant) => [variant.id, serviceResourceIds(variant).sort()]))
-}
-
 /** Capture the full occupied interval for each item of an exact opening. */
-export function reservationsForWaitlistOption(option: ScheduledPublicBookingSequenceOption, rooms: ReadonlyMap<string, string[]>) {
+export function reservationsForWaitlistOption(option: ScheduledPublicBookingSequenceOption) {
   return option.items.map((item) => ({
     sortOrder: item.sortOrder,
     ownerUserId: item.providerUserId,
     startsAt: new Date(item.occupiedStartsAt),
     endsAt: new Date(item.occupiedEndsAt),
-    resourceIds: rooms.get(item.serviceVariantId) ?? [],
+    resourceIds: item.resourceIds,
   }))
 }
 

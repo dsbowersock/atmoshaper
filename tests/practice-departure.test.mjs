@@ -188,6 +188,7 @@ function revokedOperatorFixture({
     "@/lib/practice-payments/stripe-appointment-provider": {},
     "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
     "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {}, "./availability": {}, "./service-catalog": {},
+    "./resource-allocation": {},
     "./audit": { writeCalendarAuditAndNotifications: async () => writes.push("notification") },
   })
   return { ...booking, ...events, writes }

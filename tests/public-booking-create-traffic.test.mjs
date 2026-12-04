@@ -4,6 +4,7 @@ import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
+import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
@@ -244,7 +245,18 @@ function loadBookingCreateAction({
   couplesBooking = false,
 } = {}) {
   class FixtureReservationConflict extends Error {}
-  const couplesCatalogVersion = new Date("2026-08-01T00:00:00.000Z")
+  const catalogVersion = new Date("2026-08-01T00:00:00.000Z")
+  const catalog = [
+    { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
+      updatedAt: catalogVersion, clientVisible: true,
+      serviceType: { cancellationPolicy: null, updatedAt: catalogVersion, clientVisible: true, couplesBooking },
+      resourceRequirements: (timedOffer ? [] : couplesBooking ? ["room"] : ["room", "warmer"]).map((resourceId) => ({ resourceId, resource: { active: true, practiceId: "practice-1" } })),
+    },
+    { id: "addon-15", serviceTypeId: "service-addon", priceCents: 2000, currency: "usd",
+      updatedAt: catalogVersion, clientVisible: true,
+      serviceType: { cancellationPolicy: addOnCancellationPolicy, updatedAt: catalogVersion, clientVisible: true },
+    },
+  ]
   const events = []
   const limiterCalls = []
   const reservedEvents = []
@@ -357,11 +369,6 @@ function loadBookingCreateAction({
         },
         practice: prisma.practice,
         practiceFixedLocation: { findFirst: async () => null },
-        serviceVariant: { findFirst: async () => couplesBooking ? {
-          updatedAt: couplesCatalogVersion,
-          serviceType: { updatedAt: couplesCatalogVersion },
-          resourceRequirements: [{ resourceId: "room" }],
-        } : null },
         calendarResource: { findFirst: async () => couplesBooking ? { id: "room" } : null },
         bookingPolicy: { findUnique: async () => delegatePolicy },
         providerBookingPolicy: { findMany: async () => providerDelegatePolicies },
@@ -755,7 +762,9 @@ function loadBookingCreateAction({
         async publicBookingSequenceOptions(input) {
           events.push("solver")
           assert.ok(input.db, "expected the solver to use the caller-owned transaction")
-          if (waitlistSelection) assert.deepEqual(input.exactOpening, waitlistSelection.exactOpening)
+          if (waitlistSelection) assert.deepEqual(input.exactOpening, {
+            ...waitlistSelection.exactOpening, heldResourceIds: timedOffer?.reservations.map(({ resourceIds }) => resourceIds),
+          })
           solverCallCount += 1
           if (dropSecondSolverOptionAfterCommit && solverCallCount === 2) await firstCommit
           return {
@@ -769,12 +778,14 @@ function loadBookingCreateAction({
             },
             policy: { minNoticeMinutes: 0 },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
-            variants: [
-              { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
-                updatedAt: couplesCatalogVersion, serviceType: { cancellationPolicy: null, updatedAt: couplesCatalogVersion } },
-              { id: "addon-15", serviceTypeId: "service-addon", priceCents: 2000, currency: "usd", serviceType: { cancellationPolicy: addOnCancellationPolicy } },
-            ],
-            options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
+            variants: catalog,
+            options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions.map((option) => ({
+              ...option,
+              items: option.items.map((item) => ({
+                ...item,
+                resourceIds: catalog.find(({ id }) => id === item.serviceVariantId)?.resourceRequirements?.map(({ resourceId }) => resourceId) ?? [],
+              })),
+            })),
           }
         },
       },
@@ -799,6 +810,12 @@ function loadBookingCreateAction({
           return typeof value === "string" ? value.trim() : ""
         },
       },
+      "./resource-allocation": {
+        lockServiceResourceCatalog: async () => catalog,
+        allocateLockedCalendarResources: async (_tx, _practiceId, slots) => slots.map(({ requirements, heldIds }) =>
+          resourceAllocation.allocateCalendarResources(requirements, () => true, heldIds)),
+      },
+      "@/lib/calendar-resource-allocation.js": resourceAllocation,
       "./availability": {
         CalendarReservationConflictError: FixtureReservationConflict,
         OutsideProviderAvailabilityError: class extends Error {},
@@ -847,7 +864,6 @@ function loadBookingCreateAction({
             .map((value) => value.trim())
             .filter(Boolean))].slice(0, 4)
         },
-        serviceResourceIds: (variant) => variant.id === "primary-60" ? (couplesBooking ? ["room"] : ["room", "warmer"]) : [],
         serviceSnapshotForCreate(variant) {
           return {
             serviceName: variant.id === "primary-60" ? "Massage" : "Add-on",

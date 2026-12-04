@@ -51,7 +51,7 @@ export type PublicBookingSequenceOption = {
 }
 
 export type ScheduledPublicBookingSequenceOption = Omit<PublicBookingSequenceOption, "items"> & {
-  items: Array<PublicBookingSequenceItem & { occupiedStartsAt: string; occupiedEndsAt: string }>
+  items: Array<PublicBookingSequenceItem & { occupiedStartsAt: string; occupiedEndsAt: string; resourceIds: string[] }>
 }
 
 export type PublicBookingSequenceContext = {
@@ -118,7 +118,7 @@ export function publicBookingSequenceOptions(input: {
   publicationCheck?: boolean
   catalogOnly?: boolean
   requireFixedLocation?: boolean
-  exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string }
+  exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
 }): Promise<PublicBookingSequenceContext>

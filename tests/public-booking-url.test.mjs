@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as bookingPolicy from "../lib/booking-policy.js"
+import * as calendarResourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
 import * as publicBookingUrl from "../lib/public-booking-url.js"
@@ -78,6 +79,8 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
+    "@/lib/calendar-resource-allocation.js": calendarResourceAllocation,
+    "@/lib/public-booking-availability-cache": {},
     "@/lib/booking-waitlist-openings": {},
     "@/lib/booking-waitlist-sms": { hasWaitlistSmsDelivery: () => false },
     "@/lib/booking-waitlist-guest-proof": {},

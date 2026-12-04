@@ -24,7 +24,7 @@ import {
   serviceCountsTowardCapacity,
 } from "./service-catalog"
 import { resolveServiceCategory } from "./service-categories"
-import { assertCurrentServiceResourceForm, resolveServiceResources, saveServiceResources } from "./service-resources"
+import { assertCurrentServiceResourceForm, assertServiceResourceRequirements, resolveServiceResources, saveServiceResourcePools, saveServiceResources } from "./service-resources"
 
 function parseBodyRegions(formData: FormData) {
   return fieldString(formData, "bodyRegions")
@@ -105,18 +105,6 @@ async function assertServiceCatalogLimits({
     if (activeServiceCount >= FREE_CALENDAR_LIMITS.activeServices) {
       throw new ServiceCatalogSaveError("Free calendars can keep up to three active services.")
     }
-  }
-}
-
-/** Validate active, public variants after the service editor applies its per-variant resource assignments. */
-async function assertCouplesRooms(tx: Prisma.TransactionClient, serviceTypeId: string, practiceId: string) {
-  const variants = await tx.serviceVariant.findMany({
-    where: { serviceTypeId, active: true, clientVisible: true },
-    select: { resourceRequirements: { select: { resource: { select: { practiceId: true, active: true } } } } },
-  })
-  if (variants.some(({ resourceRequirements }) => resourceRequirements.length !== 1
-    || !resourceRequirements[0].resource.active || resourceRequirements[0].resource.practiceId !== practiceId)) {
-    throw new ServiceCatalogSaveError("Choose one active shared room for each public couples service variant.")
   }
 }
 
@@ -211,7 +199,8 @@ export async function createService(formData: FormData) {
     })
 
     await saveServiceResources(tx, createdService.variants, new Set(), resources)
-    if (couplesBooking) await assertCouplesRooms(tx, createdService.id, practiceId)
+    await saveServiceResourcePools(tx, practiceId, formData, createdService.variants, new Set())
+    await assertServiceResourceRequirements(tx, createdService.id, practiceId, couplesBooking)
 
     return createdService
   })
@@ -364,7 +353,8 @@ export async function updateService(formData: FormData) {
 
     const existingVariantIds = new Set(variants.flatMap(({ id }) => id ? [id] : []))
     await saveServiceResources(tx, savedVariants, existingVariantIds, resources)
-    if (couplesBooking) await assertCouplesRooms(tx, serviceId, practiceId)
+    await saveServiceResourcePools(tx, practiceId, formData, savedVariants, submittedIds)
+    await assertServiceResourceRequirements(tx, serviceId, practiceId, couplesBooking)
   })
 
   revalidatePath("/calendar")

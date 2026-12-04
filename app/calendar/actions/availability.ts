@@ -412,19 +412,27 @@ export async function lockAppointmentSchedulingRows(
 
   if (uniqueResourceIds.length === 0) return
 
-  await tx.$queryRaw(Prisma.sql`
-    SELECT id
-    FROM "CalendarResource"
-    WHERE id IN (${Prisma.join(uniqueResourceIds)})
-    ORDER BY id
-    FOR UPDATE
-  `)
+  await lockCalendarResourceRows(tx, uniqueResourceIds)
   await tx.$queryRaw(Prisma.sql`
     SELECT id
     FROM "CalendarResourceBooking"
     WHERE "resourceId" IN (${Prisma.join(uniqueResourceIds)})
       AND "startsAt" < ${endsAt}
       AND "endsAt" > ${startsAt}
+    ORDER BY id
+    FOR UPDATE
+  `)
+}
+
+
+/** Serialize claims for actual items, including unused candidates, in global ID order. */
+export async function lockCalendarResourceRows(tx: Prisma.TransactionClient, resourceIds: string[]) {
+  const uniqueResourceIds = [...new Set(resourceIds)]
+  if (uniqueResourceIds.length === 0) return
+  await tx.$queryRaw(Prisma.sql`
+    SELECT id
+    FROM "CalendarResource"
+    WHERE id IN (${Prisma.join(uniqueResourceIds)})
     ORDER BY id
     FOR UPDATE
   `)

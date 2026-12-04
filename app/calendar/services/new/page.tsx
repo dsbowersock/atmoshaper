@@ -30,7 +30,7 @@ export default async function NewServicePage({ searchParams }: { searchParams?: 
     return <ServiceShell practiceId={requestedPractice}><Notice title="No calendar workspace" description="Create or join a calendar workspace before creating services." /></ServiceShell>
   }
 
-  const [providers, resources, categories] = await Promise.all([
+  const [providers, resources, pools, categories] = await Promise.all([
     prisma.practiceMembership.findMany({
       where: {
         practiceId: membership.practiceId,
@@ -44,6 +44,11 @@ export default async function NewServicePage({ searchParams }: { searchParams?: 
       select: { id: true, name: true, active: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
+    prisma.calendarResourcePool.findMany({
+      where: { practiceId: membership.practiceId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.serviceCategory.findMany({
       where: { practiceId: membership.practiceId },
       select: { id: true, parentId: true, name: true },
@@ -53,7 +58,7 @@ export default async function NewServicePage({ searchParams }: { searchParams?: 
 
   return (
     <ServiceShell practiceId={membership.practiceId} practiceName={membership.practice.name}>
-      <ServiceForm practiceId={membership.practiceId} providers={providers} resources={resources} categories={categories} />
+      <ServiceForm practiceId={membership.practiceId} providers={providers} resources={resources} pools={pools} categories={categories} />
     </ServiceShell>
   )
 }

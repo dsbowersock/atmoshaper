@@ -52,9 +52,14 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             </CardTitle>
             <CardDescription>Service variants drive appointment and class duration, buffers, pricing display, and resources.</CardDescription>
           </div>
-          <Button asChild className="bg-primary hover:bg-brand-orange-glow">
-            <Link href={`/calendar/services/new?practice=${encodeURIComponent(membership.practiceId)}`}>New service</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href={`/calendar/services/resource-pools?practice=${encodeURIComponent(membership.practiceId)}`}>Resource pools</Link>
+            </Button>
+            <Button asChild className="bg-primary hover:bg-brand-orange-glow">
+              <Link href={`/calendar/services/new?practice=${encodeURIComponent(membership.practiceId)}`}>New service</Link>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {services.length > 0 ? services.map((service) => (

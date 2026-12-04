@@ -1,6 +1,7 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
+import { resourcePoolRequirementsSelect } from "@/lib/calendar-resource-allocation.js"
 import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
 import {
@@ -17,6 +18,7 @@ export type ServiceVariantForScheduling = Prisma.ServiceVariantGetPayload<{
     resourceRequirements: {
       include: { resource: true }
     }
+    resourcePoolRequirements: typeof resourcePoolRequirementsSelect
   }
 }>
 
@@ -50,9 +52,8 @@ export async function getServiceVariantForScheduling({
     },
     include: {
       serviceType: true,
-      resourceRequirements: {
-        include: { resource: true },
-      },
+      resourceRequirements: { include: { resource: true } },
+      resourcePoolRequirements: resourcePoolRequirementsSelect,
     },
     orderBy: [
       { sortOrder: "asc" },
