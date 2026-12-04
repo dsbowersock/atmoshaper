@@ -559,6 +559,30 @@ The isolated timer-font rerun at `ede63167` passed all six cases. Both Android j
 
 #220 also depends on #219. Gift credit (#219) has started, Square deposits (#217) are reconciling with the redemption guards, and saved Calendar views (#224) are in device verification.
 
+### Batch 45 · Collect Square booking deposits
+
+**Integrated head** `528592d10af075d224c3b08a1110a043a4595777` · **Ticket** #217
+
+Square practices can use the same fixed or percentage policy as Stripe. Availability and checkout preserve the agreed deposit, balance, seller, and payment location. Failure, exact retry, cancellation, and refund authorization use the corresponding original receipt. The merged checkout retains the pass redemption guard that prevents another charge on a prepaid booking.
+
+Both Square deposit and pass redemption passed on each device, with identical integrated application, schema, and browser tests at `6374adc7`. The independent pass recorded 227 focused tests, four post-merge fixture checks, TypeScript, lint, and Prisma checks through 112 fresh local migrations. Browser inventory now covers 54 specs and 108 device assignments, including Stripe, Square, and prepaid credit on both devices. Real Square Sandbox verification requires an approved application, seller and location, OAuth grant, signing and return configuration, and authorization for test payments and refunds. [Square deposit verification](2026-12-04-square-booking-deposits-217.md)
+
+The compiled Requests fixture lacked the deposit policy module in three tests on the 46-ticket suite. The fixture now uses the real dependency. All nine tests passed on the integrated Square head, including the signed-in browser journey. The published 44-ticket CI separately reported a missing payment-domain alias in the isolated booking-picker bundle. The picker fixture now compiles the real credit UI and payment helpers and supplies its provider eligibility model. Its two-device retry is pending.
+
+#219, #224, and #230 continue independently. #219 remains the last prerequisite for #220.
+
+### Batch 46 · Save and reopen staff Calendar views
+
+**Integrated head** `5b30e93d7d48f45b8c12e81e1314d0ee4223f806` · **Ticket** #224
+
+Staff save private day, week, month, or seven-day agenda views with staff, venue, and resource filters. Reopening uses current Calendar data and the viewer's current permissions. An unavailable saved view remains empty and does not leave the Calendar waiting for an update. The saved-view list and editor use a bounded mobile dialog.
+
+The corrected app and browser fixture match `4652be17`. Both device cases verified refreshed bookings, all filters, membership isolation, stale-save rejection, and navigation after venue access was revoked. The independent pass ran 69 focused tests, both lane checks, lint, TypeScript, and Prisma. A populated migration preserved membership and its existing grant. Browser inventory now covers 55 specs and 110 device assignments. [Saved Calendar view verification](2026-12-04-saved-calendar-views.md)
+
+The full 46-ticket local suite passed 6,366 tests with 10 environment-dependent skips and the three compiled Requests cases that later passed in the isolated nine-case rerun. Published 44-ticket Code quality reported 6,352 passes, 10 skips, and 10 fixture failures. Subsequent work restored browser lane registration and the RSC, departure, and Requests adapters. Hosted desktop and mobile picker suites failed on their missing bundle alias, reproduced locally and addressed in the fixture. [Hosted quality](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144852193023) · [Hosted desktop browser](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144853738782) · [Hosted mobile browser](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345/job/144853738842)
+
+#225 has started independently. #219 is checking expiry of reserved gift credit, and #230 is verifying personal calendar downloads on both devices.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
