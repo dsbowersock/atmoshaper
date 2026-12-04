@@ -301,7 +301,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
       expect((await guest.request.get(`${baseURL}${path}`)).status()).toBe(404)
     }
     await guest.goto(`${baseURL}${publicPath}`)
-    await expect(guest.getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
+    await expect(bookingContent.getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByText("Website embed and QR code", { exact: true })).toHaveCount(0)
   } finally {
