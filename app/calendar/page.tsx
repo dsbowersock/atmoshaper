@@ -237,6 +237,9 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+          {hasCalendarLocations(access.view) && hasCalendarLocations(access.change) && (
+            <Link className="underline" href={`/calendar/walk-ins?practice=${encodeURIComponent(practice.id)}`}>Walk-in queue</Link>
+          )}
           <Link className="underline" href="/calendar/my-bookings">My bookings</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
           {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (

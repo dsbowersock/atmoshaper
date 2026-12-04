@@ -99,6 +99,7 @@ test("actual calendar hides disabled private sources and prevents their drag cal
   const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
   const deps = {
     react: host.api, "react/jsx-runtime": { jsx: createElement, jsxs: createElement }, "next/navigation": { useRouter: () => ({ push: (url) => routes.push(url) }) },
+    "next/link": { __esModule: true, default: passThroughElement("a") },
     "@fullcalendar/react": { __esModule: true, default: FullCalendar }, "@fullcalendar/daygrid": {}, "@fullcalendar/timegrid": {}, "@fullcalendar/interaction": {}, "lucide-react": pass,
     "@/app/calendar/actions": { rescheduleCalendarEventAction: (input) => writes.push(input), saveCalendarPreferencesAction: (input) => writes.push(input) },
     "@/components/wellness/use-private-calendar-layer": { usePrivateCalendarLayer: ({ enabled }) => ({ key: "current", data: enabled ? data(["private"]) : null, loading: false, error: null }) },
