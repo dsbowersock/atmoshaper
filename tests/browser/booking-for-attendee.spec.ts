@@ -33,6 +33,7 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch: isMobile,
   })))
   const [purchaserPage, guestPage] = await Promise.all(contexts.map((context) => context.newPage()))
+  const guestBookingUnavailable = guestPage.locator("main:visible").getByText("This booking is unavailable", { exact: true })
 
   async function chooseTime(target: Page, time: RegExp, withAddOn = false) {
     await target.goto(bookingPath)
@@ -127,7 +128,7 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     await expect(purchaserPage.getByRole("button", { name: "Save message preferences" })).toHaveCount(0)
 
     await guestPage.goto(managementPath)
-    await expect(guestPage.getByText("This booking is unavailable")).toBeVisible()
+    await expect(guestBookingUnavailable).toBeVisible()
     await guestPage.goto("/calendar/appointment-payments")
     await expect(guestPage.getByText(/Synthetic attendee (service|practice)/)).toHaveCount(0)
 
@@ -142,7 +143,7 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     await expect(receipt).toBeVisible()
     const dependentPath = (await receipt.getAttribute("href"))!
     await guestPage.goto(dependentPath)
-    await expect(guestPage.getByText("This booking is unavailable")).toBeVisible()
+    await expect(guestBookingUnavailable).toBeVisible()
 
     await page.goto(`/calendar?practice=${practiceId}&date=${day}`)
     await expect(page.getByText(guestName, { exact: true }).first()).toBeVisible()
