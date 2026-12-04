@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page, type Request } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -44,7 +44,7 @@ async function setCreditCancellationPolicy(page: Page, practiceId: string, check
 }
 
 /** Replay a captured mutation without issuing a different booking or relying on UI response order. */
-async function replayCreditAction(page: Page, request: import("@playwright/test").Request) {
+async function replayCreditAction(page: Page, request: Request) {
   const headers = await request.allHeaders()
   return page.request.post(request.url(), {
     headers: { "next-action": headers["next-action"], "content-type": headers["content-type"], "accept": headers.accept },
@@ -184,6 +184,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     const winner = outcomes[0] ? first : second
     await winner.getByRole("link", { name: "Manage booking" }).click()
     await expect(winner.getByRole("main").getByText(/Recovery package applied\. \$0\.00 due/)).toBeVisible()
+    await second.close()
 
     // The class form retries the same seat if the server commits but the client loses the response.
     await first.goto(bookPath)
@@ -211,6 +212,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
     await expect(card.getByText(/Movement pass applied\. \$0\.00 due/)).toBeVisible()
     await outsider.goto(bookPath)
     await expect(outsider.getByText(/Movement pass/)).toHaveCount(0)
+    await outsider.close()
 
     await page.goto(`/calendar/classes/${classEventId}`)
     const staffCalendar = page.getByRole("main")
@@ -224,8 +226,10 @@ test("prepaid appointment packages and class passes settle once and remain visib
     const classCancel = first.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
     await card.getByRole("button", { name: "Confirm seat cancellation", exact: true }).click()
     const sentCancellation = await classCancel
-    await Promise.all([replayCreditAction(first, sentCancellation), replayCreditAction(first, sentCancellation)])
+    const classRetries = await Promise.all([replayCreditAction(first, sentCancellation), replayCreditAction(first, sentCancellation)])
+    for (const response of classRetries) expect(await response.text()).toContain('"status":"saved"')
     await expect(card.getByText(/Seat cancelled. 1 unit returned./)).toBeVisible()
+    await first.close()
     await page.goto(`/calendar/classes/${classEventId}`)
     await expect(staffCalendar.getByText("No seats have been reserved.", { exact: true })).toBeVisible()
     await page.goto(creditsPath)
@@ -248,7 +252,7 @@ test("prepaid appointment packages and class passes settle once and remain visib
   }
 })
 
-function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL") {
+function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL", calendarOutcomes = false) {
   test(title, async ({
     page, browser, context, baseURL, isMobile,
   }) => {
@@ -269,9 +273,9 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
     const date = startsAt.toISOString().slice(0, 10)
     const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC" }
     const customer = await browser.newContext(profile)
-    const outsider = await browser.newContext(profile)
+    const outsider = approvalMode === "AUTO_CONFIRM" && !calendarOutcomes ? await browser.newContext(profile) : null
     const client = await customer.newPage()
-    const otherTab = await outsider.newPage()
+    const otherTab = await outsider?.newPage()
     const booking = "/book/" + practiceId
     const ledger = "/calendar/booking/credits?practice=" + practiceId
     const ownerMain = page.locator("main:visible")
@@ -342,7 +346,7 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
       await Promise.all([
         installSignedInSessionCookie(context, baseURL, owner),
         installSignedInSessionCookie(customer, baseURL, buyer),
-        installSignedInSessionCookie(outsider, baseURL, other),
+        ...(outsider ? [installSignedInSessionCookie(outsider, baseURL, other)] : []),
       ])
       await payment.routeBuyerCheckout(client, baseURL)
       await setCreditCancellationPolicy(page, practiceId, { ordinary: true, late: false, noShow: true })
@@ -376,6 +380,62 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
         return
       }
 
+      if (calendarOutcomes) {
+        await recordGift("100", "Full gift", "synthetic-full-gift")
+        await selectGift(11, "Full gift", "$100.00")
+        await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
+        await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
+        await setCreditCancellationPolicy(page, practiceId, { ordinary: false, late: true, noShow: true })
+        await recordGift("72", "No-show gift", "synthetic-no-show-gift")
+        await selectGift(9, "No-show gift", "$72.00")
+        await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
+        await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
+        await client.close()
+        await installSignedInSessionCookie(context, baseURL, owner, 4 * 86_400)
+        await payment.moveClockTo(new Date(+startsAt + 60_000))
+        const calendar = `/calendar?practice=${practiceId}&date=${date}&view=agenda`
+        await page.goto(calendar)
+        const progressButtons = ownerMain.getByRole("button", { name: /Synthetic recovery/ })
+        await expect(progressButtons).toHaveCount(2)
+        await expect.poll(() => progressButtons.first().evaluate((node) =>
+          Object.keys(node).some((property) => property.startsWith("__reactProps")),
+        )).toBe(true)
+        await progressButtons.first().click()
+        const progress = page.getByRole("dialog", { name: "Appointment progress" })
+        await progress.getByRole("button", { name: "Record no-show" }).click()
+        const noShow = page.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
+        await progress.getByRole("button", { name: "Confirm no-show" }).click()
+        const submittedNoShow = await noShow
+        await expect(progress).toHaveCount(0)
+        await replayCreditAction(page, submittedNoShow)
+        await page.goto(ledger)
+        await expect(ownerMain.getByText("$72.00 of $72.00 remaining", { exact: true })).toBeVisible()
+        const noShowGift = await prisma.bookingCredit.findFirstOrThrow({
+          where: { practiceId, purchaseReference: "synthetic-no-show-gift" }, include: { redemptions: true },
+        })
+        expect(noShowGift.redemptions).toHaveLength(1)
+        expect(noShowGift.redemptions[0]).toMatchObject({ cancellationOutcome: "NO_SHOW", giftState: "APPLIED" })
+        expect(noShowGift.redemptions[0].creditRestoredAt).toBeTruthy()
+
+        await page.goto(calendar)
+        await expect(progressButtons).toHaveCount(1)
+        await expect.poll(() => progressButtons.evaluate((node) =>
+          Object.keys(node).some((property) => property.startsWith("__reactProps")),
+        )).toBe(true)
+        await progressButtons.click()
+        await progress.getByRole("button", { name: "Cancel appointment", exact: true }).click()
+        await progress.getByRole("button", { name: "Confirm cancellation", exact: true }).click()
+        await expect(progress).toHaveCount(0)
+        const late = await prisma.bookingCredit.findFirstOrThrow({
+          where: { practiceId, purchaseReference: "synthetic-full-gift" }, include: { redemptions: true },
+        })
+        expect(late.remainingCents).toBe(2800)
+        expect(late.redemptions[0]).toMatchObject({ cancellationOutcome: "LATE_CANCELLATION", creditRestoredAt: null })
+        expect(payment.checkoutCount()).toBe(0)
+        return
+      }
+
+      if (!otherTab) throw new Error("Mixed gift QA needs a separate client scope.")
       await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
       await recordGift("50.00", creditLabel, "synthetic-gift-receipt")
       await expect(ownerMain.getByText("Birthday gift · Gift credit", { exact: true })).toHaveCount(1)
@@ -439,6 +499,7 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
       const mixedManage = `/calendar/my-bookings?appointment=${mixedId}`
       await otherTab.goto(mixedManage)
       await expect(otherTab.getByRole("button", { name: "Cancel booking", exact: true })).toHaveCount(0)
+      await otherTab.close()
       await client.goto(mixedManage)
       await clientMain.getByRole("button", { name: "Cancel booking", exact: true }).click()
       await expect(clientMain.getByText("Cancellation at least 24 hours before the start: credit returned.")).toBeVisible()
@@ -461,54 +522,10 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
       })
       expect(mixed.bookingGroup?.creditRedemption?.creditRestoredAt).toBeTruthy()
 
-      await recordGift("72", "No-show gift", "synthetic-no-show-gift")
-      await selectGift(9, "No-show gift", "$72.00")
-      await clientMain.getByRole("button", { name: "Book selected time", exact: true }).click()
-      await expect(clientMain.getByRole("heading", { name: "Appointment confirmed", exact: true })).toBeVisible()
-      await installSignedInSessionCookie(context, baseURL, owner, 4 * 86_400)
-      await payment.moveClockTo(new Date(+startsAt + 60_000))
-      const calendar = `/calendar?practice=${practiceId}&date=${date}&view=agenda`
-      await page.goto(calendar)
-      const progressButtons = ownerMain.getByRole("button", { name: /Synthetic recovery/ })
-      await expect(progressButtons).toHaveCount(2)
-      await expect.poll(() => progressButtons.first().evaluate((node) =>
-        Object.keys(node).some((property) => property.startsWith("__reactProps")),
-      )).toBe(true)
-      await progressButtons.first().click()
-      const progress = page.getByRole("dialog", { name: "Appointment progress" })
-      await progress.getByRole("button", { name: "Record no-show" }).click()
-      const noShow = page.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
-      await progress.getByRole("button", { name: "Confirm no-show" }).click()
-      const submittedNoShow = await noShow
-      await expect(progress).toHaveCount(0)
-      await replayCreditAction(page, submittedNoShow)
-      await page.goto(ledger)
-      await expect(ownerMain.getByText("$72.00 of $72.00 remaining", { exact: true })).toBeVisible()
-      const noShowGift = await prisma.bookingCredit.findFirstOrThrow({
-        where: { practiceId, purchaseReference: "synthetic-no-show-gift" }, include: { redemptions: true },
-      })
-      expect(noShowGift.redemptions).toHaveLength(1)
-      expect(noShowGift.redemptions[0]).toMatchObject({ cancellationOutcome: "NO_SHOW", giftState: "APPLIED" })
-      expect(noShowGift.redemptions[0].creditRestoredAt).toBeTruthy()
-
-      await page.goto(calendar)
-      await expect(progressButtons).toHaveCount(1)
-      await expect.poll(() => progressButtons.evaluate((node) =>
-        Object.keys(node).some((property) => property.startsWith("__reactProps")),
-      )).toBe(true)
-      await progressButtons.click()
-      await progress.getByRole("button", { name: "Cancel appointment", exact: true }).click()
-      await progress.getByRole("button", { name: "Confirm cancellation", exact: true }).click()
-      await expect(progress).toHaveCount(0)
-      const late = await prisma.bookingCredit.findFirstOrThrow({
-        where: { practiceId, purchaseReference: "synthetic-full-gift" }, include: { redemptions: true },
-      })
-      expect(late.remainingCents).toBe(2800)
-      expect(late.redemptions[0]).toMatchObject({ cancellationOutcome: "LATE_CANCELLATION", creditRestoredAt: null })
       expect(payment.checkoutCount()).toBe(2)
 
     } finally {
-      await Promise.all([customer.close(), outsider.close()])
+      await Promise.all([customer.close(), outsider?.close()])
       try {
         await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId } } } })
         await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId } } })
@@ -526,3 +543,5 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
 
 giftBookingCase("gift credit follows the purchaser and collecting business through a split payment and retry", "AUTO_CONFIRM")
 giftBookingCase("an unapproved mixed gift request expires and restores credit once", "MANUAL")
+
+giftBookingCase("Calendar records no-show restoration and honors the accepted late cancellation terms", "AUTO_CONFIRM", true)

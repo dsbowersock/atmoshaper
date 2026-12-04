@@ -17,6 +17,7 @@ test("accepted credit terms include the exact cutoff and retain credit just afte
   assert.equal(restoresBookingCredit(accepted, "ORDINARY_CANCELLATION"), true)
   assert.equal(creditCancellationOutcome(accepted, startsAt, new Date(+cutoff + 1)), "LATE_CANCELLATION")
   assert.equal(restoresBookingCredit(accepted, "LATE_CANCELLATION"), false)
+  assert.equal(restoresBookingCredit({ ...policy, late: true }, "LATE_CANCELLATION"), true)
   assert.equal(restoresBookingCredit(accepted, "NO_SHOW"), true)
 })
 
