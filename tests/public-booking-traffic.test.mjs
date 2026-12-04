@@ -1,3 +1,4 @@
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
@@ -222,6 +223,7 @@ function loadAvailabilityRoute({
   const cache = loadAvailabilityCache()
   const storedOptions = new Map()
   const prisma = {
+    bookingWaitlistTimedOffer: { findMany: async () => [] },
     practiceMembership: {
       findMany: async () => calendarRevisions.map(({ userId, revision }) => ({
         userId, user: { practitionerCalendarRevision: { revision } },
@@ -310,6 +312,7 @@ function loadAvailabilityRoute({
         return normalizeBookingPolicy(input)
       },
     },
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
     "@/lib/prisma": { prisma },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => hasSchedulingAccess },
   })

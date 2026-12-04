@@ -3,6 +3,7 @@ import "server-only"
 import { sendWaitlistOpeningEmail } from "@/lib/auth-mail"
 import { getSiteUrl } from "@/lib/auth-env"
 import { matchWaitlistCancellationRelease, readWaitlistOpening, resolveWaitlistOpening, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
+import { reserveCancellationTimedOffer } from "@/lib/booking-waitlist-timed-offers"
 import { prisma } from "@/lib/prisma"
 
 /** Dispatch only committed intents. Keep an SMTP attempt fenced if delivery is ambiguous. */
@@ -12,7 +13,15 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
     where: { id: { in: eventIds }, processedAt: null, expiresAt: { gt: new Date() } },
   })
   for (const release of releases) {
-    const notices = await matchWaitlistCancellationRelease(prisma, release)
+    const { notices, timedCandidates } = await matchWaitlistCancellationRelease(prisma, release)
+    // Each attempt either commits an offer with the release or clears its
+    // scheduling locks before another candidate is considered.
+    let reserved = false
+    for (const candidate of timedCandidates) {
+      reserved = await reserveCancellationTimedOffer(release.practiceId, candidate)
+      if (reserved) break
+    }
+    if (reserved) continue
     await prisma.$transaction(async (tx) => {
       const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
         where: { id: release.id, processedAt: null }, data: { processedAt: new Date() },
@@ -36,7 +45,7 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
         data: { deliveryAttemptedAt: new Date() },
       })
       if (claimed.count !== 1) return
-      const result = await sendWaitlistOpeningEmail(notice.recipientEmail, url, notice.entry.practiceId)
+      const result = await sendWaitlistOpeningEmail(notice.recipientEmail, url, notice.entry.practiceId, notice.timedOffer?.expiresAt)
       if (result.notAttempted || result.delivered) {
         await prisma.bookingWaitlistOpeningNotice.update({
           where: { id },

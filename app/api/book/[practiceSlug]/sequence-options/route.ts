@@ -1,3 +1,4 @@
+import { activeWaitlistOccupancyVersion } from "@/lib/waitlist-timed-occupancy.js"
 import { NextResponse } from "next/server"
 import { getCurrentSession } from "@/auth"
 import { authRequestNetworkIdentifier } from "@/lib/auth-request"
@@ -116,9 +117,11 @@ export async function POST(
     })
     // Check current scheduling even during a limiter outage. This signature
     // contains no appointment data and changes after bookings in any practice.
-    calendarRevision = JSON.stringify(providers.map(({ userId, user }) =>
-      [userId, user.practitionerCalendarRevision?.revision.toString()],
-    ))
+    const timedOccupancy = await activeWaitlistOccupancyVersion(prisma, publicPractice.id, providers.map(({ userId }) => userId))
+    calendarRevision = JSON.stringify([
+      providers.map(({ userId, user }) => [userId, user.practitionerCalendarRevision?.revision.toString()]),
+      timedOccupancy,
+    ])
   } catch {
     return NextResponse.json({ error: "Booking availability is temporarily unavailable." }, { status: 503 })
   }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as serviceCatalog from "../lib/service-catalog.js"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import { publicBookingSequenceOptions } from "../lib/public-booking-sequences.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -76,6 +77,7 @@ function fixture() {
     calendarAvailabilitySchedule: { findMany: async () => [] },
     calendarAvailabilityOverride: { findMany: async () => [] },
     calendarEvent: { findMany: async () => [] },
+    bookingWaitlistTimedReservation: { findMany: async () => [], findFirst: async () => null },
     calendarResourceBooking: {
       findMany: async ({ where }) => occupiedId && (!where.resourceId || where.resourceId.in.includes(occupiedId))
         ? [{ resourceId: occupiedId, startsAt, endsAt, event: { status: "CONFIRMED", blocksAvailability: true } }]
@@ -101,6 +103,7 @@ function fixture() {
     "./access": {},
     "@/lib/prisma": { prisma },
     "@/lib/service-catalog": serviceCatalog,
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
   })
 
   return {

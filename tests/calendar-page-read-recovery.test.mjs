@@ -1,3 +1,4 @@
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -32,6 +33,7 @@ function fixture(options = {}) {
     return value
   }
   const prisma = {
+    bookingWaitlistTimedReservation: { findMany: (args) => read("waitlistBusy", options.waitlistBusy ?? [], args) },
     practiceMembership: {
       findMany: (args) => args.where.userId
         ? read("membership", options.memberships ?? [{ practiceId, role: "OWNER", practice: { id: practiceId } }], args)
@@ -63,6 +65,7 @@ function fixture(options = {}) {
     "@/lib/calendar-workspace": calendarWorkspace,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/calendar-flows": { CALENDAR_BLOCKING_STATUSES },
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
     "@/lib/prisma": { prisma },
     "@/components/ui/app-surface": { AppSurface: nodes.AppSurface, appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
@@ -130,12 +133,12 @@ test("membership read failure preserves the existing unavailable surface", async
   assert.deepEqual(input.calls.map((call) => call.name), ["readiness", "membership"])
 })
 
-for (const stage of ["events", "providers", "preferences", "availability", "intervals", "transferredAppointments", "busy", "crossPracticeBusy"]) {
+for (const stage of ["events", "providers", "preferences", "availability", "intervals", "transferredAppointments", "busy", "crossPracticeBusy", "waitlistBusy"]) {
   test(`${stage} read failure shows generic unavailability and never a partial workspace`, async () => {
     const input = fixture({ fail: stage })
     assertUnavailable(await input.run())
     assert.ok(input.calls.some((call) => call.name === stage))
-    if (stage !== "busy" && stage !== "crossPracticeBusy") assert.equal(input.calls.some((call) => call.name === "busy"), false)
+    if (!["busy", "crossPracticeBusy", "waitlistBusy"].includes(stage)) assert.equal(input.calls.some((call) => call.name === "busy"), false)
   })
 }
 

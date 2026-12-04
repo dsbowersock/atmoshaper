@@ -19,6 +19,7 @@ import {
 import { revalidateCalendarRoutes } from "./revalidation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { BOOKING_POLICY_DEFAULTS } from "@/lib/booking-policy"
 import {
   normalizePublicBookingSlug,
   normalizePublicBookingStateSlug,
@@ -50,6 +51,13 @@ export async function saveBookingPolicy(formData: FormData) {
   const approvalMode = fieldString(formData, "approvalMode") === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL"
   const staffVisibility = fieldString(formData, "staffVisibility") === "HIDE_STAFF" ? "HIDE_STAFF" : "PUBLIC_LABELS"
   const practice = await getPracticeOrThrow(practiceId)
+  // An in-flight form from before timed offers cannot overwrite a newer setting.
+  const waitlistPolicy = formData.has("waitlistOfferMinutes") ? {
+    waitlistTimedOffers: fieldBoolean(formData, "waitlistTimedOffers"),
+    waitlistOfferMinutes: Math.min(120, Math.max(1,
+      fieldInteger(formData, "waitlistOfferMinutes", BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)
+        || BOOKING_POLICY_DEFAULTS.waitlistOfferMinutes)),
+  } : {}
 
   await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, PRACTICE_SCHEDULING_ROLES)
@@ -89,6 +97,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityNoticeEnabled: fieldBoolean(formData, "proximityNoticeEnabled"),
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
+        ...waitlistPolicy,
       },
       update: {
         approvalMode,
@@ -102,6 +111,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityNoticeEnabled: fieldBoolean(formData, "proximityNoticeEnabled"),
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
+        ...waitlistPolicy,
       },
     })
   })

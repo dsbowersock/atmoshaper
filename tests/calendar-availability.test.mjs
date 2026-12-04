@@ -132,6 +132,7 @@ describe("advanced calendar availability", () => {
         "./access": {},
         "@/lib/prisma": { prisma: db },
         "@/lib/service-catalog": {},
+        "@/lib/waitlist-timed-occupancy.js": {},
       },
     )
     const slots = calendar.buildAvailabilitySlots({ date, timeZone, serviceDurationMinutes: 30, rules })

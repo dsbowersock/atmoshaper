@@ -93,6 +93,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},
     "./[practiceSlug]/booking-picker": {},
+    "./public-class-schedule": { PublicClassSchedule: () => null },
     "./booking-replacement-picker": {},
   })
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })

@@ -124,6 +124,10 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
     if (prepayment?.state === "AWAITING_APPROVAL" || prepayment?.state === "AWAITING_PAYMENT") {
       throw new Error("Decline the pending booking before changing its time.")
     }
+    // Until class changes have their own participant workflow, retain the booked time.
+    if (currentEvent.class && await tx.calendarClassEnrollment.count({ where: { classId: currentEvent.class.id } }) > 0) {
+      throw new Error("This class has enrolled participants. Its booked time cannot be moved here.")
+    }
     if (currentEvent.appointment?.departures.length) {
       throw new Error("Resolve this appointment from Appointment handoffs.")
     }

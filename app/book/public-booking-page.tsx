@@ -18,6 +18,7 @@ import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMer
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
+import { PublicClassSchedule } from "./public-class-schedule"
 import { BookingReplacementPicker } from "./booking-replacement-picker"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
@@ -213,7 +214,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const exactOption = notice ? await resolveWaitlistOpening(prisma, notice) : null
   if (notice && !exactOption) return <UnavailableWaitlistOpening bookingPath={legalPublicBookingPath(practice)} />
   const waitlistOpening = notice && exactOption
-    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption }
+    ? { id: notice.id, ...waitlistOpeningSelection(notice), option: exactOption,
+      expiresAt: notice.timedOffer?.expiresAt.toISOString() }
     : undefined
 
   const bookableServices = practice.serviceTypes
@@ -253,6 +255,10 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
     ? requestedService : undefined
   const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
+  const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
+    <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
+      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} />
+  ) : null
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath
   // The replacement action checks account and practice ownership after sign-in.
@@ -262,6 +268,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>
+        {classSchedule}
         <BookingShellSection>
           {guestReschedule
             ? <AppSurface title="This replacement cannot be booked online"
@@ -383,6 +390,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           </nav>
         </BookingShellSection>
       ) : null}
+      {classSchedule}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>
