@@ -4,7 +4,7 @@ import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "
 const appointmentSelection = {
   id: true, practiceId: true, practiceClientId: true, createdById: true,
   bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
-  startsAt: true, endsAt: true, bookingLocation: true,
+  startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true,
   event: { select: { status: true } },
   serviceItems: { orderBy: { sortOrder: "asc" }, select: { serviceVariantId: true } },
 } satisfies Prisma.AppointmentSelect
@@ -75,7 +75,7 @@ export async function closeConfirmedBookingWaitlistEntries(
     && [...entry.addOnServiceVariantIds].sort().every((id, index) => id === addOnVariantIds[index])
     && appointmentMatchesWaitlistRequirements(entry, {
       startsAt: primary.startsAt.toISOString(), endsAt: endsAt.toISOString(), providerId: primary.therapistId,
-      locationId: primary.bookingLocation ? anchor.practiceId : "",
+      locationId: primary.fixedLocationId ?? (primary.bookingLocation ? anchor.practiceId : ""),
     })).map(({ id }) => id)
   if (!matchingIds.length) return
 

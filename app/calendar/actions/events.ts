@@ -874,7 +874,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       if (!current) throw new Error("This appointment request is no longer available for review.")
       if (nextStatus === "CONFIRMED") {
         if (replacement) {
-          await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId, timezone: row.event.timezone })
+          await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId, timezone: row.event.timezone, spanLocalDays: Boolean(row.fixedLocationId) })
         }
         await assertNoCalendarEventConflict({
           db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
@@ -914,7 +914,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
           appointmentId: row.id,
           startsAt: row.startsAt.toISOString(),
           endsAt: row.endsAt.toISOString(),
-          timezone: row.event.timezone,
+          timezone: row.bookingTimezone ?? row.event.timezone,
         },
       })
     }

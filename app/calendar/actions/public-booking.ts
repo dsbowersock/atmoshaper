@@ -61,8 +61,10 @@ import {
   publicWaitlistRequestOwner,
   type PublicWaitlistRequestSelection,
 } from "@/lib/public-booking-idempotency"
+import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
+import { bookedFixedLocation, fixedLocationAvailability } from "@/lib/fixed-practice-locations"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
-import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
+import { PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
@@ -76,6 +78,8 @@ import {
   assertNoCalendarEventConflict,
   assertNoResourceConflict,
   assertProviderAvailability,
+  CalendarReservationConflictError,
+  OutsideProviderAvailabilityError,
   lockAppointmentSchedulingRows,
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
@@ -260,6 +264,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   const requestedPressureLevel = normalizePressureLevel(fieldString(formData, "requestedPressureLevel"))
   const startsAtValue = fieldString(formData, "startsAt")
   const preferredProviderId = fieldString(formData, "preferredProviderId")
+  const fixedLocationId = fieldString(formData, "fixedLocationId")
   const submittedSequenceKey = formData.get("sequenceOptionKey") ?? ""
   const waitlistOpeningId = fieldString(formData, "waitlistOpeningId")
   const expectedBookingStatus = formData.get("expectedBookingStatus") ?? ""
@@ -271,7 +276,8 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
-    || (waitlistOpeningId && (replacement || !validWaitlistOpeningId(waitlistOpeningId)))
+    || (fixedLocationId && !boundedPublicBookingIdentifier(fixedLocationId))
+    || (waitlistOpeningId && (fixedLocationId || replacement || !validWaitlistOpeningId(waitlistOpeningId)))
     || !requestedPressureLevel
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
@@ -303,6 +309,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     requestedPressureLevel,
     requestedStartsAt: startsAt.toISOString(),
     preferredProviderId,
+    ...(fixedLocationId ? { fixedLocationId } : {}),
   }
   const owner = publicBookingRequestOwner(selection)
   return {
@@ -437,6 +444,7 @@ function publicBookingPersistedSelectionMatches(
   if (replacement && replacement.terms !== JSON.stringify([appointments[0]?.bookingLocation ?? null,
     appointments.map((row) => [row.serviceVariantId, row.servicePriceCents, row.serviceCurrency])])) return false
   if (appointments.some((appointment, index) => appointment.bookingGroupOrder !== index)
+    || (appointments[0]?.fixedLocationId ?? "") !== (selection.fixedLocationId ?? "")
     || appointments[0]?.serviceVariantId !== selection.primaryServiceVariantId
     || (selection.preferredProviderId
       && appointments[0]?.therapistId !== selection.preferredProviderId)) {
@@ -450,6 +458,8 @@ function publicBookingPersistedSelectionMatches(
     // Older forms can still replay their committed request using the original selection.
     if (selection.sequenceOptionKey && sequenceOptionKey({
       startsAt: selection.requestedStartsAt,
+      fixedLocationId: appointments[0].fixedLocationId ?? undefined,
+      fixedLocationVersion: appointments[0].bookingLocationVersion?.toISOString(),
       items: appointments.map((appointment) => ({
         providerUserId: appointment.therapistId,
         serviceVariantId: appointment.serviceVariantId,
@@ -524,8 +534,10 @@ function publicBookingReplayReceipt(
   const first = existing.appointments[0]
   const last = existing.appointments.at(-1)
   if (!first?.startsAt || !last?.endsAt) return undefined
+  const location = bookedFixedLocation(first)
   return {
     ...bookingManagementReceipt(first.id, existing, last.endsAt),
+    ...(location ? { location } : {}),
     startsAt: first.startsAt.toISOString(),
     endsAt: last.endsAt.toISOString(),
     confirmed: existing.appointments.every(({ status }) => status === "CONFIRMED"),
@@ -910,6 +922,8 @@ async function createBookingSequenceMutation({
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       exactOpening,
+      fixedLocationId: publicRequest?.selection.fixedLocationId,
+      requireFixedLocation: Boolean(publicRequest && !exactOpening),
       draftPreview: access === "private",
       db: tx,
     })
@@ -937,6 +951,18 @@ async function createBookingSequenceMutation({
     await lockPractitionerCalendar(tx, option.items.map((item) => item.providerUserId))
 
     const paymentMode = await lockedBookingPaymentMode(tx, practiceId)
+    const venue = context.fixedLocation
+    const admitsFixedVenue = venue && fixedLocationAvailability(venue)
+    if (publicRequest && !exactOpening) {
+      // Locations are edited under the same practice lock. Recheck publication and reviewed terms.
+      const current = await tx.practiceFixedLocation.findFirst({
+        where: { practiceId, published: true, ...(venue ? { id: venue.id } : {}) },
+        select: { updatedAt: true },
+      })
+      if (venue ? current?.updatedAt.getTime() !== venue.updatedAt.getTime() : current) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking location.")
+      }
+    }
     if (privateConversion && (!userId || !await isCurrentAppointmentPilotActor(tx, "owner", userId, practiceId))) {
       throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     }
@@ -989,7 +1015,7 @@ async function createBookingSequenceMutation({
     }
     if (replacement) {
       const { publicLocationLabel } = await tx.practice.findUniqueOrThrow({ where: { id: practiceId }, select: { publicLocationLabel: true } })
-      const terms = JSON.stringify([publicLocationLabel, scheduledItems.map(({ variant }) => [
+      const terms = JSON.stringify([venue?.name ?? publicLocationLabel, scheduledItems.map(({ variant }) => [
         variant.id, variant.priceCents, variant.currency,
       ])])
       if (replacement.terms !== terms) {
@@ -1040,8 +1066,7 @@ async function createBookingSequenceMutation({
       if (!opening || !appointmentMatchesWaitlistRequirements(opening, {
         startsAt: option.startsAt, endsAt: option.endsAt,
         providerId: option.items[0].providerUserId,
-        // Today the single published fixed location is keyed by the practice.
-        locationId: context.practice.publicLocationLabel ? practiceId : "",
+        locationId: venue?.id ?? (context.practice.publicLocationLabel ? practiceId : ""),
       })) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an open entry and a time that fits its requirements.")
       }
@@ -1141,7 +1166,11 @@ async function createBookingSequenceMutation({
         massageCapacityMinutes: item.massageCapacityMinutes,
         timeZone: context.practice.timezone,
       })
-      await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt, timezone: context.practice.timezone })
+      if (admitsFixedVenue && !admitsFixedVenue(itemStartsAt, itemEndsAt)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking location.")
+      }
+      await assertProviderAvailability({ db: tx, practiceId, therapistId: item.providerUserId, startsAt: itemStartsAt,
+        endsAt: itemEndsAt, timezone: context.practice.timezone, spanLocalDays: Boolean(venue) })
       const heldNoticeId = exactOpening?.heldNoticeId
       await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt,
         excludeWaitlistNoticeId: heldNoticeId })
@@ -1173,6 +1202,14 @@ async function createBookingSequenceMutation({
           practiceId,
           therapistId: item.providerUserId,
           ...ownership,
+          ...(venue ? {
+            fixedLocationId: venue.id,
+            bookingLocation: venue.name,
+            bookingLocationVersion: venue.updatedAt,
+            bookingLocationAddress: venue.address,
+            bookingLocationHours: venue.weeklyHours,
+            bookingTimezone: venue.timezone,
+          } : {}),
           practiceClientId: practiceClient.id,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
@@ -1316,6 +1353,7 @@ async function createBookingSequenceMutation({
       outcome: "CREATED" as const,
       receipt: {
         ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
+        ...(venue ? { location: { name: venue.name, timezone: venue.timezone, address: venue.address, weeklyHours: venue.weeklyHours } } : {}),
         startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",
       },
       createdEventIds,
@@ -1433,7 +1471,9 @@ export async function requestBookingSequence(
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
-    if (error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION") {
+    if ((error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION")
+      || error instanceof PublicBookingCatalogUnavailableError || error instanceof CalendarReservationConflictError
+      || error instanceof OutsideProviderAvailabilityError || error instanceof ExternalCalendarBusyConflictError) {
       return publicBookingSelectionUnavailable()
     }
     reportPublicBookingFailureOnce("BOOKING_CREATE", error)

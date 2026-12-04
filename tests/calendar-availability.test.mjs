@@ -1,3 +1,4 @@
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
@@ -124,6 +125,7 @@ describe("advanced calendar availability", () => {
         "server-only": {},
         "@prisma/client": {},
         "@/lib/calendar": calendar,
+        "@/lib/fixed-practice-locations": fixedPracticeLocations,
         "@/lib/calendar-availability": calendarAvailability,
         "@/lib/calendar-sync-conflicts": {},
         "@/lib/calendar-flows": {},

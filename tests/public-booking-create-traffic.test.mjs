@@ -1,3 +1,5 @@
+import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
@@ -342,6 +344,7 @@ function loadBookingCreateAction({
           return []
         },
         practice: prisma.practice,
+        practiceFixedLocation: { findFirst: async () => null },
         practiceMembership: prisma.practiceMembership,
         practiceSquareMerchant: { findUnique: async () => squareMerchant },
         practiceStripeMerchant: { findUnique: async ({ where }) => where.practiceId === "practice-1" ? stripeMerchant : practitionerMerchant },
@@ -697,8 +700,11 @@ function loadBookingCreateAction({
       },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
+      "@/lib/fixed-practice-locations": fixedPracticeLocations,
+      "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
       "@/lib/public-booking-sequences": {
+        PublicBookingCatalogUnavailableError,
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
         async publicBookingSequenceOptions(input) {
           events.push("solver")
@@ -747,6 +753,8 @@ function loadBookingCreateAction({
         },
       },
       "./availability": {
+        CalendarReservationConflictError: class extends Error {},
+        OutsideProviderAvailabilityError: class extends Error {},
         async lockAppointmentSchedulingBusySources() {},
         async assertNoCalendarEventConflict({ startsAt }) {
           events.push("calendar-conflict-read")

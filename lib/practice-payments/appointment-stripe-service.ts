@@ -21,6 +21,7 @@ import {
 const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
+  fixedLocationId: true, bookingLocation: true, bookingTimezone: true, bookingLocationAddress: true, bookingLocationHours: true,
   id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
   practiceClient: { select: { displayName: true, userId: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,

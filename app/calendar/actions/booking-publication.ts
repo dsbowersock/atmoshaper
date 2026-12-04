@@ -136,22 +136,22 @@ export async function setPublicBookingPublication(formData: FormData) {
         return { practice, status: "needs-roster" }
       }
 
+      const venues = await tx.practiceFixedLocation.findMany({
+        where: { practiceId, published: true }, select: { id: true },
+      })
       let hasAvailableTime = false
-      for (const { id } of variants) {
-        const { options } = await publicBookingSequenceOptions({
-          practiceId,
-          primaryServiceVariantId: id,
-          requestedPressureLevel: 3,
-          viewerUserId: userId,
-          maxOptions: 1,
-          draftPreview: true,
-          publicationCheck: true,
-          db: tx,
-        })
-        if (options.length > 0) {
-          hasAvailableTime = true
-          break
+      for (const fixedLocationId of venues.length ? venues.map(({ id }) => id) : [undefined]) {
+        for (const { id } of variants) {
+          const { options } = await publicBookingSequenceOptions({
+            practiceId, fixedLocationId, primaryServiceVariantId: id, requestedPressureLevel: 3,
+            viewerUserId: userId, maxOptions: 1, draftPreview: true, publicationCheck: true, db: tx,
+          })
+          if (options.length > 0) {
+            hasAvailableTime = true
+            break
+          }
         }
+        if (hasAvailableTime) break
       }
       if (!hasAvailableTime) return { practice, status: "needs-time" }
     }

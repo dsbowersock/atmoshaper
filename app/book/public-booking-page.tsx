@@ -1,3 +1,4 @@
+import { fixedLocationHours } from "@/lib/fixed-practice-locations"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { cookies } from "next/headers"
@@ -80,6 +81,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         name: true,
         timezone: true,
         publicLocationLabel: true,
+        fixedLocations: {
+          where: { published: true },
+          select: { id: true, name: true, address: true, timezone: true, weeklyHours: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        },
         publicLatitude: true,
         publicLongitude: true,
         bookingPaymentMode: true,
@@ -338,6 +344,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
     })),
     providers: providerPreferences,
     locationLabel: practice.publicLocationLabel,
+    fixedLocations: waitlistOpening ? [] : practice.fixedLocations.map((location) => ({
+      ...location, weeklyHours: fixedLocationHours(location.weeklyHours),
+    })),
     merchants: Object.fromEntries(guestEligibleProviders.map(({ userId, merchant }) => [userId, {
       label: merchant.originalMerchantLabel, reviewKey: appointmentMerchantReviewKey(merchant),
       processor: merchant.originalSquareMerchantId ? "Square" as const : merchant.originalStripeMerchantId ? "Stripe" as const : undefined,
