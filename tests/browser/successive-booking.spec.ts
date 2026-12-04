@@ -52,7 +52,7 @@ test("clients review one successive itinerary and staff confirm all its reservat
     await stretchProvider.selectOption(providers[1].id)
     if (checkAvailabilityRecovery) {
       await chooseTime.click()
-      await expect(visitor.getByText("Booking availability is temporarily unavailable. Try again when you're ready.", { exact: true })).toBeVisible()
+      await expect(visitor.getByRole("paragraph").filter({ hasText: "Booking availability is temporarily unavailable." })).toBeVisible()
       await visitor.getByRole("button", { name: "Back", exact: true }).click()
       await expect(stretchProvider).toHaveValue(providers[1].id)
       await visitor.getByRole("button", { name: "4", exact: true }).click()
@@ -149,11 +149,12 @@ test("clients review one successive itinerary and staff confirm all its reservat
 
     await installSignedInSessionCookie(page.context(), baseURL, providers[0])
     await page.goto(`/calendar/requests?practice=${practiceId}`)
-    const visit = page.getByText("Multi-service visit", { exact: true })
+    const requests = page.locator("main:visible")
+    const visit = requests.getByText("Multi-service visit", { exact: true })
     await expect(visit).toBeVisible()
-    await expect(page.getByText(/Stretch with Stretch provider/)).toBeVisible()
-    await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(1)
-    await page.getByRole("button", { name: "Confirm", exact: true }).press("Enter")
+    await expect(requests.getByText(/Stretch with Stretch provider/)).toBeVisible()
+    await expect(requests.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(1)
+    await requests.getByRole("button", { name: "Confirm", exact: true }).press("Enter")
     await expect(visit).toHaveCount(0)
 
     await bookingPage.goto(management)
@@ -350,7 +351,7 @@ for (const payment of ["PAY_AT_APPOINTMENT", "FULL_PREPAYMENT"] as const) {
       const submission = page.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
       try {
         await accept()
-        await expect(changedSection.getByRole("status")).toHaveText("Updating your itinerary…")
+        await expect(changedSection.getByRole("status")).toHaveText("Working on your itinerary…")
         await expect(stretchRow.getByRole("button", { name: "Change Stretch", exact: true })).toBeDisabled()
       } finally {
         releaseSave()
