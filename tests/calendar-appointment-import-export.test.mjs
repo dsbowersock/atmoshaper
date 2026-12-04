@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { intervalsOverlap } from "../lib/calendar.js"
 import { buildCalendarCreationPlan } from "../lib/calendar-flows.js"
+import * as waitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import * as importInput from "../lib/practice-import-input.ts"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -13,10 +14,11 @@ const loadImportModule = async (name, dependencies) => {
   return load(source, file, { "server-only": {}, "@/lib/practice-import-input": importInput, ...dependencies })
 }
 
-test("staff import exports newly committed appointment events once through generic Google sync", async () => {
-  const practiceId = "synthetic-practice"
-  const providerEmail = "provider@example.invalid"
-  const client = { id: "saved-client", email: "client@example.invalid", userId: null }
+const practiceId = "synthetic-practice"
+const providerEmail = "provider@example.invalid"
+const client = { id: "saved-client", email: "client@example.invalid", userId: null }
+
+async function appointmentImportFixture(waitlistEntries = []) {
   const targetEventIds = ["calendar-event-one", "calendar-event-two"]
   const receipts = new Map()
   const committedEvents = new Set()
@@ -24,23 +26,52 @@ test("staff import exports newly committed appointment events once through gener
   const exports = []
   const importedClients = []
 
-  // Outbound sync sees the staged event IDs only when transaction work returns.
+  // Simulate transaction visibility for appointment rows and waitlist changes.
   const prisma = {
     async $transaction(work) {
-      const pendingEvents = []
+      const pendingEvents = new Map()
+      const pendingAppointments = new Map()
       const pendingReceipts = []
+      const pendingWaitlistEntries = structuredClone(waitlistEntries)
+      const candidateEntries = ({ status, practiceId, practiceClientId, primaryServiceVariantId }) => (
+        pendingWaitlistEntries.filter((entry) => entry.status === status && entry.practiceId === practiceId
+          && entry.practiceClientId === practiceClientId && entry.primaryServiceVariantId === primaryServiceVariantId)
+      )
       const result = await work({
         ...prisma,
         calendarAuditLog: {
           findFirst: async ({ where }) => receipts.get(where.id),
           create: async ({ data }) => pendingReceipts.push(data),
         },
-        calendarEvent: { create: async () => ({ id: targetEventIds[pendingEvents.length] }) },
-        appointment: { ...prisma.appointment, create: async ({ data }) => pendingEvents.push(data.eventId) },
+        calendarEvent: { create: async ({ data }) => {
+          const id = targetEventIds[pendingEvents.size]
+          pendingEvents.set(id, data)
+          return { id }
+        } },
+        appointment: {
+          ...prisma.appointment,
+          create: async ({ data }) => {
+            const id = `appointment-for-${data.eventId}`
+            pendingAppointments.set(id, {
+              ...data, id, event: pendingEvents.get(data.eventId), serviceItems: [data.serviceItems.create],
+            })
+            return { id }
+          },
+          findUnique: async ({ where }) => pendingAppointments.get(where.id),
+        },
+        bookingWaitlistEntry: {
+          findMany: async ({ where }) => candidateEntries(where),
+          updateMany: async ({ where: { AND: [scope, ids] }, data }) => {
+            for (const entry of candidateEntries(scope)) {
+              if (ids.id.in.includes(entry.id)) Object.assign(entry, data)
+            }
+          },
+        },
         practiceClient: { createMany: async ({ data }) => importedClients.push(...data) },
       })
-      for (const eventId of pendingEvents) committedEvents.add(eventId)
+      for (const eventId of pendingEvents.keys()) committedEvents.add(eventId)
       for (const receipt of pendingReceipts) receipts.set(receipt.id, receipt)
+      waitlistEntries.splice(0, waitlistEntries.length, ...pendingWaitlistEntries)
       return result
     },
     $queryRaw: async () => [client],
@@ -65,6 +96,7 @@ test("staff import exports newly committed appointment events once through gener
       serviceResourceIds: () => [], serviceSnapshotForCreate: () => ({ serviceName: "Synthetic service" }),
     },
     "@/lib/auth-env": authEnv,
+    "@/lib/booking-waitlist-resolution": waitlistResolution,
     "@/lib/calendar-import-notices": {},
     "@/lib/calendar": { intervalsOverlap },
     "@/lib/calendar-flows": { buildCalendarCreationPlan },
@@ -101,14 +133,20 @@ test("staff import exports newly committed appointment events once through gener
     providerEmail, client.email, "", "", "Synthetic service", "Standard",
     `2099-12-01T${hour}:00:00Z`, `2099-12-01T${hour}:30:00Z`, "", "",
   ] }))
-  const clientRows = [{ line: 2, cells: ["New synthetic client", "new@example.invalid", ""] }]
-  const appointmentReview = await previewPracticeImport(practiceId, "appointments", appointmentRows)
-  const clientReview = await previewPracticeImport(practiceId, "clients", clientRows)
-
   async function applyAndFinishResponse(kind, rows, token) {
     assert.deepEqual(await applyPracticeImport(practiceId, kind, rows, token), { status: "applied", count: rows.length, notices: null })
     for (const work of afterResponse.splice(0)) await work()
   }
+
+  return { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds }
+}
+
+test("staff import exports newly committed appointment events once through generic Google sync", async () => {
+  const { applyAndFinishResponse, appointmentRows, exports, importedClients, previewPracticeImport, targetEventIds } =
+    await appointmentImportFixture()
+  const clientRows = [{ line: 2, cells: ["New synthetic client", "new@example.invalid", ""] }]
+  const appointmentReview = await previewPracticeImport(practiceId, "appointments", appointmentRows)
+  const clientReview = await previewPracticeImport(practiceId, "clients", clientRows)
 
   await applyAndFinishResponse("appointments", appointmentRows, appointmentReview.token)
   const expectedExports = targetEventIds.map((id) => ({ id, committed: true }))
@@ -118,4 +156,30 @@ test("staff import exports newly committed appointment events once through gener
   await applyAndFinishResponse("clients", clientRows, clientReview.token)
   assert.equal(importedClients.length, 1)
   assert.deepEqual(exports, expectedExports)
+})
+
+test("staff appointment import closes only waitlist entries satisfied by the confirmed visit", async () => {
+  const matching = {
+    id: "matching", practiceId, practiceClientId: client.id, primaryServiceVariantId: "variant",
+    status: "OPEN", addOnServiceVariantIds: [],
+    preferredProviderId: "provider", providerPreference: "REQUIRED",
+    preferredLocationId: null, locationPreference: null,
+    requestWindows: [{ startsAt: "2099-12-01T09:00:00.000Z", endsAt: "2099-12-01T09:30:00.000Z" }],
+  }
+  const entries = [
+    matching,
+    { ...matching, id: "fixed-location", preferredLocationId: "required-room", locationPreference: "REQUIRED" },
+    { ...matching, id: "other-provider", preferredProviderId: "other-provider" },
+    { ...matching, id: "other-time", requestWindows: [{ startsAt: "2099-12-01T10:00:00.000Z", endsAt: "2099-12-01T10:30:00.000Z" }] },
+    { ...matching, id: "other-practice", practiceId: "other-practice" },
+  ]
+  const { applyAndFinishResponse, appointmentRows, previewPracticeImport } = await appointmentImportFixture(entries)
+  const rows = [appointmentRows[0]]
+  const review = await previewPracticeImport(practiceId, "appointments", rows)
+  assert.deepEqual(entries.map(({ status }) => status), ["OPEN", "OPEN", "OPEN", "OPEN", "OPEN"])
+
+  await applyAndFinishResponse("appointments", rows, review.token)
+  assert.deepEqual(Object.fromEntries(entries.map(({ id, status }) => [id, status])), {
+    matching: "BOOKED", "fixed-location": "OPEN", "other-provider": "OPEN", "other-time": "OPEN", "other-practice": "OPEN",
+  })
 })

@@ -8,6 +8,7 @@ import {
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { serviceResourceIds, serviceSnapshotForCreate } from "@/app/calendar/actions/service-catalog"
 import { getAuthSecret } from "@/lib/auth-env"
+import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION, importNoticeRecipient } from "@/lib/calendar-import-notices"
 import { intervalsOverlap } from "@/lib/calendar"
 import { buildCalendarCreationPlan } from "@/lib/calendar-flows"
@@ -203,7 +204,7 @@ export async function lockAppointmentImportSlots(db: Prisma.TransactionClient, p
   }
 }
 
-/** Saves Calendar occupancy and client-facing times and returns event IDs for post-commit export. */
+/** Saves Calendar occupancy and resolves matching waitlist entries before returning event IDs for post-commit export. */
 export async function writeAppointmentImport(
   db: Prisma.TransactionClient, practiceId: string, actorUserId: string, plan: AppointmentPlan, noticeAuditId: string | null,
 ) {
@@ -221,7 +222,7 @@ export async function writeAppointmentImport(
       data: creation.event as Prisma.CalendarEventUncheckedCreateInput,
       select: { id: true },
     })
-    await db.appointment.create({
+    const appointment = await db.appointment.create({
       data: {
         eventId: event.id, practiceId, therapistId, practiceClientId: client.id,
         serviceTypeId, serviceVariantId, createdById: actorUserId, ...ownership, ...snapshot,
@@ -231,12 +232,14 @@ export async function writeAppointmentImport(
           create: { serviceTypeId, serviceVariantId, ...snapshot, massageCapacityMinutes: slot.massageCapacityMinutes },
         },
       },
+      select: { id: true },
     })
     if (resourceIds.length) {
       await db.calendarResourceBooking.createMany({
         data: resourceIds.map((resourceId) => ({ eventId: event.id, resourceId, startsAt: reservedFrom, endsAt: reservedUntil })),
       })
     }
+    await closeConfirmedBookingWaitlistEntries(db, appointment.id)
     await writeCalendarAuditAndNotifications(db, {
       practiceId, eventId: event.id, actorUserId, action: CALENDAR_APPOINTMENT_IMPORT_ACTION,
       recipientUserIds: noticeAuditId && client.userId ? [client.userId] : [],
