@@ -12,7 +12,7 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
 import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
-import { reservationsForWaitlistOption, sameWaitlistReservations, type WaitlistReservation } from "./booking-waitlist-reservations"
+import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations, type WaitlistReservation } from "./booking-waitlist-reservations"
 import { PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 
@@ -170,7 +170,7 @@ export async function queryWaitlistOpening(db: Db, opening: ExactOpening, now: D
   const { exactOpening, primaryServiceVariantId, fixedLocationId } = waitlistOpeningSelection(opening)
   const held = opening.timedOffer?.reservations ?? proposed
   const result = await evaluateWaitlistOpening(db, opening.entry, primaryServiceVariantId, opening.providerUserId, now, {
-    exactOpening: { ...exactOpening, heldResourceIds: held?.map(({ resourceIds }) => resourceIds) }, fixedLocationId,
+    exactOpening: { ...exactOpening, ...heldWaitlistResources(held) }, fixedLocationId,
   })
   if (result && opening.timedOffer && !sameWaitlistReservations(opening.timedOffer.reservations, result.reservations)) return null
   return result
@@ -298,10 +298,10 @@ function usesReleasedCapacity(option: Option, events: ReleasedCapacity) {
       return event.ownerUserId === item.providerUserId && wasOutsidePreviousHours(item, event.previousHours)
     }
     return (event.ownerUserId === item.providerUserId && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, event))
-      || event.resourceBookings.some((resource) => (
-        item.resourceIds.includes(resource.resourceId)
-          && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource)
-      ))
+      || event.resourceBookings.some((resource) => item.resourceBookings
+        ? item.resourceBookings.some((booking) => booking.resourceId === resource.resourceId
+          && overlaps(booking.startsAt.toISOString(), booking.endsAt.toISOString(), resource))
+        : item.resourceIds.includes(resource.resourceId) && overlaps(item.occupiedStartsAt, item.occupiedEndsAt, resource))
   }))
 }
 

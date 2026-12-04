@@ -28,7 +28,7 @@ import {
 } from "@/lib/booking-waitlist"
 import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
-import { reservationsForWaitlistOption, sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
+import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
@@ -85,7 +85,7 @@ import {
 } from "./access"
 import {
   assertNoCalendarEventConflict,
-  assertNoResourceConflict,
+  assertNoResourceWindowConflict,
   assertProviderAvailability,
   CalendarReservationConflictError,
   OutsideProviderAvailabilityError,
@@ -93,8 +93,8 @@ import {
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
 } from "./availability"
-import { allocateLockedCalendarResources, lockServiceResourceCatalog } from "./resource-allocation"
-import { serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
+import { allocateLockedCalendarResourceWindows, lockServiceResourceCatalog } from "./resource-allocation"
+import { serviceResourceWindowRequirements } from "@/lib/calendar-resource-allocation.js"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
 import {
@@ -1000,7 +1000,7 @@ async function createBookingSequenceMutation({
       }
       exactOpening = {
         ...selection.exactOpening,
-        heldResourceIds: notice?.timedOffer?.reservations.map(({ resourceIds }) => resourceIds),
+        ...heldWaitlistResources(notice?.timedOffer?.reservations),
       }
     }
 
@@ -1177,30 +1177,32 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This appointment cannot open a complete online payment window.")
     }
     const currentVariants = await lockServiceResourceCatalog(tx, practiceId, [...variantById.keys()])
-    const requirements = scheduledItems.map(({ variant }) => {
+    const requirements = scheduledItems.map(({ variant, startsAt, endsAt, item }) => {
       const current = currentVariants.find(({ id }) => id === variant.id)
       if (!current || +current.updatedAt !== +variant.updatedAt || +current.serviceType.updatedAt !== +variant.serviceType.updatedAt
         || !current.clientVisible || !current.serviceType.clientVisible
         || (couplesBooking && !current.serviceType.couplesBooking)) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The service changed. Review the current booking details.")
       }
-      const required = serviceResourceRequirements(current, practiceId)
+      const required = serviceResourceWindowRequirements(current, practiceId, { startsAt, endsAt, clientStartsAt: dateValue(item.startsAt) })
       if ((mobileVisit && required.length) || (couplesBooking && required.length !== 1)) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking service.")
       }
       return required
     })
     await sweepAppointmentSchedulingPrepayments(tx, scheduledItems.map((scheduled, index) => ({
-      ...scheduled, resourceIds: requirements[index].flat(),
+      ...scheduled, resourceIds: requirements[index].flatMap(({ candidates }) => candidates),
     })))
     await lockAppointmentSchedulingBusySources(tx, scheduledItems.map(({ therapistId }) => therapistId))
-    const allocations = await allocateLockedCalendarResources(tx, practiceId,
+    const allocations = await allocateLockedCalendarResourceWindows(tx, practiceId,
       (couplesBooking ? scheduledItems.slice(0, 1) : scheduledItems).map(({ startsAt, endsAt }, index) => ({
         startsAt, endsAt, requirements: requirements[index], heldIds: exactOpening?.heldResourceIds?.[index],
+        heldWindows: exactOpening?.heldResourceWindows?.[index],
       })), exactOpening?.heldNoticeId)
-    const allocatedItems = scheduledItems.map((scheduled, index) => ({
-      ...scheduled, resourceIds: allocations[couplesBooking ? 0 : index],
-    }))
+    const allocatedItems = scheduledItems.map((scheduled, index) => {
+      const resourceBookings = allocations[couplesBooking ? 0 : index]
+      return { ...scheduled, resourceBookings, resourceIds: resourceBookings.map(({ resourceId }) => resourceId) }
+    })
     const staffRecipients = await tx.practiceMembership.findMany({
       where: {
         practiceId,
@@ -1260,7 +1262,7 @@ async function createBookingSequenceMutation({
       }
     }
 
-    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds }] of allocatedItems.entries()) {
+    for (const [index, { item, variant, provider, startsAt: itemStartsAt, endsAt: itemEndsAt, resourceIds, resourceBookings }] of allocatedItems.entries()) {
       const snapshot = serviceSnapshotForCreate(variant)
       await lockAppointmentSchedulingRows(tx, {
         practiceId,
@@ -1365,7 +1367,7 @@ async function createBookingSequenceMutation({
       const heldNoticeId = exactOpening?.heldNoticeId
       await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt,
         excludeWaitlistNoticeId: heldNoticeId })
-      await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt,
+      await assertNoResourceWindowConflict({ db: tx, windows: resourceBookings,
         excludeEventId: couplesLeadEventId,
         excludeWaitlistNoticeId: heldNoticeId })
 
@@ -1460,12 +1462,7 @@ async function createBookingSequenceMutation({
 
       if (resourceIds.length > 0) {
         await tx.calendarResourceBooking.createMany({
-          data: resourceIds.map((resourceId) => ({
-            eventId: event.id,
-            resourceId,
-            startsAt: itemStartsAt,
-            endsAt: itemEndsAt,
-          })),
+          data: resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
           skipDuplicates: true,
         })
       }

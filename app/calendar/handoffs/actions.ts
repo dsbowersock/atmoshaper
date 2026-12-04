@@ -11,7 +11,7 @@ import { notifyPracticeDepartureClients } from "@/lib/practice-departure-mail"
 import { prisma } from "@/lib/prisma"
 import { withSupporterSponsorshipTransaction } from "@/lib/supporter-sponsorship/transaction"
 import { fieldString } from "../actions/access"
-import { assertNoCalendarEventConflict, assertNoResourceConflict, assertProviderAvailability, lockAppointmentSchedulingRows } from "../actions/availability"
+import { assertNoCalendarEventConflict, assertNoResourceWindowConflict, assertProviderAvailability, lockAppointmentSchedulingRows } from "../actions/availability"
 import { revalidateCalendarRoutes } from "../actions/revalidation"
 
 /** Applies a signed-in or guest submission only against the current notice revision. */
@@ -63,7 +63,7 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
         }
         await assertProviderAvailability({ db: tx, practiceId, therapistId, startsAt, endsAt, timezone: practice.timezone })
         await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt, excludeEventId: eventId })
-        await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt, excludeEventId: eventId })
+        await assertNoResourceWindowConflict({ db: tx, windows: event.resourceBookings, excludeEventId: eventId })
       } catch {
         throw new RejectedDepartureWrite("reassignment-unavailable")
       }

@@ -48,7 +48,12 @@ export async function saveResourcePool(_: FormStatus, data: FormData): Promise<F
         data: selected.map((resourceId) => ({ poolId, resourceId })), skipDuplicates: true,
       })
       const services = await tx.serviceType.findMany({
-        where: { practiceId, active: true, variants: { some: { active: true, resourcePoolRequirements: { some: { poolId } } } } },
+        where: {
+          practiceId, active: true, OR: [
+            { variants: { some: { active: true, resourcePoolRequirements: { some: { poolId } } } } },
+            { roomMove: { firstPoolId: poolId } }, { roomMove: { secondPoolId: poolId } },
+          ],
+        },
         select: { id: true, couplesBooking: true },
       })
       for (const service of services) await assertServiceResourceRequirements(tx, service.id, practiceId, service.couplesBooking)
