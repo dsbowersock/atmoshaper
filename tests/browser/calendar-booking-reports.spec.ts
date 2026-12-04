@@ -32,10 +32,10 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
   const east = `east-${run}`
   const west = `west-${run}`
   const service = `service-${run}`
-  const contacts = ["Private repeat contact", "Private hidden-history contact", "Private report contact"].map((displayName, index) => ({
+  const contacts = ["Private repeat contact", "Private hidden-history contact", "Private report contact", "Private imported contact"].map((displayName, index) => ({
     id: `private-${index}-${run}`, displayName, email: `private-${index}-${run}@example.invalid`,
   }))
-  const [repeat, hidden, fresh] = contacts
+  const [repeat, hidden, fresh, importedContact] = contacts
   const reportPath = `/calendar/reports?practice=${practiceId}&from=${past}&through=${future}`
   const calendarPath = `/calendar?practice=${practiceId}&date=${future}`
   const scopedView = (id: string) => ({ allLocations: false, unassigned: false, locationIds: [id] })
@@ -58,6 +58,7 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
       ] },
       fixedLocations: { create: [{ id: east, name: "East report venue", timezone: timeZone, weeklyHours: [] },
         { id: west, name: "Hidden west report venue", timezone: timeZone, weeklyHours: [] }] },
+      providerBookingPolicies: { create: { providerUserId: therapist.id, publiclyBookable: false } },
       serviceTypes: { create: { id: service, name: "Private fixture service", durationMinutes: 30 } },
       clients: { create: contacts },
       availabilityRules: { create: [
@@ -101,7 +102,7 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
     const pastVisit = await book({ title: "Private first repeat visit", date: history, start: minutes(9), status: "COMPLETED", client: repeat.id })
     await book({ title: "Private prior west visit", date: history, start: minutes(10), status: "COMPLETED", client: hidden.id, venue: west })
     const imported = await book({ title: "Private imported appointment", date: past, start: minutes(9, 10), status: "COMPLETED",
-      before: 10, after: 10, staffCreated: true })
+      before: 10, after: 10, staffCreated: true, client: importedContact.id })
     await prisma.calendarAuditLog.create({ data: { practiceId, eventId: imported.id, action: CALENDAR_APPOINTMENT_IMPORT_ACTION } })
     await book({ title: "Private missed appointment", date: past, start: minutes(10), status: "NO_SHOW" })
     const moved = await book({ title: "Private cancelled appointment", date: future, start: minutes(8), status: "CANCELLED",
@@ -150,7 +151,7 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
 
     await page.getByLabel("Through", { exact: true }).fill(history)
     await page.getByRole("button", { name: "Update report" }).click()
-    await expect(page.getByRole("alert")).toContainText("Choose a valid range")
+    await expect(page.locator("main:visible").getByRole("alert")).toContainText("Choose a valid range")
     await expect(page.getByRole("heading", { name: "Appointment outcomes" })).toHaveCount(0)
 
     const operatorPage = await otherContext.newPage()
@@ -192,6 +193,7 @@ function offsetDay(date: string, days: number) {
 
 async function expectTotals(page: Page, totals: Record<string, number | string>) {
   for (const [label, value] of Object.entries(totals)) {
-    await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("..").locator("dd")).toHaveText(String(value))
+    const metric = page.locator("main:visible dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("..").locator("dd:visible")
+    await expect.poll(() => metric.allTextContents()).toEqual([String(value)])
   }
 }

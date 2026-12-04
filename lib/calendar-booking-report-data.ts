@@ -2,7 +2,6 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { STAFF_ROLES } from "@/app/calendar/actions/access"
-import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { availabilityIntervalBounds, calendarDateParts } from "@/lib/calendar"
 import { resolveAvailabilityForDate } from "@/lib/calendar-availability"
 import { buildBookingReport, calendarBookingReportRange } from "@/lib/calendar-booking-report"
@@ -25,7 +24,7 @@ export async function readCalendarBookingReport(userId: string, practiceId: unkn
       where: { userId, practiceId, role: { in: [...STAFF_ROLES] } },
       select: {
         practiceId: true, role: true, calendarAccessOverride: true,
-        practice: { select: { name: true, timezone: true, calendarRoleDefaults: true, bookingPolicy: { select: { publicRosterConfigured: true } } } },
+        practice: { select: { name: true, timezone: true, calendarRoleDefaults: true } },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
@@ -47,7 +46,7 @@ export async function readCalendarBookingReport(userId: string, practiceId: unkn
     // Provider schedules are practice-wide. A partial location grant cannot
     // reveal hours or a denominator that includes capacity at other locations.
     const schedules = view.allLocations && view.unassigned
-      ? await readReportSchedules(db, scope.practiceId, practice.bookingPolicy?.publicRosterConfigured ?? false, scope.timeZone, range)
+      ? await readReportSchedules(db, scope.practiceId, scope.timeZone, range)
       : null
     return { ...scope, state: "ready" as const, range, report: buildBookingReport({ range, now, bookings, schedules }) }
   }, { isolationLevel: "RepeatableRead" })
@@ -114,16 +113,12 @@ async function readReportBookings(db: Prisma.TransactionClient, practiceId: stri
   })
 }
 
-/** Resolve the same practice-local provider rules used when finding bookable times. */
-async function readReportSchedules(db: Prisma.TransactionClient, practiceId: string, configured: boolean, timeZone: string, range: ReportRange) {
+/** Include Calendar providers who take staff bookings. Resolve their local hours using the booking rules. */
+async function readReportSchedules(db: Prisma.TransactionClient, practiceId: string, timeZone: string, range: ReportRange) {
   const members = await db.practiceMembership.findMany({
     where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true },
   })
-  const policies = await db.providerBookingPolicy.findMany({
-    where: { practiceId }, select: { providerUserId: true, publiclyBookable: true, practitionerSlug: true },
-  })
-  const policyByProvider = new Map(policies.map((policy) => [policy.providerUserId, policy]))
-  const providerIds = members.map(({ userId }) => userId).filter((id) => isPublicBookingProvider(configured, policyByProvider.get(id)))
+  const providerIds = members.map(({ userId }) => userId)
   const scope = { practiceId, therapistId: { in: providerIds } }
   const [rules, schedules, overrides] = await Promise.all([
     db.therapistAvailabilityRule.findMany({
