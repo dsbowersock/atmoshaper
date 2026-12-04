@@ -23,6 +23,7 @@ export type ServiceVariantForScheduling = Prisma.ServiceVariantGetPayload<{
 }>
 
 export async function getServiceVariantForScheduling({
+  db = prisma,
   practiceId,
   serviceVariantId,
   serviceTypeId,
@@ -30,6 +31,7 @@ export async function getServiceVariantForScheduling({
   clientVisible = false,
   classEligible = false,
 }: {
+  db?: Prisma.TransactionClient
   practiceId: string
   serviceVariantId?: string
   serviceTypeId?: string
@@ -37,7 +39,7 @@ export async function getServiceVariantForScheduling({
   clientVisible?: boolean
   classEligible?: boolean
 }) {
-  const variant = await prisma.serviceVariant.findFirst({
+  const variant = await db.serviceVariant.findFirst({
     where: {
       ...(serviceVariantId ? { id: serviceVariantId } : {}),
       ...(serviceTypeId ? { serviceTypeId } : {}),
@@ -72,11 +74,13 @@ export async function getServiceVariantForScheduling({
 }
 
 export async function getServiceVariantsForScheduling({
+  db = prisma,
   practiceId,
   serviceVariantIds,
   providerUserId,
   clientVisible = false,
 }: {
+  db?: Prisma.TransactionClient
   practiceId: string
   serviceVariantIds: string[]
   providerUserId: string
@@ -88,7 +92,7 @@ export async function getServiceVariantsForScheduling({
   }
 
   const variants = await Promise.all(uniqueIds.map((serviceVariantId) => (
-    getServiceVariantForScheduling({ practiceId, serviceVariantId, providerUserId, clientVisible })
+    getServiceVariantForScheduling({ db, practiceId, serviceVariantId, providerUserId, clientVisible })
   )))
 
   return variants

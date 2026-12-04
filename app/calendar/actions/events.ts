@@ -9,7 +9,7 @@ import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, isAppoi
 import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 
 import { redirect, unstable_rethrow } from "next/navigation"
-import { Prisma } from "@prisma/client"
+import { Prisma, type PracticeFixedLocation } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
@@ -55,7 +55,7 @@ import {
   lockAppointmentSchedulingBusySources,
   sweepAppointmentSchedulingPrepayments,
 } from "./availability"
-import { configuredRoomMove } from "@/lib/calendar-resource-allocation.js"
+import { configuredRoomMove, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
 import { allocateLockedCalendarResources, allocateLockedCalendarResourceWindows, combinedStaffResourceRequirements, lockServiceResourceCatalog, staffAppointmentResourceSlots } from "./resource-allocation"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
@@ -66,6 +66,7 @@ import {
   serviceCompositionEndTime,
   serviceCompositionForCreate,
   serviceSnapshotForCreate,
+  type ServiceVariantForScheduling,
 } from "./service-catalog"
 import type { AppointmentActionState } from "./types"
 import { getWalkInForChange, walkInQueuePath, WalkInQueueError } from "../walk-ins/queue"
@@ -77,7 +78,7 @@ const NEW_APPOINTMENT_CLIENT_VALUE = "__new_client__"
  * Existing client ids stay scoped to the practice; ad hoc client details create
  * or update the account/client pair needed by the scheduling write.
  */
-async function ensureAppointmentPracticeClient(
+export async function ensureAppointmentPracticeClient(
   tx: Prisma.TransactionClient,
   {
     practiceId,
@@ -156,6 +157,115 @@ async function ensureAppointmentPracticeClient(
   })
 }
 
+type StaffAppointmentWrite = {
+  practiceId: string
+  therapistId: string
+  userId: string
+  venue: PracticeFixedLocation | null
+  timezone: string
+  notes: string | null
+  serviceVariants: ServiceVariantForScheduling[]
+  startsAt: Date
+  endsAt: Date
+  clientStartsAt: Date
+  clientEndsAt: Date
+  resourceBookings: ResourceBookingWindow[]
+  series?: { seriesId: string; seriesPosition: number }
+}
+
+/** Writes one already-checked staff reservation and snapshots its agreed terms independently. */
+export async function writeStaffAppointment(
+  tx: Prisma.TransactionClient,
+  { practiceId, therapistId, userId, venue, timezone, notes, serviceVariants, startsAt, endsAt,
+    clientStartsAt, clientEndsAt, resourceBookings, series }: StaffAppointmentWrite,
+  practiceClient: { id: string; userId: string | null },
+) {
+  const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
+  const composition = serviceCompositionForCreate(serviceVariants)
+  const snapshot = composition.primary
+  const massageCapacityItems = composition.items.map((item, index) => (
+    serviceVariants[index]?.serviceType.countsTowardMassageCapacity ? (item.serviceDurationMinutes ?? 0) : 0
+  ))
+  const massageCapacityMinutes = massageCapacityItems.reduce((sum, minutes) => sum + minutes, 0)
+  const title = composition.items.length > 1 ? `${snapshot.serviceName} + ${composition.items.length - 1} more` : snapshot.serviceName
+  const plan = buildCalendarCreationPlan({
+    flow: "APPOINTMENT",
+    practiceId,
+    actorUserId: userId,
+    targetUserId: therapistId,
+    startsAt,
+    endsAt,
+    title,
+    timezone,
+    visibility: "PRACTICE",
+  })
+  const event = await tx.calendarEvent.create({
+    data: plan.event as Prisma.CalendarEventUncheckedCreateInput,
+  })
+
+  const appointment = await tx.appointment.create({
+    data: {
+      eventId: event.id,
+      practiceId,
+      therapistId,
+      ...ownership,
+      ...snapshot,
+      ...series,
+      ...(venue && {
+        fixedLocationId: venue.id, bookingLocation: venue.name, bookingLocationAddress: venue.address,
+        bookingTimezone: venue.timezone, bookingLocationVersion: venue.updatedAt,
+        bookingLocationHours: venue.weeklyHours as Prisma.InputJsonValue,
+      }),
+      practiceClientId: practiceClient.id,
+      serviceTypeId: String(snapshot.serviceTypeId ?? serviceVariants[0].serviceTypeId),
+      serviceVariantId: String(snapshot.serviceVariantId ?? serviceVariants[0].id),
+      createdById: userId,
+      startsAt: clientStartsAt,
+      endsAt: clientEndsAt,
+      status: "CONFIRMED",
+      source: "THERAPIST_CREATED",
+      massageCapacityMinutes,
+      notes,
+      serviceItems: {
+        create: composition.items.map((item, index) => ({
+          serviceTypeId: item.serviceTypeId ?? undefined,
+          serviceVariantId: item.serviceVariantId ?? undefined,
+          sortOrder: item.sortOrder,
+          massageCapacityMinutes: massageCapacityItems[index] ?? 0,
+          serviceName: item.serviceName,
+          serviceVariantName: item.serviceVariantName,
+          serviceCategory: item.serviceCategory,
+          serviceColor: item.serviceColor,
+          serviceDurationMinutes: item.serviceDurationMinutes,
+          serviceProcessingMinutes: item.serviceProcessingMinutes,
+          serviceBufferBeforeMinutes: item.serviceBufferBeforeMinutes,
+          serviceBufferAfterMinutes: item.serviceBufferAfterMinutes,
+          servicePriceCents: item.servicePriceCents,
+          serviceCurrency: item.serviceCurrency,
+        })),
+      },
+    },
+  })
+
+  const resourceIds = [...new Set(resourceBookings.map(({ resourceId }) => resourceId))]
+  if (resourceIds.length > 0) {
+    await tx.calendarResourceBooking.createMany({
+      data: resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
+      skipDuplicates: true,
+    })
+  }
+
+  await writeCalendarAuditAndNotifications(tx, {
+    practiceId,
+    eventId: event.id,
+    actorUserId: userId,
+    action: plan.auditAction,
+    recipientUserIds: [practiceClient.userId, therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
+    payload: { title, serviceCount: composition.items.length, therapistId, practiceClientId: practiceClient.id, resourceIds },
+  })
+  return { eventId: event.id, appointmentId: appointment.id }
+}
+
 async function createAppointmentMutation(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -189,25 +299,7 @@ async function createAppointmentMutation(formData: FormData) {
     ? await getServiceVariantsForScheduling({ practiceId, serviceVariantIds, providerUserId: therapistId })
     : [await getServiceVariantForScheduling({ practiceId, serviceTypeId, providerUserId: therapistId })]
 
-  const composition = serviceCompositionForCreate(serviceVariants)
   const endsAt = serviceCompositionEndTime(startsAt, serviceVariants)
-  const snapshot = composition.primary
-  const massageCapacityItems = composition.items.map((item, index) => (
-    serviceVariants[index]?.serviceType.countsTowardMassageCapacity ? (item.serviceDurationMinutes ?? 0) : 0
-  ))
-  const massageCapacityMinutes = massageCapacityItems.reduce((sum, minutes) => sum + minutes, 0)
-  const title = composition.items.length > 1 ? `${snapshot.serviceName} + ${composition.items.length - 1} more` : snapshot.serviceName
-  const plan = buildCalendarCreationPlan({
-    flow: "APPOINTMENT",
-    practiceId,
-    actorUserId: userId,
-    targetUserId: therapistId,
-    startsAt,
-    endsAt,
-    title,
-    timezone: appointmentTimezone,
-    visibility: "PRACTICE",
-  })
   let createdEventId = ""
 
   await prisma.$transaction(async (tx) => {
@@ -249,7 +341,6 @@ async function createAppointmentMutation(formData: FormData) {
         throw new WalkInQueueError("The location is closed during part of this appointment.")
       }
     }
-    const ownership = await snapshotAppointmentOwnership(tx, practiceId, therapistId)
     await assertProviderAvailability({
       db: tx,
       practiceId,
@@ -262,7 +353,6 @@ async function createAppointmentMutation(formData: FormData) {
     })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: therapistId, startsAt, endsAt })
     const resourceBookings = (await allocateLockedCalendarResourceWindows(tx, practiceId, resourceSlots)).flat()
-    const resourceIds = [...new Set(resourceBookings.map(({ resourceId }) => resourceId))]
     await assertNoResourceWindowConflict({ db: tx, windows: resourceBookings })
 
     // A name-only arrival needs a practice client record for the appointment, without an account.
@@ -277,80 +367,22 @@ async function createAppointmentMutation(formData: FormData) {
       phone: newClientPhone,
     })
 
-    const event = await tx.calendarEvent.create({
-      data: plan.event as Prisma.CalendarEventUncheckedCreateInput,
-    })
-    createdEventId = event.id
-
     const phased = variants.some(configuredRoomMove)
     const finalVariant = serviceVariants[serviceVariants.length - 1]
     const clientStartsAt = phased ? new Date(+startsAt + serviceVariants[0].bufferBeforeMinutes * 60_000) : startsAt
     const clientEndsAt = phased ? new Date(+endsAt - (finalVariant.bufferAfterMinutes + finalVariant.processingMinutes) * 60_000) : endsAt
-    const appointment = await tx.appointment.create({
-      data: {
-        eventId: event.id,
-        practiceId,
-        therapistId,
-        ...ownership,
-        ...snapshot,
-        ...(venue && {
-          fixedLocationId: venue.id, bookingLocation: venue.name, bookingLocationAddress: venue.address,
-          bookingTimezone: venue.timezone, bookingLocationVersion: venue.updatedAt,
-          bookingLocationHours: venue.weeklyHours as Prisma.InputJsonValue,
-        }),
-        practiceClientId: practiceClient.id,
-        serviceTypeId: String(snapshot.serviceTypeId ?? serviceVariants[0].serviceTypeId),
-        serviceVariantId: String(snapshot.serviceVariantId ?? serviceVariants[0].id),
-        createdById: userId,
-        startsAt: clientStartsAt,
-        endsAt: clientEndsAt,
-        status: "CONFIRMED",
-        source: "THERAPIST_CREATED",
-        massageCapacityMinutes,
-        notes,
-        serviceItems: {
-          create: composition.items.map((item, index) => ({
-            serviceTypeId: item.serviceTypeId ?? undefined,
-            serviceVariantId: item.serviceVariantId ?? undefined,
-            sortOrder: item.sortOrder,
-            massageCapacityMinutes: massageCapacityItems[index] ?? 0,
-            serviceName: item.serviceName,
-            serviceVariantName: item.serviceVariantName,
-            serviceCategory: item.serviceCategory,
-            serviceColor: item.serviceColor,
-            serviceDurationMinutes: item.serviceDurationMinutes,
-            serviceProcessingMinutes: item.serviceProcessingMinutes,
-            serviceBufferBeforeMinutes: item.serviceBufferBeforeMinutes,
-            serviceBufferAfterMinutes: item.serviceBufferAfterMinutes,
-            servicePriceCents: item.servicePriceCents,
-            serviceCurrency: item.serviceCurrency,
-          })),
-        },
-      },
-    })
-
-    if (resourceIds.length > 0) {
-      await tx.calendarResourceBooking.createMany({
-        data: resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
-        skipDuplicates: true,
-      })
-    }
-
-    await writeCalendarAuditAndNotifications(tx, {
-      practiceId,
-      eventId: event.id,
-      actorUserId: userId,
-      action: plan.auditAction,
-      recipientUserIds: [practiceClient.userId, therapistId].filter((recipientUserId): recipientUserId is string => Boolean(recipientUserId)),
-      payload: { title, serviceCount: composition.items.length, therapistId, practiceClientId: practiceClient.id, resourceIds },
-    })
+    const { eventId, appointmentId } = await writeStaffAppointment(tx, {
+      practiceId, therapistId, userId, venue, timezone: appointmentTimezone, notes, serviceVariants,
+      startsAt, endsAt, clientStartsAt, clientEndsAt, resourceBookings,
+    }, practiceClient)
+    createdEventId = eventId
     if (arrival) {
       await tx.practiceWalkIn.update({
         where: { id: arrival.id },
-        data: { status: "BOOKED", appointmentId: appointment.id },
+        data: { status: "BOOKED", appointmentId },
       })
     } else {
-      await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+      await closeConfirmedBookingWaitlistEntries(tx, appointmentId)
     }
   })
 

@@ -1,3 +1,4 @@
+import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import { ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import assert from "node:assert/strict"
@@ -112,6 +113,7 @@ function fixture() {
     "@/lib/calendar-sync-conflicts": {},
     "@/lib/calendar-flows": {},
     "@/lib/practitioner-calendar-lock": {},
+    "@/lib/practice-payments/booking-prepayment.js": bookingPrepayment,
     "@/lib/practice-payments/booking-prepayment-service": {},
     "./access": {},
     "@/lib/prisma": { prisma },

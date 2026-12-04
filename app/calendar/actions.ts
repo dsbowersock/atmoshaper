@@ -1,5 +1,6 @@
 "use server"
 
+import { processAppointmentSeries } from "./actions/appointment-series"
 import {
   saveBookingPolicy,
   saveProviderBookingPolicy,
@@ -127,6 +128,7 @@ export async function createAppointmentFormAction(
   previousState: AppointmentActionState,
   formData: FormData,
 ): Promise<AppointmentActionState> {
+  if (formData.get("seriesIntent") || formData.get("appointmentRepeat")) return processAppointmentSeries(formData)
   return createAppointmentForm(previousState, formData)
 }
 

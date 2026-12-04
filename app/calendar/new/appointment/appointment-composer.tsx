@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useMemo, useState } from "react"
+import { startTransition, useActionState, useMemo, useState, type FormEvent } from "react"
 import { AlertTriangle, Plus, X } from "lucide-react"
 import { createAppointmentFormAction } from "@/app/calendar/actions"
 import type { AppointmentActionState } from "@/app/calendar/actions/types"
@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { MAX_APPOINTMENT_OCCURRENCES } from "@/lib/appointment-series-schedule"
+import { AppointmentSeriesPreview } from "./appointment-series-preview"
 import { Textarea } from "@/components/ui/textarea"
 
 type TherapistOption = {
@@ -79,6 +81,11 @@ export function AppointmentComposer({
   const timezone = locations.find(({ id }) => id === locationId)?.timezone ?? practiceTimezone
   const [startsAt, setStartsAt] = useState(timezone === practiceTimezone ? defaultStartsAt : "")
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(services[0]?.id ? [services[0].id] : [])
+  const [repeat, setRepeat] = useState("")
+  const [count, setCount] = useState("4")
+  const [draftVersion, setDraftVersion] = useState(0)
+  const [clientDraft, setClientDraft] = useState({ name: "", email: "", phone: "" })
+  const [notes, setNotes] = useState("")
   const creatingClient = clientId === NEW_CLIENT_VALUE
   const selectedClient = creatingClient ? null : clients.find((client) => client.id === clientId)
   const selectedServices = services.filter((service) => selectedServiceIds.includes(service.id))
@@ -94,7 +101,18 @@ export function AppointmentComposer({
   const currency = selectedServices[0]?.currency ?? "USD"
   const overrideKey = `${therapistId}|${locationId}|${startsAt}|${selectedServiceIds.join(",")}`
   const [actionState, formAction, isPending] = useActionState(createAppointmentFormAction, INITIAL_ACTION_STATE)
-  const outsideAvailabilityReady = !walkIn && actionState.status === "outside-availability" && actionState.overrideKey === overrideKey
+  const seriesKey = JSON.stringify([overrideKey, clientId, repeat, count, draftVersion])
+  const preview = actionState.overrideKey === seriesKey ? actionState.preview : undefined
+  const outsideAvailabilityReady = !walkIn && !repeat && actionState.status === "outside-availability" && actionState.overrideKey === overrideKey
+
+  function submitSeries(event: FormEvent<HTMLFormElement>) {
+    if (!repeat) return
+    // Preview and stale-save responses keep the exact form staff reviewed. React's
+    // automatic form reset can reset native selects even when their state is controlled.
+    event.preventDefault()
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter)
+    startTransition(() => formAction(data))
+  }
 
   function toggleService(serviceId: string) {
     setSelectedServiceIds((current) => {
@@ -106,10 +124,14 @@ export function AppointmentComposer({
   }
 
   return (
-    <form action={formAction} className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
+    <form action={formAction} onSubmit={submitSeries} className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]" onChange={(event) => {
+      if (event.target instanceof HTMLInputElement && event.target.name === "appointmentOccurrence") return
+      setDraftVersion((version) => version + 1)
+    }}>
       <input type="hidden" name="practiceId" value={practiceId} />
       {walkIn && <input type="hidden" name="walkInId" value={walkIn.id} />}
       <input type="hidden" name="overrideKey" value={overrideKey} />
+      {repeat && <input type="hidden" name="seriesKey" value={seriesKey} />}
       <input type="hidden" name="allowOutsideAvailability" value={outsideAvailabilityReady ? "true" : "false"} />
       {/* The retry uses the selected venue even if the form action resets the native select. */}
       <input type="hidden" name="fixedLocationId" value={locationId} />
@@ -149,15 +171,15 @@ export function AppointmentComposer({
               <div className="grid gap-4 rounded-md border border-border/70 bg-background/60 p-3 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="newClientName">New client name</Label>
-                  <Input id="newClientName" name="newClientName" placeholder="Client name" required />
+                  <Input id="newClientName" name="newClientName" placeholder="Client name" value={clientDraft.name} onChange={(event) => setClientDraft({ ...clientDraft, name: event.currentTarget.value })} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="newClientEmail">Email</Label>
-                  <Input id="newClientEmail" name="newClientEmail" type="email" placeholder="client@example.com" />
+                  <Input id="newClientEmail" name="newClientEmail" type="email" placeholder="client@example.com" value={clientDraft.email} onChange={(event) => setClientDraft({ ...clientDraft, email: event.currentTarget.value })} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="newClientPhone">Phone</Label>
-                  <Input id="newClientPhone" name="newClientPhone" type="tel" placeholder="Optional" />
+                  <Input id="newClientPhone" name="newClientPhone" type="tel" placeholder="Optional" value={clientDraft.phone} onChange={(event) => setClientDraft({ ...clientDraft, phone: event.currentTarget.value })} />
                 </div>
               </div>
             ) : null}
@@ -225,7 +247,29 @@ export function AppointmentComposer({
                 </div>
               </div>
             </div>
-            {outsideCommonHours ? (
+            {!walkIn && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="appointment-repeat">Repeat appointment</Label>
+                  <select id="appointment-repeat" name="appointmentRepeat" value={repeat}
+                    className="block w-full rounded-md border bg-background p-2"
+                    onChange={(event) => setRepeat(event.currentTarget.value)}>
+                    <option value="">Does not repeat</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="every-other-week">Every other week</option>
+                  </select>
+                </div>
+                {repeat && <div className="space-y-2">
+                  <Label htmlFor="appointment-count">Number of appointments</Label>
+                  <Input id="appointment-count" name="appointmentCount" type="number" min={2} max={MAX_APPOINTMENT_OCCURRENCES}
+                    value={count} onChange={(event) => setCount(event.currentTarget.value)} required />
+                </div>}
+                {repeat && <p className="text-sm text-muted-foreground md:col-span-2">
+                  Enter the client’s start time. Preparation, processing, and cleanup are reserved separately.
+                </p>}
+              </div>
+            )}
+            {outsideCommonHours && !repeat ? (
               <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
                 <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-500" />
                 <span>This time is outside common working hours. Provider availability and conflicts are checked when you save.</span>
@@ -245,14 +289,24 @@ export function AppointmentComposer({
             ) : null}
             {!walkIn && <div className="space-y-2">
               <Label htmlFor="notes">Operational notes</Label>
-              <Textarea id="notes" name="notes" placeholder="Room setup, arrival instructions, or other non-clinical scheduling notes." />
+              <Textarea id="notes" name="notes" placeholder="Room setup, arrival instructions, or other non-clinical scheduling notes."
+                value={notes} onChange={(event) => setNotes(event.currentTarget.value)} />
             </div>}
           </CardContent>
         </Card>
-        <Button type="submit" className="bg-primary hover:bg-brand-orange-glow" disabled={isPending}>
-          <Plus className="mr-2 h-4 w-4" />
-          {walkIn ? "Book walk-in" : outsideAvailabilityReady ? "Create outside availability" : "Create appointment"}
-        </Button>
+        {repeat ? (
+          <>
+            <Button type="submit" name="seriesIntent" value="preview" disabled={isPending}>
+              Preview series
+            </Button>
+            {preview && <AppointmentSeriesPreview key={preview.token} preview={preview} isPending={isPending} />}
+          </>
+        ) : (
+          <Button type="submit" className="bg-primary hover:bg-brand-orange-glow" disabled={isPending}>
+            <Plus className="mr-2 h-4 w-4" />
+            {walkIn ? "Book walk-in" : outsideAvailabilityReady ? "Create outside availability" : "Create appointment"}
+          </Button>
+        )}
       </div>
 
       <Card className={`${appSurfaceClassName} h-fit`}>

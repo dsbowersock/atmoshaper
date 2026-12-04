@@ -1,3 +1,4 @@
+import { appointmentSeriesPath } from "../lib/appointment-series-display.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
@@ -135,7 +136,7 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {
     "./actions/setup": setup, "./actions/booking": {}, "./actions/public-booking": {}, "./actions/preferences": {},
-    "./actions/events": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
+    "./actions/events": {}, "./actions/appointment-series": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
     "@/lib/service-variant-editor": {},
   })
   return { prisma, access, actions, getCurrentSession, get state() { return structuredClone(state) } }
@@ -237,6 +238,7 @@ function fixturePage(app) {
     "@/lib/appointment-progress": appointmentProgress,
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/appointment-series-display": { appointmentSeriesPath },
     "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },

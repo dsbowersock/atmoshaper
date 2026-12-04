@@ -84,6 +84,7 @@ type WorkspaceEvent = {
     clientLabel?: string | null
     couplesBooking?: boolean
     couplesChangeHref?: string
+    appointmentSeriesHref?: string
     couplesNeedsCoverage?: boolean
     locationLabel?: string | null
     resourceNames?: string[]
@@ -526,17 +527,25 @@ export function CalendarWorkspace({
           }}
           eventContent={(arg) => (
             <div className="flex min-w-0 flex-col gap-1 px-1 py-0.5 text-[11px] leading-tight">
-              {arg.event.extendedProps.appointmentProgress ? (
-                <button type="button" aria-label={`Appointment progress for ${arg.event.title}`}
-                  className="truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    appointmentProgressTrigger.current = event.currentTarget
-                    setOpenedAppointmentId(arg.event.id)
-                  }}>
-                  {arg.event.title}
-                </button>
-              ) : <div className="truncate font-semibold">{arg.event.title}</div>}
+              <div className="flex min-w-0 items-baseline gap-1">
+                {arg.event.extendedProps.appointmentProgress ? (
+                  <button type="button" aria-label={`Appointment progress for ${arg.event.title}`}
+                    className="min-w-0 flex-1 truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      appointmentProgressTrigger.current = event.currentTarget
+                      setOpenedAppointmentId(arg.event.id)
+                    }}>
+                    {arg.event.title}
+                  </button>
+                ) : <div className="min-w-0 flex-1 truncate font-semibold">{arg.event.title}</div>}
+                {arg.event.extendedProps.appointmentSeriesHref && (
+                  <Link href={arg.event.extendedProps.appointmentSeriesHref} aria-label="Appointment series"
+                    className="shrink-0 underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
+                    Series
+                  </Link>
+                )}
+              </div>
               {arg.event.extendedProps.appointmentProgress && arg.event.extendedProps.appointmentProgress.state !== "SCHEDULED" && (
                 <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
                   {appointmentProgressLabel(arg.event.extendedProps.appointmentProgress.state)}
