@@ -20,14 +20,16 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   creditReceipt?: BookingCreditReceipt
 }) {
   const [creditValue, setCreditValue] = useState("")
-  const [result, submit, pending] = useActionState(async (previous: ClassActionState, form: FormData): Promise<ClassActionState> => {
+  const reserve = reserveClassSeat.bind(null, practiceId, classId, startsAt, endsAt)
+  const reserveWithRecovery = async (previous: ClassActionState, form: FormData): Promise<ClassActionState> => {
     try {
-      return await reserveClassSeat(practiceId, classId, startsAt, endsAt, previous, form)
+      return await reserve(previous, form)
     } catch {
       // The server may have committed before the connection was lost.
       return { status: "error", message: "Could not verify the seat. Try again." }
     }
-  }, { status: "idle" })
+  }
+  const [result, submit, pending] = useActionState(creditChoices ? reserveWithRecovery : reserve, { status: "idle" })
 
   if (reserved || result.status === "reserved") {
     const credit = result.credit ?? creditReceipt
@@ -42,7 +44,7 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   return (
     <form action={submit} className="space-y-2">
       <p className="text-sm">{remaining} {remaining === 1 ? "seat available" : "seats available"}</p>
-      {creditChoices && <BookingCreditSelectionField choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} />}
+      {creditChoices && <BookingCreditSelectionField choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} required />}
       <Button type="submit" size="sm" disabled={pending || Boolean(creditChoices && !creditValue)}>
         {pending ? "Reserving…" : creditChoices ? "Reserve with credit" : dropIn ? "Reserve a drop-in seat" : "Reserve a seat"}
       </Button>

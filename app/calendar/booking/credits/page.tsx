@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { CalendarOperatorShell } from "@/app/calendar/calendar-operator-shell"
 import { AppSurface } from "@/components/ui/app-surface"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
+import { bookingCreditCurrency } from "@/lib/practice-payments/booking-credit-terms"
 import { canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
@@ -40,7 +41,7 @@ export default async function BookingCreditsPage({ searchParams }: { searchParam
     return [
       ...(service.bookingRole === "PRIMARY" && service.clientVisible && variant.clientVisible && (variant.priceCents ?? 0) > 0
         ? [{ value: `APPOINTMENT:${variant.id}`, label: `Appointment · ${label}` }] : []),
-      ...(service.classEligible && variant.currency === "USD" ? [{ value: `CLASS:${variant.id}`, label: `Class · ${label}` }] : []),
+      ...(service.classEligible && bookingCreditCurrency(variant.currency) === "USD" ? [{ value: `CLASS:${variant.id}`, label: `Class · ${label}` }] : []),
     ]
   }))
   return (

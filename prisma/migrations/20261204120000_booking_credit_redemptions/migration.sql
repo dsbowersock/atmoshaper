@@ -16,6 +16,8 @@ CREATE TABLE "BookingCredit" (
     "label" TEXT NOT NULL,
     "serviceVariantId" TEXT NOT NULL,
     "merchantKey" TEXT NOT NULL,
+    "merchantProvider" TEXT NOT NULL,
+    "merchantRef" TEXT NOT NULL,
     "currency" TEXT NOT NULL,
     "purchasedUnits" INTEGER NOT NULL,
     "remainingUnits" INTEGER NOT NULL,
@@ -36,6 +38,8 @@ CREATE TABLE "BookingCreditRedemption" (
     "merchantPracticeId" TEXT NOT NULL,
     "merchantLabel" TEXT NOT NULL,
     "merchantKey" TEXT NOT NULL,
+    "merchantProvider" TEXT NOT NULL,
+    "merchantRef" TEXT NOT NULL,
     "amountCents" INTEGER NOT NULL,
     "currency" TEXT NOT NULL,
     "remainingUnits" INTEGER NOT NULL,
@@ -92,3 +96,10 @@ ALTER TABLE "BookingCreditRedemption" ADD CONSTRAINT "BookingCreditRedemption_va
     OR ("target" = 'CLASS' AND "bookingGroupId" IS NULL
       AND ("classEnrollmentId" IS NULL OR "classEnrollmentId" = "commitmentId"))
   ));
+
+ALTER TABLE "BookingCredit" ADD CONSTRAINT "BookingCredit_valid_merchant_check"
+  CHECK ("merchantProvider" IN ('PRACTICE', 'STRIPE', 'SQUARE')
+    AND ("merchantProvider" <> 'PRACTICE' OR "merchantRef" = "practiceId"));
+ALTER TABLE "BookingCreditRedemption" ADD CONSTRAINT "BookingCreditRedemption_valid_merchant_check"
+  CHECK ("merchantProvider" IN ('PRACTICE', 'STRIPE', 'SQUARE')
+    AND ("merchantProvider" <> 'PRACTICE' OR "merchantRef" = "merchantPracticeId"));

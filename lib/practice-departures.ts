@@ -157,14 +157,15 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     },
     select: {
       id: true, startsAt: true, endsAt: true, bookingOwnership: true, bookingLocation: true,
-      bookingGroup: { select: { couplesBooking: true } },
+      bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true } },
       originalMerchantPracticeId: true, originalMerchantLabel: true, originalSquareMerchantId: true, serviceName: true,
       serviceType: { select: { name: true } },
       practiceClient: { select: { userId: true, email: true, displayName: true } },
     },
   })
-  const standalone = appointments.filter(({ bookingGroup }) => !bookingGroup?.couplesBooking)
-  const couplesCoverageCount = appointments.length - standalone.length
+  const standalone = appointments.filter(({ bookingGroup }) => !linkedCoverageVisit(bookingGroup))
+  const couplesCoverageCount = appointments.filter(({ bookingGroup }) => bookingGroup?.couplesBooking).length
+  const concurrentPackageCoverageCount = appointments.length - standalone.length - couplesCoverageCount
   const destination = standalone.some(({ bookingOwnership }) => bookingOwnership === "PRACTITIONER")
     ? await findIndependentPractice(tx, memberId, practiceId)
     : null
@@ -214,9 +215,17 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   await tx.calendarAuditLog.create({
     data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length,
       ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }),
+      ...(concurrentPackageCoverageCount > 0 && { concurrentPackageCoverageCount }),
       ...(couplesCoverageCount > 0 && { couplesCoverageCount }) } },
   })
-  return { status: operation === "leave" ? "member-left" : couplesCoverageCount ? "member-removed-couples" : "member-removed", noticeIds }
+  const removalStatus = concurrentPackageCoverageCount ? "member-removed-package"
+    : couplesCoverageCount ? "member-removed-couples" : "member-removed"
+  return { status: operation === "leave" ? "member-left" : removalStatus, noticeIds }
+}
+
+/** A linked simultaneous visit stays with the practice for coordinated coverage. */
+function linkedCoverageVisit(group?: { couplesBooking: boolean; concurrentPackageOptionKey?: string | null } | null) {
+  return Boolean(group?.couplesBooking || group?.concurrentPackageOptionKey)
 }
 
 const handoffSelect = {
@@ -229,7 +238,7 @@ const handoffSelect = {
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
     startsAt: true, endsAt: true, bookingLocation: true,
-    bookingGroup: { select: { couplesBooking: true, prepayment: { select: { state: true } } } },
+    bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true, prepayment: { select: { state: true } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
@@ -321,9 +330,9 @@ export async function listPracticeAppointmentHandoffs(tx: Db, actor: DepartureAc
     }),
   ])
   return [
-    ...owners.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "owner")),
-    ...practitioners.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "practitioner")),
-    ...clients.filter((row) => !row.appointment.bookingGroup?.couplesBooking).map((row) => displayHandoff(row, "client")),
+    ...owners.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "owner")),
+    ...practitioners.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "practitioner")),
+    ...clients.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "client")),
   ]
 }
 
@@ -333,7 +342,7 @@ async function verifiedGuestNotice(tx: Db, token: string, secret: string, now: D
   const notice = await tx.practiceAppointmentDepartureNotice.findUnique({
     where: { id }, include: { departure: { select: handoffSelect } },
   })
-  return notice && !notice.departure.appointment.bookingGroup?.couplesBooking && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
+  return notice && !linkedCoverageVisit(notice.departure.appointment.bookingGroup) && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
 }
 
 /** A consumed capability shows only its own confirmation, even after the appointment advances. */
@@ -388,7 +397,7 @@ function isAssignedPractitioner(handoff: Handoff, actorId?: string) {
 /** Resolve current authority before acquiring any write-producing lock and again under it. */
 async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, now: Date) {
   const { operation, actor, therapistId } = input
-  if (handoff.appointment.bookingGroup?.couplesBooking || handoff.revision !== input.revision) return null
+  if (linkedCoverageVisit(handoff.appointment.bookingGroup) || handoff.revision !== input.revision) return null
   const assigned = isAssignedPractitioner(handoff, actor?.id)
   if (operation === "retry-notice") {
     const sourceQueue = (handoff.appointment.bookingOwnership === "PRACTICE" || handoff.handoverKind != null)
@@ -681,8 +690,8 @@ function upcomingForHandover(practiceId: string, now: Date, kind?: PracticeAppoi
   return {
     practiceId, startsAt: { gt: now }, status: { in: [...liveAppointments] },
     ...(kind === "VENUE" ? { fixedLocationId: null, mobileVisitAddress: { equals: Prisma.DbNull } } : {}),
-    OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false, prepayment: { is: null } } },
-      { bookingGroup: { couplesBooking: false, prepayment: { state: "CONFIRMED" } } }],
+    OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false, concurrentPackageOptionKey: null, prepayment: { is: null } } },
+      { bookingGroup: { couplesBooking: false, concurrentPackageOptionKey: null, prepayment: { state: "CONFIRMED" } } }],
     departures: { none: { state: { notIn: kind === "VENUE" ? ["RESOLVED", "CANCELLED"] : ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] } } },
   } satisfies Prisma.AppointmentWhereInput
 }

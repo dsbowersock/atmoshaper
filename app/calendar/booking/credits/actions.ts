@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { getCurrentSession } from "@/auth"
 import { fieldString, lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import { appointmentMerchantTerms, practiceStripeMerchantSelection, squareMerchantSelection } from "@/lib/practice-appointment-ownership"
+import { bookingCreditCurrency } from "@/lib/practice-payments/booking-credit-terms"
 import { bookingCreditMerchant, classCreditMerchant } from "@/lib/practice-payments/booking-credits"
 import { canAccessAppointmentPilotRecord } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
@@ -52,7 +53,8 @@ export async function recordBookingCreditPurchase(practiceId: string, _previous:
         }, ...(target === "APPOINTMENT" && { clientVisible: true, priceCents: { gt: 0 } }) },
         select: { currency: true },
       })
-      if (!variant || !/^[A-Z]{3}$/.test(variant.currency) || (target === "CLASS" && variant.currency !== "USD")) {
+      const currency = bookingCreditCurrency(variant?.currency)
+      if (!currency || (target === "CLASS" && currency !== "USD")) {
         return "unavailable"
       }
 
@@ -66,7 +68,8 @@ export async function recordBookingCreditPurchase(practiceId: string, _previous:
 
       const credit = await tx.bookingCredit.create({ data: {
         practiceId, purchaserUserId: client.userId, recordedById: userId, purchaseReference: reference,
-        kind, target, label, serviceVariantId, merchantKey: merchant.key, currency: variant.currency,
+        kind, target, label, serviceVariantId, merchantKey: merchant.key,
+        merchantProvider: merchant.provider, merchantRef: merchant.ref, currency,
         purchasedUnits, remainingUnits: purchasedUnits,
       }, select: { id: true } })
       await tx.calendarAuditLog.create({

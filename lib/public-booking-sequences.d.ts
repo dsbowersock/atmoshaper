@@ -14,6 +14,7 @@ export type PublicBookingSequenceDescriptor = {
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
   successiveServices?: SuccessiveServiceChoice[]
+  concurrentServiceVariantIds?: string[]
   requestedPressureLevel: number
   preferredProviderId: string
   fixedLocationId?: string
@@ -48,6 +49,7 @@ export type PublicBookingSequenceItem = {
 
 export type PublicBookingSequenceOption = {
   successiveVisit?: true
+  concurrentPackage?: string
   couplesBooking?: true
   fixedLocationId?: string
   mobileVisitKey?: string
@@ -95,6 +97,8 @@ export type PublicBookingSequenceContext = {
 
 export function nextBookingDates(count: number, timeZone?: string, now?: Date): string[]
 
+export function normalizeConcurrentPackageVariants(raw: unknown, primaryId: string): string[] | undefined
+
 export function normalizePublicBookingSequenceDescriptor(input: unknown): PublicBookingSequenceDescriptor
 
 export function buildPublicBookingSequenceCacheKey(input: {
@@ -102,6 +106,7 @@ export function buildPublicBookingSequenceCacheKey(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
   successiveServices?: SuccessiveServiceChoice[]
+  concurrentServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean
@@ -119,6 +124,7 @@ export function publicBookingSequenceOptions(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
   successiveServices?: SuccessiveServiceChoice[]
+  concurrentServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean
@@ -135,6 +141,7 @@ export function publicBookingSequenceOptions(input: {
   catalogOnly?: boolean
   requireFixedLocation?: boolean
   successiveStartsAt?: string
+  concurrentStartsAt?: string
   itineraryChange?: ItinerarySchedulingChange
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
@@ -146,6 +153,7 @@ export function cachedPublicBookingSequenceOptions(input: {
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
   successiveServices?: SuccessiveServiceChoice[]
+  concurrentServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean

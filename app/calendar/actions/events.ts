@@ -942,7 +942,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       practiceClient: { select: { userId: true } },
       bookingGroup: { select: {
         prepayment: { select: { bookingGroupId: true } }, replacement: { select: { bookingGroupId: true } },
-        couplesBooking: true, successiveVisitOptionKey: true,
+        couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true,
       } },
       serviceType: { select: { name: true } },
     },
@@ -997,7 +997,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const replacement = appointment.bookingGroup?.replacement
   const couplesBooking = appointment.bookingGroup?.couplesBooking === true
   const successiveVisit = Boolean(appointment.bookingGroup?.successiveVisitOptionKey)
-  const linkedGroupId = replacement?.bookingGroupId ?? (couplesBooking || successiveVisit ? appointment.bookingGroupId : null)
+  const concurrentPackage = appointment.bookingGroup?.concurrentPackageName
+  const groupedVisit = couplesBooking || successiveVisit || Boolean(appointment.bookingGroup?.concurrentPackageOptionKey)
+  const linkedGroupId = replacement?.bookingGroupId ?? (groupedVisit ? appointment.bookingGroupId : null)
   const rows = linkedGroupId ? await prisma.appointment.findMany({
     where: { bookingGroupId: linkedGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
     include: { event: { include: { resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
@@ -1059,6 +1061,11 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         if (couplesBooking && !await tx.calendarResource.findFirst({
           where: { id: reservation.resourceIds[0], practiceId: row.practiceId, active: true }, select: { id: true },
         })) throw new Error("The shared room is no longer available.")
+        if (concurrentPackage && reservation.resourceIds.length && await tx.calendarResource.count({
+          where: { id: { in: reservation.resourceIds }, practiceId: row.practiceId, active: true },
+        }) !== new Set(reservation.resourceIds).size) {
+          throw new Error("A package room or resource is no longer available.")
+        }
         await assertNoCalendarEventConflict({
           db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
         })
@@ -1096,11 +1103,11 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         eventId: row.eventId,
         actorUserId: userId,
         action: auditAction,
-        recipientUserIds: [(!(couplesBooking || successiveVisit) || row.bookingGroupOrder === 0) && row.practiceClient.userId,
+        recipientUserIds: [(!groupedVisit || row.bookingGroupOrder === 0) && row.practiceClient.userId,
           row.therapistId].filter((id): id is string => Boolean(id)),
         payload: {
           action: notificationAction,
-          title: couplesBooking ? "Couples visit" : successiveVisit ? "Multi-service visit" : row.serviceName ?? row.serviceType.name,
+          title: concurrentPackage || (couplesBooking ? "Couples visit" : successiveVisit ? "Multi-service visit" : row.serviceName ?? row.serviceType.name),
           appointmentId: row.id,
           startsAt: row.startsAt.toISOString(),
           endsAt: row.endsAt.toISOString(),
@@ -1129,7 +1136,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
           data: { status: "CONFIRMED" },
         })
       }
-      await closeConfirmedBookingWaitlistEntries(tx, couplesBooking || successiveVisit ? rows[0].id : appointment.id)
+      await closeConfirmedBookingWaitlistEntries(tx, groupedVisit ? rows[0].id : appointment.id)
     }
     const waitlistReleaseId = await queueWaitlistCancellationRelease(tx, cancelledReservations)
     return { releasedOriginalEvents, waitlistReleaseId }

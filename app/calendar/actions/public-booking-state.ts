@@ -12,6 +12,7 @@ export type PublicBookingReceipt = {
   mobileVisit?: { address: MobileVisitAddress; timezone: string }
   couplesBooking?: true
   successiveVisit?: true
+  concurrentPackage?: string
 }
 
 export type PublicBookingActionState =

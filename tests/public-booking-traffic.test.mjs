@@ -181,6 +181,29 @@ it("publishes successive prices and isolates cached options by each provider cho
   assert.equal((await postAvailability(route, { ...descriptor, addOnServiceVariantIds: ["addon-15"] })).status, 400)
 })
 
+it("projects one quoted concurrent package and scopes cached results to its published selection", async () => {
+  const descriptor = { ...DESCRIPTOR_BODY, addOnServiceVariantIds: [], concurrentServiceVariantIds: ["stretch-20"] }
+  const first = { ...OPTIONS_WITH_OCCUPANCY[0].items[0], priceCents: 6500, currency: "USD" }
+  const route = loadAvailabilityRoute({ solverOptions: [{
+    ...OPTIONS_WITH_OCCUPANCY[0], concurrentPackage: "Recovery pair",
+    items: [first, { ...first, serviceVariantId: "stretch-20", sortOrder: 1, providerUserId: "provider-2",
+      priceCents: 3500, resourceIds: ["private-room"] }],
+  }] })
+  const response = await postAvailability(route, descriptor)
+  assert.equal(response.status, 200)
+  const { options: [option] } = await response.json()
+  assert.equal(option.concurrentPackage, "Recovery pair")
+  assert.deepEqual(option.items.map(({ providerUserId, priceCents, resourceIds, occupiedStartsAt }) =>
+    [providerUserId, priceCents, resourceIds, occupiedStartsAt]), [
+    ["provider-1", 6500, undefined, undefined], ["provider-2", 3500, undefined, undefined],
+  ])
+
+  assert.equal((await postAvailability(route, { ...descriptor, concurrentServiceVariantIds: ["different"] })).status, 200)
+  assert.notEqual(route.cacheWrites[1].key, route.cacheWrites[0].key)
+  assert.equal((await postAvailability(route, { ...descriptor, concurrentServiceVariantIds: ["stretch-20", "stretch-20"] })).status, 400)
+  assert.equal((await postAvailability(route, { ...descriptor, couplesBooking: true })).status, 400)
+})
+
 it("keeps unpublished availability private even when an old public response is cached", async () => {
   const { POST } = loadAvailabilityRoute({
     bookingPolicy: { enabled: false },

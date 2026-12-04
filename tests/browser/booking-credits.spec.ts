@@ -103,11 +103,8 @@ test("prepaid appointment packages and class passes settle once and remain visib
     const [first, second, outsider] = await Promise.all([buyerContext.newPage(), buyerContext.newPage(), visitorContext.newPage()])
 
     async function record(kind: "PASS" | "PACKAGE", scope: string, label: string, reference: string) {
-      await page.goto(creditsPath)
+      await page.goto(creditsPath, { waitUntil: "networkidle" })
       const clientChoice = page.getByLabel("Client", { exact: true })
-      await expect.poll(() => clientChoice.evaluate((node) =>
-        Object.keys(node).some((property) => property.startsWith("__reactProps")),
-      )).toBe(true)
       await clientChoice.selectOption(buyerClientId)
       await page.getByLabel("Covered service").selectOption(scope)
       await page.getByLabel("Purchase type").selectOption(kind)
@@ -115,7 +112,10 @@ test("prepaid appointment packages and class passes settle once and remain visib
       await page.getByLabel("Purchase name").fill(label)
       await page.getByLabel("Purchase reference").fill(reference)
       await page.getByRole("checkbox", { name: /purchase was already paid/ }).check()
+      const submitted = page.waitForResponse((response) => response.request().method() === "POST"
+        && new URL(response.url()).pathname === "/calendar/booking/credits")
       await page.getByRole("button", { name: "Record completed purchase" }).click()
+      expect((await submitted).status()).toBeLessThan(400)
       await expect(page.getByText("Completed purchase recorded.")).toBeVisible()
     }
 
@@ -132,6 +132,22 @@ test("prepaid appointment packages and class passes settle once and remain visib
       await choice.selectOption({ label: "Recovery package · 1 unit remaining" })
       await expect(tab.getByText("$0.00 due for this service. 0 units remaining after booking.", { exact: true })).toBeVisible()
     }
+
+    await reviewAppointment(outsider, bookPath, date, 11)
+    await expect(outsider.getByLabel("Pass or package")).toHaveCount(0)
+    const ownedQuote = await first.getByLabel("Pass or package").inputValue()
+    const payment = outsider.getByRole("button", { name: "Continue to payment" })
+    await payment.evaluate((button, quote) => {
+      const form = button.closest("form")!
+      const forged = document.createElement("input")
+      forged.type = "hidden"
+      forged.name = "bookingCredit"
+      forged.value = quote
+      form.append(forged)
+      form.querySelector<HTMLInputElement>('input[name="prepaymentTotal"]')!.value = ""
+    }, ownedQuote)
+    await payment.click()
+    await expect(outsider.getByRole("alert").filter({ hasText: /package is no longer available/ })).toBeVisible()
 
     // Compete across two open times. Only one can spend the last unit.
     await Promise.all([first, second].map((tab) => tab.getByRole("button", { name: "Book selected time" }).click()))

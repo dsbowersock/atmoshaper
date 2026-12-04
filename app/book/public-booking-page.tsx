@@ -164,6 +164,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
                 durationMinutes: true,
                 priceCents: true,
                 currency: true,
+                concurrentPackageName: true,
+                concurrentPackageVariantIds: true,
                 active: true,
                 clientVisible: true,
                 resourceRequirements: namedResourceRequirementsSelect,
@@ -396,6 +398,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const creditMerchants = credits.length > 0 ? Object.fromEntries(await Promise.all(
     guestEligibleProviders.map(async ({ userId, merchant }) => [userId, (await bookingCreditMerchant(prisma, merchant))?.key]),
   )) : undefined
+  const bookablePrimaryIds = new Set(primaryServices.flatMap(({ variants }) => variants.map(({ id }) => id)))
+  const concurrentPackages = !therapist && !preview && !openingPath && !reschedule && !isAppointmentPilotPractice(practice.id)
   const bookingModel = {
     credits,
     creditMerchants,
@@ -449,6 +453,9 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
           priceCents: variant.priceCents,
           currency: variant.currency,
           couplesBooking: requirements.length === 1 && requirements[0].length > 0,
+          ...(concurrentPackages && variant.concurrentPackageName && variant.concurrentPackageVariantIds.length
+            && variant.concurrentPackageVariantIds.every((id) => bookablePrimaryIds.has(id))
+            && { concurrentPackage: { name: variant.concurrentPackageName, serviceVariantIds: variant.concurrentPackageVariantIds } }),
         }
       }),
     })),

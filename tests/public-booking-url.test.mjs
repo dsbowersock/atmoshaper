@@ -2,6 +2,7 @@ import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import * as bookingClientEligibility from "../lib/booking-client-eligibility.ts"
 import * as bookingPolicy from "../lib/booking-policy.js"
 import * as calendarResourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
@@ -77,6 +78,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "next/navigation": { notFound: () => { throw new Error("not found") } },
     "lucide-react": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
+    "@/lib/booking-client-eligibility": bookingClientEligibility,
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-resource-allocation.js": calendarResourceAllocation,
@@ -101,6 +103,7 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/practice-appointment-ownership": appointmentOwnership,
+    "@/lib/practice-payments/booking-credits": { listAvailableBookingCredits: async () => [] },
     "@/components/ui/app-surface": {},
     "@/components/ui/button": {},
     "@/app/calendar/actions/booking-publication": {},

@@ -26,10 +26,16 @@ export type BookingCreditChoice = Pick<AvailableBookingCredit, "id" | "label" | 
 export type BookingCreditSelection = Pick<BookingCreditChoice, "id" | "amountCents" | "currency">
 export type BookingCreditReceipt = Omit<BookingCreditChoice, "id">
 
+export function bookingCreditCurrency(value: string | null | undefined) {
+  const currency = value?.trim().toUpperCase() ?? ""
+  return /^[A-Z]{3}$/.test(currency) ? currency : null
+}
+
 /** A prepaid unit covers one priced service, for the same business and currency. */
 export function availableBookingCredits(credits: AvailableBookingCredit[], terms: BookingCreditTerms): BookingCreditChoice[] {
-  const { amountCents, currency } = terms
-  if (!amountCents || amountCents < 0 || !currency) return []
+  const { amountCents } = terms
+  const currency = bookingCreditCurrency(terms.currency)
+  if (!amountCents || !Number.isSafeInteger(amountCents) || amountCents < 1 || amountCents > 99_999_999 || !currency) return []
   return credits.filter((credit) => credit.remainingUnits > 0 && credit.target === terms.target
     && credit.serviceVariantId === terms.serviceVariantId && credit.merchantKey === terms.merchantKey
     && credit.currency === currency

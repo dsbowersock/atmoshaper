@@ -10,11 +10,12 @@ function creditUnits(units: number) {
   return `${units} ${units === 1 ? "unit" : "units"} remaining`
 }
 
-export function BookingCreditSelectionField({ choices, value, onChange, disabled }: {
+export function BookingCreditSelectionField({ choices, value, onChange, disabled, required = false }: {
   choices: BookingCreditChoice[]
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  required?: boolean
 }) {
   if (choices.length === 0) return null
   const selection = choices.find((choice) => bookingCreditValue(choice) === value)
@@ -23,8 +24,8 @@ export function BookingCreditSelectionField({ choices, value, onChange, disabled
       <label className="grid gap-1">
         Pass or package
         <select className="w-full rounded-md border bg-background px-2 py-1" name="bookingCredit"
-          value={value} onChange={(event) => onChange(event.currentTarget.value)} disabled={disabled}>
-          <option value="">Continue without credit</option>
+          value={value} onChange={(event) => onChange(event.currentTarget.value)} disabled={disabled} required={required}>
+          <option value="" disabled={required}>{required ? "Select a pass or package" : "Continue without credit"}</option>
           {choices.map((choice) => <option key={choice.id} value={bookingCreditValue(choice)}>
             {choice.label} · {creditUnits(choice.remainingUnits)}
           </option>)}

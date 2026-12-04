@@ -5,10 +5,16 @@ import type { Prisma } from "@prisma/client"
 import { appointmentMerchantTerms, practiceStripeMerchantSelection } from "@/lib/practice-appointment-ownership"
 import { prisma } from "@/lib/prisma"
 import { squareBookingSellerKey } from "./square-booking-policy"
-import type { BookingCreditReceipt, BookingCreditSelection, BookingCreditTarget, BookingCreditTerms } from "./booking-credit-terms"
+import { bookingCreditCurrency, type BookingCreditReceipt, type BookingCreditSelection, type BookingCreditTarget, type BookingCreditTerms } from "./booking-credit-terms"
 
 type Db = Prisma.TransactionClient
-type Merchant = { practiceId: string; label: string; key: string }
+type Merchant = {
+  practiceId: string
+  label: string
+  key: string
+  provider: "PRACTICE" | "STRIPE" | "SQUARE"
+  ref: string
+}
 
 function merchantKey(parts: string[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex")
@@ -23,16 +29,16 @@ export async function bookingCreditMerchant(
     const square = await db.practiceSquareMerchant.findUnique({ where: { id: terms.originalSquareMerchantId } })
     const seller = square && squareBookingSellerKey(square)
     return seller && square.practiceId === practiceId
-      ? { practiceId, label, key: merchantKey([practiceId, "SQUARE", seller]) } : null
+      ? { practiceId, label, provider: "SQUARE", ref: square.id, key: merchantKey([practiceId, "SQUARE", seller]) } : null
   }
   if (terms.originalStripeMerchantId) {
     const stripe = await db.practiceStripeMerchant.findUnique({ where: { id: terms.originalStripeMerchantId },
       select: { id: true, practiceId: true, accountId: true, sellerIdentityKey: true, livemode: true } })
     return stripe?.practiceId === practiceId && stripe.accountId
-      ? { practiceId, label, key: merchantKey([practiceId, "STRIPE", stripe.id, stripe.accountId,
+      ? { practiceId, label, provider: "STRIPE", ref: stripe.id, key: merchantKey([practiceId, "STRIPE", stripe.id, stripe.accountId,
         stripe.livemode ? "live" : "test", stripe.sellerIdentityKey ?? ""]) } : null
   }
-  return { practiceId, label, key: merchantKey([practiceId, "PRACTICE"]) }
+  return { practiceId, label, provider: "PRACTICE", ref: practiceId, key: merchantKey([practiceId, "PRACTICE"]) }
 }
 
 /** Paid individual class seats use the same practice-owned business as group checkout. */
@@ -83,12 +89,12 @@ export async function redeemBookingCredit(tx: Db, input: {
 }) {
   const { selection, terms, merchant, practiceId, userId, commitment } = input
   if (!terms.serviceVariantId || !merchant || merchant.practiceId !== practiceId
-    || terms.amountCents !== selection.amountCents || terms.currency !== selection.currency) {
+    || terms.amountCents !== selection.amountCents || bookingCreditCurrency(terms.currency) !== selection.currency) {
     throw new BookingCreditUnavailableError()
   }
   const [balance] = await tx.bookingCredit.updateManyAndReturn({
     where: { id: selection.id, practiceId, purchaserUserId: userId, target: terms.target,
-      serviceVariantId: terms.serviceVariantId, merchantKey: merchant.key, currency: selection.currency, remainingUnits: { gt: 0 } },
+      serviceVariantId: terms.serviceVariantId, merchantKey: merchant.key, merchantProvider: merchant.provider, merchantRef: merchant.ref, currency: selection.currency, remainingUnits: { gt: 0 } },
     data: { remainingUnits: { decrement: 1 } },
     select: { id: true, remainingUnits: true },
   })
@@ -98,6 +104,7 @@ export async function redeemBookingCredit(tx: Db, input: {
     data: {
       creditId: balance.id, remainingUnits: balance.remainingUnits, target: terms.target,
       merchantPracticeId: merchant.practiceId, merchantLabel: merchant.label, merchantKey: merchant.key,
+      merchantProvider: merchant.provider, merchantRef: merchant.ref,
       amountCents: selection.amountCents, currency: selection.currency,
       ...("appointmentId" in commitment ? {
         bookingGroupId: commitment.bookingGroupId, commitmentId: commitment.appointmentId,

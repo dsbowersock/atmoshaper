@@ -20,6 +20,7 @@ test("a package applies to the exact covered service, merchant and currency and 
   assert.deepEqual(availableBookingCredits([owned], { ...booking, merchantKey: "independent-merchant" }), [])
   assert.deepEqual(availableBookingCredits([owned], { ...booking, target: "CLASS" }), [])
   assert.deepEqual(availableBookingCredits([owned], { ...booking, currency: "CAD" }), [])
+  assert.deepEqual(availableBookingCredits([owned], { ...booking, currency: "usd" }), availableBookingCredits([owned], booking))
   assert.deepEqual(availableBookingCredits([{ ...owned, remainingUnits: 0 }], booking), [])
   assert.deepEqual(availableBookingCredits([owned], { ...booking, amountCents: 0 }), [])
 })

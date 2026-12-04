@@ -38,7 +38,8 @@ const bookingInclude = {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
   } } },
   squarePayment: { select: { paidAt: true, orderCanceledAt: true, amountCents: true, currency: true, merchantRef: true, merchantId: true, locationId: true, bookingPrepayment: true } },
-  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, status: true, successiveVisitOptionKey: true, creditRedemption: { select: bookingCreditReceiptSelect }, prepayment: {
+  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, status: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true,
+    creditRedemption: { select: bookingCreditReceiptSelect }, prepayment: {
     select: { state: true, policyVersion: true, amountCents: true, itemCount: true, anchorAppointmentId: true,
       paymentProvider: true, merchantRef: true, merchantAccountId: true, sellerIdentityKey: true, squareLocationId: true, livemode: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
   } } },
@@ -82,7 +83,7 @@ async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
 /** Paid or authorized source appointments need staff handling to preserve refund and fee decisions. */
 function canReplaceBooking(rows: Booking, now: Date) {
   return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
-    !row.attendeeKind && !row.bookingGroup?.couplesBooking && !row.bookingGroup?.successiveVisitOptionKey && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    !row.attendeeKind && !row.bookingGroup?.couplesBooking && !row.bookingGroup?.successiveVisitOptionKey && !row.bookingGroup?.concurrentPackageOptionKey && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment && !row.bookingGroup?.creditRedemption
     && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
@@ -181,11 +182,12 @@ export function bookingModel(rows: Booking, now: Date) {
     practiceName: first.practice.name,
     couplesBooking: first.bookingGroup?.couplesBooking === true,
     successiveVisit: Boolean(first.bookingGroup?.successiveVisitOptionKey),
+    concurrentPackage: first.bookingGroup?.concurrentPackageName ?? null,
     canChangeItinerary,
     attendeeName: first.attendeeName ?? null,
     credit: creditRedemption ? bookingCreditReceipt(creditRedemption) : undefined,
     contactForMove: first.startsAt > now && Boolean(
-      ((creditRedemption || first.attendeeKind || first.bookingGroup?.couplesBooking || (first.bookingGroup?.successiveVisitOptionKey && !canChangeItinerary)) && first.status === "CONFIRMED")
+      ((creditRedemption || first.attendeeKind || first.bookingGroup?.couplesBooking || first.bookingGroup?.concurrentPackageOptionKey || (first.bookingGroup?.successiveVisitOptionKey && !canChangeItinerary)) && first.status === "CONFIRMED")
       || (first.mobileVisitAddress && (first.status === "CONFIRMED" || first.status === "REQUESTED")),
     ),
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
