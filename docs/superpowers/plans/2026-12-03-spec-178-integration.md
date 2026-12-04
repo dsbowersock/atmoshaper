@@ -489,6 +489,16 @@ The conversion regression reproduced an incorrect booking for a returning visito
 
 #190 has no direct dependents. #201 is rerunning its reconciled device journeys, #202 is awaiting its combined browser rerun, #216 has started, and the separate #196 checkout correction is preparing its regression run.
 
+### Batch 40 · Change one service in a successive visit
+
+**Integrated head** `e3cdf4e7853f9d270c886cb5fcf4c8d5121eda7d` · **Ticket** #201
+
+A signed-in purchaser can change one service with its booked provider and venue in an auto-confirmed visit. The reviewed replacement, affected times, and actual room reservations commit together. Other services retain their booked terms, and a failed or stale submission preserves the whole original visit. Pay-at-appointment visits accept changed prices. Verified settled prepayment remains attached when the selected amount, currency, and seller match. Practice handling is required for settled price adjustments, card authorizations, and manual reapproval.
+
+Independent review reproduced a failure to replay the original booking request after a service changed. The fix uses the original accepted key and checks the submitted original service, provider, and seller. It returns the existing receipt or checkout anchor, and altered descriptors do not change any booking or payment. Eight combined desktop and mobile cases passed at source `c7f7d1cd`, together with 159 focused tests, 162 harness checks, lint, TypeScript, Prisma, and 108 fresh disposable migrations. Development-server closed-stream messages appeared during replay. Browser and database assertions passed. [Itinerary change verification](2026-12-04-successive-booking-change-201.md)
+
+#201 has no direct dependents. #202 is ready to reconcile the concurrent package against this source. The #196 checkout correction and #216 Stripe deposit work proceed independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

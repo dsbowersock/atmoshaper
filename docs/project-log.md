@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 change one service in a visit
+
+Integrated #201 at `e3cdf4e7`. A signed-in client can review and accept a single service change in a successive visit, retaining the original booking, appointment, and payment identities. The reviewed time, room, and price must still fit at submission. Both devices verified that a stale edit or conflict preserves the existing visit and that the original booking request still replays. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 booking eligibility and workload
 
 Integrated #190 at `88c0ed42`. Practice settings can limit public booking to new or returning clients. The public picker, embed, final booking, and staff waitlist conversion use verified eligibility. Earlier service time counts toward the same provider workload in availability and the reservation write. Both devices verified stale refusals, old guest history, existing appointments, and staff conversion for the correct recipient. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
