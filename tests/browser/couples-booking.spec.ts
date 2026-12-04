@@ -6,7 +6,7 @@ import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-test("a couples visit reserves both therapists and the shared room, then staff review it together", async ({ page, browser, baseURL }) => {
+test("a couples visit reserves both therapists and a shared room from a pool, then staff review it together", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
   const secret = process.env.ATMO_APPOINTMENT_NOTICE_SWEEP_SECRET
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox || !secret,
@@ -17,6 +17,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
   const run = randomUUID()
   const practiceId = `couples-practice-${run}`
   const roomId = `couples-room-${run}`
+  const poolId = `couples-room-pool-${run}`
   const serviceId = `couples-service-${run}`
   const variantId = `couples-variant-${run}`
   const roomOnlyVariantId = `room-check-variant-${run}`
@@ -93,11 +94,15 @@ test("a couples visit reserves both therapists and the shared room, then staff r
         })) },
       } })
       await tx.calendarResource.create({ data: { id: roomId, name: "Synthetic shared room", practiceId } })
+      await tx.calendarResourcePool.create({ data: {
+        id: poolId, practiceId, name: "Shared room pool", nameKey: "shared room pool",
+        members: { create: { resourceId: roomId } },
+      } })
       await tx.serviceType.create({ data: {
         id: serviceId, name: "Synthetic Couples Massage", durationMinutes: 30, practiceId,
         eligibleProviderIds: [owner.id, second.id],
         variants: { create: { id: variantId, name: "Synthetic paired visit", durationMinutes: 30, bufferBeforeMinutes: 5,
-          bufferAfterMinutes: 5, priceCents: 6500, resourceRequirements: { create: { resourceId: roomId } },
+          bufferAfterMinutes: 5, priceCents: 6500,
         } },
       } })
       await tx.serviceType.create({ data: {
@@ -123,6 +128,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     const couplesSetting = page.getByRole("checkbox", { name: /Offer a couples visit/ })
     await expect(couplesSetting).not.toBeChecked()
     await couplesSetting.check()
+    await page.getByRole("checkbox", { name: "Shared room pool", exact: true }).check()
     await page.getByRole("button", { name: "Update service", exact: true }).click()
     await expect(couplesSetting).toBeChecked()
     await expect.poll(async () => (await availableFor(firstPage, variantId, true))[0]?.startsAt).toBe(start.toISOString())
@@ -156,6 +162,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     await expect(page.getByText(companionName, { exact: true }).first()).toBeVisible()
     await expect(page.getByText(winnerIdentity.name, { exact: true }).first()).toBeVisible()
     await expect(page.getByText("Couples visit", { exact: true })).toHaveCount(2)
+    await expect(page.locator('.fc-event [title="Synthetic shared room"]:visible')).toHaveCount(2)
 
     expect((await availableFor(winner, roomOnlyVariantId)).some((option) => option.startsAt === start.toISOString())).toBeFalsy()
     await winner.goto(managementPath)
@@ -236,6 +243,7 @@ test("a couples visit reserves both therapists and the shared room, then staff r
     })
     const beforeDeparture = await pair()
     expect(beforeDeparture).toHaveLength(2)
+    expect(beforeDeparture.map(({ event }) => event.resourceBookings.map(({ resourceId }) => resourceId))).toEqual([[roomId], [roomId]])
     const departing = beforeDeparture.find((appointment) => appointment.therapistId === second.id)!
     const retained = beforeDeparture.find((appointment) => appointment.therapistId === owner.id)!
     const coverageEditor = `/calendar/couples/${departing.eventId}?practice=${practiceId}`

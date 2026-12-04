@@ -175,7 +175,7 @@ export function ServiceForm({
           </label>
           <label className="grid grid-cols-[auto_1fr] items-start gap-x-2 text-sm">
             <Checkbox name="couplesBooking" defaultChecked={service?.couplesBooking ?? false} />
-            <span>Offer a couples visit <span className="block text-xs text-muted-foreground">Choose one required shared room. Couples visits use two eligible therapists and the same service variant for both attendees.</span></span>
+            <span>Offer a couples visit <span className="block text-xs text-muted-foreground">Choose one required room or room pool. Couples visits use two eligible therapists and the same service variant for both attendees.</span></span>
           </label>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox name="inactive" defaultChecked={service ? !service.active : false} />

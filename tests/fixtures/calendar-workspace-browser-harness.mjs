@@ -25,6 +25,8 @@ export async function createCalendarWorkspaceBrowserBundle() {
   export async function updateCalendarAppointmentProgress(input){window.__calendarWrites.push(input)}
   `)
   const router = dataModule(`export const useRouter=()=>({push:(url)=>window.__calendarNavigation.push(url),replace:(url)=>window.__calendarNavigation.push(url)});`)
+  // This standalone bundle has no Next router or build-time environment for Link.
+  const link = dataModule(`import React from 'react'; export default function Link(props) { return React.createElement('a', props); }`)
   const entry = dataModule(`
     import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
     import {CalendarWorkspace} from ${JSON.stringify(path.join(root,"app/calendar/calendar-workspace.tsx"))};
@@ -64,6 +66,7 @@ export async function createCalendarWorkspaceBrowserBundle() {
       new webpack.NormalModuleReplacementPlugin(/^@\/app\/(wellness\/calendar-actions|calendar\/actions)$/, (resource)=>{resource.request=actions}),
       new webpack.NormalModuleReplacementPlugin(/^\.\/actions\/appointment-progress$/, (resource)=>{resource.request=actions}),
       new webpack.NormalModuleReplacementPlugin(/^next\/navigation$/, (resource)=>{resource.request=router}),
+      new webpack.NormalModuleReplacementPlugin(/^next\/link$/, (resource)=>{resource.request=link}),
       {apply(owner){owner.hooks.compilation.tap("CalendarStylesheetTrace",(compilation)=>{
         const span={traceChild:()=>span,traceFn:(fn)=>fn(),traceAsyncFn:(fn)=>fn()}
         webpack.NormalModule.getCompilationHooks(compilation).loader.tap("CalendarStylesheetTrace",(context)=>{context.currentTraceSpan=span})
