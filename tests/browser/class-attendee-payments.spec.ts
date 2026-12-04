@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto"
 import { writeFileSync } from "node:fs"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect as baseExpect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { classSeller, startClassGroupPaymentFixture } from "./class-group-payment-fixture"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+
+// The first visit compiles both scoped receipt routes in the fixture dev server.
+const expect = baseExpect.configure({ timeout: 25_000 })
 
 test("each class attendee pays their own held share and verified expiry releases just that share", async ({ page, browser, context, baseURL, isMobile }) => {
   const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
@@ -96,7 +99,7 @@ test("each class attendee pays their own held share and verified expiry releases
     await fillInvitations(organizer, [{ name: recipients[0], email: ada.email.toUpperCase() }, { name: recipients[1], email: lin.email }])
     await fillInvitations(competitor, [{ name: recipients[2], email: sam.email }])
     await invite(organizer).click()
-    await expect(organizer.getByRole("heading", { name: "Class attendee payments" })).toBeVisible()
+    await expect(organizer.getByRole("heading", { name: "Class attendee payments", exact: true })).toBeVisible()
     const organizerUrl = organizer.url()
     const firstPath = await pathFor(organizer, recipients[0])
     const secondPath = await pathFor(organizer, recipients[1])
@@ -141,7 +144,7 @@ test("each class attendee pays their own held share and verified expiry releases
     // Reallocation of the undispatched invitation cannot release the ambiguous Stripe share.
     await fillInvitations(competitor, [{ name: recipients[2], email: sam.email }])
     await invite(competitor).click()
-    await expect(competitor.getByRole("heading", { name: "Class attendee payments" })).toBeVisible()
+    await expect(competitor.getByRole("heading", { name: "Class attendee payments", exact: true })).toBeVisible()
     const thirdPath = await pathFor(competitor, recipients[2])
     await Promise.all([first.goto(firstPath), second.goto(secondPath), third.goto(thirdPath)])
     await second.getByRole("button", { name: "Retry payment" }).click()
@@ -174,7 +177,7 @@ test("each class attendee pays their own held share and verified expiry releases
       first.goto(originalCheckout.returnPath),
     ])
     expect(settled.slice(0, 2).map((response) => response?.status())).toEqual([204, 204])
-    await expect(first.getByRole("heading", { name: "Class share receipt" })).toBeVisible()
+    await expect(first.getByRole("heading", { name: "Class share receipt", exact: true })).toBeVisible()
     await expect(first.getByText("Payment confirmed. Your seat is reserved.")).toBeVisible()
 
     await organizer.reload()
@@ -208,7 +211,7 @@ test("each class attendee pays their own held share and verified expiry releases
     retry.status = "paid"
     expect((await payments.deliver(page, retry, "checkout.session.completed")).status()).toBe(204)
     await retryOwner.goto(retry.returnPath)
-    await expect(retryOwner.getByRole("heading", { name: "Class share receipt" })).toBeVisible()
+    await expect(retryOwner.getByRole("heading", { name: "Class share receipt", exact: true })).toBeVisible()
     await other.goto(retry.returnPath)
     await expect(other.getByRole("heading", { name: "Class share unavailable" })).toBeVisible()
     await page.goto(rosterUrl)
