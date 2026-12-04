@@ -275,7 +275,7 @@ const scope = { userId: "buyer" }
 const hostedUrl = "https://sandbox.square.link/u/fixture"
 class SquareInvalidCursorError extends Error {}
 
-function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
+function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, buyerUserId = scope.userId, sellerPracticeId = "seller" } = {}) {
   const merchant = {
     id: consent.merchantRef, practiceId: sellerPracticeId, merchantId: "fixture-merchant", locationId: operation.locationId,
     mode: config.mode, applicationId: config.applicationId, sellerName: consent.sellerName, locationName: consent.locationName,
@@ -292,6 +292,10 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
     ...paymentHold }
   if (hold) Object.assign(appointment, { bookingGroupId: hold.bookingGroupId, status: "REQUESTED",
     bookingGroup: { practiceId: appointment.practiceId, prepayment: hold } })
+  if (creditRedemption) Object.assign(appointment, {
+    bookingGroupId: "booking-group",
+    bookingGroup: { practiceId: appointment.practiceId, creditRedemption: { id: "paid-by-package" } },
+  })
   const state = { hold, row: null, scoped: true, preflight: true, commits: [], events: [], writes: [], paths: [], ...sale }
   let transaction = Promise.resolve()
   let appointmentLocked = false
@@ -385,9 +389,9 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
     "./appointment-stripe-service": { appointmentStripeAmount: () => 8750 },
     "./booking-prepayment-service": {
       lockBookingPrepayment: async (_tx, groupId) => {
-        assert.ok(practicesLocked && hold)
-        assert.equal(groupId, hold.bookingGroupId)
-        return hold
+        assert.ok(practicesLocked)
+        assert.equal(groupId, appointment.bookingGroupId)
+        return hold ?? null
       },
       settleBookingPrepayment: async (_tx, bookingHold, outcome) => {
         assert.ok(practicesLocked && bookingHold === hold)
@@ -469,6 +473,13 @@ function squareServiceFixture({ sale = {}, paymentHold, buyerUserId = scope.user
       type: "payment.updated", merchantId: merchant.merchantId, orderId: order.id, locationId: merchant.locationId, ...signal,
     }) }
 }
+
+test("Square creates no checkout for a service settled by a booking package", async () => {
+  const { open, state } = squareServiceFixture({ creditRedemption: true })
+  assert.equal(await open(), null)
+  assert.equal(state.row, null)
+  assert.deepEqual(state.paths, [])
+})
 
 test("Square checkout cannot cross the private pilot's recorded merchant workspace", async () => {
   const { api, open, state } = squareServiceFixture()

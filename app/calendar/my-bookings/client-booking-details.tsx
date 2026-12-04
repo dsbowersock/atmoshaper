@@ -1,5 +1,6 @@
 "use client"
 
+import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
 import { useActionState, useState, useTransition } from "react"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import Link from "next/link"
@@ -69,6 +70,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       {model.attendeeName && !model.couplesBooking && <p className="text-sm">For {model.attendeeName}</p>}
       {model.couplesBooking && <p className="font-medium">Couples visit</p>}
       {model.successiveVisit && <p className="font-medium">Multi-service visit</p>}
+      {model.credit && <BookingCreditReceiptSummary credit={model.credit} />}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
       <ul className="space-y-3">

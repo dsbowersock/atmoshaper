@@ -88,6 +88,7 @@ type WorkspaceEvent = {
     couplesNeedsCoverage?: boolean
     locationLabel?: string | null
     resourceNames?: string[]
+    bookingCreditApplied?: string
     mobileVisit?: { address: MobileVisitAddress; timezone: string; startsAt: string; endsAt: string }
     clientConfirmed?: boolean
     ownerUserId?: string | null
@@ -558,6 +559,9 @@ export function CalendarWorkspace({
               ) : null}
               {arg.event.extendedProps.clientConfirmed && (
                 <div className="truncate opacity-80">Client confirmed attendance</div>
+              )}
+              {arg.event.extendedProps.bookingCreditApplied && (
+                <div className="truncate font-medium">{arg.event.extendedProps.bookingCreditApplied}</div>
               )}
               {arg.event.extendedProps.mobileVisit ? <MobileVisitCalendarDetails visit={arg.event.extendedProps.mobileVisit} />
                 : arg.event.extendedProps.locationLabel && <div className="truncate opacity-80">{arg.event.extendedProps.locationLabel}</div>}

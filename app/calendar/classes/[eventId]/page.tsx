@@ -50,7 +50,8 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       },
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
-        select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, groupOrderId: true, attendeeShareId: true, practiceClient: {
+        select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, groupOrderId: true, attendeeShareId: true,
+          creditRedemption: { select: { merchantLabel: true, credit: { select: { kind: true } } } }, practiceClient: {
           select: { displayName: true, user: { select: { name: true, email: true } } },
         } },
       },
@@ -157,10 +158,13 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
-            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, groupOrderId, attendeeShareId, practiceClient }) => (
+            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, groupOrderId, attendeeShareId, practiceClient, creditRedemption }) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
+                  {creditRedemption && <div className="text-sm text-muted-foreground">
+                    {creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied"} · {creditRedemption.merchantLabel}
+                  </div>}
                   {courseEnrollment && <div className="text-sm text-muted-foreground">Course enrollment</div>}
                 </div>
                 <div className="flex flex-wrap items-end gap-2">

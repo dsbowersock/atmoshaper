@@ -48,6 +48,8 @@ import { consumeOperationalRateLimitInTransaction } from "@/lib/operational-rate
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { readBookingCreditSelection, type BookingCreditReceipt, type BookingCreditSelection } from "@/lib/practice-payments/booking-credit-terms"
+import { bookingCreditMerchant, bookingCreditReceipt, BookingCreditUnavailableError, matchesBookingCreditSelection, redeemBookingCredit } from "@/lib/practice-payments/booking-credits"
 import { FULL_PREPAYMENT_POLICY, fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { readProviderBookingWorkload } from "@/lib/provider-booking-workload"
 import { lockedBookingPaymentMode, practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
@@ -104,6 +106,7 @@ import {
 } from "./service-catalog"
 import {
   publicBookingConflict,
+  publicBookingCreditUnavailable,
   publicBookingRateLimited,
   publicBookingSelectionUnavailable,
   publicBookingSuccess,
@@ -150,6 +153,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   prepaymentPolicyVersion: string
   prepaymentTotal: string
   cardReserveTerms: string
+  credit: BookingCreditSelection | null
 }
 
 type PreparedPublicBookingRequest = {
@@ -332,6 +336,11 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   }
 
   const attendee = parseBookingAttendee(formData)
+  const credit = readBookingCreditSelection(formData.get("bookingCredit"))
+  if (credit && (!userId || attendee || couplesBooking || successiveServices || addOnServiceVariantIds.length
+    || replacement || waitlistOpeningId || cardReserveAccepted || prepaymentTotal || merchantTerms.length !== 1)) {
+    throw new Error("Choose a pass or package for a single appointment for yourself.")
+  }
   if (attendee && (!userId || replacement || waitlistOpeningId || mobileVisitAddress)) {
     throw new Error("Booking for someone else requires a new at-practice appointment and a purchaser account.")
   }
@@ -384,7 +393,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     waitlistOpeningId,
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
       sequenceOptionKey: submittedSequenceKey, merchantTerms: merchantTerms as string[], prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
-      attendee, couplesBooking, successiveServices, replacement: replacement?.request },
+      attendee, couplesBooking, successiveServices, replacement: replacement?.request, credit },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -490,8 +499,12 @@ function publicBookingPersistedSelectionMatches(
     || existing.replacement.originalRevision !== replacement.originalRevision
     || existing.practiceClientId !== replacement.practiceClientId : Boolean(existing.replacement)) return false
 
+  const redemption = existing.creditRedemption
+  if (selection.credit ? !redemption || !matchesBookingCreditSelection(redemption, selection.credit)
+    || redemption.reviewedPaymentPolicy !== selection.prepaymentPolicyVersion : Boolean(redemption)) return false
+
   if ((existing.waitlistOpeningClaim?.id ?? "") !== selection.waitlistOpeningId
-    || (existing.prepayment?.policyVersion ?? "") !== selection.prepaymentPolicyVersion
+    || (existing.prepayment?.policyVersion ?? redemption?.reviewedPaymentPolicy ?? "") !== selection.prepaymentPolicyVersion
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
     || existing.requestedPressureLevel !== selection.requestedPressureLevel
@@ -651,6 +664,7 @@ function publicBookingReplayReceipt(
   return {
     ...bookingManagementReceipt(first.id, existing, last.endsAt),
     ...(location ? { location } : {}),
+    ...(existing.creditRedemption && { credit: bookingCreditReceipt(existing.creditRedemption) }),
     ...(existing.couplesBooking && { couplesBooking: true as const }),
     ...(existing.successiveVisitOptionKey && { successiveVisit: true as const }),
     ...(mobileAddress && first.bookingTimezone ? { mobileVisit: { address: mobileAddress, timezone: first.bookingTimezone } } : {}),
@@ -1165,7 +1179,14 @@ async function createBookingSequenceMutation({
     }
     const requiresCardReserve = paymentMode === "CARD_TO_RESERVE"
     const policyVersion = requiresCardReserve ? CARD_RESERVE_POLICY : FULL_PREPAYMENT_POLICY
-    const requiresPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
+    const credit = publicRequest?.selection.credit
+    if (credit && (option.items.length !== 1 || (paymentMode != null
+      && paymentMode !== "PAY_AT_APPOINTMENT" && paymentMode !== "FULL_PREPAYMENT"))) {
+      throw new BookingCreditUnavailableError()
+    }
+    // A prepaid unit settles this service in full. Any card requirement stays on the ordinary route.
+    const publishedPrepayment = requiresCardReserve || paymentMode === "FULL_PREPAYMENT"
+    const requiresPrepayment = publishedPrepayment && !credit
     if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId)) {
       throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this practice.")
     }
@@ -1174,7 +1195,7 @@ async function createBookingSequenceMutation({
     // Only the recipient's validated exact opening qualifies. Ordinary bookings can resolve
     // matching waitlist entries after confirmation without acquiring a waiver.
     const waitlistFeeWaiverOpeningId = cardReserveSettings?.waiveWaitlistBookingFees && notice ? notice.id : null
-    if (requiresPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
+    if (publishedPrepayment ? (!publicRequest || !userId || publicRequest.prepaymentPolicyVersion !== policyVersion
       || publicRequest.selection.merchantTerms.length !== option.items.length)
       : Boolean(publicRequest?.prepaymentPolicyVersion)) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
@@ -1271,6 +1292,7 @@ async function createBookingSequenceMutation({
     const createdEventIds: string[] = []
     let couplesLeadEventId: string | undefined
     let receiptAppointmentId: string | undefined
+    let creditReceipt: BookingCreditReceipt | undefined
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
     let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
       sellerIdentityKey: string; livemode: boolean; squareLocationId?: string; squareLocationName?: string } | undefined
@@ -1513,6 +1535,16 @@ async function createBookingSequenceMutation({
       })
 
       receiptAppointmentId ??= appointment.id
+      if (credit && userId) {
+        creditReceipt = await redeemBookingCredit(tx, {
+          practiceId, userId, selection: credit,
+          terms: { target: "APPOINTMENT", serviceVariantId: variant.id,
+            amountCents: snapshot.servicePriceCents, currency: snapshot.serviceCurrency },
+          merchant: await bookingCreditMerchant(tx, ownership),
+          commitment: { bookingGroupId: bookingGroup.id, appointmentId: appointment.id,
+            reviewedPaymentPolicy: publicRequest?.prepaymentPolicyVersion ?? "" },
+        })
+      }
       if (frozenMerchant) prepaidRows.push({
         appointmentId: appointment.id, amountCents: snapshot.servicePriceCents ?? null,
         currency: snapshot.serviceCurrency ?? null, merchantRef: frozenMerchant.merchantRef,
@@ -1633,6 +1665,7 @@ async function createBookingSequenceMutation({
       outcome: "CREATED" as const,
       receipt: {
         ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
+        ...(creditReceipt && { credit: creditReceipt }),
         ...(couplesBooking && { couplesBooking: true as const }),
         ...(option.successiveVisit && { successiveVisit: true as const }),
         ...(venue ? { location: { name: venue.name, timezone: venue.timezone, address: venue.address, weeklyHours: venue.weeklyHours } } : {}),
@@ -1767,6 +1800,7 @@ export async function requestBookingSequence(
     return publicBookingSuccess(`${mutation.publicBookingPath}?booking=requested`, mutation.receipt)
   } catch (error) {
     if (error instanceof PublicBookingConflictError) return publicBookingConflict()
+    if (error instanceof BookingCreditUnavailableError) return publicBookingCreditUnavailable()
     if ((error instanceof PublicBookingExpectedUnavailableError && error.failureClass === "SELECTION")
       || error instanceof PublicBookingCatalogUnavailableError || error instanceof CalendarReservationConflictError
       || error instanceof OutsideProviderAvailabilityError || error instanceof ExternalCalendarBusyConflictError) {

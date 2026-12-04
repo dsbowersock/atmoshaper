@@ -27,7 +27,7 @@ const paymentAppointment = {
   practiceClient: { select: { displayName: true, userId: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
-  bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
+  bookingGroupId: true, bookingGroup: { select: { prepayment: true, creditRedemption: { select: { id: true } } } },
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   departures: {
     where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
@@ -126,7 +126,7 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
       appointmentPilotReceiptScope("owner", userId),
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
-          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null }, creditRedemption: { is: null } } },
             { bookingGroup: { prepayment: { state: "CONFIRMED", policyVersion: CARD_RESERVE_POLICY } } }] },
         { stripePayment: { paidAt: { not: null } } },
       ] },
@@ -160,6 +160,8 @@ export function paymentRequiredHold(appointment: PaymentAppointment | null | und
 
 /** Offer ordinary payment only for the appointment's own charging business and current terms. */
 export function appointmentStripeQuote(appointment: PaymentAppointment, reception = false) {
+  // The stored credit settled this service through the same frozen business.
+  if (appointment.bookingGroup?.creditRedemption) return null
   const { merchant, originalMerchantPracticeId, originalMerchantLabel, stripePayment } = appointment
   const current = stripePayment?.attempts[0]
   // A proposal freezes new checkout, but a dispatch claim can still recover

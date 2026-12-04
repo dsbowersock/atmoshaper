@@ -19,6 +19,7 @@ import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canonicalPracticeBookingSlug, legalPublicBookingPath, normalizePublicBookingSlug, normalizePublicBookingStateSlug, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
 import { FULL_PREPAYMENT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice, stripeAppointmentCollectionEnabled } from "@/lib/practice-payments/pilot-access"
@@ -390,7 +391,14 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const mobileServices = primaryServices.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
       && !serviceResourceRequirements(variant, practice.id).length).map(({ id }) => id)
+  const credits = viewerUserId && !preview && !openingPath && !reschedule && !requiresCardReserve
+    ? await listAvailableBookingCredits(practice.id, viewerUserId, "APPOINTMENT") : []
+  const creditMerchants = credits.length > 0 ? Object.fromEntries(await Promise.all(
+    guestEligibleProviders.map(async ({ userId, merchant }) => [userId, (await bookingCreditMerchant(prisma, merchant))?.key]),
+  )) : undefined
   const bookingModel = {
+    credits,
+    creditMerchants,
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     initialLocationId: selectedLocation,

@@ -75,6 +75,10 @@ export async function reserveClassGroup(input: {
       select: { id: true },
     })
     if (existing) return existing
+    if (await tx.calendarClassEnrollment.findFirst({
+      where: { classId, practiceClient: { practiceId, userId }, creditRedemption: { isNot: null } },
+      select: { id: true },
+    })) throw new ClassGroupError("Your seat is already reserved with a pass or package.")
 
     const window = classAttendanceWindow(calendarClass)
     const expiresAt = new Date(+now + CLASS_GROUP_CHECKOUT_MS)

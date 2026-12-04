@@ -1,3 +1,4 @@
+import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-terms.ts"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
@@ -749,6 +750,11 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
+      "@/lib/practice-payments/booking-credit-terms": bookingCreditTerms,
+      "@/lib/practice-payments/booking-credits": {
+        // These requests use the existing booking and waitlist paths without a credit selection.
+        BookingCreditUnavailableError: class extends Error {},
+      },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership, appointmentMerchantReviewKey },
       "@/lib/practice-payments/pilot-access": pilotAccess,
       "@/lib/provider-booking-workload": { readProviderBookingWorkload },

@@ -1,6 +1,9 @@
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
-import { classAttendanceWindow, getPublicClasses, offersUnpaidIndividualClassSeats } from "@/lib/class-booking"
+import { classAttendanceWindow, getPublicClasses, offersBookingCreditSeat, offersUnpaidIndividualClassSeats } from "@/lib/class-booking"
+import { availableBookingCredits } from "@/lib/practice-payments/booking-credit-terms"
+import { bookingCreditReceipt, classCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
+import { prisma } from "@/lib/prisma"
 import { CLASS_GROUP_CHECKOUT_MS } from "@/lib/practice-payments/class-group-checkout"
 import { ClassGroupForm } from "./class-group-form"
 import { ClassSeatForm } from "./class-seat-form"
@@ -34,6 +37,9 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
     .filter(({ startsAt }) => startsAt > now)
   if (classes.length === 0) return null
 
+  const credits = viewerUserId && classes.some(offersBookingCreditSeat)
+    ? await listAvailableBookingCredits(practiceId, viewerUserId, "CLASS") : []
+  const creditMerchant = credits.length ? await classCreditMerchant(prisma, practiceId) : null
   const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
   const labels = new Map(instructors.map(({ userId, label }) => [userId, label]))
   // A course appears on its first visible date alongside independently booked classes.
@@ -62,6 +68,11 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
             const waitlist = listedWaitlist(session, waitlistsEnabled)
             const ownOrder = viewerUserId && groupOrders.find(({ purchaserUserId }) => purchaserUserId === viewerUserId)
             const ownAttendeeGroup = attendeeGroups[0]
+            const savedCredit = enrollments[0]?.creditRedemption
+            const creditChoices = !ownOrder && offersBookingCreditSeat(session) ? availableBookingCredits(credits, {
+              target: "CLASS", serviceVariantId: session.serviceVariantId, merchantKey: creditMerchant?.key ?? null,
+              amountCents: groupSeatPriceCents, currency: session.serviceCurrency,
+            }) : []
             const groupOpen = allowGroupBookings && +startsAt > +now + CLASS_GROUP_CHECKOUT_MS
             return (
               <li key={key} className="flex flex-wrap items-start justify-between gap-3 py-3">
@@ -70,7 +81,16 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
                   <p className="text-sm">{formatter.formatRange(startsAt, endsAt)}</p>
                   <p className="text-sm text-muted-foreground">{[labels.get(instructorId), roomResource].filter(Boolean).join(" · ")}</p>
                 </div>
-                {ownAttendeeGroup ? (
+                {savedCredit || creditChoices.length ? (
+                  <div className="space-y-2">
+                    <ClassSeatForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}
+                      reserved={Boolean(savedCredit)} remaining={remaining}
+                      creditChoices={creditChoices} creditReceipt={savedCredit ? bookingCreditReceipt(savedCredit) : undefined} />
+                    {!savedCredit && groupOpen && remaining > 0 && groupSeatPriceCents !== null &&
+                      <ClassGroupForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}
+                        remaining={remaining} seatPriceCents={groupSeatPriceCents} attendeePaid={attendeePaidEnabled} />}
+                  </div>
+                ) : ownAttendeeGroup ? (
                   <Link className="text-sm text-primary underline" href={`/book/class-attendees/${ownAttendeeGroup.id}`}>View attendee payments</Link>
                 ) : ownOrder ? (
                   <Link className="text-sm text-primary underline" href={`/book/class-group/${ownOrder.id}`}>

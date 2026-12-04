@@ -1,4 +1,5 @@
 import type { MobileVisitAddress } from "@/lib/mobile-practice-visits"
+import type { BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
 import type { FixedLocationDisplay } from "@/lib/fixed-practice-locations"
 
 export type PublicBookingReceipt = {
@@ -6,6 +7,7 @@ export type PublicBookingReceipt = {
   endsAt: string
   confirmed: boolean
   managementHref?: string
+  credit?: BookingCreditReceipt
   location?: FixedLocationDisplay
   mobileVisit?: { address: MobileVisitAddress; timezone: string }
   couplesBooking?: true
@@ -18,6 +20,7 @@ export type PublicBookingActionState =
   | { status: "VALIDATION_ERROR"; message: string }
   | { status: "CONFLICT"; message: string }
   | { status: "SELECTION_UNAVAILABLE"; message: string }
+  | { status: "CREDIT_UNAVAILABLE"; message: string }
   | { status: "RATE_LIMITED"; message: string; retryAfterSeconds: number }
   | { status: "UNAVAILABLE"; message: string }
 
@@ -92,6 +95,11 @@ export function publicBookingSelectionUnavailable(): PublicBookingActionState {
     status: "SELECTION_UNAVAILABLE",
     message: "The selected appointment is no longer available. Refresh times and choose another appointment.",
   }
+}
+
+/** Rejects an unredeemable selection without charging or dismissing the reviewed time. */
+export function publicBookingCreditUnavailable(): PublicBookingActionState {
+  return { status: "CREDIT_UNAVAILABLE", message: "This pass or package is no longer available for this booking. Review your payment choice and try again." }
 }
 
 /** Normalizes a limiter delay into the positive integer consumed by client UI. */

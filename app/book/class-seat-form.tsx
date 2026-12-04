@@ -1,11 +1,13 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 import { manageOwnClassWaitlist } from "@/app/calendar/actions/class-waitlist"
-import { reserveClassSeat } from "@/app/calendar/actions/class-roster"
+import { reserveClassSeat, type ClassActionState } from "@/app/calendar/actions/class-roster"
+import type { BookingCreditChoice, BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
+import { BookingCreditReceiptSummary, BookingCreditSelectionField } from "./booking-credit-choice"
 import { Button } from "@/components/ui/button"
 
-export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved, remaining, dropIn = false, waitlist }: {
+export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved, remaining, dropIn = false, waitlist, creditChoices, creditReceipt }: {
   practiceId: string
   classId: string
   startsAt: string
@@ -14,10 +16,23 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   remaining: number
   dropIn?: boolean
   waitlist?: { joined: boolean }
+  creditChoices?: BookingCreditChoice[]
+  creditReceipt?: BookingCreditReceipt
 }) {
-  const [result, submit, pending] = useActionState(reserveClassSeat.bind(null, practiceId, classId, startsAt, endsAt), { status: "idle" })
+  const [creditValue, setCreditValue] = useState("")
+  const [result, submit, pending] = useActionState(async (previous: ClassActionState, form: FormData): Promise<ClassActionState> => {
+    try {
+      return await reserveClassSeat(practiceId, classId, startsAt, endsAt, previous, form)
+    } catch {
+      // The server may have committed before the connection was lost.
+      return { status: "error", message: "Could not verify the seat. Try again." }
+    }
+  }, { status: "idle" })
 
-  if (reserved || result.status === "reserved") return <p role="status" className="text-sm">Your seat is reserved.</p>
+  if (reserved || result.status === "reserved") {
+    const credit = result.credit ?? creditReceipt
+    return <div role="status"><p className="text-sm">Your seat is reserved.</p>{credit && <BookingCreditReceiptSummary credit={credit} />}</div>
+  }
   if (waitlist && (waitlist.joined || remaining === 0 || result.status === "full")) {
     return <ClassWaitlistForm practiceId={practiceId} classId={classId} startsAt={startsAt} endsAt={endsAt}
       remaining={waitlist.joined ? remaining : 0} joined={waitlist.joined} />
@@ -27,7 +42,10 @@ export function ClassSeatForm({ practiceId, classId, startsAt, endsAt, reserved,
   return (
     <form action={submit} className="space-y-2">
       <p className="text-sm">{remaining} {remaining === 1 ? "seat available" : "seats available"}</p>
-      <Button type="submit" size="sm" disabled={pending}>{pending ? "Reserving…" : dropIn ? "Reserve a drop-in seat" : "Reserve a seat"}</Button>
+      {creditChoices && <BookingCreditSelectionField choices={creditChoices} value={creditValue} onChange={setCreditValue} disabled={pending} />}
+      <Button type="submit" size="sm" disabled={pending || Boolean(creditChoices && !creditValue)}>
+        {pending ? "Reserving…" : creditChoices ? "Reserve with credit" : dropIn ? "Reserve a drop-in seat" : "Reserve a seat"}
+      </Button>
       {result.message && <p role="alert" className="text-sm text-destructive">{result.message}</p>}
     </form>
   )

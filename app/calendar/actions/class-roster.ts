@@ -3,17 +3,19 @@
 import { refresh, revalidatePath } from "next/cache"
 import { unstable_rethrow } from "next/navigation"
 import { getCurrentSession } from "@/auth"
-import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classReservationPolicy, classRosterPath, countClassSeatCommitments, isPublicClassInstructor, lockClassEnrollment, lockCourseEnrollment, offersUnpaidIndividualClassSeats, publicClassWhere, staffClassScope, type CourseSessionTime } from "@/lib/class-booking"
+import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, offersBookingCreditSeat, classAttendanceWindow, classReservationPolicy, classRosterPath, countClassSeatCommitments, isPublicClassInstructor, lockClassEnrollment, lockCourseEnrollment, offersUnpaidIndividualClassSeats, publicClassWhere, staffClassScope, type CourseSessionTime } from "@/lib/class-booking"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { MAX_CLASS_OCCURRENCES } from "@/lib/class-recurrence"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
+import { readBookingCreditSelection, type BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
+import { bookingCreditReceipt, bookingCreditReceiptSelect, BookingCreditUnavailableError, classCreditMerchant, matchesBookingCreditSelection, redeemBookingCredit } from "@/lib/practice-payments/booking-credits"
 import { prisma } from "@/lib/prisma"
 import { assertCalendarLocationChange, fieldString, lockCalendarOperatorAccess, STAFF_ROLES } from "./access"
 import { CalendarReservationConflictError, OutsideProviderAvailabilityError } from "./availability"
 import { CalendarRescheduleError, rescheduleCalendarEvent } from "./reschedule"
 import type { CalendarClassAttendance, Prisma } from "@prisma/client"
 
-export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" | "error"; message?: string }
+export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" | "error"; message?: string; credit?: BookingCreditReceipt }
 
 const unavailable: ClassActionState = { status: "error", message: "This class is unavailable." }
 const courseUnavailable: ClassActionState = { status: "error", message: "This course is unavailable." }
@@ -47,14 +49,21 @@ export async function moveClassSession(
 
 /** Recheck practice publication, time and capacity after locking the session's seat writer. */
 export async function reserveClassSeat(
-  practiceId: string, classId: string, startsAt: string, endsAt: string,
+  practiceId: string, classId: string, startsAt: string, endsAt: string, _previousState?: ClassActionState, formData?: FormData,
 ): Promise<ClassActionState> {
   const userId = (await getCurrentSession())?.user?.id
   if (!userId) return { status: "error", message: "Sign in to reserve a seat." }
   if (!await isCalendarDatabaseReady()) return unavailable
 
+  let selection
   try {
-    return await prisma.$transaction(async (tx): Promise<ClassActionState> => {
+    selection = readBookingCreditSelection(formData?.get("bookingCredit"))
+  } catch {
+    return { status: "error", message: "Choose an available pass or package." }
+  }
+
+  try {
+    const result = await prisma.$transaction(async (tx): Promise<ClassActionState> => {
       const policy = await classReservationPolicy(tx, practiceId, userId)
       if (!policy) return unavailable
 
@@ -62,11 +71,11 @@ export async function reserveClassSeat(
       const calendarClass = await tx.calendarClass.findFirst({
         where: { id: classId, ...publicClassWhere(practiceId, new Date()) },
         select: {
-          ...reservationSessionSelect,
+          ...reservationSessionSelect, serviceVariantId: true, serviceCurrency: true,
           series: { select: { courseEnrollmentEnabled: true, courseDropInAllowed: true } },
         },
       })
-      if (!calendarClass || !offersUnpaidIndividualClassSeats(calendarClass)
+      if (!calendarClass || !(selection ? offersBookingCreditSeat(calendarClass) : offersUnpaidIndividualClassSeats(calendarClass))
         || !await isPublicClassInstructor(tx, practiceId, calendarClass.instructorId, policy.rosterConfigured)) {
         return unavailable
       }
@@ -76,9 +85,18 @@ export async function reserveClassSeat(
         return { status: "error", message: "The class time changed. Refresh the page and review the new time." }
       }
       const existingSeat = await tx.calendarClassEnrollment.findFirst({
-        where: { classId, practiceClient: { practiceId, userId } }, select: { id: true },
+        where: { classId, practiceClient: { practiceId, userId } },
+        select: { creditRedemption: { select: bookingCreditReceiptSelect } },
       })
-      if (existingSeat) return { status: "reserved" }
+      if (existingSeat) {
+        const saved = existingSeat.creditRedemption
+        if (selection && (!saved || !matchesBookingCreditSelection(saved, selection))) throw new BookingCreditUnavailableError()
+        return { status: "reserved", ...(saved && { credit: bookingCreditReceipt(saved) }) }
+      }
+      if (selection && await tx.calendarClassGroupOrder.findFirst({
+        where: { classId, purchaserUserId: userId, OR: [activeClassGroupHold(new Date()), { status: "PAID" }] },
+        select: { id: true },
+      })) throw new BookingCreditUnavailableError()
 
       const reserved = await countClassSeatCommitments(tx, classId)
       if (reserved >= calendarClass.capacity) return { status: "full" }
@@ -89,11 +107,21 @@ export async function reserveClassSeat(
         update: {},
         select: { id: true },
       })
-      await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id } })
+      const seat = await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id }, select: { id: true } })
+      const credit = selection ? await redeemBookingCredit(tx, {
+        practiceId, userId, selection,
+        terms: { target: "CLASS", serviceVariantId: calendarClass.serviceVariantId,
+          amountCents: calendarClass.groupSeatPriceCents, currency: calendarClass.serviceCurrency },
+        merchant: await classCreditMerchant(tx, practiceId),
+        commitment: { classEnrollmentId: seat.id, classId },
+      }) : undefined
       await tx.calendarClassWaitlistEntry.deleteMany({ where: { classId, practiceClientId: client.id } })
-      return { status: "reserved" }
+      return { status: "reserved", credit }
     })
+    if (selection && result.status === "reserved") refresh()
+    return result
   } catch (error) {
+    if (error instanceof BookingCreditUnavailableError) return { status: "error", message: "This pass or package is no longer available for this class." }
     console.error("Unable to reserve class seat", error)
     return { status: "error", message: "Could not reserve a seat. Try again." }
   }
