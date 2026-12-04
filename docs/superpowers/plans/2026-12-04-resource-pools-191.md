@@ -14,3 +14,7 @@
 ## Verification
 
 The focused availability test reproduced the missing pool restriction before implementation. The integrated regression selection includes booking traffic and replay, shared Calendar locks, fixed-venue and mobile checks, class entitlement and waitlist traffic. The resource browser fixture uses different providers and competing clients for the last room, then books a third service with the alternate room and named warmer at the same time. All database and browser work uses disposable loopback fixtures.
+
+Both Chromium projects passed on `8ce62a074e972f1d0ffb09b7fdcf95c789c2c02d`, with the integration branch at `0ebe4c1a4f8061149193f9cc4549b364e0ac1a32`. The fixture loaded both clients' choices before sending concurrent submissions. PostgreSQL required a retry during the resource read on each project. One appointment kept the last room, the occupied start disappeared from the other client's availability, and Calendar showed the alternate room and named warmer on the third appointment.
+
+The 160 focused checks passed on the matching application and Node test source at `9c70e78a61f4695255617daff23a4db86092e8c2`. The 162-check CI harness covered the 42-spec and 84-pair browser manifest. TypeScript, changed-file lint, Prisma generation, and schema validation passed. A clean database replayed all 98 migrations. The upgrade from the current integration applied `20261204033000_calendar_resource_pools` and retained the legacy named requirement, resource identity, event and buffered occupancy.
