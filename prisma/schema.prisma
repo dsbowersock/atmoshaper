@@ -3341,6 +3341,10 @@ model BookingWaitlistEntry {
   requestTimeZone        String?
   expiresAt              DateTime?
   guestManagementTokenHash String?
+  emailNotices            Boolean               @default(true)
+  smsConsentPhone         String?
+  smsConsentedAt          DateTime?
+  smsWithdrawnAt          DateTime?
   convertedBookingGroupId String?              @unique
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
@@ -3383,12 +3387,17 @@ model BookingWaitlistOpeningNotice {
   claimedBookingGroupId String? @unique
   deliveryAttemptedAt DateTime?
   deliveredAt         DateTime?
+  emailSelected       Boolean  @default(true)
+  recipientSmsPhone   String?
+  smsDeliveryAttemptedAt DateTime?
+  smsDeliveredAt      DateTime?
   createdAt           DateTime @default(now())
   entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)
   timedOffer          BookingWaitlistTimedOffer?
 
   @@unique([releaseEventId, recipientEmail], map: "BookingWaitlistOpeningNotice_release_recipient_key")
+  @@unique([releaseEventId, recipientSmsPhone], map: "BookingWaitlistOpeningNotice_release_sms_key")
   @@index([entryId])
 }
 

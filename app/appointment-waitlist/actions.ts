@@ -8,10 +8,11 @@ import { after } from "next/server"
 import { getCurrentSession } from "@/auth"
 import { sendWaitlistGuestVerificationEmail } from "@/lib/auth-mail"
 import { prisma } from "@/lib/prisma"
+import { leaveWaitlistFromMessage } from "@/lib/booking-waitlist-message-leave"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { validWaitlistOpeningId, waitlistOpeningPath } from "@/lib/booking-waitlist-openings"
 import { declineWaitlistTimedOffer } from "@/lib/booking-waitlist-timed-offers"
-import { leaveManagedWaitlistEntry, managedWaitlistScope } from "@/lib/booking-waitlist-management"
+import { leaveManagedWaitlistEntry, managedWaitlistScope, withdrawManagedWaitlistSms } from "@/lib/booking-waitlist-management"
 import { openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, waitlistManagementPath, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
 import { waitlistGuestBookingCookie, waitlistGuestOpeningCookieName } from "@/lib/booking-waitlist-guest-proof"
 import { issueWaitlistGuestVerification, verifyWaitlistGuestContact } from "@/lib/booking-waitlist-guest-verification"
@@ -54,6 +55,33 @@ export async function leaveWaitlistAction(form: FormData) {
     revalidatePath(entryPath)
     revalidatePath(WAITLIST_MANAGEMENT_PATH)
     revalidatePath("/calendar/requests")
+  }
+  redirect(entryPath)
+}
+
+/** GET renders confirmation only so a message preview cannot cancel the entry. */
+export async function leaveWaitlistFromMessageAction(form: FormData) {
+  if (await leaveWaitlistFromMessage(prisma, form.get("token"))) {
+    revalidatePath(WAITLIST_MANAGEMENT_PATH, "layout")
+    revalidatePath("/calendar/requests")
+  }
+  redirect("/appointment-waitlist/leave/complete")
+}
+
+/** Uses the same account or entry-scoped guest proof as waitlist management. */
+export async function withdrawWaitlistSmsAction(form: FormData) {
+  const entryId = form.get("entryId")
+  if (!validWaitlistEntryId(entryId)) redirect(WAITLIST_MANAGEMENT_PATH)
+  const entryPath = waitlistManagementPath(entryId)
+  const [session, cookieStore] = await Promise.all([getCurrentSession(), cookies()])
+  const changed = await withdrawManagedWaitlistSms(prisma, {
+    entryId,
+    userId: session?.user?.id ?? null,
+    guestToken: cookieStore.get(waitlistGuestCookieName(entryId))?.value,
+  })
+  if (changed) {
+    revalidatePath(entryPath)
+    revalidatePath(WAITLIST_MANAGEMENT_PATH)
   }
   redirect(entryPath)
 }

@@ -38,3 +38,18 @@ export async function leaveManagedWaitlistEntry(
   })
   return result.count === 1
 }
+
+/** Retain the original opt-in for replay and audit; each future delivery checks withdrawal separately. */
+export async function withdrawManagedWaitlistSms(
+  database: Pick<Prisma.TransactionClient, "bookingWaitlistEntry">,
+  credentials: WaitlistCredentials,
+  now = new Date(),
+) {
+  const scope = credentials.entryId && managedWaitlistScope(credentials)
+  if (!scope) return false
+  const result = await database.bookingWaitlistEntry.updateMany({
+    where: { AND: [scope, openWaitlistEntryWhere(now)], smsConsentedAt: { not: null }, smsWithdrawnAt: null },
+    data: { smsWithdrawnAt: now },
+  })
+  return result.count === 1
+}

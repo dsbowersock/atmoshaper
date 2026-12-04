@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "@/lib/booking-waitlist"
+import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { waitlistGuestOpeningBrowserHash } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
@@ -38,7 +39,8 @@ type WaitlistEntry = Notice["entry"]
 type ExactOpening = Pick<Notice, "id" | "entry" | "startsAt" | "optionKey" | "providerUserId"> & {
   timedOffer?: Pick<NonNullable<Notice["timedOffer"]>, "expiresAt" | "reservations"> | null
 }
-type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId">
+type NoticeDraft = Pick<Notice, "id" | "releaseEventId" | "entryId" | "recipientEmail" | "startsAt" | "optionKey" | "providerUserId"
+  | "emailSelected" | "recipientSmsPhone">
 export type WaitlistTimedCandidate = {
   notice: NoticeDraft
   recipientUserId: string | null
@@ -359,7 +361,7 @@ export async function matchWaitlistCancellationRelease(
     }),
     release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findMany({
       where: { releaseEventId: release.id },
-      select: { recipientEmail: true, timedOffer: { select: { recipientUserId: true } } },
+      select: { recipientEmail: true, recipientSmsPhone: true, timedOffer: { select: { recipientUserId: true } } },
     }) : [],
     timed ? tx.bookingWaitlistTimedOffer.findMany({
       where: { practiceId, ...activeWaitlistTimedOfferWhere(now) },
@@ -373,6 +375,7 @@ export async function matchWaitlistCancellationRelease(
     id, priceCents === null ? null : { cents: priceCents, currency: currency.toUpperCase() },
   ]))
   const recipients = new Set(priorNotices.map(({ recipientEmail }) => recipientEmail))
+  const smsRecipients = new Set(priorNotices.map(({ recipientSmsPhone }) => recipientSmsPhone))
   const unavailableUsers = new Set([
     ...priorNotices.map(({ timedOffer }) => timedOffer?.recipientUserId),
     ...activeOffers.map(({ recipientUserId }) => recipientUserId),
@@ -385,10 +388,17 @@ export async function matchWaitlistCancellationRelease(
     if (!recipientEmail || recipients.has(recipientEmail) || cancelledClients.has(entry.practiceClientId)
       || (timed && ((recipientUserId ? unavailableUsers.has(recipientUserId) : unavailableGuests.has(recipientEmail))
         || (entry.createdById && entry.createdById !== recipientUserId)))) continue
+    // SMS is an independent channel; the stored email still identifies the account or guest opening.
+    const phone = entry.smsConsentPhone
+    const recipientSmsPhone = phone && entry.smsConsentedAt && !entry.smsWithdrawnAt
+      && !smsRecipients.has(phone) && acceptsWaitlistSmsNumber(phone) ? phone : null
+    const emailSelected = entry.emailNotices
+    if (!emailSelected && !recipientSmsPhone) continue
     const option = await findOpening(tx, entry, released, practice, practice.memberships.map(({ userId }) => userId), resourcesByVariant, now)
     if (!option) continue
     const notice = { id: randomUUID(), releaseEventId: release.id, entryId: entry.id,
-      recipientEmail, startsAt: new Date(option.startsAt), optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId }
+      recipientEmail, emailSelected, recipientSmsPhone, startsAt: new Date(option.startsAt),
+      optionKey: sequenceOptionKey(option), providerUserId: option.items[0].providerUserId }
     if (timed) {
       timedCandidates.push({
         notice,
@@ -398,6 +408,7 @@ export async function matchWaitlistCancellationRelease(
       })
     } else {
       recipients.add(recipientEmail)
+      if (recipientSmsPhone) smsRecipients.add(recipientSmsPhone)
       notices.push(notice)
     }
   }

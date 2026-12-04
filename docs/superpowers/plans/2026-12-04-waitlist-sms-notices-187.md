@@ -1,0 +1,9 @@
+# Waitlist opening notice channels
+
+[Issue #187](https://github.com/dsbowersock/atmoshaper/issues/187) adds email, SMS, and both as opening notice choices. The booking page requests a number and affirmative consent when someone selects SMS. The selection is scoped to that waitlist entry and the normalized number. Changing a booking contact field does not transfer consent. Legacy entries and existing delivery receipts retain their email behavior. The original join request remains replayable after withdrawal without restoring consent.
+
+The exact-opening notice keeps its existing recipient email for identity checks. Guest timed-offer verification uses that inbox even when the opening notice itself was sent by SMS. The message has a separate link that confirms leaving the specific entry. This link cannot read entry details, manage a booking, or verify an exclusive offer. Loading it has no effect. Submitting it closes the active entry and stops its future notices.
+
+Each release can create one notice per recipient email and use a given consenting phone number once. Email retains its existing SMTP attempt and receipt. SMS records a separate attempt and receipt and rechecks consent before claiming its attempt. Claiming an attempt and withdrawing consent are ordered on the entry row. An ambiguous transport attempt remains recorded so automatic replay cannot duplicate it. The waitlist sweep resumes committed, eligible notices without attempts.
+
+Local QA uses loopback SMTP and an inert HTTP capture for SMS to reserved fictional NANP numbers. The application only shows SMS enrollment when that development-only boundary is configured. Hosted SMS requires an authorized provider decision, credentials and separate activation. Appointment reminders and inbound SMS actions remain under #214 and #215.

@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
 import { PublicClassSchedule } from "./public-class-schedule"
 import { BookingReplacementPicker } from "./booking-replacement-picker"
+import { hasWaitlistSmsDelivery } from "@/lib/booking-waitlist-sms"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
 type PublicBookingLookup =
@@ -439,6 +440,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
         <BookingPicker
           key={waitlistOpening?.id ?? therapist?.userId ?? practice.id}
           model={bookingModel}
+          waitlistSmsEnabled={hasWaitlistSmsDelivery()}
           previewOptionsAction={preview ? previewBookingSequenceOptions.bind(null, practice.id) : undefined}
         />
       )}

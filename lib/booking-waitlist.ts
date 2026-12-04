@@ -44,6 +44,20 @@ export function waitlistGuestCookieName(entryId: string) {
   return `atmo-waitlist-${createHash("sha256").update(entryId).digest("hex").slice(0, 24)}`
 }
 
+/** A phone is used only when the caller explicitly opted in to text notices for this entry. */
+export function waitlistNoticeSelection(form: FormData) {
+  const channel = form.get("waitlistNoticeChannel")
+  if (channel === null || channel === "EMAIL") return { emailNotices: true, smsConsentPhone: null }
+  if (channel !== "SMS" && channel !== "BOTH") throw new Error("Choose a waitlist notice channel.")
+  const phone = form.get("waitlistSmsPhone")
+  if (form.get("waitlistSmsConsent") !== "yes" || typeof phone !== "string" || phone.length > 40) {
+    throw new Error("Confirm text notice consent for this phone number.")
+  }
+  const smsConsentPhone = phone.trim().replace(/[ .()-]/g, "")
+  if (!/^\+[1-9][0-9]{7,14}$/.test(smsConsentPhone)) throw new Error("Enter a phone number with its country code.")
+  return { emailNotices: channel === "BOTH", smsConsentPhone }
+}
+
 function readMode(value: FormDataEntryValue | null, hasChoice: boolean): BookingWaitlistPreference | null {
   if (value === null || value === "") {
     if (!hasChoice) return null

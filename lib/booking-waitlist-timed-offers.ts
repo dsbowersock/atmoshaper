@@ -70,6 +70,9 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
     if (!entry || (entry.createdById && entry.createdById !== recipientUserId)
       || noticeEmail(entry.practiceClient) !== notice.recipientEmail) return false
 
+    if (!notice.emailSelected && (!notice.recipientSmsPhone || entry.smsConsentPhone !== notice.recipientSmsPhone
+      || !entry.smsConsentedAt || entry.smsWithdrawnAt)) return false
+
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now)
     if (!opening?.policy.waitlistTimedOffers || !sameWaitlistReservations(reservations, opening.reservations)) return false
 

@@ -160,6 +160,7 @@ function loadWaitlistAction({
   retryFirstSerializableAttempt = false,
   staleConflictCode = "P2034",
   failLimiterUniqueWithoutWinner = false,
+  acceptsSms = false,
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -391,6 +392,7 @@ function loadWaitlistAction({
       },
       "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
       "@/lib/booking-waitlist-mail": {},
+      "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => acceptsSms },
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
@@ -799,6 +801,34 @@ describe("public booking waitlist traffic", () => {
     assert.equal(action.waitlistRows[0].providerPreference, "REQUIRED")
     assert.equal(action.waitlistRows[0].locationPreference, "PREFERRED")
     assert.equal(action.waitlistRows[0].preferredLocationId, "practice-1")
+  })
+
+  const textNoticeSelection = {
+    preferredStartsAt: "", preferredProviderId: "",
+    windowTimeZone: "America/New_York", windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+    waitlistNoticeChannel: "SMS", waitlistSmsConsent: "yes", waitlistSmsPhone: "+1 (202) 555-0165",
+  }
+
+  it("rejects new SMS-only enrollment when safe SMS delivery is unavailable", async () => {
+    const action = loadWaitlistAction({ sessionUserId: "account-1" })
+    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm(textNoticeSelection))
+    assert.equal(result.status, "VALIDATION_ERROR")
+    assert.equal(action.durable.entries, 0)
+    assert.equal(action.durable.quotaCharges, 0)
+  })
+
+  it("requires affirmative consent and rejects changing the recipient or channels on replay", async (t) => {
+    const now = new Date("2026-12-03T12:00:00.000Z")
+    t.mock.timers.enable({ apis: ["Date"], now })
+    const action = loadWaitlistAction({ sessionUserId: "account-1", acceptsSms: true })
+    const join = (changes = {}) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({ ...textNoticeSelection, ...changes }))
+    assert.equal((await join({ waitlistSmsConsent: "" })).status, "VALIDATION_ERROR")
+    assert.equal((await join()).status, "SUCCESS")
+    assert.equal((await join({ waitlistSmsPhone: "+12025550165" })).status, "SUCCESS")
+    assert.equal((await join({ waitlistSmsPhone: "+12025550166" })).status, "CONFLICT")
+    assert.equal((await join({ waitlistNoticeChannel: "BOTH" })).status, "CONFLICT")
+    assert.equal(action.durable.entries, 1)
+    assert.equal(action.durable.quotaCharges, 1)
   })
 
   it("replays the same windows after expiry and rejects changed windows for the same request", async (t) => {
