@@ -70,9 +70,15 @@ test("a staff conversion respects required choices and the whole client-facing w
 })
 
 test("available venue choices enforce required locations and retain the practice-wide legacy choice", () => {
-  const practice = { id: "practice", fixedLocations: [{ id: "east" }, { id: "west" }] }
+  const practice = { id: "practice", publicLocationLabel: "Original studio", fixedLocations: [{ id: "east" }, { id: "west" }] }
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "west", locationPreference: "REQUIRED" }, practice), ["west"])
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "west", locationPreference: "PREFERRED" }, practice), ["east", "west"])
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "unpublished", locationPreference: "REQUIRED" }, practice), [])
   assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "REQUIRED" }, practice), [null])
+})
+
+test("removing the historical public label leaves only published venues for new offers", () => {
+  const practice = { id: "practice", publicLocationLabel: null, fixedLocations: [{ id: "east" }] }
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "PREFERRED" }, practice), ["east"])
+  assert.deepEqual(waitlistLocationChoices({ preferredLocationId: "practice", locationPreference: "REQUIRED" }, practice), [])
 })

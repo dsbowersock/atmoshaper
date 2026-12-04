@@ -55,7 +55,8 @@ export async function createStaffWaitlistOpening(input: StaffRelease) {
     const entry = await tx.bookingWaitlistEntry.findFirst({
       where: { ...openWaitlistEntryWhere(now), id: entryId, practiceId, AND: [waitlistHasServiceSelection] },
       include: { practiceClient: { select: recipientSelect }, practice: { select: {
-        id: true, timezone: true, fixedLocations: { where: { published: true }, select: { id: true, timezone: true } },
+        id: true, timezone: true, publicLocationLabel: true,
+        fixedLocations: { where: { published: true }, select: { id: true, timezone: true } },
       } } },
     })
     if (!entry) return null

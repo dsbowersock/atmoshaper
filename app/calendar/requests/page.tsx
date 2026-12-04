@@ -121,6 +121,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
     prisma.practiceFixedLocation.findMany({
       where: { practiceId: membership.practiceId },
       select: { id: true, name: true, timezone: true, published: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
   ])
   const waitlistVariantIds = [...new Set(waitlistEntries.flatMap((entry) => [
@@ -140,6 +141,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
   const visibleRequests = requests.filter((row) => !(row.bookingGroup?.replacement || row.bookingGroup?.couplesBooking)
     || row.bookingGroupOrder === 0)
   const publishedVenues = locations.filter(({ published }) => published)
+  const waitlistPractice = { id: membership.practiceId, publicLocationLabel: membership.practice.publicLocationLabel, fixedLocations: publishedVenues }
   const venuesById = new Map(locations.map((location) => [location.id, location]))
   const unassignedVenue = { id: "", name: membership.practice.publicLocationLabel ?? "Unassigned location", timezone: membership.practice.timezone }
 
@@ -241,7 +243,7 @@ export default async function CalendarRequestsPage({ searchParams }: { searchPar
             const selectedProvider = providers.find(({ userId }) => userId === entry.preferredProviderId)
             const locationId = entry.preferredLocationId === membership.practiceId ? null : entry.preferredLocationId
             const venue = locationId ? venuesById.get(locationId) : null
-            const openingVenues = waitlistLocationChoices(entry, { id: membership.practiceId, fixedLocations: publishedVenues })
+            const openingVenues = waitlistLocationChoices(entry, waitlistPractice)
               .filter((id) => canChangeCalendarLocation(scope, id))
               .map((id) => id ? venuesById.get(id)! : unassignedVenue)
             const defaultVenue = openingVenues.find(({ id }) => id === (locationId ?? "")) ?? openingVenues[0]

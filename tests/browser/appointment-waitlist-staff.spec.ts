@@ -344,7 +344,7 @@ test("staff release and withdraw at the actual venue using current grants", asyn
 
     await prisma.practiceFixedLocation.update({ where: { id: westId }, data: { published: false } })
     await clientPage.reload()
-    await expect(clientPage.getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
+    await expect(clientPage.locator("main:visible").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
     await expect(clientPage.getByText("West studio", { exact: true })).toHaveCount(0)
   } finally {
     await guestContext.close()

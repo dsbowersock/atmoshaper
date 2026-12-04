@@ -351,6 +351,13 @@ test("an individual waitlist keeps required venues and offers a bookable alterna
 
     await installSignedInSessionCookie(page.context(), baseURL, owner)
     await cancelBooking(cancelled.appointment!.id)
+    await expect.poll(async () => {
+      const notices = await prisma.bookingWaitlistOpeningNotice.findMany({
+        where: { entry: { practiceId }, startsAt: early },
+        select: { recipientEmail: true, fixedLocationId: true },
+      })
+      return notices
+    }).toEqual([{ recipientEmail: flexibleGuest.email, fixedLocationId: westId }])
     await expect.poll(async () => (await openingMessages()).map(({ recipient }) => recipient)).toEqual([flexibleGuest.email])
 
     const opening = linkFrom((await openingMessages())[0].data)
