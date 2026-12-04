@@ -115,6 +115,9 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     const firstNoticeId = new URL(firstLink).pathname.split("/").at(-1)!
     const secondLink = linkFrom(secondOffer.data)
     const secondNoticeId = new URL(secondLink).pathname.split("/").at(-1)!
+    await installSignedInSessionCookie(clientContext, baseURL, oldest)
+    await clientPage.goto(firstLink)
+    await expect(clientPage.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
     await outsiderPage.goto(secondLink)
     await expect(outsiderPage.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
     const availableStarts = async () => {
@@ -164,6 +167,8 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
       if (sms) expect(sms.texts).toHaveLength(2)
     }
     await prisma.calendarEvent.delete({ where: { id: blockingEvent.id } })
+    await clientPage.reload()
+    await expect(clientPage.getByRole("main").getByText("This waitlist opening is unavailable.", { exact: true })).toBeVisible()
     const afterWithdrawal = await availableStarts()
     expect(afterWithdrawal).toContain(start.toISOString())
     expect(afterWithdrawal).not.toContain(second.toISOString())
