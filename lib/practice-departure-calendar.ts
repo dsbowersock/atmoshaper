@@ -19,7 +19,7 @@ export function listTransferredPracticeCalendarAppointments(
       proposedStartsAt: { lt: windowEnd },
       proposedEndsAt: { gt: windowStart },
       appointment: { therapistId: practitionerId, status: { in: ["REQUESTED", "CONFIRMED"] },
-        OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false } }] },
+        OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false, concurrentPackageOptionKey: null } }] },
     },
     select: {
       id: true, practitionerId: true, serviceName: true, clientName: true, proposedStartsAt: true, proposedEndsAt: true,

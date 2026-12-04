@@ -32,6 +32,7 @@ const statuses = {
   "member-denied": "Only a practice owner can manage another member.",
   "member-unavailable": "That team member or ownership offer is unavailable.",
   "member-removed": "Access and public booking ended. Review upcoming appointments in Appointment handoffs.",
+  "member-removed-package": "Access and public booking ended. Contact affected clients to coordinate their linked visits and review separate appointments in Appointment handoffs.",
   "member-removed-couples": "Access and public booking ended. Assign coverage for linked visits in Calendar and review separate appointments in Appointment handoffs.",
   "ownership-offered": "Ownership offer saved. Future bookings stay practice-owned until the practitioner accepts.",
   "ownership-accepted": "Future bookings under this agreement will be practitioner-owned.",

@@ -369,7 +369,7 @@ async function loadCalendarWorkspaceData(
         appointment: {
           include: {
             departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
-            bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, prepayment: { select: { state: true } } } },
+            bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true, prepayment: { select: { state: true } } } },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,

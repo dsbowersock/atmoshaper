@@ -27,7 +27,7 @@ function cleanRequiredString(value: unknown): string | null {
  * Accepts one complete public sequence-item object, rejects missing, malformed,
  * or unsafe fields, and returns a copied immutable cache projection.
  */
-function cloneItem(value: unknown, successiveVisit: boolean): Readonly<PublicBookingSequenceItem> | null {
+function cloneItem(value: unknown, includesQuote: boolean): Readonly<PublicBookingSequenceItem> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const item = value as Record<string, unknown>
   const providerUserId = cleanRequiredString(item.providerUserId)
@@ -49,7 +49,7 @@ function cloneItem(value: unknown, successiveVisit: boolean): Readonly<PublicBoo
     || !serviceVariantName
     || !startsAt
     || !endsAt
-    || (successiveVisit && (!currency || priceCents === undefined))
+    || (includesQuote && (!currency || priceCents === undefined))
     || typeof item.massageCapacityMinutes !== "number"
     || !Number.isFinite(item.massageCapacityMinutes)
     || item.massageCapacityMinutes < 0
@@ -67,7 +67,7 @@ function cloneItem(value: unknown, successiveVisit: boolean): Readonly<PublicBoo
     startsAt,
     endsAt,
     massageCapacityMinutes: item.massageCapacityMinutes,
-    ...(successiveVisit && currency && { priceCents, currency }),
+    ...(includesQuote && currency && { priceCents, currency }),
     ...(typeof item.roomMoveVersion === "string" && { roomMoveVersion: item.roomMoveVersion }),
   })
 }
@@ -100,7 +100,9 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
   if (Boolean(fixedLocationId) !== Boolean(fixedLocationVersion) || (mobileVisitKey && (fixedLocationId || option.couplesBooking === true))) return null
 
   const successiveVisit = option.successiveVisit === true
-  const items = option.items.map((item) => cloneItem(item, successiveVisit))
+  const concurrentPackage = cleanRequiredString(option.concurrentPackage)
+  if (concurrentPackage && (successiveVisit || option.couplesBooking === true || mobileVisitKey)) return null
+  const items = option.items.map((item) => cloneItem(item, successiveVisit || Boolean(concurrentPackage)))
   if (items.some((item) => item === null)) return null
 
   return Object.freeze({
@@ -109,6 +111,7 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
     status,
     totalMassageCapacityMinutes: option.totalMassageCapacityMinutes,
     ...(successiveVisit && { successiveVisit: true }),
+    ...(concurrentPackage && { concurrentPackage }),
     ...(option.couplesBooking === true ? { couplesBooking: true } : {}),
     ...(fixedLocationId && fixedLocationVersion ? { fixedLocationId, fixedLocationVersion } : {}),
     ...(mobileVisitKey ? { mobileVisitKey } : {}),

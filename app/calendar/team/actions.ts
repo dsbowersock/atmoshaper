@@ -44,7 +44,7 @@ export async function managePracticeMemberAction(formData: FormData) {
     if (error instanceof RejectedDepartureWrite) return { status: error.status, noticeIds: [] }
     throw error
   })
-  if (["member-removed", "member-removed-couples", "member-left"].includes(result.status)) {
+  if (["member-removed", "member-removed-couples", "member-removed-package", "member-left"].includes(result.status)) {
     clearSidebarCalendarContextCache(memberId)
     revalidateCalendarRoutes()
     revalidatePath("/calendar/handoffs")

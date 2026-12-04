@@ -83,6 +83,7 @@ type WorkspaceEvent = {
     providerLabel?: string | null
     clientLabel?: string | null
     couplesBooking?: boolean
+    concurrentPackage?: string
     couplesChangeHref?: string
     appointmentSeriesHref?: string
     couplesNeedsCoverage?: boolean
@@ -576,6 +577,7 @@ export function CalendarWorkspace({
                   Couples visit
                 </Link>
               ) : arg.event.extendedProps.couplesBooking && <div className="truncate">Couples visit</div>}
+              {arg.event.extendedProps.concurrentPackage && <div className="truncate">{arg.event.extendedProps.concurrentPackage}</div>}
               {arg.event.extendedProps.couplesNeedsCoverage && <div className="truncate">Coverage needed</div>}
             </div>
           )}

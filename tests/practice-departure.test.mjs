@@ -292,32 +292,37 @@ test("only the current destination practitioner can approve a transferred reques
   assert.equal(handoff.revision, 3)
 })
 
-test("authorized legacy standalone handoffs cannot move or cancel one appointment in a couples booking", async () => {
-  const now = new Date("2031-01-01T12:00Z")
-  const handoff = { id: "handoff", practitionerId: "provider", state: "TRANSFERRED", revision: 2,
-    independentPracticeId: "independent", originalStartsAt: original.startsAt, appointment: {
-      id: "appointment", eventId: "event", practiceId: "source", therapistId: "provider",
-      bookingOwnership: "PRACTITIONER", status: "REQUESTED", event: { status: "REQUESTED" },
-      bookingGroup: { couplesBooking: true },
-    } }
-  const db = {
-    revisionWrites: [],
-    practice: { findFirst: async () => ({ id: "independent" }) },
-    practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
-    practiceAppointmentDeparture: { findUnique: async () => handoff },
-  }
-  const actor = { id: "provider", email: null, emailVerified: true }
-  const request = { id: handoff.id, revision: 2, practiceId: "independent", actor }
-  const denied = { status: "handoff-unavailable", noticeIds: [] }
-  assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...request, operation: "approve" }, now), denied)
-  assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...request, operation: "decline" }, now), denied)
-  handoff.state = "OWNER_RESOLUTION"
-  handoff.appointment.bookingOwnership = "PRACTICE"
-  const owner = { ...request, practiceId: "source", actor: { ...actor, id: "owner" } }
-  assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...owner, operation: "cancel" }, now), denied)
-  assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...owner, operation: "reassign", therapistId: "replacement" }, now), denied)
-  assert.deepEqual(db.revisionWrites, [])
-})
+for (const [name, bookingGroup] of [
+  ["couples booking", { couplesBooking: true }],
+  ["concurrent package", { couplesBooking: false, concurrentPackageOptionKey: "package-key" }],
+]) {
+  test(`authorized legacy standalone handoffs cannot move or cancel one appointment in a ${name}`, async () => {
+    const now = new Date("2031-01-01T12:00Z")
+    const handoff = { id: "handoff", practitionerId: "provider", state: "TRANSFERRED", revision: 2,
+      independentPracticeId: "independent", originalStartsAt: original.startsAt, appointment: {
+        id: "appointment", eventId: "event", practiceId: "source", therapistId: "provider",
+        bookingOwnership: "PRACTITIONER", status: "REQUESTED", event: { status: "REQUESTED" },
+        bookingGroup,
+      } }
+    const db = {
+      revisionWrites: [],
+      practice: { findFirst: async () => ({ id: "independent" }) },
+      practiceMembership: { findFirst: async () => ({ id: "owner-membership" }) },
+      practiceAppointmentDeparture: { findUnique: async () => handoff },
+    }
+    const actor = { id: "provider", email: null, emailVerified: true }
+    const request = { id: handoff.id, revision: 2, practiceId: "independent", actor }
+    const denied = { status: "handoff-unavailable", noticeIds: [] }
+    assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...request, operation: "approve" }, now), denied)
+    assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...request, operation: "decline" }, now), denied)
+    handoff.state = "OWNER_RESOLUTION"
+    handoff.appointment.bookingOwnership = "PRACTICE"
+    const owner = { ...request, practiceId: "source", actor: { ...actor, id: "owner" } }
+    assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...owner, operation: "cancel" }, now), denied)
+    assert.deepEqual(await updatePracticeAppointmentHandoff(db, { ...owner, operation: "reassign", therapistId: "replacement" }, now), denied)
+    assert.deepEqual(db.revisionWrites, [])
+  })
+}
 
 test("handoff cancellation and charging-business transfer wait for unresolved checkout", async () => {
   const now = new Date("2031-01-01T12:00Z")

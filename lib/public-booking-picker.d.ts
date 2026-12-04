@@ -5,6 +5,7 @@ export type ProviderPreference = {
 
 export type SequenceOptionLike = {
   successiveVisit?: true
+  concurrentPackage?: string
   fixedLocationId?: string
   fixedLocationVersion?: string
   mobileVisitKey?: string

@@ -505,6 +505,22 @@ The separate #196 checkout correction is integrated at `88925cd232cd86eebd09baa1
 
 The compiled booking URL test also lacked the shared eligibility helper introduced by #190. Passing the real helper restored all three canonical and practitioner link checks. #202 is validating the combined package on both devices, and the separate #216 and #218 tickets have started.
 
+### Batch 41 · Book concurrent service packages
+
+**Integrated application and test head** `74c459d6f0f4650bf14ee5c445969e5beb79bdb6` · **Ticket** #202
+
+Staff can publish one named package of two to four primary services per lead variant. The client reviews the providers, a shared arrival, each finish, and the accepted prices before requesting one visit. The booking transaction rechecks provider eligibility and occupied time, allocates all required resource windows together, and retains one approval or checkout. Individual moves and handoffs preserve the linked reservations for coordinated practice coverage.
+
+Desktop and mobile passed publication, alternative resource allocation, stale-price recovery, grouped approval, Calendar reservations, and receipt retention after withdrawal. Independent verification passed 167 focused checks, two CI lane checks covering 51 specs and 102 pairs, TypeScript, lint, Prisma, and fresh and populated upgrades through 109 migrations. The broader run passed ten cases before yielding Chromium. Its desktop client eligibility case timed out and passed unchanged on the reconciled candidate. The broader run also passed the three desktop successive-itinerary cases, both waitlist conversions, and mobile client eligibility. [Concurrent package verification](2026-12-04-concurrent-packages-202.md)
+
+#202 has no direct dependents. #216 and #218 proceed independently.
+
+Published `99e9fe26797fc93f784b5d0e7f919e7f735562a5` with 42 sub-issues, including #190 and #201, the series checkout correction, and the two fixture repairs. Codex completed the exact review with zero findings. The tested series thread is resolved. The trusted check now reports incomplete CodeRabbit coverage. Authentication succeeded in the dedicated profile, and the independent 43-path committed review from `a2d45d29` again ended at the WebSocket connection error before a completed receipt. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781487) · [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Resolved series finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4795624776) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47274134606)
+
+The Android Home job on `99e9fe26` stopped before instrumentation when the SDK system image failed to unpack. The sibling installed-tools job was running when the targeted retry was first requested. The Home job can be retried after that attempt finishes. [Android run](https://github.com/dsbowersock/atmoshaper/actions/runs/47273781449)
+
+#189 has started. #216 is exercising the Stripe deposit journey against inert checkout fixtures, and #218 is building scoped prepaid pass redemption.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
