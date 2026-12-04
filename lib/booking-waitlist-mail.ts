@@ -56,6 +56,7 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
 /**
  * Bound scheduler work and isolate failed releases. Include unsent intents so a
  * worker interrupted after committing an opening can resume each channel.
+ * Count each release, opening notice, and withdrawal notice as one work item.
  */
 export async function sweepDueWaitlistOffers() {
   const now = new Date()
@@ -73,15 +74,19 @@ export async function sweepDueWaitlistOffers() {
     const delivery = await deliverWaitlistWithdrawals([id])
     if (delivery.some(({ status }) => status === "rejected")) throw new Error("Waitlist withdrawal delivery failed.")
   }))
-  const releaseResults = await Promise.allSettled(due.map(processWaitlistCancellationRelease))
-  // Select actual notice IDs after matching. Newly committed notices share one budget with pending recovery work.
-  const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
-    where: dueWaitlistNoticeWhere(new Date()),
-    select: { id: true }, take: sweepBatchSize,
-    // Prefer new notices even if the worker runs less often than the deferral delay.
-    orderBy: [{ deliveryRetryAt: { sort: "asc", nulls: "first" } }, { startsAt: "asc" }, { id: "asc" }],
-  })
-  const openingResults = await Promise.allSettled(pending.map(({ id }) => deliverWaitlistOpeningNotice(id)))
-  const results = [...releaseResults, ...openingResults, ...await withdrawalResults]
+  const results = await Promise.allSettled(due.map(processWaitlistCancellationRelease))
+  try {
+    // Select actual notice IDs after matching. Newly committed notices share one budget with pending recovery work.
+    const pending = await prisma.bookingWaitlistOpeningNotice.findMany({
+      where: dueWaitlistNoticeWhere(new Date()),
+      select: { id: true }, take: sweepBatchSize,
+      // Prefer new notices even if the worker runs less often than the deferral delay.
+      orderBy: [{ deliveryRetryAt: { sort: "asc", nulls: "first" } }, { startsAt: "asc" }, { id: "asc" }],
+    })
+    results.push(...await Promise.allSettled(pending.map(({ id }) => deliverWaitlistOpeningNotice(id))))
+  } finally {
+    // Finish withdrawals already in flight even when opening notice selection fails.
+    results.push(...await withdrawalResults)
+  }
   return { attempted: results.length, failed: results.filter(({ status }) => status === "rejected").length }
 }

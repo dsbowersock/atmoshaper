@@ -77,14 +77,14 @@ test("timed reservation rechecks selected channels and distinguishes a busy reci
   assert.deepEqual([created[1].emailSelected, created[1].recipientSmsPhone], [true, null])
 })
 
-function mailDependencies(db, match, reserve, deliver) {
+function mailDependencies(db, match, reserve, deliver, withdraw = async () => []) {
   return {
     "@/lib/booking-waitlist-release-policy": { lockWaitlistReleaseMode: async () => db.mode },
     "@/lib/booking-waitlist-openings": { matchWaitlistCancellationRelease: match },
     "@/lib/booking-waitlist-timed-offers": { reserveCancellationTimedOffer: reserve, waitlistReleaseAttemptWhere: (release) => ({ id: release.id }) },
     "@/lib/prisma": { prisma: db },
     "@/lib/booking-waitlist-notice-delivery": { deliverWaitlistOpeningNotices: deliver, deliverWaitlistOpeningNotice: deliver, dueWaitlistNoticeWhere: () => ({ pending: true }) },
-    "@/lib/booking-waitlist-withdrawal-delivery": { deliverWaitlistWithdrawals: async () => [], pendingWaitlistWithdrawalWhere: () => ({ withdrawn: true }) },
+    "@/lib/booking-waitlist-withdrawal-delivery": { deliverWaitlistWithdrawals: withdraw, pendingWaitlistWithdrawalWhere: () => ({ withdrawn: true }) },
   }
 }
 
@@ -167,14 +167,40 @@ test("one sweep shares a notice budget between the backlog and newly committed n
       else delivered.push(...pending.splice(pending.indexOf(id), 1))
     },
   ))
-  assert.equal((await sweepDueWaitlistOffers()).failed, 0)
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 9, failed: 0 })
   assert.deepEqual(delivered, ["already-queued", ...newlyQueued.slice(0, 7)])
   assert.deepEqual(pending, newlyQueued.slice(7))
-  assert.equal((await sweepDueWaitlistOffers()).failed, 1)
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 5, failed: 1 })
   assert.deepEqual(pending, [lastNotice])
   failLastNotice = false
-  assert.equal((await sweepDueWaitlistOffers()).failed, 0)
+  assert.deepEqual(await sweepDueWaitlistOffers(), { attempted: 1, failed: 0 })
   assert.deepEqual(delivered, ["already-queued", ...newlyQueued])
+})
+
+test("the sweep settles in-flight withdrawals before reporting a pending-notice query failure", async () => {
+  const selectionError = new Error("pending-notice query failed")
+  const finishWithdrawal = Promise.withResolvers()
+  let withdrawalSettled = false
+  const db = {
+    bookingWaitlistCancellationRelease: { findMany: async () => [] },
+    bookingWaitlistOpeningNotice: {
+      findMany: async ({ where }) => {
+        if (where.withdrawn) return [{ id: "withdrawal" }]
+        throw selectionError
+      },
+    },
+  }
+  const { sweepDueWaitlistOffers } = await loadWaitlistSource("mail", mailDependencies(
+    db, async () => {}, async () => {}, async () => {}, async () => {
+      await finishWithdrawal.promise
+      withdrawalSettled = true
+      return []
+    },
+  ))
+  const outcome = sweepDueWaitlistOffers().catch((error) => ({ error, withdrawalSettled }))
+  await new Promise((resolve) => setImmediate(resolve))
+  finishWithdrawal.resolve()
+  assert.deepEqual(await outcome, { error: selectionError, withdrawalSettled: true })
 })
 
 test("opening delivery finishes independent attempts and retry writes before reporting unrecoverable failures", async () => {
