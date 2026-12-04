@@ -190,15 +190,17 @@ test("an expired Square OAuth attempt cannot exchange its authorization code", a
 test("Square fee recovery finds an exact payment on a later page without holding database locks", async () => {
   const fee = { operationId: operation.id, state: "RESERVED", amountCents: operation.amountCents, dispatchStartedAt: new Date("2026-12-01T12:00Z") }
   const matching = { ...payment, reference_id: fee.operationId, customer_id: "fixture-customer" }
-  const appointment = { id: "fee-appointment", practiceId: "fixture-practice", noShowFee: fee }
+  const appointment = { id: "fee-appointment", practiceId: "fixture-practice", fixedLocationId: "east", noShowFee: fee }
   const merchant = { id: "fixture-merchant-row", practiceId: appointment.practiceId, practice: { memberships: [{}] } }
   const hold = { paymentProvider: "SQUARE", merchantRef: merchant.id, merchantAccountId: "fixture-merchant", livemode: false }
   const requests = []
   const updates = []
   let inTransaction = false
+  let revokeOnLock = false
+  let staffLocations = ["east"]
   const db = {
     practiceSquareMerchant: { findFirst: async () => merchant },
-    practiceSquareNoShowGrant: { findUnique: async () => null },
+    practiceSquareNoShowGrant: { findUnique: async () => ({ membershipId: "fixture-member" }) },
     appointmentNoShowFee: { update: async ({ data }) => { assert.ok(inTransaction); updates.push(data) } },
     async $transaction(callback) {
       inTransaction = true
@@ -208,11 +210,20 @@ test("Square fee recovery finds an exact payment on a later page without holding
   const path = "lib/practice-payments/no-show-fee-square.ts"
   const service = load(await readFile(new URL("../" + path, import.meta.url), "utf8"), path, {
     "server-only": {}, "@/lib/prisma": { prisma: db }, "./provider-contracts": {},
+    "@/lib/calendar-location-permissions": calendarPermissions,
     "./no-show-fee-stripe": { feeAudit: async () => {} },
     "./no-show-fee-review": {
       cardReserveScope: () => ({ hold, merchantPracticeId: merchant.practiceId, consent: { squareCardId: "fixture-card", customerId: matching.customer_id } }),
-      feeCalendarRole: async () => ({ id: "fixture-member", role: "OWNER" }), hasOriginalFeeContext: () => true,
-      findFeeAppointment: async () => appointment, lockFeeAppointment: async () => appointment,
+      feeCalendarRole: async () => ({
+        id: "fixture-member", role: "STAFF",
+        access: { view: { allLocations: false, locationIds: staffLocations, unassigned: false } },
+      }),
+      hasOriginalFeeContext: () => true,
+      findFeeAppointment: async () => appointment,
+      lockFeeAppointment: async () => {
+        if (revokeOnLock) staffLocations = ["west"]
+        return appointment
+      },
     },
     "./square-appointment-merchant": { authorizedSquareSeller: async () => "fixture-token" },
     "./square-appointment-contract": contract,
@@ -239,6 +250,20 @@ test("Square fee recovery finds an exact payment on a later page without holding
   assert.equal(requests[2], "/v2/payments/" + matching.id)
   assert.equal(updates[0].state, "PAID")
   assert.equal(updates[0].squarePaymentId, matching.id)
+
+  // The original merchant grant remains in force after Calendar visibility is revoked.
+  requests.length = 0
+  updates.length = 0
+  revokeOnLock = true
+  await service.checkSquareFeeStatus({}, "fixture-staff", appointment.practiceId, appointment.id)
+  assert.deepEqual(requests, [])
+  assert.deepEqual(updates, [])
+  await assert.rejects(() => service.checkSquareFeeStatus({}, "fixture-staff", appointment.practiceId, appointment.id), /Fee review unavailable/)
+  for (const decision of ["charge", "waive"]) {
+    await assert.rejects(() => service.decideSquareAppointmentFee(
+      "fixture-staff", appointment.practiceId, appointment.id, decision, fee.amountCents, {},
+    ), /Fee review unavailable/)
+  }
 })
 const policyPath = "lib/practice-payments/square-booking-policy.ts"
 const bookingPolicy = load(await readFile(new URL("../" + policyPath, import.meta.url), "utf8"), policyPath, {
@@ -465,6 +490,25 @@ test("Square reception can only start checkout for the pilot Buyer", async () =>
     assert.deepEqual(wrong.state.paths, [])
     assert.equal(await approved.api.openSquareAppointmentCheckout(config, reception, "appointment", consent), hostedUrl)
   })
+})
+
+test("Square receipt detail requires the current private pilot Owner and Calendar visibility", async () => {
+  const { api } = squareServiceFixture({ sellerPracticeId: "practice" })
+  const member = { role: "STAFF", calendarAccessOverride: { view: { allLocations: false, locationIds: ["east"], unassigned: false } } }
+  let condition
+  const db = {
+    practiceMembership: { findUnique: async () => member },
+    appointment: { findFirst: async ({ where }) => { condition = where; return null } },
+  }
+  await withAppointmentPilot({ practiceId: "practice", ownerId: "owner", buyerId: scope.userId }, async () => {
+    await api.loadSquareAppointment({ userId: "owner", practiceId: "practice" }, "appointment", config, db)
+  })
+
+  assert.equal(condition.id, "appointment")
+  const [merchantScope, calendarScope] = condition.AND
+  const privatePractice = merchantScope.AND[0].OR.find(({ practiceId }) => practiceId === "practice")
+  assert.deepEqual(privatePractice.practice.memberships, { some: { userId: "owner", role: "OWNER" } })
+  assert.deepEqual(calendarScope.AND[0], { fixedLocationId: { in: ["east"] } })
 })
 
 test("the expiry worker closes the exact abandoned prepayment link only after its hold deadline", async () => {

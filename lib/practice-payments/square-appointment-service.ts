@@ -69,8 +69,13 @@ async function squareReceptionCalendarScope(db: Prisma.TransactionClient, scope:
 
 export async function loadSquareAppointment(scope: Scope, appointmentId: string, config: SquareConfig, db: Prisma.TransactionClient = prisma) {
   if (scope.practiceId && !canAccessAppointmentPilotRecord("owner", scope.userId, scope.practiceId)) return null
+  const receiptScope = squareAppointmentScope(scope, config)
+  // Both receipt and location authorization can require their own conjunction.
+  const where = scope.practiceId
+    ? { id: appointmentId, AND: [receiptScope, await squareReceptionCalendarScope(db, scope)] }
+    : { id: appointmentId, ...receiptScope }
   const current = await db.appointment.findFirst({
-    where: { id: appointmentId, ...squareAppointmentScope(scope, config), ...await squareReceptionCalendarScope(db, scope) },
+    where,
     select: { ...appointmentSelect, originalSquareMerchant: true },
   })
   if (!current) return null
