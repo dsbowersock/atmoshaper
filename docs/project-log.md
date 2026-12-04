@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 fixed-location booking
+
+Integrated #193 at `3339a9f6`. Owners and staff can publish venue hours and time zones, and clients retain the accepted venue on the booking. Desktop and mobile verified provider contention across venues and SMS-only guest offer compatibility. This makes #194, #222, and #224 eligible. Individual venue matching on waitlist releases remains in the parent acceptance scope. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 waitlist SMS preferences and delivery
 
 Integrated #187 at `db826e67`. Exact-opening notices support opt-in SMS and email choices, individual channel receipts, a scoped leave confirmation, and withdrawal. Both Chromium projects verified delivery and the SMS-only guest's separate inbox proof through staff approval. #214 can now build on the transport. Production SMS setup has a separate gate. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
