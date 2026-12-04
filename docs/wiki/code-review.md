@@ -35,6 +35,23 @@ that second review.
    Report a new serious blocker explicitly; retain unrelated or speculative
    suggestions in a backlog. Avoid an automatic review/rewrite loop.
 
+The GitHub `AtmoShaper main PR checks` ruleset requires a pull request,
+resolved review conversations, and passing `qa` on main. The
+`AtmoShaper review coverage` workflow uses trusted main code and posts a
+status to the checked PR head. It verifies a completed Codex receipt for that
+head and CodeRabbit's reviewed source transitions starting at the actual merge
+base. Run it again from GitHub Actions if a receipt or correction has arrived
+without triggering a check. Prose-only changes are exempt from app receipts
+under this check.
+
+After this workflow reaches main, verify a passing reviewed PR and a failing
+stale or incomplete receipt before adding `AtmoShaper review coverage` as a
+required status in the ruleset. Until then, confirm both reviewers' receipts
+using the ordinary PR steps above. Existing CLI review receipts remain eligible
+for manual evidence under the documented coverage procedure. Verify how those
+receipts will be recorded in GitHub before requiring the automated status on a
+PR that relies on them.
+
 CodeRabbit's [official manual-review guidance](https://kb.coderabbit.ai/articles/8856795235-how-do-i-activate-coderabbit-pro-for-my-open-source-project)
 explains why a public repository with fewer than ten stars can require manual
 triggering. This was the observed skip reason on recent AtmoShaper PRs. No billing

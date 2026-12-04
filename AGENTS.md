@@ -6,6 +6,8 @@ Read these files first, in order:
 2. `docs/project-log.md` for chronological progress, decisions, and change history.
 3. `docs/wiki/index.md` for stable operational documentation.
 
+Use the current entries and follow the links for the task. For booking, Calendar availability, reservations, and scheduling parity, start with `docs/wiki/scheduling-and-booking.md`.
+
 ## Operating Rules
 
 - Treat `docs/project-state.md` as the canonical current-state file.

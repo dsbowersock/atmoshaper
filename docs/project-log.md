@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 scheduling workflow follow-up
+
+[Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) has 58 linked implementation tickets and 44 native blocking relationships. GitHub main now requires a pull request, resolved review threads, and passing `qa`. The [workflow plan](superpowers/plans/2026-12-03-agent-workflow-retro.md) records the receipt-check rollout, isolated browser evidence, and reusable ticket publisher. The scheduling implementation continues on its own branch.
+
 ## December 3 practice service editor integration
 
 Integrate #172, #174 and #175, then #173, on the private #171 branch. Review corrections cover same-route saves, draft recovery after expected server errors, legacy resource assignments, category backfill, and agreement between the public picker and final reservation checks. The browser journey saves and reopens variants, creates and reuses catalog choices, and books a 9:00–9:30 appointment whose provider and both resources are reserved through 10:15. The [verification record](superpowers/plans/2026-12-02-practice-service-editor.md) records the checked revisions.

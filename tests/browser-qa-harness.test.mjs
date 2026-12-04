@@ -1121,6 +1121,11 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
   const ciWorkflow = await readProjectFile(".github/workflows/ci.yml")
 
   assert.match(ciWorkflow, /^  code_quality:\r?$/m)
+  const offlineBackgroundJob = getWorkflowJob(ciWorkflow, "offline_background_browser")
+  assert.match(getWorkflowJob(ciWorkflow, "code_quality"), /^        run: npm run test:ci-node$/m)
+  assert.match(offlineBackgroundJob, /^        run: npm run test:offline-background-browser$/m)
+  assert.match(offlineBackgroundJob, /^          path: test-results\/offline-background$/m)
+  assert.doesNotMatch(offlineBackgroundJob, /^    needs:/m)
   assert.match(ciWorkflow, /^  browser_build:\r?$/m)
   assert.match(ciWorkflow, /^  browser_qa:\r?$/m)
   assert.match(ciWorkflow, /^  qa:\r?$/m)
@@ -1169,11 +1174,13 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
     /if: \$\{\{ always\(\) \}\}\r?\n        uses: actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\r?\n        with:\r?\n          name: browser-diagnostics-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}-lane-\$\{\{ matrix\.lane \}\}\r?\n          path: test-results\r?\n          if-no-files-found: ignore\r?\n          retention-days: 7\r?\n          include-hidden-files: true/,
   )
 
-  assert.match(ciWorkflow, /needs:\r?\n      - code_quality\r?\n      - browser_build\r?\n      - browser_qa/)
+  assert.match(ciWorkflow, /needs:\r?\n      - code_quality\r?\n      - offline_background_browser\r?\n      - browser_build\r?\n      - browser_qa/)
   assert.match(ciWorkflow, /CODE_QUALITY_RESULT: \$\{\{ needs\.code_quality\.result \}\}/)
+  assert.match(ciWorkflow, /OFFLINE_BACKGROUND_RESULT: \$\{\{ needs\.offline_background_browser\.result \}\}/)
   assert.match(ciWorkflow, /BROWSER_BUILD_RESULT: \$\{\{ needs\.browser_build\.result \}\}/)
   assert.match(ciWorkflow, /BROWSER_QA_RESULT: \$\{\{ needs\.browser_qa\.result \}\}/)
   assert.match(ciWorkflow, /"code_quality=\$CODE_QUALITY_RESULT"/)
+  assert.match(ciWorkflow, /"offline_background_browser=\$OFFLINE_BACKGROUND_RESULT"/)
   assert.match(ciWorkflow, /"browser_build=\$BROWSER_BUILD_RESULT"/)
   assert.match(ciWorkflow, /"browser_qa=\$BROWSER_QA_RESULT"/)
   assert.match(ciWorkflow, /echo "::error::\$dependency returned \$result"/)

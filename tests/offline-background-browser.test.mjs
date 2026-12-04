@@ -63,10 +63,26 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await approve({ premiumUntil: expiry, owned: [] })
     const enabled = backgroundRegistry.filter(item => item.enabled)
     for (const background of enabled) {
-      await page.getByLabel("Find a background").fill(background.label)
-      await page.getByRole("button", { name: background.label, exact: true }).click()
-      await expect(page.locator(`[data-offline-background="${background.id}"]`)).toBeVisible()
-      await expect(page.locator(`[data-offline-background="${background.id}"] > *`)).not.toHaveCount(0)
+      try {
+        await page.getByLabel("Find a background").fill(background.label)
+        await page.getByRole("button", { name: background.label, exact: true }).click()
+        await expect(page.locator(`[data-offline-background="${background.id}"]`)).toBeVisible()
+        await expect(page.locator(`[data-offline-background="${background.id}"] > *`)).not.toHaveCount(0)
+      } catch (error) {
+        // Capture the synthetic renderer failure before the browser closes.
+        if (evidence) {
+          try {
+            await mkdir(evidence, { recursive: true })
+            await writeFile(path.join(evidence, "renderer-failure.json"), JSON.stringify({
+              renderer: background.id, errors, foreign,
+            }, null, 2))
+            await page.screenshot({ path: path.join(evidence, "renderer-failure.png"), timeout: 3000 })
+          } catch (diagnosticError) {
+            console.warn("Offline renderer diagnostics unavailable", diagnosticError.message)
+          }
+        }
+        throw error
+      }
     }
     if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: path.join(evidence, "offline-background-access-phone.png") }) }
     // Real reload preserves the signature, not a boolean entitlement flag.
