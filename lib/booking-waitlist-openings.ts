@@ -29,6 +29,7 @@ const noticeInclude = {
   timedOffer: { include: { reservations: { orderBy: { sortOrder: "asc" } } } },
   claimedBookingGroup: { select: {
     status: true,
+    replacement: { select: { bookingGroupId: true } },
     prepayment: { select: { anchorAppointmentId: true } },
     appointments: { select: { id: true, startsAt: true, endsAt: true, status: true }, orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }] },
   } },
@@ -97,6 +98,15 @@ export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIde
     if (!verified) return null
   }
   return notice
+}
+
+/** A move pairs a timed offer with a later booking owned by that exact practice client. */
+export function waitlistOpeningMatchesReplacement(notice: Notice | null, source: {
+  practiceId: string; practiceClientId: string; originalStartsAt: string
+}) {
+  return Boolean(notice?.timedOffer && notice.entry.practiceId === source.practiceId
+    && notice.entry.practiceClientId === source.practiceClientId
+    && +notice.startsAt < Date.parse(source.originalStartsAt))
 }
 
 function fitsEntry(entry: WaitlistEntry, option: Option, practice: { id: string; publicLocationLabel?: string | null }) {

@@ -26,7 +26,7 @@ import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-res
 import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
 import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
-import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
+import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningMatchesReplacement, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
   hasRestGapConflict,
@@ -112,6 +112,7 @@ type PublicWaitlistOwner = ReturnType<typeof publicWaitlistRequestOwner>
 type ExistingPublicWaitlistRequest = Awaited<ReturnType<typeof findPublicWaitlistRequest>>
 type BookingReplacementRequest = {
   originalAppointmentId: string
+  originalStartsAt: string
   originalRevision: string
   practiceClientId: string
   terms: string
@@ -272,7 +273,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
-    || (waitlistOpeningId && (replacement || !validWaitlistOpeningId(waitlistOpeningId)))
+    || (waitlistOpeningId && !validWaitlistOpeningId(waitlistOpeningId))
     || !requestedPressureLevel
     || !startsAtValue
     || typeof submittedSequenceKey !== "string"
@@ -864,10 +865,11 @@ async function createBookingSequenceMutation({
     if (access === "denied") throw new PublicBookingExpectedUnavailableError("POLICY", "Client scheduling is unavailable for this practice.")
     if (publicRequest) await acquirePublicRequestLock(tx, publicRequest.owner)
     const openingId = publicRequest?.waitlistOpeningId
+    const replacement = publicRequest?.selection.replacement
     const notice = openingId ? await readWaitlistOpening(tx, openingId, {
-      userId, guestEmail: clientIdentity?.guestEmail, guestBrowserToken: guestOpeningToken,
+      userId, guestEmail: userId ? undefined : clientIdentity?.guestEmail, guestBrowserToken: guestOpeningToken,
     }) : null
-    if (openingId && !notice) {
+    if (openingId && (!notice || (replacement && !waitlistOpeningMatchesReplacement(notice, { ...replacement, practiceId })))) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
     if (publicRequest) {
@@ -995,7 +997,6 @@ async function createBookingSequenceMutation({
     })) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
     }
-    const replacement = publicRequest?.selection.replacement
     const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
     const hasCancellationTerms = cancellationPolicies.some(([, policy]) => Boolean(policy?.trim()))
     // Client submissions accept the currently published terms. Staff conversions do not use the client form.
@@ -1281,7 +1282,8 @@ async function createBookingSequenceMutation({
       // Retain the receipt across the refresh after the booking removes the opening.
       const claimed = await tx.bookingWaitlistOpeningNotice.updateMany({
         where: { id: publicRequest.waitlistOpeningId, claimedBookingGroupId: null,
-          entry: openWaitlistEntryWhere(new Date()) },
+          entry: { ...openWaitlistEntryWhere(new Date()),
+            ...(replacement && { practiceId, practiceClientId: practiceClient.id }) } },
         data: { claimedBookingGroupId: bookingGroup.id },
       })
       if (claimed.count !== 1) throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
@@ -1311,6 +1313,13 @@ async function createBookingSequenceMutation({
       const source = { ...replacement, practiceId }
       if (!await createClientBookingReplacement(tx, bookingGroup.id, source)) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "The original appointment can no longer be moved.")
+      }
+      // The source now holds the client row lock. Confirm the notice contact still
+      // belongs to this client before allowing the new booking and claim to commit.
+      if (openingId && !waitlistOpeningMatchesReplacement(await readWaitlistOpening(tx, openingId, {
+        userId, guestEmail: userId ? undefined : clientIdentity?.guestEmail, guestBrowserToken: guestOpeningToken,
+      }), source)) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
       }
       if (status === "CONFIRMED") {
         const releasedEvents = await confirmClientBookingReplacement(tx, bookingGroup.id)
@@ -1405,7 +1414,8 @@ export async function requestBookingSequence(
       if (token) userId = null
       replacement = {
         guestEmail: source.guestEmail,
-        request: { originalAppointmentId: source.originalAppointmentId, originalRevision, practiceClientId: source.practiceClientId, terms },
+        request: { originalAppointmentId: source.originalAppointmentId, originalStartsAt: source.originalStartsAt,
+          originalRevision, practiceClientId: source.practiceClientId, terms },
       }
     }
     prepared = preparePublicBookingRequest(formData, userId, replacement)
@@ -1419,10 +1429,16 @@ export async function requestBookingSequence(
     const guestCookies = userId ? null : await cookies()
     const guestOpeningToken = guestCookies && prepared.waitlistOpeningId
       ? guestCookies.get(waitlistGuestOpeningCookieName(prepared.waitlistOpeningId))?.value : undefined
-    // Receipt replay uses the same guest authorization as the original claim.
-    if (guestCookies && prepared.waitlistOpeningId && !await readWaitlistOpening(prisma, prepared.waitlistOpeningId, {
-      userId: null, guestEmail: prepared.clientIdentity.guestEmail, guestBrowserToken: guestOpeningToken,
-    })) return publicBookingSelectionUnavailable()
+    // Receipt replay uses the same verified notice and original ownership as the initial move.
+    const replacement = prepared.selection.replacement
+    if (prepared.waitlistOpeningId && (guestCookies || replacement)) {
+      const notice = await readWaitlistOpening(prisma, prepared.waitlistOpeningId, {
+        userId, guestEmail: userId ? undefined : prepared.clientIdentity.guestEmail, guestBrowserToken: guestOpeningToken,
+      })
+      if (!notice || (replacement && !waitlistOpeningMatchesReplacement(notice, { ...replacement, practiceId: prepared.practiceId }))) {
+        return publicBookingSelectionUnavailable()
+      }
+    }
     const replay = await publicBookingReplayIfPresent(prepared)
     if (replay) {
       return replay.prepaymentAppointmentId

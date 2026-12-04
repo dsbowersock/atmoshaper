@@ -277,7 +277,7 @@ function loadBookingCreateAction({
       },
     },
     practice: {
-      async findUniqueOrThrow() { return cardReservePractice },
+      async findUniqueOrThrow({ select } = {}) { return select ? { publicLocationLabel: null } : cardReservePractice },
       async findFirst({ where }) {
         const { some, none } = where.memberships
         return where.id === "practice-1" && some.userId === "pilot-owner" && some.role === "OWNER"
@@ -557,11 +557,22 @@ function loadBookingCreateAction({
         readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
           && caller.userId === sessionUserId ? {
             id: WAITLIST_OPENING_ID, releaseEventId: WAITLIST_RELEASE_ID, claimedBookingGroupId: null, timedOffer,
+            startsAt: new Date(waitlistSelection.exactOpening.startsAt),
+            entry: { practiceId: waitlistSelection.practiceId, practiceClientId: "buyer-client" },
           } : null,
         waitlistOpeningSelection: () => waitlistSelection,
+        waitlistOpeningMatchesReplacement: (notice, source) => Boolean(notice?.timedOffer
+          && notice.entry.practiceId === source.practiceId && notice.entry.practiceClientId === source.practiceClientId
+          && +notice.startsAt < Date.parse(source.originalStartsAt)),
       },
       "server-only": {},
-      "@/lib/client-bookings": { getBookingReplacementSource: async () => replacementSource },
+      "@/lib/client-bookings": {
+        getBookingReplacementSource: async () => replacementSource,
+        async createClientBookingReplacement(tx, groupId, source) {
+          tx.__staged.bookingRows.find(({ id }) => id === groupId).replacement = source
+          return true
+        },
+      },
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
       "@/lib/practice-payments/card-reserve-settings": {},
@@ -718,8 +729,8 @@ function loadBookingCreateAction({
             policy: { minNoticeMinutes: 0 },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
-              { id: "primary-60", serviceTypeId: "service-primary", serviceType: { cancellationPolicy: null } },
-              { id: "addon-15", serviceTypeId: "service-addon", serviceType: { cancellationPolicy: addOnCancellationPolicy } },
+              { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd", serviceType: { cancellationPolicy: null } },
+              { id: "addon-15", serviceTypeId: "service-addon", priceCents: 2000, currency: "usd", serviceType: { cancellationPolicy: addOnCancellationPolicy } },
             ],
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
           }
@@ -818,7 +829,7 @@ function loadBookingCreateAction({
 }
 
 describe("public booking create traffic", () => {
-  it("rejects a waitlist claim combined with a verified replacement request before writing", async () => {
+  it("rejects a replacement request paired with an unverifiable waitlist claim", async () => {
     const available = loadBookingCreateAction({
       sessionUserId: "buyer",
       replacementSource: { originalAppointmentId: "original", practiceId: "practice-1", practiceClientId: "buyer-client" },
@@ -832,8 +843,8 @@ describe("public booking create traffic", () => {
 
     const result = await available.requestBookingSequence({ status: "IDLE" }, form)
 
-    assert.equal(result.status, "VALIDATION_ERROR")
-    assert.deepEqual(available.events, ["session", "headers"])
+    assert.equal(result.status, "SELECTION_UNAVAILABLE")
+    assert.deepEqual(available.events, ["session", "headers", "network"])
     assert.equal(available.durable.appointments, 0)
   })
 
@@ -877,7 +888,8 @@ describe("public booking create traffic", () => {
   })
 
   for (const card of [false, true]) {
-    it(`takes a timed waitlist offer into the ordinary ${card ? "card consent" : "full payment"} hold`, async (t) => {
+    it(card ? "takes a timed waitlist offer into the ordinary card consent hold"
+      : "takes a timed waitlist replacement into full payment without releasing the original", async (t) => {
       t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-02T12:00:00Z") })
       const cardReservePractice = card
         ? { cardReserveFeeCents: 1000, cardReserveCancelHours: 24, cardReserveGraceMinutes: 15 } : null
@@ -896,9 +908,16 @@ describe("public booking create traffic", () => {
         ],
       }
       const bookingPaymentExpiresAt = new Date(Date.now() + 60 * 60_000)
+      const replacementSource = card ? null : {
+        originalAppointmentId: "original", originalStartsAt: "2026-09-04T14:00:00Z",
+        practiceId: "practice-1", practiceClientId: "buyer-client", guestEmail: null,
+      }
+      const originalGroup = { id: "original-group", practiceClientId: "buyer-client",
+        practiceClient: { userId: "buyer", email: "account@example.com" }, status: "CONFIRMED" }
       const available = loadBookingCreateAction({
         sessionUserId: "buyer", requiresPrepayment: !card, cardReservePractice, waitlistSelection, timedOffer,
         bookingPaymentExpiresAt, squareMerchant: readySquareSeller, solverOptions: [option],
+        replacementSource, existingRows: replacementSource ? [originalGroup] : [],
       })
       const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
         originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
@@ -907,22 +926,33 @@ describe("public booking create traffic", () => {
         prepaymentPolicyVersion: card ? cardPolicy.CARD_RESERVE_POLICY : prepaymentPolicy.FULL_PREPAYMENT_POLICY,
         prepaymentTotal: "10000", merchantTerms: [reviewedMerchant, reviewedMerchant],
         ...(card && { cardReserveTerms: "[1000,24,15,1000,1000]", cardReserveAccepted: "yes" }),
+        ...(replacementSource && {
+          replacementAppointmentId: replacementSource.originalAppointmentId, replacementRevision: "a".repeat(64),
+          replacementTerms: JSON.stringify([null, [["primary-60", 8000, "usd"], ["addon-15", 2000, "usd"]]]),
+          cancellationPolicies: JSON.stringify([["primary-60", null], ["addon-15", null]]),
+        }),
       }
       const stale = await available.requestBookingSequence({ status: "IDLE" }, bookingForm({ ...input, startsAt: ADD_ON_START }))
       assert.equal(stale.status, "SELECTION_UNAVAILABLE")
-      assert.equal(available.bookingRows.length, 0)
+      assert.equal(available.bookingRows.length, replacementSource ? 1 : 0)
       const accepted = await available.requestBookingSequence({ status: "IDLE" }, bookingForm(input))
       assert.equal(accepted.status, "SUCCESS")
       assert.match(accepted.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
-      assert.equal(available.bookingRows[0].prepayment.state, "AWAITING_PAYMENT")
-      assert.equal(available.bookingRows[0].prepayment.amountCents, 10000)
-      assert.equal(available.bookingRows[0].prepayment.policyVersion, input.prepaymentPolicyVersion)
-      if (card) assert.equal(available.bookingRows[0].prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
+      const proposed = available.bookingRows.at(-1)
+      assert.equal(proposed.prepayment.state, "AWAITING_PAYMENT")
+      assert.equal(proposed.prepayment.amountCents, 10000)
+      assert.equal(proposed.prepayment.policyVersion, input.prepaymentPolicyVersion)
+      if (replacementSource) {
+        assert.equal(proposed.replacement.originalAppointmentId, "original")
+        assert.equal(proposed.practiceClientId, "buyer-client")
+        assert.equal(originalGroup.status, "CONFIRMED")
+      }
+      if (card) assert.equal(proposed.prepayment.cardConsent.create.termsKey, input.cardReserveTerms)
       assert.equal(available.events.filter((event) => event === "opening-claimed").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-hold-transferred").length, 1)
       assert.equal(available.events.filter((event) => event === "timed-advance-cleared").length, 1)
-      assert.deepEqual(available.bookingRows[0].prepayment.expiresAt, bookingPaymentExpiresAt)
-      assert.ok(available.bookingRows[0].prepayment.expiresAt > timedOffer.expiresAt)
+      assert.deepEqual(proposed.prepayment.expiresAt, bookingPaymentExpiresAt)
+      assert.ok(proposed.prepayment.expiresAt > timedOffer.expiresAt)
       assert.equal(available.reservedEvents[0].startsAt.toISOString(), "2026-09-02T13:45:00.000Z")
     })
   }

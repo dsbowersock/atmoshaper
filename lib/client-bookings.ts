@@ -159,6 +159,30 @@ export async function listClientBookings(userId: string) {
   }
 }
 
+/** Show later bookings eligible for self-service only to the verified account on the offer. */
+export async function listWaitlistReplacementBookings(scope: {
+  practiceId: string; practiceClientId: string; userId: string; startsAt: Date
+}) {
+  const { practiceId, practiceClientId, userId, startsAt } = scope
+  const candidates = await prisma.appointment.findMany({
+    where: {
+      practiceId, practiceClientId, practiceClient: { userId }, startsAt: { gt: startsAt }, status: "CONFIRMED",
+      OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }],
+    },
+    include: bookingInclude,
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    take: 20,
+  })
+  const now = new Date()
+  const bundles = await Promise.all(candidates.map((candidate) => readBookingBundle(prisma, candidate)))
+  return bundles.flatMap((rows) => {
+    if (!rows || rows[0].startsAt <= startsAt || !canReplaceBooking(rows, now)) return []
+    const [first] = rows
+    return [{ id: first.id, name: first.serviceName ?? first.serviceType.name,
+      startsAt: first.startsAt, timeZone: first.event.timezone }]
+  })
+}
+
 /** Follow the same event-before-appointment order as scheduling edits and payment settlement. */
 async function lockClientBooking(tx: Db, rows: Booking) {
   await lockPractitionerCalendar(tx, rows.map((row) => row.therapistId))
@@ -240,6 +264,7 @@ export async function getBookingReplacementSource(credential: ClientBookingCrede
   const [original] = rows
   return {
     originalAppointmentId: original.id,
+    originalStartsAt: original.startsAt.toISOString(),
     practiceId: original.practiceId,
     practiceClientId: original.practiceClientId,
     guestEmail: original.practiceClient.email,

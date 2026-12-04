@@ -21,6 +21,7 @@ export async function closeConfirmedBookingWaitlistEntries(
   let appointments = [anchor]
   let creator = anchor.createdById
   let verifiedGuestEntryIds: string[] = []
+  let replacementEntryId: string | undefined
   if (anchor.bookingGroupId) {
     // Different providers may confirm different parts of a sequence concurrently.
     // Serialize the complete-group read without taking locks on other appointments.
@@ -29,6 +30,7 @@ export async function closeConfirmedBookingWaitlistEntries(
       where: { id: anchor.bookingGroupId },
       select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true,
         waitlistOpeningClaim: { select: { entryId: true } },
+        replacement: { select: { bookingGroupId: true } },
         appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
       },
     })
@@ -38,6 +40,7 @@ export async function closeConfirmedBookingWaitlistEntries(
     // A successfully linked first-come notice already proved ownership of its exact entry.
     verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
     if (group.waitlistOpeningClaim) verifiedGuestEntryIds.push(group.waitlistOpeningClaim.entryId)
+    if (group.replacement) replacementEntryId = group.waitlistOpeningClaim?.entryId
   }
 
   const primary = appointments[0]
@@ -57,7 +60,14 @@ export async function closeConfirmedBookingWaitlistEntries(
   const isStaffBooking = staffBooking || primary.source === "THERAPIST_CREATED"
   if (!isStaffBooking && !creator && !verifiedGuestEntryIds.length) return
   const clientScope = creator
-    ? { createdById: creator, practiceClient: { userId: creator } }
+    ? {
+      practiceClient: { userId: creator },
+      // Staff can create an entry on the account's behalf. The verified claim
+      // supplies authority to close that exact entry after the move confirms.
+      ...(replacementEntryId
+        ? { OR: [{ createdById: creator }, { id: replacementEntryId, createdById: null }] }
+        : { createdById: creator }),
+    }
     : { id: { in: verifiedGuestEntryIds }, createdById: null, practiceClient: { userId: null } }
   const scope: Prisma.BookingWaitlistEntryWhereInput = {
     ...openWaitlistEntryWhere(now),
