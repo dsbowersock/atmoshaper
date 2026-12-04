@@ -505,6 +505,16 @@ The separate #196 checkout correction is integrated at `88925cd232cd86eebd09baa1
 
 The compiled booking URL test also lacked the shared eligibility helper introduced by #190. Passing the real helper restored all three canonical and practitioner link checks. #202 is validating the combined package on both devices, and the separate #216 and #218 tickets have started.
 
+### Batch 41 · Book concurrent service packages
+
+**Integrated application and test head** `74c459d6f0f4650bf14ee5c445969e5beb79bdb6` · **Ticket** #202
+
+Staff can publish one named package of two to four primary services per lead variant. The client reviews the providers, a shared arrival, each finish, and the accepted prices before requesting one visit. The booking transaction rechecks provider eligibility and occupied time, allocates all required resource windows together, and retains one approval or checkout. Individual moves and handoffs preserve the linked reservations for coordinated practice coverage.
+
+Desktop and mobile passed publication, alternative resource allocation, stale-price recovery, grouped approval, Calendar reservations, and receipt retention after withdrawal. Independent verification passed 167 focused checks, two CI lane checks covering 51 specs and 102 pairs, TypeScript, lint, Prisma, and fresh and populated upgrades through 109 migrations. The broader run passed ten cases before yielding Chromium. Its desktop client eligibility case timed out and passed unchanged on the reconciled candidate. The broader run also passed the three desktop successive-itinerary cases, both waitlist conversions, and mobile client eligibility. [Concurrent package verification](2026-12-04-concurrent-packages-202.md)
+
+#202 has no direct dependents. #216 and #218 proceed independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

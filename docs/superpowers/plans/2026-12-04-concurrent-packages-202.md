@@ -34,22 +34,28 @@ by their actual windows. Staff review, cancellation, and checkout use the
 whole booking group. Standalone rescheduling and handoffs cannot move only
 one of the package's reservations.
 
-Both desktop and mobile Chromium verified the journey through publication,
-including the rejection of an overlapping named room and the use of a
-different room from a pool. Both devices also verified stale-price recovery,
-a single staff approval, both reservations in Calendar, withdrawal from the
-public picker, and retention of the accepted price and name in Manage booking.
-The subsequent exact-replay and handoff protection changes passed their
-focused checks. A combined desktop and mobile rerun of the final application
-revision remains open before integration.
+Both desktop and mobile Chromium verified publication, rejection when the
+services need the same room, and a joint assignment using a room from a pool.
+Both devices refreshed a stale price, obtained one staff approval, and saw both
+Calendar reservations. The original itinerary and prices stayed available in
+Manage booking after staff withdrew the package.
 
-Application commit `b52de88b`, reconciled at `e6b5d34e` with integration
-checkpoint `a2d45d29`, passed 164 focused checks with zero failures and skips.
-These checks include a single synthetic Square payment hold, rollback on a
-conflicting second provider, hidden provider rejection, exact unpaid receipt
-replay, half-open room phase reuse, and both CI browser lanes. Changed-file
-lint, TypeScript, Prisma validation, and the diff check also passed.
+The integration reconciles practice booking limits and client eligibility
+with the package solver and preserves exact successive-itinerary replay and
+retained reservations. Package replay also checks the accepted collecting
+business for each appointment. Focused checks verify one synthetic Square
+hold, completed-workload limits for the second provider, and rollback after a
+provider conflict or a workload rejection during the write.
 
-Fresh disposable PostgreSQL applied 108 migrations. An upgrade from 107
-preserved existing catalog variants, a stored successive itinerary quote,
-appointments, and two payment holds. Payment coverage used inert fixtures.
+Both package browser journeys passed at `52b10c0e4d24c48cd19ea82811bdacf9f38c9262`. The broader run passed ten cases before yielding Chromium. Its desktop client eligibility case timed out and passed unchanged on the reconciled candidate. The broader run also passed the three desktop successive-itinerary cases, both waitlist conversions, and mobile client eligibility.
+The exact integration candidate `74c459d6f0f4650bf14ee5c445969e5beb79bdb6` passed 167 focused checks,
+two CI lane checks for 51 specs and 102 project and spec pairs, TypeScript,
+lint, and Prisma validation. The subsequent #196 correction is confined to
+appointment series changes. The package and successive browser source
+matches the verified source.
+
+Fresh disposable PostgreSQL applied 109 migrations. The populated upgrade
+from 107 preserved catalog variants, booking rules, a successive itinerary
+quote, appointments, and two payment holds. Existing package fields are
+empty, and existing practices retain their eligibility for new and returning
+clients. Payment and email coverage used local fixtures.

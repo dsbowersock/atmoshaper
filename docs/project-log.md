@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 concurrent service packages
+
+Integrated #202 locally. Staff can publish a named package of simultaneous services, and one client books the visit with distinct eligible providers and the required rooms and equipment. Desktop and mobile verified publication, stale prices, approval, Calendar reservations, and retention of the accepted itinerary after withdrawal. A competing provider reservation or exhausted workload limit leaves the whole package unbooked. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 4 series cancellation checkout correction
 
 Integrated the #196 checkout correction at `88925cd2`. A dispatched checkout that has yet to settle or close blocks cancellation of the selected appointment scope. Both devices verified the dispatch race, unchanged reservations on refusal, and preservation of settled and closed receipts. [Correction and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
