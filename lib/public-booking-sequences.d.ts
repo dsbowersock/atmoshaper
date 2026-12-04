@@ -12,6 +12,7 @@ export type PublicBookingSequenceDescriptor = {
   requestedPressureLevel: number
   preferredProviderId: string
   fixedLocationId?: string
+  couplesBooking?: boolean
   mobilePostalCode?: string
 }
 
@@ -38,6 +39,7 @@ export type PublicBookingSequenceItem = {
 }
 
 export type PublicBookingSequenceOption = {
+  couplesBooking?: true
   fixedLocationId?: string
   mobileVisitKey?: string
   fixedLocationVersion?: string
@@ -90,6 +92,7 @@ export function buildPublicBookingSequenceCacheKey(input: {
   addOnServiceVariantIds: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
+  couplesBooking?: boolean
   preferredProviderId?: string | null
   maxOptions?: number
   accountMode?: string
@@ -105,6 +108,7 @@ export function publicBookingSequenceOptions(input: {
   addOnServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
+  couplesBooking?: boolean
   mobilePostalCode?: string
   preferredProviderId?: string
   viewerUserId?: string | null
@@ -125,6 +129,7 @@ export function cachedPublicBookingSequenceOptions(input: {
   addOnServiceVariantIds?: string[]
   requestedPressureLevel: number
   fixedLocationId?: string
+  couplesBooking?: boolean
   preferredProviderId?: string
   viewerUserId?: string | null
   maxOptions?: number

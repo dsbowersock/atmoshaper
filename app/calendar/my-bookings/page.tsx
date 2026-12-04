@@ -43,7 +43,7 @@ export default async function MyBookingsPage({ searchParams }: {
                   {groups[key].map((row) => (
                     <li key={row.id}>
                       <Link className="font-medium text-primary underline" href={accountClientBookingHref(row.id)}>
-                        {row.serviceName ?? row.serviceType.name} at {row.practice.name}
+                        {row.bookingGroup?.couplesBooking ? "Couples visit · " : ""}{row.serviceName ?? row.serviceType.name} at {row.practice.name}
                       </Link>
                       {row.attendeeName && <p className="text-sm">For {row.attendeeName}</p>}
                       <p className="text-sm">{clientBookingDate(row.startsAt, row.bookingTimezone ?? row.event.timezone)} · {clientBookingStatus(row.status)}</p>

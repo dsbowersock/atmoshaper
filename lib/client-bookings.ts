@@ -33,7 +33,7 @@ const bookingInclude = {
     where: { state: { in: ["RESERVED", "PENDING"] } }, select: { id: true }, take: 1,
   } } },
   squarePayment: { select: { paidAt: true, orderCanceledAt: true } },
-  bookingGroup: { select: { practiceId: true, practiceClientId: true, prepayment: {
+  bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, prepayment: {
     select: { state: true, policyVersion: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
   } } },
 } satisfies Prisma.AppointmentInclude
@@ -64,7 +64,7 @@ async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
   if (anchor.bookingGroup?.practiceClientId !== anchor.practiceClientId || anchor.bookingGroup.practiceId !== anchor.practiceId) return null
   const rows = await db.appointment.findMany({
     where: { bookingGroupId: anchor.bookingGroupId },
-    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    orderBy: [{ startsAt: "asc" }, { bookingGroupOrder: "asc" }, { id: "asc" }],
     include: bookingInclude,
   })
   if (!rows[0] || !rows.some((row) => row.id === anchor.id) || rows.some((row) =>
@@ -75,7 +75,7 @@ async function readBookingBundle(db: Db, anchor: Row): Promise<Booking | null> {
 /** Paid or authorized source appointments need staff handling to preserve refund and fee decisions. */
 function canReplaceBooking(rows: Booking, now: Date) {
   return rows[0].practice.bookingPolicy?.enabled === true && rows.every((row) =>
-    !row.attendeeKind && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
+    !row.attendeeKind && !row.bookingGroup?.couplesBooking && row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.startsAt > now && row.departures.length === 0 && !row.bookingGroup?.prepayment
     && !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.mobileVisitAddress)
 }
@@ -125,9 +125,10 @@ function bookingModel(rows: Booking, now: Date) {
   return {
     revision: bookingRevision(rows),
     practiceName: first.practice.name,
+    couplesBooking: first.bookingGroup?.couplesBooking === true,
     attendeeName: first.attendeeName ?? null,
     contactForMove: first.startsAt > now && Boolean(
-      (first.attendeeKind && first.status === "CONFIRMED")
+      ((first.attendeeKind || first.bookingGroup?.couplesBooking) && first.status === "CONFIRMED")
       || (first.mobileVisitAddress && (first.status === "CONFIRMED" || first.status === "REQUESTED")),
     ),
     reschedulePath: publicPath && canReplaceBooking(rows, now) ? publicPath : null,
@@ -138,6 +139,7 @@ function bookingModel(rows: Booking, now: Date) {
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       id: row.id, progress: clientAppointmentProgress(row, now),
+      attendeeName: row.attendeeName,
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
       startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(), status: row.status,
       cancellationPolicy: row.serviceCancellationPolicy,
@@ -186,6 +188,7 @@ export async function listClientBookings(userId: string) {
   const now = new Date()
   const where = { practiceClient: { userId }, OR: [{ bookingGroupId: null }, { bookingGroupOrder: 0 }] }
   const select = { id: true, startsAt: true, status: true, serviceName: true, bookingTimezone: true, attendeeName: true,
+    bookingGroup: { select: { couplesBooking: true } },
     serviceType: { select: { name: true } }, event: { select: {
       timezone: true,
       notificationIntents: {

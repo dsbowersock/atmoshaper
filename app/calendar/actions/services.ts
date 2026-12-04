@@ -108,6 +108,18 @@ async function assertServiceCatalogLimits({
   }
 }
 
+/** Validate active, public variants after the service editor applies its per-variant resource assignments. */
+async function assertCouplesRooms(tx: Prisma.TransactionClient, serviceTypeId: string, practiceId: string) {
+  const variants = await tx.serviceVariant.findMany({
+    where: { serviceTypeId, active: true, clientVisible: true },
+    select: { resourceRequirements: { select: { resource: { select: { practiceId: true, active: true } } } } },
+  })
+  if (variants.some(({ resourceRequirements }) => resourceRequirements.length !== 1
+    || !resourceRequirements[0].resource.active || resourceRequirements[0].resource.practiceId !== practiceId)) {
+    throw new ServiceCatalogSaveError("Choose one active shared room for each public couples service variant.")
+  }
+}
+
 export async function createService(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -115,6 +127,7 @@ export async function createService(formData: FormData) {
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
   const bookingRole = serviceBookingRole(formData)
+  const couplesBooking = bookingRole === "PRIMARY" && fieldBoolean(formData, "couplesBooking")
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   assertCurrentServiceResourceForm(formData)
@@ -162,6 +175,7 @@ export async function createService(formData: FormData) {
         bookingRole,
         countsTowardMassageCapacity,
         classEligible: fieldBoolean(formData, "classEligible"),
+        couplesBooking,
         supplies: String(policyFields.supplies ?? "") || null,
         prepNotes: String(policyFields.prepNotes ?? "") || null,
         intakeRequirements: String(policyFields.intakeRequirements ?? "") || null,
@@ -197,6 +211,7 @@ export async function createService(formData: FormData) {
     })
 
     await saveServiceResources(tx, createdService.variants, new Set(), resources)
+    if (couplesBooking) await assertCouplesRooms(tx, createdService.id, practiceId)
 
     return createdService
   })
@@ -214,6 +229,7 @@ export async function updateService(formData: FormData) {
   const name = fieldString(formData, "name")
   const description = fieldString(formData, "description")
   const bookingRole = serviceBookingRole(formData)
+  const couplesBooking = bookingRole === "PRIMARY" && fieldBoolean(formData, "couplesBooking")
   const countsTowardMassageCapacity = serviceCountsTowardCapacity(formData, bookingRole)
   const color = fieldString(formData, "color")
   assertCurrentServiceResourceForm(formData)
@@ -278,6 +294,7 @@ export async function updateService(formData: FormData) {
         bookingRole,
         countsTowardMassageCapacity,
         classEligible: fieldBoolean(formData, "classEligible"),
+        couplesBooking,
         supplies: String(policyFields.supplies ?? "") || null,
         prepNotes: String(policyFields.prepNotes ?? "") || null,
         intakeRequirements: String(policyFields.intakeRequirements ?? "") || null,
@@ -347,6 +364,7 @@ export async function updateService(formData: FormData) {
 
     const existingVariantIds = new Set(variants.flatMap(({ id }) => id ? [id] : []))
     await saveServiceResources(tx, savedVariants, existingVariantIds, resources)
+    if (couplesBooking) await assertCouplesRooms(tx, serviceId, practiceId)
   })
 
   revalidatePath("/calendar")

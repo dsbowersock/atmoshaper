@@ -8,6 +8,7 @@ export type PublicBookingReceipt = {
   managementHref?: string
   location?: FixedLocationDisplay
   mobileVisit?: { address: MobileVisitAddress; timezone: string }
+  couplesBooking?: true
 }
 
 export type PublicBookingActionState =
