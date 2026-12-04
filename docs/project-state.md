@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 4 third scoped CodeRabbit corrections
+
+CodeRabbit completed all 81 selected paths on `85c0cb11`, including the preceding booking, Calendar, and waitlist correction batch. The trusted check reported 241 paths still awaiting CodeRabbit coverage at that head. All hosted CI and Android jobs passed, and Codex reported zero findings. [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47392390772)
+
+The combined application corrections at `8fbb1bd6` preserve exact room-move booking receipts on retries, fence first-come waitlist claims at their cutoff, and recover eligible opening, withdrawal, and import notices. Calendar time, class capacity, and public booking controls follow the same rules as their server actions. Both desktop and mobile completed the full solo-practice switch using the verified prior application build with the corrected browser fixture. Disposable fresh and populated PostgreSQL passed all 121 source migrations.
+
+The next CodeRabbit scope includes the combined application and test correction paths. Hosted verification still applies to the new integration head. The current integration retains 53 locally accepted sub-issues. #231, #232, #233, #234, and #236 stay open for approved provider acceptance, and #237 remains draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 second scoped CodeRabbit corrections
 
 CodeRabbit's second scoped review completed all 98 selected paths on `0e198946`, including the first waitlist corrections. The trusted check credited the result and reported 291 paths outstanding on that version. The second correction source `ab6e3273` covers the confirmed booking picker, Calendar venue and scheduling, class settlement, and waitlist recovery findings. The next coverage scope must include the paths that changed in this correction. #231, #232, #233, #234, and #236 still require authorized provider acceptance. [Completed review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192996842) · [Coverage check](https://github.com/dsbowersock/atmoshaper/actions/runs/47380642741)
