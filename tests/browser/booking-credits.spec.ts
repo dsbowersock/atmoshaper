@@ -359,6 +359,27 @@ test("gift credit follows the purchaser and collecting business through a split 
     await expect(ownerMain.getByText("$28.00 of $100.00 remaining", { exact: true })).toBeVisible()
     await page.goto(`/calendar?practice=${practiceId}&date=${date}&view=agenda`)
     await expect(ownerMain.getByText("Gift credit applied", { exact: true })).toHaveCount(2)
+
+    await prisma.bookingPolicy.update({ where: { practiceId }, data: { approvalMode: "MANUAL" } })
+    await selectGift(9, "Full gift", "$28.00")
+    await clientMain.getByRole("button", { name: "Request selected time", exact: true }).click()
+    await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
+    const pendingBooking = client.url()
+    await expect(clientMain.getByText("The practice needs to approve your request before payment opens.")).toBeVisible()
+    await expect(clientMain.getByText("$28.00 from Full gift reserved. $44.00 due for this service. $0.00 gift credit remaining after booking.")).toBeVisible()
+
+    const cutoffPassed = new Date(+startsAt - 35 * 60_000)
+    await payment.moveClockTo(cutoffPassed)
+    // Both browser requests can discover the same hold before the database grants its row lock.
+    const responses = await Promise.all([client.request.get(pendingBooking), client.request.get(pendingBooking)])
+    for (const response of responses) {
+      expect(await response.text()).toContain("This booking hold ended.")
+    }
+    await client.goto(pendingBooking)
+    await expect(clientMain.getByText("$28.00 returned to Full gift.")).toBeVisible()
+    const gift = await prisma.bookingCredit.findFirstOrThrow({ where: { practiceId, purchaseReference: "synthetic-full-gift" } })
+    expect(gift.remainingCents).toBe(2800)
+    expect(payment.checkoutCount()).toBe(2)
   } finally {
     await Promise.all([customer.close(), outsider.close()])
     try {
