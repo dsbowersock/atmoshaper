@@ -8,7 +8,7 @@ import {
 } from "@/app/calendar/actions/availability"
 import { noticeEmail, queryWaitlistOpening, readWaitlistOpening, recipientSelect,
   type OpeningIdentity, type WaitlistTimedCandidate } from "@/lib/booking-waitlist-openings"
-import { sameWaitlistReservations } from "@/lib/booking-waitlist-reservations"
+import { sameWaitlistReservations, type WaitlistReservation } from "@/lib/booking-waitlist-reservations"
 import { runCommerceTransaction } from "@/lib/commerce/transactions"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
@@ -30,6 +30,39 @@ export function waitlistReleaseAttemptWhere(release: ReleaseAttempt, now: Date):
   }
 }
 
+/** Match the ordinary sequence booking order for provider, prepayment and room locks. */
+export async function lockWaitlistSchedulingRows(tx: Prisma.TransactionClient, practiceId: string, reservations: WaitlistReservation[]) {
+  const intervals = reservations.map(({ ownerUserId, resourceIds, startsAt, endsAt }) => ({
+    therapistId: ownerUserId, startsAt, endsAt, resourceIds,
+  }))
+  await sweepAppointmentSchedulingPrepayments(tx, intervals)
+  await lockAppointmentSchedulingBusySources(tx, intervals.map(({ therapistId }) => therapistId))
+  for (const interval of intervals) {
+    await lockAppointmentSchedulingRows(tx, {
+      ...interval, practiceId, practitionerLocked: true, sequenceLocksHeld: true,
+    })
+  }
+}
+
+/** Account and guest records can share a contact across multiple entries. */
+export function activeWaitlistRecipientWhere(practiceId: string, recipientUserId: string | null, recipientEmail: string, now: Date): Prisma.BookingWaitlistTimedOfferWhereInput {
+  return {
+    practiceId, recipientUserId, ...activeWaitlistTimedOfferWhere(now),
+    ...(!recipientUserId && { AND: [{ notice: { recipientEmail } }] }),
+  }
+}
+
+/** Keep approval and checkout time available after an imminent timed offer ends. */
+export function exactWaitlistOfferExpiry(opening: NonNullable<Awaited<ReturnType<typeof queryWaitlistOpening>>>, now: Date) {
+  return waitlistTimedOfferDeadline({
+    now, startsAt: new Date(opening.option.startsAt),
+    occupiedStart: new Date(Math.min(...opening.reservations.map(({ startsAt }) => +startsAt))),
+    paid: opening.paid, manualApproval: opening.option.status === "REQUESTED",
+    offerMinutes: opening.policy.waitlistOfferMinutes,
+    noticeMinutes: opening.policy.waitlistMinNoticeMinutes ?? opening.policy.minNoticeMinutes,
+  })
+}
+
 /**
  * Reserve one eligible client's exact provider and rooms under the same
  * locks as booking. Client and release ownership are fenced in this commit.
@@ -38,30 +71,17 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
   const { practiceId } = release
   const { notice, recipientUserId, reservations } = candidate
   const providers = reservations.map(({ ownerUserId }) => ownerUserId)
-  const intervals = reservations.map(({ ownerUserId, resourceIds, startsAt, endsAt }) => ({
-    therapistId: ownerUserId, startsAt, endsAt, resourceIds,
-  }))
-
   return runCommerceTransaction(prisma, async (tx) => {
     await lockPractitionerCalendar(tx, recipientUserId ? [...providers, recipientUserId] : providers)
     // A serializable contact lookup also fences competing guest offers
     // across disjoint providers and duplicate guest client records.
     const active = await tx.bookingWaitlistTimedOffer.findFirst({
-      where: {
-        practiceId, recipientUserId, ...activeWaitlistTimedOfferWhere(new Date()),
-        ...(!recipientUserId && { AND: [{ notice: { recipientEmail: notice.recipientEmail } }] }),
-      },
+      where: activeWaitlistRecipientWhere(practiceId, recipientUserId, notice.recipientEmail, new Date()),
       select: { noticeId: true },
     })
     if (active || !await hasPracticeClientScheduling(tx, practiceId)) return false
 
-    await sweepAppointmentSchedulingPrepayments(tx, intervals)
-    await lockAppointmentSchedulingBusySources(tx, providers)
-    for (const interval of intervals) {
-      await lockAppointmentSchedulingRows(tx, {
-        ...interval, practiceId, practitionerLocked: true, sequenceLocksHeld: true,
-      })
-    }
+    await lockWaitlistSchedulingRows(tx, practiceId, reservations)
     const now = new Date()
     const entry = await tx.bookingWaitlistEntry.findFirst({
       where: { ...openWaitlistEntryWhere(now), id: notice.entryId, practiceId, practiceClient: { userId: recipientUserId } },
@@ -76,15 +96,7 @@ export async function reserveCancellationTimedOffer(release: ReleaseAttempt, can
     const opening = await queryWaitlistOpening(tx, { ...notice, entry }, now)
     if (!opening?.policy.waitlistTimedOffers || !sameWaitlistReservations(reservations, opening.reservations)) return false
 
-    // A client must still have time for ordinary booking notice and any
-    // required card/payment flow after accepting an imminent offer.
-    const occupiedStart = new Date(Math.min(...reservations.map(({ startsAt }) => +startsAt)))
-    const expiresAt = waitlistTimedOfferDeadline({
-      now: new Date(), startsAt: notice.startsAt, occupiedStart, paid: opening.paid,
-      manualApproval: opening.option.status === "REQUESTED",
-      offerMinutes: opening.policy.waitlistOfferMinutes,
-      noticeMinutes: opening.policy.waitlistMinNoticeMinutes ?? opening.policy.minNoticeMinutes,
-    })
+    const expiresAt = exactWaitlistOfferExpiry(opening, new Date())
     if (!expiresAt) return false
 
     const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
