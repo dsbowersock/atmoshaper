@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 Outlook Calendar connection
+
+Integrated the local portion of #231 from `6a9fc806`. Both devices passed with a synthetic Microsoft fixture. Selected private intervals block ordinary booking, and generic exports reconcile lost responses and later changes on the chosen calendar. The correction clears cancelled reservations with no possible provider write, preserves uncertain writes for recovery, and updates existing exports after a move beyond the initial window. Provider acceptance remains open and the integrated acceptance count is 53. [Outlook checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-53--outlook-calendar-connection)
+
 ## December 4 first-party social booking links
 
 Integrated the first-party portion of #234 from `4333ad1b`. Owners and staff with full Calendar view and change access can copy links for a published practice or an eligible appointment offer. Desktop and mobile confirmed normal sign-in, current availability and terms, withdrawal, and Calendar report attribution. Provider verification remains open and the integrated acceptance count is 53. [Social link checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-52--first-party-social-booking-links)

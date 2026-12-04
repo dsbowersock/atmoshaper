@@ -639,13 +639,23 @@ Owners and staff with full Calendar view and change scope can copy a tagged prac
 
 Desktop Chromium passed at `ab1a9b1d`. Reconciled mobile Chromium passed at `ecb3ec17`, with TypeScript, targeted lint, Prisma validation, and 116 migrations on disposable PostgreSQL. Independent Codex review found no issues across the five changed paths from `a5fe0e1d` to `4333ad1b`. An independent run passed all 59 cases across five focused test files. The final candidate changes only the verification plan after the reconciled mobile pass. #234 remains open for partner acceptance, and the integrated acceptance count remains 53. [Social link implementation and verification](2026-12-04-social-booking-links-234.md)
 
+### Batch 53 · Outlook Calendar connection
+
+**Integrated candidate** `6a9fc8060caa52384cbc53f38b6db8da843d5bdd` · **Partial ticket** #231
+
+Desktop and mobile Chromium passed synthetic Microsoft OAuth with PKCE, token rotation, selected private busy intervals in Calendar and ordinary booking, adjacent availability, and generic exports on the chosen writable calendar. Both devices verified lost-response recovery, scoped export deletion, and disconnect isolation. The independent correction clears cancelled intents when dispatch never occurred or the first attempt was definitively rejected. It retains uncertain attempts for recovery and reconciles existing exports beyond the first-export window.
+
+The corrected candidate passed 77 focused tests, including the disposable PostgreSQL export regression, plus TypeScript, targeted lint, and Prisma validation. Reconciliation with the first-party social links had no changed paths in common. The original Outlook candidate passed 265 focused tests and fresh and populated local migration checks. The corrected candidate uses the same Prisma schema and migration and preserves existing Google selections, busy intervals, and export configuration.
+
+Keep #231 open until an approved Entra test application, authorized synthetic Outlook mailbox, and isolated writable non-default calendar verify actual consent, selected busy reads, generic export creation and later updates or cancellation, and disconnect. The integrated acceptance count remains 53. [Outlook implementation and acceptance plan](2026-12-04-outlook-calendar-231.md)
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
 
 | Ticket | Required approval or access |
 | --- | --- |
-| #231 Outlook provider Calendar | An approved Microsoft Entra test application, synthetic Outlook mailbox, and isolated target calendar for delegated busy reads and generic writes. [Microsoft Graph free/busy](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0) · [Event creation](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) |
+| #231 Outlook provider Calendar | An approved Microsoft Entra test application, synthetic Outlook mailbox, and isolated writable non-default calendar for delegated busy reads and generic writes. [Microsoft Graph calendar view](https://learn.microsoft.com/en-us/graph/api/calendar-list-calendarview?view=graph-rest-1.0) · [Event creation](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) |
 | #232 Apple provider Calendar | An authorized synthetic iCloud account, revocable app-specific test credential, and isolated target calendar for busy reads and generic writes. [Apple Calendar app access](https://support.apple.com/en-us/102654) |
 | #233 Reserve with Google | Actions Center partner approval for an eligible integration, Partner Portal Sandbox access, and a qualifying synthetic listing for partner bookings. [Platform policies](https://developers.google.com/actions-center/verticals/appointments/redirect/policies/platform-policies) · [Sandbox setup](https://developers.google.com/actions-center/verticals/appointments/redirect/integration-steps/setup) |
 | #234 Social channels | An eligible synthetic Meta Page or Instagram business profile, a supported partner, and approved partner test or Sandbox access to configure and exercise the booking action. First-party link attribution passed locally. [Meta booking action buttons](https://en-gb.facebook.com/business/news/instagram/making-it-easier-to-do-business-on-instagram/) |
