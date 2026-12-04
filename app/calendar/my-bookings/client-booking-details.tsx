@@ -1,6 +1,6 @@
 "use client"
 
-import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
+import { BookingCreditCancellationTerms, BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
 import { useActionState, useState, useTransition } from "react"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import Link from "next/link"
@@ -128,6 +128,8 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
       {showCancellation && (
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm">Cancel this booking and release its scheduled time?</p>
+          {model.credit?.cancellationPolicy && model.credit.giftState !== "RESERVED" &&
+            <BookingCreditCancellationTerms policy={model.credit.cancellationPolicy} />}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={pending} onClick={() => setShowCancellation(false)}>Keep booking</Button>
             <Button variant="destructive" disabled={pending} onClick={() => submit("cancel")}>Yes, cancel booking</Button>

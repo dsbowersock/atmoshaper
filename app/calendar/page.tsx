@@ -1,3 +1,4 @@
+import { readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
@@ -166,6 +167,10 @@ export default async function CalendarPage({
         && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
         && canManageAppointmentProgress(membership.role, session.user.id, appointment.therapistId)
         ? appointmentProgress({ ...appointment, event }, now) : null
+      const credit = appointment?.bookingGroup?.creditRedemption
+      const creditCancellation = credit?.commitmentId === appointment?.id && readCreditCancellationPolicy(credit?.cancellationPolicy)
+      const canRecordCreditOutcome = canChange && progress?.state === "SCHEDULED" && Boolean(creditCancellation)
+        && !credit?.cancellationOutcome && (!credit?.giftState || credit.giftState === "APPLIED")
       const canEditCouple = appointment?.bookingGroup?.couplesBooking && canChange
         && canAccessAppointmentPilotRecord("owner", session.user.id, practice.id)
         && (membership.role !== "THERAPIST" || appointment.therapistId === session.user.id)
@@ -178,7 +183,9 @@ export default async function CalendarPage({
           fixedLocationId: appointment?.fixedLocationId ?? null,
           resourceIds: event.resourceBookings?.flatMap(({ resource }) => resource.practiceId === practice.id ? [resource.id] : []),
           ...(appointment?.bookingGroup?.creditRedemption && {
-            bookingCreditApplied: appointment.bookingGroup.creditRedemption.giftState === "RESERVED" ? "Gift credit reserved"
+            bookingCreditApplied: credit?.creditRestoredAt ? "Booking credit returned"
+              : credit?.cancellationOutcome ? "Booking credit retained"
+                : appointment.bookingGroup.creditRedemption.giftState === "RESERVED" ? "Gift credit reserved"
               : appointment.bookingGroup.creditRedemption.giftState === "RELEASED" ? "Gift credit returned"
                 : appointment.bookingGroup.creditRedemption.credit.kind === "GIFT" ? "Gift credit applied"
                   : appointment.bookingGroup.creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied",
@@ -200,6 +207,7 @@ export default async function CalendarPage({
             canCheckIn: canChange && progress.canCheckIn,
             canStartService: canChange && progress.canStartService,
             scheduledRevision: event.updatedAt.toISOString(),
+            ...(canRecordCreditOutcome && creditCancellation && appointment && { creditCancellation, canRecordNoShow: appointment.startsAt <= now }),
           } }),
         },
       }
@@ -397,7 +405,8 @@ async function loadCalendarWorkspaceData(
           include: {
             departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
             bookingGroup: { select: { couplesBooking: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true,
-              creditRedemption: { select: { giftState: true, credit: { select: { kind: true } } } }, prepayment: { select: { state: true } } } },
+              creditRedemption: { select: { giftState: true, commitmentId: true, cancellationPolicy: true, cancellationOutcome: true,
+                creditRestoredAt: true, credit: { select: { kind: true } } } }, prepayment: { select: { state: true } } } },
             practiceClient: true,
             serviceType: true,
             serviceVariant: true,

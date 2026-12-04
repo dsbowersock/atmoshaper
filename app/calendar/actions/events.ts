@@ -1,3 +1,4 @@
+import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
 import { requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { after } from "next/server"
 import { revalidatePath } from "next/cache"
@@ -1076,7 +1077,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     }
 
     // Snapshot declined requests before changing their status or releasing their resources.
-    const cancelledReservations = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, requestEventIds) : []
+    const decisionTime = new Date()
+    const cancelledReservations = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, requestEventIds, decisionTime) : []
     let releasedOriginalEvents: string[] = []
     if (linkedGroupId) {
       if (replacement && nextStatus === "CONFIRMED") {
@@ -1099,6 +1101,12 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         data: { status: nextStatus, ...(linkedGroupId && nextStatus === "CANCELLED" && { blocksAvailability: false }) },
       })
       await tx.appointment.update({ where: { id: row.id }, data: { status: nextStatus } })
+      if (nextStatus === "CANCELLED" && row.bookingGroupId && !groupedVisit) {
+        await recordBookingCreditCancellation(tx, {
+          practiceId: row.practiceId, purchaserUserId: row.practiceClient.userId, startsAt: row.startsAt, recordedAt: decisionTime,
+          commitment: { appointmentId: row.id, bookingGroupId: row.bookingGroupId }, reason: "cancel",
+        })
+      }
       await writeCalendarAuditAndNotifications(tx, {
         practiceId: row.practiceId,
         eventId: row.eventId,

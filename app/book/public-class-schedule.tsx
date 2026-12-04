@@ -1,3 +1,4 @@
+import type { CreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { classAttendanceWindow, getPublicClasses, offersBookingCreditSeat, offersUnpaidIndividualClassSeats } from "@/lib/class-booking"
@@ -22,13 +23,14 @@ function listedWaitlist(session: ListedClass, enabled: boolean) {
   return { joined: session.waitlistEntries.some(({ startsAt, endsAt }) => +startsAt === +session.startsAt && +endsAt === +session.endsAt) }
 }
 
-export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, bookingPath, instructors, allowGroupBookings, waitlistsEnabled }: {
+export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, bookingPath, instructors, allowGroupBookings, waitlistsEnabled, creditCancellationPolicy }: {
   practiceId: string
   viewerUserId: string
   timezone: string
   bookingPath: string
   allowGroupBookings: boolean
   waitlistsEnabled: boolean
+  creditCancellationPolicy: CreditCancellationPolicy | null
   instructors: { userId: string; label: string }[]
 }) {
   const now = new Date()
@@ -71,7 +73,7 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
             const savedCredit = enrollments[0]?.creditRedemption
             const creditChoices = !ownOrder && offersBookingCreditSeat(session) ? availableBookingCredits(credits, {
               target: "CLASS", serviceVariantId: session.serviceVariantId, merchantKey: creditMerchant?.key ?? null,
-              amountCents: groupSeatPriceCents, currency: session.serviceCurrency,
+              amountCents: groupSeatPriceCents, currency: session.serviceCurrency, cancellationPolicy: creditCancellationPolicy,
             }) : []
             const groupOpen = allowGroupBookings && +startsAt > +now + CLASS_GROUP_CHECKOUT_MS
             return (
@@ -84,7 +86,7 @@ export async function PublicClassSchedule({ practiceId, viewerUserId, timezone, 
                 {savedCredit || creditChoices.length ? (
                   <div className="space-y-2">
                     <ClassSeatForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}
-                      reserved={Boolean(savedCredit)} remaining={remaining}
+                      reserved={Boolean(savedCredit)} remaining={remaining} enrollmentId={enrollments[0]?.id}
                       creditChoices={creditChoices} creditReceipt={savedCredit ? bookingCreditReceipt(savedCredit) : undefined} />
                     {!savedCredit && groupOpen && remaining > 0 && groupSeatPriceCents !== null &&
                       <ClassGroupForm practiceId={practiceId} classId={id} startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()}

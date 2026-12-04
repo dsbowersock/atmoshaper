@@ -23,6 +23,7 @@ import {
   clientBookingActions, clientBookingTokenId, isClientBookingId, verifyClientBookingToken,
 } from "./client-booking-access"
 
+import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
 import { bookingCreditReceipt, bookingCreditReceiptSelect, finishGiftCreditReservation } from "@/lib/practice-payments/booking-credits"
 
 const bookingInclude = {
@@ -428,6 +429,12 @@ export async function updateClientBooking(
       await tx.appointment.update({ where: { id: row.id }, data: isCancel
         ? { status: "CANCELLED", ...(row.cardReserveOriginalStart && { cardReserveCancelledAt: now }) }
         : { clientConfirmedAt: now } })
+      if (isCancel && row.bookingGroup?.creditRedemption?.cancellationPolicy) {
+        await recordBookingCreditCancellation(tx, {
+          practiceId: row.practiceId, purchaserUserId: row.practiceClient.userId, startsAt: row.startsAt, recordedAt: now,
+          commitment: { appointmentId: row.id, bookingGroupId: row.bookingGroupId }, reason: "cancel",
+        })
+      }
       await writeCalendarAuditAndNotifications(tx, {
         practiceId: row.practiceId, eventId: row.eventId, actorUserId: "userId" in credential ? credential.userId : null,
         action: isCancel ? "calendar.appointment.client_cancel" : "calendar.appointment.client_confirm",

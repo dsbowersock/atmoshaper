@@ -1,3 +1,5 @@
+import { CancelCreditClassSeatForm } from "@/app/book/cancel-credit-class-seat-form"
+import { readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import Link from "next/link"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -51,7 +53,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
       enrollments: {
         orderBy: [{ createdAt: "asc" }, { groupPosition: "asc" }, { id: "asc" }],
         select: { id: true, attendance: true, attendeeName: true, courseEnrollment: true, groupOrderId: true, attendeeShareId: true,
-          creditRedemption: { select: { merchantLabel: true, credit: { select: { kind: true } } } }, practiceClient: {
+          creditRedemption: { select: { merchantLabel: true, cancellationPolicy: true, cancellationOutcome: true, creditRestoredAt: true, credit: { select: { kind: true } } } }, practiceClient: {
           select: { displayName: true, user: { select: { name: true, email: true } } },
         } },
       },
@@ -158,25 +160,32 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
           : <p className="mt-4 text-sm text-muted-foreground">This session time is held for enrolled participants.</p>)}
         {enrollments.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No seats have been reserved.</p> : (
           <ul className="mt-4 divide-y border-y">
-            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, groupOrderId, attendeeShareId, practiceClient, creditRedemption }) => (
-              <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            {enrollments.map(({ id, attendance, attendeeName, courseEnrollment, groupOrderId, attendeeShareId, practiceClient, creditRedemption }) => {
+              const cancellationPolicy = readCreditCancellationPolicy(creditRedemption?.cancellationPolicy)
+              return <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <span className="break-words font-medium">{attendeeName || practiceClient?.displayName || practiceClient?.user?.name || practiceClient?.user?.email || "Participant"}</span>
                   {creditRedemption && <div className="text-sm text-muted-foreground">
-                    {creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied"} · {creditRedemption.merchantLabel}
+                    {creditRedemption.creditRestoredAt ? "Booking credit returned" : creditRedemption.cancellationOutcome ? "Booking credit retained"
+                      : creditRedemption.credit.kind === "PASS" ? "Pass applied" : "Package applied"} · {creditRedemption.merchantLabel}
                   </div>}
                   {courseEnrollment && <div className="text-sm text-muted-foreground">Course enrollment</div>}
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
-                  {canChange
-                    ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance} options={options} />
+                  {canChange && !creditRedemption?.cancellationOutcome
+                    ? <AttendanceForm practiceId={event.practiceId} eventId={eventId} enrollmentId={id} attendance={attendance}
+                      options={cancellationPolicy && (now < startsAt || attendance !== "RESERVED")
+                        ? options.filter(([value]) => value !== "NO_SHOW") : options} />
                     : <span>{CLASS_ATTENDANCE_LABELS[attendance]}</span>}
+                  {canChange && cancellationPolicy && !creditRedemption?.cancellationOutcome && attendance === "RESERVED" && startsAt > now &&
+                    <CancelCreditClassSeatForm practiceId={event.practiceId} classId={calendarClass.id} enrollmentId={id}
+                      startsAt={startsAt.toISOString()} endsAt={endsAt.toISOString()} staffEventId={eventId} policy={cancellationPolicy} />}
                   {canChange && waitlistOpen && attendance === "RESERVED" && practiceClient && !courseEnrollment && !groupOrderId && !attendeeShareId && (
                     <ClassWaitlistControl submitAction={manageStaffClassWaitlist.bind(null, ...waitlistParams, "release", id)} label="Release seat" />
                   )}
                 </div>
               </li>
-            ))}
+            })}
           </ul>
         )}
         {showWaitlist && (calendarClass.waitlistEnabled || (practiceWaitlists && canChange)) && (

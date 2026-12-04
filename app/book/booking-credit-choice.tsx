@@ -1,5 +1,6 @@
 "use client"
 
+import type { CreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { bookingCreditValue, giftCreditAmountDue, type BookingCreditChoice, type BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
 
 function creditMoney(currency: string, amountCents = 0) {
@@ -38,11 +39,27 @@ export function BookingCreditSelectionField({ label, choices, value, onChange, d
         {selection.remainingCents === undefined ? creditUnits(selection.remainingUnits - 1)
           : `${creditMoney(selection.currency, selection.remainingCents - selection.amountCents)} gift credit remaining`} after booking.
       </p>}
+      {selection?.cancellationPolicy && <BookingCreditCancellationTerms policy={selection.cancellationPolicy} />}
     </div>
   )
 }
 
+export function BookingCreditCancellationTerms({ policy }: { policy: CreditCancellationPolicy }) {
+  const result = (restore: boolean) => restore ? "credit returned" : "credit retained"
+  return <ul className="list-disc space-y-1 pl-5 text-sm">
+    <li>Cancellation at least {policy.cancellationHours} {policy.cancellationHours === 1 ? "hour" : "hours"} before the start: {result(policy.ordinary)}.</li>
+    <li>Late cancellation: {result(policy.late)}.</li>
+    <li>No-show: {result(policy.noShow)}.</li>
+  </ul>
+}
+
 export function BookingCreditReceiptSummary({ credit, remainderPaid }: { credit: BookingCreditReceipt; remainderPaid?: boolean }) {
+  if (credit.cancellation === "restored") {
+    return <p className="text-sm">{credit.giftState ? creditMoney(credit.currency, credit.amountCents) : "1 unit"} returned to {credit.label}.</p>
+  }
+  if (credit.cancellation === "retained") {
+    return <p className="text-sm">{credit.label} credit was retained under the accepted booking policy.</p>
+  }
   if (credit.giftState === "RELEASED") {
     return <p className="text-sm">{creditMoney(credit.currency, credit.amountCents)} returned to {credit.label}.</p>
   }

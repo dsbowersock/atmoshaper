@@ -7,6 +7,9 @@ import { activeClassGroupHold, CLASS_ATTENDANCE_LABELS, offersBookingCreditSeat,
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { MAX_CLASS_OCCURRENCES } from "@/lib/class-recurrence"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
+import { readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
+import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
+import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
 import { readBookingCreditSelection, type BookingCreditReceipt } from "@/lib/practice-payments/booking-credit-terms"
 import { bookingCreditReceipt, bookingCreditReceiptSelect, BookingCreditUnavailableError, classCreditMerchant, matchesBookingCreditSelection, redeemBookingCredit } from "@/lib/practice-payments/booking-credits"
 import { prisma } from "@/lib/prisma"
@@ -15,7 +18,7 @@ import { CalendarReservationConflictError, OutsideProviderAvailabilityError } fr
 import { CalendarRescheduleError, rescheduleCalendarEvent } from "./reschedule"
 import type { CalendarClassAttendance, Prisma } from "@prisma/client"
 
-export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" | "error"; message?: string; credit?: BookingCreditReceipt }
+export type ClassActionState = { status: "idle" | "reserved" | "full" | "saved" | "error"; message?: string; credit?: BookingCreditReceipt; enrollmentId?: string }
 
 const unavailable: ClassActionState = { status: "error", message: "This class is unavailable." }
 const courseUnavailable: ClassActionState = { status: "error", message: "This course is unavailable." }
@@ -86,12 +89,12 @@ export async function reserveClassSeat(
       }
       const existingSeat = await tx.calendarClassEnrollment.findFirst({
         where: { classId, practiceClient: { practiceId, userId } },
-        select: { creditRedemption: { select: bookingCreditReceiptSelect } },
+        select: { id: true, creditRedemption: { select: bookingCreditReceiptSelect } },
       })
       if (existingSeat) {
         const saved = existingSeat.creditRedemption
         if (selection && (!saved || !matchesBookingCreditSelection(saved, selection))) throw new BookingCreditUnavailableError()
-        return { status: "reserved", ...(saved && { credit: bookingCreditReceipt(saved) }) }
+        return { status: "reserved", enrollmentId: existingSeat.id, ...(saved && { credit: bookingCreditReceipt(saved) }) }
       }
       if (selection && await tx.calendarClassGroupOrder.findFirst({
         where: { classId, purchaserUserId: userId, OR: [activeClassGroupHold(new Date()), { status: "PAID" }] },
@@ -116,7 +119,7 @@ export async function reserveClassSeat(
         commitment: { classEnrollmentId: seat.id, classId },
       }) : undefined
       await tx.calendarClassWaitlistEntry.deleteMany({ where: { classId, practiceClientId: client.id } })
-      return { status: "reserved", credit }
+      return { status: "reserved", credit, enrollmentId: seat.id }
     })
   } catch (error) {
     if (error instanceof BookingCreditUnavailableError) return { status: "error", message: "This pass or package is no longer available for this class." }
@@ -237,22 +240,104 @@ export async function recordClassAttendance(
     const saved = await prisma.$transaction(async (tx) => {
       await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
       await assertCalendarLocationChange(tx, practiceId, userId, null)
-      const calendarClass = await tx.calendarClass.findFirst({
-        where: { eventId, AND: [{ event: { practiceId } }, staffClassScope(userId)] },
-        select: { id: true },
-      })
+      const where = { eventId, AND: [{ event: { practiceId } }, staffClassScope(userId)] }
+      const candidate = await tx.calendarClass.findFirst({ where, select: { id: true } })
+      if (!candidate) return false
+      await lockClassEnrollment(tx, candidate.id, practiceId)
+      const calendarClass = await tx.calendarClass.findFirst({ where: { ...where, id: candidate.id }, select: reservationSessionSelect })
       if (!calendarClass) return false
 
-      const { count } = await tx.calendarClassEnrollment.updateMany({
-        where: { id: enrollmentId, classId: calendarClass.id, OR: [{ practiceClient: { practiceId } }, { groupOrderId: { not: null } }, { attendeeShareId: { not: null } }] },
-        data: { attendance },
+      const seat = await tx.calendarClassEnrollment.findFirst({
+        where: { id: enrollmentId, classId: calendarClass.id,
+          OR: [{ practiceClient: { practiceId } }, { groupOrderId: { not: null } }, { attendeeShareId: { not: null } }] },
+        select: { id: true, attendance: true, practiceClient: { select: { userId: true } },
+          creditRedemption: { select: { cancellationPolicy: true, cancellationOutcome: true } } },
       })
-      return count === 1
+      if (!seat) return false
+      const now = new Date()
+      const { startsAt } = classAttendanceWindow(calendarClass)
+      if (readCreditCancellationPolicy(seat.creditRedemption?.cancellationPolicy)) {
+        if (seat.creditRedemption?.cancellationOutcome) return seat.attendance === attendance
+        if (attendance === "NO_SHOW") {
+          if (seat.attendance !== "RESERVED" || now < startsAt) return false
+          const recorded = await recordBookingCreditCancellation(tx, {
+            practiceId, purchaserUserId: seat.practiceClient?.userId ?? null, startsAt, recordedAt: now,
+            commitment: { classId: calendarClass.id, classEnrollmentId: seat.id }, reason: "no-show",
+          })
+          if (!recorded) return false
+        }
+      }
+      await tx.calendarClassEnrollment.update({ where: { id: seat.id }, data: { attendance } })
+      return true
     })
     if (!saved) return unavailable
     revalidatePath(classRosterPath(eventId))
     return { status: "saved", message: "Attendance saved." }
   } catch {
     return { status: "error", message: "Could not update attendance. Try again." }
+  }
+}
+
+
+/** Release a credit-backed individual seat from the purchaser's booking or the scoped staff roster. */
+export async function cancelCreditClassSeat(
+  practiceId: string, classId: string, enrollmentId: string, startsAt: string, endsAt: string, staffEventId: string | null,
+): Promise<ClassActionState> {
+  const userId = (await getCurrentSession())?.user?.id
+  if (!userId || !await isCalendarDatabaseReady()) return unavailable
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      if (staffEventId) {
+        await lockCalendarOperatorAccess(tx, practiceId, userId, STAFF_ROLES)
+        await assertCalendarLocationChange(tx, practiceId, userId, null)
+      } else {
+        await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR SHARE`
+        if (await appointmentPilotBookingAccess(tx, practiceId, userId) === "denied") return null
+      }
+      await lockClassEnrollment(tx, classId, practiceId)
+      const calendarClass = await tx.calendarClass.findFirst({
+        where: { id: classId, event: { practiceId, status: "CONFIRMED", blocksAvailability: true },
+          ...(staffEventId && { eventId: staffEventId, ...staffClassScope(userId) }) },
+        select: { ...reservationSessionSelect, eventId: true },
+      })
+      if (!calendarClass) return null
+      const window = classAttendanceWindow(calendarClass)
+      const now = new Date()
+      const seat = await tx.calendarClassEnrollment.findFirst({
+        where: { id: enrollmentId, classId, attendance: "RESERVED", courseEnrollment: false, attendeeShareId: null, groupOrderId: null,
+          practiceClient: { practiceId, ...(!staffEventId && { userId }) } },
+        select: { id: true, practiceClient: { select: { userId: true } }, creditRedemption: { select: { cancellationPolicy: true } } },
+      })
+      if (!seat) {
+        // The released seat is gone, but the terminal receipt remains bound to the original purchaser.
+        const prior = await tx.bookingCreditRedemption.findFirst({
+          where: { commitmentId: enrollmentId, target: "CLASS", targetId: classId, classEnrollmentId: null,
+            merchantPracticeId: practiceId, credit: { practiceId, ...(!staffEventId && { purchaserUserId: userId }) },
+            cancellationOutcome: { in: ["ORDINARY_CANCELLATION", "LATE_CANCELLATION"] } },
+          select: { creditRestoredAt: true },
+        })
+        return prior && { eventId: calendarClass.eventId, restored: Boolean(prior.creditRestoredAt) }
+      }
+      if (now >= window.startsAt || window.startsAt.toISOString() !== startsAt || window.endsAt.toISOString() !== endsAt
+        || !readCreditCancellationPolicy(seat.creditRedemption?.cancellationPolicy)) return null
+      const recorded = await recordBookingCreditCancellation(tx, {
+        practiceId, purchaserUserId: seat.practiceClient?.userId ?? null, startsAt: window.startsAt, recordedAt: now,
+        commitment: { classId, classEnrollmentId: seat.id }, reason: "cancel",
+      })
+      if (!recorded) return null
+      // The original commitment ID and disposition outlive the released roster row.
+      await tx.calendarClassEnrollment.delete({ where: { id: seat.id } })
+      await tx.calendarAuditLog.create({ data: {
+        practiceId, eventId: calendarClass.eventId, actorUserId: userId, action: "CLASS_CREDIT_SEAT_CANCELLED",
+        metadata: { classId, enrollmentId, outcome: recorded.outcome, creditRestored: recorded.restored },
+      } })
+      return { eventId: calendarClass.eventId, restored: recorded.restored }
+    })
+    if (!result) return unavailable
+    revalidatePath(classRosterPath(result.eventId))
+    return { status: "saved", message: result.restored ? "Seat cancelled. 1 unit returned." : "Seat cancelled. Credit retained." }
+  } catch {
+    return unavailable
   }
 }

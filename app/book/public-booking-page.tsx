@@ -1,3 +1,4 @@
+import { readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { fixedLocationHours } from "@/lib/fixed-practice-locations"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
@@ -133,6 +134,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
             confirmationDelayMinutes: true,
             reminderLeadMinutes: true,
             waitlistCategoryRanking: true,
+            creditCancellationPolicy: true,
           },
         },
         providerBookingPolicies: {
@@ -335,10 +337,11 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const rebookReturnPath = rebookService || selectedLocation || selectedProvider
     ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider })
     : undefined
+  const creditCancellationPolicy = readCreditCancellationPolicy(practice.bookingPolicy?.creditCancellationPolicy)
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
       bookingPath={currentBookingPath} instructors={publiclyBookableProviders} allowGroupBookings={policy.allowBookingForOthers && stripeAppointmentCollectionEnabled()}
-      waitlistsEnabled={practice.bookingPolicy?.classWaitlistEnabled === true} />
+      waitlistsEnabled={practice.bookingPolicy?.classWaitlistEnabled === true} creditCancellationPolicy={creditCancellationPolicy} />
   ) : null
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath
@@ -420,6 +423,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const bookingModel = {
     credits,
     creditMerchants,
+    creditCancellationPolicy,
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     initialLocationId: selectedLocation,
