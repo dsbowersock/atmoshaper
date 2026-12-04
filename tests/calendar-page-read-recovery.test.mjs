@@ -39,7 +39,8 @@ function fixture(options = {}) {
     return value
   }
   const prisma = {
-    bookingWaitlistTimedReservation: { findMany: (args) => read("waitlistBusy", options.waitlistBusy ?? [], args) },
+    bookingWaitlistTimedReservation: { findMany: (args) => read("waitlistBusy",
+      typeof options.waitlistBusy === "function" ? options.waitlistBusy(args) : options.waitlistBusy ?? [], args) },
     practiceMembership: {
       findMany: (args) => args.where.userId
         ? read("membership", options.memberships ?? [{ practiceId, role: "OWNER", practice: { id: practiceId } }], args)
@@ -276,6 +277,46 @@ test("the selected calendar sees only intervals for its providers' other practic
   assert.deepEqual(query.where.practiceId, { not: practiceId })
   assert.deepEqual(query.where.ownerUserId, { in: [userId] })
   assert.deepEqual(query.select, { ownerUserId: true, startsAt: true, endsAt: true })
+})
+
+test("authorized venues show their own timed holds while foreign holds stay anonymous", async () => {
+  const otherPractice = "private-origin-practice"
+  const startsAt = new Date("2028-01-15T15:00:00Z")
+  const endsAt = new Date("2028-01-15T16:00:00Z")
+  const visibleLocation = "assigned-venue"
+  const blocks = [
+    { practiceId, fixedLocationId: visibleLocation },
+    { practiceId, fixedLocationId: "unauthorized-venue" },
+    { practiceId, fixedLocationId: null },
+    { practiceId: otherPractice, fixedLocationId: "private-origin-venue" },
+  ].map(({ practiceId, fixedLocationId }) => ({
+    startsAt, endsAt, ownerUserId: userId, offer: { practiceId, notice: { fixedLocationId } },
+  }))
+
+  for (const unassigned of [false, true]) {
+    const view = { allLocations: false, locationIds: [visibleLocation], unassigned }
+    const locationIdWhere = { fixedLocationId: { in: [visibleLocation] } }
+    const input = fixture({
+      memberships: [{ practiceId, role: "STAFF", calendarAccessOverride: { view }, practice: { id: practiceId } }],
+      waitlistBusy: ({ where, select }) => {
+        assert.deepEqual(where.offer.OR, [
+          { practiceId, notice: unassigned ? { OR: [{ fixedLocationId: null }, locationIdWhere] } : locationIdWhere },
+          ...(unassigned ? [{ practiceId: { not: practiceId } }] : []),
+        ])
+        assert.deepEqual(Object.keys(select).sort(), ["endsAt", "offer", "ownerUserId", "startsAt"])
+        assert.deepEqual(select.offer.select, { practiceId: true, notice: { select: { fixedLocationId: true } } })
+        return blocks.filter(({ offer }) => offer.practiceId === practiceId
+          ? calendarPermissions.allowsCalendarLocation(view, offer.notice.fixedLocationId) : unassigned)
+      },
+    })
+    const result = await input.run({ date: "2028-01-15" })
+    const events = result.workspace.events
+    assert.deepEqual(events.map(({ title, extendedProps }) => [title, extendedProps.fixedLocationId]), [
+      ["Waitlist hold", visibleLocation], ...(unassigned ? [["Waitlist hold", null], ["Busy", undefined]] : []),
+    ])
+    assert.ok(events.every(({ editable, extendedProps }) => !editable && extendedProps.clientLabel === null))
+    assert.doesNotMatch(JSON.stringify(events), /unauthorized-venue|private-origin/)
+  }
 })
 
 test("the independent Calendar displays a transferred booking without source identifiers or duplicate busy time", async () => {

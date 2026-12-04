@@ -129,3 +129,47 @@ test("a verified SMS cancellation dispatches the committed waitlist release once
   for (const run of afterResponse) await run()
   assert.deepEqual(releases, ["synthetic-release"])
 })
+
+test("a verified arrival checks in the later appointment addressed by the SMS", async () => {
+  const path = "../lib/appointment-sms-replies.ts"
+  const earlierId = "first-appointment"
+  const appointmentId = "texted-appointment"
+  const expiresAt = new Date(Date.now() + 60_000)
+  const writes = []
+  const receipts = new Set()
+  const { applyAppointmentSmsReply } = load(readFileSync(new URL(path, import.meta.url), "utf8"), path, {
+    "server-only": {},
+    "@/lib/auth-env": {},
+    "@/lib/client-booking-access": {},
+    "@/lib/appointment-sms-reply-scope": {
+      appointmentSmsReplyDigest: (kind, value) => `${kind}:${value}`,
+      appointmentSmsReplyScope: () => ({ anchorId: appointmentId, expiresAt, phone: envelope.from, digest: "scope" }),
+    },
+    "@/lib/prisma": { prisma: { appointmentNoticeDelivery: { async findUnique() {
+      return { deliveredAt: new Date(), smsReplyExpiresAt: expiresAt, smsReplyScope: "scope", kind: "REMINDER",
+        appointmentId, appointment: { id: appointmentId, practiceClient: { userId: "synthetic-account" } } }
+    } } } },
+    "@/lib/client-bookings": {
+      getClientBooking: async () => ({ revision: "current", appointments: [{ id: earlierId }, { id: appointmentId }] }),
+      async checkInClientBooking(credential, revision, target, guard) {
+        assert.deepEqual(credential, { userId: "synthetic-account", appointmentId })
+        assert.equal(revision, "current")
+        const tx = { appointmentSmsReplyReceipt: { async createMany({ data }) {
+          assert.equal(data.appointmentId, appointmentId)
+          if (receipts.has(data.providerEventDigest)) return { count: 0 }
+          receipts.add(data.providerEventDigest)
+          return { count: 1 }
+        } } }
+        if (!await guard(tx, new Date(), [])) return { changed: false }
+        writes.push(target)
+        return { changed: true }
+      },
+    },
+  })
+
+  const reply = { ...envelope, text: "ARRIVED 0123456789abcdef01234567" }
+  assert.equal((await applyAppointmentSmsReply({ ...reply, from: "+12025550223" })).changed, undefined)
+  assert.deepEqual(await applyAppointmentSmsReply(reply), { response: { reply: "Your arrival was recorded." }, changed: true })
+  assert.equal((await applyAppointmentSmsReply(reply)).changed, undefined)
+  assert.deepEqual(writes, [appointmentId])
+})

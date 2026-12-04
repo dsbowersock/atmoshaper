@@ -24,6 +24,9 @@ const unavailable: ClassActionState = { status: "error", message: "This class is
 const courseUnavailable: ClassActionState = { status: "error", message: "This course is unavailable." }
 const courseChanged: ClassActionState = { status: "error", message: "The course schedule changed. Refresh the page and review all sessions." }
 
+/** Abort the admission transaction if preparing a seat crosses its start. */
+class ClassReservationCutoffError extends Error {}
+
 const reservationSessionSelect = {
   id: true, instructorId: true, capacity: true, groupSeatPriceCents: true, attendeePaidEnabled: true,
   serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
@@ -110,7 +113,7 @@ export async function reserveClassSeat(
         update: {},
         select: { id: true },
       })
-      if (window.startsAt <= new Date()) return unavailable
+      if (window.startsAt <= new Date()) throw new ClassReservationCutoffError()
       const seat = await tx.calendarClassEnrollment.create({ data: { classId, practiceClientId: client.id }, select: { id: true } })
       const credit = selection ? await redeemBookingCredit(tx, {
         practiceId, userId, selection,
@@ -123,6 +126,7 @@ export async function reserveClassSeat(
       return { status: "reserved", credit, enrollmentId: seat.id }
     })
   } catch (error) {
+    if (error instanceof ClassReservationCutoffError) return unavailable
     if (error instanceof BookingCreditUnavailableError) return { status: "error", message: "This pass or package is no longer available for this class." }
     console.error("Unable to reserve class seat", error)
     return { status: "error", message: "Could not reserve a seat. Try again." }
@@ -202,7 +206,7 @@ export async function reserveClassCourse(
       }) : null
       // The lock protects capacity while we prepare the course, but the first session can still start.
       const writeTime = new Date()
-      if (sessions.some((session) => classAttendanceWindow(session).startsAt <= writeTime)) return courseUnavailable
+      if (sessions.some((session) => classAttendanceWindow(session).startsAt <= writeTime)) throw new ClassReservationCutoffError()
       if (client) {
         await tx.calendarClassEnrollment.createMany({
           data: remaining.map(({ id }) => ({ classId: id, practiceClientId: client.id, courseEnrollment: true })),
@@ -223,6 +227,7 @@ export async function reserveClassCourse(
     if (result.status === "reserved") refresh()
     return result
   } catch (error) {
+    if (error instanceof ClassReservationCutoffError) return courseUnavailable
     unstable_rethrow(error)
     console.error("Unable to reserve the full course", error)
     return { status: "error", message: "Could not reserve the course. Try again." }

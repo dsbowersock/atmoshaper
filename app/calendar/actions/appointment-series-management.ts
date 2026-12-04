@@ -291,8 +291,10 @@ async function changeOccurrences(
     }
     for (const [index, row] of current.entries()) {
       const move = moves[index]
-      // Snapshot checks can take long enough for another selected start to pass.
-      if (move && move.startsAt <= new Date()) {
+      // Snapshot and earlier writes can cross the original or replacement start.
+      const writeTime = new Date()
+      if (row.startsAt <= writeTime) throw stale()
+      if (move && move.startsAt <= writeTime) {
         const date = appointmentSeriesLocalStart(move.clientStartsAt, occurrenceTimezone(row)).slice(0, 10)
         throw new SeriesChangeError(`Appointment on ${date} could not be moved. Choose a future appointment time.`)
       }

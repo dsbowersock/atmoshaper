@@ -40,14 +40,16 @@ class Redirect extends Error {}
 const navigation = { redirect(path) { throw new Redirect(path) } }
 
 /** Synthetic persistence and session boundaries for the real authenticated setup action. */
-function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [], teamRole = existingOwner ? "OWNER" : "THERAPIST" } = {}) {
+function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [],
+  teamRole = existingOwner ? "OWNER" : "THERAPIST", calendarAccessOverride } = {}) {
   const getCurrentSession = async () => signedIn ? { user: { id: actorId } } : null
   let state = {
     practices: [{ id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
       bookingPaymentMode: null, createdById: existingFounder }],
-    memberships: [{ userId: actorId, practiceId: teamId, role: teamRole },
+    memberships: [{ userId: actorId, practiceId: teamId, role: teamRole, calendarAccessOverride },
       { userId: otherId, practiceId: teamId, role: "OWNER" }],
     profiles: { [actorId]: { therapistName: "Previous profile", licenseNumber: "EXAMPLE-LICENSE" } },
+    availability: [],
   }
   if (selfFounded) {
     state.practices.push({ id: "self-founded", name: "Example Solo", slug: "example-solo",
@@ -66,11 +68,17 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     $queryRaw: async () => [],
     bookingWaitlistTimedReservation: { findMany: async () => [] },
     practiceMembership: {
+      findUnique: async ({ where: { practiceId_userId: where } }) => matches(data.memberships, where)[0] ?? null,
+      findFirst: async ({ where: { role, ...where } }) => matches(data.memberships, where).find((row) => role.in.includes(row.role)) ?? null,
       findMany: async ({ where }) => matches(data.memberships, where).map((row) => ({
         ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
       })),
       count: async ({ where }) => matches(data.memberships, where).length,
     },
+    therapistAvailabilityRule: { create: async ({ data: rule }) => {
+      data.availability.push(rule)
+      return { id: "new-rule" }
+    } },
     practice: {
       findUnique: async ({ where }) => matches(data.practices, where)[0] ?? null,
       update: async ({ where: { memberships, ...where }, data: update }) => {
@@ -132,9 +140,11 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   const setup = load(source, "app/calendar/actions/setup.ts", {
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
     "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
+    "@/lib/calendar-location-permissions": calendarPermissions,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
-    "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": {},
-    "@/lib/booking-waitlist-working-hours": {}, "@/lib/booking-waitlist-mail": {},
+    "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/booking-waitlist-working-hours": { captureWaitlistWorkingHours: async () => [], queueWaitlistWorkingHoursRelease: async () => null },
+    "@/lib/booking-waitlist-mail": {},
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {
@@ -144,6 +154,24 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   })
   return { prisma, access, actions, getCurrentSession, get state() { return structuredClone(state) } }
 }
+
+test("availability rules require view and change access to unassigned Calendar work", async () => {
+  const unassigned = { allLocations: false, locationIds: ["venue"], unassigned: true }
+  const assignedOnly = { ...unassigned, unassigned: false }
+  const data = new FormData()
+  for (const [key, value] of Object.entries({
+    practiceId: teamId, therapistId: actorId, dayOfWeek: "1", startTime: "09:00", endTime: "10:00",
+  })) data.set(key, value)
+  for (const calendarAccessOverride of [{ view: assignedOnly, change: unassigned }, { view: unassigned, change: assignedOnly }]) {
+    const app = fixture({ calendarAccessOverride })
+    await assert.rejects(app.actions.createAvailabilityRuleAction(data),
+      { message: "You need access to view and change unassigned Calendar items to edit availability." })
+    assert.deepEqual(app.state.availability, [])
+  }
+  const app = fixture({ calendarAccessOverride: { view: unassigned, change: unassigned } })
+  await app.actions.createAvailabilityRuleAction(data)
+  assert.deepEqual(app.state.availability, [{ practiceId: teamId, therapistId: actorId, dayOfWeek: 1, startMinute: 540, endMinute: 600 }])
+})
 
 function form(fields = {}) {
   const input = new FormData()

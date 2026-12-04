@@ -12,7 +12,7 @@ import { loadSavedCalendarViewOptions } from "@/lib/calendar-saved-view-options"
 import { readSavedCalendarViews, resolveSavedCalendarView } from "@/lib/calendar-saved-views"
 import { appointmentSeriesPath } from "@/lib/appointment-series-display"
 import { buildCalendarWorkspaceEvent, buildCrossPracticeBusyWorkspaceEvent, buildExternalCalendarBusyWorkspaceEvent, calendarWorkspaceReadWindow, calendarWorkspaceOwnerKey, canRescheduleCalendarEvent, couplesBookingChangeable } from "@/lib/calendar-workspace"
-import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
+import { allowsCalendarLocation, calendarAccessForMember, calendarEventLocationWhere, calendarLocationWhere, canChangeCalendarLocation, hasCalendarLocations } from "@/lib/calendar-location-permissions"
 import { appointmentProgress, canManageAppointmentProgress } from "@/lib/appointment-progress"
 import { CALENDAR_BLOCKING_STATUSES } from "@/lib/calendar-flows"
 import { MOBILE_VISIT_LABEL, readMobileVisitAddress } from "@/lib/mobile-practice-visits"
@@ -228,10 +228,15 @@ export default async function CalendarPage({
     })),
     ...externalBusyBlocks.map((busyBlock) => buildExternalCalendarBusyWorkspaceEvent(busyBlock)),
     ...crossPracticeBusyBlocks.map(buildCrossPracticeBusyWorkspaceEvent),
-    ...waitlistBusyBlocks.map((block, index) => ({
-      ...buildCrossPracticeBusyWorkspaceEvent(block, crossPracticeBusyBlocks.length + index),
-      title: block.offer.practiceId === practice.id ? "Waitlist hold" : "Busy",
-    })),
+    ...waitlistBusyBlocks.map((block, index) => {
+      const busy = buildCrossPracticeBusyWorkspaceEvent(block, crossPracticeBusyBlocks.length + index)
+      if (block.offer.practiceId !== practice.id) return busy
+      return {
+        ...busy,
+        title: "Waitlist hold",
+        extendedProps: { ...busy.extendedProps, fixedLocationId: block.offer.notice.fixedLocationId },
+      }
+    }),
   ]
   const providerAvailability = [
     ...availabilityRules.map((rule) => ({
@@ -498,21 +503,25 @@ async function loadCalendarWorkspaceData(
       select: { ownerUserId: true, startsAt: true, endsAt: true },
       take: 501,
       orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
-    }) : [], seeUnassigned ? prisma.bookingWaitlistTimedReservation.findMany({
+    }) : [], prisma.bookingWaitlistTimedReservation.findMany({
       where: {
         ownerUserId: { in: providerIds },
         startsAt: { lt: windowEnd },
         endsAt: { gt: windowStart },
         offer: {
           ...activeWaitlistTimedOfferWhere(new Date()),
-          // A timed hold does not currently expose its venue in this projection.
-          ...(view.allLocations ? {} : { practiceId: { not: practiceId } }),
+          // The notice records the exact venue held, which may differ from the waiter's preference.
+          OR: [
+            { practiceId, notice: calendarLocationWhere(view) },
+            ...(seeUnassigned ? [{ practiceId: { not: practiceId } }] : []),
+          ],
         },
       },
-      select: { ownerUserId: true, startsAt: true, endsAt: true, offer: { select: { practiceId: true } } },
+      select: { ownerUserId: true, startsAt: true, endsAt: true,
+        offer: { select: { practiceId: true, notice: { select: { fixedLocationId: true } } } } },
       take: 501,
       orderBy: [{ startsAt: "asc" }, { endsAt: "asc" }, { ownerUserId: "asc" }],
-    }) : []])
+    })])
     : [[], [], []]
   // Read one sentinel row: a truncated snapshot must never certify apparently
   // free time. The caller's existing recovery surface hides all partial reads.

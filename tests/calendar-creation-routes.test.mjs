@@ -42,13 +42,14 @@ describe("calendar creation route wiring", () => {
     assert.equal(combined.includes("AppointmentComposer"), true)
   })
 
-  it("renders unpaid class creation when merchant readiness cannot be read", async () => {
+  it("renders unpaid class creation when either payment read is unavailable", async () => {
     const path = "app/calendar/new/class/page.tsx"
     const source = await readFile(path, "utf8")
     const load = createCompiledModuleLoader(import.meta.url)
     const unwrap = ({ children }) => children
     const readiness = []
     let merchantFailed = true
+    let policyFailed = false
     const { default: NewClassPage } = load(source, path, {
       "next/link": unwrap, "lucide-react": { UsersRound: () => null },
       "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "operator" } }) },
@@ -60,7 +61,10 @@ describe("calendar creation route wiring", () => {
         },
         serviceType: { findMany: async () => [{ name: "Class", variants: [{ id: "variant", name: "Class", durationMinutes: 30 }] }] },
         calendarResource: { findMany: async () => [{ id: "room", name: "Room" }] },
-        bookingPolicy: { findUnique: async () => ({ allowBookingForOthers: true }) },
+        bookingPolicy: { findUnique: async () => {
+          if (policyFailed) throw new Error("Booking policy unavailable")
+          return { allowBookingForOthers: true }
+        } },
       } },
       "@/lib/practice-payments/class-group-service": { canPublishClassGroupPayment: async () => {
         if (merchantFailed) throw new Error("Payment readiness unavailable")
@@ -78,8 +82,11 @@ describe("calendar creation route wiring", () => {
     const render = async () => renderToStaticMarkup(await NewClassPage({}))
     assert.match(await render(), /Create class/)
     merchantFailed = false
+    policyFailed = true
     assert.match(await render(), /Create class/)
-    assert.deepEqual(readiness, [false, true])
+    policyFailed = false
+    assert.match(await render(), /Create class/)
+    assert.deepEqual(readiness, [false, false, true])
   })
 
   it("exposes server actions for creation, rescheduling, preferences, availability, and request review", async () => {

@@ -15,6 +15,10 @@ export type ClassWaitlistState = { status: "idle" | "waiting" | "reserved" | "fu
 
 const unavailable: ClassWaitlistState = { status: "error", message: "This class waitlist is unavailable." }
 const full: ClassWaitlistState = { status: "full", message: "This class is full." }
+
+/** Abort a join whose attendance window closes after the client link is written. */
+class ClassWaitlistCutoffError extends Error {}
+
 const sessionSelect = {
   id: true, eventId: true, instructorId: true, capacity: true, waitlistEnabled: true,
   groupSeatPriceCents: true, attendeePaidEnabled: true, serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
@@ -90,7 +94,8 @@ export async function manageOwnClassWaitlist(
         create: { practiceId, userId }, update: {}, select: { id: true },
       })).id
       const now = new Date()
-      if (window.startsAt <= now) return unavailable
+      // Roll back a newly linked practice client if the session started during the upsert.
+      if (window.startsAt <= now) throw new ClassWaitlistCutoffError()
       await tx.calendarClassWaitlistEntry.upsert({
         where: { classId_practiceClientId: { classId, practiceClientId } },
         create: { classId, practiceClientId, ...window },
@@ -100,7 +105,8 @@ export async function manageOwnClassWaitlist(
     })
     if (result.status !== "error") refresh()
     return result
-  } catch {
+  } catch (error) {
+    if (error instanceof ClassWaitlistCutoffError) return unavailable
     return { status: "error", message: "Could not update the class waitlist. Try again." }
   }
 }

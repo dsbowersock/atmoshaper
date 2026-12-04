@@ -58,7 +58,8 @@ export async function applyAppointmentSmsReply({ eventId, from, text }: { eventI
   const booking = await getClientBooking(credential)
   if (!booking) return { response: unavailable }
   if (action === "arrived") {
-    const result = await checkInClientBooking(credential, booking.revision, booking.appointments[0].id, guard)
+    // A delivery anchors arrival to its own appointment, even within a larger booking.
+    const result = await checkInClientBooking(credential, booking.revision, owner.id, guard)
     return result?.changed ? { response: { reply: "Your arrival was recorded." }, changed: true } : { response: unavailable }
   }
 

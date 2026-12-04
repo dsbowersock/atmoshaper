@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma"
 import { STAFF_ROLES, assertCalendarLocationChange, currentUserId, fieldString, lockCalendarOperatorAccess } from "../actions/access"
 import { getWalkInForChange, WalkInQueueError } from "./queue"
 
-type WalkInActionState = { error?: string }
+type WalkInActionState = { error?: string; added?: true }
 
 function countdownEnd(minutes: string) {
   if (!minutes) return null
@@ -66,8 +66,9 @@ async function mutateQueue(formData: FormData, operation: "add" | "update"): Pro
   }
 }
 
-export async function addWalkIn(_state: WalkInActionState, formData: FormData) {
-  return mutateQueue(formData, "add")
+export async function addWalkIn(_state: WalkInActionState, formData: FormData): Promise<WalkInActionState> {
+  const result = await mutateQueue(formData, "add")
+  return result.error ? result : { added: true }
 }
 
 export async function updateWalkIn(_state: WalkInActionState, formData: FormData) {

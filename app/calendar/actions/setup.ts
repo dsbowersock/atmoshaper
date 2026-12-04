@@ -10,6 +10,7 @@ import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { availabilityIntervalBounds, calendarDateParts, dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
+import { canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { selectIndependentSetupPractice } from "@/lib/independent-practice-setup"
 import { FEATURE_KEYS, getUserEntitlementState } from "@/lib/membership"
@@ -17,10 +18,10 @@ import { FREE_CALENDAR_LIMITS } from "@/lib/service-catalog"
 import {
   THERAPIST_ROLES,
   assertCanManageTherapistSchedule,
-  assertCalendarLocationChange,
   assertPracticeTherapist,
   currentUserId,
   fieldString,
+  getCalendarLocationAccess,
   getPracticeOrThrow,
   lockCalendarOperatorAccess,
   slugify,
@@ -63,7 +64,11 @@ async function writeTherapistAvailability(
   const releaseId = await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [therapistId])
     const membership = await lockCalendarOperatorAccess(tx, practiceId, userId, THERAPIST_ROLES)
-    await assertCalendarLocationChange(tx, practiceId, userId, null)
+    // These hours apply to the provider across the practice and have no fixed location.
+    const access = await getCalendarLocationAccess(tx, practiceId, userId)
+    if (!canChangeCalendarLocation(access, null)) {
+      throw new Error("You need access to view and change unassigned Calendar items to edit availability.")
+    }
     assertCanManageTherapistSchedule(membership.role, userId, therapistId)
     await assertPracticeTherapist(practiceId, therapistId, tx)
     const previous = affected && await captureWaitlistWorkingHours(tx, { practiceId, therapistId }, affected)

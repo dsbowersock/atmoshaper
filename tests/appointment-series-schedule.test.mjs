@@ -35,8 +35,9 @@ test("moving a reviewed occurrence shifts other dates in their own time zones an
     new Date("2027-03-14T16:00:00Z"), timezone), null)
 })
 
-test("a series move rolls back earlier writes if a reviewed occurrence starts during the waitlist snapshot", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2031-01-04T10:59:59Z") })
+async function verifySeriesWriteCutoff(t, change, cutoff) {
+  const boundary = Date.parse(cutoff === "destination" ? "2031-01-04T11:00:00Z" : "2031-01-07T11:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: boundary - 1 })
   // A previous edit put the second occurrence earlier than the first in calendar time.
   const rows = ["2031-01-08T11:00:00Z", "2031-01-07T11:00:00Z"].map((start, index) => {
     const startsAt = new Date(start)
@@ -50,7 +51,10 @@ test("a series move rolls back earlier writes if a reviewed occurrence starts du
   })
   const attempted = []
   const committed = []
-  const appointment = { findMany: async () => rows, update: async () => ({ practiceClient: { userId: "client" } }) }
+  const appointment = {
+    findMany: async () => rows, findFirst: async () => null,
+    update: async () => ({ practiceClient: { userId: "client" } }),
+  }
   const db = {
     appointment,
     async $transaction(work) {
@@ -58,9 +62,12 @@ test("a series move rolls back earlier writes if a reviewed occurrence starts du
       const result = await work({
         $queryRaw: async () => [],
         appointment,
+        appointmentStripeCheckoutAttempt: { updateMany: async () => {} },
+        calendarResourceBooking: { deleteMany: async () => {} },
         calendarEvent: { updateMany: async () => {}, async update({ where }) {
           attempted.push(where.id)
           writes.push(where.id)
+          if (cutoff === "original" && where.id === "event-0") t.mock.timers.setTime(boundary)
           return { title: "Appointment" }
         } },
       })
@@ -72,9 +79,11 @@ test("a series move rolls back earlier writes if a reviewed occurrence starts du
   const noOp = async () => {}
   const action = createCompiledModuleLoader(import.meta.url)(await readFile(new URL(path, import.meta.url), "utf8"), path, {
     "server-only": {}, "@prisma/client": { Prisma: { sql: () => ({}), join: () => ({}) } },
-    "next/navigation": { unstable_rethrow() {} }, "@/lib/appointment-series-display": {},
+    "next/navigation": { unstable_rethrow() {}, redirect() {} }, "next/server": { after() {} }, "next/cache": { revalidatePath() {} },
+    "@/lib/appointment-series-display": { appointmentSeriesPath: () => "/calendar/series" },
     "@/lib/appointment-series-schedule": schedule, "@/lib/booking-waitlist-mail": {}, "@/lib/booking-waitlist-openings": {
-      async captureWaitlistCancellationRelease() { t.mock.timers.setTime(+new Date("2031-01-04T11:00:00Z")) },
+      async captureWaitlistCancellationRelease() { if (cutoff === "destination") t.mock.timers.setTime(boundary) },
+      queueWaitlistCancellationRelease: noOp, queueWaitlistCapacityRelease: noOp,
     },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: noOp },
     "@/lib/calendar-location-permissions": { canChangeCalendarLocation: () => true },
@@ -91,18 +100,28 @@ test("a series move rolls back earlier writes if a reviewed occurrence starts du
       assertNoCalendarEventConflict: noOp, assertNoResourceWindowConflict: noOp, assertProviderAvailability: noOp,
       lockAppointmentSchedulingBusySources: noOp, lockAppointmentSchedulingRows: noOp, sweepAppointmentSchedulingPrepayments: noOp,
     },
-    "./revalidation": {},
+    "./revalidation": { revalidateCalendarRoutes() {} },
   })
   const options = await action.appointmentSeriesChangeOptions(db, "practice", "series", "owner", { role: "OWNER" })
   const option = options.get(rows[0].id).find(({ scope }) => scope === "series")
   const form = new FormData()
   form.set("scope", option.scope)
   form.set("revision", option.revision)
-  form.set("change", "move")
-  form.set("startsAt", "2031-01-05T11:00")
+  form.set("change", change)
+  form.set("startsAt", cutoff === "destination" ? "2031-01-05T11:00" : "2031-01-10T11:00")
   assert.deepEqual(await action.submitAppointmentSeriesChange("practice", "series", rows[0].id, form), {
-    error: "Appointment on 2031-01-04 could not be moved. Choose a future appointment time.",
+    error: cutoff === "destination"
+      ? "Appointment on 2031-01-04 could not be moved. Choose a future appointment time."
+      : "The selected appointments changed. Reload the series and review the change again.",
   })
   assert.deepEqual(attempted, ["event-0"])
   assert.deepEqual(committed, [])
-})
+}
+
+test("a series move rolls back earlier writes if a reviewed destination starts during the waitlist snapshot", (t) =>
+  verifySeriesWriteCutoff(t, "move", "destination"))
+
+for (const change of ["cancel", "move"]) {
+  test(`a series ${change} rolls back earlier writes if an original appointment starts during the first write`, (t) =>
+    verifySeriesWriteCutoff(t, change, "original"))
+}

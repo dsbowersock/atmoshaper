@@ -17,12 +17,18 @@ for (const intent of ["accept", "place", "join"]) {
     const session = { id: "class", instructorId: "instructor", capacity: 1, waitlistEnabled: true,
       event: { practice: { bookingPolicy: { classWaitlistEnabled: true } } } }
     const writes = []
+    let clients = []
+    let pendingClients
     let finishCountAt = startsAt
     const tx = {
       calendarClass: { findFirst: async () => session },
       practiceClient: {
         findUnique: async () => intent === "join" ? null : { id: "client", classEnrollments: [], classWaitlistEntries: [entry] },
-        upsert: async () => { t.mock.timers.setTime(+finishCountAt); return { id: "client" } },
+        upsert: async () => {
+          pendingClients.push("client")
+          t.mock.timers.setTime(+finishCountAt)
+          return { id: "client" }
+        },
       },
       calendarClassWaitlistEntry: {
         findFirst: async () => entry,
@@ -36,7 +42,12 @@ for (const intent of ["accept", "place", "join"]) {
       "next/cache": { refresh() {}, revalidatePath() {} },
       "@/auth": { getCurrentSession: async () => ({ user: { id: "actor" } }) },
       "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
-      "@/lib/prisma": { prisma: { $transaction: (work) => work(tx) } },
+      "@/lib/prisma": { prisma: { async $transaction(work) {
+        pendingClients = []
+        const result = await work(tx)
+        clients = pendingClients
+        return result
+      } } },
       "@/lib/class-booking": {
         classAttendanceWindow: () => ({ startsAt, endsAt }),
         classReservationPolicy: async () => ({ classWaitlistEnabled: true }),
@@ -60,12 +71,14 @@ for (const intent of ["accept", "place", "join"]) {
 
     assert.deepEqual(await reserve(), { status: "error", message: "This class waitlist is unavailable." })
     assert.deepEqual(writes, [])
+    assert.deepEqual(clients, [])
 
     t.mock.timers.setTime(+beforeStart)
     finishCountAt = beforeStart
     if (intent === "join") {
       assert.equal((await reserve()).status, "waiting")
       assert.deepEqual(writes, ["join waitlist"])
+      assert.deepEqual(clients, ["client"])
     } else {
       assert.equal((await reserve()).status, intent === "accept" ? "reserved" : "saved")
       assert.deepEqual(writes, intent === "accept" ? ["reserve", "remove waitlist entry"] : ["reserve", "remove waitlist entry", "audit"])
