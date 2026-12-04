@@ -58,6 +58,7 @@ export async function assertNoCalendarEventConflict({
   startsAt,
   endsAt,
   excludeEventId,
+  excludeEventIds,
   excludeWaitlistNoticeId,
   preview = false,
 }: {
@@ -66,6 +67,7 @@ export async function assertNoCalendarEventConflict({
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeEventIds?: readonly string[]
   excludeWaitlistNoticeId?: string
   preview?: boolean
 }) {
@@ -79,7 +81,8 @@ export async function assertNoCalendarEventConflict({
       endsAt: { gt: startsAt },
       // Review is read-only. A locked booking write sweeps these elapsed holds before rechecking.
       ...(preview && { NOT: { appointment: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } } } }),
-      ...(excludeEventId ? { id: { not: excludeEventId } } : {}),
+      ...(excludeEventIds?.length ? { id: { notIn: [...excludeEventIds] } }
+        : excludeEventId ? { id: { not: excludeEventId } } : {}),
     },
     select: {
       startsAt: true,
@@ -298,6 +301,7 @@ export async function lockAppointmentSchedulingRows(
     startsAt,
     endsAt,
     prepaymentSlots = [{ startsAt, endsAt }],
+    lockSlots = [{ startsAt, endsAt }],
     eventIds = [],
     practitionerLocked = false,
     sequenceLocksHeld = false,
@@ -310,6 +314,7 @@ export async function lockAppointmentSchedulingRows(
     startsAt: Date
     endsAt: Date
     prepaymentSlots?: Array<{ startsAt: Date; endsAt: Date }>
+    lockSlots?: Array<{ startsAt: Date; endsAt: Date }>
     eventIds?: string[]
     practitionerLocked?: boolean
     sequenceLocksHeld?: boolean
@@ -319,6 +324,10 @@ export async function lockAppointmentSchedulingRows(
 ) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   const uniqueEventIds = [...new Set(eventIds.filter(Boolean))]
+  // A moved occurrence can land far from its original slot. Lock its actual dates instead of the gap.
+  const overlaps = (startColumn: Prisma.Sql, endColumn: Prisma.Sql) => Prisma.join(lockSlots.map((slot) =>
+    Prisma.sql`(${startColumn} < ${slot.endsAt} AND ${endColumn} > ${slot.startsAt})`), " OR ")
+  const calendarOverlap = overlaps(Prisma.sql`"startsAt"`, Prisma.sql`"endsAt"`)
 
   if (!practitionerLocked) await lockPractitionerCalendar(tx, [therapistId])
 
@@ -408,8 +417,7 @@ export async function lockAppointmentSchedulingRows(
           AND "blocksAvailability" = true
           AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
           AND "kind" <> 'REMINDER'
-          AND "startsAt" < ${endsAt}
-          AND "endsAt" > ${startsAt}
+          AND (${calendarOverlap})
         )
       ORDER BY id
       FOR UPDATE
@@ -422,8 +430,7 @@ export async function lockAppointmentSchedulingRows(
         AND "blocksAvailability" = true
         AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
         AND "kind" <> 'REMINDER'
-        AND "startsAt" < ${endsAt}
-        AND "endsAt" > ${startsAt}
+        AND (${calendarOverlap})
       ORDER BY id
       FOR UPDATE
     `
@@ -437,8 +444,7 @@ export async function lockAppointmentSchedulingRows(
     WHERE b."ownerUserId" = ${therapistId}
       AND b."status" = 'BUSY'
       AND c."status" = 'ACTIVE'
-      AND b."startsAt" < ${endsAt}
-      AND b."endsAt" > ${startsAt}
+      AND (${overlaps(Prisma.sql`b."startsAt"`, Prisma.sql`b."endsAt"`)})
     ORDER BY b.id
     FOR UPDATE OF b
   `
@@ -450,8 +456,7 @@ export async function lockAppointmentSchedulingRows(
     SELECT id
     FROM "CalendarResourceBooking"
     WHERE "resourceId" IN (${Prisma.join(uniqueResourceIds)})
-      AND "startsAt" < ${endsAt}
-      AND "endsAt" > ${startsAt}
+      AND (${calendarOverlap})
     ORDER BY id
     FOR UPDATE
   `)
