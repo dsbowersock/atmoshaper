@@ -380,6 +380,13 @@ enum CalendarClassEnrollmentStatus {
   CANCELLED
 }
 
+enum CalendarClassAttendance {
+  RESERVED
+  CHECKED_IN
+  ATTENDED
+  NO_SHOW
+}
+
 enum CalendarNotificationChannel {
   INTERNAL
 }
@@ -2740,6 +2747,7 @@ model PracticeClient {
   appointments Appointment[]
   bookingGroups BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  classEnrollments CalendarClassEnrollment[]
 
   @@unique([practiceId, userId])
   @@index([userId])
@@ -2838,6 +2846,7 @@ model CalendarResource {
   practice            Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   variantRequirements ServiceVariantResource[]
   bookings            CalendarResourceBooking[]
+  classes             CalendarClass[]
 
   @@index([practiceId, active])
 }
@@ -3391,6 +3400,7 @@ model CalendarClass {
   capacity         Int
   enrollmentStatus CalendarClassEnrollmentStatus @default(OPEN)
   roomResource     String?
+  roomResourceId   String?
   clientVisible    Boolean                       @default(false)
   serviceName      String?
   serviceVariantName String?
@@ -3409,9 +3419,27 @@ model CalendarClass {
   serviceType      ServiceType?                  @relation(fields: [serviceTypeId], references: [id], onDelete: SetNull)
   serviceVariant   ServiceVariant?               @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
 
+  room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
+  enrollments       CalendarClassEnrollment[]
+
   @@index([instructorId])
   @@index([enrollmentStatus])
   @@index([serviceVariantId])
+  @@index([roomResourceId])
+}
+
+model CalendarClassEnrollment {
+  id               String                  @id @default(cuid())
+  classId          String
+  practiceClientId String
+  attendance       CalendarClassAttendance @default(RESERVED)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  calendarClass    CalendarClass           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  practiceClient   PracticeClient          @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, practiceClientId])
+  @@index([practiceClientId])
 }
 
 model CalendarResourceBooking {

@@ -18,6 +18,7 @@ import {
   createAppointmentForm,
   createCalendarBlock,
   createClass,
+  type CreateClassState,
   createPersonalEvent,
   createReminder,
   requestAppointment,
@@ -137,8 +138,8 @@ export async function createCalendarBlockAction(formData: FormData) {
   return createCalendarBlock(formData)
 }
 
-export async function createClassAction(formData: FormData) {
-  return createClass(formData)
+export async function createClassAction(previousState: CreateClassState, formData: FormData) {
+  return createClass(previousState, formData)
 }
 
 export async function createReminderAction(formData: FormData) {

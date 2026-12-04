@@ -7,12 +7,13 @@ import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 
-import { redirect } from "next/navigation"
+import { redirect, unstable_rethrow } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { confirmClientBookingReplacement } from "@/lib/client-bookings"
+import { classRosterPath } from "@/lib/class-booking"
 import { localDateTimeToUtc } from "@/lib/calendar"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -33,13 +34,13 @@ import {
   assertPracticeTherapist,
   currentUserId,
   fieldBoolean,
-  fieldInteger,
   fieldString,
   getPracticeOrThrow,
   lockCalendarOperatorAccess,
   operationalCalendarNote,
 } from "./access"
 import {
+  CalendarReservationConflictError,
   OutsideProviderAvailabilityError,
   assertNoCalendarEventConflict,
   assertNoResourceConflict,
@@ -400,30 +401,53 @@ export async function createCalendarBlock(formData: FormData) {
   await createPersonalEvent(formData)
 }
 
-export async function createClass(formData: FormData) {
+export type CreateClassState = { message?: string }
+
+class ClassPublicationError extends Error {}
+
+export async function createClass(_previousState: CreateClassState, formData: FormData): Promise<CreateClassState> {
+  let rosterPath: string
+  try {
+    rosterPath = await createClassMutation(formData)
+  } catch (error) {
+    unstable_rethrow(error)
+    if (error instanceof ClassPublicationError || error instanceof CalendarReservationConflictError || error instanceof OutsideProviderAvailabilityError) {
+      return { message: error.message }
+    }
+    return { message: "Could not create the class. Verify the selected service, instructor, and time." }
+  }
+  redirect(rosterPath)
+}
+
+/** A class reserves its room and instructor once for the entire session, including private buffers. */
+async function createClassMutation(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
   const instructorId = fieldString(formData, "instructorId")
   const serviceVariantId = fieldString(formData, "serviceVariantId")
-  const roomResource = fieldString(formData, "roomResource")
-  const capacity = Math.max(1, fieldInteger(formData, "capacity", 1))
-  const clientVisible = fieldString(formData, "clientVisible") === "on"
+  const roomResourceId = fieldString(formData, "roomResourceId")
+  const capacity = Number(fieldString(formData, "capacity"))
+  const clientVisible = fieldBoolean(formData, "clientVisible")
   const practice = await getPracticeOrThrow(practiceId)
-  const startsAt = localDateTimeToUtc(fieldString(formData, "startsAt"), practice.timezone)
+  const classStart = localDateTimeToUtc(fieldString(formData, "startsAt"), practice.timezone)
 
   await assertPracticeTherapist(practiceId, instructorId)
   await assertPracticeAccess(practiceId, userId, PRACTICE_SCHEDULING_ROLES)
 
-  if (!serviceVariantId || !startsAt) {
-    throw new Error("Choose a class service and valid start time.")
+  if (!serviceVariantId || !classStart) throw new ClassPublicationError("Choose a class service and valid start time.")
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 2147483647) {
+    throw new ClassPublicationError("Enter a valid seat capacity.")
   }
+  if (clientVisible && !roomResourceId) throw new ClassPublicationError("Choose a room for this client-facing class.")
 
   const serviceVariant = await getServiceVariantForScheduling({ practiceId, serviceVariantId, providerUserId: instructorId, classEligible: true })
-  const endsAt = calculateServiceEndTime({ startsAt, variant: serviceVariant })
   const snapshot = serviceSnapshotForCreate(serviceVariant)
-  const resourceIds = serviceResourceIds(serviceVariant)
+  const startsAt = new Date(+classStart - snapshot.serviceBufferBeforeMinutes * 60_000)
+  const endsAt = calculateServiceEndTime({ startsAt, variant: serviceVariant })
+  const resourceIds = [...new Set([...serviceResourceIds(serviceVariant), ...(roomResourceId ? [roomResourceId] : [])])]
   const title = fieldString(formData, "title") || `${snapshot.serviceName} class`
+  if (title.length > 120) throw new ClassPublicationError("Enter a class title of 120 characters or fewer.")
   const plan = buildCalendarCreationPlan({
     flow: "CLASS",
     practiceId,
@@ -435,19 +459,20 @@ export async function createClass(formData: FormData) {
     timezone: practice.timezone,
     visibility: clientVisible ? "CLIENT_VISIBLE" : "PRACTICE",
   })
-  let createdEventId = ""
-
-  await prisma.$transaction(async (tx) => {
+  const eventId = await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, {
       practiceId, therapistId: instructorId, resourceIds, startsAt, endsAt, requirePracticeTherapist: true,
       operator: { userId, roles: PRACTICE_SCHEDULING_ROLES },
     })
+    const room = roomResourceId ? await tx.calendarResource.findFirst({
+      where: { id: roomResourceId, practiceId, active: true }, select: { id: true, name: true },
+    }) : null
+    if (roomResourceId && !room) throw new ClassPublicationError("Choose an active room from this practice.")
     await assertProviderAvailability({ db: tx, practiceId, therapistId: instructorId, startsAt, endsAt, timezone: practice.timezone })
     await assertNoCalendarEventConflict({ db: tx, ownerUserId: instructorId, startsAt, endsAt })
     await assertNoResourceConflict({ db: tx, resourceIds, startsAt, endsAt })
 
     const event = await tx.calendarEvent.create({ data: plan.event as Prisma.CalendarEventUncheckedCreateInput })
-    createdEventId = event.id
 
     await tx.calendarClass.create({
       data: {
@@ -456,7 +481,8 @@ export async function createClass(formData: FormData) {
         serviceTypeId: serviceVariant.serviceTypeId,
         serviceVariantId: serviceVariant.id,
         capacity,
-        roomResource: roomResource || null,
+        roomResourceId: room?.id,
+        roomResource: room?.name,
         clientVisible,
         ...snapshot,
       },
@@ -480,16 +506,14 @@ export async function createClass(formData: FormData) {
       actorUserId: userId,
       action: plan.auditAction,
       recipientUserIds: userId === instructorId ? [] : [instructorId],
-      payload: { title, instructorId, capacity, roomResource, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds },
+      payload: { title, instructorId, capacity, roomResourceId: room?.id, serviceTypeId: serviceVariant.serviceTypeId, serviceVariantId: serviceVariant.id, resourceIds },
     })
+    return event.id
   })
 
-  if (createdEventId) {
-    await pushCalendarEventToGoogleBestEffort(createdEventId)
-  }
-
+  await pushCalendarEventToGoogleBestEffort(eventId)
   revalidateCalendarRoutes(practice.slug)
-  redirect(`/calendar?practice=${encodeURIComponent(practiceId)}`)
+  return classRosterPath(eventId)
 }
 
 export async function createReminder(formData: FormData) {
