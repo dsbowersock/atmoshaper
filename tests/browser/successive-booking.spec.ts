@@ -32,8 +32,9 @@ test("clients review one successive itinerary and staff confirm all its reservat
 
   async function reviewVisit(visitor: Page, checkAvailabilityRecovery = false) {
     await visitor.goto(`/book/${practiceId}`)
+    const main = visitor.locator("main:visible")
     await visitor.getByRole("button", { name: /^Massage 30 minutes/ }).click()
-    await visitor.getByLabel("Next service").selectOption(stretch)
+    await main.getByLabel("Next service").filter({ visible: true }).selectOption(stretch)
     await visitor.getByRole("button", { name: "Add service", exact: true }).click()
     await visitor.getByRole("button", { name: "Continue", exact: true }).click()
     const massageProvider = visitor.getByRole("combobox", { name: "Massage · 30 minutes" })
@@ -111,7 +112,7 @@ test("clients review one successive itinerary and staff confirm all its reservat
     await prisma.bookingPolicy.update({ where: { practiceId }, data: { teamSequencingEnabled: false } })
     await bookingPage.goto(`/book/${practiceId}`)
     await bookingPage.getByRole("button", { name: /^Massage 30 minutes/ }).click()
-    await bookingPage.getByLabel("Next service").selectOption(secondMassage)
+    await bookingPage.locator("main:visible").getByLabel("Next service").filter({ visible: true }).selectOption(secondMassage)
     await bookingPage.getByRole("button", { name: "Add service", exact: true }).click()
     await bookingPage.getByRole("button", { name: /^Stretch 20 minutes/ }).click()
     const continueBooking = bookingPage.getByRole("button", { name: "Continue", exact: true })
@@ -290,7 +291,7 @@ for (const payment of ["PAY_AT_APPOINTMENT", "FULL_PREPAYMENT"] as const) {
       const original = await holdRows()
       await installSignedInSessionCookie(page.context(), baseURL, outsider)
       await page.goto(path)
-      await expect(page.getByText("This booking is unavailable", { exact: true })).toBeVisible()
+      await expect(page.locator("main:visible").getByText("This booking is unavailable", { exact: true })).toBeVisible()
       await installSignedInSessionCookie(page.context(), baseURL, buyer)
       await page.goto(path)
       await page.getByRole("button", { name: "Change Massage", exact: true }).click()
