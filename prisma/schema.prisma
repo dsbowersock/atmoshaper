@@ -428,6 +428,7 @@ enum CalendarAvailabilityOverrideKind {
 
 enum ExternalCalendarProvider {
   GOOGLE
+  OUTLOOK
 }
 
 enum CalendarConnectionStatus {
@@ -4152,6 +4153,7 @@ model ExternalCalendarSource {
   label                    String?
   timezone                 String?
   selectedForBusySync      Boolean            @default(false)
+  outboundEligible         Boolean            @default(false)
   syncToken                String?            @db.Text
   lastFullSyncAt           DateTime?
   lastIncrementalSyncAt    DateTime?

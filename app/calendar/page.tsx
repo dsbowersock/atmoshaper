@@ -479,6 +479,7 @@ async function loadCalendarWorkspaceData(
         startsAt: true,
         endsAt: true,
         ownerUserId: true,
+        provider: true,
       },
       take: 501,
       orderBy: { startsAt: "asc" },

@@ -127,7 +127,7 @@ async function lockPrepaymentRows(tx: Db, groupId: string, checkBusySources = fa
     await tx.$queryRaw`
       SELECT c.id FROM "CalendarConnection" c
       WHERE c."userId" IN (SELECT a."therapistId" FROM "Appointment" a WHERE a."bookingGroupId" = ${groupId})
-        AND c.provider = 'GOOGLE' AND c.status = 'ACTIVE'
+        AND c.status = 'ACTIVE'
       ORDER BY c.id FOR UPDATE OF c
     `
   }
@@ -316,7 +316,7 @@ export async function reviewBookingPrepayment(
   }
   if (!canOpenApprovedPayment(hold)) throw new Error("Online payment setup is unavailable.")
   if (await hasExternalCalendarConflict(tx, rows)) {
-    throw new Error("That provider is busy on their connected Google Calendar.")
+    throw new Error("That provider is busy on their connected external calendar.")
   }
   const expiresAt = prepaymentDeadline(new Date(Math.min(...rows.map((row) => row.event.startsAt.getTime()))))
   if (!expiresAt) throw new Error("This booking cannot open a complete payment window.")

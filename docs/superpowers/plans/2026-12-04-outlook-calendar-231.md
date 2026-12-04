@@ -1,0 +1,25 @@
+# Outlook Calendar connection for #231
+
+[Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) requires providers to block availability with private busy time and export generic appointments. [Ticket #231](https://github.com/dsbowersock/atmoshaper/issues/231) requires those operations through an approved Outlook test connection.
+
+## Implementation
+
+- Use the existing provider entitlement and owner-scoped Calendar connection. Add Outlook to the provider enum and preserve existing Google connections. Start delegated authorization only when a dedicated Outlook client, callback URL, encryption key, and explicit activation setting are present.
+- Bind Microsoft authorization to the initiating signed-in account with short-lived encrypted state and PKCE. Request delegated Graph `User.Read` for mailbox identity and `Calendars.ReadWrite` for the chosen calendar. Use `offline_access` to renew credentials. Store credentials and provider-only calendar names encrypted.
+- Let the provider select up to eight busy calendars and separately choose a writable, non-default Outlook calendar prepared for AtmoShaper. Keep that target pinned to the connection. Use an explicit Sync Outlook action to refresh a rolling 30-day past and 180-day future busy snapshot and reconcile up to 15 appointment exports. Repeat sync to continue a larger batch.
+- Limit the Graph calendar view to identifiers, UTC intervals, show-as status, and cancellation state. Keep only blocking intervals, use complete snapshots, and retain the previous snapshot when a Graph read fails. Use the same provider locks and conflict rule as local scheduling.
+- Export the occupied time of confirmed appointments with the fixed subject AtmoShaper appointment. Keep a durable link with an opaque transaction ID across uncertain responses. Update and retire exports by the chosen calendar and its saved link. Keep imported calendars separate from the export calendar to avoid importing AtmoShaper appointments as external conflicts.
+- Disconnect clears local refresh and access tokens and deletes imported busy time. Existing exports stay in Outlook. Keep the export mapping so reconnecting the same mailbox can reconcile a prior incomplete or changed export on its original target.
+
+[Microsoft calendar view](https://learn.microsoft.com/en-us/graph/api/calendar-list-calendarview?view=graph-rest-1.0) · [Microsoft event creation and transaction ID](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0) · [Microsoft authorization code and PKCE](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
+
+## Local verification
+
+1. Run the focused Outlook adapter and existing Google, Calendar conflict and payment regression tests. Exercise the opt-in gate, encrypted state, private Graph projection, scoped pagination and generic create, update and delete payloads.
+2. Replay the additive migration in an empty disposable PostgreSQL database and apply it to a separate disposable database seeded with existing Google connection and busy rows. Compare the seeded Google state before and after the upgrade.
+3. Run the existing signed-in Calendar and public booking paths on desktop and mobile Chromium. The Outlook fixture intercepts Microsoft OAuth and Graph requests inside the disposable QA server. It simulates credential renewal and a successful write with a lost response. Verify blocking, a real booking at the next available time, export recovery on the selected calendar, and an unrelated connection surviving a tampered disconnect.
+4. Recheck Prisma generation and schema validation, changed-file lint, TypeScript, and the provider-disabled build or its shared exact integration check.
+
+## External acceptance
+
+An approved Entra application registration, authorized synthetic Outlook mailbox, and isolated writable non-default calendar are required. After separate authorization, set `OUTLOOK_CALENDAR_ENABLED`, `OUTLOOK_CALENDAR_CLIENT_ID`, `OUTLOOK_CALENDAR_CLIENT_SECRET`, `OUTLOOK_CALENDAR_REDIRECT_URI`, and `CALENDAR_SYNC_ENCRYPTION_KEY` in the isolated environment. Verify actual consent, selected-calendar view pagination, creation and subsequent updates or cancellation on the intended target, and disconnect. Leave #231 open until this provider-connected journey has been verified.

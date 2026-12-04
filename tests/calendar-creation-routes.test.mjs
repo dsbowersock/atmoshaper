@@ -310,7 +310,7 @@ describe("calendar creation route wiring", () => {
     )
     assert.match(
       await readFile("app/calendar/actions/availability.ts", "utf8"),
-      /FROM "CalendarConnection"[\s\S]+"provider" = 'GOOGLE'[\s\S]+FOR UPDATE/,
+      /FROM "CalendarConnection"[\s\S]+"status" = 'ACTIVE'[\s\S]+FOR UPDATE/,
     )
     assert.match(
       await readFile("lib/calendar-sync-service.ts", "utf8"),
