@@ -1141,10 +1141,13 @@ export function BookingPicker({
                   {reserveTerms
                     ? (displayedBookingStatus === "CONFIRMED"
                       ? "Save a card to confirm your appointment." : "Save a card after the practice approves your request.")
-                    : requiresPrepayment
+                    : requiresDeposit
                       ? (displayedBookingStatus === "CONFIRMED"
-                        ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
-                      : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
+                        ? "Pay the deposit to confirm your appointment." : "Pay the deposit after the practice approves your request.")
+                      : requiresPrepayment
+                        ? (displayedBookingStatus === "CONFIRMED"
+                          ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
+                        : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
             </div>

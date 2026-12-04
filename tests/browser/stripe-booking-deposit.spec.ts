@@ -116,6 +116,7 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await saveDeposit("fixed", "20.00")
     await selectAppointment(stale, bookingPath, date)
     await selectAppointment(client, bookingPath, date)
+    await expect(main(client).getByText("Pay the deposit to confirm your appointment.", { exact: true })).toBeVisible()
     await expect(main(client).getByText("Deposit $20.00", { exact: true })).toBeVisible()
     await expect(main(client).getByText(remainingAtVisit + " $52.00", { exact: true })).toBeVisible()
     await main(client).getByRole("button", { name: "Continue to payment" }).click()
@@ -123,6 +124,8 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     const fixedPaymentPath = client.url()
     await expect(main(client).getByText(remainingAtVisit, { exact: true })).toBeVisible()
     await expect(main(client).getByText("$52.00", { exact: true })).toBeVisible()
+    await page.goto(`/calendar/requests?practice=${id}`)
+    await expect(main(page).getByRole("status").filter({ hasText: /^Awaiting deposit$/ })).toBeVisible()
 
     await saveDeposit("percent", "33.33")
     await client.reload()
