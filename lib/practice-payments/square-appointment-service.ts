@@ -1,4 +1,7 @@
 import "server-only"
+
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { randomUUID } from "node:crypto"
 import type { AppointmentSquarePayment, Prisma, PracticeSquareMerchant } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -526,6 +529,7 @@ export async function refreshSquareAppointmentStatus(config: SquareConfig, scope
     }
   }, { timeout: 45_000 })
   await Promise.all((confirmed ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmed?.length) after(() => dispatchWaitlistCancellationReleases(confirmed))
 }
 
 export async function locateSquareReturn(config: SquareConfig, userId: string, id: string) {
@@ -614,4 +618,5 @@ export async function reconcileSquareAppointmentEvent(config: SquareConfig, sign
   }, { timeout: 32_000 })
   if (confirmed === "retry") throw new Error("Square booking payment binding is ready for reconciliation.")
   await Promise.all((confirmed ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmed?.length) after(() => dispatchWaitlistCancellationReleases(confirmed))
 }

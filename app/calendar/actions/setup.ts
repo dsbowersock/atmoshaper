@@ -2,8 +2,11 @@ import "server-only"
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@/lib/booking-waitlist-working-hours"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 import { dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
@@ -52,15 +55,20 @@ async function lockPracticeSlugAllocation(tx: Prisma.TransactionClient) {
 
 /** Availability edits share a provider lock with imports and bookings so a check cannot miss a concurrent shift. */
 async function writeTherapistAvailability(
-  practiceId: string, userId: string, therapistId: string, write: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  practiceId: string, userId: string, therapistId: string,
+  affected: Parameters<typeof captureWaitlistWorkingHours>[2] | null,
+  write: (tx: Prisma.TransactionClient) => Promise<{ id: string }>,
 ) {
-  await prisma.$transaction(async (tx) => {
+  const releaseId = await prisma.$transaction(async (tx) => {
     await lockPractitionerCalendar(tx, [therapistId])
     const membership = await lockCalendarOperatorAccess(tx, practiceId, userId, THERAPIST_ROLES)
     assertCanManageTherapistSchedule(membership.role, userId, therapistId)
     await assertPracticeTherapist(practiceId, therapistId, tx)
-    await write(tx)
+    const previous = affected && await captureWaitlistWorkingHours(tx, { practiceId, therapistId }, affected)
+    const saved = await write(tx)
+    return queueWaitlistWorkingHoursRelease(tx, `hours:${saved.id}`, previous)
   })
+  if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
 }
 
 export async function createAvailabilitySchedule(formData: FormData) {
@@ -86,7 +94,7 @@ export async function createAvailabilitySchedule(formData: FormData) {
     throw new Error("Schedule end date must be on or after the start date.")
   }
 
-  await writeTherapistAvailability(practiceId, userId, therapistId, (tx) => tx.calendarAvailabilitySchedule.create({
+  await writeTherapistAvailability(practiceId, userId, therapistId, { dayOfWeek, from: effectiveFrom, to: effectiveTo }, (tx) => tx.calendarAvailabilitySchedule.create({
     data: {
       practiceId,
       therapistId,
@@ -127,7 +135,7 @@ export async function createAvailabilityOverride(formData: FormData) {
     throw new Error("Open overrides need valid start and end times.")
   }
 
-  await writeTherapistAvailability(practiceId, userId, therapistId, (tx) => tx.calendarAvailabilityOverride.create({
+  await writeTherapistAvailability(practiceId, userId, therapistId, kind === "OPEN" ? { date } : null, (tx) => tx.calendarAvailabilityOverride.create({
     data: {
       practiceId,
       therapistId,
@@ -308,7 +316,7 @@ export async function createAvailabilityRule(formData: FormData) {
     throw new Error("Use a therapist, weekday, and valid start/end time.")
   }
 
-  await writeTherapistAvailability(practiceId, userId, therapistId, (tx) => tx.therapistAvailabilityRule.create({
+  await writeTherapistAvailability(practiceId, userId, therapistId, { dayOfWeek }, (tx) => tx.therapistAvailabilityRule.create({
     data: {
       practiceId,
       therapistId,

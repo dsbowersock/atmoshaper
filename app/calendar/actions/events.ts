@@ -863,8 +863,9 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     return { releasedOriginalEvents, waitlistReleaseId }
   })
 
-  if (waitlistReleaseId) after(() => dispatchWaitlistCancellationReleases([waitlistReleaseId]))
   await Promise.all([...requestEventIds, ...releasedOriginalEvents].map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  const releaseIds = waitlistReleaseId ? [waitlistReleaseId, ...releasedOriginalEvents] : releasedOriginalEvents
+  if (releaseIds.length) after(() => dispatchWaitlistCancellationReleases(releaseIds))
 
   revalidateCalendarRoutes(appointment.practice.slug)
   redirect(`/calendar/requests?practice=${encodeURIComponent(appointment.practiceId)}`)

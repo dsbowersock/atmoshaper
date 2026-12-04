@@ -536,6 +536,7 @@ function loadBookingCreateAction({
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
       "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+      "@/lib/booking-waitlist-mail": {},
       "@/lib/booking-waitlist-reservations": waitlistReservations,
       "@/lib/booking-waitlist": bookingWaitlist,
       "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
@@ -701,7 +702,7 @@ function loadBookingCreateAction({
               publicBookingSlug: null,
               timezone: "America/New_York",
             },
-            policy: {},
+            policy: { minNoticeMinutes: 0 },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
               { id: "primary-60", serviceTypeId: "service-primary", serviceType: { cancellationPolicy: null } },
@@ -863,7 +864,8 @@ describe("public booking create traffic", () => {
   })
 
   for (const card of [false, true]) {
-    it(`takes a timed waitlist offer into the ordinary ${card ? "card consent" : "full payment"} hold`, async () => {
+    it(`takes a timed waitlist offer into the ordinary ${card ? "card consent" : "full payment"} hold`, async (t) => {
+      t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-02T12:00:00Z") })
       const cardReservePractice = card
         ? { cardReserveFeeCents: 1000, cardReserveCancelHours: 24, cardReserveGraceMinutes: 15 } : null
       const option = { ...BUFFERED_BOOKING_OPTION, status: "CONFIRMED" }

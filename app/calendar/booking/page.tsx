@@ -306,6 +306,15 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <Separator />
                   <fieldset className="grid gap-3 sm:grid-cols-2">
                     <legend className="mb-2 font-medium">Appointment waitlist</legend>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistMinNoticeMinutes">Waitlist minimum notice (minutes)</Label>
+                      <Input id="waitlistMinNoticeMinutes" name="waitlistMinNoticeMinutes" type="number" min="0" max="525600"
+                        defaultValue={policy.waitlistMinNoticeMinutes ?? ""} aria-describedby="waitlist-notice-help" />
+                      <p id="waitlist-notice-help" className="text-sm text-muted-foreground">
+                        Leave blank to use the normal booking notice. A shorter notice still allows 15 minutes for manual
+                        approval and the required time for card setup or payment before appointment preparation begins.
+                      </p>
+                    </div>
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" name="waitlistTimedOffers" defaultChecked={policy.waitlistTimedOffers}
                         className="h-4 w-4 shrink-0 accent-primary" />

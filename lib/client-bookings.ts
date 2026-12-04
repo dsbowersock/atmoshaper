@@ -330,6 +330,8 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
   if (!rows) return null
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
+  // The original remains reserved until this transaction accepts the move.
+  const released = await captureWaitlistCancellationRelease(tx, eventIds)
   await tx.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { status: "CANCELLED", blocksAvailability: false } })
   await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: eventIds } } })
   await tx.appointment.updateMany({ where: { eventId: { in: eventIds } }, data: { status: "CANCELLED" } })
@@ -347,5 +349,6 @@ export async function confirmClientBookingReplacement(tx: Db, bookingGroupId: st
       payload: { appointmentId: row.id, replacementBookingGroupId: bookingGroupId, status: "CANCELLED" },
     })
   }
+  await queueWaitlistCancellationRelease(tx, released)
   return eventIds
 }

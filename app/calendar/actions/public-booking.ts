@@ -2,6 +2,7 @@ import "server-only"
 
 import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
 import { getAuthSecret } from "@/lib/auth-env"
@@ -23,7 +24,8 @@ import {
 import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { reservationsForWaitlistOption, sameWaitlistReservations, waitlistReservationRooms } from "@/lib/booking-waitlist-reservations"
-import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
+import { activeWaitlistTimedOfferWhere, waitlistClaimDeadline } from "@/lib/waitlist-timed-occupancy.js"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
@@ -970,6 +972,13 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    if (notice && new Date() >= waitlistClaimDeadline({
+      startsAt, occupiedStart: scheduledItems[0].startsAt, paid: requiresPrepayment,
+      noticeMinutes: context.policy.waitlistMinNoticeMinutes ?? context.policy.minNoticeMinutes,
+      manualApproval: option.status === "REQUESTED",
+    })) {
+      throw new PublicBookingExpectedUnavailableError("SELECTION", "This waitlist opening is unavailable.")
+    }
     const replacement = publicRequest?.selection.replacement
     const cancellationPolicies = scheduledItems.map(({ variant }) => [variant.id, variant.serviceType.cancellationPolicy ?? null])
     const hasCancellationTerms = cancellationPolicies.some(([, policy]) => Boolean(policy?.trim()))
@@ -1271,6 +1280,7 @@ async function createBookingSequenceMutation({
         } } }),
       } })
     }
+    let replacementReleaseEventIds: string[] = []
     if (replacement) {
       const source = { ...replacement, practiceId }
       if (!await createClientBookingReplacement(tx, bookingGroup.id, source)) {
@@ -1279,6 +1289,7 @@ async function createBookingSequenceMutation({
       if (status === "CONFIRMED") {
         const releasedEvents = await confirmClientBookingReplacement(tx, bookingGroup.id)
         if (!releasedEvents) throw new PublicBookingExpectedUnavailableError("SELECTION", "The original appointment can no longer be moved.")
+        replacementReleaseEventIds = releasedEvents
         createdEventIds.push(...releasedEvents)
       }
     }
@@ -1304,6 +1315,7 @@ async function createBookingSequenceMutation({
         startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",
       },
       createdEventIds,
+      replacementReleaseEventIds,
     }
   }
 
@@ -1323,6 +1335,8 @@ async function createBookingSequenceMutation({
 
   if (result.outcome === "CREATED") {
     await Promise.all(result.createdEventIds.map((eventId) => pushCalendarEventToGoogleBestEffort(eventId)))
+    const releaseEventIds = result.replacementReleaseEventIds
+    if (releaseEventIds.length) after(() => dispatchWaitlistCancellationReleases(releaseEventIds))
     revalidateCalendarRoutes(result.practiceSlug, result.publicBookingPath)
   }
   return result

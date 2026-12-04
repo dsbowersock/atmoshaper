@@ -51,7 +51,14 @@ export async function saveBookingPolicy(formData: FormData) {
   const approvalMode = fieldString(formData, "approvalMode") === "AUTO_CONFIRM" ? "AUTO_CONFIRM" : "MANUAL"
   const staffVisibility = fieldString(formData, "staffVisibility") === "HIDE_STAFF" ? "HIDE_STAFF" : "PUBLIC_LABELS"
   const practice = await getPracticeOrThrow(practiceId)
-  // An in-flight form from before timed offers cannot overwrite a newer setting.
+  const minNoticeMinutes = Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0))
+  const waitlistNotice = fieldString(formData, "waitlistMinNoticeMinutes")
+  // An in-flight form from before the settings were added must preserve current choices.
+  const waitlistCutoff = formData.has("waitlistMinNoticeMinutes") ? {
+    waitlistMinNoticeMinutes: waitlistNotice
+      ? Math.min(365 * 24 * 60, minNoticeMinutes, Math.max(0, fieldInteger(formData, "waitlistMinNoticeMinutes", minNoticeMinutes)))
+      : null,
+  } : {}
   const waitlistPolicy = formData.has("waitlistOfferMinutes") ? {
     waitlistTimedOffers: fieldBoolean(formData, "waitlistTimedOffers"),
     waitlistOfferMinutes: Math.min(120, Math.max(1,
@@ -87,7 +94,7 @@ export async function saveBookingPolicy(formData: FormData) {
         practiceId,
         enabled: false,
         approvalMode,
-        minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
+        minNoticeMinutes,
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
         dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
         anyProviderEnabled: fieldBoolean(formData, "anyProviderEnabled"),
@@ -98,10 +105,11 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         ...waitlistPolicy,
+        ...waitlistCutoff,
       },
       update: {
         approvalMode,
-        minNoticeMinutes: Math.max(0, fieldInteger(formData, "minNoticeMinutes", 0)),
+        minNoticeMinutes,
         maxAdvanceDays: Math.max(1, fieldInteger(formData, "maxAdvanceDays", 7)),
         dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
         anyProviderEnabled: fieldBoolean(formData, "anyProviderEnabled"),
@@ -112,6 +120,7 @@ export async function saveBookingPolicy(formData: FormData) {
         proximityRadiusMiles: Math.max(1, fieldInteger(formData, "proximityRadiusMiles", 45)),
         requireClientAccount: fieldBoolean(formData, "requireClientAccount"),
         ...waitlistPolicy,
+        ...waitlistCutoff,
       },
     })
   })

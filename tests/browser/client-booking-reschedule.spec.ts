@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
@@ -12,6 +13,7 @@ for (const actor of ["guest", "account"] as const) {
     if (!baseURL) throw new Error("Booking reschedule browser QA needs a base URL.")
     test.setTimeout(120_000)
 
+    const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
     const run = randomUUID()
     const owner = { id: `operator-${run}`, name: "Synthetic provider", email: `operator-${run}@example.invalid`, authSessionVersion: 0 }
     const provider = { id: `provider-${run}`, name: "Replacement provider", email: `provider-${run}@example.invalid`, authSessionVersion: 0 }
@@ -88,6 +90,21 @@ for (const actor of ["guest", "account"] as const) {
           membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
         } }),
       ])
+      if (mailbox) {
+        const waiter = await prisma.practiceClient.create({ data: { practiceId, userId: owner.id } })
+        const end = new Date(+start + 30 * 60_000)
+        await prisma.bookingWaitlistEntry.create({ data: {
+          practiceId, practiceClientId: waiter.id, createdById: owner.id, primaryServiceVariantId: variantId,
+          requestedPressureLevel: 3, preferredProviderId: owner.id, providerPreference: "REQUIRED",
+          requestWindows: [{ startsAt: start.toISOString(), endsAt: end.toISOString() }], expiresAt: end, requestTimeZone: "UTC",
+        } })
+      }
+      async function openingMessages() {
+        if (!mailbox) return []
+        return (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+          .map((line) => JSON.parse(line) as { recipient: string; data: string })
+          .filter((message) => message.recipient === owner.email && message.data.includes("/appointment-waitlist/openings/"))
+      }
       await installSignedInSessionCookie(context, baseURL, owner)
       if (actor === "account") await installSignedInSessionCookie(anonymous, baseURL, buyer)
       await client.goto(`/book/${practiceId}`)
@@ -160,6 +177,7 @@ for (const actor of ["guest", "account"] as const) {
         await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
         await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
         const approvedUrl = await moveRequest()
+        if (mailbox) expect(await openingMessages()).toHaveLength(0)
         await clickInteractive(page.getByRole("button", { name: "Confirm", exact: true }))
         await expect(page.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(approvedUrl)
@@ -180,6 +198,14 @@ for (const actor of ["guest", "account"] as const) {
       await client.goto(`/book/${practiceId}`)
       await showTimes(client, actor === "guest")
       await expect(client.getByRole("button", { name: originalTime }).first()).toBeVisible()
+      if (mailbox) {
+        await expect.poll(async () => (await openingMessages()).length, { timeout: 10_000 }).toBe(1)
+        const link = (await openingMessages())[0].data.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)?.[0]
+        expect(link).toBeTruthy()
+        await page.goto(link!)
+        await expect(page.getByText(/Arrival .*9:00 AM/)).toBeVisible()
+        await expect(page.getByRole("button", { name: actor === "guest" ? "Book selected time" : "Request selected time" })).toBeEnabled()
+      }
     } finally {
       await anonymous.close()
       await prisma.calendarEvent.deleteMany({ where: { practiceId } })

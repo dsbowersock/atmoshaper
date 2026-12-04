@@ -26,3 +26,20 @@ test("paid offers leave the same complete checkout window after an imminent clai
   assert.equal(waitlistTimedOfferDeadline({ ...offer, occupiedStart: at("14:36") }), null)
   assert.deepEqual(waitlistTimedOfferDeadline({ ...offer, startsAt: at("16:00"), occupiedStart: at("15:42") }), at("14:15"))
 })
+
+test("waitlist deadlines honor the optional shortcut and leave sequential approval and checkout time", () => {
+  const ordinaryNotice = normalizeBookingPolicy({ minNoticeMinutes: 90, waitlistMinNoticeMinutes: null })
+  assert.equal(ordinaryNotice.waitlistMinNoticeMinutes, null)
+  const shortNotice = normalizeBookingPolicy({ minNoticeMinutes: 90, waitlistMinNoticeMinutes: 0 })
+  assert.equal(shortNotice.waitlistMinNoticeMinutes, 0)
+  assert.equal(normalizeBookingPolicy({ minNoticeMinutes: 10, waitlistMinNoticeMinutes: 20 }).waitlistMinNoticeMinutes, 10)
+
+  const offer = {
+    now, startsAt: at("15:00"), occupiedStart: at("14:57"), offerMinutes: 15,
+    noticeMinutes: shortNotice.waitlistMinNoticeMinutes, manualApproval: true,
+  }
+  assert.deepEqual(waitlistTimedOfferDeadline({ ...offer, paid: false, occupiedStart: at("14:19") }), at("14:04"))
+  assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: false, occupiedStart: at("14:15") }), null)
+  assert.deepEqual(waitlistTimedOfferDeadline({ ...offer, paid: true }), at("14:06"))
+  assert.equal(waitlistTimedOfferDeadline({ ...offer, paid: true, occupiedStart: at("14:51") }), null)
+})

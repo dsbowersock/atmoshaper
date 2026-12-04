@@ -58,7 +58,9 @@ export async function reserveCancellationTimedOffer(practiceId: string, candidat
     const occupiedStart = new Date(Math.min(...reservations.map(({ startsAt }) => +startsAt)))
     const expiresAt = waitlistTimedOfferDeadline({
       now: new Date(), startsAt: notice.startsAt, occupiedStart, paid: opening.paid,
-      offerMinutes: opening.policy.waitlistOfferMinutes, noticeMinutes: opening.policy.minNoticeMinutes,
+      manualApproval: opening.option.status === "REQUESTED",
+      offerMinutes: opening.policy.waitlistOfferMinutes,
+      noticeMinutes: opening.policy.waitlistMinNoticeMinutes ?? opening.policy.minNoticeMinutes,
     })
     if (!expiresAt) return false
 

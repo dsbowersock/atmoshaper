@@ -1,5 +1,10 @@
 import "server-only"
 
+import { randomUUID } from "node:crypto"
+import { after } from "next/server"
+import { captureWaitlistCalendarBlockRelease, captureWaitlistCancellationRelease, queueWaitlistCapacityRelease } from "@/lib/booking-waitlist-openings"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { dateValue } from "@/lib/calendar"
@@ -104,7 +109,7 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
   const snapshotOwnerUserId = event.ownerUserId
   const snapshotResourceIds = event.resourceBookings.map((booking) => booking.resourceId)
 
-  const rescheduledEvent = await prisma.$transaction(async (tx) => {
+  const { rescheduledEvent, releaseId } = await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, {
       practiceId: event.practiceId,
       therapistId: snapshotOwnerUserId,
@@ -191,6 +196,13 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       throw new Error("Allow enough time for the appointment and its private buffers.")
     }
 
+    // A Calendar event can move more than once. Each committed move gets a
+    // release of the previously occupied interval, while an unchanged edit gets none.
+    const changedTime = +currentEvent.startsAt !== +startsAt || +currentEvent.endsAt !== +endsAt
+    const released = !changedTime ? [] : appointment
+      ? await captureWaitlistCancellationRelease(tx, [currentEvent.id])
+      : await captureWaitlistCalendarBlockRelease(tx, currentEvent.id)
+
     await tx.calendarEvent.update({
       where: { id: currentEvent.id },
       data: { startsAt, endsAt },
@@ -241,10 +253,14 @@ export async function rescheduleCalendarEvent(input: FormData | Record<string, u
       } : undefined,
     })
 
-    return currentEvent
+    return {
+      rescheduledEvent: currentEvent,
+      releaseId: released.length ? await queueWaitlistCapacityRelease(tx, `move:${randomUUID()}`, released) : null,
+    }
   })
 
   await pushCalendarEventToGoogleBestEffort(rescheduledEvent.id)
+  if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
 
   revalidateCalendarRoutes(rescheduledEvent.practice.slug)
   return { ok: true }
