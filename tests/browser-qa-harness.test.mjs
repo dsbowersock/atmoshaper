@@ -419,6 +419,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "service-room-move.spec.ts",
     "service-variant-editor.spec.ts",
     "solo-practice-switch.spec.ts",
+    "walk-in-queue.spec.ts",
   ]
 
   const developmentOnlySpecs = new Set(
@@ -522,6 +523,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/practice-import.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
+          "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },
@@ -575,6 +577,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/practice-import.spec.ts",
           "**/service-variant-editor.spec.ts",
           "**/solo-practice-switch.spec.ts",
+          "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },

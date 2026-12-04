@@ -61,6 +61,7 @@ export function AppointmentComposer({
   practiceTimezone,
   canCreateUnassigned,
   locations,
+  walkIn,
 }: {
   practiceId: string
   therapists: TherapistOption[]
@@ -70,10 +71,11 @@ export function AppointmentComposer({
   practiceTimezone: string
   canCreateUnassigned: boolean
   locations: { id: string; name: string; timezone: string }[]
+  walkIn?: { id: string; clientName: string; fixedLocationId: string | null }
 }) {
   const [therapistId, setTherapistId] = useState(therapists[0]?.id ?? "")
   const [clientId, setClientId] = useState(clients[0]?.id ?? NEW_CLIENT_VALUE)
-  const [locationId, setLocationId] = useState(canCreateUnassigned ? "" : locations[0]?.id ?? "")
+  const [locationId, setLocationId] = useState(walkIn ? walkIn.fixedLocationId ?? "" : canCreateUnassigned ? "" : locations[0]?.id ?? "")
   const timezone = locations.find(({ id }) => id === locationId)?.timezone ?? practiceTimezone
   const [startsAt, setStartsAt] = useState(timezone === practiceTimezone ? defaultStartsAt : "")
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(services[0]?.id ? [services[0].id] : [])
@@ -92,7 +94,7 @@ export function AppointmentComposer({
   const currency = selectedServices[0]?.currency ?? "USD"
   const overrideKey = `${therapistId}|${locationId}|${startsAt}|${selectedServiceIds.join(",")}`
   const [actionState, formAction, isPending] = useActionState(createAppointmentFormAction, INITIAL_ACTION_STATE)
-  const outsideAvailabilityReady = actionState.status === "outside-availability" && actionState.overrideKey === overrideKey
+  const outsideAvailabilityReady = !walkIn && actionState.status === "outside-availability" && actionState.overrideKey === overrideKey
 
   function toggleService(serviceId: string) {
     setSelectedServiceIds((current) => {
@@ -106,6 +108,7 @@ export function AppointmentComposer({
   return (
     <form action={formAction} className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
       <input type="hidden" name="practiceId" value={practiceId} />
+      {walkIn && <input type="hidden" name="walkInId" value={walkIn.id} />}
       <input type="hidden" name="overrideKey" value={overrideKey} />
       <input type="hidden" name="allowOutsideAvailability" value={outsideAvailabilityReady ? "true" : "false"} />
       {/* The retry uses the selected venue even if the form action resets the native select. */}
@@ -119,9 +122,9 @@ export function AppointmentComposer({
           <CardContent className="grid gap-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label>Therapist</Label>
+                <Label htmlFor="appointment-therapist">Therapist</Label>
                 <Select name="therapistId" value={therapistId} onValueChange={setTherapistId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="appointment-therapist"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {therapists.map((therapist) => (
                       <SelectItem key={therapist.id} value={therapist.id}>{therapist.label}</SelectItem>
@@ -129,7 +132,7 @@ export function AppointmentComposer({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
+              {!walkIn && <div className="space-y-2">
                 <Label>Customer</Label>
                 <Select name="practiceClientId" value={clientId} onValueChange={setClientId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -140,9 +143,9 @@ export function AppointmentComposer({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
             </div>
-            {creatingClient ? (
+            {!walkIn && creatingClient ? (
               <div className="grid gap-4 rounded-md border border-border/70 bg-background/60 p-3 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="newClientName">New client name</Label>
@@ -189,7 +192,12 @@ export function AppointmentComposer({
               </div>
               {selectedServiceIds.map((id) => <input key={id} type="hidden" name="serviceVariantIds" value={id} />)}
             </div>
-            {locations.length > 0 && (
+            {walkIn ? <div className="space-y-1">
+              <p className="text-sm font-medium">Appointment location</p>
+              <p className="text-sm text-muted-foreground">
+                {locations.find(({ id }) => id === locationId)?.name ?? "Without a fixed location"} · {timezone}
+              </p>
+            </div> : locations.length > 0 && (
               <div className="space-y-2">
                 <Label htmlFor="fixed-location">Appointment location</Label>
                 <select id="fixed-location" value={locationId} className="block w-full rounded-md border bg-background p-2"
@@ -230,27 +238,27 @@ export function AppointmentComposer({
               </div>
             ) : null}
             {actionState.status === "error" ? (
-              <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+              <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
                 <AlertTriangle className="mt-0.5 h-4 w-4" />
                 <span>{actionState.message}</span>
               </div>
             ) : null}
-            <div className="space-y-2">
+            {!walkIn && <div className="space-y-2">
               <Label htmlFor="notes">Operational notes</Label>
               <Textarea id="notes" name="notes" placeholder="Room setup, arrival instructions, or other non-clinical scheduling notes." />
-            </div>
+            </div>}
           </CardContent>
         </Card>
         <Button type="submit" className="bg-primary hover:bg-brand-orange-glow" disabled={isPending}>
           <Plus className="mr-2 h-4 w-4" />
-          {outsideAvailabilityReady ? "Create outside availability" : "Create appointment"}
+          {walkIn ? "Book walk-in" : outsideAvailabilityReady ? "Create outside availability" : "Create appointment"}
         </Button>
       </div>
 
       <Card className={`${appSurfaceClassName} h-fit`}>
         <CardHeader>
-          <CardTitle>{selectedClient ? selectedClient.label : "New client"}</CardTitle>
-          <CardDescription>Customer details are scheduling context only.</CardDescription>
+          <CardTitle>{walkIn?.clientName ?? selectedClient?.label ?? "New client"}</CardTitle>
+          <CardDescription>{walkIn ? "Walk-in arrival" : "Customer details are scheduling context only."}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {selectedClient ? (

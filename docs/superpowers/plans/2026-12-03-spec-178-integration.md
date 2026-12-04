@@ -373,6 +373,26 @@ Exact combined source `c8136342` passed desktop and mobile when stacked with #20
 
 #199 has no direct dependents. #191 enters independent integration and #209 remains active. #205 is eligible based on #203.
 
+### Batch 29 · Named resources and resource pools
+
+**Integrated head** `886105438ac3d094e8754fc1f1b49757f8c56118` · **Ticket** #191
+
+Services can require a named resource, an eligible pool member, or both. The shared allocator reserves distinct items under the existing Calendar locks and shows the actual resources to staff. It respects date, venue, and provider availability. Couples services can reserve a named or pooled shared room, and mobile services still use the resource-free path.
+
+The exact #191 source passed both resource-allocation device cases, 160 focused tests, all 162 browser harness checks, TypeScript, ESLint, Prisma, and a populated upgrade. Independent integration caught an eligibility mismatch in the public couples picker and updated it to use the shared allocation projection. The exact correction passed both devices for pooled couples and resource allocation, and both mobile-visit regressions. The combined run also passed 517 focused cases with three environment-dependent skips, 162 harness checks with 42 specs and 84 project and spec pairs, TypeScript, ESLint, and diff check. Earlier combined tests passed both named-room couples cases and six fixed-venue, staff and waitlist device cases. All 99 local migrations applied and preserved prior named occupancy, linked rooms, and seller snapshots.
+
+#192 is eligible. #205 and #209 are reconciling against this integration.
+
+### Batch 30 · On-site walk-ins
+
+**Integrated head** `5ecc7c33dabbb0b3addedbdfbe3a199c60f754f3` · **Ticket** #209
+
+Authorized staff can record arriving clients, mark them left, or start a booking from their queue. A configured countdown survives refresh. The booking checks current location, provider, and resource eligibility using the shared Calendar allocator. A successful transaction reserves the actual resources and marks the arrival booked. Advance appointment waitlist entries and notices retain their separate scheduling workflow.
+
+All six exact desktop and mobile Chromium cases passed both before and after the independent merge. They verified countdown, current grants, denied openings, simultaneous bookings settling to one appointment, a free pooled room plus the named warmer, and public pooled-room contention. The independently integrated source passed 13 focused suites, 155 harness checks, full lint and TypeScript, Prisma, all 100 fresh migrations, and a populated upgrade preserving the earlier booking and waitlist data. Application and browser fixture blobs match the tested source.
+
+#209 has no direct dependents. #205 is reconciling and #192 remains active. #221 is also eligible.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -438,3 +458,11 @@ The combined local unit run at `b730a331` exposed an unresolved class-group paym
 Published `e1833f21133d2cf457e1136a940ed899d148fc59` added #198, #207, the fixed-venue acceptance, and the fixture correction. Review and hosted checks were requested on that exact head. The predecessor lane 4 Chromium installation was superseded when the new CI started. [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47257781466) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47257782513)
 
 Codex completed the exact `e1833f21` review with zero findings. The trusted workflow recognized the receipt and reported incomplete CodeRabbit coverage. The preceding combined local unit run had 6,330 successes, one compiled fixture failure repaired by the repeat, and 10 environment-dependent skips. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47258369886)
+
+Local `0ebe4c1a` CI unit verification finished with 6,333 passes, 10 environment-dependent skips, and one failure in the request-scoped session inventory. The combined correction at `88610543` adds the verified attendee, couples, and pool render callers, updates the compiled resource adapters, and supplies the existing Calendar Webpack stand-in for Next's link component. All 10 session proof tests and the affected fixtures passed in the 517-case combined run.
+
+Published `62841744978e1c51efb2a8bcab33f951a0825635` added #191, #199, and #208. The prior head passed all four hosted Browser QA lanes, Browser build, the isolated offline-browser job, and both Android journeys. Its Code quality job was still installing Chromium when the new checkpoint superseded it. [Prior hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47257781466) · [Current hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552790) · [Current Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47261552866)
+
+The local unit run on `62841744` exposed a public resource projection assertion tied to the earlier inline query and a separate Calendar test loader missing Next's link dependency. The projection test now checks the exact shared named and pooled selections. The Calendar loader exercises the same privacy assertions with a local link stand-in. Both failures were reproduced separately and the two files passed all 17 tests after the test-only correction.
+
+The exact Codex review of `62841744` found that ordinary pay-at-appointment requests can leave the booking group requested after all staff approvals. This prevents confirmation and reminder delivery and rejects the delegated guest attendance link. The supported correction will preserve payment and sibling-approval checks and verify existing records. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794983671) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47262044402)

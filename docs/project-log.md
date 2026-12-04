@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## December 3 on-site walk-in queue
+
+Integrated #209 at `5ecc7c33`. Staff can record a walk-in, maintain an optional countdown, and book an eligible opening. One transaction books the appointment, reserves the actual resources, and records the arrival's booked status. Desktop and mobile verified rejection, contention, and consistent queue state. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 named and pooled service resources
+
+Integrated #191 at `88610543`. A service can reserve a named item and a distinct eligible item from a pool. The shared Calendar records the chosen resources. Desktop and mobile verified contention for the final eligible room, while a distinct alternate still supported a booking. Combined acceptance also passed with pooled couples rooms. #192 can now build room release between service phases. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 linked couples booking changes
 
 Integrated #199 at `ee4897fb`. Authorized Calendar staff can change one attendee or therapist inside the linked visit. The operation rechecks the shared room and both providers, preserves the other appointment and original merchant terms, and revokes a replaced guest's old attendance link. Desktop and mobile verified the linked change, concurrent submissions, and private attendee access. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)

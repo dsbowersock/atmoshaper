@@ -47,6 +47,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "service-room-move.spec.ts",
   "service-variant-editor.spec.ts",
   "solo-practice-switch.spec.ts",
+  "walk-in-queue.spec.ts",
 ]
 
 // Rebalance only from exact-head hosted wall-clock evidence, not static test counts.
@@ -87,6 +88,7 @@ export const BROWSER_QA_LANES = {
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
+      "walk-in-queue.spec.ts",
       "public-provider-ingress.spec.ts",
     ],
     "mobile-chromium": [
@@ -131,6 +133,7 @@ export const BROWSER_QA_LANES = {
       "practice-import.spec.ts",
       "service-variant-editor.spec.ts",
       "solo-practice-switch.spec.ts",
+      "walk-in-queue.spec.ts",
       "public-provider-ingress.spec.ts",
     ],
   },
