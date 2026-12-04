@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 schedule-change waitlist offers and recurring classes
+
+Integrated #182 and #204 at `0877152f`. Bookable schedule changes can release an exact waitlist offer with a practice-configured cutoff. Recurring classes share a series while each occurrence keeps its own occupancy and roster. The combined desktop and mobile acceptance passed after a mobile navigation retry and a controlled worker run. At `a7404bc7`, imported appointments use the existing generic Google Calendar export after commit, with a synthetic provider regression. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 timed waitlist advancement
 
 Integrated #184 at `f48ceb75`. Expiry or decline advances to the next eligible entry after rechecking the same opening. Staff can choose service-price priority with a deterministic fallback to longest waiting. The desktop, mobile, and worker contention checks passed. Hosted scheduling needs separate approval. Published batch 8 as `8d72bcc5` for fresh CI and review. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)

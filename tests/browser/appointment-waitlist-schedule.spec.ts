@@ -211,18 +211,20 @@ test("block removal needs an available room and uses the shorter notice only for
     const claimant = await fixture.context.newPage()
     await claimant.goto(`/book/${practiceId}`)
     const service = claimant.getByRole("button", { name: /Synthetic session/ })
-    await expect(async () => {
-      if (!(await claimant.getByRole("button", { name: "Continue", exact: true }).isEnabled())) await service.click()
-      await expect(claimant.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 500 })
-    }).toPass()
-    await claimant.getByRole("button", { name: "Continue", exact: true }).click()
     const booking = claimant.locator("main:visible")
+    const continueToDetails = booking.getByRole("button", { name: "Continue", exact: true })
+    await expect(async () => {
+      if (!(await continueToDetails.isEnabled())) await service.click()
+      await expect(continueToDetails).toBeEnabled({ timeout: 500 })
+    }).toPass()
     const chooseTime = booking.getByRole("button", { name: "Choose time", exact: true })
     const noTimes = booking.getByText("No available time fits these services, pressure preference, provider rules, and current capacity.")
+    // Static controls can render before the mobile wizard responds to a step change.
     await expect(async () => {
+      if (await continueToDetails.isVisible()) await continueToDetails.click()
       if (await chooseTime.isVisible()) await chooseTime.click()
       await expect(noTimes).toBeVisible({ timeout: 1000 })
-    }).toPass()
+    }).toPass({ timeout: 15_000 })
 
     await claimant.goto(openingLink((await fixture.messages())[0]))
     await expect(claimant.locator("main:visible").getByText(/Arrival .*4:00 PM/)).toBeVisible()
