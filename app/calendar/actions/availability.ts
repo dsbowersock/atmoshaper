@@ -13,6 +13,7 @@ import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-confli
 import { availabilityInTimeZone } from "@/lib/fixed-practice-locations"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
+import { elapsedBookingPrepaymentWhere } from "@/lib/practice-payments/booking-prepayment.js"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { hasResourceConflict } from "@/lib/service-catalog"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
@@ -58,6 +59,7 @@ export async function assertNoCalendarEventConflict({
   endsAt,
   excludeEventId,
   excludeWaitlistNoticeId,
+  preview = false,
 }: {
   db?: CalendarDb
   ownerUserId: string
@@ -65,6 +67,7 @@ export async function assertNoCalendarEventConflict({
   endsAt: Date
   excludeEventId?: string
   excludeWaitlistNoticeId?: string
+  preview?: boolean
 }) {
   const events = await db.calendarEvent.findMany({
     where: {
@@ -74,6 +77,8 @@ export async function assertNoCalendarEventConflict({
       kind: { not: "REMINDER" },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
+      // Review is read-only. A locked booking write sweeps these elapsed holds before rechecking.
+      ...(preview && { NOT: { appointment: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } } } }),
       ...(excludeEventId ? { id: { not: excludeEventId } } : {}),
     },
     select: {

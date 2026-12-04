@@ -84,6 +84,7 @@ type WorkspaceEvent = {
     clientLabel?: string | null
     couplesBooking?: boolean
     couplesChangeHref?: string
+    appointmentSeriesHref?: string
     couplesNeedsCoverage?: boolean
     locationLabel?: string | null
     resourceNames?: string[]
@@ -560,6 +561,12 @@ export function CalendarWorkspace({
               {arg.event.extendedProps.clientLabel ? (
                 <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
               ) : null}
+              {arg.event.extendedProps.appointmentSeriesHref && (
+                <Link href={arg.event.extendedProps.appointmentSeriesHref}
+                  className="truncate underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
+                  Appointment series
+                </Link>
+              )}
               {arg.event.extendedProps.couplesChangeHref ? (
                 <Link href={arg.event.extendedProps.couplesChangeHref}
                   aria-label={`Change couples booking for ${arg.event.extendedProps.clientLabel || "attendee"}`}
