@@ -1,4 +1,5 @@
 import * as bookingAttendee from "../lib/booking-attendee.ts"
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
 import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
@@ -729,6 +730,7 @@ function loadBookingCreateAction({
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => clientScheduling },
       "@/lib/safe-error-code": { safeErrorCode },
       "@/lib/fixed-practice-locations": fixedPracticeLocations,
+      "@/lib/mobile-practice-visits": mobilePracticeVisits,
       "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
       "@/lib/booking-attendee": bookingAttendee,
@@ -1288,6 +1290,21 @@ describe("public booking create traffic", () => {
     assert.equal(result.status, "CONFLICT")
     assert.equal(result.receipt, undefined)
     assert.deepEqual(action.limiterCalls, [])
+  })
+
+  it("rejects a delegated mobile booking before looking up or writing a reservation", async () => {
+    const action = loadBookingCreateAction({ sessionUserId: "account-1" })
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({
+      addOnServiceVariantIds: [],
+      mobilePostalCode: "44101",
+      mobileStreet: "123 Synthetic Avenue",
+      mobileLocality: "Synthetic City",
+      mobileRegion: "OH",
+      attendeeKind: "DEPENDENT",
+      attendeeName: "Synthetic Attendee",
+    }))
+    assert.equal(result.status, "VALIDATION_ERROR")
+    assert.equal(action.events.includes("group-create"), false)
   })
 
   it("accepts signed-in replay only when createdBy and practice-client user mappings agree", async () => {

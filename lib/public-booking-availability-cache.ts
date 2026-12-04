@@ -90,7 +90,8 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
 
   const fixedLocationId = cleanRequiredString(option.fixedLocationId)
   const fixedLocationVersion = cleanRequiredString(option.fixedLocationVersion)
-  if (Boolean(fixedLocationId) !== Boolean(fixedLocationVersion)) return null
+  const mobileVisitKey = cleanRequiredString(option.mobileVisitKey)
+  if (Boolean(fixedLocationId) !== Boolean(fixedLocationVersion) || (fixedLocationId && mobileVisitKey)) return null
 
   const items = option.items.map(cloneItem)
   if (items.some((item) => item === null)) return null
@@ -101,6 +102,7 @@ function cloneOption(value: unknown): Readonly<PublicBookingSequenceOption> | nu
     status,
     totalMassageCapacityMinutes: option.totalMassageCapacityMinutes,
     ...(fixedLocationId && fixedLocationVersion ? { fixedLocationId, fixedLocationVersion } : {}),
+    ...(mobileVisitKey ? { mobileVisitKey } : {}),
     items: Object.freeze(items as Readonly<PublicBookingSequenceItem>[]),
   }) as Readonly<PublicBookingSequenceOption>
 }

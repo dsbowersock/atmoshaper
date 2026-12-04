@@ -103,7 +103,7 @@ test("actual calendar hides disabled private sources and prevents their drag cal
     "@/app/calendar/actions": { rescheduleCalendarEventAction: (input) => writes.push(input), saveCalendarPreferencesAction: (input) => writes.push(input) },
     "@/components/wellness/use-private-calendar-layer": { usePrivateCalendarLayer: ({ enabled }) => ({ key: "current", data: enabled ? data(["private"]) : null, loading: false, error: null }) },
     "@/components/wellness/private-calendar-record-details": pass, "@/lib/private-calendar-layer": { buildPrivateCalendarEvents, isPrivateCalendarEvent }, "./calendar-source-controls": { CalendarSourceControls: SourceControls },
-    "@/lib/appointment-progress": {}, "./appointment-progress-dialog": pass,
+    "@/lib/appointment-progress": {}, "./appointment-progress-dialog": pass, "./mobile-visit-calendar-details": pass,
     "@/lib/calendar-display": display, "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
   }
   for (const name of ["badge", "button", "calendar", "card", "dropdown-menu", "input", "label", "popover", "select", "toggle-control"]) deps[`@/components/ui/${name}`] = pass

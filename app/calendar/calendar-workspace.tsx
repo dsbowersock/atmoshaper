@@ -42,6 +42,8 @@ import { PrivateCalendarRecordDetails } from "@/components/wellness/private-cale
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "@/lib/private-calendar-layer"
 import { appointmentProgressLabel, type AppointmentProgress } from "@/lib/appointment-progress"
 import { AppointmentProgressDialog } from "./appointment-progress-dialog"
+import { MobileVisitCalendarDetails } from "./mobile-visit-calendar-details"
+import type { MobileVisitAddress } from "@/lib/mobile-practice-visits"
 import { CalendarSourceControls } from "./calendar-source-controls"
 import {
   deriveCalendarVisibleBounds,
@@ -80,6 +82,7 @@ type WorkspaceEvent = {
     providerLabel?: string | null
     clientLabel?: string | null
     locationLabel?: string | null
+    mobileVisit?: { address: MobileVisitAddress; timezone: string; startsAt: string; endsAt: string }
     clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
@@ -542,7 +545,8 @@ export function CalendarWorkspace({
               {arg.event.extendedProps.clientConfirmed && (
                 <div className="truncate opacity-80">Client confirmed attendance</div>
               )}
-              {arg.event.extendedProps.locationLabel && <div className="truncate opacity-80">{arg.event.extendedProps.locationLabel}</div>}
+              {arg.event.extendedProps.mobileVisit ? <MobileVisitCalendarDetails visit={arg.event.extendedProps.mobileVisit} />
+                : arg.event.extendedProps.locationLabel && <div className="truncate opacity-80">{arg.event.extendedProps.locationLabel}</div>}
               {arg.event.extendedProps.clientLabel ? (
                 <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
               ) : null}

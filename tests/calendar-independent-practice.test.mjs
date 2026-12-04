@@ -1,3 +1,4 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
@@ -236,6 +237,7 @@ function fixturePage(app) {
     "@/lib/appointment-progress": appointmentProgress,
     "@/lib/calendar-preferences": calendarPreferences,
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-flows": flows,
