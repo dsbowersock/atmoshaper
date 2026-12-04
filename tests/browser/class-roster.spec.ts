@@ -484,10 +484,19 @@ test("class checkout reserves and settles the whole named group through one orig
 
     const names = [["Synthetic Attendee A1", "Synthetic Attendee A2"], ["Synthetic Attendee B1", "Synthetic Attendee B2"]]
     async function fillGroup(client: Page, attendees: string[]) {
-      await client.getByText("Book class seats", { exact: true }).click()
-      await client.getByRole("button", { name: "Add attendee" }).click()
-      await client.getByLabel("Attendee 1 name").fill(attendees[0])
-      await client.getByLabel("Attendee 2 name").fill(attendees[1])
+      const firstName = client.getByLabel("Attendee 1 name")
+      const secondName = client.getByLabel("Attendee 2 name")
+      // A streamed page can replace a disclosure opened before hydration.
+      await expect(async () => {
+        if (!await firstName.isVisible()) await client.getByText("Book class seats", { exact: true }).click()
+        await expect(firstName).toBeVisible({ timeout: 500 })
+      }).toPass({ timeout: 10_000 })
+      await expect(async () => {
+        if (!await secondName.isVisible()) await client.getByRole("button", { name: "Add attendee" }).click()
+        await expect(secondName).toBeVisible({ timeout: 500 })
+      }).toPass({ timeout: 10_000 })
+      await firstName.fill(attendees[0])
+      await secondName.fill(attendees[1])
       await client.getByLabel("I have each attendee’s permission", { exact: false }).check()
       await expect(client.getByText("Group total $30.00 USD")).toBeVisible()
     }
