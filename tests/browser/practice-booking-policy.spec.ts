@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -319,12 +319,15 @@ test("earlier visits still use the provider’s workload allowance", async ({ re
   }
 })
 
-test("public discovery is an owner opt-in and retains its source through the existing booking flow", async ({ page, browser, baseURL }) => {
+test("public discovery is an owner opt-in and retains its source through the existing booking flow", async ({ page, browser, baseURL }, testInfo) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
   if (!baseURL) throw new Error("Practice discovery browser QA needs a base URL.")
   test.setTimeout(150_000)
   const practice = await bookingPolicyPractice(page, baseURL)
-  const clientContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  const clientContext = await browser.newContext({
+    ...(testInfo.project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
+    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+  })
   const client = await clientContext.newPage()
   const settings = `${practice.settingsPath}&tab=public-page`
   const studio = "Synthetic discovery studio"
