@@ -194,7 +194,10 @@ test("the accepted waiver belongs to a verified waitlist claim and survives paym
     await page.goto(feePath(ordinaryAppointmentId))
     await expect(page.getByText(/Accepted fee up to \$25\.00/)).toBeVisible()
     await expect(page.getByText("Booking source · Waitlist opening")).toHaveCount(0)
-    await page.getByLabel(/When the client canceled/).fill(new Date().toISOString().slice(0, 19))
+    // The staff input records whole seconds, so use an occurrence after the verified consent.
+    const cancellationTime = new Date(Math.ceil(Date.now() / 1000) * 1000)
+    await expect.poll(Date.now).toBeGreaterThanOrEqual(+cancellationTime)
+    await page.getByLabel(/When the client canceled/).fill(cancellationTime.toISOString().slice(0, 19))
     await page.getByRole("button", { name: "Record client cancellation" }).click()
     await expect(page.getByRole("button", { name: "Charge $25.00", exact: true })).toBeVisible()
     await reception.goto(feePath(ordinaryAppointmentId))
