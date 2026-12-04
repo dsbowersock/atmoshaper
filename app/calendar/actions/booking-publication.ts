@@ -157,7 +157,7 @@ export async function setPublicBookingPublication(formData: FormData) {
       const policy = normalizeBookingPolicy(practice.bookingPolicy)
       const callOffers = variants.filter(({ serviceType }) =>
         serviceType.publicEntryAction === "CALL" && publicServiceCallPhone(serviceType.publicCallPhone))
-      // A Call-only page can be republished with a valid contact and a current
+      // A Call-only page can be published with a valid contact and a current
       // listed practitioner. Call never creates synthetic online availability.
       const callProviders = callOffers.length
         ? await publicPracticeProviderIds(tx, practiceId, policy.publicRosterConfigured) : []
@@ -196,7 +196,7 @@ export async function setPublicBookingPublication(formData: FormData) {
   finishPublication(result.practice, result.status)
 }
 
-/** Save an explicit primary-service action under the same practice and roster as public booking. */
+/** Save a primary-service action for a live page or a draft with a saved roster. */
 export async function savePublicServiceEntryAction(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -212,7 +212,8 @@ export async function savePublicServiceEntryAction(formData: FormData) {
     if (publicEntryAction === "CALL" && !publicCallPhone) return { practice, status: "service-action-phone" }
     const policy = normalizeBookingPolicy(practice.bookingPolicy)
     if (publicEntryAction === "REQUEST" && policy.approvalMode !== "MANUAL") return { practice, status: "service-action-approval" }
-    if (!practice.bookingPolicy?.enabled || !await hasPracticeClientScheduling(tx, practiceId)) {
+    if ((!practice.bookingPolicy?.enabled && !policy.publicRosterConfigured)
+      || !await hasPracticeClientScheduling(tx, practiceId)) {
       return { practice, status: "service-action-unavailable" }
     }
 

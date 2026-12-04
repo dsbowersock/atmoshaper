@@ -11,28 +11,40 @@ const source = await readFile(new URL("../app/calendar/actions/booking-publicati
 const load = createAppointmentPilotModuleLoader(import.meta.url)
 
 function publicationAction(bookingPolicy, {
-  variants = [{ id: "primary", serviceType: { publicEntryAction: null } }],
+  variants,
   options = [{ startsAt: "2026-12-01T15:00:00.000Z" }],
   publiclyBookable = true,
+  schedulingAccess = true,
 } = {}) {
-  let enabled = bookingPolicy?.enabled === true
+  const practice = { id: "practice-1", slug: "practice-1", bookingPolicy: bookingPolicy && { ...bookingPolicy } }
+  const serviceType = {
+    active: true, clientVisible: true, bookingRole: "PRIMARY", eligibleProviderIds: [],
+    variants: [{ eligibleProviderIds: [] }], publicEntryAction: null, publicCallPhone: null,
+  }
   const tx = {
     $queryRaw: async () => [{ id: "practice-1" }],
     practice: {
-      async findUnique() {
-        return { id: "practice-1", slug: "practice-1", bookingPolicy }
-      },
+      findUnique: async () => practice,
+      update: async () => {},
     },
     practiceFixedLocation: { findMany: async () => [] },
-    serviceVariant: { findMany: async () => variants },
+    // Publication sees the same service row saved by the owner action.
+    serviceVariant: { findMany: async () => variants ?? [{ id: "primary", eligibleProviderIds: [], serviceType }] },
+    serviceType: {
+      findFirst: async ({ where }) => where.id === "primary" && where.practiceId === practice.id ? serviceType : null,
+      update: async ({ data }) => Object.assign(serviceType, data),
+    },
     practiceMembership: { findMany: async () => [{ userId: "owner" }] },
     providerBookingPolicy: { findMany: async () => [{ providerUserId: "owner", publiclyBookable, practitionerSlug: "owner" }] },
     bookingPolicy: {
-      async upsert({ update }) { enabled = update.enabled },
+      async upsert({ update }) { practice.bookingPolicy = { ...practice.bookingPolicy, ...update } },
     },
   }
   const actions = load(source, "booking-publication.test.ts", {
-    "next/navigation": { redirect: (path) => { throw new Error(path) } },
+    "next/navigation": {
+      notFound: () => { throw new Error("not found") },
+      redirect: (path) => { throw new Error(path) },
+    },
     "@prisma/client": { Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } } },
     "@/lib/booking-policy": bookingPolicyRules,
     "@/lib/public-service-entry": publicServiceEntry,
@@ -40,7 +52,7 @@ function publicationAction(bookingPolicy, {
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/prisma": { prisma: { $transaction: (mutate) => mutate(tx) } },
     "@/lib/public-practice-discovery": {},
-    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
+    "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => schedulingAccess },
     "@/lib/public-booking-sequences": {
       publicBookingSequenceOptions: async () => ({ options }),
     },
@@ -51,7 +63,18 @@ function publicationAction(bookingPolicy, {
   const form = new FormData()
   form.set("practiceId", "practice-1")
   form.set("publish", "yes")
-  return { publish: () => actions.setPublicBookingPublication(form), enabled: () => enabled }
+  return {
+    publish: () => actions.setPublicBookingPublication(form),
+    enabled: () => practice.bookingPolicy?.enabled === true,
+    save: (action, phone) => {
+      const settings = new FormData()
+      settings.set("practiceId", practice.id)
+      settings.set("serviceId", "primary")
+      settings.set("publicEntryAction", action)
+      if (phone) settings.set("publicCallPhone", phone)
+      return actions.savePublicServiceEntryAction(settings)
+    },
+  }
 }
 
 test("an unpublished practice must save the public roster before enabling the public page", async () => {
@@ -70,6 +93,27 @@ test("a saved roster can publish and an already-live legacy booking stays enable
     const action = publicationAction(policy)
     await assert.rejects(action.publish(), /publication=published$/)
     assert.equal(action.enabled(), true)
+  }
+})
+
+test("a draft practice can save an eligible Call action and first publish with no online times", async () => {
+  const action = publicationAction({ enabled: false, publicRosterConfigured: true, approvalMode: "AUTO_CONFIRM" }, { options: [] })
+  await assert.rejects(action.save("REQUEST"), /publication=service-action-approval$/)
+  await assert.rejects(action.publish(), /publication=needs-time$/)
+  await assert.rejects(action.save("CALL", "+1 (202) 555-0102"), /publication=service-action-saved$/)
+  assert.equal(action.enabled(), false)
+  await assert.rejects(action.publish(), /publication=published$/)
+  assert.equal(action.enabled(), true)
+})
+
+test("draft action settings require a saved roster, scheduling access, and an eligible public provider", async () => {
+  const policy = { enabled: false, publicRosterConfigured: true }
+  for (const action of [
+    publicationAction({ ...policy, publicRosterConfigured: false }),
+    publicationAction(policy, { schedulingAccess: false }),
+    publicationAction(policy, { publiclyBookable: false }),
+  ]) {
+    await assert.rejects(action.save("CALL", "+12025550102"), /publication=service-action-unavailable$/)
   }
 })
 

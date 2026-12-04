@@ -3,6 +3,7 @@ import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import { renderToStaticMarkup } from "react-dom/server"
 import * as bookingClientEligibility from "../lib/booking-client-eligibility.ts"
 import * as bookingPolicy from "../lib/booking-policy.js"
 import * as publicServiceEntry from "../lib/public-service-entry.js"
@@ -54,33 +55,20 @@ describe("public booking branded urls", () => {
   })
 })
 
-it("uses the full saved practice address for legal and therapist booking links and lookups", async () => {
-  const prefix = "a".repeat(80)
-  const longSlug = `${prefix}-practice`
-  const practices = new Map([prefix, longSlug].map((slug) => [slug, {
-    id: `id-${slug}`,
-    slug,
-    name: `Practice ${slug}`,
-    bookingPolicy: { enabled: true, publicRosterConfigured: true },
-    serviceTypes: [],
-    fixedLocations: [],
-    memberships: [{ userId: `therapist-${slug}`, user: { name: `Therapist ${slug}` } }],
-    providerBookingPolicies: [{
-      providerUserId: `therapist-${slug}`,
-      practitionerSlug: "same-name",
-      publiclyBookable: true,
-    }],
-  }]))
-  const Link = () => null
-  let viewerUserId = null
-  const pilotPractice = practices.get(longSlug)
+const Link = () => null
+const ChildrenOnly = ({ children }) => children
+
+function publicBookingRenderer(findPractice, currentViewer = () => null) {
   const load = createAppointmentPilotModuleLoader(import.meta.url)
   const appointmentOwnership = load(readFileSync(new URL("../lib/practice-appointment-ownership.ts", import.meta.url), "utf8"), "practice-appointment-ownership.ts")
   const { renderPublicBookingPage } = load(readFileSync(rendererUrl, "utf8"), "public-booking-page.tsx", {
     "next/link": Link,
     "next/navigation": { notFound: () => { throw new Error("not found") } },
     "lucide-react": {},
-    "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => {
+      const viewerUserId = currentViewer()
+      return viewerUserId ? { user: { id: viewerUserId } } : null
+    } },
     "@/lib/booking-client-eligibility": bookingClientEligibility,
     "@/lib/public-booking-entry-channel": publicBookingEntry,
     "@/lib/auth-env": { getAuthSecret: () => "" },
@@ -102,22 +90,45 @@ it("uses the full saved practice address for legal and therapist booking links a
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/practice-payments/booking-card-reserve": cardPolicy,
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
-    "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where }) => {
-      if (where.id === pilotPractice.id && where.memberships?.some.userId === "pilot-owner"
-        && where.memberships?.none?.userId === "pilot-buyer") return pilotPractice
-      return where.publicBookingSlug === "pilot" ? pilotPractice : practices.get(where.slug)
-    } } } },
+    "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where }) => findPractice(where) } } },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/practice-appointment-ownership": appointmentOwnership,
     "@/lib/practice-payments/booking-credits": { listAvailableBookingCredits: async () => [] },
-    "@/components/ui/app-surface": {},
-    "@/components/ui/button": {},
+    "@/components/ui/app-surface": { AppSurface: ChildrenOnly },
+    "@/components/ui/button": { Button: ChildrenOnly },
     "@/app/calendar/actions/booking-publication": {},
     "./[practiceSlug]/booking-picker": {},
     "./public-class-schedule": { PublicClassSchedule: () => null },
     "./booking-replacement-picker": {},
   })
+  return renderPublicBookingPage
+}
+
+it("uses the full saved practice address for legal and therapist booking links and lookups", async () => {
+  const prefix = "a".repeat(80)
+  const longSlug = `${prefix}-practice`
+  const practices = new Map([prefix, longSlug].map((slug) => [slug, {
+    id: `id-${slug}`,
+    slug,
+    name: `Practice ${slug}`,
+    bookingPolicy: { enabled: true, publicRosterConfigured: true },
+    serviceTypes: [],
+    fixedLocations: [],
+    memberships: [{ userId: `therapist-${slug}`, user: { name: `Therapist ${slug}` } }],
+    providerBookingPolicies: [{
+      providerUserId: `therapist-${slug}`,
+      practitionerSlug: "same-name",
+      publiclyBookable: true,
+    }],
+  }]))
+  let viewerUserId = null
+  const pilotPractice = practices.get(longSlug)
+  const renderPublicBookingPage = publicBookingRenderer((where) => {
+    if (where.id === pilotPractice.id && where.memberships?.some.userId === "pilot-owner"
+      && where.memberships?.none?.userId === "pilot-buyer") return pilotPractice
+    return where.publicBookingSlug === "pilot" ? pilotPractice : practices.get(where.slug)
+  }, () => viewerUserId)
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })
   assert.equal(legal.props.practiceName, `Practice ${longSlug}`)
   assert.ok(findElement(legal, (node) => node.type === Link && node.props.href === `/book/${longSlug}/therapists/same-name`))
@@ -151,6 +162,36 @@ it("uses the full saved practice address for legal and therapist booking links a
     assert.equal((await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: prefix } })).props.practiceName,
       `Practice ${prefix}`)
   })
+})
+
+it("keeps a saved Call contact off the public page and direct service link before publication and after withdrawal", async () => {
+  const practice = {
+    id: "call-practice", slug: "call-practice", name: "Call Practice",
+    bookingPolicy: { enabled: false, publicRosterConfigured: true },
+    fixedLocations: [],
+    memberships: [{ userId: "owner", user: { name: "Owner" } }],
+    providerBookingPolicies: [{ providerUserId: "owner", practitionerSlug: "owner", publiclyBookable: true }],
+    serviceTypes: [{
+      id: "service", name: "Phone consultation", bookingRole: "PRIMARY", eligibleProviderIds: [],
+      publicEntryAction: "CALL", publicCallPhone: "+12025550102",
+      variants: [{ id: "call-offer", active: true, clientVisible: true, eligibleProviderIds: [] }],
+    }],
+  }
+  const renderPublicBookingPage = publicBookingRenderer((where) => where.slug === practice.slug ? practice : null)
+  const lookup = { kind: "legal", practiceSlug: practice.slug }
+  const renderPractice = async () => renderToStaticMarkup(await renderPublicBookingPage({ lookup }))
+  const renderDirect = async () => renderToStaticMarkup(await renderPublicBookingPage({
+    lookup, requestedService: "call-offer", requestedSource: "owned-action",
+  }))
+
+  for (const enabled of [false, true, false]) {
+    practice.bookingPolicy.enabled = enabled
+    for (const render of [renderPractice, renderDirect]) {
+      const page = await render()
+      if (enabled) assert.match(page, /href="tel:\+12025550102">Call about Phone consultation/)
+      else assert.doesNotMatch(page, /12025550102|Phone consultation/)
+    }
+  }
 })
 
 it("public booking links keep a recognized first-party source alongside service selection", () => {

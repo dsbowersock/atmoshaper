@@ -11,7 +11,7 @@ export function PublicServiceEntrySettings({ practiceId, manualApproval, service
 }) {
   return (
     <AppSurface title="Public service actions"
-      description="Choose what clients see on your booking page. Request requires manual approval. Call publishes the supplied number.">
+      description="Choose what clients see on your published booking page. Request requires manual approval. Call shares the supplied number.">
       {services.map((service) => (
         <form key={`${service.id}:${service.publicEntryAction}:${service.publicCallPhone}`} action={savePublicServiceEntryAction}
           aria-label={`Public action for ${service.name}`} className="grid gap-3 rounded-md border border-border/70 p-3">

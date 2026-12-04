@@ -745,19 +745,30 @@ test("published service actions send Request through sign-in, current terms, and
   }
 })
 
-test("published service actions can withdraw and republish a Call-only page", async ({ page, baseURL }) => {
+test("published service actions can first publish, withdraw, and republish a Call-only page", async ({ page, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
   if (!baseURL) throw new Error("Public service action Browser QA needs a base URL.")
   test.setTimeout(65_000)
-  const practice = await bookingPolicyPractice(page, baseURL)
+  const practice = await bookingPolicyPractice(page, baseURL, false)
   const bookPath = `/book/${practice.id}`
   const settingsPath = `${practice.settingsPath}&tab=public-page`
+  const phoneHref = "tel:+12025550103"
   try {
-    await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { requireClientAccount: true } })
+    await prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { enabled: false, requireClientAccount: true } })
     await page.goto(settingsPath)
     await main(page).getByRole("button", { name: "Save public page settings" }).press("Enter")
     await expect(main(page).getByText("Public page settings saved.", { exact: true })).toBeVisible()
     await publishServiceAction(page, settingsPath, "Policy massage", "Call", "+1 202 555 0103")
+    const direct = await page.request.get(`${bookPath}?service=${practice.variantId}&source=owned-action`)
+    expect(direct.ok()).toBeTruthy()
+    expect(await direct.text()).not.toContain(phoneHref)
+
+    await main(page).getByRole("button", { name: "Publish booking page", exact: true }).press("Enter")
+    await expect(main(page).getByText("Booking page published.", { exact: true })).toBeVisible()
+    await page.goto(bookPath)
+    await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveAttribute("href", phoneHref)
+
+    await page.goto(settingsPath)
     await main(page).getByRole("button", { name: "Unpublish booking page" }).press("Enter")
     await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
     await page.goto(bookPath)
@@ -769,7 +780,7 @@ test("published service actions can withdraw and republish a Call-only page", as
     expect((await serviceActionAvailability(page, practice.id, practice.variantId)).status()).toBe(400)
     await page.context().clearCookies()
     await page.goto(bookPath)
-    await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveAttribute("href", "tel:+12025550103")
+    await expect(main(page).getByRole("link", { name: "Call about Policy massage" })).toHaveAttribute("href", phoneHref)
     await expect(main(page).getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0)
     await expect(main(page).getByRole("button", { name: /^(Choose time|Continue)$/ })).toHaveCount(0)
   } finally {

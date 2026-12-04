@@ -151,13 +151,17 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const legalBookingPath = legalPublicBookingPath(practice)
   const activeBookingPath = publicBookingPathForPractice(practice)
-  // A saved link remains unavailable to share when its practice loses scheduling access.
-  const canShareBooking = published && !privatePilot && Boolean(legalBookingPath)
+  // Owners can prepare a draft after saving its roster. Sharing still requires publication.
+  const owner = membership.role === "OWNER"
+  const publicBookingAccess = !privatePilot && Boolean(legalBookingPath)
+    && (published || (owner && policy.publicRosterConfigured))
     && await hasPracticeClientScheduling(prisma, practice.id).catch(() => false)
+  const canShareBooking = published && publicBookingAccess
+  const canManageServiceActions = owner && publicBookingAccess
   // Both destinations open the practice-wide picker, including bookings without a fixed location.
   const canShareSocialBooking = canShareBooking && canManagePracticePolicy
     && locationAccess.view.allLocations && locationAccess.change.allLocations && canChangeCalendarLocation(locationAccess, null)
-  const publicServiceOffers = canShareBooking ? practice.serviceTypes.flatMap((service) => {
+  const publicServiceOffers = canManageServiceActions || canShareSocialBooking ? practice.serviceTypes.flatMap((service) => {
     if (!service.clientVisible || service.bookingRole !== "PRIMARY") return []
     const offers = service.variants.filter((variant) => variant.clientVisible && practice.memberships.some(({ userId }) =>
       isPublicBookingProvider(policy.publicRosterConfigured, providerPolicyByUserId.get(userId))
@@ -655,7 +659,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           )}
-          {membership.role === "OWNER" && canShareBooking && publicServiceOffers.length > 0 && (
+          {canManageServiceActions && publicServiceOffers.length > 0 && (
             <PublicServiceEntrySettings practiceId={practice.id} manualApproval={policy.approvalMode === "MANUAL"}
               services={publicServiceOffers.map(({ service }) => service)} />
           )}
