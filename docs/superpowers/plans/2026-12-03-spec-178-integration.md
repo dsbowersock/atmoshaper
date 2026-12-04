@@ -263,6 +263,16 @@ Staff, signed-in clients, and guests with the existing booking capability can re
 
 Both Chromium projects passed the new progress journey and six existing self-service and rescheduling cases passed. The source also passed 109 focused checks, the desktop and mobile Calendar fixture, TypeScript, lint, Prisma, and fresh and upgrade migrations. Both device cases passed on the integrated head, and its independent run passed 109 focused tests and 162 CI harness checks. The disposable baseline upgraded through 87 migrations. #215 started because #210 and #214 are integrated. The future #222 merge will apply its location-specific access to the existing Calendar progress checks.
 
+### Batch 18 · Calendar access by role and location
+
+**Integrated head** `96ef90e3a49f8d1ef9ed376588101079b643ccef` · **Ticket** #222
+
+Owners can set role defaults and individual grants for Calendar visibility and booking changes, with selected or all fixed locations and explicit access to unassigned items. Practices retain their existing access until configured. Staff reads and writes recheck current access. The role scope covers check-in, service start, and generic staff waitlist sends and withdrawals.
+
+Eight desktop and mobile cases passed, including fixed-location contention, stale forms after revocation, read-only progress, and restored staff-offer permissions. The source passed 337 focused tests and all 162 CI harness checks covering 35 specs and 70 pairs, TypeScript, lint, Prisma, and fresh and upgrade migrations through 88. Independent integration passed 99 focused tests, 162 harness checks, Prisma, and the disposable baseline upgrade. The integrated permissions and progress browser run passed all four device cases after scoping a pending-booking assertion to the visible receipt. Square provider checks used inert fixtures.
+
+#223 can start because #203 and #222 are integrated. #215 and #188 remain in progress.
+
 ## Review receipts
 
 Draft PR #237 opened at `db0956136636544d09efce9202e5f36f7ace673d`. Codex completed its initial review with zero findings. CodeRabbit reported the exact range from `dc1b0b3079f5227444f11a68807a250cf7b25e67` to that head. Its 30 selected paths matched the full Git range. Its six findings concern cancellation terms, guest-link navigation, booking-detail refresh and recovery, and carrying the rebooking choice through authentication. These findings are pending a grouped correction.
@@ -287,4 +297,4 @@ Codex completed review of the 154-path head `6b46a1ce0459008ef0a2afbd87b72700491
 
 At `6b46a1ce`, Code quality, Browser build, both Android jobs, and browser lanes 1 and 4 passed. Lanes 2 and 3 were cancelled when the newer `7266803a` workflow started. The latter publishes 19 tested sub-issues and its CI is running. Codex completed review of the 198-path head and found that unavailable unsent openings can repeatedly occupy the bounded delivery recovery batch. This follow-up remains open. [Codex finding](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4794106239) · [Current CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862781) · [Current Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47245862885)
 
-#222 is held at candidate `920b6c8d` while its isolated correction preserves both the current-owner and Calendar location predicates in Square receipt detail and applies Calendar visibility to Square fee actions. Its independent local merge will follow the defensive regression checks and integration with #210.
+The #222 pre-merge validation held candidate `920b6c8d` because the Square detail query could lose the current-owner predicate and fee actions could bypass current Calendar visibility. Commit `9125af0f` preserves both receipt predicates and rechecks location under the fee lock. Both focused regressions failed before the correction and passed after it. The corrected #222 implementation and its #210 scope changes are integrated at `96ef90e3`.
