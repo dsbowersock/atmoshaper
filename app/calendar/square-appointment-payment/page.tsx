@@ -1,3 +1,4 @@
+import { AppointmentRefundPanel } from "../appointment-refund-panel"
 import { FixedLocationDetails } from "@/app/book/fixed-location-details"
 import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import Link from "next/link"
@@ -125,6 +126,8 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       {fees.map((fee) => <Link key={fee.id} className="block underline"
         href={NO_SHOW_FEE_PAYMENT_PATH + "?appointment=" + encodeURIComponent(fee.id)}>Review fee · {fee.serviceName ?? "Appointment"}</Link>)}
       {receipt?.paidAt && <p role="status">Square confirmed payment to {receipt.sellerName}.</p>}
+      {practiceId && receipt?.paidAt && <AppointmentRefundPanel userId={userId} practiceId={practiceId}
+        appointmentId={appointment.id} provider="square" />}
       {receipt?.orderCanceledAt && !receipt.paidAt && <p role="status">Square confirmed the original checkout was canceled without payment.</p>}
       {checkoutPending && <p role="status">Square has yet to confirm this payment.</p>}
       {checkoutPending && <form action={checkSquareAppointmentStatus}>
