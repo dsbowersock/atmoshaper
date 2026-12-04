@@ -343,6 +343,16 @@ Both device journeys passed on the exact candidate. They covered contention, an 
 
 #208 can start. #199 and the fixed-venue waitlist remain active.
 
+### Batch 26 · Individual fixed venues on the appointment waitlist
+
+**Integrated head** `5c92c58643005f08b077cdbbab0cf57fa9c05c75` · **Acceptance** #178, building on #179, #188, #193, and #222
+
+An entry can require a published fixed venue or prefer one and accept a qualifying alternative. Matching checks current hours and occupancy. The offered venue and publication version must still match when a client claims or moves an appointment. Staff actions recheck current grants for the actual offer venue. Legacy practice-level preferences and existing notice keys retain their original behavior.
+
+Six final Chromium cases passed across desktop and mobile on `52a839b3`, including venue ranking, first-come and timed guest claims, concurrent shared capacity, revocation, and publication changes. Six earlier device cases passed account and guest replacement confirmation and decline. Two earlier mobile fixture failures involved a hidden duplicate and the synthetic SMTP worker lifetime. Both passed after correction. The source also passed 262 focused and CI harness checks, TypeScript, lint, Prisma, and fresh and populated upgrades through 96 migrations. The integrated source and fixtures match the tested candidate. The independent rerun passed 214 focused and harness checks after retrying Chromium through the approved local path.
+
+This completes an acceptance item in the parent specification. The count remains 28 tested sub-issues. #199 and #208 continue, and #191 can start independently.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -400,3 +410,7 @@ The complete local CI unit suite at published `6c27bbb6` passed 6,317 tests with
 Published `da6498afa052adaa6e84aa0b817d10366d965b96` brought #194 and the four corrections to PR #237. Codex completed the exact follow-up with zero findings. The eight earlier Codex threads were resolved after verifying their integrated fixes. The trusted check then reported incomplete CodeRabbit coverage. The previous hosted Browser QA, Code quality, and Android Home retry were cancelled by the new push. The current hosted Browser build and isolated offline-browser job passed, with the remaining jobs running when this receipt was recorded. [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47254739169) · [Current hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254980)
 
 The full local CI unit suite on `da6498af` passed 6,321 tests with 10 environment-dependent skips. Both hosted Android journeys passed on the same head. [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254981)
+
+Hosted Code quality and Browser QA lanes 1–3 also passed at `da6498af`. Lane 4 had spent more than 19 minutes installing Chromium when the next tested batch was prepared. The workflow run and its next exact-head retry remain the evidence for that lane. [Browser lane 4](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254980/job/144779219255)
+
+The combined local unit run at `b730a331` exposed an unresolved class-group payment dependency in the Calendar role-denial fixture. The fixture now records class seller and booking-policy reads and still asserts a denied request reads only its membership. All 14 cases in the affected file passed on retry. The correction changes only the compiled fixture and this receipt.
