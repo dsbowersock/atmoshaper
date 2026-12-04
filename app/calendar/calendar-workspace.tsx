@@ -670,6 +670,9 @@ export function CalendarWorkspace({
       onColorModeChange={updateColorMode}
       onDayBoundsChange={updateDayBounds}
       onSlotDensityChange={updateSlotDensity}
+      savedViewControls={scope === "practice" && savedViews && selectedPracticeId && (
+        <SavedCalendarViews data={savedViews} practiceId={selectedPracticeId} date={selectedDate ? localCalendarDate(selectedDate) : initialDate} range={range} />
+      )}
     />
   ), [
     activeSavedView,
@@ -680,12 +683,16 @@ export function CalendarWorkspace({
     effectiveProviderViewMode,
     gotoDate,
     hasMultipleProviders,
+    initialDate,
     showPractice,
     showPersonal,
     navigate,
     providers,
     range,
+    savedViews,
+    scope,
     selectedDate,
+    selectedPracticeId,
     selectedProvider?.id,
     setCalendarRange,
     showCancelledEvents,
@@ -721,11 +728,8 @@ export function CalendarWorkspace({
           }}
           practiceUnavailable={practiceUnavailable} loading={personal.loading || showPersonal && !visibleWindow.start} error={personal.error} refresh={personal.refresh}
           recordCursor={personal.data?.recordCursor} appointmentCursor={personal.data?.appointmentCursor} more={personal.more} />
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/70 bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
+        <div className="flex shrink-0 items-center border-b border-border/70 bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
           {toolbarControls}
-          {scope === "practice" && savedViews && selectedPracticeId && (
-            <SavedCalendarViews data={savedViews} practiceId={selectedPracticeId} date={selectedDate ? localCalendarDate(selectedDate) : initialDate} range={range} />
-          )}
         </div>
         {unavailableSavedView && (
           <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
@@ -778,6 +782,7 @@ function CalendarToolbarControls({
   onColorModeChange,
   onDayBoundsChange,
   onSlotDensityChange,
+  savedViewControls,
 }: {
   range: string
   viewTitle: string
@@ -804,6 +809,7 @@ function CalendarToolbarControls({
   onColorModeChange: (checked: boolean) => void
   onDayBoundsChange: (startMinute: number | null, endMinute: number | null) => void
   onSlotDensityChange: (density: string) => void
+  savedViewControls?: React.ReactNode
 }) {
   const rangeLabel = RANGE_LABELS.find(([value]) => value === range)?.[1] ?? "Week"
   const providerViewLabel = PROVIDER_VIEW_LABELS.find(([value]) => value === providerViewMode)?.[1] ?? "Only me"
@@ -867,6 +873,7 @@ function CalendarToolbarControls({
         </>
       ) : null}
       <CalendarDisplaySettings {...settingsProps} />
+      {savedViewControls}
     </div>
   )
 }

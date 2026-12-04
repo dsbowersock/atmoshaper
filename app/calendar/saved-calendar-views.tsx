@@ -2,9 +2,9 @@
 
 import { useActionState, useId } from "react"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { SAVED_CALENDAR_VIEW_NAME_LENGTH, SAVED_CALENDAR_VIEW_RANGES, type ActiveCalendarSavedView, type CalendarSavedView, type CalendarSavedViewOptions } from "@/lib/calendar-saved-views"
 import { changeSavedCalendarView } from "./saved-view-actions"
 
@@ -31,11 +31,15 @@ export function SavedCalendarViews({ data, practiceId, date, range }: {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {options && (
-        <Popover>
-          <PopoverTrigger asChild>
+        <Dialog>
+          <DialogTrigger asChild>
             <Button type="button" size="sm" variant="calendar" className="h-10">Saved views</Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="grid max-h-[min(70dvh,32rem)] w-72 max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto">
+          </DialogTrigger>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg">
+            <DialogHeader>
+              <DialogTitle>Saved Calendar views</DialogTitle>
+              <DialogDescription>Open a saved view or save a range with filters.</DialogDescription>
+            </DialogHeader>
             <form action="/calendar" method="get" className="grid gap-1">
               {context}
               {views.map(({ id, name }) => (
@@ -64,8 +68,8 @@ export function SavedCalendarViews({ data, practiceId, date, range }: {
               </form>
             )}
             {message && <p role="status" className="text-sm text-destructive">{message}</p>}
-          </PopoverContent>
-        </Popover>
+          </DialogContent>
+        </Dialog>
       )}
       {(active || missing) && (
         <form action="/calendar" method="get" className="flex min-w-0 items-center gap-2">

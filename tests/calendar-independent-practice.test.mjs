@@ -18,6 +18,7 @@ import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
 import * as appointmentProgress from "../lib/appointment-progress.js"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
+import * as savedViews from "../lib/calendar-saved-views.ts"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 
@@ -237,6 +238,10 @@ function fixturePage(app) {
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/appointment-progress": appointmentProgress,
     "@/lib/calendar-preferences": calendarPreferences,
+    "@/lib/calendar-saved-views": savedViews,
+    "@/lib/calendar-saved-view-options": { loadSavedCalendarViewOptions: async (_db, _practiceId, _scope, providers) => ({
+      providers, locations: [], resources: [],
+    }) },
     "@/lib/calendar-workspace": calendarWorkspace,
     "@/lib/appointment-series-display": { appointmentSeriesPath },
     "@/lib/mobile-practice-visits": mobilePracticeVisits,

@@ -121,7 +121,7 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
 
     await prisma.practiceMembership.delete({ where: { practiceId_userId: { practiceId, userId: staff.id } } })
     await staffPage.goto(agendaPath)
-    await expect(staffPage.getByRole("heading", { name: "Calendar is temporarily unavailable" })).toBeVisible()
+    await expect(appointment("Calendar is temporarily unavailable")).toBeVisible()
     await expect(controls).toHaveCount(0)
   } finally {
     await staffContext.close()

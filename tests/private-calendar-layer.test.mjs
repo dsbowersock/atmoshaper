@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm"
 import { compileCommonJsModule, createElement, findElement, findElements, passThroughElement } from "./helpers/compiled-module.mjs"
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "../lib/private-calendar-layer.js"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
+import { matchesCalendarView } from "../lib/calendar-saved-views.ts"
 import * as display from "../lib/calendar-display.js"
 import { parsePersonalCalendarRequest } from "../lib/wellness-calendar-view.js"
 
@@ -104,6 +105,7 @@ test("actual calendar hides disabled private sources and prevents their drag cal
     "@/app/calendar/actions": { rescheduleCalendarEventAction: (input) => writes.push(input), saveCalendarPreferencesAction: (input) => writes.push(input) },
     "@/components/wellness/use-private-calendar-layer": { usePrivateCalendarLayer: ({ enabled }) => ({ key: "current", data: enabled ? data(["private"]) : null, loading: false, error: null }) },
     "@/components/wellness/private-calendar-record-details": pass, "@/lib/private-calendar-layer": { buildPrivateCalendarEvents, isPrivateCalendarEvent }, "./calendar-source-controls": { CalendarSourceControls: SourceControls },
+    "./saved-calendar-views": pass, "@/lib/calendar-saved-views": { matchesCalendarView },
     "@/lib/appointment-progress": {}, "./appointment-progress-dialog": pass, "./mobile-visit-calendar-details": pass,
     "@/lib/calendar-display": display, "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
   }
