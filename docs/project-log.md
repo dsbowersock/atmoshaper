@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 3 ordinary approval confirmations
+
+Integrated the review correction at `f1b3d90f`. Staff approval confirms an ordinary booking group after every appointment and Calendar reservation is confirmed. The migration repairs matching legacy groups, which restores their scoped attendance links and eligible notices. Desktop and mobile verified new approvals, historical recovery, and delivery replay. [Review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 phased room use
 
 Integrated #192 at `f2b01809`. Practices can schedule a move between two rooms and choose whether to release the first room at the move or keep it through cleanup. The provider remains reserved for the full service. Both devices verified actual room allocations, unavailable provider time, and contention for the released room. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
