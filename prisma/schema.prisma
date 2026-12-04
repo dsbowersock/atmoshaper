@@ -395,6 +395,12 @@ enum CalendarClassEnrollmentStatus {
   CANCELLED
 }
 
+enum CalendarClassGroupStatus {
+  PENDING
+  PAID
+  EXPIRED
+}
+
 enum CalendarClassAttendance {
   RESERVED
   CHECKED_IN
@@ -653,6 +659,7 @@ model User {
   createdBookingGroups  BookingGroup[]           @relation("BookingGroupCreator")
   createdBookingWaitlistEntries BookingWaitlistEntry[] @relation("BookingWaitlistCreator")
   instructedCalendarClasses CalendarClass[]       @relation("CalendarClassInstructor")
+  purchasedClassGroups CalendarClassGroupOrder[]
   calendarAuditLogs     CalendarAuditLog[]       @relation("CalendarAuditActor")
   createdNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationActor")
   receivedNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationRecipient")
@@ -3618,6 +3625,7 @@ model CalendarClass {
   serviceBufferAfterMinutes Int?
   servicePriceCents Int?
   serviceCurrency  String?
+  groupSeatPriceCents Int?
   createdAt        DateTime                      @default(now())
   updatedAt        DateTime                      @updatedAt
   event            CalendarEvent                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -3628,6 +3636,7 @@ model CalendarClass {
 
   room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
   enrollments       CalendarClassEnrollment[]
+  groupOrders       CalendarClassGroupOrder[]
 
   @@index([instructorId])
   @@index([enrollmentStatus])
@@ -3639,15 +3648,53 @@ model CalendarClass {
 model CalendarClassEnrollment {
   id               String                  @id @default(cuid())
   classId          String
-  practiceClientId String
+  practiceClientId String?
+  groupOrderId     String?
+  groupPosition    Int?
+  attendeeName     String?
   attendance       CalendarClassAttendance @default(RESERVED)
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
   calendarClass    CalendarClass           @relation(fields: [classId], references: [id], onDelete: Cascade)
-  practiceClient   PracticeClient          @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+  practiceClient   PracticeClient?         @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+  groupOrder       CalendarClassGroupOrder? @relation(fields: [classId, groupOrderId], references: [classId, id], onDelete: Cascade)
 
   @@unique([classId, practiceClientId])
+  @@unique([classId, groupOrderId, groupPosition], map: "CalendarClassEnrollment_group_seat_key")
   @@index([practiceClientId])
+}
+
+// One payer and one Stripe direct charge own every seat in a confirmed group.
+model CalendarClassGroupOrder {
+  id                String                   @id @default(uuid())
+  classId           String
+  purchaserUserId   String?
+  attendeeNames     String[]
+  status            CalendarClassGroupStatus @default(PENDING)
+  seatCount         Int
+  seatPriceCents    Int
+  amountCents       Int
+  merchantId        String
+  merchantAccountId String
+  sellerIdentityKey String
+  sellerName        String
+  statementDescriptor String
+  livemode          Boolean
+  checkoutOrigin    String
+  dispatchBy        DateTime
+  expiresAt         DateTime
+  dispatchStartedAt DateTime?
+  sessionId         String?                  @unique
+  paymentIntentId   String?                  @unique
+  paidAt            DateTime?
+  createdAt         DateTime                 @default(now())
+  calendarClass     CalendarClass            @relation(fields: [classId], references: [id], onDelete: Restrict)
+  purchaser         User?                    @relation(fields: [purchaserUserId], references: [id], onDelete: SetNull)
+  enrollments       CalendarClassEnrollment[]
+
+  @@unique([classId, id])
+  @@index([classId, status])
+  @@index([purchaserUserId, classId])
 }
 
 model CalendarResourceBooking {

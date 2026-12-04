@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { unstable_rethrow } from "next/navigation"
 import { getCurrentSession } from "@/auth"
-import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, isPublicClassInstructor, lockClassEnrollment, publicClassWhere, staffClassScope } from "@/lib/class-booking"
+import { CLASS_ATTENDANCE_LABELS, classAttendanceWindow, classRosterPath, countClassSeatCommitments, isPublicClassInstructor, lockClassEnrollment, publicClassWhere, staffClassScope } from "@/lib/class-booking"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
 import { appointmentPilotBookingAccess } from "@/lib/practice-payments/pilot-access"
@@ -61,12 +61,12 @@ export async function reserveClassSeat(
       const calendarClass = await tx.calendarClass.findFirst({
         where: { id: classId, ...publicClassWhere(practiceId, new Date()) },
         select: {
-          id: true, instructorId: true, capacity: true,
+          id: true, instructorId: true, capacity: true, groupSeatPriceCents: true,
           serviceBufferBeforeMinutes: true, serviceBufferAfterMinutes: true,
           event: { select: { startsAt: true, endsAt: true } },
         },
       })
-      if (!calendarClass || !await isPublicClassInstructor(tx, practiceId, calendarClass.instructorId, policy?.publicRosterConfigured ?? false)) {
+      if (!calendarClass || calendarClass.groupSeatPriceCents !== null || !await isPublicClassInstructor(tx, practiceId, calendarClass.instructorId, policy?.publicRosterConfigured ?? false)) {
         return unavailable
       }
       const window = classAttendanceWindow(calendarClass)
@@ -79,7 +79,7 @@ export async function reserveClassSeat(
       })
       if (existingSeat) return { status: "reserved" }
 
-      const reserved = await tx.calendarClassEnrollment.count({ where: { classId } })
+      const reserved = await countClassSeatCommitments(tx, classId)
       if (reserved >= calendarClass.capacity) return { status: "full" }
 
       const client = await tx.practiceClient.upsert({
@@ -118,7 +118,7 @@ export async function recordClassAttendance(
       if (!calendarClass) return false
 
       const { count } = await tx.calendarClassEnrollment.updateMany({
-        where: { id: enrollmentId, classId: calendarClass.id, practiceClient: { practiceId } },
+        where: { id: enrollmentId, classId: calendarClass.id, OR: [{ practiceClient: { practiceId } }, { groupOrderId: { not: null } }] },
         data: { attendance },
       })
       return count === 1

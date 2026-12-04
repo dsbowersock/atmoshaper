@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { classSeller, startClassGroupPaymentFixture } from "./class-group-payment-fixture"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("staff publish a class and concurrent client bookings fill only the available seats", async ({ page, browser, context, baseURL }) => {
@@ -414,5 +415,176 @@ test("staff publish a recurring class and manage each occurrence independently",
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: accounts.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: accounts.map(({ id }) => id) } } })
+  }
+})
+
+test("class checkout reserves and settles the whole named group through one original-seller payment", async ({ page, browser, context, baseURL, isMobile }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized() || !process.env.ATMO_SOLO_SWITCH_STRIPE_PORT,
+    "Requires the approved local Browser-QA database and inert Stripe listener.")
+  if (!baseURL) throw new Error("Group class QA needs a base URL.")
+  test.setTimeout(180_000)
+
+  const run = randomUUID()
+  const owner = { id: "class-owner-" + run, name: "Synthetic class owner", email: "class-owner-" + run + "@example.invalid", authSessionVersion: 0 }
+  const buyers = ["A", "B"].map((label) => ({
+    id: `class-buyer-${label}-${run}`, name: "Synthetic payer " + label, email: `class-buyer-${label}-${run}@example.invalid`, authSessionVersion: 0,
+  }))
+  const users = [owner, ...buyers]
+  const practiceId = "group-class-" + run
+  const roomId = "group-room-" + run
+  const classTitle = "Synthetic group mobility"
+  const bookedDate = new Date()
+  bookedDate.setUTCDate(bookedDate.getUTCDate() + 2)
+  bookedDate.setUTCHours(9, 0, 0, 0)
+  const date = bookedDate.toISOString().slice(0, 10)
+  const bookingPath = "/book/" + practiceId
+  const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], timezoneId: "UTC", locale: "en-US" }
+  const customerContexts = await Promise.all(buyers.map(() => browser.newContext(profile)))
+  const payments = await startClassGroupPaymentFixture()
+
+  try {
+    await prisma.$transaction([
+      ...users.map((actor) => prisma.user.create({ data: {
+        ...actor, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({ documentKey: key, documentVersion: version })) },
+      } })),
+      prisma.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Synthetic class studio", timezone: "UTC",
+        bookingPolicy: { create: { allowBookingForOthers: true } },
+        memberships: { create: { userId: owner.id, role: "OWNER" } },
+        availabilityRules: { create: { therapistId: owner.id, dayOfWeek: bookedDate.getUTCDay(), startMinute: 540, endMinute: 720, timezone: "UTC" } },
+        stripeMerchant: { create: {
+          accountId: payments.accountId, sellerIdentityKey: payments.sellerIdentityKey, sellerConfirmedById: owner.id,
+          kind: "EXISTING_STANDARD", livemode: false,
+        } },
+      } }),
+      prisma.calendarResource.create({ data: { id: roomId, practiceId, name: "Synthetic class room" } }),
+      prisma.serviceType.create({ data: {
+        practiceId, name: "Synthetic mobility", durationMinutes: 30, classEligible: true, clientVisible: false,
+        variants: { create: { name: "Class", durationMinutes: 30, priceCents: 1500, currency: "USD" } },
+      } }),
+      prisma.membershipSubscription.create({ data: {
+        userId: owner.id, stripeSubscriptionId: "synthetic-class-sub-" + run, stripeCustomerId: "synthetic-class-customer-" + run,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 60 * 60_000),
+      } }),
+    ])
+    await installSignedInSessionCookie(context, baseURL, owner)
+    await Promise.all(customerContexts.map((account, index) => installSignedInSessionCookie(account, baseURL, buyers[index])))
+    const clients = await Promise.all(customerContexts.map((account) => account.newPage()))
+    await Promise.all(clients.map((client) => payments.intercept(client)))
+    await page.goto(`/calendar/new/class?practice=${practiceId}&startsAt=${date}T09:00`)
+    await page.getByLabel("Class title").fill(classTitle)
+    await page.getByLabel("Room or resource").selectOption(roomId)
+    await page.getByLabel("Capacity").fill("3")
+    await page.getByLabel("Client-facing class").check()
+    await page.getByLabel("Collect the service price per seat through one Stripe checkout for each group.").check()
+    await page.getByRole("button", { name: "Create class" }).click()
+    await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible()
+    const rosterUrl = page.url()
+
+    const names = [["Synthetic Attendee A1", "Synthetic Attendee A2"], ["Synthetic Attendee B1", "Synthetic Attendee B2"]]
+    async function fillGroup(client: Page, attendees: string[]) {
+      await client.getByText("Book class seats", { exact: true }).click()
+      await client.getByRole("button", { name: "Add attendee" }).click()
+      await client.getByLabel("Attendee 1 name").fill(attendees[0])
+      await client.getByLabel("Attendee 2 name").fill(attendees[1])
+      await client.getByLabel("I have each attendee’s permission", { exact: false }).check()
+      await expect(client.getByText("Group total $30.00 USD")).toBeVisible()
+    }
+    const review = (client: Page) => client.getByRole("button", { name: "Review group checkout" })
+    await Promise.all(clients.map(async (client, index) => {
+      await client.goto(bookingPath)
+      await expect(client.getByRole("button", { name: "Reserve a seat", exact: true })).toHaveCount(0)
+      await fillGroup(client, names[index])
+    }))
+    await Promise.all(clients.map((client) => review(client).click()))
+    await expect.poll(async () => (await Promise.all(clients.map(async (client) => (
+      await client.getByRole("heading", { name: "Review class checkout" }).isVisible()
+        || await client.getByText("There are not enough seats for this group.", { exact: false }).isVisible()
+    )))).every(Boolean)).toBe(true)
+    const winner = clients.findIndex((client) => client.url().includes("/book/class-group/"))
+    expect(winner).toBeGreaterThanOrEqual(0)
+    const organizer = clients[winner]
+    const other = clients[1 - winner]
+    const organizerNames = names[winner]
+    const receiptUrl = organizer.url()
+    await expect(other.getByText("No seats were reserved and no payment was collected.", { exact: false })).toBeVisible()
+    await expect(organizer.getByText(classSeller, { exact: true })).toBeVisible()
+    await expect(organizer.getByText("$30.00 USD", { exact: true })).toBeVisible()
+    expect(payments.checkouts.size).toBe(0)
+
+    await other.goto(receiptUrl)
+    await expect(other.getByRole("heading", { name: "Class checkout unavailable" })).toBeVisible()
+    await expect(other.getByText(organizerNames[0], { exact: true })).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(page.getByText("2 seats held for group checkout.", { exact: true })).toBeVisible()
+    await expect(page.getByText(organizerNames[0], { exact: true })).toHaveCount(0)
+
+    const duplicate = await organizer.context().newPage()
+    await duplicate.goto(receiptUrl)
+    await Promise.all([organizer, duplicate].map((client) => client.getByRole("button", { name: "Open Stripe Checkout" }).click()))
+    await Promise.all([organizer, duplicate].map((client) => expect(client.getByRole("heading", { name: "Pay $30.00" })).toBeVisible()))
+    expect(payments.checkouts.size).toBe(1)
+    expect(organizer.url()).toBe(duplicate.url())
+
+    const firstCheckout = [...payments.checkouts.values()][0]
+    expect((await payments.deliver(page, firstCheckout, "checkout.session.completed")).status()).toBe(503)
+    firstCheckout.status = "expired"
+    expect((await payments.deliver(page, firstCheckout, "checkout.session.expired")).status()).toBe(204)
+    await organizer.goto(receiptUrl)
+    await expect(organizer.getByText("No payment was collected and these seats are available to book again.")).toBeVisible()
+    await page.reload()
+    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(page.getByText(/seats held for group checkout/)).toHaveCount(0)
+
+    await other.goto(bookingPath)
+    await fillGroup(other, names[1 - winner])
+    await review(other).click()
+    await other.getByRole("button", { name: "Open Stripe Checkout" }).click()
+    await expect(other.getByRole("heading", { name: "Pay $30.00" })).toBeVisible()
+    expect(payments.checkouts.size).toBe(2)
+    const current = [...payments.checkouts.values()][1]
+    expect((await payments.deliver(page, current, "checkout.session.completed", "acct_AnotherMerchant")).status()).toBe(204)
+    current.status = "paid"
+    current.amountReceived = 1500
+    expect((await payments.deliver(page, current, "checkout.session.completed")).status()).toBe(503)
+    expect((await payments.deliver(page, firstCheckout, "checkout.session.completed")).status()).toBe(204)
+    await page.reload()
+    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+
+    current.amountReceived = 3000
+    const results = await Promise.all([
+      payments.deliver(page, current, "checkout.session.completed"),
+      payments.deliver(page, current, "checkout.session.completed"),
+      other.goto(new URL(current.returnPath, baseURL).href),
+    ])
+    expect(results.slice(0, 2).map((response) => response?.status())).toEqual([204, 204])
+    await expect(other.getByRole("heading", { name: "Class group receipt" })).toBeVisible()
+    await expect(other.getByText("Payment confirmed. All 2 seats are reserved.")).toBeVisible()
+    await expect(other.getByText("$30.00 USD", { exact: true })).toBeVisible()
+    await page.goto(rosterUrl)
+    await expect(page.getByText("2 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(page.getByLabel("Attendance", { exact: true })).toHaveCount(2)
+    for (const attendee of names[1 - winner]) await expect(page.getByText(attendee, { exact: true })).toBeVisible()
+    for (const attendee of organizerNames) await expect(page.getByText(attendee, { exact: true })).toHaveCount(0)
+    for (const buyer of buyers) await expect(page.getByText(buyer.name, { exact: true })).toHaveCount(0)
+    await expect(page.getByText("$30.00 USD", { exact: true })).toHaveCount(0)
+    const firstAttendance = page.getByRole("listitem").filter({ hasText: names[1 - winner][0] })
+    await firstAttendance.getByLabel("Attendance").selectOption("ATTENDED")
+    await firstAttendance.getByRole("button", { name: "Save attendance" }).click()
+    await expect(firstAttendance.getByText("Attendance saved.", { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(firstAttendance.getByLabel("Attendance")).toHaveValue("ATTENDED")
+  } finally {
+    await Promise.all(customerContexts.map((account) => account.close()))
+    try {
+      await prisma.calendarClassGroupOrder.deleteMany({ where: { calendarClass: { event: { practiceId } } } })
+      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+      await prisma.practice.deleteMany({ where: { id: practiceId } })
+      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+    } finally {
+      await payments.close()
+    }
   }
 })

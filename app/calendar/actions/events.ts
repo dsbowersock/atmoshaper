@@ -455,6 +455,7 @@ async function createClassMutation(formData: FormData) {
   const roomResourceId = fieldString(formData, "roomResourceId")
   const capacity = Number(fieldString(formData, "capacity"))
   const clientVisible = fieldBoolean(formData, "clientVisible")
+  const paidGroup = fieldBoolean(formData, "paidGroup")
   const practice = await getPracticeOrThrow(practiceId)
 
   await assertPracticeTherapist(practiceId, instructorId)
@@ -478,6 +479,12 @@ async function createClassMutation(formData: FormData) {
 
   const serviceVariant = await getServiceVariantForScheduling({ practiceId, serviceVariantId, providerUserId: instructorId, classEligible: true })
   const snapshot = serviceSnapshotForCreate(serviceVariant)
+  if (paidGroup) {
+    const { validClassGroupSeatPrice } = await import("@/lib/practice-payments/class-group-checkout")
+    if (!clientVisible || !validClassGroupSeatPrice(snapshot.servicePriceCents, snapshot.serviceCurrency)) {
+      throw new ClassPublicationError("Publish the class with a service variant that has a supported USD price per seat.")
+    }
+  }
   const reservations = (series?.sessions ?? [{ date: firstStart.slice(0, 10), startsAt: classStart }])
     .map(({ date, startsAt: sessionStart }) => {
       const startsAt = new Date(+sessionStart - snapshot.serviceBufferBeforeMinutes * 60_000)
@@ -495,6 +502,13 @@ async function createClassMutation(formData: FormData) {
       operator: { userId, roles: PRACTICE_SCHEDULING_ROLES },
     })
     await assertCalendarLocationChange(tx, practiceId, userId, null)
+    if (paidGroup) {
+      const { canPublishClassGroupPayment } = await import("@/lib/practice-payments/class-group-service")
+      const policy = await tx.bookingPolicy.findUnique({ where: { practiceId }, select: { allowBookingForOthers: true } })
+      if (!policy?.allowBookingForOthers || !await canPublishClassGroupPayment(practiceId, tx)) {
+        throw new ClassPublicationError("This practice needs booking for others and a confirmed Stripe seller to publish paid seats.")
+      }
+    }
     if (series) {
       const currentPractice = await tx.practice.findUnique({ where: { id: practiceId }, select: { timezone: true } })
       if (currentPractice?.timezone !== practice.timezone) {
@@ -542,6 +556,7 @@ async function createClassMutation(formData: FormData) {
           roomResourceId: room?.id,
           roomResource: room?.name,
           clientVisible,
+          ...(paidGroup ? { groupSeatPriceCents: snapshot.servicePriceCents } : {}),
           ...snapshot,
         },
       })
