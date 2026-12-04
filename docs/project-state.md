@@ -4,7 +4,7 @@
 
 The first scoped CodeRabbit review on draft #237 completed all 55 selected paths at `1fcea729`. The trusted review check then counted 369 uncovered paths. The 93-path follow-up was rate-limited before it ran. The integration includes the grouped correction source `97a48de6` and awaits the remaining reviewed ranges and coverage of the correction. All five provider acceptance tickets remain open for approved test access. [Completed first review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192013824) · [Coverage check](https://github.com/dsbowersock/atmoshaper/actions/runs/47369321439)
 
-The corrections keep active waitlist entries accessible, preserve expiry and location matching, retry temporarily blocked recipients, bound notice recovery, and let staff pick either occurrence of a repeated time supported by the venue. All 191 focused tests passed. Desktop and mobile passed staff permissions, repeated time, and channel tests on the staff candidate. Desktop timed advancement passed. Mobile advancement awaits the CI-built app after a development-server restart interrupted its first navigation.
+The corrections keep active waitlist entries accessible, preserve expiry and location matching, retry temporarily blocked recipients, bound notice recovery, and let staff pick either occurrence of a repeated time supported by the venue. All 191 focused tests passed. Desktop and mobile passed staff permissions, repeated time, and channel tests on the staff candidate. Desktop timed advancement passed. Mobile timed advancement passed on the verified CI-built app after the existing assertion was scoped to the visible main landmark.
 
 ## December 4 scheduling and booking integration
 

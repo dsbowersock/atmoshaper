@@ -113,7 +113,7 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     await expect.poll(recipients, { timeout: 15_000 }).toEqual([oldest.email, higherPrice.email])
     const secondLink = await openingLink(1)
     await secondRecipient.goto(secondLink)
-    await expect(secondRecipient.getByText(/Reserved for you until/)).toBeVisible()
+    await expect(secondRecipient.getByRole("main").getByText(/Reserved for you until/)).toBeVisible()
 
     await expireOffer(0, secondLink)
     const sweepPath = "/api/appointments/waitlist/advance-offers"
