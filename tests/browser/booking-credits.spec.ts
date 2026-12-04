@@ -315,11 +315,12 @@ function giftBookingCase(title: string, approvalMode: "AUTO_CONFIRM" | "MANUAL")
         await expect(clientMain.getByText("$28.00 from Manual gift reserved. $44.00 due for this service. $0.00 gift credit remaining after booking.")).toBeVisible()
 
         await payment.moveClockTo(new Date(+startsAt - 35 * 60_000))
-        // Both requests can discover the same hold before the database grants its row lock.
-        const responses = await Promise.all([client.request.get(pendingBooking), client.request.get(pendingBooking)])
-        for (const response of responses) {
-          expect(await response.text()).toContain("This booking hold ended.")
+        // The server clock updates asynchronously. Race two reads until both see the expired hold.
+        async function seesExpiredHold() {
+          const response = await client.request.get(pendingBooking)
+          return response.ok() && (await response.text()).includes("This booking hold ended.")
         }
+        await expect.poll(() => Promise.all([seesExpiredHold(), seesExpiredHold()])).toEqual([true, true])
         await client.goto(pendingBooking)
         await expect(clientMain.getByText("$28.00 returned to Manual gift.")).toBeVisible()
         const gift = await prisma.bookingCredit.findFirstOrThrow({ where: { practiceId, purchaseReference: "synthetic-manual-gift" } })
