@@ -125,6 +125,19 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
     await expect(staffPage.getByText("Some filters in this saved view are no longer available.")).toBeVisible()
     for (const title of ["Updated matching appointment", "Wrong staff", "Wrong location", "Wrong resource"]) await expect(appointment(title)).toHaveCount(0)
 
+    // Jump past the loaded range while the saved filters remain unavailable.
+    const historicalAgenda = new URL(agendaPath, baseURL)
+    historicalAgenda.searchParams.set("date", "2000-06-10")
+    await staffPage.goto(historicalAgenda.href)
+    const historicalRange = staffPage.getByRole("button", { name: /^Date .*\b2000\b/ })
+    await expect(historicalRange).toBeVisible()
+    await expect(async () => {
+      if (await historicalRange.isVisible()) await staffPage.getByRole("button", { name: "Today", exact: true }).click()
+      await expect(historicalRange).toHaveCount(0, { timeout: 1_000 })
+    }).toPass({ timeout: 8_000 })
+    await expect(staffPage.getByText("Some filters in this saved view are no longer available.")).toBeVisible()
+    await expect(staffPage.getByText("Loading practice schedule for this date…")).toHaveCount(0)
+
     await prisma.practiceMembership.delete({ where: { practiceId_userId: { practiceId, userId: staff.id } } })
     await staffPage.goto(agendaPath)
     await expect(appointment("Calendar is temporarily unavailable")).toBeVisible()

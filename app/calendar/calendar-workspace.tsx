@@ -205,7 +205,7 @@ export function CalendarWorkspace({
   const routeNavigationPending = useRef(false)
   // All navigation paths report their complete visible range through datesSet.
   // Never display a bookable practice grid outside the server-read snapshot.
-  const practiceRangePending = Boolean(showPractice && loadedPracticeWindow && visibleWindow.start
+  const practiceRangePending = Boolean(showPractice && !unavailableSavedView && loadedPracticeWindow && visibleWindow.start
     && !(Date.parse(visibleWindow.start) >= Date.parse(loadedPracticeWindow.start)
       && Date.parse(visibleWindow.end) <= Date.parse(loadedPracticeWindow.end)))
   const appointmentProgressTrigger = useRef<HTMLButtonElement | null>(null)
@@ -388,7 +388,7 @@ export function CalendarWorkspace({
     // Apply the incoming route before comparing its new snapshot with the old
     // visible grid. Otherwise an external date change can request itself back.
     if (routeNavigationPending.current) return
-    if (!practiceRangePending || unavailableSavedView) { requestedPracticeRange.current = ""; return }
+    if (!practiceRangePending) { requestedPracticeRange.current = ""; return }
     if (!selectedDate || !selectedPracticeId) return
     const requestKey = `${selectedPracticeId}:${scope}:${visibleWindow.start}:${visibleWindow.end}`
     if (requestedPracticeRange.current === requestKey) return
@@ -400,7 +400,7 @@ export function CalendarWorkspace({
     // owner so an abandoned request cannot intercept a later explicit route.
     pendingRouteIntent.current = { key: `${scope}:${date}`, date: dateIntent.current, scope: scopeIntent.current }
     router.replace(`/calendar?${query}`, { scroll: false })
-  }, [activeSavedView, practiceRangePending, selectedDate, selectedPracticeId, scope, router, unavailableSavedView, visibleWindow.start, visibleWindow.end])
+  }, [activeSavedView, practiceRangePending, selectedDate, selectedPracticeId, scope, router, visibleWindow.start, visibleWindow.end])
 
   const updateProviderViewMode = useCallback((value: string) => {
     const nextMode = hasMultipleProviders ? value : "only-me"
