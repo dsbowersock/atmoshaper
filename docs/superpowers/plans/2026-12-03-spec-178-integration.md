@@ -533,6 +533,10 @@ The published `99e9fe26` head passed 6,356 local unit tests with 10 environment-
 
 #217 has started from the shared Stripe deposit policy. #189 continues its quote replay and provider eligibility corrections, and #218 is checking the pass redemption journey.
 
+Published `00ef106b7b528949becd1e34308c80283bd9899a` with 44 tested sub-issues. The package and Stripe deposit browser cases passed locally. The hosted browser inventory at that head contains 51 specs and 102 device assignments. Both deposit assignments are being added in the next batch. [Published CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681345) · [Hosted Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47276681331)
+
+The full local run at `ede63167` passed 6,358 tests with 10 environment-dependent skips and two failures. The concurrent-package staff page uses the request-scoped Server Component session helper, and the fixture now lists the route in its explicit proof inventory. All 10 session proof checks passed on retry. An inherited timer font case also hit a Chromium screenshot interruption. The pinned isolated retry is pending. Browser lanes 1, 3, and 4 passed on the preceding `99e9fe26` head. Lane 2 was cancelled by the newer push.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
