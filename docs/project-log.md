@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## December 4 Outlook export recovery review correction
+
+Codex found that a large calendar history could stall an Outlook export batch. Source `a57945dd` sends independent exports first. An unsuccessful recovery scan preserves and rotates the uncertain mapping. A successful scan can permit replay only at the same locked mapping revision. Three negative controls failed on `3c55f23e` and passed after the fix. The joined test run passed 33 cases, including seven on disposable PostgreSQL. All 121 migrations, TypeScript, and scoped lint passed. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)
+
+The CI-built `3c55f23e` application completed the #228 solo-practice switch on desktop and mobile and both-device timed waitlist advancement. The 12 device cases for signed-in and verified-guest earlier-opening replacements passed. A temporary local database transport issue was resolved in the fixture runner. [Browser build](https://github.com/dsbowersock/atmoshaper/actions/runs/47407546196/job/145302017612) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47407547049)
+
 ## December 4 fourth scoped CodeRabbit corrections
 
 CodeRabbit completed 98 paths on `93ffdb9d` across two recorded review batches and reported 45 findings. Combined correction `a37a3c88` addresses 43 findings and moves the import-notice delivery claim closer to the SMTP call. An interruption after that claim still needs delivery reconciliation before retry. Reassigning an existing concurrent package during staff departure requires a separate policy decision about preserving every appointment and resource in the package. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194977221) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194996641) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47403274356)

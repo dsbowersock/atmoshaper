@@ -1,12 +1,18 @@
 # AtmoShaper Project State
 
+## December 4 Outlook export recovery review correction
+
+Codex identified an Outlook pagination limit that held up unrelated exports when a previous creation had an uncertain result. Correction `a57945dd` processes independent creates, moves, and cancellations before a bounded recovery lookup. It keeps the prior mapping and requires evidence from the current mapping revision before retrying a possibly successful create. All 33 focused cases passed, including seven on disposable PostgreSQL and a synthetic Microsoft response that reached the pagination limit. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)
+
+The preceding application build `3c55f23e` passed the complete #228 solo-practice switch and #184 timed waitlist advancement on desktop and mobile. Both Android jobs passed. The Outlook test calendar and Microsoft test registration are approved. Microsoft rejected the personal sign-in for app registration. #231 remains open while access to an account that can register the test app is arranged. [Browser build](https://github.com/dsbowersock/atmoshaper/actions/runs/47407546196/job/145302017612) · [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 fourth scoped CodeRabbit corrections
 
 CodeRabbit completed all 98 selected paths on `93ffdb9d`, including all 70 paths from the preceding correction. The trusted check found 196 paths still awaiting coverage at that head. Codex reported zero findings, and hosted CI and Android passed. [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47403274356) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47400286495)
 
 Combined correction source `a37a3c88` covers waitlist claim and withdrawal recovery, class seats held by booking credit, booking picker state, Calendar cutoffs and focus, and safe Outlook export recovery. All 271 focused checks passed across the regular and disposable database runs. The Calendar browser fixture passed on phone and desktop. The full #228 practice switch also passed on both devices using the prior application build with the updated fixture. The next CodeRabbit scope must cover the correction paths and can include older outstanding paths.
 
-The integrated count remains 53. #231 has approval for a separate Outlook test calendar, and Microsoft connection setup and access through the test browser remain pending. #232 awaits Apple account recovery and a revocable test credential. #233, #234, and #236 still require partner test access. All five tickets stay open and #237 stays draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+The integrated count remains 53. #231 requires a real Outlook acceptance run. #232 awaits Apple account recovery and a revocable test credential. #233, #234, and #236 still require partner test access. All five tickets stay open and #237 stays draft. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
 
 ## December 4 third scoped CodeRabbit corrections
 
