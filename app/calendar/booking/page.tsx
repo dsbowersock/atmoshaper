@@ -316,6 +316,16 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                       <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required
                         defaultValue={policy.waitlistOfferMinutes} />
                     </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistTimedPriority">Timed offer priority</Label>
+                      <select id="waitlistTimedPriority" name="waitlistTimedPriority"
+                        defaultValue={practice.bookingPolicy?.waitlistTimedPriority ?? "LONGEST_WAITING"}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                        <option value="LONGEST_WAITING">Longest waiting</option>
+                        <option value="HIGHEST_SERVICE_PRICE">Highest service price</option>
+                      </select>
+                      <p className="text-sm text-muted-foreground">Price priority uses the primary service price. Equal prices, missing prices, or different currencies use longest waiting.</p>
+                    </div>
                   </fieldset>
                   <Separator />
                   <div className="grid gap-4 md:grid-cols-4">
