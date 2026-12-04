@@ -27,7 +27,10 @@ export function loadAttributionComponent(relativePath) {
       module: record,
       exports: record.exports,
       require(name) {
-        if (name === "next/link") return { __esModule: true, default: ({ children, prefetch: _prefetch, ...props }) => React.createElement("a", props, children) }
+        if (name === "next/link") return { __esModule: true, default: ({ children, ...props }) => {
+          delete props.prefetch
+          return React.createElement("a", props, children)
+        } }
         if (name.startsWith("@/")) return load(path.join(projectRoot, name.slice(2)))
         if (name.startsWith(".")) return load(path.resolve(path.dirname(resolved), name))
         return cachedRequire(name)

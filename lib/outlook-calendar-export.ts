@@ -129,14 +129,24 @@ async function syncExport({
     const existingId = link.providerEventId ?? recoveredEventId
     const uncertainCreate = canHaveUnacknowledgedCreate(link.lastErrorCode)
     const firstDispatch = link.lastErrorCode === CREATE_STARTING && link.updatedAt.getTime() === dispatchReceipt?.getTime()
+    // The receipt timestamp belongs to the first dispatcher for the duration of its request.
+    if (link.lastErrorCode === CREATE_STARTING && !firstDispatch
+      && Date.now() - link.updatedAt.getTime() < EXPORT_TRANSACTION_TIMEOUT_MS) return false
+
     let dispatchAttempted = false
     try {
       const retired = event.status === "CANCELLED" || event.appointment.status === "CANCELLED"
         || event.ownerUserId !== key.userId || event.appointment.therapistId !== key.userId
       if (retired) {
-        // Another run may have dispatched before losing its response. Leave that
-        // intent for a later lookup; an undispatched reservation needs no DELETE.
-        if (!existingId && uncertainCreate && !firstDispatch) return false
+        if (!existingId && uncertainCreate && !firstDispatch) {
+          // Move unresolved retirements to the back of the queue while retaining
+          // the mapping and its exact transaction ID for a later lookup.
+          await tx.externalCalendarEventLink.update({
+            where: { id: link.id },
+            data: { lastErrorCode: CREATE_UNCERTAIN },
+          })
+          return false
+        }
         if (existingId) await adapter.deleteEvent({ ...request, eventId: existingId })
         await tx.externalCalendarEventLink.delete({ where: { id: link.id } })
         return true
@@ -159,10 +169,6 @@ async function syncExport({
           })
           return intent.updatedAt
         }
-        // Let the first dispatcher finish its bounded request before a retry can
-        // treat this receipt as uncertain. A recovered event can update directly.
-        if (link.lastErrorCode === CREATE_STARTING && !firstDispatch
-          && Date.now() - link.updatedAt.getTime() < EXPORT_TRANSACTION_TIMEOUT_MS) return false
         request.signal.throwIfAborted()
         dispatchAttempted = true
         providerEventId = await adapter.createEvent({ ...request, transactionId, ...times })

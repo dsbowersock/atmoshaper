@@ -22,6 +22,12 @@
 4. Recheck Prisma generation and schema validation, changed-file lint, TypeScript, and the provider-disabled build or its shared exact integration check.
 5. Against a disposable PostgreSQL database, exercise cancellation before dispatch, cancellation after a rejected first create, rescheduling beyond the initial export window, and cancellation after an ambiguous create followed by a rejected retry. Verify that the ambiguous mapping is kept for exact-calendar recovery and deletion.
 
+### Export queue correction
+
+Fifteen old, unresolved retirements could fill each export batch indefinitely. The correction moves a retirement to the back of the queue when lookup finds no exact event. It preserves the connection, calendar, and mapping that determine the transaction ID. During the first dispatch window, a concurrent sync leaves the receipt intact even when its lookup finds the event.
+
+The PostgreSQL regression verified that a confirmed sixteenth appointment exports on the next sync, a later recovery deletes the exact retired event, and another connection and its mapping remain intact. All 70 focused Outlook and Google checks passed with synthetic provider behavior after applying 117 migrations to a clean disposable PostgreSQL database. TypeScript and targeted ESLint passed.
+
 ## External acceptance
 
 An approved Entra application registration, authorized synthetic Outlook mailbox, and isolated writable non-default calendar are required. After separate authorization, set `OUTLOOK_CALENDAR_ENABLED`, `OUTLOOK_CALENDAR_CLIENT_ID`, `OUTLOOK_CALENDAR_CLIENT_SECRET`, `OUTLOOK_CALENDAR_REDIRECT_URI`, and `CALENDAR_SYNC_ENCRYPTION_KEY` in the isolated environment. Verify actual consent, selected-calendar view pagination, creation and subsequent updates or cancellation on the intended target, and disconnect. Leave #231 open until this provider-connected journey has been verified.
