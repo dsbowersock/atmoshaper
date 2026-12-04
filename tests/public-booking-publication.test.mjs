@@ -26,6 +26,7 @@ function publicationAction(bookingPolicy) {
     "@prisma/client": { Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } } },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/prisma": { prisma: { $transaction: (mutate) => mutate(tx) } },
+    "@/lib/public-practice-discovery": {},
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-sequences": {
       publicBookingSequenceOptions: async () => ({ options: [{ startsAt: "2026-12-01T15:00:00.000Z" }] }),

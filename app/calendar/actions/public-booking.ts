@@ -6,6 +6,7 @@ import { after } from "next/server"
 import { Prisma } from "@prisma/client"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { getCurrentSession } from "@/auth"
+import { publicBookingEntryChannel } from "@/lib/public-booking-entry-channel"
 import { getAuthSecret } from "@/lib/auth-env"
 import { attendeeBookingAllowed, parseBookingAttendee, type BookingAttendee } from "@/lib/booking-attendee"
 import { appointmentNoticeChoice, type AppointmentNoticeChoice } from "@/lib/appointment-notice-preferences"
@@ -168,6 +169,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
 type PreparedPublicBookingRequest = {
   userId: string | null
   clientIdentity: BookingClientIdentity
+  entryChannel: ReturnType<typeof publicBookingEntryChannel>
   noticeChoice: AppointmentNoticeChoice | null
   practiceId: string
   primaryServiceVariantId: string
@@ -402,11 +404,15 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     ...(fixedLocationId ? { fixedLocationId } : {}),
     ...(mobileVisitAddress ? { mobilePostalCode: mobileVisitAddress.postalCode } : {}),
   }
+  // Entry metadata never participates in booking authority or creates a second request identity.
+  const entryChannel = replacement || waitlistOpeningId || isAppointmentPilotPractice(practiceId) ? null
+    : publicBookingEntryChannel(formData.get("entryToken"), practiceId, getAuthSecret())
   const owner = publicBookingRequestOwner(selection)
   return {
     userId,
     clientIdentity,
     noticeChoice,
+    entryChannel,
     practiceId,
     primaryServiceVariantId,
     addOnServiceVariantIds,
@@ -1427,6 +1433,7 @@ async function createBookingSequenceMutation({
         requestedPressureLevel,
         status: groupStatus,
         ...(couplesBooking && { couplesBooking: true }),
+        ...(publicRequest?.entryChannel && { entryChannel: publicRequest.entryChannel }),
         ...(publicRequest && option.providerOffer && { providerOfferOptionKey: publicRequest.selection.sequenceOptionKey }),
         ...(option.successiveVisit && { successiveVisitOptionKey: sequenceOptionKey(option) }),
         ...(option.concurrentPackage && { concurrentPackageOptionKey: sequenceOptionKey(option), concurrentPackageName: option.concurrentPackage }),

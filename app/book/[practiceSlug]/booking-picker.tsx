@@ -112,6 +112,7 @@ export type BookingOptionModel = {
   mobileVisit?: { providers: string[]; services: string[] }
   appointmentNotices?: { smsEnabled: boolean }
   attendeeBooking?: { guestEmailEnabled: boolean; accountRequiredProviderIds: string[] }
+  entryToken?: string
   initialService?: string
   initialLocationId?: string
   initialProviderId?: string
@@ -1293,6 +1294,7 @@ export function BookingPicker({
                     {successiveSelection && <input type="hidden" name="successiveServices" value={successiveSelection} />}
                     {concurrentSelection && <input type="hidden" name="concurrentServiceVariantIds" value={concurrentSelection} />}
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
+                    {model.entryToken && <input type="hidden" name="entryToken" value={model.entryToken} />}
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? reviewedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
                     {replacement && selectedSequenceOption && (

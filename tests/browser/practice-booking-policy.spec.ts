@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -80,6 +80,10 @@ async function bookingPolicyPractice(ownerPage: Page, baseURL: string, initialHo
 
 async function chooseFirstTime(page: Page, practiceId: string, date: string) {
   await page.goto(`/book/${practiceId}`)
+  await chooseFirstTimeOnCurrentPage(page, date)
+}
+
+async function chooseFirstTimeOnCurrentPage(page: Page, date: string) {
   const chooseTime = main(page).getByRole("button", { name: "Choose time", exact: true })
   await expect(async () => {
     if (!await chooseTime.isVisible()) await main(page).getByRole("button", { name: "Continue", exact: true }).click()
@@ -312,5 +316,108 @@ test("earlier visits still use the provider’s workload allowance", async ({ re
     await prisma.legalAcceptance.deleteMany({ where: { userId: id } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: id } })
     await prisma.user.deleteMany({ where: { id } })
+  }
+})
+
+test("public discovery is an owner opt-in and retains its source through the existing booking flow", async ({ page, browser, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Practice discovery browser QA needs a base URL.")
+  test.setTimeout(150_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const clientContext = await browser.newContext({
+    ...(testInfo.project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
+    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+  })
+  const client = await clientContext.newPage()
+  const settings = `${practice.settingsPath}&tab=public-page`
+  const studio = "Synthetic discovery studio"
+  const brandedPath = `/book/ohio/${practice.id}`
+  const selectedPath = `${brandedPath}?service=${practice.variantId}&source=discovery`
+
+  try {
+    await prisma.practice.update({ where: { id: practice.id }, data: {
+      name: studio, publicBookingStateSlug: "ohio", publicBookingSlug: practice.id,
+      bookingPolicy: { update: { requireClientAccount: true, staffVisibility: "HIDE_STAFF" } },
+    } })
+    await prisma.practiceMembership.create({ data: { practiceId: practice.id, userId: practice.returning.id, role: "STAFF" } })
+    await prisma.serviceType.createMany({ data: [
+      { practiceId: practice.id, name: "Private intake", durationMinutes: 30, clientVisible: false },
+      { practiceId: practice.id, name: "Unstaffed consultation", durationMinutes: 30, eligibleProviderIds: [practice.newcomer.id] },
+      { practiceId: practice.id, name: "Internal add-on", durationMinutes: 30, bookingRole: "ADD_ON" },
+    ] })
+    const excluded = await prisma.serviceType.findMany({ where: { practiceId: practice.id, name: { not: "Policy massage" } } })
+    await prisma.serviceVariant.createMany({ data: excluded.map(({ id }) => ({
+      serviceTypeId: id, name: "Excluded offer", durationMinutes: 30,
+    })) })
+
+    await client.goto("/")
+    await client.getByRole("link", { name: "Find a practice" }).click()
+    await expect(main(client).getByRole("heading", { name: "Find a practice" })).toBeVisible()
+    await expect(main(client).getByText("No practices are listed yet.")).toBeVisible()
+    await installSignedInSessionCookie(clientContext, baseURL, practice.returning)
+    await client.goto(settings)
+    await expect(main(client).getByRole("button", { name: "List in discovery" })).toHaveCount(0)
+    await clientContext.clearCookies()
+
+    await page.goto(settings)
+    await expect(main(page).getByText("Discovery is off.")).toBeVisible()
+    await main(page).getByRole("button", { name: "List in discovery" }).click()
+    await expect(main(page).getByText("Practice discovery enabled.", { exact: true })).toBeVisible()
+
+    await client.goto("/find-a-practice")
+    await expect(main(client).getByRole("heading", { name: studio })).toBeVisible()
+    await expect(main(client)).not.toContainText(/Private intake|Unstaffed consultation|Internal add-on|Synthetic owner/)
+    await main(client).getByLabel("Practice, location, or service").fill("Private intake")
+    await main(client).getByRole("button", { name: "Search" }).click()
+    await expect(main(client).getByText("No bookable practices match this search.")).toBeVisible()
+    await main(client).getByLabel("Practice, location, or service").fill("policy MASSAGE")
+    await main(client).getByRole("button", { name: "Search" }).click()
+    const offer = main(client).getByRole("link", { name: "Policy massage · Standard · 30 min" })
+    await expect(offer).toHaveAttribute("href", selectedPath)
+    await offer.click()
+    const signIn = main(client).getByRole("link", { name: "Sign in" })
+    const callback = new URL((await signIn.getAttribute("href"))!, baseURL).searchParams.get("callbackUrl")
+    expect(callback).toBe(selectedPath)
+
+    await installSignedInSessionCookie(clientContext, baseURL, practice.newcomer)
+    await client.goto(callback!)
+    await expect(main(client).getByRole("heading", { name: studio })).toBeVisible()
+    await chooseFirstTimeOnCurrentPage(client, practice.date)
+    await main(client).getByRole("button", { name: "Book selected time" }).click()
+    await expect(main(client).getByRole("heading", { name: "Appointment confirmed" })).toBeVisible()
+    await main(client).getByRole("link", { name: "Manage booking" }).click()
+    await expect(client).toHaveURL(/\/calendar\/my-bookings\?appointment=/)
+    await expect(main(client).getByText(/Arrival.*10:00\sAM/)).toBeVisible()
+    await expect(prisma.bookingGroup.findFirstOrThrow({ where: { practiceId: practice.id }, select: { entryChannel: true } }))
+      .resolves.toEqual({ entryChannel: "DISCOVERY" })
+
+    await page.goto(`/calendar?practice=${practice.id}&view=practice&date=${practice.date}`)
+    await expect(main(page).locator(".fc-event").filter({ hasText: practice.newcomer.name })).toBeVisible()
+
+    await page.goto(`/calendar/reports?practice=${practice.id}&from=${practice.date}&through=${practice.date}`)
+    const discoverySource = main(page).locator("dl > div").filter({ has: page.getByText("Practice discovery", { exact: true }) })
+    await expect(discoverySource.locator("dd")).toHaveText("1")
+
+    await page.goto(settings)
+    await main(page).getByRole("button", { name: "Remove from discovery" }).click()
+    await expect(main(page).getByText("Practice removed from discovery.", { exact: true })).toBeVisible()
+    await client.goto("/find-a-practice")
+    await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)
+    await client.goto(selectedPath)
+    await expect(main(client).getByRole("heading", { name: studio })).toBeVisible()
+
+    await main(page).getByRole("button", { name: "List in discovery" }).click()
+    await expect(main(page).getByText("Practice discovery enabled.", { exact: true })).toBeVisible()
+    await main(page).getByRole("button", { name: "Unpublish booking page" }).click()
+    await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
+    await expect(main(page).getByText("Discovery is off.")).toBeVisible()
+    await expect(main(page).getByRole("button", { name: "List in discovery" })).toBeDisabled()
+    await client.goto("/find-a-practice")
+    await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)
+    await client.goto(selectedPath)
+    await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)
+  } finally {
+    await clientContext.close()
+    await practice.cleanup()
   }
 })

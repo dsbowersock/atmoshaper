@@ -611,6 +611,16 @@ The worker passed gift credit and adjacent package/pass journeys on both devices
 
 Staff Calendar reports reconcile future bookings, utilization, cancellations, no-shows, booking sources, and repeat appointments within the selected practice-local dates and current Calendar access. Prior past confirmed and completed appointments use the same eligibility as Book again. Independent desktop and mobile Chromium passed four report and real rebooking cases. The combined source passed 82 focused cases, lane inventory, lint, TypeScript, and diff checks. #235 continues independently. [Report verification](2026-12-04-calendar-booking-reports.md)
 
+### Batch 50 · Find bookable practices and services
+
+**Verified integration source** `f9adf9962b1d5fc8fd5e77b2e867003411fe4b43` · **Ticket** #235
+
+Owners opt in separately after publishing a booking page. Discovery checks current scheduling entitlement, the public roster, and client-visible primary offers. Listings show the public practice name, public location label, and eligible services. A matching offer opens its branded booking page and survives sign-in. The usual booking flow rechecks eligibility, times, and terms. A practice-bound first-party source is saved when the booking is created and retained on exact retry. Calendar reports preserve precedence for waitlists, walk-ins, and imports. [Discovery implementation](2026-12-04-practice-discovery.md)
+
+The exact discovery journey passed desktop and mobile Chromium, including owner opt-in, excluded services, booking confirmation, Calendar, report attribution, and withdrawal. The 152 focused tests, TypeScript, targeted lint, Prisma, and all 115 fresh disposable migrations passed. Upgrading the verified 114-migration base applied only the discovery migration. The existing policy remained published with discovery disabled, and its confirmed booking kept a null entry channel.
+
+Independent Codex review of the 26 changed paths found no issues. The inherited staff report passed every role on mobile. Desktop verified owner and staff totals, then Chromium's compositor crashed during the staff access-revocation reload. The same host-level compositor failure coincided with earlier desktop therapist timeouts both before and after the discovery change. The inherited #225 report had already passed both devices, and #235 leaves report scope unchanged. #234 can use the verified first-party attribution. External partner listings and social booking actions remain subject to eligibility and authorized provider verification.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.

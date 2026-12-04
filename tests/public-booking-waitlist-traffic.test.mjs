@@ -1,3 +1,4 @@
+import * as publicBookingEntry from "../lib/public-booking-entry-channel.ts"
 import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-terms.ts"
 import { readProviderBookingWorkload } from "../lib/provider-booking-workload.js"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
@@ -529,6 +530,7 @@ function loadWaitlistAction({
           }
         },
       },
+      "@/lib/public-booking-entry-channel": publicBookingEntry,
       "@/lib/auth-env": { getAuthSecret: () => "" },
       "@/lib/client-booking-access": clientBookingAccess,
       "@/lib/public-booking-url": {

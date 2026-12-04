@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { canEnablePublicPracticeDiscovery } from "@/lib/public-practice-discovery"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import {
@@ -159,10 +160,30 @@ export async function setPublicBookingPublication(formData: FormData) {
     await tx.bookingPolicy.upsert({
       where: { practiceId },
       create: { practiceId, enabled: publish },
-      update: { enabled: publish },
+      update: { enabled: publish, ...(!publish && { discoveryEnabled: false }) },
     })
     return { practice, status: publish ? "published" : "draft" }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 })
+  finishPublication(result.practice, result.status)
+}
+
+/** Discovery is a separate owner opt-in and is cleared when the booking page returns to draft. */
+export async function setPublicPracticeDiscovery(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const choice = fieldString(formData, "discover")
+  if (choice !== "yes" && choice !== "no") notFound()
+  const enabled = choice === "yes"
+
+  const result = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    if (enabled && !await canEnablePublicPracticeDiscovery(tx, practiceId)) {
+      return { practice, status: "discovery-unavailable" }
+    }
+    await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { discoveryEnabled: enabled } })
+    return { practice, status: enabled ? "discovery-enabled" : "discovery-disabled" }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   finishPublication(result.practice, result.status)
 }
 

@@ -15,16 +15,16 @@ test("appointment outcomes, sources, and future commitments reconcile by the pra
       booking("2027-01-05T13:00:00Z", "COMPLETED", "import"),
       booking("2027-01-05T14:00:00Z", "NO_SHOW", "client"),
       booking("2027-01-05T15:00:00Z", "CANCELLED", "waitlist"),
-      booking("2027-01-05T16:00:00Z", "REQUESTED", "client"),
+      booking("2027-01-05T16:00:00Z", "REQUESTED", "discovery"),
       booking("2027-01-06T02:00:00Z", "CONFIRMED", "walkIn", true),
       booking("2027-01-06T05:00:00Z", "CONFIRMED", "staff"),
     ],
     schedules: null,
   })
   assert.deepEqual(report.counts, { total: 5, future: 2, completed: 1, cancelled: 1, noShow: 1, confirmed: 1, requested: 1, repeat: 1 })
-  assert.deepEqual(report.sources, { client: 2, staff: 0, waitlist: 1, walkIn: 1, import: 1 })
+  assert.deepEqual(report.sources, { client: 1, staff: 0, waitlist: 1, walkIn: 1, import: 1, discovery: 1, socialLink: 0, ownedAction: 0 })
   assert.deepEqual(report.futureBookings, [
-    { startsAt: "2027-01-05T16:00:00.000Z", endsAt: "2027-01-05T16:30:00.000Z", status: "REQUESTED", source: "client" },
+    { startsAt: "2027-01-05T16:00:00.000Z", endsAt: "2027-01-05T16:30:00.000Z", status: "REQUESTED", source: "discovery" },
     { startsAt: "2027-01-06T02:00:00.000Z", endsAt: "2027-01-06T02:30:00.000Z", status: "CONFIRMED", source: "walkIn" },
   ])
   assert.deepEqual(report.utilization, { reservedMinutes: 0, scheduledMinutes: null, utilizedMinutes: null })

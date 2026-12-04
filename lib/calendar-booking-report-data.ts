@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { Prisma } from "@prisma/client"
+import type { BookingEntryChannel, Prisma } from "@prisma/client"
 import { STAFF_ROLES } from "@/app/calendar/actions/access"
 import { availabilityIntervalBounds, calendarDateParts } from "@/lib/calendar"
 import { resolveAvailabilityForDate } from "@/lib/calendar-availability"
@@ -13,6 +13,12 @@ import { prisma } from "@/lib/prisma"
 type ReportRange = NonNullable<ReturnType<typeof calendarBookingReportRange>>
 type Scope = ReturnType<typeof calendarAccessForMember>["view"]
 type Booking = Parameters<typeof buildBookingReport>[0]["bookings"][number]
+
+const firstPartySources = {
+  DISCOVERY: "discovery",
+  SOCIAL_LINK: "socialLink",
+  OWNED_ACTION: "ownedAction",
+} as const satisfies Record<BookingEntryChannel, Booking["source"]>
 
 const MAX_BOOKINGS = 3_000
 const intervals = { startMinute: true, endMinute: true, active: true } as const
@@ -66,7 +72,7 @@ async function readReportBookings(db: Prisma.TransactionClient, practiceId: stri
       therapistId: true, source: true, attendeeKind: true,
       walkIn: { select: { practiceId: true } },
       bookingGroup: { select: {
-        practiceId: true,
+        practiceId: true, entryChannel: true,
         replacement: { select: { bookingGroupId: true } },
         waitlistOpeningClaim: { select: { entry: { select: { practiceId: true } } } },
         convertedWaitlistEntry: { select: { practiceId: true } },
@@ -87,6 +93,8 @@ async function readReportBookings(db: Prisma.TransactionClient, practiceId: stri
     if (row.walkIn?.practiceId === practiceId) source = "walkIn"
     else if (row.event.auditLogs.length) source = "import"
     else if (group?.waitlistOpeningClaim?.entry.practiceId === practiceId || group?.convertedWaitlistEntry?.practiceId === practiceId) source = "waitlist"
+    // Preserve operational sources before attributing an ordinary client booking to its first-party entry.
+    else if (source === "client" && group?.entryChannel) source = firstPartySources[group.entryChannel]
     const isCommitted = row.status === "CONFIRMED" || row.status === "COMPLETED"
     const isReserved = row.status === "COMPLETED"
       || (row.event.blocksAvailability && (row.status === "CONFIRMED" || row.status === "REQUESTED"))

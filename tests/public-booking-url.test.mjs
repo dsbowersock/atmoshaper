@@ -1,3 +1,4 @@
+import * as publicBookingEntry from "../lib/public-booking-entry-channel.ts"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
@@ -80,6 +81,8 @@ it("uses the full saved practice address for legal and therapist booking links a
     "lucide-react": {},
     "@/lib/rsc-session": { getCurrentRscSession: async () => viewerUserId ? { user: { id: viewerUserId } } : null },
     "@/lib/booking-client-eligibility": bookingClientEligibility,
+    "@/lib/public-booking-entry-channel": publicBookingEntry,
+    "@/lib/auth-env": { getAuthSecret: () => "" },
     "@/lib/booking-policy": bookingPolicy,
     "@/lib/service-catalog": serviceCatalog,
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
@@ -146,4 +149,12 @@ it("uses the full saved practice address for legal and therapist booking links a
     assert.equal((await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: prefix } })).props.practiceName,
       `Practice ${prefix}`)
   })
+})
+
+it("public booking links keep a recognized first-party source alongside service selection", () => {
+  assert.equal(
+    publicBookingUrl.publicBookingSelectionPath("/book/ohio/studio", { service: "offer", source: "discovery" }),
+    "/book/ohio/studio?service=offer&source=discovery",
+  )
+  assert.equal(publicBookingUrl.publicBookingSelectionPath("/book/studio", { source: "google-partner" }), "/book/studio")
 })

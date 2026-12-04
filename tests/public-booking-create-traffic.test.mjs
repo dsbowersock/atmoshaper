@@ -1,3 +1,4 @@
+import * as publicBookingEntry from "../lib/public-booking-entry-channel.ts"
 import * as serviceCatalog from "../lib/service-catalog.js"
 import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-terms.ts"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
@@ -409,6 +410,7 @@ function loadBookingCreateAction({
               createdById: data.createdById,
               requestedPressureLevel: data.requestedPressureLevel,
               couplesBooking: data.couplesBooking,
+              entryChannel: data.entryChannel,
               providerOfferOptionKey: data.providerOfferOptionKey,
               successiveVisitOptionKey: data.successiveVisitOptionKey,
               concurrentPackageOptionKey: data.concurrentPackageOptionKey,
@@ -817,6 +819,7 @@ function loadBookingCreateAction({
         },
       },
       "@/lib/public-booking-picker": { sequenceOptionKey },
+      "@/lib/public-booking-entry-channel": publicBookingEntry,
       "@/lib/auth-env": { getAuthSecret: () => bookingLinkSecret },
       "@/lib/client-booking-access": clientBookingAccess,
       "@/lib/public-booking-url": {
@@ -1597,6 +1600,37 @@ describe("public booking create traffic", () => {
       "practice-path",
     ])
     assert.doesNotMatch(action.events.join(","), /readiness|solver|staff-read|contact-|tx-lock|group-create|event-create|notification-write|google-push|revalidate/)
+  })
+
+  it("returns the original receipt when a tagged link changes without changing the saved channel", async () => {
+    const secret = "synthetic-first-party-attribution"
+    const action = loadBookingCreateAction({ bookingLinkSecret: secret })
+    const entryToken = publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-1", secret)
+    const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken }))
+    assert.equal(result.status, "SUCCESS")
+    assert.equal(action.bookingRows[0].entryChannel, "DISCOVERY")
+    for (const token of ["", publicBookingEntry.createPublicBookingEntryToken("social", "practice-1", secret)]) {
+      assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken: token })), result)
+    }
+    assert.deepEqual(await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken })), result)
+    assert.equal(action.bookingRows.length, 1)
+    assert.equal(action.bookingRows[0].entryChannel, "DISCOVERY")
+  })
+
+  it("books normally without attributing forged, foreign-practice, or unsupported channel claims", async () => {
+    const secret = "synthetic-first-party-attribution"
+    const valid = publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-1", secret)
+    for (const entryToken of [
+      publicBookingEntry.createPublicBookingEntryToken("discovery", "practice-2", secret),
+      valid.slice(0, -1) + "é",
+      valid.replace("discovery", "verified-partner"),
+      "DISCOVERY",
+    ]) {
+      const action = loadBookingCreateAction({ bookingLinkSecret: secret })
+      const result = await action.requestBookingSequence({ status: "IDLE" }, bookingForm({ entryToken }))
+      assert.equal(result.status, "SUCCESS")
+      assert.equal(action.bookingRows[0].entryChannel ?? null, null)
+    }
   })
 
   it("issues and replays a secure guest receipt scoped to its first appointment", async () => {

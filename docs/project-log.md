@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## December 4 first-party practice discovery
+
+Integrated #235 from `f9adf996`. Owners can opt eligible public practices into discovery. Clients can search public practice names, location labels, and services, then open the matching booking page. Both devices verified the owner control, sign-in return, booking confirmation, the appointment in Calendar, attribution in Booking reports, and removal from discovery. Partner publication still requires eligibility and approved provider access. [Discovery verification](superpowers/plans/2026-12-03-spec-178-integration.md#batch-50--find-bookable-practices-and-services)
+
 ## December 4 Calendar booking reports
 
 Integrated #225 from verified source `9aa8c888`. Staff can report future bookings, utilization, cancellations, no-shows, booking sources, and rebookings by practice-local date. The report applies current Calendar visibility to appointments and repeat history. Desktop and mobile verified staff scope, totals, and an actual Book again checkout after a past confirmed appointment. [Report verification](superpowers/plans/2026-12-04-calendar-booking-reports.md)

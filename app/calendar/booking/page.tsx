@@ -22,7 +22,7 @@ import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
-import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
+import { savePublicBookingRoster, setPublicBookingPublication, setPublicPracticeDiscovery } from "@/app/calendar/actions/booking-publication"
 import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-preferences"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
@@ -142,6 +142,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
   const privatePilot = isAppointmentPilotPractice(practice.id)
+  const discoveryEnabled = practice.bookingPolicy?.discoveryEnabled === true
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
   const canManagePublicBookingUrl = canManagePracticePolicy || (membership.role === "THERAPIST" && practice.memberships.length === 1)
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
@@ -170,6 +171,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     "needs-time": "Make an appointment time available for a listed practitioner before publishing.",
     "needs-roster": "Save the public roster before publishing.",
     "scheduling-unavailable": "This practice needs active client scheduling access before publishing.",
+    "discovery-enabled": "Practice discovery enabled.",
+    "discovery-disabled": "Practice removed from discovery.",
+    "discovery-unavailable": "Discovery requires a published booking page, scheduling access, and a primary service with a publicly bookable practitioner.",
   }
   const publicationMessage = Object.entries(publicationMessages).find(([status]) => status === query?.publication)?.[1]
 
@@ -597,6 +601,28 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           ) : null}
+          {membership.role === "OWNER" && !privatePilot && (
+            <AppSurface
+              title="Practice discovery"
+              description="List your practice name, public location label, and bookable services in Find a practice."
+            >
+              <p className="text-sm text-muted-foreground">
+                {discoveryEnabled ? "Discovery is enabled while your booking page and services are eligible." : "Discovery is off."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <form action={setPublicPracticeDiscovery}>
+                  <input type="hidden" name="practiceId" value={practice.id} />
+                  <input type="hidden" name="discover" value={discoveryEnabled ? "no" : "yes"} />
+                  <Button type="submit" variant="outline" disabled={!discoveryEnabled && !canShareBooking}>
+                    {discoveryEnabled ? "Remove from discovery" : "List in discovery"}
+                  </Button>
+                </form>
+                <Button asChild variant="link">
+                  <Link prefetch={false} href="/find-a-practice">Find a practice</Link>
+                </Button>
+              </div>
+            </AppSurface>
+          )}
           {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath} activePath={activeBookingPath} />}
           {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
           {canManagePublicBookingUrl ? (
