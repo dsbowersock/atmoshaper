@@ -128,9 +128,11 @@ test("client eligibility filters current public times and invalidates a stale se
     const sharedPath = `/book/${practice.id}?service=${practice.variantId}`
     const embed = await guest.request.get(`/api/booking-embed/${practice.id}?service=${practice.variantId}`)
     expect(embed.ok()).toBeTruthy()
-    expect(await embed.text()).toContain("Continue to booking and sign in to see available times.")
+    const embedHtml = await embed.text()
+    expect(embedHtml).toContain("Continue to booking and sign in to see available times.")
+    expect(embedHtml).toContain(`href="${sharedPath}"`)
     await guest.goto(sharedPath)
-    await expect(main(guest).getByRole("heading", { name: "Sign in to request an appointment" })).toBeVisible()
+    await expect(main(guest).getByText("This practice accepts online appointments from returning clients only.", { exact: false })).toBeVisible()
     const signIn = await main(guest).getByRole("link", { name: "Sign in", exact: true }).getAttribute("href")
     expect(new URL(signIn ?? "", baseURL).searchParams.get("callbackUrl")).toBe(sharedPath)
     const guestAvailability = await guest.request.post(`/api/book/${practice.id}/sequence-options`, {

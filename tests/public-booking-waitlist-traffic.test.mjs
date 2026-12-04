@@ -1,3 +1,4 @@
+import { readProviderBookingWorkload } from "../lib/provider-booking-workload.js"
 import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
@@ -479,6 +480,7 @@ function loadWaitlistAction({
       },
       "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/provider-booking-workload": { readProviderBookingWorkload },
       "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
