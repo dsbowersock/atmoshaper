@@ -19,7 +19,7 @@ test("the embed includes a responsive booking frame and a direct-link fallback",
   }
 })
 
-test("the embed continues on the published booking page with the chosen service and venue", async () => {
+test("the embed continues on the published booking page with the chosen service, venue, and provider", async () => {
   const load = createCompiledModuleLoader(import.meta.url)
   const source = await readFile(new URL("../app/api/booking-embed/booking-embed-document.ts", import.meta.url), "utf8")
   const { bookingEmbedResponse } = load(source, "booking-embed-document.ts", {
@@ -28,15 +28,18 @@ test("the embed continues on the published booking page with the chosen service 
   })
   const response = bookingEmbedResponse({
     name: "Practice",
-    bookingPath: "/book/practice/therapists/provider",
+    bookingPath: "/book/practice",
     services: [{ id: "service-example", label: "Massage" }],
     selectedService: { id: "service-example", cancellationPolicy: null },
     locations: [{ id: "venue-example", label: "Studio" }],
     selectedLocation: "venue-example",
+    providers: [{ id: "first-provider", label: "First provider" }, { id: "second-provider", label: "Second provider" }],
+    selectedProvider: "second-provider",
     rules: [],
     availabilityMessage: "",
     times: [],
   })
   const document = await response.text()
-  assert.ok(document.includes('href="/book/practice/therapists/provider?service=service-example&amp;location=venue-example"'))
+  assert.ok(document.includes('href="/book/practice?service=service-example&amp;location=venue-example&amp;provider=second-provider"'))
+  assert.ok(document.includes('<option value="second-provider" selected>Second provider</option>'))
 })

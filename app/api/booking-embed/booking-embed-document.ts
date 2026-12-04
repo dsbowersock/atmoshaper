@@ -11,6 +11,8 @@ type BookingEmbed = {
   selectedService?: { id: string; cancellationPolicy: string | null }
   locations: EmbedChoice[]
   selectedLocation?: string
+  providers: EmbedChoice[]
+  selectedProvider?: string
   rules: string[]
   availabilityMessage: string
   times: { startsAt: string; label: string }[]
@@ -53,11 +55,13 @@ export function bookingEmbedResponse(model?: BookingEmbed, status = 200) {
   const destination = model && publicBookingSelectionPath(model.bookingPath, {
     service: model.selectedService?.id,
     location: model.selectedLocation,
+    provider: model.selectedProvider,
   })
   const content = model ? `
     ${model.services.length ? `<form method="get">
       <label>Service <select name="service">${choicesMarkup(model.services, model.selectedService?.id)}</select></label>
       ${model.locations.length ? `<label>Location <select name="location">${choicesMarkup(model.locations, model.selectedLocation)}</select></label>` : ""}
+      ${model.providers.length > 1 ? `<label>Provider <select name="provider">${choicesMarkup(model.providers, model.selectedProvider)}</select></label>` : ""}
       <button type="submit">Check times</button>
     </form>` : ""}
     <h2>Availability</h2>

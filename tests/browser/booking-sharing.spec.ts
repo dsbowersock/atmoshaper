@@ -39,6 +39,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
   test.setTimeout(150_000)
   const run = randomUUID()
   const owner = { id: `sharing-owner-${run}`, name: "Synthetic owner", email: `sharing-owner-${run}@example.invalid`, authSessionVersion: 0 }
+  const secondProvider = { id: `sharing-provider-${run}`, name: "Synthetic second provider", email: `sharing-provider-${run}@example.invalid` }
   const practiceId = `sharing-practice-${run}`
   const otherPracticeId = `sharing-private-${run}`
   const brandedSlug = `sharing-brand-${run}`
@@ -75,7 +76,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
 
 
   // Both handoffs use the real picker through the last step before reservation submission.
-  async function reviewAvailableTime(booking: Page, timeLabel: RegExp) {
+  async function reviewAvailableTime(booking: Page, timeLabel: RegExp, providerLabel?: string) {
     const proceed = booking.getByRole("button", { name: "Continue", exact: true })
     const name = booking.getByLabel("Name", { exact: true })
     await expect(async () => {
@@ -85,6 +86,9 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await name.fill("Synthetic visitor")
     await booking.getByLabel("Email", { exact: true }).fill("synthetic-visitor@example.invalid")
     await booking.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+    if (providerLabel) {
+      await expect(booking.getByRole("button", { name: providerLabel, exact: true })).toHaveAttribute("aria-pressed", "true")
+    }
     await booking.getByRole("button", { name: "Choose time", exact: true }).click()
     const datePicker = booking.getByRole("button", { name: "Choose availability date" })
     await expect(datePicker).toBeVisible()
@@ -222,6 +226,55 @@ test("published practice and practitioner embeds and QR codes follow current pub
     )
     await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: false } })
 
+    await prisma.user.create({ data: secondProvider })
+    await prisma.practice.update({ where: { id: practiceId }, data: {
+      memberships: { create: { userId: secondProvider.id, role: "THERAPIST" } },
+      providerBookingPolicies: { create: { providerUserId: secondProvider.id, displayLabel: secondProvider.name, practitionerSlug: "other-provider" } },
+      availabilityRules: { create: { therapistId: secondProvider.id, dayOfWeek, startMinute: 1020, endMinute: 1080, timezone: "UTC" } },
+      bookingPolicy: { update: { anyProviderEnabled: false } },
+    } })
+    const busy = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, kind: "PERSONAL", visibility: "PRIVATE", title: "Synthetic busy time",
+      startsAt: start, endsAt: new Date(`${date}T18:00:00.000Z`), timezone: "UTC",
+    } })
+    await guest.goto(websiteOrigin + "/synthetic-booking-host/0")
+    const providerFrame = guest.frameLocator("iframe")
+    const providerPicker = providerFrame.getByLabel("Provider")
+    await expect(providerPicker).toHaveValue(owner.id)
+    await expect(providerFrame.getByText("No times are currently available for the selected provider.")).toBeVisible()
+    await expect(providerFrame.locator("time")).toHaveCount(0)
+    await providerFrame.getByLabel("Service").selectOption(otherService)
+    await providerFrame.getByLabel("Location").selectOption(laterLocation)
+    await providerPicker.selectOption(secondProvider.id)
+    await providerFrame.getByRole("button", { name: "Check times" }).click()
+    await expect(providerPicker).toHaveValue(secondProvider.id)
+    await expect(providerFrame.locator(`time[datetime="${date}T17:00:00.000Z"]`)).toBeVisible()
+    const [providerBooking] = await Promise.all([
+      visitor.waitForEvent("page"), providerFrame.getByRole("link", { name: "Continue to booking" }).click(),
+    ])
+    const practiceSelection = `${publicPath}?service=${otherService}&location=${laterLocation}`
+    await expect(providerBooking).toHaveURL(`${baseURL}${practiceSelection}&provider=${secondProvider.id}`)
+    await reviewAvailableTime(providerBooking, /^5:00\sPM–5:30\sPM$/, secondProvider.name)
+    await providerBooking.close()
+
+    await guest.goto(`${baseURL}${practiceEmbedPath}?provider=${otherPracticeId}`)
+    await expect(guest.getByLabel("Provider")).toHaveValue(owner.id)
+    await expect(guest.getByRole("link", { name: "Continue to booking" })).toHaveAttribute("href", new RegExp(`provider=${owner.id}$`))
+
+    await prisma.providerBookingPolicy.updateMany({ where: { practiceId, providerUserId: secondProvider.id }, data: { requireClientAccount: true } })
+    await prisma.serviceType.update({ where: { id: otherService }, data: { eligibleProviderIds: [secondProvider.id] } })
+    await guest.goto(`${baseURL}${practiceEmbedPath}?service=${otherService}&location=${laterLocation}&provider=${owner.id}`)
+    await expect(guest.getByText("Continue to booking and sign in to see available times.")).toBeVisible()
+    await expect(guest.locator("time")).toHaveCount(0)
+    await expect(guest.getByRole("link", { name: "Continue to booking" })).toHaveAttribute("href", practiceSelection)
+    await guest.goto(`${baseURL}${practiceSelection}`)
+    await expect(bookingContent.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+      "href", `/login?callbackUrl=${encodeURIComponent(practiceSelection)}`,
+    )
+    await prisma.providerBookingPolicy.updateMany({ where: { practiceId, providerUserId: secondProvider.id }, data: { requireClientAccount: false } })
+    await prisma.serviceType.update({ where: { id: otherService }, data: { eligibleProviderIds: [] } })
+    await prisma.calendarEvent.delete({ where: { id: busy.id } })
+
     const legal = await guest.request.get(`${baseURL}/api/booking-embed/${practiceId}`)
     expect(legal.ok()).toBe(true)
     expect(legal.headers()["cache-control"]).toBe("private, no-store")
@@ -236,6 +289,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await guest.goto(`${baseURL}${practiceEmbedPath}`)
     await expect(guest.getByText("Give 24 hours’ notice.", { exact: false })).toBeVisible()
     await expect(guest.getByText("The practice reviews appointment requests before confirming.")).toBeVisible()
+    await expect(guest.getByLabel("Provider").locator("option")).toHaveText(["Available provider 1", "Available provider 2"])
     await expect(guest.locator(`time[datetime="${date}T15:15:00.000Z"]`)).toBeVisible()
     await expect(guest.locator(`time[datetime="${date}T15:00:00.000Z"]`)).toHaveCount(0)
     expect((await guest.request.get(`${baseURL}${practitionerEmbedPath}`)).status()).toBe(404)
@@ -256,6 +310,6 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-    await prisma.user.deleteMany({ where: { id: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: [owner.id, secondProvider.id] } } })
   }
 })

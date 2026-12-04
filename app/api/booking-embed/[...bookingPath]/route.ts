@@ -64,17 +64,19 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   }
 
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const showStaffLabels = policy.staffVisibility === "PUBLIC_LABELS"
   const providerPolicies = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const providers = practice.memberships.flatMap(({ userId, user }) => {
     const provider = providerPolicies.get(userId)
+    const fallbackLabel = (provider?.practitionerSlug && user.profile?.therapistName) || user.name || "Provider"
     return isPublicBookingProvider(policy.publicRosterConfigured, provider) ? [{
       id: userId,
-      label: provider?.displayLabel || user.profile?.therapistName || user.name || "Practitioner",
+      label: showStaffLabels ? provider?.displayLabel || fallbackLabel : "Available provider",
       slug: provider?.practitionerSlug,
       accountRequired: provider?.requireClientAccount === true,
     }] : []
   })
-  const practitioner = lookup.practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS"
+  const practitioner = lookup.practitionerSlug && showStaffLabels
     ? providers.find(({ slug }) => slug === lookup.practitionerSlug) : undefined
   if (lookup.practitionerSlug && !practitioner) return bookingEmbedResponse(undefined, 404)
 
@@ -91,10 +93,13 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const eligibleProviders = (practitioner ? [practitioner] : providers).filter(({ id }) =>
     !service?.eligibleProviderIds.length || service.eligibleProviderIds.includes(id))
   const guestProviders = eligibleProviders.filter(({ accountRequired }) => !accountRequired)
-  const preferredProvider = practitioner ?? (!policy.anyProviderEnabled ? guestProviders[0] : undefined)
   const paymentRequired = practice.bookingPaymentMode === "FULL_PREPAYMENT" || practice.bookingPaymentMode === "CARD_TO_RESERVE"
   const accountRequired = policy.requireClientAccount || paymentRequired
     || (eligibleProviders.length > 0 && guestProviders.length === 0)
+  // When the practice requires a provider choice, query only the selected eligible public provider.
+  const providerChoices = service && !practitioner && !policy.anyProviderEnabled && !accountRequired ? guestProviders : []
+  const selectedProvider = providerChoices.find(({ id }) => id === params.get("provider")) ?? providerChoices[0]
+  const preferredProvider = practitioner ?? selectedProvider
   const rules = [policy.approvalMode === "AUTO_CONFIRM"
     ? "Eligible appointments are confirmed automatically." : "The practice reviews appointment requests before confirming."]
   if (policy.minNoticeMinutes > 0) rules.push(`Book at least ${policy.minNoticeMinutes} minutes in advance.`)
@@ -105,6 +110,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
 
   const timezone = location?.timezone ?? practice.timezone
   let availabilityMessage = service ? "No times are currently available for this selection." : "No services are currently available."
+  if (providerChoices.length > 1) availabilityMessage = "No times are currently available for the selected provider."
   let times: Array<{ startsAt: string; label: string }> = []
   if (service && accountRequired) {
     availabilityMessage = "Continue to booking and sign in to see available times."
@@ -134,7 +140,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
         times = [...new Set(options.map(({ startsAt }) => startsAt))].map((startsAt) => ({
           startsAt, label: format.format(new Date(startsAt)),
         }))
-        if (times.length) availabilityMessage = "Upcoming times for the selected service. Continue to see all booking options."
+        if (times.length) availabilityMessage = "Upcoming times for this selection. Continue to see all booking options."
       } catch (error) {
         if (!(error instanceof PublicBookingCatalogUnavailableError)) throw error
         availabilityMessage = "This selection changed. Check times again or continue to booking."
@@ -152,6 +158,10 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
     selectedService: service,
     locations: practice.fixedLocations.map(({ id, name }) => ({ id, label: name })),
     selectedLocation: location?.id,
+    providers: providerChoices.map(({ id, label }, index) => ({
+      id, label: showStaffLabels ? label : `${label} ${index + 1}`,
+    })),
+    selectedProvider: selectedProvider?.id,
     rules, times, availabilityMessage,
   })
 }

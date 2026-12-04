@@ -37,8 +37,8 @@ type PublicBookingLookup =
   | { kind: "preview"; practiceId: string }
   | { kind: "waitlist-opening"; openingId: string }
 
-export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, reschedule }: {
-  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; reschedule?: string
+export async function renderPublicBookingPage({ lookup, requestedService, requestedLocation, requestedProvider, reschedule }: {
+  lookup: PublicBookingLookup; requestedService?: string; requestedLocation?: string; requestedProvider?: string; reschedule?: string
 }) {
   const session = await getCurrentSession()
   const viewerUserId = session?.user?.id ?? ""
@@ -304,12 +304,21 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     && (!therapist || service.eligibleProviderIds.length === 0 || service.eligibleProviderIds.includes(therapist.userId))
   ))
   // Validate shared selections against the current public catalog before preserving them through sign-in.
-  const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
-    ? requestedService : undefined
-  const selectedLocation = requestedLocation && !preview && !openingPath && !reschedule
+  const selectedService = !openingPath && requestedService
+    ? primaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService)) : undefined
+  const rebookService = selectedService ? requestedService : undefined
+  const acceptsShareSelections = !preview && !openingPath && !reschedule
+  const selectedLocation = acceptsShareSelections && requestedLocation
     ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
-  const rebookReturnPath = rebookService || selectedLocation
-    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation })
+  const eligibleServiceProviders = publiclyBookableProviders.filter(({ userId }) => (
+    !selectedService?.eligibleProviderIds.length || selectedService.eligibleProviderIds.includes(userId)
+  ))
+  const selectedProvider = acceptsShareSelections && !therapist && !policy.anyProviderEnabled && requestedProvider
+    ? eligibleServiceProviders.find(({ userId, requireClientAccount }) => (
+      userId === requestedProvider && (!requireClientAccount || viewerUserId)
+    ))?.userId : undefined
+  const rebookReturnPath = rebookService || selectedLocation || selectedProvider
+    ? publicBookingSelectionPath(currentBookingPath, { service: rebookService, location: selectedLocation, provider: selectedProvider })
     : undefined
   const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
     <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
@@ -322,7 +331,10 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   const accountReturnPath = !openingPath && !guestReschedule && reschedule && isClientBookingId(reschedule)
     ? `${bookingReturnPath}${rebookReturnPath ? "&" : "?"}reschedule=${encodeURIComponent(reschedule)}`
     : bookingReturnPath
-  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
+  const serviceRequiresAccount = acceptsShareSelections && selectedService && eligibleServiceProviders.length > 0
+    && eligibleServiceProviders.every(({ requireClientAccount }) => requireClientAccount)
+  if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount
+    || therapist?.requireClientAccount || serviceRequiresAccount)) {
     return (
       <BookingShell practiceName={pageName}>
         {classSchedule}
@@ -365,6 +377,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     practiceId: practice.id,
     initialService: waitlistOpening?.primaryServiceVariantId ?? rebookService,
     initialLocationId: selectedLocation,
+    initialProviderId: selectedProvider,
     rebookReturnPath,
     attendeeBooking: !preview && !openingPath && !reschedule && viewerUserId && !isAppointmentPilotPractice(practice.id)
       && policy.allowBookingForOthers && !policy.requireClientAccount
