@@ -268,23 +268,27 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
       practiceId, practiceClientId: accountClient.id, requestedPressureLevel: 1, status: "CONFIRMED",
     } })
 
-    async function createVisit(practiceClientId: string, status: "CONFIRMED" | "REQUESTED", attendee = false) {
+    async function createVisit(practiceClientId: string, status: "CONFIRMED" | "REQUESTED", dayOffset: number, attendee = false) {
+      const offset = dayOffset * 86_400_000
+      const arrival = new Date(+startsAt + offset)
+      const finish = new Date(+endsAt + offset)
       const event = await prisma.calendarEvent.create({ data: {
         practiceId, ownerUserId: owner.id, kind: "APPOINTMENT", status, title: serviceName, timezone,
-        startsAt: new Date("2030-11-03T05:10:00.000Z"), endsAt: new Date("2030-11-03T06:45:00.000Z"),
+        startsAt: new Date(+arrival - 20 * 60_000), endsAt: new Date(+finish + 15 * 60_000),
       } })
       return prisma.appointment.create({ data: {
         practiceId, practiceClientId, therapistId: owner.id, serviceTypeId: service.id, eventId: event.id,
-        startsAt, endsAt, bookingTimezone: timezone, status, notes: "Synthetic private visit notes",
+        startsAt: arrival, endsAt: finish,
+        bookingTimezone: timezone, status, notes: "Synthetic private visit notes",
         servicePriceCents: 17235, serviceCurrency: "USD", bookingLocation: "Synthetic private location",
         ...(attendee && { attendeeKind: "GUEST", attendeeName: "Synthetic named attendee", attendeeEmail,
           bookingGroupId: group.id, bookingGroupOrder: 0 }),
       } })
     }
 
-    const confirmed = await createVisit(accountClient.id, "CONFIRMED", true)
-    const requested = await createVisit(accountClient.id, "REQUESTED")
-    const guest = await createVisit(guestClient.id, "CONFIRMED")
+    const confirmed = await createVisit(accountClient.id, "CONFIRMED", 0, true)
+    const requested = await createVisit(accountClient.id, "REQUESTED", 1)
+    const guest = await createVisit(guestClient.id, "CONFIRMED", 2)
     const confirmedPath = accountClientBookingHref(confirmed.id)
     await installSignedInSessionCookie(accountContext, baseURL, buyer)
     const page = await accountContext.newPage()
@@ -302,7 +306,7 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
 
     const guestToken = createClientBookingToken(guest, expires, secret)
     await guestPage.goto(`/book/manage/guest#${guestToken}`)
-    expect(await downloadAppointment(guestPage)).toContain("DTSTART:20301103T053000Z\r\n")
+    expect(await downloadAppointment(guestPage)).toContain("DTSTART:20301105T053000Z\r\n")
 
     const attendanceToken = createAttendanceToken(confirmed, expires, secret)
     await guestPage.goto(`/book/attendance#${attendanceToken}`)

@@ -40,7 +40,9 @@ export function AppointmentCalendarButton({ appointmentId, access, credential }:
   return (
     <div className="mt-2">
       <Button type="button" variant="outline" disabled={pending} onClick={download}>Add to calendar</Button>
-      {unavailable && <p role="status" className="mt-1 text-sm">Calendar download is unavailable. Reopen your booking to review its status.</p>}
+      <p role="status" className="text-sm">
+        {unavailable && "Calendar download is unavailable. Reopen your booking to review its status."}
+      </p>
     </div>
   )
 }
