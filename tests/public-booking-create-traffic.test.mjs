@@ -763,7 +763,7 @@ function loadBookingCreateAction({
           events.push("solver")
           assert.ok(input.db, "expected the solver to use the caller-owned transaction")
           if (waitlistSelection) assert.deepEqual(input.exactOpening, {
-            ...waitlistSelection.exactOpening, heldResourceIds: timedOffer?.reservations.map(({ resourceIds }) => resourceIds),
+            ...waitlistSelection.exactOpening, ...waitlistReservations.heldWaitlistResources(timedOffer?.reservations),
           })
           solverCallCount += 1
           if (dropSecondSolverOptionAfterCommit && solverCallCount === 2) await firstCommit
@@ -812,8 +812,8 @@ function loadBookingCreateAction({
       },
       "./resource-allocation": {
         lockServiceResourceCatalog: async () => catalog,
-        allocateLockedCalendarResources: async (_tx, _practiceId, slots) => slots.map(({ requirements, heldIds }) =>
-          resourceAllocation.allocateCalendarResources(requirements, () => true, heldIds)),
+        allocateLockedCalendarResourceWindows: async (_tx, _practiceId, slots) => slots.map(({ requirements, heldIds, heldWindows }) =>
+          resourceAllocation.allocateCalendarResourceWindows(requirements, () => true, heldIds, heldWindows)),
       },
       "@/lib/calendar-resource-allocation.js": resourceAllocation,
       "./availability": {
@@ -829,9 +829,9 @@ function loadBookingCreateAction({
             throw new Error("Provider reserved during prep")
           }
         },
-        async assertNoResourceConflict({ resourceIds, endsAt }) {
+        async assertNoResourceWindowConflict({ windows }) {
           events.push("resource-conflict-read")
-          if (resourceIds.includes(staleOccupiedConflict) && endsAt.toISOString() === "2026-09-02T16:00:00.000Z") {
+          if (windows.some(({ resourceId, endsAt }) => resourceId === staleOccupiedConflict && endsAt.toISOString() === "2026-09-02T16:00:00.000Z")) {
             throw new Error("Resource reserved during cleanup")
           }
         },

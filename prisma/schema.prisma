@@ -2887,6 +2887,7 @@ model ServiceType {
   appointments    Appointment[]
   appointmentServiceItems AppointmentServiceItem[]
   variants        ServiceVariant[]
+  roomMove        ServiceTypeRoomMove?
   classes         CalendarClass[]
 
   @@index([practiceId, active])
@@ -2928,6 +2929,8 @@ model CalendarResource {
   practice            Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   variantRequirements ServiceVariantResource[]
   poolMemberships     CalendarResourcePoolMember[]
+  firstRoomMoves      ServiceTypeRoomMove[] @relation("FirstServiceRoom")
+  secondRoomMoves     ServiceTypeRoomMove[] @relation("SecondServiceRoom")
   bookings            CalendarResourceBooking[]
   classes             CalendarClass[]
 
@@ -2956,6 +2959,8 @@ model CalendarResourcePool {
   practice            Practice                     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   members             CalendarResourcePoolMember[]
   variantRequirements ServiceVariantResourcePool[]
+  firstRoomMoves      ServiceTypeRoomMove[] @relation("FirstServiceRoomPool")
+  secondRoomMoves     ServiceTypeRoomMove[] @relation("SecondServiceRoomPool")
 
   @@unique([practiceId, nameKey])
 }
@@ -2978,6 +2983,27 @@ model ServiceVariantResourcePool {
 
   @@id([serviceVariantId, poolId])
   @@index([poolId])
+}
+
+// The transition is measured from the client-facing start of each variant.
+model ServiceTypeRoomMove {
+  serviceTypeId     String @id
+  minutesAfterStart Int
+  retainFirstRoom   Boolean @default(false)
+  firstRoomId       String?
+  secondRoomId      String?
+  firstPoolId       String?
+  secondPoolId      String?
+  serviceType       ServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
+  firstRoom         CalendarResource? @relation("FirstServiceRoom", fields: [firstRoomId], references: [id], onDelete: SetNull)
+  secondRoom        CalendarResource? @relation("SecondServiceRoom", fields: [secondRoomId], references: [id], onDelete: SetNull)
+  firstPool         CalendarResourcePool? @relation("FirstServiceRoomPool", fields: [firstPoolId], references: [id], onDelete: SetNull)
+  secondPool        CalendarResourcePool? @relation("SecondServiceRoomPool", fields: [secondPoolId], references: [id], onDelete: SetNull)
+
+  @@index([firstRoomId])
+  @@index([secondRoomId])
+  @@index([firstPoolId])
+  @@index([secondPoolId])
 }
 
 model TherapistAvailabilityRule {
@@ -3618,6 +3644,7 @@ model BookingWaitlistTimedReservation {
   startsAt    DateTime
   endsAt      DateTime
   resourceIds String[]
+  resourceWindows Json?
   offer       BookingWaitlistTimedOffer @relation(fields: [noticeId], references: [noticeId], onDelete: Cascade)
 
   @@id([noticeId, sortOrder])
@@ -3854,7 +3881,7 @@ model CalendarResourceBooking {
   event      CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   resource   CalendarResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
 
-  @@unique([eventId, resourceId])
+  @@unique([eventId, resourceId, startsAt])
   @@index([resourceId, startsAt])
 }
 

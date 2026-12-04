@@ -2,13 +2,13 @@ import "server-only"
 
 import { Prisma } from "@prisma/client"
 import {
-  assertNoCalendarEventConflict, assertNoResourceConflict, assertProviderAvailability, CalendarReservationConflictError,
+  assertNoCalendarEventConflict, assertNoResourceConflict, assertNoResourceWindowConflict, assertProviderAvailability, CalendarReservationConflictError,
   lockAppointmentSchedulingBusySources, lockAppointmentSchedulingRows, lockCalendarResourceRows, OutsideProviderAvailabilityError,
 } from "@/app/calendar/actions/availability"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
 import { serviceResourceIds, serviceSnapshotForCreate } from "@/app/calendar/actions/service-catalog"
-import { lockServiceResourceCatalog, readCalendarResourceAllocations } from "@/app/calendar/actions/resource-allocation"
-import { resourcePoolRequirementsSelect, serviceResourceRequirements } from "@/lib/calendar-resource-allocation.js"
+import { lockServiceResourceCatalog, readCalendarResourceWindowAllocations } from "@/app/calendar/actions/resource-allocation"
+import { configuredRoomMove, resourcePoolRequirementsSelect, serviceResourceWindowRequirements, serviceRoomMoveSelect, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
 import { getAuthSecret } from "@/lib/auth-env"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION, importNoticeRecipient } from "@/lib/calendar-import-notices"
@@ -29,7 +29,8 @@ type PlannedAppointment = {
   serviceVariantId: string
   snapshot: ReturnType<typeof serviceSnapshotForCreate>
   resourceIds: string[]
-  usesResourcePools: boolean
+  resourceBookings: ResourceBookingWindow[]
+  usesDynamicResources: boolean
   startsAt: Date
   endsAt: Date
   reservedFrom: Date
@@ -84,8 +85,10 @@ async function existingAppointmentStatus(db: Prisma.TransactionClient, practiceI
 }
 
 function conflictsWithReadyRow(left: PlannedAppointment, right: PlannedAppointment) {
-  return (intervalsOverlap(left.reservedFrom, left.reservedUntil, right.reservedFrom, right.reservedUntil)
-    && (left.therapistId === right.therapistId || left.resourceIds.some((id) => right.resourceIds.includes(id))))
+  return (left.therapistId === right.therapistId
+    && intervalsOverlap(left.reservedFrom, left.reservedUntil, right.reservedFrom, right.reservedUntil))
+    || left.resourceBookings.some((leftRoom) => right.resourceBookings.some((rightRoom) => leftRoom.resourceId === rightRoom.resourceId
+      && intervalsOverlap(leftRoom.startsAt, leftRoom.endsAt, rightRoom.startsAt, rightRoom.endsAt)))
     || (left.client.id === right.client.id && intervalsOverlap(left.startsAt, left.endsAt, right.startsAt, right.endsAt))
 }
 
@@ -93,7 +96,8 @@ async function reservedTimeConflict(db: Prisma.TransactionClient, practiceId: st
   const { therapistId, resourceIds, reservedFrom: startsAt, reservedUntil: endsAt } = slot
   try {
     await assertNoCalendarEventConflict({ db, ownerUserId: therapistId, startsAt, endsAt })
-    await assertNoResourceConflict({ db, resourceIds, startsAt, endsAt })
+    if (slot.usesDynamicResources) await assertNoResourceWindowConflict({ db, windows: slot.resourceBookings })
+    else await assertNoResourceConflict({ db, resourceIds, startsAt, endsAt })
     await assertProviderAvailability({ db, practiceId, therapistId, startsAt, endsAt, timezone })
   } catch (error) {
     if (error instanceof CalendarReservationConflictError || error instanceof OutsideProviderAvailabilityError) return error.message
@@ -111,7 +115,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
     loadImportClients(db, practiceId, input),
     db.serviceVariant.findMany({
       where: { active: true, serviceType: { practiceId, active: true } },
-      include: { serviceType: true, resourceRequirements: { include: { resource: true } }, resourcePoolRequirements: resourcePoolRequirementsSelect },
+      include: { serviceType: { include: { roomMove: serviceRoomMoveSelect } }, resourceRequirements: { include: { resource: true } }, resourcePoolRequirements: resourcePoolRequirementsSelect },
     }),
   ])
   const now = new Date()
@@ -158,16 +162,23 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       invalid("Import upcoming reservations only.")
       continue
     }
-    const usesResourcePools = Boolean(variant.resourcePoolRequirements?.length)
-    if (usesResourcePools) {
+    const roomMove = configuredRoomMove(variant)
+    if (roomMove && (+reservedFrom > +startsAt - variant.bufferBeforeMinutes * 60_000
+      || +reservedUntil < +endsAt + (variant.processingMinutes + variant.bufferAfterMinutes) * 60_000
+      || +startsAt + roomMove.minutesAfterStart * 60_000 >= +endsAt)) {
+      invalid("Keep both room phases and the service buffers inside the imported reservation.")
+      continue
+    }
+    const usesDynamicResources = Boolean(roomMove) || Boolean(variant.resourcePoolRequirements?.length)
+    let resourceBookings = resourceIds.map((resourceId) => ({ resourceId, startsAt: reservedFrom, endsAt: reservedUntil }))
+    if (usesDynamicResources) {
       try {
-        const planned = slots.flatMap(({ resourceIds, reservedFrom, reservedUntil }) =>
-          resourceIds.map((resourceId) => ({ resourceId, startsAt: reservedFrom, endsAt: reservedUntil })))
-        const requirements = serviceResourceRequirements(variant, practiceId)
-        const [allocation] = await readCalendarResourceAllocations(db, practiceId, [{
-          startsAt: reservedFrom, endsAt: reservedUntil, requirements,
-        }], { planned })
-        resourceIds = allocation
+        const planned = slots.flatMap(({ resourceBookings }) => resourceBookings)
+        const interval = { startsAt: reservedFrom, endsAt: reservedUntil, clientStartsAt: startsAt }
+        const requirements = serviceResourceWindowRequirements(variant, practiceId, interval)
+        const [allocation] = await readCalendarResourceWindowAllocations(db, practiceId, [{ ...interval, requirements }], { planned })
+        resourceBookings = allocation
+        resourceIds = resourceBookings.map(({ resourceId }) => resourceId)
       } catch (error) {
         if (!(error instanceof CalendarReservationConflictError)) throw error
         conflict(error.message)
@@ -178,7 +189,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
     const [client] = matchedClients
     const slot = {
       entry, therapistId, client, serviceTypeId: variant.serviceTypeId, serviceVariantId: variant.id,
-      snapshot, resourceIds, usesResourcePools, startsAt, endsAt, reservedFrom, reservedUntil,
+      snapshot, resourceIds, resourceBookings, usesDynamicResources, startsAt, endsAt, reservedFrom, reservedUntil,
       massageCapacityMinutes: variant.serviceType.countsTowardMassageCapacity ? snapshot.serviceDurationMinutes : 0,
     }
     const signature = bookingSignature(slot)
@@ -204,7 +215,7 @@ export async function planAppointmentImport(db: Prisma.TransactionClient, practi
       isImportEmail(client.email?.trim() ?? "") ? "Email notice available." : "No email or account available for a notice."
     signatures.add(signature)
     slots.push(slot)
-    targets.push(JSON.stringify([signature, client.userId, client.email, resourceIds, timezone, snapshot, slot.massageCapacityMinutes]))
+    targets.push(JSON.stringify([signature, client.userId, client.email, resourceBookings, timezone, snapshot, slot.massageCapacityMinutes]))
     rows.push({ line, status: "ready", message: `Ready to import. ${notice}` })
   }
   return { kind: "appointments" as const, rows, ready: slots.map(({ entry }) => entry), targets, timezone, slots }
@@ -214,13 +225,19 @@ type AppointmentPlan = Awaited<ReturnType<typeof planAppointmentImport>>
 
 /** Use the existing Calendar scheduling slots and retain all locks through the final review. */
 export async function lockAppointmentImportSlots(db: Prisma.TransactionClient, practiceId: string, plan: AppointmentPlan) {
-  const pooled = plan.slots.filter(({ usesResourcePools }) => usesResourcePools)
-  const variants = pooled.length ? await lockServiceResourceCatalog(db, practiceId, pooled.map(({ serviceVariantId }) => serviceVariantId)) : []
+  const dynamic = plan.slots.filter(({ usesDynamicResources }) => usesDynamicResources)
+  const variants = dynamic.length ? await lockServiceResourceCatalog(db, practiceId, dynamic.map(({ serviceVariantId }) => serviceVariantId)) : []
+  const byId = new Map(variants.map((variant) => [variant.id, variant]))
   await lockAppointmentSchedulingBusySources(db, plan.slots.map(({ therapistId }) => therapistId))
-  if (pooled.length) {
+  if (dynamic.length) {
     await lockCalendarResourceRows(db, [
       ...plan.slots.flatMap(({ resourceIds }) => resourceIds),
-      ...variants.flatMap((variant) => serviceResourceRequirements(variant, practiceId).flat()),
+      ...dynamic.flatMap(({ serviceVariantId, startsAt, reservedFrom, reservedUntil }) => {
+        const variant = byId.get(serviceVariantId)
+        return variant ? serviceResourceWindowRequirements(variant, practiceId, {
+          startsAt: reservedFrom, endsAt: reservedUntil, clientStartsAt: startsAt,
+        }).flatMap(({ candidates }) => candidates) : []
+      }),
     ])
   }
   for (const { therapistId, resourceIds, reservedFrom: startsAt, reservedUntil: endsAt } of plan.slots) {
@@ -263,7 +280,7 @@ export async function writeAppointmentImport(
     })
     if (resourceIds.length) {
       await db.calendarResourceBooking.createMany({
-        data: resourceIds.map((resourceId) => ({ eventId: event.id, resourceId, startsAt: reservedFrom, endsAt: reservedUntil })),
+        data: slot.resourceBookings.map((booking) => ({ eventId: event.id, ...booking })),
       })
     }
     await closeConfirmedBookingWaitlistEntries(db, appointment.id)

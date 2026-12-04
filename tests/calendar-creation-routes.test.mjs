@@ -266,7 +266,7 @@ describe("calendar creation route wiring", () => {
         label: "rescheduleCalendarEventAction",
         name: "rescheduleCalendarEvent",
         source: rescheduleActions,
-        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
       {
         label: "createClassAction",
@@ -278,13 +278,13 @@ describe("calendar creation route wiring", () => {
         label: "requestAppointmentAction",
         name: "requestAppointment",
         source: eventActions,
-        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
       {
         label: "updateAppointmentRequestStatusAction",
         name: "updateAppointmentRequestStatus",
         source: eventActions,
-        checks: ["assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
     ]
 
@@ -352,7 +352,7 @@ describe("calendar creation route wiring", () => {
     assert.match(rescheduleActions, /currentEvent\.endsAt\.getTime\(\) !== snapshot\.endsAt\.getTime\(\)/)
     assert.match(rescheduleActions, /currentEvent\.status !== snapshot\.status/)
     assert.match(rescheduleActions, /currentEvent\.ownerUserId !== snapshot\.ownerUserId/)
-    assert.match(rescheduleActions, /currentResourceIds !== snapshotResourceIds/)
+    assert.match(rescheduleActions, /currentRooms !== snapshotRooms/)
     assert.match(availabilityActions, /eventIds = \[\]/)
     assert.match(availabilityActions, /id IN \(\$\{Prisma\.join\(uniqueEventIds\)\}\)/)
     assert.match(availabilityActions, /ORDER BY id[\s\S]+FOR UPDATE/)

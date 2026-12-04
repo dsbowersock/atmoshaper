@@ -42,6 +42,7 @@ export default async function EditServicePage({
     prisma.serviceType.findFirst({
       where: { id: serviceId, practiceId: membership.practiceId },
       include: {
+        roomMove: true,
         variants: {
           include: {
             resourceRequirements: { select: { resourceId: true } },

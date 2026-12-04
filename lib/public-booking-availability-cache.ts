@@ -63,6 +63,7 @@ function cloneItem(value: unknown): Readonly<PublicBookingSequenceItem> | null {
     startsAt,
     endsAt,
     massageCapacityMinutes: item.massageCapacityMinutes,
+    ...(typeof item.roomMoveVersion === "string" && { roomMoveVersion: item.roomMoveVersion }),
   })
 }
 
