@@ -80,3 +80,18 @@ embed with the service and venue intact. Both devices also verified rejected
 foreign provider selection, hidden staff labels, and canonical sign-in for a
 service whose only eligible provider required an account. The focused checks
 passed 110 tests, both browser lane assertions, TypeScript, and scoped ESLint.
+
+## Combined successive-booking verification
+
+Reconciled the #200 integration receipt at `9d60d84a`. Desktop Chromium passed
+booking sharing and successive booking at `7fd8e821`. Mobile Chromium passed
+successive booking at that revision and booking sharing at `4c722dd5`. The
+mobile sharing test now scopes its unpublished-page assertion to the booking
+landmark because the page briefly contains a hidden duplicate notice. The
+application source is identical across both revisions. Both devices decoded
+the two booking QR images and checked the provider and venue handoffs.
+
+The combined source passed 116 focused Node tests, both browser lane checks
+for 49 specs and 98 device assignments, TypeScript, scoped ESLint, Prisma
+generation and validation, and the successive-visit upgrade of the disposable
+booking-sharing database.
