@@ -166,6 +166,10 @@ export function ServiceForm({
             <Checkbox name="classEligible" defaultChecked={service?.classEligible ?? false} />
             <span>Can be used for classes</span>
           </label>
+          <label className="grid grid-cols-[auto_1fr] items-start gap-x-2 text-sm">
+            <Checkbox name="couplesBooking" defaultChecked={service?.couplesBooking ?? false} />
+            <span>Offer a couples visit <span className="block text-xs text-muted-foreground">Choose one required shared room. Couples visits use two eligible therapists and the same service variant for both attendees.</span></span>
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox name="inactive" defaultChecked={service ? !service.active : false} />
             <span>Inactive</span>

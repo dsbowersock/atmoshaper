@@ -39,7 +39,7 @@ const RESCHEDULE_EVENT_INCLUDE = {
   appointment: {
     include: {
       practiceClient: { select: { userId: true } },
-      bookingGroup: { select: { prepayment: { select: { state: true } } } },
+      bookingGroup: { select: { couplesBooking: true, prepayment: { select: { state: true } } } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true }, take: 1 },
     },
   },

@@ -100,6 +100,7 @@ export async function assertNoResourceConflict({
   startsAt,
   endsAt,
   excludeEventId,
+  excludeEventIds,
   excludeWaitlistNoticeId,
 }: {
   db?: CalendarDb
@@ -107,6 +108,7 @@ export async function assertNoResourceConflict({
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeEventIds?: readonly string[]
   excludeWaitlistNoticeId?: string
 }) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
@@ -117,7 +119,8 @@ export async function assertNoResourceConflict({
       resourceId: { in: uniqueResourceIds },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
-      ...(excludeEventId ? { eventId: { not: excludeEventId } } : {}),
+      ...(excludeEventIds?.length ? { eventId: { notIn: [...excludeEventIds] } }
+        : excludeEventId ? { eventId: { not: excludeEventId } } : {}),
       // The source booking remains as history after the departure releases its room.
       event: { OR: [
         { appointment: null },

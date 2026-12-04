@@ -241,7 +241,10 @@ function loadBookingCreateAction({
   practitionerSquarePolicyKey = null,
   delegatePolicy = null,
   providerDelegatePolicies = [],
+  couplesBooking = false,
 } = {}) {
+  class FixtureReservationConflict extends Error {}
+  const couplesCatalogVersion = new Date("2026-08-01T00:00:00.000Z")
   const events = []
   const limiterCalls = []
   const reservedEvents = []
@@ -331,6 +334,8 @@ function loadBookingCreateAction({
       const clientSnapshot = new Map([...clients].map(([id, client]) => [id, { ...client }]))
       const staged = {
         bookingRows: [],
+        reservedEvents: [],
+        resourceReservations: [],
         clients: new Map(),
         calendarEvents: 0,
         appointments: 0,
@@ -343,7 +348,8 @@ function loadBookingCreateAction({
       const tx = {
         __staged: staged,
         __startRevision: startRevision,
-        async $queryRaw(_strings, ...values) {
+        async $queryRaw(strings, ...values) {
+          if (couplesBooking && strings[0].includes('"ServiceType"')) return [{ id: "service-primary" }]
           assert.match(values[0], /^public-booking-v1:/)
           release = await mutex.acquire()
           events.push("tx-lock")
@@ -351,6 +357,12 @@ function loadBookingCreateAction({
         },
         practice: prisma.practice,
         practiceFixedLocation: { findFirst: async () => null },
+        serviceVariant: { findFirst: async () => couplesBooking ? {
+          updatedAt: couplesCatalogVersion,
+          serviceType: { updatedAt: couplesCatalogVersion },
+          resourceRequirements: [{ resourceId: "room" }],
+        } : null },
+        calendarResource: { findFirst: async () => couplesBooking ? { id: "room" } : null },
         bookingPolicy: { findUnique: async () => delegatePolicy },
         providerBookingPolicy: { findMany: async () => providerDelegatePolicies },
         practiceMembership: prisma.practiceMembership,
@@ -377,6 +389,7 @@ function loadBookingCreateAction({
               practiceClientId: data.practiceClientId,
               createdById: data.createdById,
               requestedPressureLevel: data.requestedPressureLevel,
+              couplesBooking: data.couplesBooking,
               status: data.status,
               appointments: [],
             }
@@ -504,14 +517,14 @@ function loadBookingCreateAction({
               shouldFailTransaction = false
               throw new Error("injected transaction failure")
             }
-            reservedEvents.push({ startsAt: data.startsAt, endsAt: data.endsAt })
+            staged.reservedEvents.push({ startsAt: data.startsAt, endsAt: data.endsAt })
             staged.calendarEvents += 1
             return { id: `event-${nextId++}`, ...data }
           },
         },
         calendarResourceBooking: {
           async createMany({ data }) {
-            resourceReservations.push(...data)
+            staged.resourceReservations.push(...data)
             events.push("resource-write")
             return { count: 0 }
           },
@@ -543,6 +556,8 @@ function loadBookingCreateAction({
           bookingRows.push({ ...row, practiceClient })
         }
         if (staged.bookingRows.length > 0) resolveFirstCommit()
+        reservedEvents.push(...staged.reservedEvents)
+        resourceReservations.push(...staged.resourceReservations)
         durable.calendarEvents += staged.calendarEvents
         durable.appointments += staged.appointments
         durable.notifications += staged.notifications
@@ -755,7 +770,8 @@ function loadBookingCreateAction({
             policy: { minNoticeMinutes: 0 },
             providers: [{ userId: "provider-1" }, { userId: "provider-2" }],
             variants: [
-              { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd", serviceType: { cancellationPolicy: null } },
+              { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
+                updatedAt: couplesCatalogVersion, serviceType: { cancellationPolicy: null, updatedAt: couplesCatalogVersion } },
               { id: "addon-15", serviceTypeId: "service-addon", priceCents: 2000, currency: "usd", serviceType: { cancellationPolicy: addOnCancellationPolicy } },
             ],
             options: dropSecondSolverOptionAfterCommit && solverCallCount === 2 ? [] : solverOptions,
@@ -784,11 +800,14 @@ function loadBookingCreateAction({
         },
       },
       "./availability": {
-        CalendarReservationConflictError: class extends Error {},
+        CalendarReservationConflictError: FixtureReservationConflict,
         OutsideProviderAvailabilityError: class extends Error {},
         async lockAppointmentSchedulingBusySources() {},
-        async assertNoCalendarEventConflict({ startsAt }) {
+        async assertNoCalendarEventConflict({ startsAt, ownerUserId }) {
           events.push("calendar-conflict-read")
+          if (staleOccupiedConflict === "couples-partner" && ownerUserId === "provider-2") {
+            throw new FixtureReservationConflict("The second therapist was booked concurrently.")
+          }
           if (staleOccupiedConflict === "provider" && startsAt.toISOString() === "2026-09-02T13:45:00.000Z") {
             throw new Error("Provider reserved during prep")
           }
@@ -828,7 +847,7 @@ function loadBookingCreateAction({
             .map((value) => value.trim())
             .filter(Boolean))].slice(0, 4)
         },
-        serviceResourceIds: (variant) => variant.id === "primary-60" ? ["room", "warmer"] : [],
+        serviceResourceIds: (variant) => variant.id === "primary-60" ? (couplesBooking ? ["room"] : ["room", "warmer"]) : [],
         serviceSnapshotForCreate(variant) {
           return {
             serviceName: variant.id === "primary-60" ? "Massage" : "Add-on",
@@ -913,6 +932,54 @@ describe("public booking create traffic", () => {
     assert.equal(prepayment.squareLocationId, readySquareSeller.locationId)
     assert.equal(prepayment.squareLocationName, readySquareSeller.locationName)
     assert.deepEqual(await available.requestBookingSequence({ status: "IDLE" }, form), result)
+  })
+
+  it("keeps one couples checkout and rolls back both appointments when the second therapist is taken", async () => {
+    const first = BUFFERED_BOOKING_OPTION.items[0]
+    const option = {
+      ...BUFFERED_BOOKING_OPTION, endsAt: first.endsAt, status: "CONFIRMED", couplesBooking: true,
+      items: [first, { ...first, sortOrder: 1, providerUserId: "provider-2" }],
+    }
+    const policy = { enabled: true, allowBookingForOthers: true, requireClientAccount: false,
+      confirmationDelayMinutes: 0, reminderLeadMinutes: null }
+    const merchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+      originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+    const options = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller,
+      solverOptions: [option], delegatePolicy: policy, couplesBooking: true }
+    const form = (overrides = {}) => bookingForm({
+      couplesBooking: "yes", attendeeKind: "GUEST", attendeeName: "Synthetic Companion",
+      attendeeEmail: "companion@example.invalid", attendeePermission: "yes", addOnServiceVariantIds: [],
+      sequenceOptionKey: sequenceOptionKey(option), expectedBookingStatus: "CONFIRMED",
+      prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY, prepaymentTotal: "16000",
+      merchantTerms: [merchant, merchant], ...overrides,
+    })
+    const request = (fixture, data = form()) => fixture.requestBookingSequence({ status: "IDLE" }, data)
+    const unavailable = loadBookingCreateAction({ ...options, staleOccupiedConflict: "couples-partner" })
+    assert.equal((await request(unavailable)).status, "SELECTION_UNAVAILABLE")
+    assert.deepEqual(unavailable.bookingRows, [])
+    assert.deepEqual(unavailable.resourceReservations, [])
+    assert.equal(unavailable.durable.appointments, 0)
+
+    const available = loadBookingCreateAction(options)
+    const receipt = await request(available)
+    assert.equal(receipt.status, "SUCCESS")
+    assert.match(receipt.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+    const [booking] = available.bookingRows
+    assert.equal(booking.couplesBooking, true)
+    assert.equal(booking.practiceClient.userId, "buyer")
+    assert.equal(booking.prepayment.amountCents, 16_000)
+    assert.equal(booking.prepayment.itemCount, 2)
+    assert.equal(booking.prepayment.anchorAppointmentId, booking.appointments[0].id)
+    assert.deepEqual(booking.appointments.map(({ therapistId, attendeeKind, attendeeEmail, noticeChannel }) =>
+      [therapistId, attendeeKind, attendeeEmail, noticeChannel]), [
+      ["provider-1", undefined, undefined, undefined],
+      ["provider-2", "GUEST", "companion@example.invalid", "EMAIL"],
+    ])
+    assert.deepEqual(available.resourceReservations.map(({ resourceId }) => resourceId), ["room", "room"])
+    assert.deepEqual(await request(available), receipt)
+    assert.equal((await request(available, form({ attendeeName: "Changed Companion" }))).status, "CONFLICT")
+    assert.equal((await request(available, form({ couplesBooking: "" }))).status, "VALIDATION_ERROR")
+    assert.equal(available.bookingRows.length, 1)
   })
 
   it("reserves a guest visit under the purchaser's exact reviewed merchant and replay scope", async () => {

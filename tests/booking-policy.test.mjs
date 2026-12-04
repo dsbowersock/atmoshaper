@@ -215,6 +215,40 @@ describe("sequential public booking options", () => {
     }).length, 1)
   })
 
+  it("offers a couples visit only when two distinct eligible therapists can start it together", () => {
+    const selection = {
+      serviceVariantId: "couples",
+      serviceName: "Couples massage",
+      bookableMinutes: 75,
+      durationMinutes: 60,
+      bufferBeforeMinutes: 5,
+      eligibleProviderIds: ["first", "second"],
+    }
+    const sharedStart = "2026-05-18T13:00:00.000Z"
+    const options = buildSequentialBookingOptions({
+      practiceId: "practice_1",
+      pressureLevel: 3,
+      policy: { approvalMode: "AUTO_CONFIRM", teamSequencingEnabled: false },
+      couplesBooking: true,
+      providers: [{ userId: "first" }, { userId: "second" }, { userId: "unqualified" }],
+      selections: [selection, selection],
+      slotsByVariantAndProvider: {
+        "couples:first": [{ startsAt: sharedStart }, { startsAt: "2026-05-18T15:00:00.000Z" }],
+        "couples:second": [{ startsAt: sharedStart }, { startsAt: "2026-05-18T16:15:00.000Z" }],
+        "couples:unqualified": [{ startsAt: "2026-05-18T15:00:00.000Z" }],
+      },
+    })
+    assert.equal(options.length, 1)
+    assert.equal(options[0].couplesBooking, true)
+    assert.equal(options[0].status, "CONFIRMED")
+    assert.deepEqual(options[0].items.map((item) => [item.providerUserId, item.startsAt, item.endsAt,
+      item.occupiedStartsAt, item.occupiedEndsAt,
+    ]), [
+      ["first", sharedStart, "2026-05-18T14:00:00.000Z", "2026-05-18T12:55:00.000Z", "2026-05-18T14:10:00.000Z"],
+      ["second", sharedStart, "2026-05-18T14:00:00.000Z", "2026-05-18T12:55:00.000Z", "2026-05-18T14:10:00.000Z"],
+    ])
+  })
+
   it("sorts options chronologically before applying the max option limit", () => {
     const options = buildSequentialBookingOptions({
       practiceId: "practice_1",

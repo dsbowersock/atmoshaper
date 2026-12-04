@@ -139,6 +139,7 @@ type SelectedPublicBookingRequest = PublicBookingRequestSelection & {
   mobileVisitAddress?: MobileVisitAddress
   replacement?: BookingReplacementRequest
   attendee: BookingAttendee | null
+  couplesBooking: boolean
   waitlistOpeningId: string
   sequenceOptionKey: string
   prepaymentPolicyVersion: string
@@ -292,6 +293,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   const prepaymentTotal = fieldString(formData, "prepaymentTotal")
   const cardReserveTerms = fieldString(formData, "cardReserveTerms")
   const cardReserveAccepted = fieldString(formData, "cardReserveAccepted") === "yes"
+  const couplesBooking = formData.get("couplesBooking") === "yes"
 
   if (!requestId
     || !boundedPublicBookingIdentifier(practiceId)
@@ -308,7 +310,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
       ? !cardReserveAccepted || !/^\[\d+(,\d+)+\]$/.test(cardReserveTerms) || cardReserveTerms.length > 512
       : cardReserveTerms !== "" || cardReserveAccepted)
     || cancellationPolicies.length > 65_536
-    || merchantTerms.length > addOnServiceVariantIds.length + 1
+    || merchantTerms.length > (couplesBooking ? 2 : addOnServiceVariantIds.length + 1)
     || merchantTerms.some((value) => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
     || (expectedBookingStatus !== "" && expectedBookingStatus !== "REQUESTED" && expectedBookingStatus !== "CONFIRMED")) {
     throw new Error("Provide a valid public booking request.")
@@ -318,8 +320,11 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
   if (attendee && (!userId || replacement || waitlistOpeningId || mobileVisitAddress)) {
     throw new Error("Booking for someone else requires a new at-practice appointment and a purchaser account.")
   }
+  if (couplesBooking && (!attendee || addOnServiceVariantIds.length)) {
+    throw new Error("Choose another attendee for a couples visit without add-ons.")
+  }
   const noticeChannel = formData.get("appointmentNoticeChannel")
-  const guestAttendee = attendee?.attendeeKind === "GUEST"
+  const guestAttendee = !couplesBooking && attendee?.attendeeKind === "GUEST"
   const noticeChoice = guestAttendee ? appointmentNoticeChoice("EMAIL", null, null, acceptsWaitlistSmsNumber)
     : !replacement && noticeChannel !== null ? appointmentNoticeChoice(noticeChannel,
       formData.get("appointmentNoticePhone"), formData.get("appointmentNoticeConsent"), acceptsWaitlistSmsNumber) : null
@@ -365,7 +370,7 @@ function preparePublicBookingRequest(formData: FormData, userId: string | null, 
     waitlistOpeningId,
     selection: { ...selection, ...(mobileVisitAddress ? { mobileVisitAddress } : {}), waitlistOpeningId,
       sequenceOptionKey: submittedSequenceKey, prepaymentPolicyVersion, prepaymentTotal, cardReserveTerms,
-      attendee, replacement: replacement?.request },
+      attendee, couplesBooking, replacement: replacement?.request },
     owner,
     limiterOwner: userId
       ? { kind: "ACCOUNT_ID", value: userId }
@@ -476,18 +481,22 @@ function publicBookingPersistedSelectionMatches(
     || (existing.prepayment ? String(existing.prepayment.amountCents) : "") !== selection.prepaymentTotal
     || (existing.prepayment?.cardConsent?.termsKey ?? "") !== selection.cardReserveTerms
     || existing.requestedPressureLevel !== selection.requestedPressureLevel
+    || Boolean(existing.couplesBooking) !== selection.couplesBooking
     || !Array.isArray(existing.appointments)
-    || existing.appointments.length !== selection.addOnServiceVariantIds.length + 1) {
+    || existing.appointments.length !== (selection.couplesBooking ? 2 : selection.addOnServiceVariantIds.length + 1)) {
     return false
   }
 
   const appointments = existing.appointments
-  // Destinations and attendee contact stay out of the request key. Compare their snapshots after verifying ownership.
+  // Compare private destination and attendee snapshots only after verifying purchaser ownership.
   const savedDestination = readMobileVisitAddress(appointments[0]?.mobileVisitAddress)
   if (JSON.stringify(savedDestination) !== JSON.stringify(selection.mobileVisitAddress ?? null)) return false
-  if (appointments.some((row) => (row.attendeeKind ?? null) !== (selection.attendee?.attendeeKind ?? null)
-    || (row.attendeeName ?? null) !== (selection.attendee?.attendeeName ?? null)
-    || (row.attendeeEmail ?? null) !== (selection.attendee?.attendeeEmail ?? null))) return false
+  if (appointments.some((row, index) => {
+    const attendee = selection.couplesBooking && index === 0 ? null : selection.attendee
+    return (row.attendeeKind ?? null) !== (attendee?.attendeeKind ?? null)
+      || (row.attendeeName ?? null) !== (attendee?.attendeeName ?? null)
+      || (row.attendeeEmail ?? null) !== (attendee?.attendeeEmail ?? null)
+  })) return false
   if (replacement && replacement.terms !== JSON.stringify([appointments[0]?.bookingLocation ?? null,
     appointments.map((row) => [row.serviceVariantId, row.servicePriceCents, row.serviceCurrency])])) return false
   if (appointments.some((appointment, index) => appointment.bookingGroupOrder !== index)
@@ -523,7 +532,7 @@ function publicBookingPersistedSelectionMatches(
   }
 
   const actualAddOns = appointments.slice(1).map((appointment) => appointment.serviceVariantId).sort()
-  const expectedAddOns = [...selection.addOnServiceVariantIds].sort()
+  const expectedAddOns = selection.couplesBooking ? [selection.primaryServiceVariantId] : [...selection.addOnServiceVariantIds].sort()
   return actualAddOns.length === expectedAddOns.length
     && actualAddOns.every((value, index) => value === expectedAddOns[index])
 }
@@ -588,6 +597,7 @@ function publicBookingReplayReceipt(
   return {
     ...bookingManagementReceipt(first.id, existing, last.endsAt),
     ...(location ? { location } : {}),
+    ...(existing.couplesBooking && { couplesBooking: true as const }),
     ...(mobileAddress && first.bookingTimezone ? { mobileVisit: { address: mobileAddress, timezone: first.bookingTimezone } } : {}),
     startsAt: first.startsAt.toISOString(),
     endsAt: last.endsAt.toISOString(),
@@ -995,6 +1005,7 @@ async function createBookingSequenceMutation({
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       exactOpening,
       fixedLocationId: publicRequest?.selection.fixedLocationId ?? staffFixedLocationId,
+      couplesBooking: publicRequest?.selection.couplesBooking,
       mobilePostalCode: mobileAddress?.postalCode,
       requireFixedLocation: Boolean(publicRequest && !exactOpening),
       draftPreview: access === "private",
@@ -1011,6 +1022,7 @@ async function createBookingSequenceMutation({
     // A committed replay can succeed after the appointment is approved.
     const option = context.options.find((candidate) => candidate.startsAt === requestedStart
       && (!publicRequest || (candidate.status === publicRequest.expectedBookingStatus
+        && Boolean(candidate.couplesBooking) === publicRequest.selection.couplesBooking
         && sequenceOptionKey(candidate) === publicRequest.selection.sequenceOptionKey)))
     if (!option) {
       throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available booking sequence.")
@@ -1045,6 +1057,7 @@ async function createBookingSequenceMutation({
       admitsMobileVisit = mobileVisitAvailability(context.practice.timezone, current.weeklyHours)
     }
     const attendee = publicRequest?.selection.attendee
+    const couplesBooking = option.couplesBooking === true
     if (attendee) {
       // Practice and provider settings writers take the conflicting practice lock.
       const [currentPolicy, providerPolicies] = await Promise.all([
@@ -1119,6 +1132,31 @@ async function createBookingSequenceMutation({
         startsAt: dateValue(item.occupiedStartsAt), endsAt: dateValue(item.occupiedEndsAt),
       }
     })
+    if (couplesBooking) {
+      const [lead, partner] = scheduledItems
+      if (!lead || !partner || scheduledItems.length !== 2 || lead.therapistId === partner.therapistId
+        || lead.resourceIds.length !== 1 || lead.resourceIds[0] !== partner.resourceIds[0]
+        || +lead.startsAt !== +partner.startsAt || +lead.endsAt !== +partner.endsAt) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an available couples visit.")
+      }
+      // Editing the service holds its parent row until all variant and resource changes commit.
+      await tx.$queryRaw`SELECT id FROM "ServiceType" WHERE id = ${lead.variant.serviceTypeId} FOR SHARE`
+      const current = await tx.serviceVariant.findFirst({
+        where: { id: primaryServiceVariantId, active: true, clientVisible: true, serviceType: {
+          practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY", couplesBooking: true,
+        } },
+        select: {
+          updatedAt: true,
+          serviceType: { select: { updatedAt: true } },
+          resourceRequirements: { select: { resourceId: true } },
+        },
+      })
+      if (!current || +current.updatedAt !== +lead.variant.updatedAt
+        || +current.serviceType.updatedAt !== +lead.variant.serviceType.updatedAt
+        || current.resourceRequirements.length !== 1 || current.resourceRequirements[0].resourceId !== lead.resourceIds[0]) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The couples service changed. Review the current booking details.")
+      }
+    }
     if (notice && new Date() >= waitlistClaimDeadline({
       startsAt, occupiedStart: scheduledItems[0].startsAt, paid: requiresPrepayment,
       noticeMinutes: context.policy.waitlistMinNoticeMinutes ?? context.policy.minNoticeMinutes,
@@ -1157,6 +1195,7 @@ async function createBookingSequenceMutation({
     })
     const staffWithVisibility = staffRecipients.filter((member) => allowsCalendarLocation(calendarAccessForMember(member).view, venue?.id ?? null))
     const createdEventIds: string[] = []
+    let couplesLeadEventId: string | undefined
     let receiptAppointmentId: string | undefined
     const prepaidRows: Array<{ appointmentId: string; amountCents: number | null; currency: string | null; merchantRef: string }> = []
     let frozenMerchant: { paymentProvider: "STRIPE" | "SQUARE"; merchantRef: string; merchantAccountId: string;
@@ -1186,6 +1225,7 @@ async function createBookingSequenceMutation({
         createdById: userId,
         requestedPressureLevel,
         status: groupStatus,
+        ...(couplesBooking && { couplesBooking: true }),
       },
     })
 
@@ -1217,6 +1257,11 @@ async function createBookingSequenceMutation({
         sequenceLocksHeld: true,
         requirePracticeTherapist: true,
       })
+      if (couplesBooking && !await tx.calendarResource.findFirst({
+        where: { id: resourceIds[0], practiceId, active: true }, select: { id: true },
+      })) {
+        throw new PublicBookingExpectedUnavailableError("SELECTION", "The shared room is no longer available.")
+      }
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
       if (requiresPrepayment && !canStartAppointmentPilotPayment("buyer", userId, practiceId, ownership.originalMerchantPracticeId)) {
         throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this collecting business.")
@@ -1311,6 +1356,7 @@ async function createBookingSequenceMutation({
       await assertNoCalendarEventConflict({ db: tx, ownerUserId: item.providerUserId, startsAt: itemStartsAt, endsAt: itemEndsAt,
         excludeWaitlistNoticeId: heldNoticeId })
       await assertNoResourceConflict({ db: tx, resourceIds, startsAt: itemStartsAt, endsAt: itemEndsAt,
+        excludeEventId: couplesLeadEventId,
         excludeWaitlistNoticeId: heldNoticeId })
 
       const plan = buildCalendarCreationPlan({
@@ -1330,8 +1376,14 @@ async function createBookingSequenceMutation({
           status,
         },
       })
+      // Both Calendar events keep the same active room interval. Exclude only
+      // the sibling created earlier in this transaction from its conflict check.
+      if (couplesBooking && index === 0) couplesLeadEventId = event.id
       if (!requiresPrepayment) createdEventIds.push(event.id)
 
+      const attending = couplesBooking && index === 0 ? null : attendee
+      const noticeChoice = index === 0 ? publicRequest?.noticeChoice
+        : couplesBooking && attending?.attendeeKind === "GUEST" ? { channel: "EMAIL" as const, phone: null } : null
       const appointment = await tx.appointment.create({
         data: {
           eventId: event.id,
@@ -1353,16 +1405,16 @@ async function createBookingSequenceMutation({
             bookingTimezone: context.practice.timezone,
           } : {}),
           practiceClientId: practiceClient.id,
-          ...(attendee && !venue && { bookingLocation: context.practice.publicLocationLabel }),
-          ...attendee,
+          ...((attending || couplesBooking) && !venue && { bookingLocation: context.practice.publicLocationLabel }),
+          ...attending,
           serviceTypeId: variant.serviceTypeId,
           serviceVariantId: variant.id,
           serviceCancellationPolicy: variant.serviceType.cancellationPolicy ?? null,
           bookingGroupId: bookingGroup.id,
           bookingGroupOrder: item.sortOrder,
-          ...(item.sortOrder === 0 && publicRequest?.noticeChoice?.channel ? {
-            noticeChannel: publicRequest.noticeChoice.channel,
-            noticeSmsPhone: publicRequest.noticeChoice.phone,
+          ...(noticeChoice?.channel ? {
+            noticeChannel: noticeChoice.channel,
+            noticeSmsPhone: noticeChoice.phone,
             noticePreferenceAt: new Date(),
           } : {}),
           createdById: userId,
@@ -1510,6 +1562,7 @@ async function createBookingSequenceMutation({
       outcome: "CREATED" as const,
       receipt: {
         ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
+        ...(couplesBooking && { couplesBooking: true as const }),
         ...(venue ? { location: { name: venue.name, timezone: venue.timezone, address: venue.address, weeklyHours: venue.weeklyHours } } : {}),
         ...(mobileAddress ? { mobileVisit: { address: mobileAddress, timezone: context.practice.timezone } } : {}),
         startsAt: option.startsAt, endsAt: option.endsAt, confirmed: status === "CONFIRMED",

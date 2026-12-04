@@ -8,20 +8,24 @@ import type { BookingAttendee } from "@/lib/booking-attendee"
 type Choice = BookingAttendee["attendeeKind"] | "SELF"
 
 /** Only a guest supplies separate contact. Dependents use the purchaser's message preferences. */
-export function BookingAttendeeFields({ guestEmailEnabled, children }: { guestEmailEnabled: boolean; children: ReactNode }) {
-  const [choice, setChoice] = useState<Choice>("SELF")
+export function BookingAttendeeFields({ guestEmailEnabled, requireOther = false, children }: {
+  guestEmailEnabled: boolean
+  requireOther?: boolean
+  children: ReactNode
+}) {
+  const [choice, setChoice] = useState<Choice>(requireOther ? (guestEmailEnabled ? "GUEST" : "DEPENDENT") : "SELF")
   const nameId = useId()
   const emailId = useId()
 
   return (
     <div className="my-3 space-y-3">
       <fieldset className="grid gap-2 text-sm">
-        <legend className="mb-1 font-medium">Who is attending?</legend>
+        <legend className="mb-1 font-medium">{requireOther ? "Who will attend with you?" : "Who is attending?"}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <label className="flex items-center gap-2">
+          {!requireOther && <label className="flex items-center gap-2">
             <input type="radio" name="attendeeKind" value="SELF" checked={choice === "SELF"} onChange={() => setChoice("SELF")} />
             Myself
-          </label>
+          </label>}
           {guestEmailEnabled && <label className="flex items-center gap-2">
             <input type="radio" name="attendeeKind" value="GUEST" checked={choice === "GUEST"} onChange={() => setChoice("GUEST")} />
             A guest
@@ -51,7 +55,7 @@ export function BookingAttendeeFields({ guestEmailEnabled, children }: { guestEm
           </div>
         )}
       </fieldset>
-      {choice !== "GUEST" && children}
+      {(requireOther || choice !== "GUEST") && children}
     </div>
   )
 }

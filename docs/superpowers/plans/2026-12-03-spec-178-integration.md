@@ -323,6 +323,16 @@ Six desktop and mobile Chromium cases passed on combined runtime `16b893ba` for 
 
 #194 has no direct dependents. #198 can use the combined booking selection guard, and #207 can start from #197 and #203.
 
+### Batch 24 · Couples booking
+
+**Integrated head** `ee0b8be81b82e6d109deff25c2408610fe53ae87` · **Ticket** #198
+
+A practice can publish a couples service for a signed-in purchaser and their guest or dependent. The two eligible therapists and one configured shared room are reserved together. Calendar holds each provider through prep and cleanup. The single pending request and purchaser receipt represent both appointments. A verified guest sees only their attendance. The ordinary merchant and payment rules still own settlement.
+
+Six Chromium cases passed on `acafad9f`, covering both device couples journeys, shared-room contention, staff approval and decline, the companion's email capability, whole-visit cancellation, and four fixed-location regressions. The source passed 177 focused cases, 162 CI harness checks with 40 specs and 80 project and spec pairs, TypeScript, lint, Prisma, and fresh and populated upgrades through 94 migrations. The independent fast-forward matched every tested application, schema, and fixture blob and repeated 162 harness checks and 109 focused cases. Square and mail fixtures were synthetic.
+
+#199 can start from this head. Its linked-change handling also covers the individual venue and membership departure paths identified in the couples receipt. #207 and the fixed-venue waitlist are reconciling with this integration.
+
 ## Provider verification dependencies
 
 Local adapters and owned-link behavior can progress independently. The following acceptance criteria also require authorized provider-side test access. Keep these tickets open while that evidence is outstanding.
@@ -376,3 +386,5 @@ The four corrections are integrated at `cce23ba9f0a32603d81e95e99421cb3d827eceaa
 Six Chromium cases passed on desktop and mobile, covering venue time, explicit override, manual category-only release, and a replay-safe imported shift. Typed source checks, lint, Prisma generation, 156 focused tests, and 12 independent integration tests passed. The SMS provider check used a synthetic two-event Google sink. Correction follow-up review is pending. #198 and #207 continue from the integrated source.
 
 The complete local CI unit suite at published `6c27bbb6` passed 6,317 tests with 10 environment-dependent skips. The isolated offline browser job, browser build, and Android installed-tools journey passed in hosted CI. The hosted Android Home job lost its emulator during the legacy-link journey and was retried once on the same head. [Local suite counterpart](https://github.com/dsbowersock/atmoshaper/actions/runs/47252290078) · [Android retry](https://github.com/dsbowersock/atmoshaper/actions/runs/47252289870)
+
+Published `da6498afa052adaa6e84aa0b817d10366d965b96` brought #194 and the four corrections to PR #237. Codex completed the exact follow-up with zero findings. The eight earlier Codex threads were resolved after verifying their integrated fixes. The trusted check then reported incomplete CodeRabbit coverage. The previous hosted Browser QA, Code quality, and Android Home retry were cancelled by the new push. The current hosted Browser build and isolated offline-browser job passed, with the remaining jobs running when this receipt was recorded. [Codex follow-up](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7395449965) · [Trusted review check](https://github.com/dsbowersock/atmoshaper/actions/runs/47254739169) · [Current hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47254254980)

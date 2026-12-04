@@ -2856,6 +2856,7 @@ model ServiceType {
   bookingRole     ServiceBookingRole @default(PRIMARY)
   countsTowardMassageCapacity Boolean @default(true)
   classEligible   Boolean       @default(false)
+  couplesBooking  Boolean       @default(false)
   supplies        String?
   prepNotes       String?
   intakeRequirements String?
@@ -3383,6 +3384,7 @@ model AppointmentNoShowFee {
 model BookingGroup {
   prepayment            BookingPrepayment?
   replacement           BookingReplacement?
+  couplesBooking        Boolean            @default(false)
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String

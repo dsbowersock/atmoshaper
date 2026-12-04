@@ -81,6 +81,7 @@ type WorkspaceEvent = {
     statusBadge?: string | null
     providerLabel?: string | null
     clientLabel?: string | null
+    couplesBooking?: boolean
     locationLabel?: string | null
     mobileVisit?: { address: MobileVisitAddress; timezone: string; startsAt: string; endsAt: string }
     clientConfirmed?: boolean
@@ -550,6 +551,7 @@ export function CalendarWorkspace({
               {arg.event.extendedProps.clientLabel ? (
                 <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
               ) : null}
+              {arg.event.extendedProps.couplesBooking && <div className="truncate">Couples visit</div>}
             </div>
           )}
         />

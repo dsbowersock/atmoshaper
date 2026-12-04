@@ -837,6 +837,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       practiceClient: { select: { userId: true } },
       bookingGroup: { select: {
         prepayment: { select: { bookingGroupId: true } }, replacement: { select: { bookingGroupId: true } },
+        couplesBooking: true,
       } },
       serviceType: { select: { name: true } },
     },
@@ -889,8 +890,10 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   const auditAction = nextStatus === "CONFIRMED" ? "calendar.appointment.confirm" : "calendar.appointment.decline"
   const notificationAction = nextStatus === "CONFIRMED" ? "APPOINTMENT_CONFIRMED" : "APPOINTMENT_DECLINED"
   const replacement = appointment.bookingGroup?.replacement
-  const rows = replacement ? await prisma.appointment.findMany({
-    where: { bookingGroupId: replacement.bookingGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
+  const couplesBooking = appointment.bookingGroup?.couplesBooking === true
+  const linkedGroupId = replacement?.bookingGroupId ?? (couplesBooking ? appointment.bookingGroupId : null)
+  const rows = linkedGroupId ? await prisma.appointment.findMany({
+    where: { bookingGroupId: linkedGroupId, practiceId: appointment.practiceId, practiceClientId: appointment.practiceClientId },
     include: { event: { include: { resourceBookings: { select: { resourceId: true } } } },
       practiceClient: { select: { userId: true } }, serviceType: { select: { name: true } } },
     orderBy: { bookingGroupOrder: "asc" },
@@ -900,11 +903,19 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     therapistId: row.therapistId, resourceIds: row.event.resourceBookings.map(({ resourceId }) => resourceId),
     startsAt: row.event.startsAt, endsAt: row.event.endsAt,
   }))
+  if (couplesBooking) {
+    const [first, second] = reservations
+    if (reservations.length !== 2 || first.therapistId === second.therapistId
+      || +first.startsAt !== +second.startsAt || +first.endsAt !== +second.endsAt
+      || first.resourceIds.length !== 1 || second.resourceIds.length !== 1 || first.resourceIds[0] !== second.resourceIds[0]) {
+      throw new Error("This couples visit no longer has a complete shared reservation.")
+    }
+  }
 
   const requestEventIds = rows.map(({ eventId }) => eventId)
   const { releasedOriginalEvents, waitlistReleaseId } = await prisma.$transaction(async (tx) => {
-    // A replacement is one request even when it reserves several services and providers.
-    if (replacement) {
+    // An approval for a replacement or a couples visit applies to the entire linked reservation.
+    if (linkedGroupId) {
       await lockPractitionerCalendar(tx, reservations.map(({ therapistId }) => therapistId))
       await sweepAppointmentSchedulingPrepayments(tx, reservations)
       await lockAppointmentSchedulingBusySources(tx, reservations.map(({ therapistId }) => therapistId))
@@ -916,15 +927,15 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         practiceId: row.practiceId,
         eventIds: [row.eventId],
         operator: { userId, roles },
-        practitionerLocked: Boolean(replacement),
-        sequenceLocksHeld: Boolean(replacement),
-        requirePracticeTherapist: Boolean(replacement) && nextStatus === "CONFIRMED",
+        practitionerLocked: Boolean(linkedGroupId),
+        sequenceLocksHeld: Boolean(linkedGroupId),
+        requirePracticeTherapist: Boolean(linkedGroupId) && nextStatus === "CONFIRMED",
       })
       const current = await tx.appointment.findFirst({
         where: {
           id: row.id, practiceId: row.practiceId, therapistId: row.therapistId,
           startsAt: row.startsAt, endsAt: row.endsAt, status: "REQUESTED",
-          event: { status: "REQUESTED", ...(replacement && {
+          event: { status: "REQUESTED", ...(linkedGroupId && {
             updatedAt: row.event.updatedAt, blocksAvailability: true,
             ...(nextStatus === "CONFIRMED" && { startsAt: { gt: new Date() } }),
           }) },
@@ -935,22 +946,26 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       if (!current) throw new Error("This appointment request is no longer available for review.")
       await assertCalendarLocationChange(tx, row.practiceId, userId, current.fixedLocationId)
       if (nextStatus === "CONFIRMED") {
-        if (replacement) {
+        if (linkedGroupId) {
           await assertProviderAvailability({ db: tx, ...reservation, practiceId: row.practiceId,
             timezone: appointment.practice.timezone, spanLocalDays: Boolean(current.fixedLocationId) })
         }
+        if (couplesBooking && !await tx.calendarResource.findFirst({
+          where: { id: reservation.resourceIds[0], practiceId: row.practiceId, active: true }, select: { id: true },
+        })) throw new Error("The shared room is no longer available.")
         await assertNoCalendarEventConflict({
           db: tx, ownerUserId: row.therapistId, startsAt: reservation.startsAt, endsAt: reservation.endsAt, excludeEventId: row.eventId,
         })
-        await assertNoResourceConflict({ db: tx, ...reservation, excludeEventId: row.eventId })
+        await assertNoResourceConflict({ db: tx, ...reservation, excludeEventId: row.eventId,
+          ...(couplesBooking && { excludeEventIds: requestEventIds }) })
       }
     }
 
     // Snapshot declined requests before changing their status or releasing their resources.
     const cancelledReservations = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, requestEventIds) : []
     let releasedOriginalEvents: string[] = []
-    if (replacement) {
-      if (nextStatus === "CONFIRMED") {
+    if (linkedGroupId) {
+      if (replacement && nextStatus === "CONFIRMED") {
         const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId, async (source) => {
           const { role } = await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
           if (role === "THERAPIST" && source.some((row) => row.therapistId !== userId)) {
@@ -959,15 +974,15 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         })
         if (!originalEvents?.length) throw new Error("The original appointment or reviewed replacement has changed. Decline the request and contact the client.")
         releasedOriginalEvents = originalEvents
-      } else {
+      } else if (nextStatus === "CANCELLED") {
         await tx.calendarResourceBooking.deleteMany({ where: { eventId: { in: requestEventIds } } })
       }
-      await tx.bookingGroup.update({ where: { id: replacement.bookingGroupId }, data: { status: nextStatus } })
+      await tx.bookingGroup.update({ where: { id: linkedGroupId }, data: { status: nextStatus } })
     }
     for (const row of rows) {
       await tx.calendarEvent.update({
         where: { id: row.eventId },
-        data: { status: nextStatus, ...(replacement && nextStatus === "CANCELLED" && { blocksAvailability: false }) },
+        data: { status: nextStatus, ...(linkedGroupId && nextStatus === "CANCELLED" && { blocksAvailability: false }) },
       })
       await tx.appointment.update({ where: { id: row.id }, data: { status: nextStatus } })
       await writeCalendarAuditAndNotifications(tx, {
@@ -975,10 +990,11 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         eventId: row.eventId,
         actorUserId: userId,
         action: auditAction,
-        recipientUserIds: [row.practiceClient.userId, row.therapistId].filter((id): id is string => Boolean(id)),
+        recipientUserIds: [(!couplesBooking || row.bookingGroupOrder === 0) && row.practiceClient.userId,
+          row.therapistId].filter((id): id is string => Boolean(id)),
         payload: {
           action: notificationAction,
-          title: row.serviceName ?? row.serviceType.name,
+          title: couplesBooking ? "Couples visit" : row.serviceName ?? row.serviceType.name,
           appointmentId: row.id,
           startsAt: row.startsAt.toISOString(),
           endsAt: row.endsAt.toISOString(),
@@ -986,7 +1002,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
         },
       })
     }
-    if (nextStatus === "CONFIRMED") await closeConfirmedBookingWaitlistEntries(tx, appointment.id)
+    if (nextStatus === "CONFIRMED") await closeConfirmedBookingWaitlistEntries(tx, couplesBooking ? rows[0].id : appointment.id)
     const waitlistReleaseId = await queueWaitlistCancellationRelease(tx, cancelledReservations)
     return { releasedOriginalEvents, waitlistReleaseId }
   })

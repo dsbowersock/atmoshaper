@@ -71,7 +71,8 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
       AND contact.recipient IS NOT NULL
       AND (a."attendeeKind" IS DISTINCT FROM 'GUEST'::"BookingAttendeeKind" OR (a."noticeChannel" = 'EMAIL' AND c."userId" IS NOT NULL))
       AND (a."noticeChannel" = 'EMAIL' OR ${hasWaitlistSmsDelivery()})
-      AND (a."bookingGroupId" IS NULL OR (a."bookingGroupOrder" = 0 AND g."status" = 'CONFIRMED'
+      AND (a."bookingGroupId" IS NULL OR ((a."bookingGroupOrder" = 0 OR
+        (g."couplesBooking" AND a."bookingGroupOrder" = 1 AND a."attendeeKind" = 'GUEST')) AND g."status" = 'CONFIRMED'
         AND g."practiceId" = a."practiceId" AND g."practiceClientId" = a."practiceClientId"
         AND (payment."bookingGroupId" IS NULL OR payment."state" = 'CONFIRMED')
         AND NOT EXISTS (SELECT 1 FROM "Appointment" sibling
