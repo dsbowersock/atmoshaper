@@ -135,9 +135,21 @@ All six desktop and mobile Chromium cases passed. Fresh local PostgreSQL applied
 
 #212 at `778ecdfa` shows changed replacement terms and holds the original until a replacement confirms. Stale or declined replacements preserve the original. Existing payment activity, a prepayment hold, or saved-card authorization requires practice assistance. Its 32 desktop and mobile cases, 304 focused checks, and 79 synthetic payment adapter checks passed.
 
-The merge preserved both modes and rejects a mixed offer and replacement form. The merge passed booking and Calendar checks, TypeScript, targeted lint, Prisma validation, and the integrated diff check. Combined browser verification is tracked against the integrated source.
+The merge preserved both modes and rejects a mixed offer and replacement form. It passed 313 focused checks, TypeScript, targeted lint, Prisma validation, fresh and upgrade migrations, and the integrated diff check. The first combined browser run passed 37 of 40 cases. Both cancellation and replacement paths passed their targeted desktop and mobile retry after restoring the loopback mail fixture and waiting for the reschedule link to settle. A mobile tap on Calendar’s client import link remained intermittent and is being isolated.
 
 #182, #183, #187, #188, and #221 can start after #180. #180, #212, and #227 now satisfy the blockers for #228.
+
+### Batch 6 · Close matching confirmed waitlist entries
+
+**Integrated head** `27e59496df266117c1a0162ca7a3876203d3e11b` · **Ticket** #181
+
+Matching confirmed client and staff bookings close the corresponding appointment waitlist entry. Partial approval, decline, failed payment, and nonmatching bookings leave entries active. Guest matching relies on proof for the specific entry. Existing guest management links can renew that proof in the original browser.
+
+Desktop and mobile guest ownership, wrong-browser refusal, and proof renewal passed on the exact head. The preceding application-identical browser run passed public and staff matching, concurrent claims, and receipt replay. Five focused files, TypeScript, lint, Prisma checks, fresh and upgrade migrations, and integrated diff checks passed.
+
+The Calendar recovery, practice-departure, and session fixtures now register the imported access and waitlist modules. All 56 focused tests passed against the integrated branch.
+
+#181 has no direct dependents. #183 is active from the waitlist cancellation frontier, while #228 continues the first solo-practice switching journey.
 
 ## Review receipts
 

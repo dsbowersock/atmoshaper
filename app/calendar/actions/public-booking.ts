@@ -20,6 +20,8 @@ import {
   waitlistManagementPath,
   waitlistPreferencesFromForm,
 } from "@/lib/booking-waitlist"
+import { readWaitlistGuestBookingProofs, verifiedGuestBookingWaitlistEntries, waitlistGuestBookingCookie } from "@/lib/booking-waitlist-guest-proof"
+import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { readWaitlistOpening, validWaitlistOpeningId, waitlistOpeningPath, waitlistOpeningReceiptCookie, waitlistOpeningSelection } from "@/lib/booking-waitlist-openings"
 import {
   capacityAllowsBooking,
@@ -590,13 +592,17 @@ async function publicWaitlistSuccess(prepared: PreparedPublicWaitlistRequest, pu
   const managementPath = waitlistManagementPath(prepared.owner.id)
   if (prepared.guestManagementToken) {
     const cookieStore = await cookies()
-    cookieStore.set(waitlistGuestCookieName(prepared.owner.id), prepared.guestManagementToken, {
+    const guestCookieSettings = {
       httpOnly: true,
-      sameSite: "lax",
+      sameSite: "lax" as const,
       secure: process.env.NODE_ENV === "production",
-      path: managementPath,
       maxAge: 400 * 24 * 60 * 60,
+    }
+    cookieStore.set(waitlistGuestCookieName(prepared.owner.id), prepared.guestManagementToken, {
+      ...guestCookieSettings, path: managementPath,
     })
+    const bookingCookie = waitlistGuestBookingCookie(prepared.owner.id, prepared.guestManagementToken)
+    if (bookingCookie) cookieStore.set(bookingCookie)
   }
   return publicBookingSuccess(managementPath)
 }
@@ -816,6 +822,7 @@ async function createBookingSequenceMutation({
   practiceClientId,
   forceStatus,
   waitlistEntryId,
+  guestWaitlistProofs,
   publicRequest,
   networkIdentifier,
 }: {
@@ -830,6 +837,7 @@ async function createBookingSequenceMutation({
   practiceClientId?: string
   forceStatus?: "CONFIRMED"
   waitlistEntryId?: string
+  guestWaitlistProofs?: ReadonlyMap<string, string>
   publicRequest?: PreparedPublicBookingRequest
   networkIdentifier?: string
 }) {
@@ -993,11 +1001,13 @@ async function createBookingSequenceMutation({
     let squareConsentSeller: string | undefined
 
     const practiceClient = await ensureBookingPracticeClient(tx, practiceId, clientIdentity ?? { userId, practiceClientId })
+    const verifiedGuestWaitlistEntryIds = await verifiedGuestBookingWaitlistEntries(tx, practiceId, practiceClient.id, guestWaitlistProofs)
     const bookingGroup = await tx.bookingGroup.create({
       data: {
         ...(publicRequest ? { id: publicRequest.owner.id } : {}),
         practiceId,
         practiceClientId: practiceClient.id,
+        verifiedGuestWaitlistEntryIds,
         createdById: userId,
         requestedPressureLevel,
         status: groupStatus,
@@ -1007,7 +1017,7 @@ async function createBookingSequenceMutation({
     if (waitlistEntryId) {
       const activeWaitlist = openWaitlistEntryWhere(new Date())
       const opening = await tx.bookingWaitlistEntry.findFirst({
-        where: { ...activeWaitlist, id: waitlistEntryId, practiceId },
+        where: { ...activeWaitlist, id: waitlistEntryId, practiceId, practiceClientId: practiceClient.id },
         select: { preferredProviderId: true, providerPreference: true,
           preferredLocationId: true, locationPreference: true, requestWindows: true },
       })
@@ -1018,16 +1028,6 @@ async function createBookingSequenceMutation({
         locationId: context.practice.publicLocationLabel ? practiceId : "",
       })) {
         throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an open entry and a time that fits its requirements.")
-      }
-      const waitlistUpdate = await tx.bookingWaitlistEntry.updateMany({
-        where: { ...openWaitlistEntryWhere(new Date()), id: waitlistEntryId, practiceId },
-        data: {
-          status: "BOOKED",
-          convertedBookingGroupId: bookingGroup.id,
-        },
-      })
-      if (waitlistUpdate.count !== 1) {
-        throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an open waitlist entry.")
       }
     }
 
@@ -1262,6 +1262,18 @@ async function createBookingSequenceMutation({
         createdEventIds.push(...releasedEvents)
       }
     }
+    if (status === "CONFIRMED" && receiptAppointmentId) {
+      if (waitlistEntryId) {
+        const converted = await tx.bookingWaitlistEntry.updateMany({
+          where: { ...openWaitlistEntryWhere(new Date()), id: waitlistEntryId, practiceId, practiceClientId: practiceClient.id },
+          data: { status: "BOOKED", convertedBookingGroupId: bookingGroup.id },
+        })
+        if (converted.count !== 1) {
+          throw new PublicBookingExpectedUnavailableError("SELECTION", "Choose an open waitlist entry.")
+        }
+      }
+      await closeConfirmedBookingWaitlistEntries(tx, receiptAppointmentId, { staffBooking: Boolean(waitlistEntryId) })
+    }
     return {
       prepaymentAppointmentId,
       publicBookingPath: publicBookingPathForPractice(context.practice),
@@ -1361,6 +1373,7 @@ export async function requestBookingSequence(
       requestedPressureLevel: prepared.requestedPressureLevel,
       startsAt: prepared.startsAt,
       preferredProviderId: prepared.preferredProviderId,
+      guestWaitlistProofs: userId ? undefined : readWaitlistGuestBookingProofs((await cookies()).getAll()),
       publicRequest: prepared,
       networkIdentifier,
     })

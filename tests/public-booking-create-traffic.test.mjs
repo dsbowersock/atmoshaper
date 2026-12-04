@@ -1,6 +1,8 @@
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import assert from "node:assert/strict"
 import * as bookingWaitlist from "../lib/booking-waitlist.ts"
+import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
+import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as paymentDomain from "../lib/practice-payments/domain.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -423,6 +425,7 @@ function loadBookingCreateAction({
           },
         },
         appointment: {
+          async findUnique() { return null },
           async findMany() {
             events.push("appointment-policy-read")
             return []
@@ -518,6 +521,8 @@ function loadBookingCreateAction({
     "app/calendar/actions/public-booking.booking-create-test.ts",
     {
       "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
+      "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
       "@/lib/booking-waitlist-openings": {
         validWaitlistOpeningId: (id) => id === WAITLIST_OPENING_ID,
         readWaitlistOpening: async (_tx, id, caller) => waitlistSelection && id === WAITLIST_OPENING_ID
@@ -540,6 +545,7 @@ function loadBookingCreateAction({
       "@/lib/practice-payments/stripe-appointment-provider": { APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
         appointmentStripeCreationConfig: () => squareMerchant && !stripeMerchant ? null : { livemode: false } },
       "next/headers": {
+        async cookies() { return { getAll: () => [] } },
         async headers() {
           events.push("headers")
           return new Headers({ "x-forwarded-for": "198.51.100.8" })

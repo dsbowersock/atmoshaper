@@ -7,6 +7,7 @@ import * as calendarImportNotices from "../lib/calendar-import-notices.ts"
 import * as clientBookingAccess from "../lib/client-booking-access.ts"
 import * as publicBookingUrl from "../lib/public-booking-url.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
+import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const { bookingPrepaymentCheckoutStartBy, bookingPrepaymentDeadline, bookingPrepaymentOutcome, canDispatchPrepayment, fullPrepaymentAmount } = prepaymentPolicy
@@ -46,7 +47,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
       },
       update: async ({ data }) => Object.assign(hold, data),
     },
-    appointment: { findMany: async () => [appointment], updateMany: async ({ data }) => Object.assign(appointment, data) },
+    appointment: { findUnique: async () => null, findMany: async () => [appointment], updateMany: async ({ data }) => Object.assign(appointment, data) },
     calendarEvent: { updateMany: async ({ data }) => Object.assign(appointment.event, data) },
     calendarResourceBooking: { deleteMany: async () => operations.push("release-resources") },
     bookingGroup: { update: async () => {} },
@@ -75,6 +76,7 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   const actions = loadCompiled(serviceSource, "lib/practice-payments/booking-prepayment-service.ts", {
     "server-only": {},
     "@/lib/prisma": { prisma: {} },
+    "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
     "@/lib/client-bookings": clientBookings,
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "@/lib/calendar-sync-conflicts": { externalBusyBlocksWhere: (slot) => slot },
@@ -131,6 +133,39 @@ test("a replacement only releases the original after verified payment confirms t
     assert.equal(hold.state, outcome === "PAID" ? "CONFIRMED" : outcome === "FAILED" ? "RELEASED" : "PAID_REVIEW")
     assert.deepEqual(changedEvents, outcome === "PAID" ? ["event", "original-event"] : [])
     if (outcome === "PAID") assert.deepEqual(await actions.settleBookingPrepayment(tx, hold, "PAID"), [])
+  }
+})
+
+test("a matching waitlist entry closes after verified payment and stays open on release", async () => {
+  for (const outcome of ["PAID", "FAILED"]) {
+    const { actions, appointment, hold, tx } = prepaymentServiceFixture()
+    Object.assign(appointment, {
+      practiceClientId: "client", bookingGroupId: hold.bookingGroupId, source: "CLIENT_REQUEST",
+      serviceVariantId: "massage", serviceItems: [{ serviceVariantId: "massage" }],
+    })
+    tx.appointment.findUnique = async () => appointment
+    tx.bookingGroup.findUnique = async () => ({
+      practiceId: appointment.practiceId, practiceClientId: "client", createdById: "buyer",
+      verifiedGuestWaitlistEntryIds: [], waitlistOpeningClaim: null, appointments: [appointment],
+    })
+    let status = "OPEN"
+    tx.bookingWaitlistEntry = {
+      findMany: async ({ where }) => {
+        assert.equal(where.practiceId, appointment.practiceId)
+        assert.equal(where.practiceClientId, "client")
+        assert.equal(where.createdById, "buyer")
+        return [{ id: "waiting-client", addOnServiceVariantIds: [], requestWindows: null }]
+      },
+      updateMany: async ({ where, data }) => {
+        assert.equal(where.AND[0].status, "OPEN")
+        assert.deepEqual(where.AND[1].id.in, ["waiting-client"])
+        status = data.status
+        return { count: 1 }
+      },
+    }
+
+    await actions.settleBookingPrepayment(tx, hold, outcome)
+    assert.equal(status, outcome === "PAID" ? "BOOKED" : "OPEN")
   }
 })
 

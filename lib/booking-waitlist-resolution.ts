@@ -1,0 +1,86 @@
+import type { Prisma } from "@prisma/client"
+import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere } from "./booking-waitlist.ts"
+
+const appointmentSelection = {
+  id: true, practiceId: true, practiceClientId: true, createdById: true,
+  bookingGroupId: true, therapistId: true, source: true, status: true, serviceVariantId: true,
+  startsAt: true, endsAt: true, bookingLocation: true,
+  event: { select: { status: true } },
+  serviceItems: { orderBy: { sortOrder: "asc" }, select: { serviceVariantId: true } },
+} satisfies Prisma.AppointmentSelect
+
+/** Resolve eligible entries in the booking transaction only after the complete visit is confirmed. */
+export async function closeConfirmedBookingWaitlistEntries(
+  tx: Prisma.TransactionClient,
+  appointmentId: string,
+  { staffBooking = false } = {},
+) {
+  const anchor = await tx.appointment.findUnique({ where: { id: appointmentId }, select: appointmentSelection })
+  if (!anchor) return
+
+  let appointments = [anchor]
+  let creator = anchor.createdById
+  let verifiedGuestEntryIds: string[] = []
+  if (anchor.bookingGroupId) {
+    // Different providers may confirm different parts of a sequence concurrently.
+    // Serialize the complete-group read without taking locks on other appointments.
+    await tx.$queryRaw`SELECT id FROM "BookingGroup" WHERE id = ${anchor.bookingGroupId} FOR NO KEY UPDATE`
+    const group = await tx.bookingGroup.findUnique({
+      where: { id: anchor.bookingGroupId },
+      select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true,
+        waitlistOpeningClaim: { select: { entryId: true } },
+        appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
+      },
+    })
+    if (!group || group.practiceId !== anchor.practiceId || group.practiceClientId !== anchor.practiceClientId) return
+    appointments = group.appointments
+    creator = group.createdById
+    // A successfully linked first-come notice already proved ownership of its exact entry.
+    verifiedGuestEntryIds = [...group.verifiedGuestWaitlistEntryIds]
+    if (group.waitlistOpeningClaim) verifiedGuestEntryIds.push(group.waitlistOpeningClaim.entryId)
+  }
+
+  const primary = appointments[0]
+  if (!primary?.serviceVariantId || appointments.some((appointment) => (
+    appointment.practiceId !== anchor.practiceId || appointment.practiceClientId !== anchor.practiceClientId
+    || appointment.status !== "CONFIRMED" || appointment.event.status !== "CONFIRMED"
+  ))) return
+
+  const variantIds = appointments.flatMap((appointment) => appointment.serviceItems.length
+    ? appointment.serviceItems.map(({ serviceVariantId }) => serviceVariantId)
+    : [appointment.serviceVariantId])
+  if (variantIds[0] !== primary.serviceVariantId || variantIds.some((id) => !id)) return
+  const addOnVariantIds = variantIds.slice(1).sort()
+  const endsAt = new Date(Math.max(...appointments.map((appointment) => +appointment.endsAt)))
+  const now = new Date()
+  if (endsAt <= now) return
+  const isStaffBooking = staffBooking || primary.source === "THERAPIST_CREATED"
+  if (!isStaffBooking && !creator && !verifiedGuestEntryIds.length) return
+  const clientScope = creator
+    ? { createdById: creator, practiceClient: { userId: creator } }
+    : { id: { in: verifiedGuestEntryIds }, createdById: null, practiceClient: { userId: null } }
+  const scope: Prisma.BookingWaitlistEntryWhereInput = {
+    ...openWaitlistEntryWhere(now),
+    practiceId: anchor.practiceId,
+    practiceClientId: anchor.practiceClientId,
+    primaryServiceVariantId: primary.serviceVariantId,
+    ...(!isStaffBooking && clientScope),
+  }
+
+  const candidates = await tx.bookingWaitlistEntry.findMany({ where: scope, select: {
+    id: true, addOnServiceVariantIds: true, preferredProviderId: true, providerPreference: true,
+    preferredLocationId: true, locationPreference: true, requestWindows: true,
+  } })
+  const matchingIds = candidates.filter((entry) => entry.addOnServiceVariantIds.length === addOnVariantIds.length
+    && [...entry.addOnServiceVariantIds].sort().every((id, index) => id === addOnVariantIds[index])
+    && appointmentMatchesWaitlistRequirements(entry, {
+      startsAt: primary.startsAt.toISOString(), endsAt: endsAt.toISOString(), providerId: primary.therapistId,
+      locationId: primary.bookingLocation ? anchor.practiceId : "",
+    })).map(({ id }) => id)
+  if (!matchingIds.length) return
+
+  // Recheck openness in the write. Another booking or a concurrent leave may win.
+  await tx.bookingWaitlistEntry.updateMany({
+    where: { AND: [scope, { id: { in: matchingIds } }] }, data: { status: "BOOKED" },
+  })
+}

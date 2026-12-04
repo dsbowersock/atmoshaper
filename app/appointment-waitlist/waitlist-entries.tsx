@@ -7,7 +7,7 @@ import { formatWaitlistWindows, validWaitlistEntryId, waitlistGuestCookieName, W
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { leaveWaitlistAction } from "./actions"
+import { leaveWaitlistAction, returnToWaitlistBookingAction } from "./actions"
 
 const statusLabels = { OPEN: "Active", EXPIRED: "Expired", CANCELLED: "Left waitlist", BOOKED: "Booked" }
 
@@ -87,7 +87,12 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
                   <Button type="submit" variant="outline">Leave waitlist</Button>
                 </form>
               ) : null}
-              {bookingPath ? <Link className="text-sm text-primary underline" href={bookingPath}>Back to booking</Link> : null}
+              {bookingPath && (!userId && status === "OPEN" ? (
+                <form action={returnToWaitlistBookingAction}>
+                  <input type="hidden" name="entryId" value={row.id} />
+                  <Button type="submit" variant="link" className="h-auto p-0 underline">Back to booking</Button>
+                </form>
+              ) : <Link className="text-sm text-primary underline" href={bookingPath}>Back to booking</Link>)}
             </div>
           </AppSurface>
         )
