@@ -21,7 +21,7 @@ export function parseBookingAttendee(form: FormData): BookingAttendee | null {
   const attendeeName = typeof name === "string" ? name.trim() : ""
   const attendeeEmail = typeof email === "string" ? email.trim().toLowerCase() : null
   if ((kind !== "GUEST" && kind !== "DEPENDENT") || permission !== "yes"
-    || !attendeeName || attendeeName.length > 191 || /[\p{Cc}\p{Cf}]/u.test(attendeeName)
+    || !attendeeName || attendeeName.length > 191 || /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(attendeeName)
     || (kind === "GUEST" ? !attendeeEmail || attendeeEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(attendeeEmail)
       || /[\p{Cc}\p{Cf}]/u.test(attendeeEmail) : email !== null)) {
     throw new Error("Enter the attendee's details and confirm your permission to book for them.")

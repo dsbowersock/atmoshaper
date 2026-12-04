@@ -14,7 +14,9 @@ export function BookingAttendanceView() {
     function loadAttendance() {
       const current = ++generation
       setAttendance(undefined)
-      void openBookingAttendance(window.location.hash.slice(1)).then(
+      const credential = new FormData()
+      credential.set("token", window.location.hash.slice(1))
+      void openBookingAttendance(credential).then(
         (model) => { if (current === generation) setAttendance(model) },
         () => { if (current === generation) setAttendance(null) },
       )

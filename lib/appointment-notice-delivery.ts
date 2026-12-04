@@ -26,6 +26,7 @@ type DueNotice = {
   practiceClientId: string
   userId: string | null
   attendanceOnly: boolean
+  forDependent: boolean
   channel: "EMAIL" | "SMS"
   recipient: string
 }
@@ -37,6 +38,7 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
   return db.$queryRaw<DueNotice[]>`
     SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId",
       (a."attendeeKind" IS NOT DISTINCT FROM 'GUEST'::"BookingAttendeeKind") AS "attendanceOnly",
+      (a."attendeeKind" IS NOT DISTINCT FROM 'DEPENDENT'::"BookingAttendeeKind") AS "forDependent",
       a."noticeChannel" AS channel, contact.recipient, n.kind, n.occurrence AS "occurrenceAt",
       COALESCE(bundle."endsAt", a."endsAt") AS "endsAt"
     FROM "Appointment" a
@@ -132,7 +134,7 @@ async function deliverAppointmentNotice(key: DueNotice) {
   const notice = await claimAppointmentNotice(key)
   if (!notice) return "deferred"
 
-  const { recipient, url, kind, channel, practiceId, appointmentId, occurrenceAt, where, attemptedAt, replyCode } = notice
+  const { recipient, url, kind, channel, practiceId, appointmentId, occurrenceAt, where, attemptedAt, replyCode, forDependent } = notice
   const sendEmail = async () => {
     const result = await sendAppointmentNoticeEmail(recipient, kind, url, practiceId, notice.attendanceOnly)
     return result.delivered ? "DELIVERED" : result.notAttempted ? "NOT_ATTEMPTED" : "AMBIGUOUS"
@@ -141,7 +143,7 @@ async function deliverAppointmentNotice(key: DueNotice) {
     key: `appointment-notice:${appointmentId}:${kind}:${+occurrenceAt}`,
     phone: recipient,
     message: `${PUBLIC_PRODUCT_IDENTITY.name}: ${appointmentNoticeText(kind, url)}`
-      + (replyCode ? `\nReply CONFIRM ${replyCode} or use CANCEL, RESCHEDULE, or ARRIVED with the same code.` : ""),
+      + (replyCode ? `\nReply CONFIRM ${replyCode} or use ${forDependent ? "CANCEL" : "CANCEL, RESCHEDULE, or ARRIVED"} with the same code.` : ""),
   }) : await sendEmail()
   if (result === "AMBIGUOUS") return "uncertain"
   // Once we cross the transport boundary, only proof of no attempt can reopen delivery.

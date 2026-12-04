@@ -34,14 +34,20 @@ test("purchasers manage guest and dependent bookings while guests see only their
 
   async function chooseTime(target: Page, time: RegExp) {
     await target.goto(bookingPath)
-    await target.getByRole("button", { name: /Synthetic attendee service/ }).click()
-    const continueButton = target.getByRole("button", { name: "Continue", exact: true })
-    if (await continueButton.isVisible()) await continueButton.click()
+    const serviceChoice = target.getByRole("button", { name: /Synthetic attendee service/ })
+    await expect(async () => {
+      if (await serviceChoice.getAttribute("aria-pressed") !== "true") await serviceChoice.click()
+      await expect(serviceChoice).toHaveAttribute("aria-pressed", "true", { timeout: 500 })
+    }).toPass({ timeout: 8000 })
+    await target.getByRole("button", { name: "Continue", exact: true }).click()
     await target.getByRole("button", { name: "Choose time", exact: true }).click()
     const bookingDay = target.locator(`[data-public-booking-day="${day}"]`)
-    const nextDates = target.getByRole("button", { name: "Next available dates" })
-    await expect(nextDates).toBeVisible()
-    for (let i = 0; i < 7 && !(await bookingDay.isVisible()); i++) await nextDates.click()
+    const datePicker = target.getByRole("button", { name: "Choose availability date" })
+    await expect(datePicker).toBeVisible()
+    if (!(await bookingDay.isVisible())) {
+      await datePicker.click()
+      await target.locator(`[role="gridcell"][data-day="${day}"] button`).click()
+    }
     await expect(bookingDay).toBeVisible()
     await target.getByRole("button", { name: time }).click()
   }
@@ -135,6 +141,7 @@ test("purchasers manage guest and dependent bookings while guests see only their
     expect(guestNotice).not.toContain(buyer.email)
     expect(buyerNotice).toContain(dependentPath)
     expect(buyerNotice).not.toContain(guest.email)
+    await guestPage.context().clearCookies()
     await guestPage.goto(attendanceLink!)
     await expect(guestPage.getByRole("heading", { name: "Appointment attendance" })).toBeVisible()
     await expect(guestPage.getByText("Synthetic attendee service", { exact: true })).toBeVisible()
@@ -144,6 +151,13 @@ test("purchasers manage guest and dependent bookings while guests see only their
 
     await guestPage.goto("/book/manage/guest" + new URL(attendanceLink!).hash)
     await expect(guestPage.getByText("This booking link is unavailable")).toBeVisible()
+
+    await purchaserPage.goto(managementPath)
+    await purchaserPage.getByRole("button", { name: "Cancel booking", exact: true }).click()
+    await purchaserPage.getByRole("button", { name: "Yes, cancel booking" }).click()
+    await expect(purchaserPage.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
+    await guestPage.goto(attendanceLink!)
+    await expect(guestPage.getByText("This attendance link is unavailable")).toBeVisible()
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })

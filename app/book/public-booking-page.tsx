@@ -118,6 +118,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
             proximityNoticeEnabled: true,
             proximityRadiusMiles: true,
             requireClientAccount: true,
+            allowBookingForOthers: true,
             confirmationDelayMinutes: true,
             reminderLeadMinutes: true,
             waitlistCategoryRanking: true,
