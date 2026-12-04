@@ -1,5 +1,6 @@
 import "server-only"
 
+import { lockWaitlistReleaseMode } from "@/lib/booking-waitlist-release-policy"
 import { matchWaitlistCancellationRelease } from "@/lib/booking-waitlist-openings"
 import { reserveCancellationTimedOffer, waitlistReleaseAttemptWhere } from "@/lib/booking-waitlist-timed-offers"
 import { prisma } from "@/lib/prisma"
@@ -18,7 +19,7 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
     where: { id: { in: eventIds }, ...dueWaitlistReleaseWhere(new Date()) },
   })
   for (const release of releases) {
-    const { notices, timedCandidates } = await matchWaitlistCancellationRelease(prisma, release)
+    const { mode: matchedMode, notices, timedCandidates } = await matchWaitlistCancellationRelease(prisma, release)
     // Each attempt either commits an offer with the release or clears its
     // scheduling locks before another candidate is considered.
     let reserved = false
@@ -28,11 +29,14 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
     }
     if (reserved) continue
     await prisma.$transaction(async (tx) => {
+      const mode = await lockWaitlistReleaseMode(tx, release.practiceId)
+      // Leave the release for a new match when an owner changes modes during this attempt.
+      if (mode !== matchedMode) return
       const completed = await tx.bookingWaitlistCancellationRelease.updateMany({
         where: waitlistReleaseAttemptWhere(release, new Date()),
         data: { processedAt: new Date(), currentOfferNoticeId: null, nextAttemptAt: null },
       })
-      if (completed.count === 1 && notices.length) {
+      if (mode === "FIRST_COME" && completed.count === 1 && notices.length) {
         await tx.bookingWaitlistOpeningNotice.createMany({ data: notices, skipDuplicates: true })
       }
     })

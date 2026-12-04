@@ -1,3 +1,5 @@
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { revalidatePath } from "next/cache"
 import { revalidateCalendarRoutes } from "@/app/calendar/actions/revalidation"
 import { applyAppointmentSmsReply } from "@/lib/appointment-sms-replies"
@@ -15,6 +17,8 @@ export async function POST(request: Request) {
     const input = await verifyControlledAppointmentSmsReply(request, secret)
     if (!input) return new Response(null, { status: 401, headers })
     const result = await applyAppointmentSmsReply(input)
+    const releaseId = result.waitlistReleaseEventId
+    if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
     if (result.changed) {
       // Only this delivery's committed cancellations need outbound synchronization.
       await Promise.all((result.cancelledEventIds ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))

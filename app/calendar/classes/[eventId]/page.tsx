@@ -95,12 +95,13 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ ev
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, practiceClient: { select: { displayName: true, user: { select: { name: true, email: true } } } } },
   }) : []
-  const canPlace = canChange && enrollments.length + held + attendeeHeld < calendarClass.capacity
+  const committedSeats = enrollments.length + held + attendeeHeld
+  const canPlace = canChange && committedSeats < calendarClass.capacity
   const canMove = canChange && calendarClass.seriesId && canRescheduleCalendarEvent({ role: member?.role, actorUserId: userId, event })
   const canOverride = canChange && allowsCalendarLocation(access.overrideCapacity, null)
     && calendarClass.roomResourceId && calendarClass.enrollmentStatus === "OPEN"
     && event.status === "CONFIRMED" && event.blocksAvailability && startsAt > new Date()
-    && enrollments.length >= calendarClass.capacity
+    && committedSeats >= calendarClass.capacity
   const additionalClients = canOverride ? await prisma.practiceClient.findMany({
     where: { practiceId: event.practiceId, classEnrollments: { none: { classId: calendarClass.id } } },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
 import { buildAvailabilitySlots, calendarDateParts } from "@/lib/calendar"
+import { waitlistReleaseMode } from "@/lib/booking-policy"
 import { selectCategoryWaitlistMatch } from "@/lib/booking-waitlist-category-ranking"
 import { appointmentMatchesWaitlistRequirements, openWaitlistEntryWhere, publishedCategoryWaitlistVariants, waitlistHasServiceSelection, waitlistLocationChoices } from "@/lib/booking-waitlist"
 import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
@@ -91,7 +92,7 @@ export async function readCurrentWaitlistOpening(db: Db, id: string, now = new D
 export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIdentity, now = new Date()) {
   const notice = await readCurrentWaitlistOpening(db, id, now)
   if (!notice || notice.entry.practiceClient.userId !== caller.userId
-    || (caller.guestEmail !== undefined && caller.guestEmail !== notice.recipientEmail)) return null
+    || (caller.guestEmail !== undefined && normalizeEmail(caller.guestEmail) !== notice.recipientEmail)) return null
   if (notice.timedOffer && !caller.userId) {
     const browserHash = waitlistGuestOpeningBrowserHash(notice, caller.guestBrowserToken)
     if (!browserHash || notice.timedOffer.expiresAt <= now) return null
@@ -104,11 +105,11 @@ export async function readWaitlistOpening(db: Db, id: string, caller: OpeningIde
   return notice
 }
 
-/** A move pairs a timed offer with a later booking owned by that exact practice client. */
+/** Pair a verified source booking with an earlier opening for the exact same practice client. */
 export function waitlistOpeningMatchesReplacement(notice: Notice | null, source: {
   practiceId: string; practiceClientId: string; originalStartsAt: string
 }) {
-  return Boolean(notice?.timedOffer && notice.entry.practiceId === source.practiceId
+  return Boolean(notice && notice.entry.practiceId === source.practiceId
     && notice.entry.practiceClientId === source.practiceClientId
     && +notice.startsAt < Date.parse(source.originalStartsAt))
 }
@@ -369,6 +370,32 @@ async function findOpening(
   ))[0] ?? null
 }
 
+type RetiredWaitlistOpening = {
+  startsAt: Date
+  providerUserId: string
+  fixedLocationId: string | null
+  timedOffer: { reservations: WaitlistReservation[] }
+}
+
+/** Reoffer the original held footprint, even when an eligible variant has a different price. */
+async function findSameWaitlistOpening(
+  tx: Db, entry: WaitlistEntry, variantId: string, prior: RetiredWaitlistOpening, now: Date,
+  practice: { id: string; publicLocationLabel: string | null; fixedLocations: { id: string }[] },
+) {
+  if (!waitlistLocationChoices(entry, practice).includes(prior.fixedLocationId)) return null
+  const { startsAt, providerUserId, fixedLocationId, timedOffer: { reservations } } = prior
+  const result = await evaluateWaitlistOpening(tx, entry, variantId, providerUserId, now, {
+    fixedLocationId: fixedLocationId ?? undefined,
+    release: {
+      startsAt, endsAt: startsAt, ...heldWaitlistResources(reservations),
+      matches: (option) => option.startsAt === startsAt.toISOString()
+        && option.items[0].providerUserId === providerUserId && (option.fixedLocationId ?? null) === fixedLocationId
+        && fitsEntry(entry, option, practice) && sameWaitlistReservations(reservations, reservationsForWaitlistOption(option)),
+    },
+  })
+  return result?.option ?? null
+}
+
 /** Use the stored Calendar event identity for a cancellation that can happen once. */
 export async function queueWaitlistCancellationRelease(tx: Db, released: ReleasedEvents) {
   return queueWaitlistCapacityRelease(tx, released[0]?.id, released)
@@ -378,6 +405,8 @@ export async function queueWaitlistCancellationRelease(tx: Db, released: Release
 export async function queueWaitlistCapacityRelease(tx: Db, sourceId: string | undefined, released: ReleasedCapacity, now = new Date()) {
   const source = released[0]
   if (!sourceId || !source?.practiceId || released.some((event) => event.practiceId !== source.practiceId)) return null
+  const policy = await tx.bookingPolicy.findUnique({ where: { practiceId: source.practiceId }, select: { waitlistStaffOnly: true } })
+  if (policy?.waitlistStaffOnly) return null
   const entry = await tx.bookingWaitlistEntry.findFirst({
     where: { ...openWaitlistEntryWhere(now), practiceId: source.practiceId, AND: [waitlistHasServiceSelection] },
     select: { id: true },
@@ -399,30 +428,30 @@ export async function matchWaitlistCancellationRelease(
 ) {
   const { practiceId } = release
   const released = release.reservations as ReleasedCapacity
-  const entries = await tx.bookingWaitlistEntry.findMany({
-    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, AND: [waitlistHasServiceSelection] },
-    include: noticeInclude.entry.include,
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  })
-  const timedCandidates: WaitlistTimedCandidate[] = []
-  const notices: NoticeDraft[] = []
-  if (!entries.length || !await hasPracticeClientScheduling(tx, practiceId)) return { timedCandidates, notices }
   const practice = await tx.practice.findUnique({
     where: { id: practiceId },
     select: {
       id: true, publicLocationLabel: true,
       fixedLocations: { where: { published: true }, select: { id: true }, orderBy: { id: "asc" } },
-      bookingPolicy: { select: { anyProviderEnabled: true, waitlistTimedOffers: true, waitlistTimedPriority: true, waitlistCategoryRanking: true } },
+      bookingPolicy: { select: { anyProviderEnabled: true, waitlistTimedOffers: true, waitlistStaffOnly: true, waitlistTimedPriority: true, waitlistCategoryRanking: true } },
       memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true }, orderBy: { userId: "asc" } },
     },
   })
-  if (!practice) return { timedCandidates, notices }
-  const timed = practice.bookingPolicy?.waitlistTimedOffers === true
-  if (!timed && release.currentOfferNoticeId) return { timedCandidates, notices }
+  const mode = waitlistReleaseMode(practice?.bookingPolicy)
+  const result = { mode, timedCandidates: [] as WaitlistTimedCandidate[], notices: [] as NoticeDraft[] }
+  const timed = mode === "TIMED"
+  if (!practice || mode === "STAFF_ONLY" || (!timed && release.currentOfferNoticeId)) return result
+  const { timedCandidates, notices } = result
+  const entries = await tx.bookingWaitlistEntry.findMany({
+    where: { ...openWaitlistEntryWhere(now), practiceId, createdAt: { lte: release.createdAt }, AND: [waitlistHasServiceSelection] },
+    include: noticeInclude.entry.include,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  })
+  if (!entries.length || !await hasPracticeClientScheduling(tx, practiceId)) return result
 
   const categoryRanking = practice.bookingPolicy?.waitlistCategoryRanking
   const categoryIds = [...new Set(entries.flatMap(({ requestedCategoryId }) => requestedCategoryId ? [requestedCategoryId] : []))]
-  const [variants, categoryVariants, priorNotices, activeOffers] = await Promise.all([
+  const [variants, categoryVariants, priorNotices, activeOffers, retired] = await Promise.all([
     tx.serviceVariant.findMany({
       where: { id: { in: [...new Set(entries.flatMap((entry) => [
         ...(entry.primaryServiceVariantId ? [entry.primaryServiceVariantId] : []), ...entry.addOnServiceVariantIds,
@@ -439,7 +468,18 @@ export async function matchWaitlistCancellationRelease(
       where: { practiceId, ...activeWaitlistTimedOfferWhere(now) },
       select: { recipientUserId: true, notice: { select: { recipientEmail: true } } },
     }) : [],
+    release.currentOfferNoticeId ? tx.bookingWaitlistOpeningNotice.findFirst({
+      where: {
+        id: release.currentOfferNoticeId, releaseEventId: release.id, entry: { practiceId },
+        withdrawnAt: null, claimedBookingGroupId: null,
+        timedOffer: { claimedAt: null, OR: [{ expiresAt: { lte: now } }, { declinedAt: { not: null } }] },
+      },
+      select: { startsAt: true, providerUserId: true, fixedLocationId: true,
+        timedOffer: { select: { reservations: { orderBy: { sortOrder: "asc" } } } } },
+    }) : null,
   ])
+  const priorOpening = retired?.timedOffer ? { ...retired, timedOffer: retired.timedOffer } : null
+  if (release.currentOfferNoticeId && !priorOpening) return result
   const pricesByVariant = new Map([...variants, ...categoryVariants].map(({ id, priceCents, currency }) => [
     id, priceCents === null ? null : { cents: priceCents, currency: currency.toUpperCase() },
   ]))
@@ -464,9 +504,9 @@ export async function matchWaitlistCancellationRelease(
       && !smsRecipients.has(phone) && acceptsWaitlistSmsNumber(phone) ? phone : null
     const emailSelected = entry.emailNotices
     if (!emailSelected && !recipientSmsPhone) continue
-    const findVariantOpening = (variantId: string) => (
-      findOpening(tx, entry, variantId, released, practice, providerIds, now)
-    )
+    const findVariantOpening = (variantId: string) => priorOpening
+      ? findSameWaitlistOpening(tx, entry, variantId, priorOpening, now, practice)
+      : findOpening(tx, entry, variantId, released, practice, providerIds, now)
     let option = entry.primaryServiceVariantId ? await findVariantOpening(entry.primaryServiceVariantId) : null
     if (entry.requestedCategoryId && categoryRanking) {
       const eligible = []
@@ -505,5 +545,5 @@ export async function matchWaitlistCancellationRelease(
     && currency && timedCandidates.every(({ price }) => price?.currency === currency)) {
     timedCandidates.sort((left, right) => right.price!.cents - left.price!.cents)
   }
-  return { timedCandidates, notices }
+  return result
 }

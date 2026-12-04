@@ -3393,6 +3393,7 @@ model BookingPolicy {
   creditCancellationPolicy Json?
   classWaitlistEnabled  Boolean               @default(false)
   waitlistTimedOffers   Boolean               @default(false)
+  waitlistStaffOnly     Boolean               @default(false)
   waitlistOfferMinutes  Int                   @default(15)
   waitlistMinNoticeMinutes Int?
   confirmationDelayMinutes Int?

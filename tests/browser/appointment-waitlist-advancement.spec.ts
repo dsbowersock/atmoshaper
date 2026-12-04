@@ -54,7 +54,9 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     const standard = service.variants.find(({ name }) => name === "Standard")!
     const premium = service.variants.find(({ name }) => name === "Premium")!
     const clients = await Promise.all(users.slice(1).map(({ id }) => prisma.practiceClient.create({ data: { practiceId, userId: id } })))
-    const windows = [first, second].map((start) => ({ startsAt: start.toISOString(), endsAt: new Date(+start + 30 * minute).toISOString() }))
+    const windows = [first, second].map((start) => ({
+      startsAt: start.toISOString(), endsAt: new Date(+start + (start === second ? 60 : 30) * minute).toISOString(),
+    }))
     const entries = await Promise.all(clients.slice(1).map((client, index) => prisma.bookingWaitlistEntry.create({ data: {
       practiceId, practiceClientId: client.id, createdById: client.userId,
       primaryServiceVariantId: index ? premium.id : standard.id, requestedPressureLevel: 3,
@@ -62,7 +64,7 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
       createdAt: new Date(Date.now() - (3 - index) * minute),
     } })))
     const appointments = await Promise.all([first, second].map(async (startsAt) => {
-      const endsAt = new Date(+startsAt + 30 * minute)
+      const endsAt = new Date(startsAt === second ? windows[1].endsAt : windows[0].endsAt)
       const event = await prisma.calendarEvent.create({ data: {
         practiceId, ownerUserId: owner.id, title: service.name, startsAt, endsAt,
         kind: "APPOINTMENT", status: "CONFIRMED", timezone: "UTC",
@@ -141,8 +143,7 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     await cancel(1)
     await expect.poll(recipients).toEqual([oldest.email, higherPrice.email, higherPriceLater.email, higherPrice.email])
 
-    // A provider block that takes the released window before the sweep wins.
-    // The next candidate must not receive a notice for the stale opening.
+    // A new booking takes the original offer while a different start in the same cancellation remains open.
     await expireOffer(1, await openingLink(3))
     await prisma.calendarEvent.create({ data: {
       practiceId, ownerUserId: owner.id, title: "Reserved by staff", kind: "PERSONAL", status: "ACTIVE", blocksAvailability: true,
@@ -150,6 +151,12 @@ test("timed waitlist advances after decline and expiry, and staff can prioritize
     } })
     expect((await sweep()).ok()).toBeTruthy()
     expect(await recipients()).toEqual([oldest.email, higherPrice.email, higherPriceLater.email, higherPrice.email])
+    const stillOpen = await client.request.post(`/api/book/${practiceId}/sequence-options`, { data: {
+      primaryServiceVariantId: standard.id, requestedPressureLevel: 3, preferredProviderId: owner.id,
+    } })
+    expect(stillOpen.ok()).toBeTruthy()
+    expect((await stillOpen.json()).options.map(({ startsAt }: { startsAt: string }) => startsAt))
+      .toContain(new Date(+second + 30 * minute).toISOString())
     expect(await prisma.bookingWaitlistCancellationRelease.findUnique({
       where: { id: appointments[1].eventId }, select: { nextAttemptAt: true, currentOfferNoticeId: true },
     })).toEqual({ nextAttemptAt: null, currentOfferNoticeId: null })

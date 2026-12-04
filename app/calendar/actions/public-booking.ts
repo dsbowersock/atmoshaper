@@ -1877,7 +1877,8 @@ export async function requestBookingSequence(
     const guestCookies = userId ? null : await cookies()
     const guestOpeningToken = guestCookies && prepared.waitlistOpeningId
       ? guestCookies.get(waitlistGuestOpeningCookieName(prepared.waitlistOpeningId))?.value : undefined
-    // Receipt replay uses the same verified notice and original ownership as the initial move.
+    // A guest replacement takes its email from the signed original booking, including for first-come alerts.
+    // Receipt replay uses the same notice and original ownership as the initial move.
     const replacement = prepared.selection.replacement
     if (prepared.waitlistOpeningId && (guestCookies || replacement)) {
       const notice = await readWaitlistOpening(prisma, prepared.waitlistOpeningId, {

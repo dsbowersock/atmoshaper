@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { getCurrentSession } from "@/auth"
-import { classAttendanceWindow, classRosterPath, lockClassEnrollment, staffClassScope } from "@/lib/class-booking"
+import { classAttendanceWindow, classRosterPath, countClassSeatCommitments, lockClassEnrollment, staffClassScope } from "@/lib/class-booking"
 import { allowsCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { ExternalCalendarBusyConflictError } from "@/lib/calendar-sync-conflicts"
@@ -69,7 +69,7 @@ export async function overrideClassCapacity(
         where: { classId_practiceClientId: { classId: current.id, practiceClientId: client.id } }, select: { id: true },
       })
       if (existing) return { status: "saved", message: "This participant already has a seat." }
-      const reserved = await tx.calendarClassEnrollment.count({ where: { classId: current.id } })
+      const reserved = await countClassSeatCommitments(tx, current.id)
       if (reserved < current.capacity) return { status: "error", message: "A regular seat is available for this session." }
       if (await tx.calendarResource.count({ where: { id: { in: resourceIds }, practiceId, active: true } }) !== resourceIds.length) {
         return unavailableTime

@@ -8,7 +8,7 @@ type Notice = { id: string; startsAt: Date; providerUserId: string; serviceLabel
 type Provider = { userId: string; user: { name: string | null; email: string | null } }
 
 export function StaffWaitlistOpeningControls({
-  practiceId, entryId, client, providers, providerId, venues, preferredLocationId, timedEnabled, notices,
+  practiceId, entryId, client, providers, providerId, venues, preferredLocationId, notices,
 }: {
   practiceId: string
   entryId: string
@@ -17,7 +17,6 @@ export function StaffWaitlistOpeningControls({
   providerId?: string | null
   venues: Array<{ id: string; name: string; timezone: string }>
   preferredLocationId: string
-  timedEnabled: boolean
   notices: Notice[]
 }) {
   const name = (provider: Provider) => provider.user.name ?? provider.user.email ?? "Provider"
@@ -55,13 +54,13 @@ export function StaffWaitlistOpeningControls({
             {providers.map((provider) => <option key={provider.userId} value={provider.userId}>{name(provider)}</option>)}
           </select>
         </div>
-        {timedEnabled ? <div className="grid gap-2">
+        <div className="grid gap-2">
           <Label htmlFor={`opening-mode-${entryId}`}>Opening type</Label>
           <select id={`opening-mode-${entryId}`} name="mode" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
             <option value="ALERT">First-come alert</option>
             <option value="TIMED">Timed offer</option>
           </select>
-        </div> : <input type="hidden" name="mode" value="ALERT" />}
+        </div>
         <div className="grid gap-2">
           <Label htmlFor={`opening-reason-${entryId}`}>Selection reason</Label>
           <Input id={`opening-reason-${entryId}`} name="reason" maxLength={300} required />

@@ -7,7 +7,7 @@ import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browse
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
-test("reception alerts a selected client, reserves exact openings, and withdraws only the specified hold", async ({ page, browser, baseURL }) => {
+test("staff-only mode stops automatic openings while reception can alert, hold, and withdraw", async ({ page, browser, baseURL }) => {
   const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
   test.skip(!isBrowserQaDatabaseTargetAuthorized() || !mailbox, "Requires a disposable database and loopback SMTP.")
   if (!baseURL || !mailbox) throw new Error("Waitlist browser fixture is incomplete.")
@@ -85,6 +85,56 @@ test("reception alerts a selected client, reserves exact openings, and withdraws
     const messages = async () => (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { recipient: string; data: string }).filter(({ recipient }) => recipient.includes(run))
     const linkFrom = (message: string) => message.match(/https?:\/\/[^\s]+\/appointment-waitlist\/openings\/[0-9a-f-]+/)![0]
+
+    const automaticReleaseId = `synthetic-automatic-${run}`
+    const opened = await prisma.bookingWaitlistOpeningNotice.create({ data: {
+      releaseEventId: automaticReleaseId, entryId: entries[0].id, recipientEmail: oldest.email,
+      startsAt: second, optionKey: "synthetic-issued-option", providerUserId: owner.id,
+      primaryServiceVariantId: variant.id, deliveryAttemptedAt: new Date(), withdrawnAt: new Date(),
+    } })
+    const pending = await prisma.bookingWaitlistOpeningNotice.create({ data: {
+      releaseEventId: automaticReleaseId, entryId: entries[1].id, recipientEmail: selected.email,
+      startsAt: second, optionKey: "synthetic-pending-option", providerUserId: owner.id,
+      primaryServiceVariantId: variant.id,
+      timedOffer: { create: { practiceId, recipientUserId: selected.id, expiresAt: new Date(Date.now() + 15 * minute) } },
+    } })
+    await prisma.bookingWaitlistCancellationRelease.create({ data: {
+      id: automaticReleaseId, practiceId, reservations: [], expiresAt: secondEnd,
+      processedAt: new Date(), currentOfferNoticeId: pending.id, nextAttemptAt: new Date(),
+    } })
+    const settings = `/calendar/booking?practice=${practiceId}`
+    await ownerPage.goto(settings)
+    const releaseMode = ownerPage.getByLabel("Opening release mode")
+    await expect(releaseMode).toHaveValue("TIMED")
+    await releaseMode.selectOption("STAFF_ONLY")
+    await Promise.all([
+      ownerPage.waitForResponse((response) => response.url().includes("/calendar/booking?") && response.request().method() === "POST"),
+      ownerPage.getByRole("button", { name: "Save booking policy" }).click(),
+    ])
+    await ownerPage.reload()
+    await expect(releaseMode).toHaveValue("STAFF_ONLY")
+    expect(await prisma.bookingWaitlistOpeningNotice.findUnique({ where: { id: pending.id } })).toBeNull()
+    expect(await prisma.bookingWaitlistOpeningNotice.findUnique({ where: { id: opened.id } })).not.toBeNull()
+    expect(await prisma.bookingWaitlistCancellationRelease.findUnique({ where: { id: automaticReleaseId },
+      select: { nextAttemptAt: true, currentOfferNoticeId: true } })).toEqual({ nextAttemptAt: null, currentOfferNoticeId: null })
+
+    const appointmentEvent = await prisma.calendarEvent.create({ data: {
+      practiceId, ownerUserId: owner.id, title: "Synthetic booking to cancel", kind: "APPOINTMENT", status: "CONFIRMED",
+      startsAt: start, endsAt: new Date(+end + 15 * minute), timezone: "UTC", blocksAvailability: true,
+    } })
+    const appointment = await prisma.appointment.create({ data: {
+      practiceId, therapistId: owner.id, practiceClientId: entries[1].practiceClientId, eventId: appointmentEvent.id,
+      serviceTypeId: service.id, serviceVariantId: variant.id, startsAt: start, endsAt: end, status: "CONFIRMED",
+    } })
+    await clientPage.goto(`/calendar/my-bookings?appointment=${appointment.id}`)
+    const cancel = clientPage.getByRole("button", { name: "Cancel booking", exact: true })
+    await expect.poll(() => cancel.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps")))).toBe(true)
+    await cancel.click()
+    await clientPage.getByRole("button", { name: "Yes, cancel booking" }).click()
+    await expect(clientPage.getByText("Your booking was cancelled.")).toBeVisible()
+    expect(await prisma.bookingWaitlistCancellationRelease.findUnique({ where: { id: appointmentEvent.id } })).toBeNull()
+    expect(await messages()).toHaveLength(0)
+    if (sms) expect(sms.texts).toHaveLength(0)
 
     let permissionRevision = 0
     async function setStaffScope(mode: "selected" | "inherit") {
