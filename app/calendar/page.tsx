@@ -258,6 +258,9 @@ export default async function CalendarPage({
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
           <Link className="underline" href={`/calendar/requests?practice=${encodeURIComponent(practice.id)}`}>Requests</Link>
+          {hasCalendarLocations(access.view) && (
+            <Link className="underline" href={`/calendar/reports?practice=${encodeURIComponent(practice.id)}`}>Booking reports</Link>
+          )}
           {hasCalendarLocations(access.view) && hasCalendarLocations(access.change) && (
             <Link className="underline" href={`/calendar/walk-ins?practice=${encodeURIComponent(practice.id)}`}>Walk-in queue</Link>
           )}
