@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { buildSequenceWeekGrid, practiceLocalDateKey, providerPreferenceModel, publicBookingDayViewCount, sequenceOptionKey, sequenceWeekStartKey, visibleSequenceDays } from "@/lib/public-booking-picker"
-import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-constants"
+import { MAX_PUBLIC_ADD_ONS, MAX_PUBLIC_SUCCESSIVE_SERVICES } from "@/lib/public-booking-constants"
 import { fullPrepaymentAmount } from "@/lib/practice-payments/booking-prepayment"
 import { cardReserveQuote, cardReserveTermsKey } from "@/lib/practice-payments/booking-card-reserve"
 import { cn } from "@/lib/utils"
@@ -59,6 +59,7 @@ type BookingService = {
   name: string
   description: string | null
   cancellationPolicy?: string | null
+  eligibleProviderIds?: string[]
   variants: BookingVariant[]
 }
 
@@ -77,9 +78,12 @@ type SequenceItem = {
   startsAt: string
   endsAt: string
   massageCapacityMinutes: number
+  priceCents?: number | null
+  currency?: string
 }
 
 type SequenceOption = {
+  successiveVisit?: true
   couplesBooking?: true
   fixedLocationId?: string
   fixedLocationVersion?: string
@@ -93,6 +97,7 @@ type SequenceOption = {
 
 export type BookingOptionModel = {
   practiceId: string
+  successiveVisit?: { allowsTeam: boolean }
   fixedLocations?: FixedLocation[]
   mobileVisit?: { providers: string[]; services: string[] }
   appointmentNotices?: { smsEnabled: boolean }
@@ -314,7 +319,7 @@ export function BookingPicker({
           formData.get("practiceId"), formData.get("primaryServiceVariantId"),
           formData.get("preferredProviderId"), formData.get("requestedPressureLevel"), String(formData.get("fixedLocationId") ?? ""),
           String(formData.get("mobilePostalCode") ?? ""), formData.get("couplesBooking") === "yes",
-          ...formData.getAll("addOnServiceVariantIds"),
+          String(formData.get("successiveServices") ?? ""), ...formData.getAll("addOnServiceVariantIds"),
         ]),
         optionKey: String(formData.get("sequenceOptionKey") ?? ""),
         status: String(formData.get("expectedBookingStatus") ?? ""),
@@ -373,6 +378,9 @@ export function BookingPicker({
     : "services")
   const [selectedPrimaryVariantId, setSelectedPrimaryVariantId] = useState(firstPrimaryVariant?.id ?? "")
   const [requestedCouplesBooking, setRequestedCouplesBooking] = useState(false)
+  const [successiveVariantIds, setSuccessiveVariantIds] = useState<string[]>([])
+  const [nextServiceId, setNextServiceId] = useState("")
+  const [visitProviders, setVisitProviders] = useState<Record<string, string>>({})
   const [selectedAddOnVariantIds, setSelectedAddOnVariantIds] = useState<string[]>([])
   const [requestedPressureLevel, setRequestedPressureLevel] = useState(opening?.requestedPressureLevel ?? 3)
   const [preferredProviderId, setPreferredProviderId] = useState(opening?.preferredProviderId ?? initialProviderPreference.defaultProviderId)
@@ -426,12 +434,29 @@ export function BookingPicker({
     ...service, variants: service.variants.filter(({ id }) => model.mobileVisit?.services.includes(id)),
   })).filter(({ variants }) => variants.length) : model.primaryServices
   const addOnVariantOrder = useMemo(() => model.addOnServices.flatMap((service) => service.variants.map((variant) => variant.id)), [model.addOnServices])
-  const selectedPrimary = model.primaryServices.flatMap((service) => service.variants).find(({ id }) => id === selectedPrimaryVariantId)
-  const allowsCouplesBooking = Boolean(!isMobileVisit && model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
+  const primaryVariants = model.primaryServices.flatMap((service) => service.variants)
+  const selectedPrimary = primaryVariants.find(({ id }) => id === selectedPrimaryVariantId)
+  const successiveVisit = Boolean(model.successiveVisit && !isMobileVisit && successiveVariantIds.length)
+  function providersForService(variant: BookingVariant) {
+    const eligible = model.primaryServices.find(({ id }) => id === variant.serviceId)?.eligibleProviderIds
+    const firstProvider = visitProviders[selectedPrimaryVariantId]
+    return model.providers.filter(({ id }) => id && (!eligible?.length || eligible.includes(id))
+      && (variant.id === selectedPrimaryVariantId || model.successiveVisit?.allowsTeam || !firstProvider || id === firstProvider))
+  }
+  const serviceChoices = primaryVariants.filter((variant) =>
+    variant.id !== selectedPrimaryVariantId && !successiveVariantIds.includes(variant.id) && providersForService(variant).length)
+  const orderedVisitVariants = [selectedPrimary, ...successiveVariantIds.map((id) => primaryVariants.find((variant) => variant.id === id))]
+    .filter((variant): variant is BookingVariant => Boolean(variant))
+  const visitProvidersComplete = !successiveVisit || (orderedVisitVariants.length === successiveVariantIds.length + 1
+    && orderedVisitVariants.every((variant) => providersForService(variant).some(({ id }) => id === visitProviders[variant.id])))
+  const bookingProviderId = successiveVisit ? visitProviders[selectedPrimaryVariantId] ?? "" : preferredProviderId
+  const successiveSelection = successiveVisit && visitProvidersComplete
+    ? JSON.stringify(successiveVariantIds.map((serviceVariantId) => ({ serviceVariantId, providerId: visitProviders[serviceVariantId] }))) : ""
+  const allowsCouplesBooking = Boolean(!isMobileVisit && !successiveVisit && model.attendeeBooking && selectedPrimary?.couplesBooking && !opening && !replacement && !previewOptionsAction)
   const couplesBooking = allowsCouplesBooking && requestedCouplesBooking
   const orderedSelectedAddOnVariantIds = useMemo(() => (
-    isMobileVisit || couplesBooking ? [] : opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
-  ), [isMobileVisit, couplesBooking, opening, addOnVariantOrder, selectedAddOnVariantIds])
+    isMobileVisit || couplesBooking || successiveVisit ? [] : opening?.addOnServiceVariantIds ?? addOnVariantOrder.filter((variantId) => selectedAddOnVariantIds.includes(variantId))
+  ), [isMobileVisit, couplesBooking, successiveVisit, opening, addOnVariantOrder, selectedAddOnVariantIds])
   const sequenceWeekGrid = useMemo(() => buildSequenceWeekGrid(sequenceOptions, timeZone, selectedWeekStartKey), [timeZone, selectedWeekStartKey, sequenceOptions])
   const selectedSequenceOption = opening?.option ?? sequenceOptions.find((option) => sequenceOptionKey(option) === selectedSequenceKey) ?? null
   const reviewedSequenceKey = opening ? sequenceOptionKey(opening.option) : selectedSequenceKey
@@ -442,14 +467,20 @@ export function BookingPicker({
   })
   const awaitsAvailabilityRecheck = sequenceHasSuppressedOption && sequenceOptions.length === 0
   const requiresPrepayment = Boolean(model.policy.prepaymentPolicyVersion)
-  const terms = selectedSequenceOption?.items.map((item) => ({
-    variant: [...model.primaryServices, ...model.addOnServices].flatMap((service) => service.variants)
-      .find((variant) => variant.id === item.serviceVariantId),
-    merchant: model.merchants?.[item.providerUserId],
-  })) ?? []
+  const terms = selectedSequenceOption?.items.map((item) => {
+    const variant = [...model.primaryServices, ...model.addOnServices].flatMap((service) => service.variants)
+      .find((variant) => variant.id === item.serviceVariantId)
+    return {
+      variant,
+      merchant: model.merchants?.[item.providerUserId],
+      ...(selectedSequenceOption.successiveVisit
+        ? { priceCents: item.priceCents, currency: item.currency }
+        : { priceCents: variant?.priceCents, currency: variant?.currency }),
+    }
+  }) ?? []
   // Offline bookings still display the original business. A payment quote also needs a processor.
-  const paymentRows = terms.map(({ variant, merchant }) => ({
-    merchantRef: merchant?.processor ? merchant.reviewKey : undefined, amountCents: variant?.priceCents, currency: variant?.currency,
+  const paymentRows = terms.map(({ priceCents, currency, merchant }) => ({
+    merchantRef: merchant?.processor ? merchant.reviewKey : undefined, amountCents: priceCents, currency,
   }))
   const { cardReserveTerms: reserveTerms, waitlistFeeWaived } = model.policy
   const reservationProcessor = selectedSequenceOption && model.merchants?.[selectedSequenceOption.items[0]?.providerUserId]?.processor
@@ -473,7 +504,7 @@ export function BookingPicker({
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()) &&
     guestPhone.trim().length > 0
   )
-  const canContinueToTime = guestContactComplete
+  const canContinueToTime = guestContactComplete && visitProvidersComplete
 
   useEffect(() => {
     if (!opening) setPreferredProviderId(providerPreference.defaultProviderId)
@@ -529,12 +560,12 @@ export function BookingPicker({
   useEffect(() => {
     suppressedSequence.current = null
     setSelectedSequenceKey("")
-  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, model.practiceId, model.practiceSlug, orderedSelectedAddOnVariantIds, bookingProviderId, requestedPressureLevel, selectedPrimaryVariantId, successiveSelection])
 
   useEffect(() => {
     if (opening) return
     setSequenceHasSuppressedOption(false)
-    if (!selectedPrimaryVariantId || (isMobileVisit && !postalCode)) {
+    if (!selectedPrimaryVariantId || (isMobileVisit && !postalCode) || (successiveVisit && !successiveSelection)) {
       setSequenceOptions([])
       setSequenceError("")
       setSequenceLoaded(false)
@@ -555,8 +586,9 @@ export function BookingPicker({
           primaryServiceVariantId: selectedPrimaryVariantId,
           addOnServiceVariantIds: orderedSelectedAddOnVariantIds,
           requestedPressureLevel,
-          preferredProviderId,
+          preferredProviderId: bookingProviderId,
           fixedLocationId,
+          ...(successiveSelection && { successiveServices: JSON.parse(successiveSelection) }),
           ...(couplesBooking && { couplesBooking: true }),
           ...(isMobileVisit ? { mobilePostalCode: postalCode } : {}),
         }
@@ -626,7 +658,7 @@ export function BookingPicker({
         }
       }
     })
-  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, preferredProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId])
+  }, [couplesBooking, fixedLocationId, isMobileVisit, postalCode, opening, model.practiceSlug, orderedSelectedAddOnVariantIds, bookingProviderId, previewOptionsAction, reloadToken, requestedPressureLevel, selectedPrimaryVariantId, successiveVisit, successiveSelection])
 
   useEffect(() => {
     if (sequenceWeekGrid.weeks.length === 0) {
@@ -665,8 +697,8 @@ export function BookingPicker({
     }
     const rejected = rejectedSequence.current
     const descriptorKey = JSON.stringify([
-      model.practiceId, selectedPrimaryVariantId, preferredProviderId, String(requestedPressureLevel), fixedLocationId, postalCode, couplesBooking,
-      ...orderedSelectedAddOnVariantIds,
+      model.practiceId, selectedPrimaryVariantId, bookingProviderId, String(requestedPressureLevel), fixedLocationId, postalCode, couplesBooking,
+      successiveSelection, ...orderedSelectedAddOnVariantIds,
     ])
     if (rejected?.descriptorKey === descriptorKey && rejected.optionKey) {
       suppressedSequence.current = { ...rejected, expiresAt: Date.now() + REJECTED_SEQUENCE_CACHE_WINDOW_MS }
@@ -728,6 +760,7 @@ export function BookingPicker({
       <h2 className="font-semibold">{replacement
         ? receipt.confirmed ? "Replacement confirmed" : "Replacement requested"
         : receipt.couplesBooking ? receipt.confirmed ? "Couples visit confirmed" : "Couples visit requested"
+        : receipt.successiveVisit ? receipt.confirmed ? "Multi-service visit confirmed" : "Multi-service visit requested"
         : receipt.confirmed ? "Appointment confirmed" : "Appointment request sent"}</h2>
       {replacement && <p className="text-sm">{receipt.confirmed
         ? "Your original appointment was released." : "Your original appointment stays in place while the practice reviews your request."}</p>}
@@ -780,6 +813,7 @@ export function BookingPicker({
                 onChange={(event) => {
                   const visit = event.target.value === "mobile-visit"
                   setIsMobileVisit(visit)
+                  if (visit) setSuccessiveVariantIds([])
                   if (visit && preferredProviderId && !model.mobileVisit?.providers.includes(preferredProviderId)) {
                     const providers = model.providers.filter(({ id }) => !id || model.mobileVisit?.providers.includes(id))
                     setPreferredProviderId(providerPreferenceModel(providers).defaultProviderId)
@@ -815,7 +849,11 @@ export function BookingPicker({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => {
-                      if (variant.id !== selectedPrimaryVariantId) setRequestedCouplesBooking(false)
+                      if (variant.id !== selectedPrimaryVariantId) {
+                        setRequestedCouplesBooking(false)
+                        setSuccessiveVariantIds((ids) => ids.filter((id) => id !== variant.id))
+                        setNextServiceId("")
+                      }
                       setSelectedPrimaryVariantId(variant.id)
                     }}
                     className={cn(
@@ -850,7 +888,43 @@ export function BookingPicker({
                   ? ` ${moneyLabel(selectedPrimary.priceCents, selectedPrimary.currency)} per person.` : ""}</span></span>
               </label>
             )}
-            {!isMobileVisit && !couplesBooking && model.addOnServices.length > 0 ? (
+            {model.successiveVisit && !isMobileVisit && !couplesBooking && (serviceChoices.length > 0 || successiveVisit) && (
+              <div className="grid gap-2 border-t pt-4">
+                <p className="text-sm font-medium">Successive services</p>
+                {successiveVisit && <ol className="grid gap-2 text-sm">
+                  {orderedVisitVariants.slice(1).map((variant, index) => (
+                    <li key={variant.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>{index + 2}. {variant.serviceName} · {variant.name}</span>
+                      <Button type="button" variant="outline" size="sm" aria-label={`Remove ${variant.serviceName} · ${variant.name}`} onClick={() => {
+                        setSuccessiveVariantIds((ids) => ids.filter((id) => id !== variant.id))
+                        startNewBookingRequest()
+                      }}>Remove</Button>
+                    </li>
+                  ))}
+                </ol>}
+                {serviceChoices.length > 0 && successiveVariantIds.length < MAX_PUBLIC_SUCCESSIVE_SERVICES && (
+                  <div className="grid gap-2 sm:max-w-lg">
+                    <label className="grid gap-2 text-sm">
+                      Next service
+                      <select value={nextServiceId} className="w-full rounded-md border border-input bg-background px-3 py-2"
+                        onChange={(event) => setNextServiceId(event.target.value)}>
+                        <option value="">Choose a service</option>
+                        {serviceChoices.map((variant) => (
+                          <option key={variant.id} value={variant.id}>{variant.serviceName} · {variant.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button type="button" variant="outline" className="w-fit"
+                      disabled={!serviceChoices.some(({ id }) => id === nextServiceId)} onClick={() => {
+                        setSuccessiveVariantIds((ids) => [...ids, nextServiceId])
+                        setNextServiceId("")
+                        startNewBookingRequest()
+                      }}>Add service</Button>
+                  </div>
+                )}
+              </div>
+            )}
+            {!isMobileVisit && !couplesBooking && !successiveVisit && model.addOnServices.length > 0 ? (
               <>
                 <Separator />
                 <div className="grid gap-2">
@@ -936,7 +1010,23 @@ export function BookingPicker({
                 </p>
               </div>
 
-              {providerPreference.shouldShowProviderPreference ? (
+              {successiveVisit && <fieldset className="grid gap-3 border-t pt-3">
+                <legend className="text-sm font-medium">Providers for your itinerary</legend>
+                {orderedVisitVariants.map((variant) => {
+                  const choices = providersForService(variant)
+                  const selected = visitProviders[variant.id]
+                  return <label className="grid gap-1 text-sm" key={variant.id}>
+                    {variant.serviceName} · {variant.name}
+                    <select value={choices.some(({ id }) => id === selected) ? selected : ""}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2"
+                      onChange={(event) => setVisitProviders((providers) => ({ ...providers, [variant.id]: event.target.value }))}>
+                      <option value="">{choices.length ? "Choose a provider" : "No eligible provider"}</option>
+                      {choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                })}
+              </fieldset>}
+              {!successiveVisit && providerPreference.shouldShowProviderPreference ? (
                 <>
                   <Separator />
                   <div className="grid gap-2">
@@ -968,7 +1058,8 @@ export function BookingPicker({
                   <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={!canContinueToTime} onClick={() => setActiveStep("time")}>
                     Choose time
                   </Button>
-                  {!canContinueToTime ? <p className="text-xs text-muted-foreground">Enter contact details before choosing a time.</p> : null}
+                  {!visitProvidersComplete && <p className="text-xs text-muted-foreground">Choose a provider for every service.</p>}
+                  {!guestContactComplete && <p className="text-xs text-muted-foreground">Enter contact details before choosing a time.</p>}
                 </div>
               </div>
             </CardContent>
@@ -1101,7 +1192,8 @@ export function BookingPicker({
                       <input key={variantId} type="hidden" name="addOnServiceVariantIds" value={variantId} />
                     ))}
                     <input type="hidden" name="requestedPressureLevel" value={requestedPressureLevel} />
-                    <input type="hidden" name="preferredProviderId" value={preferredProviderId} />
+                    <input type="hidden" name="preferredProviderId" value={bookingProviderId} />
+                    {successiveSelection && <input type="hidden" name="successiveServices" value={successiveSelection} />}
                     <input type="hidden" name="startsAt" value={selectedSequenceOption?.startsAt ?? ""} />
                     <input type="hidden" name="sequenceOptionKey" value={selectedSequenceOption ? reviewedSequenceKey : ""} />
                     <input type="hidden" name="expectedBookingStatus" value={selectedSequenceOption?.status ?? ""} />
@@ -1190,7 +1282,7 @@ export function BookingPicker({
             ) : sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 rounded-lg border border-dashed border-border/80 bg-background/50 p-6 sm:mx-6">
                 <p className="text-sm text-muted-foreground">No available time fits these services, pressure preference, provider rules, and current capacity.</p>
-                {previewOptionsAction ? (
+                {previewOptionsAction || successiveVisit ? (
                   <Button type="button" variant="outline" className="mt-4" onClick={() => setActiveStep("details")}>Back</Button>
                 ) : null}
               </div>
@@ -1199,7 +1291,7 @@ export function BookingPicker({
                 <p className="text-sm text-muted-foreground">Loading available times...</p>
               </div>
             )}
-            {!isMobileVisit && !opening && !replacement && !couplesBooking && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
+            {!isMobileVisit && !opening && !replacement && !couplesBooking && !successiveVisit && !previewOptionsAction && sequenceLoaded && !awaitsAvailabilityRecheck ? (
               <div className="mx-4 grid gap-3 rounded-lg border border-border/80 bg-background/50 p-4 sm:mx-6 sm:p-6">
                 <div>
                   <h3 className="font-medium">Waitlist</h3>
@@ -1641,16 +1733,30 @@ function WeeklyAvailabilityPicker({
                   <span>{selectedOption.couplesBooking && (item.sortOrder === 0 ? "Your appointment · " : "Companion appointment · ")}{item.serviceName} · {item.serviceVariantName}</span>
                   <span className="text-muted-foreground">{shortTimeLabel(item.startsAt, timeZone)}-{shortTimeLabel(item.endsAt, timeZone)}</span>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">{item.providerLabel}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{item.providerLabel}{selectedOption.successiveVisit && (
+                  <> · {item.currency && moneyLabel(item.priceCents ?? null, item.currency) || "Price on request"}</>
+                )}</p>
               </div>
             ))}
           </div>
+          {selectedOption.successiveVisit && <VisitTotal items={selectedOption.items} />}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">Select an available start time to continue.</p>
       )}
     </div>
   )
+}
+
+/** Present a subtotal for each currency without adding unlike amounts. */
+function VisitTotal({ items }: { items: SequenceItem[] }) {
+  const totals = new Map<string, number>()
+  for (const { priceCents, currency } of items) {
+    if (priceCents == null || !currency) return <p className="mt-3 text-sm">Visit total available from the practice.</p>
+    totals.set(currency, (totals.get(currency) ?? 0) + priceCents)
+  }
+  const prices = [...totals].map(([currency, cents]) => moneyLabel(cents, currency)).join(" + ")
+  return <p className="mt-3 text-sm font-medium">Visit total {prices}</p>
 }
 
 function BookingStepBadges({ activeStep }: { activeStep: BookingStep }) {

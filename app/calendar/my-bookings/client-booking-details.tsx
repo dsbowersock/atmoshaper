@@ -66,6 +66,7 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
     <AppSurface title={model.practiceName} description={model.fixedLocation ? undefined : model.location}>
       {model.attendeeName && !model.couplesBooking && <p className="text-sm">For {model.attendeeName}</p>}
       {model.couplesBooking && <p className="font-medium">Couples visit</p>}
+      {model.successiveVisit && <p className="font-medium">Multi-service visit</p>}
       {model.fixedLocation && <FixedLocationDetails location={model.fixedLocation} />}
       {model.mobileVisitAddress && <p className="text-sm">{mobileVisitAddressLabel(model.mobileVisitAddress)}</p>}
       <ul className="space-y-3">
@@ -78,6 +79,9 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
             {item.couplesUpdated && <p className="text-sm">The practice updated this appointment.</p>}
             <p className="text-sm">Arrival {date(item.startsAt)}</p>
             <p className="text-sm">Finish {date(item.endsAt)}</p>
+            {model.successiveVisit && item.priceCents !== null && item.currency && (
+              <p className="text-sm">{new Intl.NumberFormat(undefined, { style: "currency", currency: item.currency }).format(item.priceCents / 100)}</p>
+            )}
             {item.progress?.canCheckIn && <Button className="mt-2" disabled={pending}
               onClick={() => checkIn(item.id)}>Check in</Button>}
             {item.cancellationPolicy && <p className="mt-1 whitespace-pre-line text-sm">{item.cancellationPolicy}</p>}

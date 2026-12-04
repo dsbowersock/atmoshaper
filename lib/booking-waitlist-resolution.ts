@@ -32,13 +32,15 @@ export async function closeConfirmedBookingWaitlistEntries(
     await tx.$queryRaw`SELECT id FROM "BookingGroup" WHERE id = ${anchor.bookingGroupId} FOR NO KEY UPDATE`
     const group = await tx.bookingGroup.findUnique({
       where: { id: anchor.bookingGroupId },
-      select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true, couplesBooking: true,
+      select: { practiceId: true, practiceClientId: true, createdById: true, verifiedGuestWaitlistEntryIds: true, couplesBooking: true, successiveVisitOptionKey: true,
         waitlistOpeningClaim: { select: { entryId: true } },
         replacement: { select: { bookingGroupId: true } },
         appointments: { orderBy: [{ bookingGroupOrder: "asc" }, { id: "asc" }], select: appointmentSelection },
       },
     })
     if (!group || group.practiceId !== anchor.practiceId || group.practiceClientId !== anchor.practiceClientId) return
+    // The appointment waitlist stores one primary service and its add-ons.
+    if (group.successiveVisitOptionKey) return
     appointments = group.appointments
     couplesBooking = group.couplesBooking
     creator = group.createdById

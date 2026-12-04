@@ -195,10 +195,9 @@ export async function POST(
       return NextResponse.json({ error: "Sign in to load appointment times for this practice.", code: "account-required" }, { status: 401 })
     }
     if (!viewerUserId && descriptor.preferredProviderId) {
-      const selectedProviderPolicy = practice.providerBookingPolicies.find((providerPolicy) => (
-        providerPolicy.providerUserId === descriptor.preferredProviderId
-      ))
-      if (selectedProviderPolicy?.requireClientAccount) {
+      const selectedProviders = new Set([descriptor.preferredProviderId, ...descriptor.successiveServices?.map(({ providerId }) => providerId) ?? []])
+      if (practice.providerBookingPolicies.some(({ providerUserId, requireClientAccount }) =>
+        requireClientAccount && selectedProviders.has(providerUserId))) {
         return NextResponse.json({ error: "Sign in to book this provider.", code: "account-required" }, { status: 401 })
       }
     }

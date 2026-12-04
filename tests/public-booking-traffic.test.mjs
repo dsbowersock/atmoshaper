@@ -153,6 +153,34 @@ function exactSizeDescriptorBody(byteLength) {
   return serialized
 }
 
+it("publishes successive prices and isolates cached options by each provider choice", async () => {
+  const choice = { serviceVariantId: "stretch-20", providerId: "provider-2" }
+  const descriptor = { ...DESCRIPTOR_BODY, addOnServiceVariantIds: [], successiveServices: [choice] }
+  const first = { ...OPTIONS_WITH_OCCUPANCY[0].items[0], priceCents: 6500, currency: "USD" }
+  const solverOptions = [{
+    ...OPTIONS_WITH_OCCUPANCY[0], successiveVisit: true,
+    items: [first, { ...first, serviceVariantId: choice.serviceVariantId, sortOrder: 1, providerUserId: choice.providerId,
+      priceCents: 3500, resourceIds: ["private-room"] }],
+  }]
+  const route = loadAvailabilityRoute({ solverOptions })
+  const response = await postAvailability(route, descriptor)
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).options[0].items.map(({ providerUserId, priceCents, currency, resourceIds }) =>
+    [providerUserId, priceCents, currency, resourceIds]), [
+    ["provider-1", 6500, "USD", undefined], ["provider-2", 3500, "USD", undefined],
+  ])
+
+  const alternate = { ...descriptor, successiveServices: [{ ...choice, providerId: "provider-3" }] }
+  assert.equal((await postAvailability(route, alternate)).status, 200)
+  assert.notEqual(route.cacheWrites[1].key, route.cacheWrites[0].key)
+
+  const guest = loadAvailabilityRoute({ providerBookingPolicies: [{ providerUserId: "provider-2", requireClientAccount: true }] })
+  assert.equal((await postAvailability(guest, descriptor)).status, 401)
+  assert.equal(guest.solverCalls.length, 0)
+  assert.equal((await postAvailability(route, { ...descriptor, successiveServices: [choice, choice] })).status, 400)
+  assert.equal((await postAvailability(route, { ...descriptor, addOnServiceVariantIds: ["addon-15"] })).status, 400)
+})
+
 it("keeps unpublished availability private even when an old public response is cached", async () => {
   const { POST } = loadAvailabilityRoute({
     bookingPolicy: { enabled: false },

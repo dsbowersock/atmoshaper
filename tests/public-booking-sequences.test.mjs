@@ -448,3 +448,63 @@ test("mobile openings fit configured ZIPs and hours with travel on both sides of
   assert.equal(office.options[0].startsAt, at("09:30").toISOString())
   assert.equal(office.options[0].items[0].occupiedEndsAt, at("10:15").toISOString())
 })
+
+test("a successive visit honors each chosen provider and the later service's buffered conflicts", async () => {
+  const at = (time) => new Date(`2026-12-07T${time}:00.000Z`)
+  const massage = {
+    id: "massage", name: "30 minutes", durationMinutes: 30, bufferBeforeMinutes: 5, bufferAfterMinutes: 10,
+    priceCents: 6500, currency: "USD",
+    serviceType: { name: "Massage", bookingRole: "PRIMARY", eligibleProviderIds: ["alex"] },
+  }
+  const stretch = {
+    id: "stretch", name: "20 minutes", durationMinutes: 20, bufferBeforeMinutes: 5, bufferAfterMinutes: 5,
+    priceCents: 3500, currency: "USD",
+    serviceType: { name: "Stretch", bookingRole: "PRIMARY", eligibleProviderIds: ["bea", "cam"] },
+    resourceRequirements: [{ resourceId: "stretch-room", resource: { active: true } }],
+  }
+  let blockingResources = []
+  let blockingEvents = []
+  let teamSequencingEnabled = true
+  const rows = (values = []) => ({ findMany: async () => values })
+  const db = {
+    practice: { findUnique: async () => ({
+      timezone: "UTC",
+      bookingPolicy: { enabled: true, maxAdvanceDays: 1, teamSequencingEnabled },
+      memberships: ["alex", "bea", "cam"].map((userId) => ({ userId, user: { name: userId } })),
+      providerBookingPolicies: [],
+    }) },
+    serviceVariant: { findMany: async ({ where }) => [massage, stretch].filter(({ id }) => where.id.in.includes(id)) },
+    therapistAvailabilityRule: rows(["alex", "bea", "cam"].map((therapistId) => ({
+      therapistId, dayOfWeek: 1, startMinute: 480, endMinute: 720,
+    }))),
+    calendarAvailabilitySchedule: rows(),
+    calendarAvailabilityOverride: rows(),
+    calendarEvent: { findMany: async () => blockingEvents },
+    calendarResourceBooking: { findMany: async () => blockingResources },
+    bookingWaitlistTimedReservation: rows(),
+    providerBookingCapacityRule: rows(),
+    appointment: rows(),
+  }
+  const options = async (providerId = "bea") => (await publicBookingSequenceOptions({
+    db, practiceId: "practice", primaryServiceVariantId: massage.id, preferredProviderId: "alex", requestedPressureLevel: 3,
+    successiveServices: [{ serviceVariantId: stretch.id, providerId }], now: at("08:00"), maxOptions: 240,
+  })).options
+  const nine = async (providerId) => (await options(providerId)).find(({ startsAt }) => startsAt === at("09:00").toISOString())
+  const choice = await nine()
+  assert.deepEqual(choice?.items.map(({ serviceVariantId, providerUserId, startsAt, endsAt, priceCents, currency }) =>
+    [serviceVariantId, providerUserId, startsAt, endsAt, priceCents, currency]), [
+    ["massage", "alex", at("09:00").toISOString(), at("09:30").toISOString(), 6500, "USD"],
+    ["stretch", "bea", at("09:45").toISOString(), at("10:05").toISOString(), 3500, "USD"],
+  ])
+  assert.equal(await nine("alex"), undefined)
+
+  blockingResources = [{ resourceId: "stretch-room", startsAt: at("09:40"), endsAt: at("09:45") }]
+  assert.equal(await nine(), undefined)
+  blockingResources = []
+  blockingEvents = [{ ownerUserId: "bea", startsAt: at("10:05"), endsAt: at("10:10") }]
+  assert.equal(await nine(), undefined)
+  assert.equal((await nine("cam"))?.items[1].providerUserId, "cam")
+
+  teamSequencingEnabled = false
+  assert.deepEqual(await options(), [])
+})

@@ -7,9 +7,12 @@ export const PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 240
 export class PublicBookingCatalogUnavailableError extends Error {}
 export class MobileVisitOutsideServiceAreaError extends PublicBookingCatalogUnavailableError {}
 
+export type SuccessiveServiceChoice = { serviceVariantId: string; providerId: string }
+
 export type PublicBookingSequenceDescriptor = {
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
+  successiveServices?: SuccessiveServiceChoice[]
   requestedPressureLevel: number
   preferredProviderId: string
   fixedLocationId?: string
@@ -38,9 +41,12 @@ export type PublicBookingSequenceItem = {
   startsAt: string
   endsAt: string
   massageCapacityMinutes: number
+  priceCents?: number | null
+  currency?: string
 }
 
 export type PublicBookingSequenceOption = {
+  successiveVisit?: true
   couplesBooking?: true
   fixedLocationId?: string
   mobileVisitKey?: string
@@ -92,6 +98,7 @@ export function buildPublicBookingSequenceCacheKey(input: {
   practiceId: string
   primaryServiceVariantId: string
   addOnServiceVariantIds: string[]
+  successiveServices?: SuccessiveServiceChoice[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean
@@ -108,6 +115,7 @@ export function publicBookingSequenceOptions(input: {
   practiceId: string
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
+  successiveServices?: SuccessiveServiceChoice[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean
@@ -120,6 +128,7 @@ export function publicBookingSequenceOptions(input: {
   publicationCheck?: boolean
   catalogOnly?: boolean
   requireFixedLocation?: boolean
+  successiveStartsAt?: string
   exactOpening?: { startsAt: string; optionKey: string; heldNoticeId?: string; heldResourceIds?: string[][]; heldResourceWindows?: ResourceBookingWindow[][] }
   release?: { startsAt: Date; endsAt: Date; matches: (option: ScheduledPublicBookingSequenceOption) => boolean }
   db?: any
@@ -129,6 +138,7 @@ export function cachedPublicBookingSequenceOptions(input: {
   practiceId: string
   primaryServiceVariantId: string
   addOnServiceVariantIds?: string[]
+  successiveServices?: SuccessiveServiceChoice[]
   requestedPressureLevel: number
   fixedLocationId?: string
   couplesBooking?: boolean

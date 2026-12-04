@@ -2,7 +2,7 @@ import * as bookingAttendee from "../lib/booking-attendee.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as appointmentNoticePreferences from "../lib/appointment-notice-preferences.ts"
-import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
+import { normalizePublicBookingSequenceDescriptor, PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
@@ -397,6 +397,7 @@ function loadBookingCreateAction({
               createdById: data.createdById,
               requestedPressureLevel: data.requestedPressureLevel,
               couplesBooking: data.couplesBooking,
+              successiveVisitOptionKey: data.successiveVisitOptionKey,
               status: data.status,
               appointments: [],
             }
@@ -500,6 +501,7 @@ function loadBookingCreateAction({
               attendeeEmail: data.attendeeEmail,
               noticeChannel: data.noticeChannel,
               serviceVariantId: data.serviceVariantId,
+              servicePriceCents: data.servicePriceCents,
               therapistId: data.therapistId,
               startsAt: data.startsAt,
               endsAt: data.endsAt,
@@ -757,6 +759,7 @@ function loadBookingCreateAction({
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
       "@/lib/booking-attendee": bookingAttendee,
       "@/lib/public-booking-sequences": {
+        normalizePublicBookingSequenceDescriptor,
         PublicBookingCatalogUnavailableError,
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
         async publicBookingSequenceOptions(input) {
@@ -822,7 +825,7 @@ function loadBookingCreateAction({
         async lockAppointmentSchedulingBusySources() {},
         async assertNoCalendarEventConflict({ startsAt, ownerUserId }) {
           events.push("calendar-conflict-read")
-          if (staleOccupiedConflict === "couples-partner" && ownerUserId === "provider-2") {
+          if (staleOccupiedConflict === "second-provider" && ownerUserId === "provider-2") {
             throw new FixtureReservationConflict("The second therapist was booked concurrently.")
           }
           if (staleOccupiedConflict === "provider" && startsAt.toISOString() === "2026-09-02T13:45:00.000Z") {
@@ -950,6 +953,51 @@ describe("public booking create traffic", () => {
     assert.deepEqual(await available.requestBookingSequence({ status: "IDLE" }, form), result)
   })
 
+  it("holds one quoted successive checkout and rolls it back if the later provider is taken", async () => {
+    const [first, second] = BUFFERED_BOOKING_OPTION.items
+    const option = {
+      ...BUFFERED_BOOKING_OPTION, successiveVisit: true, status: "CONFIRMED",
+      items: [
+        { ...first, priceCents: 8000, currency: "usd" },
+        { ...second, providerUserId: "provider-2", priceCents: 2000, currency: "usd" },
+      ],
+    }
+    const reviewedMerchant = appointmentMerchantReviewKey({ originalMerchantPracticeId: "practice-1", originalMerchantLabel: "Square Seller",
+      originalSquareMerchantId: "merchant", originalStripeMerchantId: null })
+    const fixtureOptions = { sessionUserId: "buyer", requiresPrepayment: true, squareMerchant: readySquareSeller, solverOptions: [option] }
+    const form = (overrides = {}) => bookingForm({
+      addOnServiceVariantIds: [], preferredProviderId: "provider-1", expectedBookingStatus: "CONFIRMED",
+      successiveServices: JSON.stringify([{ serviceVariantId: second.serviceVariantId, providerId: "provider-2" }]),
+      sequenceOptionKey: sequenceOptionKey(option), prepaymentPolicyVersion: prepaymentPolicy.FULL_PREPAYMENT_POLICY,
+      prepaymentTotal: "10000", merchantTerms: [reviewedMerchant, reviewedMerchant], ...overrides,
+    })
+    const request = (fixture, data = form()) => fixture.requestBookingSequence({ status: "IDLE" }, data)
+    const unavailable = loadBookingCreateAction({ ...fixtureOptions, staleOccupiedConflict: "second-provider" })
+    assert.equal((await request(unavailable)).status, "SELECTION_UNAVAILABLE")
+    assert.deepEqual(unavailable.bookingRows, [])
+    assert.deepEqual(unavailable.resourceReservations, [])
+    assert.equal(unavailable.durable.appointments, 0)
+
+    const available = loadBookingCreateAction(fixtureOptions)
+    const stalePrice = { ...option, items: [option.items[0], { ...option.items[1], priceCents: 1900 }] }
+    assert.equal((await request(available, form({ sequenceOptionKey: sequenceOptionKey(stalePrice) }))).status, "SELECTION_UNAVAILABLE")
+    assert.equal(available.bookingRows.length, 0)
+    const result = await request(available)
+    assert.equal(result.status, "SUCCESS")
+    assert.match(result.redirectTo, /\/calendar\/appointment-payments\?appointment=/)
+    const [booking] = available.bookingRows
+    assert.equal(booking.prepayment.amountCents, 10_000)
+    assert.equal(booking.prepayment.itemCount, 2)
+    assert.deepEqual(booking.appointments.map(({ therapistId, servicePriceCents }) => [therapistId, servicePriceCents]), [
+      ["provider-1", 8000], ["provider-2", 2000],
+    ])
+    assert.deepEqual(await request(available), result)
+    assert.equal((await request(available, form({
+      successiveServices: JSON.stringify([{ serviceVariantId: second.serviceVariantId, providerId: "provider-1" }]),
+    }))).status, "CONFLICT")
+    assert.equal(available.bookingRows.length, 1)
+  })
+
   it("keeps one couples checkout and rolls back both appointments when the second therapist is taken", async () => {
     const first = BUFFERED_BOOKING_OPTION.items[0]
     const option = {
@@ -970,7 +1018,7 @@ describe("public booking create traffic", () => {
       merchantTerms: [merchant, merchant], ...overrides,
     })
     const request = (fixture, data = form()) => fixture.requestBookingSequence({ status: "IDLE" }, data)
-    const unavailable = loadBookingCreateAction({ ...options, staleOccupiedConflict: "couples-partner" })
+    const unavailable = loadBookingCreateAction({ ...options, staleOccupiedConflict: "second-provider" })
     assert.equal((await request(unavailable)).status, "SELECTION_UNAVAILABLE")
     assert.deepEqual(unavailable.bookingRows, [])
     assert.deepEqual(unavailable.resourceReservations, [])
