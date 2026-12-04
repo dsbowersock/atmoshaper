@@ -57,6 +57,7 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
     "@/components/ui/card": { Card: pass, CardContent: pass, CardDescription: pass, CardHeader: pass, CardTitle: pass },
     "../calendar-operator-shell": { CalendarOperatorShell: pass },
     "../../calendar-operator-shell": { CalendarOperatorShell: pass },
+    "./class-form": { ClassForm: pass },
     "../service-form": { ServiceForm: props => createElement("service-form", props) },
   }).default
   const tree = renderFunctionComponents(await page({ searchParams: Promise.resolve({ practice }), params: Promise.resolve({ serviceId: service.id }) }))

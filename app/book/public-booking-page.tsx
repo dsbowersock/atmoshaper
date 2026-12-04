@@ -18,6 +18,7 @@ import { appointmentMerchantReviewKey, appointmentMerchantTerms, practitionerMer
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { previewBookingSequenceOptions } from "@/app/calendar/actions/booking-publication"
+import { PublicClassSchedule } from "./public-class-schedule"
 import { BookingReplacementPicker } from "./booking-replacement-picker"
 import { BookingPicker } from "./[practiceSlug]/booking-picker"
 
@@ -254,10 +255,15 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
   const rebookService = !openingPath && primaryServices.some(({ variants }) => variants.some(({ id }) => id === requestedService))
     ? requestedService : undefined
   const rebookReturnPath = rebookService ? `${currentBookingPath}?service=${encodeURIComponent(rebookService)}` : undefined
+  const classSchedule = !reschedule && (lookup.kind === "legal" || lookup.kind === "branded") ? (
+    <PublicClassSchedule practiceId={practice.id} viewerUserId={viewerUserId} timezone={practice.timezone}
+      bookingPath={currentBookingPath} instructors={publiclyBookableProviders} />
+  ) : null
   const guestReschedule = reschedule === "guest"
   if ((!viewerUserId || guestReschedule) && (requiresCardReserve || requiresPrepayment || policy.requireClientAccount || therapist?.requireClientAccount)) {
     return (
       <BookingShell practiceName={pageName}>
+        {classSchedule}
         <BookingShellSection>
           {guestReschedule
             ? <AppSurface title="This replacement cannot be booked online"
@@ -379,6 +385,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, resche
           </nav>
         </BookingShellSection>
       ) : null}
+      {classSchedule}
       {primaryServices.length === 0 || providerPreferences.length === 0 ? (
         primaryServices.length > 0 && providerPreferences.length === 0 && publiclyBookableProviders.length > 0 && !viewerUserId ? (
           <BookingShellSection>

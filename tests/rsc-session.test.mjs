@@ -22,6 +22,7 @@ const rscSessionConsumers = [
   "app/calendar/personal/page.tsx",
   "app/calendar/availability/page.tsx",
   "app/calendar/booking/page.tsx",
+  "app/calendar/classes/[eventId]/page.tsx",
   "app/calendar/new/page.tsx",
   "app/calendar/new/appointment/page.tsx",
   "app/calendar/new/class/page.tsx",

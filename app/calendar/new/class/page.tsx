@@ -1,17 +1,13 @@
 import Link from "next/link"
 import { UsersRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
-import { createClassAction } from "@/app/calendar/actions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
+import { ClassForm } from "./class-form"
 
 export default async function NewClassPage({
   searchParams,
@@ -41,7 +37,7 @@ export default async function NewClassPage({
     return <ClassShell practiceId={params?.practice}><Notice title="Practice scheduling access required" description="Owners and staff can create class events." /></ClassShell>
   }
 
-  const [instructors, services] = await Promise.all([
+  const [instructors, services, rooms] = await Promise.all([
     prisma.practiceMembership.findMany({
       where: { practiceId: membership.practiceId, role: { in: ["OWNER", "THERAPIST"] } },
       include: { user: { select: { name: true, email: true } } },
@@ -56,6 +52,11 @@ export default async function NewClassPage({
         },
       },
       orderBy: { name: "asc" },
+    }),
+    prisma.calendarResource.findMany({
+      where: { practiceId: membership.practiceId, active: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      select: { id: true, name: true },
     }),
   ])
   const serviceOptions = services.flatMap((service) => service.variants.map((variant) => ({
@@ -79,54 +80,10 @@ export default async function NewClassPage({
               Create a class-eligible service before adding class events. Service variants set class duration, buffers, and required resources.
             </p>
           ) : (
-          <form action={createClassAction} className="grid gap-4">
-            <input type="hidden" name="practiceId" value={membership.practiceId} />
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="title">Class title</Label>
-                <Input id="title" name="title" placeholder="Mobility class" required />
-              </div>
-              <div className="space-y-2">
-                <Label>Service</Label>
-                <Select name="serviceVariantId" defaultValue={serviceOptions[0]?.id}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {serviceOptions.map((service) => (
-                      <SelectItem key={service.id} value={service.id}>{service.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Instructor</Label>
-                <Select name="instructorId" defaultValue={instructors[0]?.userId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {instructors.map((instructor) => (
-                      <SelectItem key={instructor.userId} value={instructor.userId}>{instructor.user.name ?? instructor.user.email}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="startsAt">Starts</Label>
-                <Input id="startsAt" name="startsAt" type="datetime-local" defaultValue={defaultStartsAt} required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="capacity">Capacity</Label>
-                <Input id="capacity" name="capacity" type="number" min="1" defaultValue="8" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="roomResource">Room or resource</Label>
-                <Input id="roomResource" name="roomResource" placeholder="Studio A" />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox name="clientVisible" />
-              <span>Client-facing class</span>
-            </label>
-            <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">Create class</Button>
-          </form>
+            <ClassForm practiceId={membership.practiceId} defaultStartsAt={defaultStartsAt}
+              services={serviceOptions}
+              instructors={instructors.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Instructor" }))}
+              rooms={rooms.map(({ id, name }) => ({ id, label: name }))} />
           )}
         </CardContent>
       </Card>
