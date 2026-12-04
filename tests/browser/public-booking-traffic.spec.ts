@@ -242,6 +242,7 @@ async function buildPublicBookingFixtureBundle() {
         extensions: [".js"],
         alias: {
           ...pickerDependencies,
+          "./fixed-practice-locations.ts$": pickerDependencies["@/lib/fixed-practice-locations$"],
           "./calendar.js$": path.join(projectRoot, "lib/calendar.js"),
           "@/app/calendar/actions$": actionsPath,
           "@/app/calendar/actions/public-booking-state$": statePath,
