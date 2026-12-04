@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -32,6 +32,12 @@ test("public contenders share the last pooled room and staff see the alternate r
   })))
   const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
   const servicePath = (id: string) => `/calendar/services/${id}?practice=${practiceId}`
+
+  async function checkHydrated(checkbox: Locator) {
+    await expect.poll(() => checkbox.evaluate((node) =>
+      Object.keys(node).some((property) => property.startsWith("__reactProps")))).toBe(true)
+    await checkbox.check()
+  }
 
   async function chooseTime(visitor: Page, index: number) {
     await visitor.goto(`/book/${practiceId}`)
@@ -85,7 +91,7 @@ test("public contenders share the last pooled room and staff see the alternate r
     const createPool = page.getByRole("button", { name: "Create pool", exact: true }).locator("xpath=ancestor::form")
     const makePool = async (name: string, members: string[]) => {
       await createPool.getByLabel("Pool name").fill(name)
-      for (const member of members) await createPool.getByRole("checkbox", { name: member, exact: true }).check()
+      for (const member of members) await checkHydrated(createPool.getByRole("checkbox", { name: member, exact: true }))
       await createPool.getByRole("button", { name: "Create pool", exact: true }).click()
       await expect(page.getByText(name, { exact: true })).toBeVisible()
     }
@@ -96,8 +102,8 @@ test("public contenders share the last pooled room and staff see the alternate r
       await page.goto(servicePath(service.id))
       const pool = page.getByRole("checkbox", { name: service.name === name ? "Flexible room pool" : "Preferred room pool", exact: true })
       await expect(pool).toBeVisible()
-      await pool.check()
-      if (index === 2) await page.getByRole("checkbox", { name: "Named warmer", exact: true }).check()
+      await checkHydrated(pool)
+      if (index === 2) await checkHydrated(page.getByRole("checkbox", { name: "Named warmer", exact: true }))
       const save = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes(service.id))
       await page.getByRole("button", { name: "Update service", exact: true }).click()
       expect((await save).ok()).toBe(true)
