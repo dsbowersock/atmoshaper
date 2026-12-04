@@ -6,6 +6,7 @@ import test from "node:test"
 import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import * as serviceCatalog from "../lib/service-catalog.js"
 import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
+import { sequenceOptionKey } from "../lib/public-booking-picker.js"
 import { publicBookingSequenceOptions } from "../lib/public-booking-sequences.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -81,6 +82,7 @@ function fixture() {
     calendarAvailabilitySchedule: { findMany: async () => [] },
     calendarAvailabilityOverride: { findMany: async () => [] },
     calendarEvent: { findMany: async () => [] },
+    externalCalendarBusyBlock: { findMany: async () => [] },
     bookingWaitlistTimedReservation: { findMany: async () => [], findFirst: async () => null },
     calendarResourceBooking: {
       findMany: async ({ where }) => occupiedIds.filter((id) => !where.resourceId || where.resourceId.in.includes(id))
@@ -123,9 +125,9 @@ function fixture() {
       const saved = includeNewVariant ? [...variants, { id: "new-variant" }] : variants
       await saveServiceResources(prisma, saved, new Set(variants.map(({ id }) => id)), selections)
     },
-    options: () => publicBookingSequenceOptions({
+    options: (input = {}) => publicBookingSequenceOptions({
       practiceId, primaryServiceVariantId: variants[0].id, requestedPressureLevel: 3,
-      now: new Date("2026-12-07T00:00:00Z"), db: prisma,
+      now: new Date("2026-12-07T00:00:00Z"), db: prisma, ...input,
     }),
     async recheck() {
       const [variant] = await prisma.serviceVariant.findMany()
@@ -210,4 +212,22 @@ test("availability requires separate named and pooled items and can use an alter
   assert.ok(await atStart())
   catalog.occupy("room-3")
   assert.equal(await atStart(), undefined)
+})
+
+test("an exact timed offering retains its actual pooled room when an alternate is free", async () => {
+  const catalog = fixture()
+  catalog.requirePools(["room-2", "room-3"])
+  catalog.occupy("room-2")
+  const { options } = await catalog.options()
+  const opening = options.find((option) => option.startsAt === startsAt.toISOString())
+  assert.deepEqual(opening.items[0].resourceIds, ["room-1", "room-3"])
+  catalog.occupy()
+  const exactOpening = {
+    startsAt: opening.startsAt, optionKey: sequenceOptionKey(opening), heldNoticeId: "timed-notice",
+    heldResourceIds: [opening.items[0].resourceIds],
+  }
+  const held = (await catalog.options({ exactOpening })).options[0]
+  assert.deepEqual(held.items[0].resourceIds, ["room-1", "room-3"])
+  catalog.occupy("room-3")
+  assert.deepEqual((await catalog.options({ exactOpening })).options, [])
 })

@@ -442,8 +442,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 41)
-  assert.equal(expectedPairs.size, 82)
+  assert.equal(expectedSpecs.length, 42)
+  assert.equal(expectedPairs.size, 84)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {

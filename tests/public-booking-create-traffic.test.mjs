@@ -250,7 +250,7 @@ function loadBookingCreateAction({
     { id: "primary-60", serviceTypeId: "service-primary", priceCents: 8000, currency: "usd",
       updatedAt: catalogVersion, clientVisible: true,
       serviceType: { cancellationPolicy: null, updatedAt: catalogVersion, clientVisible: true, couplesBooking },
-      resourceRequirements: (timedOffer ? [] : couplesBooking ? ["room"] : ["room", "warmer"]).map((resourceId) => ({ resourceId })),
+      resourceRequirements: (timedOffer ? [] : couplesBooking ? ["room"] : ["room", "warmer"]).map((resourceId) => ({ resourceId, resource: { active: true, practiceId: "practice-1" } })),
     },
     { id: "addon-15", serviceTypeId: "service-addon", priceCents: 2000, currency: "usd",
       updatedAt: catalogVersion, clientVisible: true,
