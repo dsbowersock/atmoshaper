@@ -1,5 +1,9 @@
 # AtmoShaper Project State
 
+## December 4 second scoped CodeRabbit corrections
+
+CodeRabbit's second scoped review completed all 98 selected paths on `0e198946`, including the first waitlist corrections. The trusted check credited the result and reported 291 paths outstanding on that version. The second correction source `ab6e3273` covers the confirmed booking picker, Calendar venue and scheduling, class settlement, and waitlist recovery findings. The next coverage scope must include the paths that changed in this correction. #231, #232, #233, #234, and #236 still require authorized provider acceptance. [Completed review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192996842) · [Coverage check](https://github.com/dsbowersock/atmoshaper/actions/runs/47380642741)
+
 ## December 4 scoped CodeRabbit waitlist corrections
 
 The first scoped CodeRabbit review on draft #237 completed all 55 selected paths at `1fcea729`. The trusted review check then counted 369 uncovered paths. The 93-path follow-up was rate-limited before it ran. The integration includes the grouped correction source `97a48de6` and awaits the remaining reviewed ranges and coverage of the correction. All five provider acceptance tickets remain open for approved test access. [Completed first review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192013824) · [Coverage check](https://github.com/dsbowersock/atmoshaper/actions/runs/47369321439)
