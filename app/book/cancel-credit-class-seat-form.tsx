@@ -31,7 +31,9 @@ export function CancelCreditClassSeatForm({ practiceId, classId, enrollmentId, s
     <BookingCreditCancellationTerms policy={policy} />
     <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setConfirming(false)}>Keep seat</Button>
-      <Button type="submit" size="sm" variant="destructive" disabled={pending}>Confirm seat cancellation</Button>
+      <Button type="submit" size="sm" variant="destructive" disabled={pending}>
+        {pending ? "Cancelling seat…" : "Confirm seat cancellation"}
+      </Button>
     </div>
     {result.message && <p role="alert" className="text-sm">{result.message}</p>}
   </form>

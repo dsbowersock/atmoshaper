@@ -472,6 +472,7 @@ export function BookingPicker({
     .filter((variant): variant is BookingVariant => Boolean(variant))
   const allowsTeamItinerary = model.successiveVisit?.allowsTeam
   const itineraryProviders = allowsTeamItinerary ? model.providers : sharedItineraryProviders(model.providers, orderedVisitVariants)
+  const hasIncompatibleSuccessiveServices = successiveVisit && !allowsTeamItinerary && itineraryProviders.length === 0
   const selectedLeadProvider = visitProviders[selectedPrimaryVariantId]
   const sharedLeadProvider = itineraryProviders.some(({ id }) => id === selectedLeadProvider) ? selectedLeadProvider : ""
   function providersForService(variant: BookingVariant) {
@@ -995,6 +996,9 @@ export function BookingPicker({
             {model.successiveVisit && !isMobileVisit && !couplesBooking && !concurrentSelection && (serviceChoices.length > 0 || successiveVisit) && (
               <div className="grid gap-2 border-t pt-4">
                 <p className="text-sm font-medium">Successive services</p>
+                {hasIncompatibleSuccessiveServices && <p role="status" className="text-sm">
+                  No single provider offers all these services. Choose a different primary service or remove a successive service.
+                </p>}
                 {successiveVisit && <ol className="grid gap-2 text-sm">
                   {orderedVisitVariants.slice(1).map((variant, index) => (
                     <li key={variant.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -1065,7 +1069,8 @@ export function BookingPicker({
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="button" className="bg-primary hover:bg-brand-orange-glow" disabled={!selectedPrimary || (isMobileVisit && !postalCode)} onClick={() => setActiveStep("details")}>
+              <Button type="button" className="bg-primary hover:bg-brand-orange-glow"
+                disabled={!selectedPrimary || hasIncompatibleSuccessiveServices || (isMobileVisit && !postalCode)} onClick={() => setActiveStep("details")}>
                 Continue
               </Button>
             </div>
@@ -1202,8 +1207,16 @@ export function BookingPicker({
                       ? (displayedBookingStatus === "CONFIRMED"
                         ? "Pay the deposit to confirm your appointment." : "Pay the deposit after the practice approves your request.")
                       : requiresPrepayment
-                        ? (displayedBookingStatus === "CONFIRMED"
-                          ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
+                        ? reviewedCredit
+                          ? creditRemainder === 0
+                            ? (displayedBookingStatus === "CONFIRMED"
+                              ? "Your selected credit covers this booking. This time confirms immediately."
+                              : "Your selected credit covers this booking if the practice approves your request.")
+                            : (displayedBookingStatus === "CONFIRMED"
+                              ? "Pay the remaining balance to confirm your appointment."
+                              : "Pay the remaining balance after the practice approves your request.")
+                          : (displayedBookingStatus === "CONFIRMED"
+                            ? "These times are confirmed after full payment." : "Full payment is required after the practice approves your request.")
                         : displayedBookingStatus === "CONFIRMED" ? "These times confirm immediately." : "These times are sent as appointment requests."}
                 </CardDescription>
               </div>
@@ -1251,6 +1264,7 @@ export function BookingPicker({
                 >
                   {sequenceRetrySeconds > 0 ? `Try again in ${sequenceRetrySeconds}s` : "Try again"}
                 </Button>
+                {(!opening || needsGuestContact) && <Button type="button" variant="outline" className="mt-4 ml-2" onClick={() => setActiveStep("details")}>Back</Button>}
                 {isMobileVisit && <Button type="button" variant="outline" className="mt-4 ml-2" onClick={() => setActiveStep("services")}>Change ZIP code</Button>}
               </div>
             ) : opening || sequenceWeekGrid.weeks.length > 0 ? (

@@ -151,9 +151,11 @@ test("prepaid appointment packages and class passes settle once and remain visib
 
     await Promise.all([reviewAppointment(first, bookPath, date, 9), reviewAppointment(second, bookPath, date, 10)])
     for (const tab of [first, second]) {
+      await expect(tab.getByText("These times are confirmed after full payment.", { exact: true })).toBeVisible()
       const choice = tab.getByRole("combobox", { name: "Appointment pass or package", exact: true })
       await choice.selectOption({ label: "Recovery package · 1 unit remaining" })
       await expect(tab.getByText("$0.00 due for this service. 0 units remaining after booking.", { exact: true })).toBeVisible()
+      await expect(tab.getByText("Your selected credit covers this booking. This time confirms immediately.", { exact: true })).toBeVisible()
     }
 
     await reviewAppointment(outsider, bookPath, date, 11)

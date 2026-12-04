@@ -47,6 +47,43 @@ test("revoked card terms on one item leave a second item's notice in effect", ()
   assert.equal(actions.canCancel, false)
 })
 
+test("a direct My bookings link and the booking lists recover independently", async () => {
+  const load = createCompiledModuleLoader(import.meta.url)
+  const source = await readFile(new URL("../app/calendar/my-bookings/page.tsx", import.meta.url), "utf8")
+  let listFails = true
+  let detailsFail = false
+  const { default: MyBookingsPage } = load(source, "my-bookings-page.tsx", {
+    "@/components/ui/app-surface": { AppSurface: "app-surface" },
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "client-account" } }) },
+    "@/lib/client-booking-access": {},
+    "@/lib/client-bookings": {
+      async listClientBookings(userId) {
+        assert.equal(userId, "client-account")
+        if (listFails) throw new Error("list failed")
+        return { upcoming: [], recent: [] }
+      },
+      async getClientBooking(credential) {
+        assert.deepEqual(credential, { userId: "client-account", appointmentId: booking.id })
+        if (detailsFail) throw new Error("details failed")
+        return booking
+      },
+    },
+    "./client-booking-details": { ClientBookingDetails: "booking-details" },
+    "./display": {},
+  })
+  const render = () => MyBookingsPage({ searchParams: Promise.resolve({ appointment: booking.id }) })
+  const detailsOnly = await render()
+  assert.equal(findElement(detailsOnly, ({ type }) => type === "booking-details")?.props.booking, booking)
+  assert.ok(findElement(detailsOnly, ({ props }) => props.title === "Bookings are temporarily unavailable"))
+
+  listFails = false
+  detailsFail = true
+  const listsOnly = await render()
+  assert.ok(findElement(listsOnly, ({ props }) => props.title === "Upcoming bookings"))
+  assert.ok(findElement(listsOnly, ({ props }) => props.title === "Recent bookings"))
+  assert.ok(findElement(listsOnly, ({ props }) => props.title === "This booking is temporarily unavailable"))
+})
+
 test("returning to a guest link hides the past result before the current lookup effect", async () => {
   const storedStates = []
   const requests = []

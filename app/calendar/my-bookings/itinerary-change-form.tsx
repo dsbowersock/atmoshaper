@@ -10,12 +10,13 @@ import { getItineraryAlternatives, reviewItineraryChange, submitItineraryChange 
 type Target = ClientBookingModel["appointments"][number]
 
 /** Use one frozen booking revision from opening the alternatives until the client accepts. */
-export function ItineraryChangeForm({ appointmentId, revision, target, onClose, onChange }: {
+export function ItineraryChangeForm({ appointmentId, revision, target, onClose, onChange, onSavingChange }: {
   appointmentId: string
   revision: string
   target: Target
   onClose: () => void
   onChange: (model: ClientBookingModel) => void
+  onSavingChange: (saving: boolean) => void
 }) {
   const draft = { appointmentId, revision, targetId: target.id }
   const [alternatives, setAlternatives] = useState<{ id: string; name: string }[] | null>(null)
@@ -50,6 +51,7 @@ export function ItineraryChangeForm({ appointmentId, revision, target, onClose, 
 
   function accept() {
     if (!review) return
+    onSavingChange(true)
     startTransition(async () => {
       try {
         const result = await submitItineraryChange({ ...draft, serviceVariantId, version: review.version })
@@ -58,6 +60,8 @@ export function ItineraryChangeForm({ appointmentId, revision, target, onClose, 
         setReview(undefined)
       } catch {
         setMessage("The change could not be confirmed. Try again.")
+      } finally {
+        onSavingChange(false)
       }
     })
   }
@@ -111,7 +115,7 @@ export function ItineraryChangeForm({ appointmentId, revision, target, onClose, 
         </div>
       )}
       <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>Keep current itinerary</Button>
-      <p role="status" className="text-sm">{message}</p>
+      <p role="status" className="text-sm">{pending ? "Working on your itinerary…" : message}</p>
     </section>
   )
 }

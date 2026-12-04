@@ -28,6 +28,8 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
   const message = sameBaseRevision || update?.model?.revision === booking.revision ? update?.message : ""
   const [showCancellation, setShowCancellation] = useState(false)
   const [itineraryTarget, setItineraryTarget] = useState<string>()
+  // A save can change the revision for every appointment in this itinerary.
+  const [savingItinerary, setSavingItinerary] = useState(false)
   const [pending, startTransition] = useTransition()
   const date = (value: string) => clientBookingDate(value, model.timeZone)
   const reschedule = appointmentId ?? (token ? "guest" : "")
@@ -100,11 +102,12 @@ export function ClientBookingDetails({ booking, appointmentId, token }: {
               itineraryTarget === item.id ? <ItineraryChangeForm
                 key={model.revision} appointmentId={appointmentId} revision={model.revision} target={item}
                 onClose={() => setItineraryTarget(undefined)}
+                onSavingChange={setSavingItinerary}
                 onChange={(next) => {
-                  setItineraryTarget(undefined)
+                  setItineraryTarget((current) => current === item.id ? undefined : current)
                   setUpdate({ baseRevision: booking.revision, model: next, message: "Your itinerary was updated." })
                 }} />
-                : <Button type="button" className="mt-2" variant="outline" onClick={() => setItineraryTarget(item.id)}>
+                : <Button type="button" className="mt-2" variant="outline" disabled={savingItinerary} onClick={() => setItineraryTarget(item.id)}>
                   Change {item.name}</Button>
             )}
           </li>
@@ -149,9 +152,13 @@ function BookingNoticePreferences({ settings, appointmentId, token }: {
   token?: string
 }) {
   const [message, savePreferences, pending] = useActionState(async (_previous: string, data: FormData) => {
-    return await submitAppointmentNoticePreferences({ appointmentId, token }, data)
-      ? "Your message preferences were saved."
-      : "These message preferences could not be saved. Check your selection and try again."
+    try {
+      return await submitAppointmentNoticePreferences({ appointmentId, token }, data)
+        ? "Your message preferences were saved."
+        : "These message preferences could not be saved. Check your selection and try again."
+    } catch {
+      return "The request to save your message preferences did not finish. Try again."
+    }
   }, "")
 
   return (

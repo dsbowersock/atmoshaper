@@ -19,6 +19,7 @@ test("clients review one successive itinerary and staff confirm all its reservat
   const rooms = ["Massage room", "Stretch room"].map((name, index) => ({ id: `visit-room-${index}-${id}`, name, practiceId }))
   const massage = `visit-massage-${id}`
   const stretch = `visit-stretch-${id}`
+  const secondMassage = `visit-focus-${id}`
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const start = new Date(`${date}T15:00:00Z`)
   const weekday = start.getUTCDay()
@@ -29,7 +30,7 @@ test("clients review one successive itinerary and staff confirm all its reservat
   })
   const bookingPage = await guest.newPage()
 
-  async function reviewVisit(visitor: Page) {
+  async function reviewVisit(visitor: Page, checkAvailabilityRecovery = false) {
     await visitor.goto(`/book/${practiceId}`)
     await visitor.getByRole("button", { name: /^Massage 30 minutes/ }).click()
     await visitor.getByLabel("Next service").selectOption(stretch)
@@ -45,7 +46,17 @@ test("clients review one successive itinerary and staff confirm all its reservat
     await massageProvider.selectOption(providers[0].id)
     const chooseTime = visitor.getByRole("button", { name: "Choose time", exact: true })
     await expect(chooseTime).toBeDisabled()
+    if (checkAvailabilityRecovery) {
+      await visitor.route(`**/api/book/${practiceId}/sequence-options`, (route) => route.fulfill({ status: 503 }), { times: 1 })
+    }
     await stretchProvider.selectOption(providers[1].id)
+    if (checkAvailabilityRecovery) {
+      await chooseTime.click()
+      await expect(visitor.getByText("Booking availability is temporarily unavailable. Try again when you're ready.", { exact: true })).toBeVisible()
+      await visitor.getByRole("button", { name: "Back", exact: true }).click()
+      await expect(stretchProvider).toHaveValue(providers[1].id)
+      await visitor.getByRole("button", { name: "4", exact: true }).click()
+    }
     await chooseTime.click()
     const day = visitor.locator(`[data-public-booking-day="${date}"]`)
     const picker = visitor.getByRole("button", { name: "Choose availability date" })
@@ -92,8 +103,25 @@ test("clients review one successive itinerary and staff confirm all its reservat
         variants: { create: { id: stretch, name: "20 minutes", durationMinutes: 20, bufferBeforeMinutes: 5,
           bufferAfterMinutes: 5, priceCents: 3500, resourceRequirements: { create: { resourceId: rooms[1].id } } } },
       } })
+      await tx.serviceType.create({ data: {
+        practiceId, name: "Focused massage", durationMinutes: 15, eligibleProviderIds: [providers[0].id],
+        variants: { create: { id: secondMassage, name: "15 minutes", durationMinutes: 15, priceCents: 2500 } },
+      } })
     })
-    await reviewVisit(bookingPage)
+    await prisma.bookingPolicy.update({ where: { practiceId }, data: { teamSequencingEnabled: false } })
+    await bookingPage.goto(`/book/${practiceId}`)
+    await bookingPage.getByRole("button", { name: /^Massage 30 minutes/ }).click()
+    await bookingPage.getByLabel("Next service").selectOption(secondMassage)
+    await bookingPage.getByRole("button", { name: "Add service", exact: true }).click()
+    await bookingPage.getByRole("button", { name: /^Stretch 20 minutes/ }).click()
+    const continueBooking = bookingPage.getByRole("button", { name: "Continue", exact: true })
+    await expect(bookingPage.getByRole("status").filter({ hasText: "No single provider offers all these services." })).toBeVisible()
+    await expect(continueBooking).toBeDisabled()
+    await bookingPage.getByRole("button", { name: "Remove Focused massage · 15 minutes" }).click()
+    await expect(continueBooking).toBeEnabled()
+    await prisma.bookingPolicy.update({ where: { practiceId }, data: { teamSequencingEnabled: true } })
+
+    await reviewVisit(bookingPage, true)
     await expect(bookingPage.getByText("Massage provider · $65.00", { exact: true })).toBeVisible()
     await expect(bookingPage.getByText("Stretch provider · $35.00", { exact: true })).toBeVisible()
     await expect(bookingPage.getByText("Visit total $100.00", { exact: true })).toBeVisible()
@@ -313,8 +341,20 @@ for (const payment of ["PAY_AT_APPOINTMENT", "FULL_PREPAYMENT"] as const) {
       await expect(stale.getByRole("heading", { name: "Revised itinerary" })).toBeVisible()
 
       // Repeating the accepted action models a lost response. Another tab with an older quote may not write.
+      let releaseSave!: () => void
+      const pendingSave = new Promise<void>((resolve) => { releaseSave = resolve })
+      await page.route((url) => url.pathname === "/calendar/my-bookings", async (route) => {
+        if (route.request().method() === "POST" && route.request().headers()["next-action"]) await pendingSave
+        await route.continue()
+      })
       const submission = page.waitForRequest((request) => request.method() === "POST" && Boolean(request.headers()["next-action"]))
-      await accept()
+      try {
+        await accept()
+        await expect(changedSection.getByRole("status")).toHaveText("Updating your itinerary…")
+        await expect(stretchRow.getByRole("button", { name: "Change Stretch", exact: true })).toBeDisabled()
+      } finally {
+        releaseSave()
+      }
       const request = await submission
       await expect(page.getByRole("status").filter({ hasText: "Your itinerary was updated." })).toBeVisible()
       await expect(massageRow).toHaveCount(0)
