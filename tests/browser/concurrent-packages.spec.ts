@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("staff publish a compatible package and one client books both simultaneous reservations", async ({ page, browser, baseURL }, testInfo) => {
@@ -23,11 +24,7 @@ test("staff publish a compatible package and one client books both simultaneous 
   const start = new Date(`${date}T15:00:00Z`)
   const weekday = start.getUTCDay()
   const mobile = testInfo.project.name === "mobile-chromium"
-  const guest = await browser.newContext({
-    viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile, locale: "en-US", timezoneId: "UTC",
-    extraHTTPHeaders: { "x-forwarded-for": "192.0.2.202" },
-  })
-  const bookingPage = await guest.newPage()
+  const contexts: BrowserContext[] = []
 
   async function reviewVisit(visitor: Page) {
     await visitor.goto(`/book/${practiceId}`)
@@ -49,7 +46,13 @@ test("staff publish a compatible package and one client books both simultaneous 
     await visitor.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ }).click()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const guest = await browser.newContext({
+      viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile, locale: "en-US", timezoneId: "UTC",
+      extraHTTPHeaders: { "x-forwarded-for": "192.0.2.202" },
+    })
+    contexts.push(guest)
+    const bookingPage = await guest.newPage()
     await prisma.$transaction(async (tx) => {
       for (const provider of providers) await tx.user.create({ data: {
         ...provider, emailVerified: new Date(),
@@ -172,12 +175,11 @@ test("staff publish a compatible package and one client books both simultaneous 
     await bookingPage.goto(management)
     await expect(bookingPage.getByText("Recovery pair", { exact: true })).toBeVisible()
     await expect(bookingPage.getByText("$40.00", { exact: true })).toBeVisible()
-  } finally {
-    await guest.close()
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: providers.map((provider) => provider.id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: providers[0].id } })
     await prisma.user.deleteMany({ where: { id: { in: providers.map((provider) => provider.id) } } })
-  }
+  })
 })

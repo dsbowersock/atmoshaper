@@ -202,7 +202,9 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     await expect(guestPage.getByText("Synthetic attendee add-on", { exact: true })).toBeVisible()
     await expect(guestPage.getByText("Synthetic Office", { exact: true })).toBeVisible()
     await expect(guestPage.getByText(/65\.00|payment|refund|Purchaser|Riley Dependent/i)).toHaveCount(0)
-    await expect(guestPage.getByRole("button", { name: /cancel|reschedule/i })).toHaveCount(0)
+    for (const role of ["button", "link"] as const) {
+      await expect(guestPage.getByRole(role, { name: /cancel|reschedule/i })).toHaveCount(0)
+    }
 
     await guestPage.goto("/book/manage/guest" + new URL(attendanceLink!).hash)
     await expect(guestPage.getByText("This booking link is unavailable")).toBeVisible()

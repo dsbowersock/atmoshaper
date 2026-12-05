@@ -136,11 +136,16 @@ test("signed appointment SMS replies affect only the booking named by the delive
     await account.goto(`/calendar/my-bookings?appointment=${second.id}`)
     await expect(account.getByRole("button", { name: "Confirm attendance" })).toBeVisible()
     const secondBooking = account.locator("main:visible")
+    const expectSecondConfirmed = async () => {
+      const current = await prisma.appointment.findUniqueOrThrow({ where: { id: second.id }, select: { status: true } })
+      expect(current.status).toBe("CONFIRMED")
+    }
     const savePreferences = secondBooking.getByRole("button", { name: "Save message preferences" })
     await chooseNoticeChannel(secondBooking.getByRole("radio", { name: "No messages" }))
     await savePreferences.click()
     await expect(secondBooking.getByText("Your message preferences were saved.")).toBeVisible()
     expect(await reply(`CANCEL ${secondCode}`)).toEqual(noAction)
+    await expectSecondConfirmed()
     await account.reload()
     await expect(secondBooking.getByRole("radio", { name: "No messages" })).toBeChecked()
     const smsRadio = secondBooking.getByRole("radio", { name: "Text messages (SMS)" })
@@ -155,6 +160,7 @@ test("signed appointment SMS replies affect only the booking named by the delive
     await account.reload()
     await expect(smsRadio).toBeChecked()
     expect(await reply(`CANCEL ${secondCode}`)).toEqual(noAction)
+    await expectSecondConfirmed()
 
     // Model a provider move and an expired reply window without waiting for a real appointment.
     await prisma.calendarEvent.update({ where: { id: movedVisit.eventId }, data: { endsAt: new Date(+movedVisit.endsAt + 60_000) } })

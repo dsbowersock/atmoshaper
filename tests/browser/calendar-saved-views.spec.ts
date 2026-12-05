@@ -103,6 +103,7 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
       await expect(staffPage).toHaveURL(new URL(path, baseURL).href)
       await expect(staffPage.getByRole("button", { name: `Range ${range}`, exact: true })).toBeVisible()
       await expect(appointment("Updated matching appointment").first()).toBeVisible()
+      for (const title of ["Wrong staff", "Wrong location", "Wrong resource"]) await expect(appointment(title)).toHaveCount(0)
     }
     await expect(staffPage.getByRole("list", { name: "Calendar agenda" })).toBeVisible()
     const agendaPath = savedPaths.get("Agenda")!

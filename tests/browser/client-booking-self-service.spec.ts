@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
+import { getAuthSecret } from "../../lib/auth-env"
 import { createAttendanceToken } from "../../lib/booking-attendee"
 import { accountClientBookingHref, createClientBookingToken } from "../../lib/client-booking-access"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("booking self-service protects access, releases Calendar capacity, and rebooks at the current price", async ({ page, context, browser, baseURL }) => {
@@ -25,10 +27,16 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
   bookedDate.setUTCHours(9, 0, 0, 0)
   const pastStart = new Date(+bookedDate - 2 * 24 * 60 * 60_000)
   const pastEnd = new Date(+pastStart + 30 * 60_000)
-  const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-  const account = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+  const secret = getAuthSecret()
+  if (!secret) throw new Error("Booking self-service browser QA needs a configured signing key.")
+  const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const contextOptions = { viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" }
+    const anonymous = await browser.newContext(contextOptions)
+    contexts.push(anonymous)
+    const account = await browser.newContext(contextOptions)
+    contexts.push(account)
     await prisma.$transaction([
       ...[owner, buyer].map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -139,7 +147,7 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     const guestBooking = await prisma.appointment.findFirstOrThrow({ where: { practiceId, startsAt: bookedDate } })
     await buyerPage.goto(`/calendar/my-bookings?appointment=${guestBooking.id}`)
     await expect(buyerPage.getByText("This booking is unavailable")).toBeVisible()
-    const expired = createClientBookingToken(guestBooking, new Date(Date.now() - 1), process.env.AUTH_SECRET ?? "")
+    const expired = createClientBookingToken(guestBooking, new Date(Date.now() - 1), secret)
     await guest.evaluate((token) => { window.location.hash = token }, expired)
     await expect(guest.getByText("This booking link is unavailable")).toBeVisible()
     await expect(guest.getByRole("button", { name: "Cancel booking", exact: true })).toHaveCount(0)
@@ -210,15 +218,13 @@ test("booking self-service protects access, releases Calendar capacity, and rebo
     await expectBookingCallbacks(rebookPath)
     await guest.goto(`${bookingPath}?service=unavailable&${unrelatedQuery}`)
     await expectBookingCallbacks(bookingPath)
-  } finally {
-    await anonymous.close()
-    await account.close()
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, buyer.id] } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, buyer.id] } } })
-  }
+  })
 })
 
 function calendarButton(page: Page) {
@@ -258,11 +264,16 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
   const serviceName = "Synthetic sensitive service"
   const practiceName = "Synthetic private practice"
   const attendeeEmail = `guest-${run}@example.invalid`
-  const secret = process.env.AUTH_SECRET ?? ""
-  const accountContext = await browser.newContext({ timezoneId: "America/Los_Angeles" })
-  const guestContext = await browser.newContext()
-  const staffContext = await browser.newContext()
-  try {
+  const secret = getAuthSecret()
+  if (!secret) throw new Error("Appointment calendar browser QA needs a configured signing key.")
+  const contexts: BrowserContext[] = []
+  await withBrowserFixtureCleanup(async () => {
+    const accountContext = await browser.newContext({ timezoneId: "America/Los_Angeles" })
+    contexts.push(accountContext)
+    const guestContext = await browser.newContext()
+    contexts.push(guestContext)
+    const staffContext = await browser.newContext()
+    contexts.push(staffContext)
     await prisma.$transaction([
       ...[buyer, owner].map((user) => prisma.user.create({ data: { ...user, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -375,11 +386,10 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
     await expect(page.getByRole("main").getByText("Calendar download is unavailable. Reopen your booking to review its status.")).toBeVisible()
     await page.reload()
     await expect(calendarButton(page)).toHaveCount(0)
-  } finally {
-    await Promise.all([accountContext.close(), guestContext.close(), staffContext.close()])
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [buyer.id, owner.id] } } })
     await prisma.user.deleteMany({ where: { id: { in: [buyer.id, owner.id] } } })
-  }
+  })
 })

@@ -74,7 +74,9 @@ globalThis.fetch = async function outlookFixtureFetch(input, init) {
   const method = init.method
   const body = init.body ? JSON.parse(init.body) : null
   appendFileSync(trace, JSON.stringify({ method, pathname, body }) + "\n")
-  if (method === "GET") return Response.json({ value: [...exportsByTransaction.values()].map(({ id, transactionId }) => ({ id, transactionId })) })
+  if (method === "GET" && pathname === base) {
+    return Response.json({ value: [...exportsByTransaction.values()].map(({ id, transactionId }) => ({ id, transactionId })) })
+  }
   if (method === "POST") {
     assert.equal(Object.keys(body).sort().join(","), "end,isReminderOn,sensitivity,showAs,start,subject,transactionId")
     assert.equal(body.subject, "AtmoShaper appointment")
@@ -85,8 +87,9 @@ globalThis.fetch = async function outlookFixtureFetch(input, init) {
     // The provider committed the write before its response was lost.
     return new Response(null, { status: 503 })
   }
-  const event = [...exportsByTransaction.values()].find(({ id }) => pathname.endsWith("/" + id))
+  const event = [...exportsByTransaction.values()].find(({ id }) => pathname === `${base}/${id}`)
   if (!event) return new Response(null, { status: 404 })
+  if (method === "GET") return Response.json({ id: event.id })
   if (method === "PATCH") {
     Object.assign(event, body)
     return Response.json({ id: event.id })

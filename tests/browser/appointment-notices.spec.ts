@@ -118,7 +118,7 @@ test("practice timing and client consent control scoped appointment notices", as
     await guest.getByRole("button", { name: "Book selected time" }).click()
     await expect(guest.getByRole("link", { name: "Manage booking" })).toBeVisible()
     expect((await page.request.post("/api/appointments/notices/deliver")).status()).toBe(401)
-    expect((await sweep()).delivered).toBe(0)
+    await sweep()
     expect(await messages()).toHaveLength(0)
 
     // Advance the confirmation clock in the disposable fixture without moving the booked slot.

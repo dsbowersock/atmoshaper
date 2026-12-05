@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { submitOverlappingClaims } from "./waitlist-claim-race"
 
 test("public contenders share the last pooled room and staff see the alternate room and required warmer", async ({ page, browser, baseURL }, testInfo) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
@@ -118,8 +119,14 @@ test("public contenders share the last pooled room and staff see the alternate r
     const contenders = visitors.slice(0, 2)
     for (const [index, contender] of contenders.entries()) await chooseTime(contender, index)
     const receipt = (visitor: Page) => visitor.getByRole("status").filter({ hasText: "Appointment confirmed" })
-    const submit = (visitor: Page) => visitor.getByRole("button", { name: "Book selected time" }).click()
-    await Promise.all(contenders.map(submit))
+    const submit = (visitor: Page) => visitor.getByRole("button", { name: "Book selected time" })
+    await submitOverlappingClaims(contenders.map(submit), async (transaction) => {
+      const [locker] = await transaction.$queryRaw<{ pid: number }[]>`
+        SELECT pg_backend_pid() AS pid FROM "CalendarResource" WHERE id = ${resources[0].id} FOR UPDATE
+      `
+      if (!locker) throw new Error("Expected the fixture's only room in the preferred pool.")
+      return locker.pid
+    })
     await expect.poll(async () => (await Promise.all(contenders.map((visitor) => receipt(visitor).isVisible()))).filter(Boolean).length).toBe(1)
     const winner = await receipt(visitors[0]).isVisible() ? 0 : 1
     await expect(visitors[1 - winner].getByText(/appointment is no longer available/).first()).toBeVisible()
@@ -132,7 +139,7 @@ test("public contenders share the last pooled room and staff see the alternate r
     expect(JSON.stringify(publicAvailability)).not.toContain("resourceIds")
 
     await chooseTime(visitors[2], 2)
-    await submit(visitors[2])
+    await submit(visitors[2]).click()
     await expect(receipt(visitors[2])).toBeVisible()
     await page.goto(`/calendar?practice=${practiceId}&date=${date}`)
     await page.getByRole("button", { name: "View Only me" }).click()

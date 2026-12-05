@@ -321,8 +321,13 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
 
     const audit = await prisma.calendarAuditLog.findMany({ where: { practiceId, action: "APPOINTMENT_REFUND_AUTHORIZED" } })
     expect(audit).toHaveLength(2)
-    expect(audit).toEqual(expect.arrayContaining(["stripe", "square"].map((provider) => expect.objectContaining({
-      actorUserId: staff.id, metadata: expect.objectContaining({ provider, amountCents: 1250, paidAmountCents: 5500, currency: "USD" }),
+    const expectedRefunds = [
+      { provider: "stripe", eventId: `event-${stripeAppointmentId}`, merchantRef: stripeMerchantRef },
+      { provider: "square", eventId: `event-${squareAppointmentId}`, merchantRef: squareMerchantRef },
+    ]
+    expect(audit).toEqual(expect.arrayContaining(expectedRefunds.map(({ provider, eventId, merchantRef }) => expect.objectContaining({
+      eventId, actorUserId: staff.id,
+      metadata: expect.objectContaining({ provider, merchantRef, amountCents: 1250, paidAmountCents: 5500, currency: "USD" }),
     }))))
     expect(await prisma.appointmentStripePayment.findUnique({ where: { appointmentId: stripeAppointmentId } }))
       .toMatchObject({ merchantAccountId: stripeAccountId, amountCents: 5500, currency: "usd", paymentIntentId: stripePaymentIntent, paidAt: expect.any(Date) })

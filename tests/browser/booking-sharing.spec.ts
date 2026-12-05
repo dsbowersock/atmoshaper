@@ -3,7 +3,7 @@ import { once } from "node:events"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
-import { devices, expect, test, type Locator, type Page } from "@playwright/test"
+import { devices, expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -11,20 +11,22 @@ import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 /** Optionally scan the actual rendered PNG with a pinned test-only decoder without a runtime dependency. */
-async function scanQr(image: Locator) {
-  const pixels = await image.evaluate(async (node: HTMLImageElement) => {
+async function scanQr(image: Locator, decoderPath: string | undefined) {
+  const pixels = await image.evaluate(async (node: HTMLImageElement, shouldDecode) => {
     await node.decode()
+    const width = node.naturalWidth
+    const height = node.naturalHeight
+    if (!shouldDecode) return { width, height, data: null }
     const canvas = document.createElement("canvas")
-    canvas.width = node.naturalWidth
-    canvas.height = node.naturalHeight
+    canvas.width = width
+    canvas.height = height
     const context = canvas.getContext("2d")!
     context.drawImage(node, 0, 0)
-    return { data: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data), width: canvas.width, height: canvas.height }
-  })
+    return { width, height, data: Array.from(context.getImageData(0, 0, width, height).data) }
+  }, Boolean(decoderPath))
   expect(pixels.width).toBe(320)
   expect(pixels.height).toBe(320)
-  const decoderPath = process.env.ATMO_QA_QR_DECODER
-  if (!decoderPath) return null
+  if (!decoderPath || !pixels.data) return null
   const decode = createRequire(resolve("package.json"))(decoderPath) as
     (data: Uint8ClampedArray, width: number, height: number) => { data: string } | null
   const result = decode(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height)
@@ -32,9 +34,10 @@ async function scanQr(image: Locator) {
   return result!.data
 }
 
-test("published practice and practitioner embeds and QR codes follow current public booking", async ({
-  page, context, browser, baseURL,
-}) => {
+type SharingFixture = { page: Page; context: BrowserContext; browser: Browser; baseURL?: string }
+
+/** Run the full sharing journey, or separately follow the verified QR payloads when a decoder is available. */
+async function verifyBookingSharing({ page, context, browser, baseURL }: SharingFixture, decoderPath?: string) {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an authorized disposable Browser-QA database.")
   if (!baseURL) throw new Error("Booking sharing Browser QA requires a base URL.")
   test.setTimeout(150_000)
@@ -171,12 +174,19 @@ test("published practice and practitioner embeds and QR codes follow current pub
       await card.getByRole("button", { name: "Show QR code" }).click()
       const image = card.getByRole("img", { name: `QR code to book with ${share.name}` })
       await expect(image).toBeVisible()
-      const scanned = await scanQr(image)
-      if (scanned) expect(scanned).toBe(`${baseURL}${share.target}`)
+      const scanned = await scanQr(image, decoderPath)
       const download = card.getByRole("link", { name: "Download QR code" })
       await expect(download).toHaveAttribute("href", /^data:image\/png;base64,/)
       await expect(download).toHaveAttribute("href", (await image.getAttribute("src"))!)
-      await guest.goto(scanned ?? `${baseURL}${share.target}`)
+      const expectedUrl = `${baseURL}${share.target}`
+      if (decoderPath) {
+        expect(scanned).toBe(expectedUrl)
+        if (!scanned) throw new Error("The booking QR must supply a destination.")
+        await guest.goto(scanned)
+        await expect(guest.getByRole("heading", { name: share.name, exact: true })).toBeVisible()
+        continue
+      }
+      await guest.goto(expectedUrl)
       await expect(guest.getByRole("heading", { name: share.name, exact: true })).toBeVisible()
       await expect(guest.getByRole("button", { name: /^A Published massage/ })).toBeVisible()
       await reviewAvailableTime(guest, /^3:00\sPM–3:30\sPM$/)
@@ -211,6 +221,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
       await reviewAvailableTime(booking, /^5:00\sPM–5:30\sPM$/)
       await booking.close()
     }
+    if (decoderPath) return
 
     for (const location of [privateLocation, otherPracticeLocation]) {
       await guest.goto(`${baseURL}${publicPath}?location=${location}`)
@@ -315,4 +326,14 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, secondProvider.id] } } })
   })
+}
+
+test("published practice and practitioner embeds and QR downloads follow current public booking", async ({ page, context, browser, baseURL }) => {
+  await verifyBookingSharing({ page, context, browser, baseURL })
+})
+
+test("published practice and practitioner QR payloads open the expected booking destinations", async ({ page, context, browser, baseURL }) => {
+  const decoderPath = process.env.ATMO_QA_QR_DECODER
+  test.skip(!decoderPath, "Requires an optional QR decoder to verify the encoded booking URL.")
+  await verifyBookingSharing({ page, context, browser, baseURL }, decoderPath)
 })

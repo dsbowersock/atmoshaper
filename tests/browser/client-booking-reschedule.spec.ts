@@ -256,7 +256,13 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
         await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
         await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
         const approvedUrl = await moveRequest()
-        if (mailbox) expect(await openingMessages()).toHaveLength(0)
+        if (verifyNotice) {
+          const original = await prisma.appointment.findFirstOrThrow({ where: { practiceId, startsAt: start }, select: { eventId: true } })
+          expect(await prisma.bookingWaitlistCancellationRelease.count({ where: {
+            practiceId, reservations: { array_contains: [{ id: original.eventId }] },
+          } })).toBe(0)
+          expect(await openingMessages()).toHaveLength(0)
+        }
         await clickInteractive(page.getByRole("button", { name: "Confirm", exact: true }))
         await expect(staffMain.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(approvedUrl)
