@@ -3,6 +3,7 @@ import { devices, expect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { serveSquareDeposits, squareDepositLocation, squareDepositSeller } from "./square-deposit-fixture"
 
@@ -34,7 +35,6 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
   if (!baseURL || new URL(baseURL).hostname !== "127.0.0.1") throw new Error("Square deposit QA requires loopback.")
   test.setTimeout(210_000)
   const id = "square-deposit-" + randomUUID()
-  const payments = await serveSquareDeposits(id, baseURL)
   const actors = ["owner", "buyer", "other"].map((role) => ({
     id: id + "-" + role, email: id + "-" + role + "@example.invalid", name: "Synthetic Square deposit " + role, authSessionVersion: 0,
   }))
@@ -44,10 +44,7 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
   const settingsPath = "/calendar/booking?practice=" + id
   const bookingPath = "/book/" + id
   const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC", baseURL }
-  const customer = await browser.newContext(profile)
-  const otherCustomer = await browser.newContext(profile)
-  const client = await customer.newPage()
-  const stale = await otherCustomer.newPage()
+  const resources: { close(): Promise<unknown> }[] = []
 
   async function saveDeposit(kind: string, value: string) {
     await page.goto(settingsPath)
@@ -69,20 +66,28 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     }
   }
 
-  async function continueToReceipt() {
+  async function continueToReceipt(client: Page) {
     await main(client).getByRole("button", { name: "Continue to payment" }).click()
     // A cold run compiles the shared receipt route and its Square destination.
     await expect(client).toHaveURL(/\/calendar\/square-appointment-payment\?appointment=/, { timeout: 25_000 })
     return client.url()
   }
 
-  async function openSquare(button = "Pay deposit with Square") {
+  async function openSquare(client: Page, button = "Pay deposit with Square") {
     await main(client).getByRole("button", { name: button }).click()
     await expect(client).toHaveURL(/^https:\/\/sandbox\.square\.link\/u\//)
     return client.url()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const payments = await serveSquareDeposits(id, new URL("/", baseURL).href)
+    resources.push(payments)
+    const customer = await browser.newContext(profile)
+    resources.push(customer)
+    const otherCustomer = await browser.newContext(profile)
+    resources.push(otherCustomer)
+    const client = await customer.newPage()
+    const stale = await otherCustomer.newPage()
     await prisma.$transaction([
       ...actors.map((actor) => prisma.user.create({
         data: { ...actor, emailVerified: new Date(),
@@ -117,7 +122,7 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     await selectAppointment(client, bookingPath, date)
     await expect(main(client).getByText("Deposit $20.00", { exact: true })).toBeVisible()
     await expect(main(client).getByText(remainingAtVisit + " $52.00", { exact: true })).toBeVisible()
-    const fixedReceipt = await continueToReceipt()
+    const fixedReceipt = await continueToReceipt(client)
     await expect(main(client).getByText(squareDepositLocation, { exact: true })).toBeVisible()
     await page.goto(`/calendar/requests?practice=${id}`)
     await expect(main(page).getByRole("status").filter({ hasText: /^Awaiting deposit$/ })).toBeVisible()
@@ -130,14 +135,14 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     await expect(main(client).getByText("Square Checkout could not be opened.", { exact: false })).toBeVisible()
     await main(client).getByRole("button", { name: "Check for the original Square Checkout" }).click()
     const fixedCheckout = payments.latest()
-    const fixedCheckoutUrl = await openSquare("Return to Square Checkout")
+    const fixedCheckoutUrl = await openSquare(client, "Return to Square Checkout")
     await expect(client.getByRole("heading", { name: "Square deposit $20.00" })).toBeVisible()
     await payments.signal(client.request, fixedCheckout, "failed")
     await payments.signal(client.request, fixedCheckout, "failed")
     await client.getByRole("link", { name: "Return to appointment" }).click()
     await expect(client).toHaveURL(fixedReceipt)
     await expect(main(client).getByText("Square has yet to confirm this payment.")).toBeVisible()
-    expect(await openSquare("Return to Square Checkout")).toBe(fixedCheckoutUrl)
+    expect(await openSquare(client, "Return to Square Checkout")).toBe(fixedCheckoutUrl)
     expect(payments.checkoutCount()).toBe(1)
 
     fixedCheckout.canceled = true
@@ -152,21 +157,32 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     await selectAppointment(client, bookingPath, date)
     await expect(main(client).getByText("Deposit $24.00", { exact: true })).toBeVisible()
     await expect(main(client).getByText(remainingAtVisit + " $48.00", { exact: true })).toBeVisible()
-    const percentReceipt = await continueToReceipt()
+    const percentReceipt = await continueToReceipt(client)
+    const appointmentId = new URL(percentReceipt).searchParams.get("appointment")
+    if (!appointmentId) throw new Error("Expected the percentage deposit appointment.")
     await stale.goto(percentReceipt)
     await expect(stale.getByText("This page could not be found.", { exact: true })).toBeVisible()
-    await openSquare()
+    await openSquare(client)
     await expect(client.getByRole("heading", { name: "Square deposit $24.00" })).toBeVisible()
     const percentCheckout = payments.latest()
     await prisma.practiceSquareMerchant.update({ where: { practiceId: id }, data: {
       locationId: "fixture-deposit-new-location", locationName: "New Square Desk", sellerName: "Renamed Square Studio",
     } })
     percentCheckout.status = "COMPLETED"
+    const deposit = () => prisma.appointment.findUniqueOrThrow({
+      where: { id: appointmentId, practiceId: id },
+      select: { status: true, bookingGroup: { select: { prepayment: { select: { state: true } } } },
+        squarePayment: { select: { paidAt: true, paymentId: true } } },
+    })
+    const pendingDeposit = { status: "REQUESTED", bookingGroup: { prepayment: { state: "AWAITING_PAYMENT" } },
+      squarePayment: { paidAt: null, paymentId: null } }
     await payments.signal(client.request, percentCheckout, "wrong-merchant", { merchantId: "wrong-square-merchant" })
+    await expect(deposit()).resolves.toEqual(pendingDeposit)
     await payments.signal(client.request, percentCheckout, "wrong-location", { locationId: "fixture-deposit-new-location" })
-    const unpaid = await client.request.get(percentReceipt)
-    expect(await unpaid.text()).not.toContain("Square confirmed a deposit of")
+    await expect(deposit()).resolves.toEqual(pendingDeposit)
     await payments.signal(client.request, percentCheckout, "paid")
+    await expect(deposit()).resolves.toEqual({ status: "CONFIRMED", bookingGroup: { prepayment: { state: "CONFIRMED" } },
+      squarePayment: { paidAt: expect.any(Date), paymentId: percentCheckout.paymentId } })
     await payments.signal(client.request, percentCheckout, "paid")
     await client.getByRole("link", { name: "Return to appointment" }).click()
     await expect(client).toHaveURL(percentReceipt)
@@ -186,7 +202,6 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     await cancel.click()
     await expect(main(client).getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
 
-    const appointmentId = new URL(percentReceipt).searchParams.get("appointment")
     await page.goto(`/calendar/reception-payments?practice=${id}&appointment=${appointmentId}`)
     await expect(main(page).getByText("Deposit paid", { exact: true })).toBeVisible()
     await expect(main(page).getByText("Original remaining balance", { exact: true })).toBeVisible()
@@ -201,21 +216,16 @@ test("Square fixed and percentage deposits preserve the accepted balance and the
     await expect(main(client).getByText("Your booking is confirmed.")).toHaveCount(0)
     await expect(main(client).getByText("Square confirmed a deposit of $24.00 to " + squareDepositSeller + ".")).toBeVisible()
     await expect(main(client).getByText("$48.00", { exact: true })).toBeVisible()
-  } finally {
-    await Promise.all([customer.close(), otherCustomer.close()])
-    try {
-      await prisma.appointmentSquareEvent.deleteMany({ where: { mode: "sandbox", eventId: { startsWith: id + "-" } } })
-      await prisma.appointmentSquarePayment.deleteMany({ where: { appointment: { practiceId: id } } })
-      await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId: id } } })
-      await prisma.calendarEvent.deleteMany({ where: { practiceId: id } })
-      await prisma.practiceSquareMerchant.deleteMany({ where: { practiceId: id } })
-      await prisma.practice.deleteMany({ where: { id } })
-      const userIds = actors.map(({ id: userId }) => userId)
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    } finally {
-      await payments.close()
-    }
-  }
+  }, () => resources, async () => {
+    await prisma.appointmentSquareEvent.deleteMany({ where: { mode: "sandbox", eventId: { startsWith: id + "-" } } })
+    await prisma.appointmentSquarePayment.deleteMany({ where: { appointment: { practiceId: id } } })
+    await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId: id } } })
+    await prisma.calendarEvent.deleteMany({ where: { practiceId: id } })
+    await prisma.practiceSquareMerchant.deleteMany({ where: { practiceId: id } })
+    await prisma.practice.deleteMany({ where: { id } })
+    const userIds = actors.map(({ id: userId }) => userId)
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+  })
 })

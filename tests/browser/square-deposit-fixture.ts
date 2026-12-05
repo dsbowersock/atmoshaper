@@ -27,11 +27,11 @@ type Checkout = {
 
 /** The fixture only answers synthetic seller calls on loopback and records each dispatch. */
 export async function serveSquareDeposits(merchantId: string, baseURL: string) {
+  const origin = new URL(baseURL).origin
   const checkouts = new Map<string, Checkout>()
   let loseCreateResponse = true
   let posts = 0
   const server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? "", baseURL)
     const reply = (body: object, status = 200) => {
       response.writeHead(status, { "Content-Type": "application/json" })
       response.end(JSON.stringify(body))
@@ -43,50 +43,63 @@ export async function serveSquareDeposits(merchantId: string, baseURL: string) {
     })
     const link = ({ id, orderId }: Checkout) => ({ id, order_id: orderId, url: sandbox + "/u/" + id })
     const readBody = async () => {
-      const chunks = []
+      const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
       return JSON.parse(Buffer.concat(chunks).toString())
     }
 
-    switch (url.pathname) {
-      case "/oauth2/token/status":
-        return reply({ client_id: "fixture-square-deposit-app", merchant_id: merchantId, scopes: SQUARE_APPOINTMENT_SCOPES, expires_at: expiresAt })
-      case "/v2/locations":
-        return reply({ locations: [{ id: squareDepositLocationId, merchant_id: merchantId, status: "ACTIVE", currency: "USD",
-          capabilities: ["CREDIT_CARD_PROCESSING"], business_name: squareDepositSeller, name: squareDepositLocation }] })
-      case "/v2/online-checkout/payment-links": {
-        if (request.method !== "POST") return reply({ payment_links: [...checkouts.values()].map(link) })
-        const body: CheckoutRequest = await readBody()
-        posts++
-        const previous = [...checkouts.values()].find(({ body: saved }) => saved.idempotency_key === body.idempotency_key)
-        if (previous) return reply({ payment_link: link(previous) })
-        if (body.order.location_id !== squareDepositLocationId || body.order.reference_id !== body.idempotency_key
-          || body.order.line_items.length !== 1 || body.order.line_items[0].base_price_money.currency !== "USD"
-          || new URL(body.checkout_options.redirect_url).origin !== baseURL) return reply({ errors: ["Invalid fixture checkout"] }, 400)
-        const id = merchantId + "-" + posts
-        const checkout: Checkout = { id, orderId: "order-" + id, paymentId: "payment-" + id, body, status: "FAILED", canceled: false }
-        checkouts.set(id, checkout)
-        if (loseCreateResponse) {
-          loseCreateResponse = false
-          return reply({ errors: ["Synthetic lost response"] }, 503)
+    try {
+      const url = new URL(request.url ?? "", origin)
+      switch (url.pathname) {
+        case "/oauth2/token/status":
+          return reply({ client_id: "fixture-square-deposit-app", merchant_id: merchantId, scopes: SQUARE_APPOINTMENT_SCOPES, expires_at: expiresAt })
+        case "/v2/locations":
+          return reply({ locations: [{ id: squareDepositLocationId, merchant_id: merchantId, status: "ACTIVE", currency: "USD",
+            capabilities: ["CREDIT_CARD_PROCESSING"], business_name: squareDepositSeller, name: squareDepositLocation }] })
+        case "/v2/online-checkout/payment-links": {
+          if (request.method !== "POST") return reply({ payment_links: [...checkouts.values()].map(link) })
+          const body: CheckoutRequest | null = await readBody()
+          const items = body?.order?.line_items
+          if (typeof body?.idempotency_key !== "string" || !body.idempotency_key
+            || body.order?.location_id !== squareDepositLocationId || body.order.reference_id !== body.idempotency_key
+            || !Array.isArray(items) || items.length !== 1 || items[0]?.base_price_money?.currency !== "USD"
+            || !Number.isSafeInteger(items[0].base_price_money.amount) || items[0].base_price_money.amount < 1
+            || typeof body.checkout_options?.redirect_url !== "string"
+            || new URL(body.checkout_options.redirect_url).origin !== origin) return reply({ errors: ["Invalid fixture checkout"] }, 400)
+          posts++
+          const previous = [...checkouts.values()].find(({ body: saved }) => saved.idempotency_key === body.idempotency_key)
+          if (previous) return reply({ payment_link: link(previous) })
+          const id = merchantId + "-" + posts
+          const checkout: Checkout = { id, orderId: "order-" + id, paymentId: "payment-" + id, body, status: "FAILED", canceled: false }
+          checkouts.set(id, checkout)
+          if (loseCreateResponse) {
+            loseCreateResponse = false
+            return reply({ errors: ["Synthetic lost response"] }, 503)
+          }
+          return reply({ payment_link: link(checkout) })
         }
-        return reply({ payment_link: link(checkout) })
+        case "/v2/orders/batch-retrieve": {
+          const body = await readBody()
+          if (!Array.isArray(body?.order_ids)) return reply({ errors: ["Invalid fixture order list"] }, 400)
+          return reply({ orders: [...checkouts.values()].filter(({ orderId }) => body.order_ids.includes(orderId)).map(findOrder) })
+        }
       }
-      case "/v2/orders/batch-retrieve": {
-        const { order_ids } = await readBody()
-        return reply({ orders: [...checkouts.values()].filter(({ orderId }) => order_ids.includes(orderId)).map(findOrder) })
+      for (const checkout of checkouts.values()) {
+        if (url.pathname === "/v2/orders/" + checkout.orderId) return reply({ order: findOrder(checkout) })
+        if (url.pathname === "/v2/online-checkout/payment-links/" + checkout.id) return reply({ payment_link: link(checkout) })
+        if (url.pathname === "/v2/payments/" + checkout.paymentId) {
+          const order = findOrder(checkout)
+          return reply({ payment: { id: checkout.paymentId, order_id: checkout.orderId, location_id: order.location_id,
+            status: checkout.status, amount_money: order.total_money, total_money: order.total_money } })
+        }
+      }
+      return reply({ errors: ["Unexpected Square fixture request"] }, 404)
+    } catch {
+      // An interrupted upload can close the socket before the fixture can reply.
+      if (!response.destroyed && !response.headersSent && !response.writableEnded) {
+        return reply({ errors: ["Could not read the Square fixture request"] }, 400)
       }
     }
-    for (const checkout of checkouts.values()) {
-      if (url.pathname === "/v2/orders/" + checkout.orderId) return reply({ order: findOrder(checkout) })
-      if (url.pathname === "/v2/online-checkout/payment-links/" + checkout.id) return reply({ payment_link: link(checkout) })
-      if (url.pathname === "/v2/payments/" + checkout.paymentId) {
-        const order = findOrder(checkout)
-        return reply({ payment: { id: checkout.paymentId, order_id: checkout.orderId, location_id: order.location_id,
-          status: checkout.status, amount_money: order.total_money, total_money: order.total_money } })
-      }
-    }
-    return reply({ errors: ["Unexpected Square fixture request"] }, 404)
   })
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
@@ -125,8 +138,8 @@ export async function serveSquareDeposits(merchantId: string, baseURL: string) {
         data: { id: checkout.paymentId, object: { payment: { id: checkout.paymentId, order_id: checkout.orderId,
           location_id: override.locationId ?? squareDepositLocationId } } },
       })
-      const signature = createHmac("sha256", "fixture-square-deposit-signing").update(baseURL + webhook).update(payload).digest("base64")
-      const response = await api.post(baseURL + webhook, { data: payload, headers: { "Content-Type": "application/json",
+      const signature = createHmac("sha256", "fixture-square-deposit-signing").update(origin + webhook).update(payload).digest("base64")
+      const response = await api.post(origin + webhook, { data: payload, headers: { "Content-Type": "application/json",
         "x-square-hmacsha256-signature": signature } })
       expect(response.status()).toBe(204)
     },

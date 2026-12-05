@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("a practice owner corrects an incomplete variant and reopens the saved service catalog choices", async ({ page, context, browser, baseURL }) => {
@@ -275,8 +276,7 @@ test("provider-specific service offers keep the accepted price and timing after 
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const dayOfWeek = new Date(`${date}T15:00:00Z`).getUTCDay()
   const mobile = testInfo.project.name === "mobile-chromium"
-  const visitor = await browser.newContext({ viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile, locale: "en-US", timezoneId: "UTC" })
-  const buyer = await visitor.newPage()
+  const visitors: BrowserContext[] = []
 
   const variant = (index: number) => page.getByRole("group", { name: `Variant ${index}`, exact: true })
   const offer = async (index: number, name: string, minutes: string, price: string, provider: string) => {
@@ -289,17 +289,27 @@ test("provider-specific service offers keep the accepted price and timing after 
     const providers = row.getByRole("group", { name: "Providers for this variant" })
     await providers.getByRole("checkbox", { name: provider }).check()
   }
-  async function selectTime(label: RegExp) {
+  async function selectTime(buyer: Page, label: RegExp) {
     const picker = buyer.getByRole("button", { name: "Choose availability date" })
-    await expect(picker).toBeVisible()
-    if (!(await buyer.locator(`[data-public-booking-day="${date}"]`).isVisible())) {
-      await picker.click()
-      await buyer.locator(`[role="gridcell"][data-day="${date}"] button`).click()
-    }
-    await buyer.getByRole("button", { name: label }).click()
+    const day = buyer.locator(`[data-public-booking-day="${date}"]`)
+    const dateChoice = buyer.locator(`[role="gridcell"][data-day="${date}"] button`)
+    const slot = buyer.locator(`[data-public-booking-times="${date}"]`).getByRole("button", { name: label })
+    await expect(async () => {
+      // Refreshing available times can replace the active mobile day and its buttons.
+      if (!await day.isVisible()) {
+        if (!await dateChoice.isVisible()) await picker.click({ timeout: 1_000 })
+        await dateChoice.click({ timeout: 1_000 })
+      }
+      await expect(slot).toBeVisible({ timeout: 1_000 })
+      if (await slot.getAttribute("aria-pressed") !== "true") await slot.click({ timeout: 1_000 })
+      await expect(slot).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 })
+    }).toPass({ timeout: 12_000 })
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const visitor = await browser.newContext({ viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile, locale: "en-US", timezoneId: "UTC" })
+    visitors.push(visitor)
+    const buyer = await visitor.newPage()
     await prisma.$transaction(async (tx) => {
       for (const person of people) await tx.user.create({ data: {
         ...person, emailVerified: new Date(),
@@ -375,7 +385,7 @@ test("provider-specific service offers keep the accepted price and timing after 
     }
 
     await ordinaryBooking(`offer-buyer-${run}@example.invalid`)
-    await selectTime(/^3:00\sPM–4:00\sPM$/)
+    await selectTime(buyer, /^3:00\sPM–4:00\sPM$/)
     await expect(buyer.getByText("Casey Provider · $85.00", { exact: true })).toBeVisible()
     await expect(buyer.getByText("Visit total $97.00", { exact: true })).toBeVisible()
     await buyer.getByRole("button", { name: "Book selected time" }).click()
@@ -385,7 +395,7 @@ test("provider-specific service offers keep the accepted price and timing after 
     if (!management) throw new Error("Expected the accepted visit to have a management link.")
 
     await ordinaryBooking(`offer-second-buyer-${run}@example.invalid`)
-    await selectTime(/^4:00\sPM–5:00\sPM$/)
+    await selectTime(buyer, /^4:00\sPM–5:00\sPM$/)
     await expect(buyer.getByText("Visit total $97.00", { exact: true })).toBeVisible()
 
     await page.goto(massageEditor)
@@ -402,7 +412,7 @@ test("provider-specific service offers keep the accepted price and timing after 
     await buyer.getByRole("button", { name: "Book selected time" }).click()
     await expect(buyer.getByText(/selected appointment is no longer available/).first()).toBeVisible()
     await buyer.getByRole("button", { name: "Refresh times" }).click()
-    await selectTime(/^4:00\sPM–5:00\sPM$/)
+    await selectTime(buyer, /^4:00\sPM–5:00\sPM$/)
     await expect(buyer.getByText("Visit total $117.00", { exact: true })).toBeVisible()
     await buyer.getByRole("button", { name: "Book selected time" }).click()
     await expect(receipt).toBeVisible()
@@ -429,12 +439,11 @@ test("provider-specific service offers keep the accepted price and timing after 
     await page.getByRole("menuitem", { name: "Combined" }).click()
     await expect(page.locator(".fc-event").filter({ hasText: "Therapeutic massage" })).toHaveCount(2)
     await expect(page.locator(".fc-event").filter({ hasText: "Assisted stretch" })).toHaveCount(2)
-  } finally {
-    await visitor.close()
+  }, () => visitors, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: people.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: alex.id } })
     await prisma.user.deleteMany({ where: { id: { in: people.map(({ id }) => id) } } })
-  }
+  })
 })

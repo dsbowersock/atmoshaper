@@ -163,6 +163,11 @@ test("staff publish a compatible package and one client books both simultaneous 
     await page.getByRole("button", { name: "Withdraw package" }).click()
     await expect(page.getByRole("link", { name: "Recovery pair" })).toHaveCount(0)
     await bookingPage.goto(`/book/${practiceId}`)
+    const lead = bookingPage.getByRole("button", { name: /^Massage 30 minutes/ })
+    await expect(async () => {
+      if (await lead.getAttribute("aria-pressed") !== "true") await lead.click()
+      await expect(lead).toHaveAttribute("aria-pressed", "true", { timeout: 800 })
+    }).toPass()
     await expect(bookingPage.getByRole("checkbox", { name: /Book Recovery pair/ })).toHaveCount(0)
     await bookingPage.goto(management)
     await expect(bookingPage.getByText("Recovery pair", { exact: true })).toBeVisible()

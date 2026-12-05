@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("public contenders share the last pooled room and staff see the alternate room and required warmer", async ({ page, browser, baseURL }, testInfo) => {
@@ -25,12 +26,7 @@ test("public contenders share the last pooled room and staff see the alternate r
   const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
   const start = new Date(`${date}T15:00:00Z`)
   const isMobile = testInfo.project.name === "mobile-chromium"
-  const guests = await Promise.all(services.map((_, index) => browser.newContext({
-    viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
-    // The local ingress gives these synthetic clients separate network buckets so quota writes do not decide the room race.
-    extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 1}` },
-  })))
-  const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
+  const guests: BrowserContext[] = []
   const servicePath = (id: string) => `/calendar/services/${id}?practice=${practiceId}`
 
   async function checkHydrated(checkbox: Locator) {
@@ -58,7 +54,15 @@ test("public contenders share the last pooled room and staff see the alternate r
     await visitor.getByRole("button", { name: /^3:00\sPM–3:30\sPM$/ }).click()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (const [index] of services.entries()) {
+      guests.push(await browser.newContext({
+        viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
+        // Separate synthetic network buckets keep quota writes out of the room race.
+        extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 1}` },
+      }))
+    }
+    const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
     await prisma.$transaction(async (tx) => {
       for (const provider of providers) await tx.user.create({ data: { ...provider, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -137,13 +141,12 @@ test("public contenders share the last pooled room and staff see the alternate r
     await expect(event(services[winner].name)).toContainText("First room")
     await expect(event(services[1 - winner].name)).toHaveCount(0)
     await expect(event(name)).toContainText("Alternate room, Named warmer")
-  } finally {
-    await Promise.all(guests.map((guest) => guest.close()))
+  }, () => guests, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const userIds = providers.map(({ id }) => id)
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: providers[0].id } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-  }
+  })
 })

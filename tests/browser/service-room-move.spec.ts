@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("staff choose whether to release a room and public times respect both rooms and the therapist", async ({ page, browser, baseURL }, testInfo) => {
@@ -21,11 +22,7 @@ test("staff choose whether to release a room and public times respect both rooms
   }))
   const providerFor = [0, 0, 1, 2, 0, 2]
   const isMobile = testInfo.project.name === "mobile-chromium"
-  const guests = await Promise.all([0, 1, 2, 3].map((index) => browser.newContext({
-    baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
-    extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 30}` },
-  })))
-  const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
+  const guests: BrowserContext[] = []
 
   async function chooseTime(visitor: Page, index: number, date: string, slot: RegExp) {
     await visitor.goto(`/book/${practiceId}`)
@@ -44,8 +41,8 @@ test("staff choose whether to release a room and public times respect both rooms
     await visitor.locator(`[data-public-booking-times="${date}"]`).getByRole("button", { name: slot }).click()
   }
 
-  async function times(index: number) {
-    const response = await visitors[0].request.post(`/api/book/${practiceId}/sequence-options`, {
+  async function times(visitor: Page, index: number) {
+    const response = await visitor.request.post(`/api/book/${practiceId}/sequence-options`, {
       data: { primaryServiceVariantId: services[index].variantId, requestedPressureLevel: 3 },
     })
     expect(response.ok()).toBe(true)
@@ -54,7 +51,14 @@ test("staff choose whether to release a room and public times respect both rooms
     return result.options.map(({ startsAt }) => startsAt)
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (const index of [0, 1, 2, 3]) {
+      guests.push(await browser.newContext({
+        baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile, locale: "en-US", timezoneId: "UTC",
+        extraHTTPHeaders: { "x-forwarded-for": `192.0.2.${index + 30}` },
+      }))
+    }
+    const visitors = await Promise.all(guests.map((guest) => guest.newPage()))
     await prisma.$transaction(async (tx) => {
       for (const [index, id] of providerIds.entries()) await tx.user.create({ data: {
         id, email: `${id}@example.invalid`, name: `Synthetic therapist ${index}`, emailVerified: new Date(),
@@ -125,18 +129,18 @@ test("staff choose whether to release a room and public times respect both rooms
       await expect(receipt(visitor)).toBeVisible()
     }
 
-    const firstRoomTimes = await times(2)
+    const firstRoomTimes = await times(visitors[0], 2)
     expect(firstRoomTimes).not.toContain(dateTime(days[0], "15:00").toISOString())
     expect(firstRoomTimes).toContain(dateTime(days[0], "15:15").toISOString())
     expect(firstRoomTimes).not.toContain(dateTime(days[1], "15:15").toISOString())
     expect(firstRoomTimes).toContain(dateTime(days[1], "16:00").toISOString())
 
-    const secondRoomTimes = await times(3)
+    const secondRoomTimes = await times(visitors[0], 3)
     expect(secondRoomTimes).toContain(dateTime(days[0], "15:00").toISOString())
     expect(secondRoomTimes).not.toContain(dateTime(days[0], "15:15").toISOString())
     expect(secondRoomTimes).toContain(dateTime(days[0], "16:00").toISOString())
 
-    const providerTimes = await times(4)
+    const providerTimes = await times(visitors[0], 4)
     expect(providerTimes).not.toContain(dateTime(days[0], "15:45").toISOString())
     expect(providerTimes).toContain(dateTime(days[0], "16:00").toISOString())
     expect(providerTimes).not.toContain(dateTime(days[0], "16:15").toISOString())
@@ -155,12 +159,11 @@ test("staff choose whether to release a room and public times respect both rooms
     await expect.poll(async () => (await Promise.all(contenders.map((visitor) => receipt(visitor).isVisible()))).filter(Boolean).length).toBe(1)
     const loser = await receipt(contenders[0]).isVisible() ? contenders[1] : contenders[0]
     await expect(loser.getByText(/appointment is no longer available/).first()).toBeVisible()
-  } finally {
-    await Promise.all(guests.map((guest) => guest.close()))
+  }, () => guests, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: providerIds } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: providerIds[0] } })
     await prisma.user.deleteMany({ where: { id: { in: providerIds } } })
-  }
+  })
 })

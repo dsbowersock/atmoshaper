@@ -366,7 +366,8 @@ test("public discovery is an owner opt-in and retains its source through the exi
   test.setTimeout(150_000)
   const practice = await bookingPolicyPractice(page, baseURL)
   const settings = `${practice.settingsPath}&tab=public-page`
-  const studio = "Synthetic discovery studio"
+  const studio = `Synthetic discovery studio ${practice.id}`
+  const fixtureSearch = `/find-a-practice?${new URLSearchParams({ q: studio })}`
   const brandedPath = `/book/ohio/${practice.id}`
   const discoveryPath = `${brandedPath}?source=discovery`
   const selectedPath = `${brandedPath}?service=${practice.variantId}&source=discovery`
@@ -399,6 +400,7 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await client.goto("/")
     await client.getByRole("link", { name: "Find a practice" }).click()
     await expect(main(client).getByRole("heading", { name: "Find a practice" })).toBeVisible()
+    await client.goto(fixtureSearch)
     await expect(bookingLink).toHaveCount(0)
     await installSignedInSessionCookie(clientContext, baseURL, practice.returning)
     await client.goto(settings)
@@ -410,7 +412,7 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await main(page).getByRole("button", { name: "List in discovery" }).click()
     await expect(main(page).getByText("Practice discovery enabled.", { exact: true })).toBeVisible()
 
-    await client.goto("/find-a-practice")
+    await client.goto(fixtureSearch)
     await expect(listing.getByRole("heading", { name: studio, exact: true })).toBeVisible()
     await expect(listing).not.toContainText(/Private intake|Unstaffed consultation|Internal add-on|Synthetic owner/)
     await main(client).getByLabel("Practice, location, or service").fill("Private intake")
@@ -452,7 +454,7 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await page.goto(settings)
     await main(page).getByRole("button", { name: "Remove from discovery" }).click()
     await expect(main(page).getByText("Practice removed from discovery.", { exact: true })).toBeVisible()
-    await client.goto("/find-a-practice")
+    await client.goto(fixtureSearch)
     await expect(bookingLink).toHaveCount(0)
     await client.goto(selectedPath)
     await expect(main(client).getByRole("heading", { name: studio })).toBeVisible()
@@ -463,7 +465,7 @@ test("public discovery is an owner opt-in and retains its source through the exi
     await expect(main(page).getByText("Booking page returned to draft.", { exact: true })).toBeVisible()
     await expect(main(page).getByText("Discovery is off.")).toBeVisible()
     await expect(main(page).getByRole("button", { name: "List in discovery" })).toBeDisabled()
-    await client.goto("/find-a-practice")
+    await client.goto(fixtureSearch)
     await expect(bookingLink).toHaveCount(0)
     await client.goto(selectedPath)
     await expect(main(client).getByRole("heading", { name: studio })).toHaveCount(0)

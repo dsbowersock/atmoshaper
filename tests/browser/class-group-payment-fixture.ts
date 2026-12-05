@@ -12,6 +12,19 @@ const stripeSecret = "whsec_solo_switch_browser_qa"
 type Checkout = {
   id: string; orderId: string; expiresAt: number; amount: number; returnPath: string; purpose: string
   status: "open" | "paid" | "expired"; amountReceived?: number
+  requestParameters: string
+}
+
+function fixtureNow() {
+  const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
+  const offset = clock ? Number(readFileSync(clock, "utf8")) : 0
+  return Date.now() + offset
+}
+
+/** Use the same clock when Stripe's API and hosted page expose a session. */
+function currentCheckout(checkout: Checkout) {
+  if (checkout.status === "open" && checkout.expiresAt * 1000 <= fixtureNow()) checkout.status = "expired"
+  return checkout
 }
 
 function session(checkout: Checkout) {
@@ -74,12 +87,17 @@ export async function startClassGroupPaymentFixture() {
         const id = "cs_test_" + orderId.replaceAll("-", "")
         const expiresAt = Number(form.get("expires_at"))
         const known = checkouts.get(id)
-        if (known && known.expiresAt !== expiresAt) throw new Error("The class attempt changed on replay.")
-        const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
-        const offset = clock ? Number(readFileSync(clock, "utf8")) : 0
-        if (!known && expiresAt < (Date.now() + offset) / 1000 + 29 * 60) throw new Error("Checkout expires too early.")
+        // Form field order is immaterial. Preserve the order of repeated fields.
+        form.sort()
+        const requestParameters = form.toString()
+        if (known && known.requestParameters !== requestParameters) {
+          return reply({ error: { type: "idempotency_error", message: "The class attempt changed on replay." } }, 400)
+        }
+        if (!known && (!Number.isInteger(expiresAt) || expiresAt < fixtureNow() / 1000 + 29 * 60)) {
+          throw new Error("Checkout expires too early.")
+        }
         if (!known) checkouts.set(id, { id, orderId, purpose, expiresAt, amount: 1500 * quantity,
-          returnPath: receipt!.slice(origin.length) + "?session_id=" + id, status: "open" })
+          returnPath: receipt!.slice(origin.length) + "?session_id=" + id, status: "open", requestParameters })
         if (!lostFirstReply) {
           lostFirstReply = true
           // Stripe committed the session before the caller could save its ID.
@@ -89,8 +107,11 @@ export async function startClassGroupPaymentFixture() {
       }
       const [, id, action] = /^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/.exec(pathname) || []
       const checkout = checkouts.get(id)
-      if (request.method === "GET" && checkout && !action) return reply(session(checkout))
-      if (request.method === "POST" && checkout?.status === "open" && action) {
+      if (request.method === "GET" && checkout && !action) return reply(session(currentCheckout(checkout)))
+      if (request.method === "POST" && checkout && action) {
+        if (currentCheckout(checkout).status !== "open") {
+          return reply({ error: { type: "invalid_request_error", message: "Only an open Checkout can expire." } }, 400)
+        }
         checkout.status = "expired"
         return reply(session(checkout))
       }
@@ -111,14 +132,13 @@ export async function startClassGroupPaymentFixture() {
       await page.context().route("https://checkout.stripe.com/**", async (route) => {
         const checkout = checkouts.get(new URL(route.request().url()).pathname.split("/").at(-1) ?? "")
         if (!checkout) return route.abort()
+        if (currentCheckout(checkout).status !== "open") return route.fulfill({ status: 410, body: "Checkout is no longer open." })
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Synthetic class checkout</title><h1>Pay $${(checkout.amount / 100).toFixed(2)}</h1>` })
       })
     },
     async deliver(page: Page, checkout: Checkout, type: string, account = accountId) {
       const payload = JSON.stringify({ type, account, livemode: false, data: { object: session(checkout) } })
-      const clock = process.env.ATMO_SOLO_SWITCH_CLOCK
-      const offset = clock ? Number(readFileSync(clock, "utf8")) : 0
-      const timestamp = Math.floor((Date.now() + offset) / 1000)
+      const timestamp = Math.floor(fixtureNow() / 1000)
       return page.request.post("/api/appointments/stripe/webhook", { data: payload,
         headers: { "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: stripeSecret, timestamp }) },
       })

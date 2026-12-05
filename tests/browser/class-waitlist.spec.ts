@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("a full class waitlist admits participants after a real release", async ({ page, browser, context, baseURL }) => {
@@ -23,8 +24,7 @@ test("a full class waitlist admits participants after a real release", async ({ 
   const date = bookedDate.toISOString().slice(0, 10)
   const bookingPath = `/book/${practiceId}`
   const title = "Synthetic seated mobility"
-  const accounts = await Promise.all(identities.slice(1).map(() =>
-    browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })))
+  const accounts: BrowserContext[] = []
   const roster = page.getByRole("main")
   const seats = (count: number) => roster.getByText(`${count} of 1 seats reserved`, { exact: true })
   const rosterRow = (name: string) => roster.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) })
@@ -42,7 +42,10 @@ test("a full class waitlist admits participants after a real release", async ({ 
     }).toPass({ timeout: 25_000 })
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (let index = 1; index < identities.length; index++) {
+      accounts.push(await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" }))
+    }
     await prisma.$transaction([
       ...identities.map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -108,6 +111,8 @@ test("a full class waitlist admits participants after a real release", async ({ 
 
     await page.goto(rosterPath)
     await expect(seats(1)).toBeVisible()
+    await ada.reload()
+    await expect(classCard(ada).getByText("This class is full.")).toBeVisible()
     await expect(join(ada)).toHaveCount(0)
     await submit(roster.getByRole("button", { name: "Enable waitlist for this class" }), roster.getByText("Class waitlist enabled.", { exact: true }))
 
@@ -149,23 +154,28 @@ test("a full class waitlist admits participants after a real release", async ({ 
     const submissions = new Set<Page>()
     let release!: () => void
     const bothSubmitted = new Promise<void>((resolve) => { release = resolve })
-    const bookingRoute = `**${bookingPath}`
-    const holdSubmission = async (route: Route) => {
+    const bookingRoute = (url: URL) => url.pathname === bookingPath
+    const contenders = [ada, lin]
+    const holdSubmission = (target: Page) => async (route: Route) => {
       if (route.request().method() === "POST") {
-        submissions.add(route.request().frame().page())
+        submissions.add(target)
         if (submissions.size === 2) release()
         await bothSubmitted
       }
       await route.continue()
     }
     const unavailable = (target: Page) => classCard(target).getByText("This class is full.", { exact: true })
-    await Promise.all([ada, lin].map((target) => target.route(bookingRoute, holdSubmission)))
+    await Promise.all(contenders.map((target) => target.route(bookingRoute, holdSubmission(target))))
     try {
-      await Promise.all([ada, lin].map((target) => submit(accept(target), reserved(target).or(unavailable(target)))))
-      expect(submissions.size).toBe(2)
+      await Promise.all(contenders.map((target) => expect(async () => {
+        // Retry only until this tab dispatches, even while its response is held.
+        if (!submissions.has(target)) await accept(target).click({ timeout: 1_000 })
+        await expect.poll(() => submissions.has(target), { timeout: 1_000 }).toBe(true)
+      }).toPass({ timeout: 20_000 })))
+      await Promise.all(contenders.map((target) => expect(reserved(target).or(unavailable(target))).toBeVisible()))
     } finally {
       release()
-      await Promise.all([ada, lin].map((target) => target.unroute(bookingRoute, holdSubmission)))
+      await Promise.all(contenders.map((target) => target.unrouteAll({ behavior: "wait" })))
     }
     const adaWon = await reserved(ada).isVisible()
     const winner = adaWon ? first : second
@@ -199,11 +209,10 @@ test("a full class waitlist admits participants after a real release", async ({ 
     await ada.goto(`/appointment-waitlist/${appointmentEntry.id}`)
     await expect(ada.getByRole("main").getByText("Active", { exact: true })).toBeVisible()
     await expect(ada.getByRole("main").getByText(title, { exact: true })).toHaveCount(0)
-  } finally {
-    await Promise.all(accounts.map((account) => account.close()))
+  }, () => accounts, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
-  }
+  })
 })

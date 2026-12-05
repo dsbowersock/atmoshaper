@@ -4,6 +4,7 @@ import { devices, expect as baseExpect, test, type Page } from "@playwright/test
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { classSeller, startClassGroupPaymentFixture } from "./class-group-payment-fixture"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
@@ -16,7 +17,6 @@ test("each class attendee pays their own held share and verified expiry releases
     "Requires the approved local Browser-QA database, clock and inert Stripe listener.")
   if (!baseURL || !clock) throw new Error("Expected the class test origin and clock.")
   test.setTimeout(180_000)
-  writeFileSync(clock, "0")
 
   const run = randomUUID()
   const users = ["owner", "organizer", "competitor", "ada", "lin", "sam"].map((label) => ({
@@ -30,10 +30,18 @@ test("each class attendee pays their own held share and verified expiry releases
   const date = new Date(Date.now() + 2 * 86_400_000)
   date.setUTCHours(9, 0, 0, 0)
   const profiles = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], timezoneId: "UTC", locale: "en-US" }
-  const clientContexts = await Promise.all(users.slice(1).map(() => browser.newContext(profiles)))
-  const payments = await startClassGroupPaymentFixture()
+  const resources: { close(): Promise<unknown> }[] = [{ close: async () => { writeFileSync(clock, "0") } }]
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    writeFileSync(clock, "0")
+    const payments = await startClassGroupPaymentFixture()
+    resources.push(payments)
+    const clientContexts = []
+    for (let index = 1; index < users.length; index++) {
+      const client = await browser.newContext(profiles)
+      resources.push(client)
+      clientContexts.push(client)
+    }
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -95,6 +103,7 @@ test("each class attendee pays their own held share and verified expiry releases
     const invite = (client: Page) => client.getByRole("button", { name: "Create payment invitations" })
     const pathFor = async (client: Page, name: string) => new URL(await client.getByLabel("Payment link for " + name).inputValue()).pathname
     const rosterPayments = page.getByRole("region", { name: "Attendee payment commitments" })
+    const rosterSeats = (count: number) => page.getByRole("main").getByText(`${count} of 2 seats reserved`, { exact: true })
     const paymentRow = (client: Page, name: string) => client.getByRole("listitem").filter({ hasText: name })
     await fillInvitations(organizer, [{ name: recipients[0], email: ada.email.toUpperCase() }, { name: recipients[1], email: lin.email }])
     await fillInvitations(competitor, [{ name: recipients[2], email: sam.email }])
@@ -113,7 +122,7 @@ test("each class attendee pays their own held share and verified expiry releases
     await page.reload()
     await expect(rosterPayments.getByText("2 seats held for attendee payment.")).toBeVisible()
     await expect(rosterPayments.getByText("Pending payment", { exact: true })).toHaveCount(2)
-    await expect(page.getByText("0 of 2 seats reserved")).toBeVisible()
+    await expect(rosterSeats(0)).toBeVisible()
 
     await organizer.goto(firstPath)
     await expect(organizer.getByRole("heading", { name: "Class share unavailable" })).toBeVisible()
@@ -133,7 +142,8 @@ test("each class attendee pays their own held share and verified expiry releases
     await expect(first.getByText(/Stripe could not verify the checkout/)).toBeVisible()
     expect(payments.checkouts.size).toBe(1)
     const originalCheckout = [...payments.checkouts.values()][0]
-    writeFileSync(clock, String(31 * 60_000))
+    const invitationAdvanceMs = 31 * 60_000
+    writeFileSync(clock, String(invitationAdvanceMs))
     await expect(async () => {
       await page.reload()
       await expect(rosterPayments.getByText("1 seat held for attendee payment.")).toBeVisible({ timeout: 500 })
@@ -151,6 +161,7 @@ test("each class attendee pays their own held share and verified expiry releases
     await second.getByRole("button", { name: "Retry payment" }).click()
     await expect(second.getByText("This class is full. No payment was collected.")).toBeVisible()
 
+    expect(Date.now() + invitationAdvanceMs).toBeLessThan(originalCheckout.expiresAt * 1000)
     const duplicate = await first.context().newPage()
     await duplicate.goto(firstPath)
     await Promise.all([first, duplicate].map((client) => client.getByRole("button", { name: "Retry payment" }).click()))
@@ -187,7 +198,7 @@ test("each class attendee pays their own held share and verified expiry releases
     await page.reload()
     await expect(rosterPayments.getByText("Paid", { exact: true })).toHaveCount(1)
     await expect(rosterPayments.getByText("Pending payment", { exact: true })).toHaveCount(1)
-    await expect(page.getByText("1 of 2 seats reserved")).toBeVisible()
+    await expect(rosterSeats(1)).toBeVisible()
 
     await third.goto(thirdPath)
     await third.getByRole("button", { name: "Cancel checkout" }).click()
@@ -216,7 +227,7 @@ test("each class attendee pays their own held share and verified expiry releases
     await other.goto(retry.returnPath)
     await expect(other.getByRole("heading", { name: "Class share unavailable" })).toBeVisible()
     await page.goto(rosterUrl)
-    await expect(page.getByText("2 of 2 seats reserved")).toBeVisible()
+    await expect(rosterSeats(2)).toBeVisible()
     await expect(rosterPayments.getByText("Paid", { exact: true })).toHaveCount(2)
     const attendanceRow = paymentRow(page, recipients[0]).filter({ has: page.getByLabel("Attendance") })
     await expect(async () => {
@@ -225,20 +236,14 @@ test("each class attendee pays their own held share and verified expiry releases
     }).toPass({ timeout: 10_000 })
     await attendanceRow.getByRole("button", { name: "Save attendance" }).click()
     await expect(attendanceRow.getByText("Attendance saved.", { exact: true })).toBeVisible()
-  } finally {
-    writeFileSync(clock, "0")
-    await Promise.all(clientContexts.map((client) => client.close()))
-    try {
-      const classScope = { calendarClass: { event: { practiceId } } }
-      await prisma.calendarClassEnrollment.deleteMany({ where: classScope })
-      await prisma.calendarClassAttendeeGroup.deleteMany({ where: classScope })
-      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
-      await prisma.practice.deleteMany({ where: { id: practiceId } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-    } finally {
-      await payments.close()
-    }
-  }
+  }, () => resources, async () => {
+    const classScope = { calendarClass: { event: { practiceId } } }
+    await prisma.calendarClassEnrollment.deleteMany({ where: classScope })
+    await prisma.calendarClassAttendeeGroup.deleteMany({ where: classScope })
+    await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
+  })
 })
