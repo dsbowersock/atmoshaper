@@ -40,6 +40,7 @@ const bookingInclude = {
   } } },
   squarePayment: { select: { paidAt: true, orderCanceledAt: true, amountCents: true, currency: true, merchantRef: true, merchantId: true, locationId: true, bookingPrepayment: true } },
   bookingGroup: { select: { practiceId: true, practiceClientId: true, couplesBooking: true, status: true, successiveVisitOptionKey: true, concurrentPackageOptionKey: true, concurrentPackageName: true,
+    replacement: { select: { bookingGroupId: true } },
     creditRedemption: { select: bookingCreditReceiptSelect }, prepayment: {
     select: { state: true, policyVersion: true, amountCents: true, itemCount: true, anchorAppointmentId: true,
       paymentProvider: true, merchantRef: true, merchantAccountId: true, sellerIdentityKey: true, squareLocationId: true, livemode: true, cardConsent: { select: { cancelHours: true, feeCents: true } } },
@@ -158,7 +159,7 @@ function clientAppointmentProgress(row: Row, now: Date) {
 function independentlyManagedClientBooking(rows: Booking) {
   const group = rows[0].bookingGroup
   return Boolean(group && (group.status === "REQUESTED" || group.status === "CONFIRMED")
-    && !group.couplesBooking && !group.successiveVisitOptionKey && !group.concurrentPackageOptionKey
+    && !group.replacement && !group.couplesBooking && !group.successiveVisitOptionKey && !group.concurrentPackageOptionKey
     && !group.prepayment && !group.creditRedemption && rows.every((row) =>
       !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.cardReserveCancelledAt))
 }

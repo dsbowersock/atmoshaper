@@ -141,7 +141,7 @@ test("ordinary booking keeps the approved remainder exportable and cancels only 
   assert.equal(await readClientBookingCalendarAppointment(tx, { ...credential, userId: "other" }, approved.id), null)
 
   for (const linked of [{ couplesBooking: true }, { successiveVisitOptionKey: "pair" }, { concurrentPackageOptionKey: "team" },
-    { prepayment: { state: "AWAITING_APPROVAL" } }, { creditRedemption: {} }]) {
+    { prepayment: { state: "AWAITING_APPROVAL" } }, { creditRedemption: {} }, { replacement: { bookingGroupId: "group" } }]) {
     Object.assign(group, linked)
     assert.equal(bookingModel(rows, current).canCancel, false)
     assert.equal(await readClientBookingCalendarAppointment(tx, credential, approved.id), null)
