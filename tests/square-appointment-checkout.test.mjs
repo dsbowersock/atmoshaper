@@ -903,6 +903,7 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
     "./revalidation": { revalidateCalendarRoutes: () => {} },
   })
   const form = new FormData()
+  const save = () => savePracticeBookingPaymentMode({ status: "idle" }, form)
   form.set("practiceId", "practice")
   form.set("cardReserveCancelHours", "24")
   form.set("cardReserveGraceMinutes", "10")
@@ -910,40 +911,40 @@ test("booking policy can use a ready practitioner-only Square route and keeps ex
     mode: config.mode, locationId: "location", locationName: "Location", sellerName: "Seller",
     collectionEnabled: true, confirmedById: "owner", cardReserveAuthorized: false }
   form.set("bookingPaymentMode", "FULL_PREPAYMENT")
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   form.set("bookingPaymentMode", "CARD_TO_RESERVE")
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.match((await save()).message, /collecting business is unavailable/)
   form.set("bookingPaymentMode", "DEPOSIT")
   form.set("depositKind", "fixed")
   form.set("depositValue", "10.00")
   stripeAvailable = false
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   assert.equal(changes.at(-1).bookingDepositFixedCents, 1000)
   squareDefault.confirmedById = "former-owner"
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.match((await save()).message, /collecting business is unavailable/)
   squareDefault.confirmedById = "owner"
   form.set("bookingPaymentMode", "CARD_TO_RESERVE")
   squareDefault.cardReserveAuthorized = true
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   const practitionerMerchant = { ...squareDefault, useForNewAppointments: false, cardReserveAuthorized: false,
     practice: { independentOwnerId: "practitioner", memberships: [{ userId: "owner" }, { userId: "practitioner" }] } }
   squareDefault = null
   stripeAvailable = false
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.match((await save()).message, /collecting business is unavailable/)
   practitioners = [{ userId: "practitioner", role: "THERAPIST", practitionerSquareMerchant: practitionerMerchant }]
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.match((await save()).message, /collecting business is unavailable/)
   form.set("bookingPaymentMode", "FULL_PREPAYMENT")
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   form.set("bookingPaymentMode", "CARD_TO_RESERVE")
   practitionerMerchant.cardReserveAuthorized = true
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   practitionerMerchant.practice.memberships.shift()
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.match((await save()).message, /collecting business is unavailable/)
   stripeAvailable = true
   squareConfig = null
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   form.set("bookingPaymentMode", "PAY_AT_APPOINTMENT")
-  await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=practice$/)
+  assert.equal((await save()).status, "saved")
   assert.deepEqual(changes.map(({ bookingPaymentMode }) => bookingPaymentMode),
     ["FULL_PREPAYMENT", "DEPOSIT", "CARD_TO_RESERVE", "FULL_PREPAYMENT", "CARD_TO_RESERVE", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"])
 })
