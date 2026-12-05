@@ -500,6 +500,7 @@ test("class checkout reserves and settles the whole named group through one orig
     await create.click()
     await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible()
     const rosterUrl = page.url()
+    const roster = page.getByRole("main")
 
     const names = [["Synthetic Attendee A1", "Synthetic Attendee A2"], ["Synthetic Attendee B1", "Synthetic Attendee B2"]]
     async function fillGroup(client: Page, attendees: string[]) {
@@ -545,8 +546,8 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(other.getByRole("heading", { name: "Class checkout unavailable" })).toBeVisible()
     await expect(other.getByText(organizerNames[0], { exact: true })).toHaveCount(0)
     await page.reload()
-    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
-    await expect(page.getByText("2 seats held for group checkout.", { exact: true })).toBeVisible()
+    await expect(roster.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(roster.getByText("2 seats held for group checkout.", { exact: true })).toBeVisible()
     await expect(page.getByText(organizerNames[0], { exact: true })).toHaveCount(0)
 
     const openCheckout = (client: Page) => client.getByRole("button", { name: "Open Stripe Checkout" })
@@ -554,7 +555,7 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(organizer.getByText("Stripe could not verify the checkout.", { exact: false })).toBeVisible()
     expect(payments.checkouts.size).toBe(1)
     await page.reload()
-    await expect(page.getByText("2 seats held for group checkout.", { exact: true })).toBeVisible()
+    await expect(roster.getByText("2 seats held for group checkout.", { exact: true })).toBeVisible()
     const duplicate = await organizer.context().newPage()
     await duplicate.goto(receiptUrl)
     await Promise.all([organizer, duplicate].map((client) => openCheckout(client).click()))
@@ -570,8 +571,8 @@ test("class checkout reserves and settles the whole named group through one orig
     expect(firstCheckout.status).toBe("expired")
     expect((await payments.deliver(page, firstCheckout, "checkout.session.expired")).status()).toBe(204)
     await page.reload()
-    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
-    await expect(page.getByText(/seats held for group checkout/)).toHaveCount(0)
+    await expect(roster.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(roster.getByText(/seats held for group checkout/)).toHaveCount(0)
 
     await other.goto(bookingPath)
     await fillGroup(other, names[1 - winner])
@@ -584,13 +585,13 @@ test("class checkout reserves and settles the whole named group through one orig
     current.amountReceived = 3000
     expect((await payments.deliver(page, current, "checkout.session.completed", "acct_AnotherMerchant")).status()).toBe(204)
     await page.reload()
-    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(roster.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
 
     current.amountReceived = 1500
     expect((await payments.deliver(page, current, "checkout.session.completed")).status()).toBe(503)
     expect((await payments.deliver(page, firstCheckout, "checkout.session.completed")).status()).toBe(204)
     await page.reload()
-    await expect(page.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(roster.getByText("0 of 3 seats reserved", { exact: true })).toBeVisible()
 
     current.amountReceived = 3000
     const results = await Promise.all([
@@ -603,7 +604,7 @@ test("class checkout reserves and settles the whole named group through one orig
     await expect(other.getByRole("status").filter({ hasText: "Payment confirmed. All 2 seats are reserved." })).toBeVisible()
     await expect(other.getByText("$30.00 USD", { exact: true }).filter({ visible: true })).toBeVisible()
     await page.goto(rosterUrl)
-    await expect(page.getByText("2 of 3 seats reserved", { exact: true })).toBeVisible()
+    await expect(roster.getByText("2 of 3 seats reserved", { exact: true })).toBeVisible()
     await expect(page.getByRole("combobox", { name: "Attendance", exact: true })).toHaveCount(2)
     for (const attendee of names[1 - winner]) await expect(page.getByText(attendee, { exact: true })).toBeVisible()
     for (const attendee of organizerNames) await expect(page.getByText(attendee, { exact: true })).toHaveCount(0)
