@@ -14,50 +14,61 @@ import { parseMoneyCents } from "@/lib/practice-payments/domain"
 import { currentUserId, fieldString, lockCalendarOperatorAccess } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
 
-/** Only a practice Owner can change the default offered to new public bookings. */
-export async function savePracticeBookingPaymentMode(formData: FormData) {
+export type BookingPaymentPolicyResult = { status: "idle" | "saved" | "error"; message?: string }
+
+/** Save the selected policy and only the terms that apply to it. */
+export async function savePracticeBookingPaymentMode(
+  _previous: BookingPaymentPolicyResult, formData: FormData,
+): Promise<BookingPaymentPolicyResult> {
   const userId = await currentUserId()
   const practiceId = fieldString(formData, "practiceId")
   const mode = fieldString(formData, "bookingPaymentMode")
   if (mode !== "PAY_AT_APPOINTMENT" && mode !== "FULL_PREPAYMENT" && mode !== "CARD_TO_RESERVE" && mode !== "DEPOSIT") {
-    throw new Error("Choose a booking payment policy.")
+    return { status: "error", message: "Choose a booking payment policy." }
   }
   if (!(mode === "PAY_AT_APPOINTMENT" ? canAccessAppointmentPilotRecord("owner", userId, practiceId)
-    : canStartStripeAppointmentPayment("owner", userId, practiceId))) throw new Error("Booking payment settings are unavailable.")
+    : canStartStripeAppointmentPayment("owner", userId, practiceId))) {
+    return { status: "error", message: "Booking payment settings are unavailable for this practice." }
+  }
   const publicStripe = canStartPublicStripeAppointmentPayment(userId, practiceId)
   const square = publicStripe ? null : squareConfig()
   const stripe = appointmentStripeCreationConfig()
   const stripeAvailable = Boolean(stripe)
   if (mode !== "PAY_AT_APPOINTMENT" && ((!stripeAvailable && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
-    || !prepaymentDeadline(new Date(Date.now() + 86_400_000)))) throw new Error("Online booking payment is not configured.")
+    || !prepaymentDeadline(new Date(Date.now() + 86_400_000)))) {
+    return { status: "error", message: "Online payment needs a configured payment account and checkout hold." }
+  }
   const numberField = (name: string) => {
     const value = fieldString(formData, name)
     return /^\d{1,4}$/.test(value) ? Number(value) : Number.NaN
   }
+  const moneyField = (name: string) => {
+    try {
+      return parseMoneyCents(fieldString(formData, name))
+    } catch {
+      return Number.NaN
+    }
+  }
   let depositSettings: Parameters<typeof bookingDepositPolicy>[0] | undefined
   if (mode === "DEPOSIT") {
     const kind = fieldString(formData, "depositKind")
-    const value = fieldString(formData, "depositValue")
-    let amount = Number.NaN
-    try {
-      // A value such as 25.50 represents either $25.50 or 25.50% and stores as an integer.
-      amount = parseMoneyCents(value)
-    } catch {
-      // The shared policy validator also rejects missing or malformed values.
-    }
+    // A value such as 25.50 represents either $25.50 or 25.50% and stores as an integer.
+    const amount = moneyField("depositValue")
     depositSettings = {
       bookingDepositFixedCents: kind === "fixed" ? amount : null,
       bookingDepositBasisPoints: kind === "percent" ? amount : null,
     }
     if (!bookingDepositPolicy(depositSettings)) {
-      redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId) + "&payment=deposit-terms")
+      return { status: "error", message: "Enter a fixed deposit of at least $0.50 or a percentage from 0.01 to 99.99." }
     }
   }
   const terms = mode === "CARD_TO_RESERVE" ? {
-    feeCents: parseMoneyCents(fieldString(formData, "cardReserveFee")),
+    feeCents: moneyField("cardReserveFee"),
     cancelHours: numberField("cardReserveCancelHours"), graceMinutes: numberField("cardReserveGraceMinutes"),
   } : null
-  if (terms && !cardReservePolicy(terms)) throw new Error("Enter a fee of at least $0.50 and valid notice and grace periods.")
+  if (terms && !cardReservePolicy(terms)) {
+    return { status: "error", message: "Enter a fee of at least $0.50, a notice of 0 to 720 hours, and a grace period of 0 to 1,440 minutes." }
+  }
   // Allow time for both Stripe account projections when verifying a public seller.
   const options = publicStripe && mode !== "PAY_AT_APPOINTMENT" ? { timeout: 20_000 } : undefined
   const practice = await prisma.$transaction(async (tx) => {
@@ -79,14 +90,18 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     return tx.practice.update({ where: { id: practiceId }, data: {
       bookingPaymentMode: mode,
       ...depositSettings,
-      waiveWaitlistBookingFees: fieldString(formData, "waiveWaitlistBookingFees") === "on",
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
-        cardReserveGraceMinutes: terms.graceMinutes }),
+        cardReserveGraceMinutes: terms.graceMinutes, waiveWaitlistBookingFees: fieldString(formData, "waiveWaitlistBookingFees") === "on" }),
     } })
-  }, options)
-  if (!practice) redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId) + "&payment=square-routes")
+  }, options).catch(() => undefined)
+  if (practice === undefined) {
+    return { status: "error", message: "Your booking payment policy could not be saved. Refresh the page and try again." }
+  }
+  if (!practice) {
+    return { status: "error", message: "The collecting business is unavailable for this payment policy. Review its payment settings." }
+  }
   revalidateCalendarRoutes(practice.slug)
-  redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId))
+  return { status: "saved", message: "Booking payment policy saved." }
 }
 
 /** Only the routed practitioner can accept prepayment terms for their own collecting business. */

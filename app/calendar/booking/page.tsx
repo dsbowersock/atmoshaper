@@ -10,7 +10,7 @@ import {
   saveProviderCapacityRulesAction,
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
-import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy } from "@/app/calendar/actions/booking-prepayment"
 import { bookingPaymentModeRouteAvailable, squareBookingDepositAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
@@ -48,6 +48,7 @@ import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicServiceEntrySettings } from "./public-service-entry-settings"
 import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
+import { BookingPaymentPolicyForm } from "./booking-payment-policy-form"
 
 const weekdays = [
   ["0", "Sunday"],
@@ -139,7 +140,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const stripeAvailable = Boolean(stripe && (pilotPayment || (holdConfigured && membership.role === "OWNER"
     && await publicStripeBookingReady(prisma, practice.id, stripe).catch(() => false))))
   const depositAvailable = membership.role === "OWNER" && holdConfigured
-    && (await squareBookingDepositAvailable(prisma, practice.id, square)
+    && Boolean(await squareBookingDepositAvailable(prisma, practice.id, square)
       || (stripe && stripeAvailable && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode, publicStripe)))
   const prepaymentAvailable = holdConfigured && (publicStripe ? depositAvailable
     : bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false))
@@ -292,10 +293,6 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 <CardDescription>Full prepayment and deposits confirm an appointment after the collecting business verifies payment. Manual requests open payment after approval.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {membership.role === "OWNER" && query?.payment === "square-routes" &&
-                  <p role="status">The collecting business is unavailable for this payment policy. Review its payment settings.</p>}
-                {membership.role === "OWNER" && query?.payment === "deposit-terms" &&
-                  <p role="status">Enter a fixed deposit of at least $0.50 or a percentage from 0.01 to 99.99.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
                 {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
@@ -312,51 +309,12 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <input type="hidden" name="returnTo" value="booking" />
                     <Button type="submit" variant="outline" name="operation" value="reset">Remove the Square route for {member.user.name || member.user.email}</Button>
                   </form>)}
-                </section>}
-                {membership.role === "OWNER" && <form action={savePracticeBookingPaymentMode} className="space-y-3">
-                  <input type="hidden" name="practiceId" value={practice.id} />
-                  <Label htmlFor="booking-payment-mode">Payment required when booking</Label>
-                  <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
-                    <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
-                    <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && practice.bookingPaymentMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
-                    <option value="DEPOSIT" disabled={!depositAvailable && !requiresDeposit}>Deposit</option>
-                    <option value="CARD_TO_RESERVE" disabled={!cardReserveAvailable && practice.bookingPaymentMode !== "CARD_TO_RESERVE"}>Card to reserve</option>
-                  </select>
                   {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
-                  {(depositAvailable || requiresDeposit) && <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">Stripe deposit terms</legend>
-                    <p className="text-sm text-muted-foreground">Clients pay the deposit to confirm and pay the remaining balance at the appointment. The deposit must be at least $0.50 and less than the booking total.</p>
-                    <Label htmlFor="booking-deposit-kind">Deposit type</Label>
-                    <select id="booking-deposit-kind" name="depositKind" className="block rounded-md border bg-background p-2"
-                      defaultValue={savedDeposit?.kind ?? "fixed"}>
-                      <option value="fixed">Fixed amount in USD</option>
-                      <option value="percent">Percentage</option>
-                    </select>
-                    <Label htmlFor="booking-deposit-value">Deposit value</Label>
-                    <input id="booking-deposit-value" name="depositValue" inputMode="decimal" className="block rounded-md border bg-background p-2"
-                      defaultValue={savedDeposit ? (savedDeposit.value / 100).toFixed(2) : ""} />
-                  </fieldset>}
-                  <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">Card to reserve terms</legend>
-                    <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>
-                    <Label htmlFor="card-reserve-fee">Maximum fee in US dollars</Label>
-                    <input className="block rounded-md border bg-background p-2" id="card-reserve-fee" name="cardReserveFee" inputMode="decimal"
-                      defaultValue={reserveTerms.feeCents == null ? "" : (reserveTerms.feeCents / 100).toFixed(2)} />
-                    <Label htmlFor="card-reserve-notice">Cancellation notice in hours</Label>
-                    <input className="block rounded-md border bg-background p-2" id="card-reserve-notice" name="cardReserveCancelHours" type="number"
-                      min="0" max="720" defaultValue={reserveTerms.cancelHours ?? ""} />
-                    <Label htmlFor="card-reserve-grace">No-show grace in minutes</Label>
-                    <input className="block rounded-md border bg-background p-2" id="card-reserve-grace" name="cardReserveGraceMinutes" type="number"
-                      min="0" max="1440" defaultValue={reserveTerms.graceMinutes ?? ""} />
-                    <label className="flex items-start gap-2">
-                      <input className="mt-1" type="checkbox" name="waiveWaitlistBookingFees" defaultChecked={practice.waiveWaitlistBookingFees} />
-                      <span>Waive late cancellation and no-show fees for bookings claimed through a waitlist opening.</span>
-                    </label>
-                    <p className="text-sm text-muted-foreground">This applies to future waitlist claims. Clients still save a card to confirm.</p>
-                  </fieldset>
-                  {!prepaymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
-                  <Button type="submit">Save payment policy</Button>
-                </form>}
+                </section>}
+                {membership.role === "OWNER" && <BookingPaymentPolicyForm key={practice.id} practiceId={practice.id}
+                  savedMode={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} prepaymentAvailable={prepaymentAvailable}
+                  depositAvailable={depositAvailable} cardReserveAvailable={cardReserveAvailable}
+                  deposit={savedDeposit} cardTerms={reserveTerms} waiveWaitlistBookingFees={practice.waiveWaitlistBookingFees} />}
                 {collectingBusiness && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="policyKey" value={prepaymentPolicyKey} />

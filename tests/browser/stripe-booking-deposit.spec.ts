@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page, type Route } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -54,6 +54,7 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await main(page).getByLabel("Deposit type").selectOption(kind)
     await main(page).getByLabel("Deposit value").fill(value)
     await main(page).getByRole("button", { name: "Save payment policy" }).press("Enter")
+    await expect(main(page).getByRole("status").filter({ hasText: "Booking payment policy saved." })).toBeVisible()
     // Read the saved policy independently of the owner tab's streamed form response.
     const saved = await page.context().newPage()
     try {
@@ -118,6 +119,36 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await installSignedInSessionCookie(customer, baseURL, buyer)
     await installSignedInSessionCookie(otherCustomer, baseURL, other)
     await payments.routeBuyerCheckout(client, baseURL)
+
+    await page.goto(settingsPath)
+    const paymentMode = main(page).getByLabel("Payment required when booking")
+    const savePolicy = main(page).getByRole("button", { name: "Save payment policy" })
+    await paymentMode.selectOption("FULL_PREPAYMENT")
+    await expect(main(page).getByLabel("Cancellation notice in hours")).toHaveCount(0)
+    await expect(main(page).getByLabel("No-show grace in minutes")).toHaveCount(0)
+    const settingsUrl = new URL(settingsPath, baseURL).href
+    async function interruptSave(route: Route) {
+      if (route.request().method() === "POST") await route.abort("connectionreset")
+      else await route.fallback()
+    }
+    await page.route(settingsUrl, interruptSave)
+    try {
+      await savePolicy.click()
+      await expect(main(page).getByRole("alert").filter({ hasText: "The save could not be confirmed." })).toBeVisible()
+      await expect(paymentMode).toHaveValue("FULL_PREPAYMENT")
+    } finally {
+      await page.unroute(settingsUrl, interruptSave)
+    }
+    await savePolicy.click()
+    await expect(main(page).getByRole("status").filter({ hasText: "Booking payment policy saved." })).toBeVisible()
+    await expect(paymentMode).toHaveValue("FULL_PREPAYMENT")
+    await paymentMode.selectOption("DEPOSIT")
+    const depositInput = main(page).getByLabel("Deposit value")
+    await depositInput.fill("0.25")
+    await savePolicy.click()
+    await expect(main(page).getByRole("alert").filter({ hasText: "Enter a fixed deposit of at least $0.50" })).toBeVisible()
+    await expect(depositInput).toHaveValue("0.25")
+    await expect(paymentMode).toHaveValue("DEPOSIT")
 
     await saveDeposit("fixed", "20.00")
     await selectAppointment(stale, bookingPath, date)

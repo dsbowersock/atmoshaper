@@ -138,8 +138,10 @@ test("the opted-in owner can save each Stripe policy only while the practice's o
   let ready = false
   let currentOwner = true
   let savedMode = "PAY_AT_APPOINTMENT"
+  let savedSettings
   const tx = { practice: { update: async ({ data }) => {
     savedMode = data.bookingPaymentMode
+    savedSettings = data
     return { slug: "public-workspace" }
   } } }
   const { savePracticeBookingPaymentMode } = moduleWith("../app/calendar/actions/booking-prepayment.ts", {
@@ -171,19 +173,36 @@ test("the opted-in owner can save each Stripe policy only while the practice's o
   const form = new FormData()
   for (const [field, value] of Object.entries({
     practiceId: "public-workspace", bookingPaymentMode: "FULL_PREPAYMENT",
-    depositKind: "fixed", depositValue: "20", cardReserveFee: "25", cardReserveCancelHours: "24", cardReserveGraceMinutes: "10",
+    depositKind: "fixed", depositValue: "20", cardReserveFee: "25", cardReserveCancelHours: "24", cardReserveGraceMinutes: "15",
+    waiveWaitlistBookingFees: "on",
   })) form.set(field, value)
-  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  const save = () => savePracticeBookingPaymentMode({ status: "idle" }, form)
+  assert.match((await save()).message, /collecting business is unavailable/)
   assert.equal(savedMode, "PAY_AT_APPOINTMENT")
   ready = true
   currentOwner = false
-  await assert.rejects(savePracticeBookingPaymentMode(form), /Owner access required/)
+  assert.equal((await save()).status, "error")
   assert.equal(savedMode, "PAY_AT_APPOINTMENT")
   currentOwner = true
   for (const mode of ["FULL_PREPAYMENT", "DEPOSIT", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"]) {
     form.set("bookingPaymentMode", mode)
-    await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=public-workspace$/)
+    if (mode === "CARD_TO_RESERVE") {
+      form.set("cardReserveFee", "invalid")
+      assert.match((await save()).message, /fee of at least/)
+      assert.equal(savedMode, "DEPOSIT")
+      form.set("cardReserveFee", "25")
+    }
+    assert.deepEqual(await save(), { status: "saved", message: "Booking payment policy saved." })
     assert.equal(savedMode, mode)
+    if (mode === "CARD_TO_RESERVE") {
+      assert.equal(savedSettings.cardReserveCancelHours, 24)
+      assert.equal(savedSettings.cardReserveGraceMinutes, 15)
+      assert.equal(savedSettings.waiveWaitlistBookingFees, true)
+    } else {
+      for (const term of ["cardReserveCancelHours", "cardReserveGraceMinutes", "waiveWaitlistBookingFees"]) {
+        assert.equal(Object.hasOwn(savedSettings, term), false)
+      }
+    }
   }
 })
 
