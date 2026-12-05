@@ -12,7 +12,7 @@ import { acceptsWaitlistSmsNumber } from "@/lib/booking-waitlist-sms"
 import { waitlistGuestOpeningBrowserHash, waitlistGuestReceiptLifetimeSeconds } from "@/lib/booking-waitlist-guest-proof"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { requiresOnlineBookingPayment, elapsedBookingPrepaymentWhere, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment"
-import { appointmentPilotBookingAccess, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canStartStripeAppointmentPayment } from "@/lib/practice-payments/pilot-access"
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { heldWaitlistResources, reservationsForWaitlistOption, sameWaitlistReservations, type WaitlistReservation } from "./booking-waitlist-reservations"
 import { PublicBookingCatalogUnavailableError, publicBookingSequenceOptions } from "@/lib/public-booking-sequences"
@@ -168,7 +168,7 @@ async function evaluateWaitlistOpening(
     const [option] = context.options
     if (!option || !fitsEntry(entry, option, context.practice)) return null
     const paid = requiresOnlineBookingPayment(context.practice.bookingPaymentMode)
-    if (paid && (!canStartAppointmentPilotPayment("buyer", userId, entry.practiceId)
+    if (paid && (!canStartStripeAppointmentPayment("buyer", userId, entry.practiceId)
       || !prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now))) return null
     const reservations = reservationsForWaitlistOption(option)
     return { reservations, option, paid, policy: context.policy }
@@ -399,7 +399,7 @@ async function findOpening(
         release: { startsAt, endsAt, matches: match },
       })
       const paid = requiresOnlineBookingPayment(context.practice.bookingPaymentMode)
-      if (paid && !canStartAppointmentPilotPayment("buyer", viewerUserId, practice.id)) continue
+      if (paid && !canStartStripeAppointmentPayment("buyer", viewerUserId, practice.id)) continue
       options.push(...context.options.filter((option) => (
         !paid || prepaymentDeadline(new Date(option.items[0].occupiedStartsAt), now)
       )))

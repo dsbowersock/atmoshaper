@@ -20,8 +20,8 @@ import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-r
 import { bookingDepositPolicy } from "@/lib/practice-payments/booking-prepayment"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
 import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
-import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
-import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
+import { appointmentStripeCreationConfig, publicStripeBookingReady } from "@/lib/practice-payments/stripe-appointment-provider"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import { savePublicBookingRoster, setPublicBookingPublication, setPublicPracticeDiscovery } from "@/app/calendar/actions/booking-publication"
 import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-preferences"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
@@ -130,17 +130,21 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
     ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
-  const canUseOnlinePayments = canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
-  const square = canUseOnlinePayments ? squareConfig() : null
+  const pilotPayment = canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
+  const publicStripe = canStartPublicStripeAppointmentPayment(session.user.id, practice.id)
+  const square = pilotPayment ? squareConfig() : null
   const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
-  const stripe = canUseOnlinePayments ? appointmentStripeCreationConfig() : null
-  const stripeAvailable = Boolean(stripe)
+  const stripe = pilotPayment || publicStripe ? appointmentStripeCreationConfig() : null
+  const stripeAvailable = Boolean(stripe && (pilotPayment || (holdConfigured && membership.role === "OWNER"
+    && await publicStripeBookingReady(prisma, practice.id, stripe).catch(() => false))))
   const depositAvailable = membership.role === "OWNER" && holdConfigured
     && (await squareBookingDepositAvailable(prisma, practice.id, square)
-      || (stripe && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode)))
-  const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
-  const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
+      || (stripe && stripeAvailable && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode, publicStripe)))
+  const prepaymentAvailable = holdConfigured && (publicStripe ? depositAvailable
+    : bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false))
+  const cardReserveAvailable = holdConfigured && (publicStripe ? depositAvailable
+    : bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true))
   const squareDefault = practice.squareMerchant?.useForNewAppointments
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true

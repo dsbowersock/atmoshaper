@@ -8,6 +8,7 @@ import Stripe from "stripe"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
 import * as providerContracts from "../lib/practice-payments/provider-contracts.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
+import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import { createAppointmentPilotModuleLoader, loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 
 const loadCompiled = createAppointmentPilotModuleLoader(import.meta.url)
@@ -39,6 +40,152 @@ function useStripeSettings(t, settings) {
     })
   }
 }
+
+test("public Stripe admission is opt-in and limited to the same booking and seller workspace", async (t) => {
+  useStripeSettings(t, {
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "1",
+    ATMO_APPOINTMENT_STRIPE_MODE: "live",
+    ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "0",
+    ATMO_APPOINTMENT_STRIPE_PUBLIC_WORKSPACE_ID: "public-workspace",
+    ATMO_APPOINTMENT_PILOT_WORKSPACE_ID: undefined,
+    ATMO_APPOINTMENT_PILOT_OWNER_USER_ID: undefined,
+    ATMO_APPOINTMENT_PILOT_BUYER_USER_ID: undefined,
+  })
+  const access = loadAppointmentPilotAccess()
+  const db = { practice: { findFirst: async () => assert.fail("public access does not query the pilot owner") } }
+  assert.equal(access.isAppointmentPilotPractice("public-workspace"), false)
+  assert.equal(await access.appointmentPilotBookingAccess(db, "public-workspace", null), "public")
+  assert.equal(access.canStartStripeAppointmentPayment("owner", "owner", "public-workspace"), true)
+  assert.equal(await access.isCurrentStripeAppointmentActor(db, "buyer", "buyer", "public-workspace"), true)
+  assert.equal(access.canStartStripeAppointmentPayment("buyer", null, "public-workspace"), false)
+  assert.equal(access.canStartStripeAppointmentPayment("buyer", "buyer", "other-workspace"), false)
+  assert.equal(access.canStartStripeAppointmentPayment("buyer", "buyer", "public-workspace", "other-workspace"), false)
+  assert.equal(access.canStartAppointmentPilotPayment("buyer", "buyer", "public-workspace"), false)
+  assert.equal(await access.isCurrentAppointmentPilotActor(db, "buyer", "buyer", "public-workspace"), false)
+  const { canStartClientStripeCheckout } = moduleWith("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": {},
+    "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
+  const appointment = { practiceId: "public-workspace", originalMerchantPracticeId: "public-workspace" }
+  assert.equal(canStartClientStripeCheckout(appointment, "buyer"), false)
+  assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
+    prepayment: { paymentProvider: "STRIPE", policyVersion: "full-prepayment-v1", state: "AWAITING_PAYMENT" },
+  } }, "buyer"), true)
+  assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
+    prepayment: { paymentProvider: "SQUARE", policyVersion: "full-prepayment-v1", state: "AWAITING_PAYMENT" },
+  } }, "buyer"), false)
+  assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
+    prepayment: { paymentProvider: "STRIPE", policyVersion: "card-to-reserve-v1", state: "CONFIRMED" },
+  } }, "buyer"), false)
+
+  await withAppointmentPilot({ practiceId: "private-practice", ownerId: "private-owner", buyerId: "private-buyer" }, async () => {
+    assert.equal(access.canStartStripeAppointmentPayment("buyer", "buyer", "public-workspace"), false)
+    assert.equal(access.canStartStripeAppointmentPayment("buyer", "private-buyer", "private-practice"), true)
+  })
+  await withAppointmentPilot({ practiceId: "private-practice" }, async () => {
+    assert.equal(access.canStartStripeAppointmentPayment("buyer", "buyer", "public-workspace"), false)
+  })
+  process.env.ATMO_APPOINTMENT_STRIPE_SETUP_ONLY = "1"
+  assert.equal(access.canStartStripeAppointmentPayment("buyer", "buyer", "public-workspace"), false)
+})
+
+test("public booking payment methods depend on the practice's confirmed live Stripe seller", async () => {
+  const provider = moduleWith("../lib/practice-payments/stripe-appointment-provider.ts", {
+    "server-only": {}, "./provider-contracts": providerContracts, "./stripe-appointment-checkout": checkout,
+  })
+  const seller = { sellerName: "Synthetic Business", statementDescriptor: "SYNTHETIC BUSINESS" }
+  const merchant = {
+    accountId: "acct_synthetic", kind: "EXISTING_STANDARD", livemode: true, collectionEnabled: true,
+    sellerConfirmedById: "owner", practice: { memberships: [{ userId: "owner" }] },
+    sellerIdentityKey: provider.stripeSellerIdentityKey("acct_synthetic", seller),
+  }
+  const db = { practiceStripeMerchant: { findUnique: async ({ where }) => {
+    assert.equal(where.practiceId, "public-workspace")
+    return merchant
+  } } }
+  const account = {
+    id: merchant.accountId, type: "standard", country: "US", charges_enabled: true, payouts_enabled: true,
+    capabilities: { card_payments: "active" },
+    controller: {
+      stripe_dashboard: { type: "full" }, requirement_collection: "stripe",
+      losses: { payments: "stripe" }, fees: { payer: "account" },
+    },
+    business_profile: { name: seller.sellerName },
+    settings: { payments: { statement_descriptor: seller.statementDescriptor } },
+  }
+  const config = { livemode: true, stripe: { accounts: { retrieve: async (id) => {
+    assert.equal(id, merchant.accountId)
+    return account
+  } } } }
+  assert.equal(await provider.publicStripeBookingReady(db, "public-workspace", config), true)
+  account.payouts_enabled = false
+  assert.equal(await provider.publicStripeBookingReady(db, "public-workspace", config), false)
+  account.payouts_enabled = true
+  account.business_profile.name = "Changed seller"
+  assert.equal(await provider.publicStripeBookingReady(db, "public-workspace", config), false)
+  account.business_profile.name = seller.sellerName
+  merchant.practice.memberships = []
+  assert.equal(await provider.publicStripeBookingReady(db, "public-workspace", config), false)
+})
+
+test("the opted-in owner can save each Stripe policy only while the practice's own seller is ready", async (t) => {
+  useStripeSettings(t, {
+    ATMO_APPOINTMENT_STRIPE_ENABLED: "1", ATMO_APPOINTMENT_STRIPE_MODE: "live", ATMO_APPOINTMENT_STRIPE_SETUP_ONLY: "0",
+    ATMO_APPOINTMENT_STRIPE_PUBLIC_WORKSPACE_ID: "public-workspace",
+    ATMO_APPOINTMENT_PILOT_WORKSPACE_ID: undefined, ATMO_APPOINTMENT_PILOT_OWNER_USER_ID: undefined,
+    ATMO_APPOINTMENT_PILOT_BUYER_USER_ID: undefined,
+  })
+  let ready = false
+  let currentOwner = true
+  let savedMode = "PAY_AT_APPOINTMENT"
+  const tx = { practice: { update: async ({ data }) => {
+    savedMode = data.bookingPaymentMode
+    return { slug: "public-workspace" }
+  } } }
+  const { savePracticeBookingPaymentMode } = moduleWith("../app/calendar/actions/booking-prepayment.ts", {
+    "next/navigation": { redirect: (url) => { throw new Error(url) } },
+    "@/lib/prisma": { prisma: { $transaction: async (run) => run(tx) } },
+    "@/lib/practice-payments/booking-prepayment": prepayment,
+    "@/lib/practice-payments/booking-prepayment-service": {
+      prepaymentDeadline: () => new Date(),
+      stripeBookingDepositAvailable: async (_, practiceId, livemode, ownMerchantOnly) => {
+        assert.deepEqual([practiceId, livemode, ownMerchantOnly], ["public-workspace", true, true])
+        return true
+      },
+    },
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      appointmentStripeCreationConfig: () => ({ livemode: true }),
+      publicStripeBookingReady: async () => ready,
+    },
+    "@/lib/practice-payments/booking-card-reserve": cardPolicy,
+    "@/lib/practice-payments/card-reserve-settings": {},
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => assert.fail("Public Stripe excludes Square") },
+    "@/lib/practice-payments/square-booking-policy": {},
+    "@/lib/practice-payments/domain": { parseMoneyCents: (value) => Number(value) * 100 },
+    "./access": {
+      currentUserId: async () => "owner", fieldString: (form, key) => form.get(key) ?? "",
+      lockCalendarOperatorAccess: async () => { if (!currentOwner) throw new Error("Owner access required") },
+    },
+    "./revalidation": { revalidateCalendarRoutes: () => {} },
+  })
+  const form = new FormData()
+  for (const [field, value] of Object.entries({
+    practiceId: "public-workspace", bookingPaymentMode: "FULL_PREPAYMENT",
+    depositKind: "fixed", depositValue: "20", cardReserveFee: "25", cardReserveCancelHours: "24", cardReserveGraceMinutes: "10",
+  })) form.set(field, value)
+  await assert.rejects(savePracticeBookingPaymentMode(form), /payment=square-routes/)
+  assert.equal(savedMode, "PAY_AT_APPOINTMENT")
+  ready = true
+  currentOwner = false
+  await assert.rejects(savePracticeBookingPaymentMode(form), /Owner access required/)
+  assert.equal(savedMode, "PAY_AT_APPOINTMENT")
+  currentOwner = true
+  for (const mode of ["FULL_PREPAYMENT", "DEPOSIT", "CARD_TO_RESERVE", "PAY_AT_APPOINTMENT"]) {
+    form.set("bookingPaymentMode", mode)
+    await assert.rejects(savePracticeBookingPaymentMode(form), /^Error: \/calendar\/booking\?practice=public-workspace$/)
+    assert.equal(savedMode, mode)
+  }
+})
 
 test("Stripe setup and restricted collection use separate credentials and enrollment permissions", async (t) => {
   useStripeSettings(t, {

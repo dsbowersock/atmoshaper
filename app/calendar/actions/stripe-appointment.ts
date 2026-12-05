@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import { redirect } from "next/navigation"
 import { getCurrentSession } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { canStartAppointmentPilotPayment, canStartStripeAppointmentPayment } from "@/lib/practice-payments/pilot-access"
 import { fieldString, lockCalendarOperatorAccess } from "@/app/calendar/actions/access"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_STRIPE_PATH, appointmentStripeCreationConfig, appointmentStripeEnrollmentConfig,
@@ -86,7 +86,7 @@ export async function confirmPracticeStripeSeller(formData: FormData) {
   const config = appointmentStripeEnrollmentConfig()
   const practiceId = fieldString(formData, "practiceId")
   const sellerIdentityKey = fieldString(formData, "sellerIdentityKey")
-  if (!config || !practiceId || practiceId.length > 120 || !canStartAppointmentPilotPayment("owner", userId, practiceId)) redirect(PRACTICE_STRIPE_PATH)
+  if (!config || !practiceId || practiceId.length > 120 || !canStartStripeAppointmentPayment("owner", userId, practiceId)) redirect(PRACTICE_STRIPE_PATH)
   const page = PRACTICE_STRIPE_PATH + "?practice=" + encodeURIComponent(practiceId)
   if (!/^[a-f0-9]{64}$/.test(sellerIdentityKey)) redirect(page + "&status=unavailable")
   let status = "unavailable"

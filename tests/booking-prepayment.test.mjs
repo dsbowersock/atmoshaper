@@ -100,6 +100,31 @@ function prepaymentServiceFixture({ dispatched = false, busy = false, paymentPro
   return { actions, clientBookings, appointment, hold, operations, tx }
 }
 
+test("public Stripe policies require consistent routes throughout the practice", async () => {
+  const { actions, tx } = prepaymentServiceFixture()
+  const seller = {
+    practiceId: "team", accountId: "acct_test", collectionEnabled: true, livemode: true,
+    sellerIdentityKey: "confirmed-seller", sellerConfirmedById: "owner", practice: { memberships: [{ userId: "owner" }] },
+  }
+  const practice = {
+    stripeMerchant: seller, squareMerchant: { useForNewAppointments: false },
+    memberships: [{ practitionerMerchant: null }, { practitionerMerchant: seller }],
+  }
+  tx.practice = { findUnique: async () => practice }
+  const available = (publicStripe = true) => actions.stripeBookingDepositAvailable(tx, "team", true, publicStripe)
+  assert.equal(await available(), true)
+  practice.squareMerchant.useForNewAppointments = true
+  assert.equal(await available(), false)
+  assert.equal(await available(false), true)
+  practice.squareMerchant.useForNewAppointments = false
+  practice.memberships[1] = { practitionerSquareMerchantId: "square-route" }
+  assert.equal(await available(), false)
+  assert.equal(await available(false), true)
+  practice.memberships[1] = { practitionerMerchant: { ...seller, practiceId: "another-practice" } }
+  assert.equal(await available(), false)
+  assert.equal(await available(false), true)
+})
+
 test("a failed mixed payment releases the gift once, while a confirmed charge commits it once", async () => {
   for (const outcome of ["FAILED", "PAID"]) {
     const { actions, appointment, hold, tx } = prepaymentServiceFixture()

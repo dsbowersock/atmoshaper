@@ -434,7 +434,12 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
   const policyVersion = cardPolicy.CARD_RESERVE_POLICY
   const prepayment = { policyVersion, state: "CONFIRMED", anchorAppointmentId: "anchor" }
   const practice = { name: "Practice", timezone: "America/New_York" }
-  const appointment = { id: "addon", practice, startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
+  const appointment = { id: "addon", practiceId: "practice", originalMerchantPracticeId: "practice", practice,
+    startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
+  const { canStartClientStripeCheckout } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": {},
+    "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
     "@/app/book/fixed-location-details": {},
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
@@ -453,6 +458,7 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     } } } },
     "@/lib/practice-payments/appointment-stripe-service": {
       appointmentStripeQuote: (row) => row.status === "CONFIRMED" ? { amountCents: 2400, merchant: { id: "merchant" } } : null,
+      canStartClientStripeCheckout,
       confirmedAppointmentStripeSeller: async () => ({ sellerName: "Practice" }),
       loadPaymentAppointment: async () => appointment,
     },

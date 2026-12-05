@@ -7,7 +7,7 @@ import { loadSquareAppointment } from "@/lib/practice-payments/square-appointmen
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
-import { appointmentPilotReceiptScope } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotReceiptScope, canStartStripeAppointmentPayment } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,7 @@ import { CARD_RESERVE_POLICY } from "@/lib/practice-payments/booking-card-reserv
 import { feeRecoveryPath } from "@/lib/practice-payments/no-show-fee-recovery"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import {
-  appointmentStripeQuote, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateClientCheckoutReturn, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
+  appointmentStripeQuote, canStartClientStripeCheckout, confirmedAppointmentStripeSeller, loadPaymentAppointment, locateClientCheckoutReturn, locateReceptionCheckoutReturn, reconcileAppointmentCheckoutReturn, reconcileReceptionCheckoutReturn,
 } from "@/lib/practice-payments/appointment-stripe-service"
 import {
   APPOINTMENT_PAYMENT_PATH, PRACTICE_RECEPTION_PAYMENT_PATH, appointmentStripeConfig, appointmentStripeCreationConfig,
@@ -125,9 +125,11 @@ export default async function AppointmentPayments({ searchParams }: {
   }
   const depositTotal = hold?.depositTotalCents
   const depositBalance = hold && depositTotal != null ? depositTotal - hold.amountCents : null
-  const quote = creation && appointmentStripeQuote(appointment)
+  const quote = creation && canStartClientStripeCheckout(appointment, userId) && appointmentStripeQuote(appointment)
   const cardHold = card && await loadClientCardHold(userId, appointmentId)
-  const cardSeller = creation && cardHold && await confirmedCardReserveSeller(cardHold, creation).catch(() => null)
+  const cardSeller = creation && cardHold && canStartStripeAppointmentPayment("buyer", userId,
+    cardHold.anchorAppointment.practiceId, cardHold.anchorAppointment.originalMerchantPracticeId)
+    && await confirmedCardReserveSeller(cardHold, creation).catch(() => null)
   const feeAppointments = cardHold && cardHold.state === "CONFIRMED" && cardHold.livemode === receiptConfig.livemode
     ? await prisma.appointment.findMany({
       where: { bookingGroupId: cardHold.bookingGroupId, practiceClient: { userId }, noShowFee: { isNot: null } },

@@ -2,7 +2,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
-import { canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment } from "@/lib/practice-payments/pilot-access"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { confirmPracticeStripeSeller, enrollPracticeStripeMerchant } from "@/app/calendar/actions/stripe-appointment"
@@ -19,7 +19,8 @@ export default async function PracticeStripePayments({ searchParams }: {
   if (!practice || typeof practice !== "string" || practice.length > 120) notFound()
   const userId = (await getCurrentRscSession())?.user?.id
   if (!userId) redirect("/login")
-  if (!canStartAppointmentPilotPayment("owner", userId, practice)) notFound()
+  const pilotSetup = canStartAppointmentPilotPayment("owner", userId, practice)
+  if (!pilotSetup && !canStartPublicStripeAppointmentPayment(userId, practice)) notFound()
   const owned = await prisma.practice.findFirst({
     where: { id: practice, memberships: { some: { userId, role: "OWNER" } } },
     select: { name: true, stripeMerchant: true },
@@ -34,7 +35,7 @@ export default async function PracticeStripePayments({ searchParams }: {
   const sellerKey = connection?.accountId && seller ? stripeSellerIdentityKey(connection.accountId, seller) : null
   const sellerConfirmed = Boolean(connection && sellerKey && await isCurrentStripeSellerConfirmation(prisma, connection, sellerKey))
   const exchangeClaimed = Boolean(connection?.oauthClaimedAt && !connection.accountId)
-  const canContinue = (!connection || connection.livemode === config.livemode) && state === "SETUP_REQUIRED"
+  const canContinue = pilotSetup && (!connection || connection.livemode === config.livemode) && state === "SETUP_REQUIRED"
   const hosted = canContinue && config.hostedEnrollmentEnabled && (!connection || connection.kind === "HOSTED_V2")
   const existing = canContinue && !exchangeClaimed && !connection?.accountId && config.oauthClientId
     && (!connection || connection.kind === "EXISTING_STANDARD")
