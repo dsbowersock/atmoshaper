@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 async function selectLocations(form: Locator, capability: string, location?: string) {
@@ -28,8 +29,7 @@ test("owner defaults and explicit staff grants scope Calendar, requests, counts 
   start.setUTCDate(start.getUTCDate() + 2)
   start.setUTCHours(12, 0, 0, 0)
   const date = start.toISOString().slice(0, 10)
-  const staffContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-    isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch })
+  const contexts: BrowserContext[] = []
   const permissionsPath = `/calendar/team/permissions?practice=${practiceId}`
   const requestsPath = `/calendar/requests?practice=${practiceId}`
   const calendarPath = `/calendar?practice=${practiceId}&date=${date}`
@@ -37,7 +37,10 @@ test("owner defaults and explicit staff grants scope Calendar, requests, counts 
   const classEvent = `class-${run}`
   const openHours = [{ dayOfWeek: start.getUTCDay(), startMinute: 540, endMinute: 1080 }]
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const staffContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+      isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch })
+    contexts.push(staffContext)
     for (const user of [owner, frontDesk]) {
       await prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -146,14 +149,16 @@ test("owner defaults and explicit staff grants scope Calendar, requests, counts 
     await expect(page.getByRole("status").filter({ hasText: "Calendar permissions saved." })).toBeVisible()
     await staleForm.click()
     await expect(staffMain.getByText("You do not have permission to change bookings at this location.")).toBeVisible()
+    expect(await prisma.appointment.count({
+      where: { practiceId, fixedLocationId: west, startsAt: new Date(`${date}T17:30:00.000Z`) },
+    })).toBe(0)
     expect(await prisma.appointment.count({ where: { practiceId, fixedLocationId: west, status: "CONFIRMED" } })).toBe(1)
     expect(await (await staff.request.get("/api/calendar/sidebar-context")).json()).toMatchObject({ pendingAppointmentRequestCount: 1 })
-  } finally {
-    await staffContext.close()
+  }, () => contexts, async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, frontDesk.id] } } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, frontDesk.id] } } })
-  }
+  })
 })
 
 test("staff authorize refunds only for a visible, settled receipt from an entitled original merchant", async ({ page, context, browser, baseURL }) => {
@@ -182,14 +187,22 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
   const squareAppointmentId = `square-appointment-${run}`
   const stripePath = `/calendar/reception-payments?practice=${practiceId}&appointment=${stripeAppointmentId}`
   const squarePath = `/calendar/square-appointment-payment?practice=${practiceId}&appointment=${squareAppointmentId}`
-  const contexts = await Promise.all([staff, buyer].map(() => browser.newContext({
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-    isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch,
-  })))
+  const contexts: BrowserContext[] = []
   const tomorrow = Date.now() + 24 * 60 * 60_000
   const users = [owner, staff, buyer]
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (const identity of [staff, buyer]) {
+      const roleContext = await browser.newContext({
+        viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+        isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch,
+      })
+      contexts.push(roleContext)
+      await installSignedInSessionCookie(roleContext, baseURL, identity)
+    }
+    const refundAuditCount = (provider: "stripe" | "square") => prisma.calendarAuditLog.count({
+      where: { practiceId, action: "APPOINTMENT_REFUND_AUTHORIZED", metadata: { path: ["provider"], equals: provider } },
+    })
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(), legalAcceptances: { create: requiredLegalDocumentsForEvent("registration")
@@ -241,16 +254,18 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     ])
 
     await installSignedInSessionCookie(context, baseURL, owner)
-    await installSignedInSessionCookie(contexts[0], baseURL, staff)
-    await installSignedInSessionCookie(contexts[1], baseURL, buyer)
     const staffPage = await contexts[0].newPage()
     const buyerPage = await contexts[1].newPage()
     const authorize = (target: typeof page) => target.getByRole("button", { name: "Authorize refund", exact: true })
-    const amount = (target: typeof page) => target.getByLabel("Refund amount (USD)", { exact: true })
-    const authorized = (target: typeof page, business: string) => target.getByText(`$12.50 authorized for ${business}.`, { exact: true })
+    const amount = (target: typeof page) => target.getByRole("spinbutton", { name: "Refund amount (USD)", exact: true })
+    const status = (target: typeof page, message: string) =>
+      target.getByRole("status").filter({ hasText: message, visible: true })
+    const authorized = (target: typeof page, business: string) => status(target, `$12.50 authorized for ${business}.`)
+    const denied = (target: typeof page) =>
+      target.getByRole("alert").filter({ hasText: "This refund authorization is unavailable", visible: true })
 
     await staffPage.goto(stripePath)
-    await expect(staffPage.getByText("Stripe confirmed payment to Original Stripe business.")).toBeVisible()
+    await expect(status(staffPage, "Stripe confirmed payment to Original Stripe business.")).toBeVisible()
     await expect(authorize(staffPage)).toHaveCount(0)
     await page.goto(`/calendar/team/permissions?practice=${practiceId}`)
     const form = page.getByRole("form", { name: staff.name, exact: true })
@@ -261,7 +276,7 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     await form.getByRole("button", { name: "Save permissions" }).click()
     await expect(page).toHaveURL(/saved=1$/)
     await staffPage.goto(squarePath)
-    await expect(staffPage.getByText("Square confirmed payment to Original Square business.")).toBeVisible()
+    await expect(status(staffPage, "Square confirmed payment to Original Square business.")).toBeVisible()
     await expect(authorize(staffPage)).toHaveCount(0)
 
     await staffPage.goto(stripePath)
@@ -270,7 +285,8 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     await form.getByRole("button", { name: "Save permissions" }).click()
     await expect(page).toHaveURL(/saved=2$/)
     await authorize(staffPage).click()
-    await expect(staffPage.getByText(/This refund authorization is unavailable/)).toBeVisible()
+    await expect(denied(staffPage)).toBeVisible()
+    expect(await refundAuditCount("stripe")).toBe(0)
 
     await selectLocations(form, "Authorize refunds", "North studio")
     await refundGrant.getByLabel("South studio", { exact: true }).check()
@@ -282,23 +298,24 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     await Promise.all([staffPage, retry].map((target) => amount(target).fill("12.50")))
     await Promise.all([staffPage, retry].map((target) => authorize(target).click()))
     await Promise.all([staffPage, retry].map((target) => expect(authorized(target, "Original Stripe business")).toBeVisible()))
-    await expect(staffPage.getByText(stripePaymentIntent, { exact: true })).toBeVisible()
-    await expect(staffPage.getByText("$55.00", { exact: true })).toBeVisible()
+    await expect(staffPage.getByText(stripePaymentIntent, { exact: true }).filter({ visible: true })).toBeVisible()
+    await expect(staffPage.getByText("$55.00", { exact: true }).filter({ visible: true })).toBeVisible()
 
     await staffPage.goto(squarePath)
     await amount(staffPage).fill("12.50")
     await prisma.practiceSquareReceptionGrant.delete({ where: { membershipId_merchantId: { membershipId, merchantId: squareMerchantRef } } })
     await authorize(staffPage).click()
-    await expect(staffPage.getByText(/This refund authorization is unavailable/)).toBeVisible()
+    await expect(denied(staffPage)).toBeVisible()
+    expect(await refundAuditCount("square")).toBe(0)
     await prisma.practiceSquareReceptionGrant.create({ data: { membershipId, merchantId: squareMerchantRef } })
     await staffPage.goto(squarePath)
     await amount(staffPage).fill("12.50")
     await authorize(staffPage).click()
     await expect(authorized(staffPage, "Original Square business")).toBeVisible()
-    await expect(staffPage.getByText(squarePaymentId, { exact: true })).toBeVisible()
+    await expect(staffPage.getByText(squarePaymentId, { exact: true }).filter({ visible: true })).toBeVisible()
 
     await buyerPage.goto(`/calendar/square-appointment-payment?appointment=${squareAppointmentId}`)
-    await expect(buyerPage.getByText("Square confirmed payment to Original Square business.")).toBeVisible()
+    await expect(status(buyerPage, "Square confirmed payment to Original Square business.")).toBeVisible()
     await expect(buyerPage.getByRole("heading", { name: "Refund authorization" })).toHaveCount(0)
     await expect(buyerPage.getByText(squarePaymentId, { exact: true })).toHaveCount(0)
 
@@ -311,8 +328,7 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
       .toMatchObject({ merchantAccountId: stripeAccountId, amountCents: 5500, currency: "usd", paymentIntentId: stripePaymentIntent, paidAt: expect.any(Date) })
     expect(await prisma.appointmentSquarePayment.findUnique({ where: { appointmentId: squareAppointmentId } }))
       .toMatchObject({ merchantId: squareSellerId, locationId: squareLocationId, amountCents: 5500, currency: "USD", paymentId: squarePaymentId, paidAt: expect.any(Date) })
-  } finally {
-    await Promise.all(contexts.map((item) => item.close()))
+  }, () => contexts, async () => {
     await prisma.appointmentStripePayment.deleteMany({ where: { appointmentId: stripeAppointmentId } })
     await prisma.appointmentSquarePayment.deleteMany({ where: { appointmentId: squareAppointmentId } })
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
@@ -321,5 +337,5 @@ test("staff authorize refunds only for a visible, settled receipt from an entitl
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } })
     await prisma.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } })
-  }
+  })
 })
