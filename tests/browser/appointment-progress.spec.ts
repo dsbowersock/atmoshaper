@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto"
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { accountClientBookingHref, createClientBookingToken } from "../../lib/client-booking-access"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test.use({ timezoneId: "UTC" })
@@ -33,13 +34,14 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
   const practiceId = `visit-${run}`
   const privatePracticeId = `private-${run}`
   const identities = [owner, provider, alternate, frontDesk, buyer]
-  const contexts = await Promise.all(Array.from({ length: 4 }, () => browser.newContext({
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-  })))
-  const [account, guest, colleague, outside] = contexts
   const calendarPreferences = { defaultRange: "month", providerViewMode: "combined", showStatusBadges: true }
+  const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    for (let index = 0; index < 4; index++) {
+      contexts.push(await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" }))
+    }
+    const [account, guest, colleague, outside] = contexts
     await prisma.$transaction([
       ...identities.map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -121,7 +123,8 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
 
     await page.goto(calendarPath)
     async function openAppointment(target: Page, title: string) {
-      await clickInteractive(target.getByRole("button", { name: `Appointment progress for ${title}`, exact: true }))
+      // FullCalendar owns the event element, so its readiness is observable through the dialog.
+      await target.getByRole("button", { name: `Appointment progress for ${title}`, exact: true }).click()
       const dialog = target.getByRole("dialog", { name: "Appointment progress" })
       await expect(dialog).toBeVisible()
       return dialog
@@ -179,9 +182,7 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     await expect(scheduledProgress.getByRole("status")).toHaveText("Scheduled")
     await expect(scheduledProgress.getByRole("button", { name: "Check in" })).toHaveCount(0)
     await closeAppointment(page)
-    const staffEntry = page.locator(".fc-event").filter({
-      has: page.getByRole("button", { name: `Appointment progress for ${staffVisit.serviceName}`, exact: true }),
-    })
+    const staffEntry = page.getByRole("button", { name: `Appointment progress for ${staffVisit.serviceName}`, exact: true })
     await expect(staffEntry.getByText("Checked in", { exact: true })).toBeVisible()
     await expect(page.getByText(privateVisit.serviceName!, { exact: true })).toHaveCount(0)
     await expect(page.getByText("Busy", { exact: true }).first()).toBeVisible()
@@ -220,11 +221,10 @@ test("account, guest and staff check-ins preserve the reservation and respect Ca
     expect(await prisma.calendarAuditLog.count({
       where: { eventId: staffVisit.eventId, action: "calendar.appointment.start_service" },
     })).toBe(0)
-  } finally {
-    await Promise.all(contexts.map((session) => session.close()))
+  }, () => contexts, async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, privatePracticeId] } } })
     const userIds = identities.map(({ id }) => id)
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-  }
+  })
 })

@@ -7,6 +7,7 @@ import { devices, expect, test, type Locator, type Page } from "@playwright/test
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 /** Optionally scan the actual rendered PNG with a pinned test-only decoder without a runtime dependency. */
@@ -59,11 +60,7 @@ test("published practice and practitioner embeds and QR codes follow current pub
   start.setUTCHours(15, 0, 0, 0)
   const date = start.toISOString().slice(0, 10)
   const dayOfWeek = start.getUTCDay()
-  const visitor = await browser.newContext({
-    ...(test.info().project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
-    locale: "en-US", timezoneId: "UTC",
-  })
-  const guest = await visitor.newPage()
+  const resources: { close(): Promise<unknown> }[] = []
   const websitePages = new Map<string, string>()
   const website = createServer((request, response) => {
     const code = websitePages.get(request.url ?? "")
@@ -72,9 +69,6 @@ test("published practice and practitioner embeds and QR codes follow current pub
       ? `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main>${code}</main>`
       : "Page not found")
   })
-  website.listen(0, "127.0.0.1")
-
-
   // Both handoffs use the real picker through the last step before reservation submission.
   async function reviewAvailableTime(booking: Page, timeLabel: RegExp, providerLabel?: string) {
     const proceed = booking.getByRole("button", { name: "Continue", exact: true })
@@ -100,7 +94,16 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await expect(booking.getByRole("button", { name: "Book selected time" })).toBeEnabled()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const visitor = await browser.newContext({
+      ...(test.info().project.name === "mobile-chromium" ? devices["Pixel 7"] : devices["Desktop Chrome"]),
+      locale: "en-US", timezoneId: "UTC",
+    })
+    resources.push(visitor)
+    const guest = await visitor.newPage()
+    resources.push({ close: () => new Promise<void>((resolve, reject) =>
+      website.close((error) => error ? reject(error) : resolve())) })
+    website.listen(0, "127.0.0.1")
     await once(website, "listening")
     const address = website.address()
     if (!address || typeof address === "string") throw new Error("Synthetic website has no loopback port.")
@@ -170,12 +173,14 @@ test("published practice and practitioner embeds and QR codes follow current pub
       await expect(image).toBeVisible()
       const scanned = await scanQr(image)
       if (scanned) expect(scanned).toBe(`${baseURL}${share.target}`)
-      await expect(card.getByRole("link", { name: "Download QR code" })).toHaveAttribute("href", /^data:image\/png;base64,/)
+      const download = card.getByRole("link", { name: "Download QR code" })
+      await expect(download).toHaveAttribute("href", /^data:image\/png;base64,/)
+      await expect(download).toHaveAttribute("href", (await image.getAttribute("src"))!)
       await guest.goto(scanned ?? `${baseURL}${share.target}`)
       await expect(guest.getByRole("heading", { name: share.name, exact: true })).toBeVisible()
-      await expect(guest.getByText("A Published massage", { exact: true })).toBeVisible()
+      await expect(guest.getByRole("button", { name: /^A Published massage/ })).toBeVisible()
       await reviewAvailableTime(guest, /^3:00\sPM–3:30\sPM$/)
-      await expect(guest.getByText("Give 48 hours’ notice.", { exact: false })).toBeVisible()
+      await expect(guest.getByText("Give 48 hours’ notice.", { exact: false }).filter({ visible: true }).first()).toBeVisible()
 
       const hostPath = `/synthetic-booking-host/${index}`
       websitePages.set(hostPath, code)
@@ -202,14 +207,14 @@ test("published practice and practitioner embeds and QR codes follow current pub
       ])
       await expect(booking).toHaveURL(`${baseURL}${share.target}?service=${otherService}&location=${laterLocation}`)
       await expect(booking.getByRole("button", { name: /B Published massage/ })).toHaveAttribute("aria-pressed", "true")
-      await expect(booking.getByLabel("Booking location", { exact: true })).toHaveValue(laterLocation)
+      await expect(booking.getByRole("combobox", { name: "Booking location", exact: true })).toHaveValue(laterLocation)
       await reviewAvailableTime(booking, /^5:00\sPM–5:30\sPM$/)
       await booking.close()
     }
 
     for (const location of [privateLocation, otherPracticeLocation]) {
       await guest.goto(`${baseURL}${publicPath}?location=${location}`)
-      await expect(guest.getByLabel("Booking location", { exact: true })).toHaveValue(primaryLocation)
+      await expect(guest.getByRole("combobox", { name: "Booking location", exact: true })).toHaveValue(primaryLocation)
     }
 
     await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: true } })
@@ -304,12 +309,10 @@ test("published practice and practitioner embeds and QR codes follow current pub
     await expect(bookingContent.getByText("Online booking is temporarily unavailable", { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByText("Website embed and QR code", { exact: true })).toHaveCount(0)
-  } finally {
-    website.close()
-    await visitor.close()
+  }, () => resources, async () => {
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: owner.id } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, secondProvider.id] } } })
-  }
+  })
 })
