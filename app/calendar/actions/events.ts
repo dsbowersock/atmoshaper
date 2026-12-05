@@ -11,8 +11,9 @@ import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, isAppoi
 import { snapshotAppointmentOwnership } from "@/lib/practice-appointment-ownership"
 
 import { redirect, unstable_rethrow } from "next/navigation"
-import { Prisma, type PracticeFixedLocation } from "@prisma/client"
+import { Prisma, type BookingClientEligibility, type PracticeFixedLocation } from "@prisma/client"
 import { normalizeEmail } from "@/lib/auth-security"
+import { bookingClientIsEligible } from "@/lib/booking-client-eligibility"
 import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
 import { isPublicBookingProvider } from "@/lib/booking-policy"
 import { confirmClientBookingReplacement } from "@/lib/client-bookings"
@@ -761,6 +762,7 @@ export async function createReminder(formData: FormData) {
   redirect(`/calendar?practice=${encodeURIComponent(practiceId)}`)
 }
 
+/** Reserve a legacy single-service request when the current practice rules fit the form. */
 export async function requestAppointment(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -817,17 +819,33 @@ export async function requestAppointment(formData: FormData) {
     if (await tx.practiceFixedLocation.findFirst({ where: { practiceId, published: true }, select: { id: true } })) {
       throw new Error("Use this practice’s public booking page to choose an appointment location.")
     }
-    const [policy] = await tx.$queryRaw<Array<{ approvalMode: string }>>`
-      SELECT "approvalMode"::text AS "approvalMode" FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE
+    const [policy] = await tx.$queryRaw<Array<{ approvalMode: string; clientEligibility: BookingClientEligibility }>>`
+      SELECT "approvalMode"::text AS "approvalMode", "clientEligibility"::text AS "clientEligibility"
+      FROM "BookingPolicy" WHERE "practiceId" = ${practiceId} FOR SHARE
     `
     const variants = await lockServiceResourceCatalog(tx, practiceId, [serviceVariant.id])
-    if (!variants[0]?.clientVisible || !variants[0].serviceType.clientVisible
-      || +variants[0].updatedAt !== +serviceVariant.updatedAt || +variants[0].serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
+    const currentVariant = variants[0]
+    if (!currentVariant?.clientVisible || !currentVariant.serviceType.clientVisible
+      || +currentVariant.updatedAt !== +serviceVariant.updatedAt || +currentVariant.serviceType.updatedAt !== +serviceVariant.serviceType.updatedAt) {
       throw new Error("The service changed. Reload the appointment form and try again.")
     }
     // The legacy entry point must honor the same online admission rule as public booking.
-    if (!publicServiceCanSchedule(variants[0].serviceType.publicEntryAction, policy?.approvalMode ?? "MANUAL")) {
+    if (!publicServiceCanSchedule(currentVariant.serviceType.publicEntryAction, policy?.approvalMode ?? "MANUAL")) {
       throw new Error("This service does not accept online appointment requests.")
+    }
+    if (currentVariant.serviceType.bookingRole !== "PRIMARY") {
+      throw new Error("Choose a primary service before add-ons.")
+    }
+    const { serviceType } = await tx.serviceVariant.findUniqueOrThrow({
+      where: { id: currentVariant.id },
+      select: { serviceType: { select: { cancellationPolicy: true } } },
+    })
+    // Send services with cancellation terms to the form that records the client's review.
+    if (serviceType.cancellationPolicy?.trim()) {
+      throw new Error("Use this practice’s public booking page to review and accept the current cancellation terms.")
+    }
+    if (!(await bookingClientIsEligible(tx, practiceId, policy?.clientEligibility ?? "ANY_CLIENT", { userId }))) {
+      throw new Error("Client scheduling is unavailable for this practice.")
     }
     const resourceSlots = staffAppointmentResourceSlots(variants, practiceId, startsAt, endsAt)
     await lockAppointmentSchedulingRows(tx, {
@@ -894,8 +912,8 @@ export async function requestAppointment(formData: FormData) {
         serviceTypeId: serviceVariant.serviceTypeId,
         serviceVariantId: serviceVariant.id,
         createdById: userId,
-        startsAt: configuredRoomMove(variants[0]) ? new Date(+startsAt + serviceVariant.bufferBeforeMinutes * 60_000) : startsAt,
-        endsAt: configuredRoomMove(variants[0]) ? new Date(+endsAt - (serviceVariant.bufferAfterMinutes + serviceVariant.processingMinutes) * 60_000) : endsAt,
+        startsAt: configuredRoomMove(currentVariant) ? new Date(+startsAt + serviceVariant.bufferBeforeMinutes * 60_000) : startsAt,
+        endsAt: configuredRoomMove(currentVariant) ? new Date(+endsAt - (serviceVariant.bufferAfterMinutes + serviceVariant.processingMinutes) * 60_000) : endsAt,
         status: "REQUESTED",
         source: "CLIENT_REQUEST",
         ...snapshot,

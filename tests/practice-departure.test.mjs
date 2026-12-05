@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import * as bookingPolicy from "../lib/booking-policy.js"
+import { bookingClientIsEligible } from "../lib/booking-client-eligibility.ts"
 import * as waitlistCategoryRanking from "../lib/booking-waitlist-category-ranking.ts"
 import * as flows from "../lib/calendar-flows.js"
 import * as policy from "../lib/practice-departure-policy.ts"
@@ -156,7 +157,8 @@ function revokedOperatorFixture({
   const writes = []
   const locks = []
   const variant = { id: "variant", updatedAt: new Date(0), clientVisible: true,
-    serviceType: { updatedAt: new Date(0), clientVisible: true, publicEntryAction: publicRequest?.entryAction } }
+    serviceType: { updatedAt: new Date(0), clientVisible: true, publicEntryAction: publicRequest?.entryAction, bookingRole: "PRIMARY" } }
+  const lockedVariant = { ...variant, serviceType: { ...variant.serviceType, bookingRole: publicRequest?.bookingRole ?? "PRIMARY" } }
   class CalendarReservationConflictError extends Error {}
   class OutsideProviderAvailabilityError extends Error {}
   const practice = { id: "practice", slug: "practice", timezone: "UTC" }
@@ -164,13 +166,36 @@ function revokedOperatorFixture({
     update: async ({ data }) => { writes.push(data) } }
   const practiceFixedLocation = { findFirst: async () => venue }
   const tx = {
-    $queryRaw: async (sql) => {
+    $queryRaw: async (sql, practiceId) => {
       if (sql.join("").includes('FROM "Practice"')) locks.push("practice")
-      if (sql.join("").includes('FROM "BookingPolicy"')) return [{ approvalMode: publicRequest?.approvalMode }]
+      if (sql.join("").includes('FROM "BookingPolicy"')) {
+        if (publicRequest) {
+          assert.equal(practiceId, practice.id)
+          assert.match(sql.join(""), /FOR SHARE/)
+        }
+        locks.push("booking policy")
+        return [{ approvalMode: publicRequest?.approvalMode, clientEligibility: publicRequest?.clientEligibility }]
+      }
       return [{ id: practice.id }]
     },
     practice: practiceDelegate,
     practiceFixedLocation,
+    serviceVariant: { findUniqueOrThrow: async ({ where }) => {
+      assert.equal(where.id, lockedVariant.id)
+      assert.ok(locks.includes("service catalog"))
+      return { serviceType: { cancellationPolicy: publicRequest?.cancellationPolicy } }
+    } },
+    user: { findUnique: async ({ where }) => {
+      assert.equal(where.id, "actor")
+      return { email: "client@example.invalid", emailVerified: null }
+    } },
+    appointment: { findFirst: async ({ where }) => {
+      assert.ok(locks.includes("booking policy"))
+      assert.equal(where.practiceId, practice.id)
+      assert.deepEqual(where.OR, [{ attendeeKind: null, practiceClient: { userId: "actor" } }])
+      assert.deepEqual(where.status, { in: ["CONFIRMED", "COMPLETED"] })
+      return publicRequest?.priorVisit ? { id: "prior-visit" } : null
+    } },
     bookingReplacement: { findUnique: async () => replacement },
     practiceMembership: {
       findUnique: async () => currentRole && { role: currentRole, calendarAccessOverride },
@@ -215,7 +240,8 @@ function revokedOperatorFixture({
     "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => null,
       reviewBookingPrepayment: async () => writes.push("prepayment review") },
     "@/lib/practice-payments/stripe-appointment-provider": {},
-    "@/lib/booking-policy": {}, "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
+    "@/lib/booking-policy": {}, "@/lib/booking-client-eligibility": { bookingClientIsEligible },
+    "@/lib/calendar": { localDateTimeToUtc: (time) => new Date(time) },
     "@/lib/calendar-sync-service": {}, "@/lib/service-catalog": {
       calculateServiceEndTime: ({ startsAt }) => new Date(+startsAt + 30 * 60_000),
     },
@@ -235,17 +261,24 @@ function revokedOperatorFixture({
     "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-resource-allocation.js": {},
     "../walk-ins/queue": {},
-    "./resource-allocation": { lockServiceResourceCatalog: async () => [variant], staffAppointmentResourceSlots: () => [] },
+    "./resource-allocation": { lockServiceResourceCatalog: async () => {
+      locks.push("service catalog")
+      return [lockedVariant]
+    }, staffAppointmentResourceSlots: () => [] },
     "./audit": { writeCalendarAuditAndNotifications: async () => writes.push("notification") },
   })
   return { ...booking, ...events, writes, locks }
 }
 
-test("the legacy online request checks the locked public entry action and approval mode before reserving", async () => {
+function legacyAppointmentRequest() {
   const form = new FormData()
   for (const [key, value] of Object.entries({
     practiceId: "practice", therapistId: "provider", serviceVariantId: "variant", startsAt: "2031-01-06T21:30:00Z",
   })) form.set(key, value)
+  return form
+}
+
+test("the legacy online request checks the locked public entry action and approval mode before reserving", async () => {
   for (const [entryAction, approvalMode, error] of [
     ["CALL", "MANUAL", /does not accept online appointment requests/],
     ["REQUEST", "AUTO_CONFIRM", /does not accept online appointment requests/],
@@ -254,7 +287,38 @@ test("the legacy online request checks the locked public entry action and approv
     ["REQUEST", "MANUAL", /reservation reached/],
   ]) {
     const fixture = revokedOperatorFixture({ publicRequest: { entryAction, approvalMode } })
-    await assert.rejects(fixture.requestAppointment(form), error)
+    await assert.rejects(fixture.requestAppointment(legacyAppointmentRequest()), error)
+    assert.deepEqual(fixture.writes, [])
+  }
+})
+
+test("legacy standalone requests reject a variant whose locked service is an add-on", async () => {
+  const fixture = revokedOperatorFixture({ publicRequest: { bookingRole: "ADD_ON" } })
+  await assert.rejects(fixture.requestAppointment(legacyAppointmentRequest()), /Choose a primary service before add-ons/)
+  assert.deepEqual(fixture.writes, [])
+})
+
+test("legacy requests with current cancellation terms hand off to public booking before reserving", async () => {
+  for (const [cancellationPolicy, error] of [
+    ["  Cancel at least 24 hours before the appointment.", /public booking page.*cancellation terms/],
+    [" \n ", /reservation reached/],
+  ]) {
+    const fixture = revokedOperatorFixture({ publicRequest: { cancellationPolicy } })
+    await assert.rejects(fixture.requestAppointment(legacyAppointmentRequest()), error)
+    assert.deepEqual(fixture.writes, [])
+  }
+})
+
+test("legacy requests enforce the current practice's client history rules before reserving", async () => {
+  for (const [clientEligibility, priorVisit, error] of [
+    ["RETURNING_CLIENTS", false, /Client scheduling is unavailable for this practice/],
+    ["RETURNING_CLIENTS", true, /reservation reached/],
+    ["NEW_CLIENTS", true, /Client scheduling is unavailable for this practice/],
+    ["NEW_CLIENTS", false, /reservation reached/],
+    ["ANY_CLIENT", false, /reservation reached/],
+  ]) {
+    const fixture = revokedOperatorFixture({ publicRequest: { clientEligibility, priorVisit } })
+    await assert.rejects(fixture.requestAppointment(legacyAppointmentRequest()), error)
     assert.deepEqual(fixture.writes, [])
   }
 })
