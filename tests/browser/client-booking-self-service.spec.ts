@@ -312,8 +312,8 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
     const staffPage = await staffContext.newPage()
 
     await page.goto(confirmedPath)
-    await expect(page.getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
-    await expect(page.getByText(/Finish .*1:30 AM EST/)).toBeVisible()
+    await expect(page.getByRole("main").getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
+    await expect(page.getByRole("main").getByText(/Finish .*1:30 AM EST/)).toBeVisible()
     const file = await downloadAppointment(page)
     expect(file).toContain("DTSTART:20301103T053000Z\r\nDTEND:20301103T063000Z\r\n")
     expect(file).toContain("DTSTAMP:20301001T180000Z\r\n")
@@ -331,15 +331,15 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
 
     const expired = createClientBookingToken(guest, new Date(Date.now() - 1000), secret)
     await guestPage.goto(`/book/manage/guest#${expired}`)
-    await expect(guestPage.getByText("This booking link is unavailable")).toBeVisible()
+    await expect(guestPage.getByRole("main").getByText("This booking link is unavailable")).toBeVisible()
     await expect(calendarButton(guestPage)).toHaveCount(0)
 
     await staffPage.goto(confirmedPath)
-    await expect(staffPage.getByText("This booking is unavailable")).toBeVisible()
+    await expect(staffPage.getByRole("main").getByText("This booking is unavailable")).toBeVisible()
     await expect(calendarButton(staffPage)).toHaveCount(0)
 
     await page.goto(accountClientBookingHref(requested.id))
-    await expect(page.getByText("Awaiting approval or booking setup").first()).toBeVisible()
+    await expect(page.getByRole("main").getByText("Awaiting approval or booking setup").first()).toBeVisible()
     await expect(calendarButton(page)).toHaveCount(0)
 
     await page.goto(confirmedPath)
@@ -357,7 +357,7 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
         timezone: movedTimezone,
       } }),
     ])
-    await expect(page.getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
+    await expect(page.getByRole("main").getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
     const movedFile = await downloadAppointment(page)
     expect(movedFile).toContain("DTSTAMP:20301022T101500Z\r\nDTSTART:20301104T153000Z\r\nDTEND:20301104T163000Z\r\n")
     const originalUid = file.match(uid)?.[0]
@@ -372,7 +372,7 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
       prisma.calendarEvent.update({ where: { id: confirmed.eventId }, data: { status: "CANCELLED", blocksAvailability: false } }),
     ])
     await calendarButton(page).click()
-    await expect(page.getByText("Calendar download is unavailable. Reopen your booking to review its status.")).toBeVisible()
+    await expect(page.getByRole("main").getByText("Calendar download is unavailable. Reopen your booking to review its status.")).toBeVisible()
     await page.reload()
     await expect(calendarButton(page)).toHaveCount(0)
   } finally {

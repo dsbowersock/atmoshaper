@@ -35,7 +35,9 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
       const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
       resources.push(anonymous)
       const client = await anonymous.newPage()
-      const bookingDetails = client.getByRole("list").filter({ hasText: /Arrival /, visible: true })
+      const clientMain = client.getByRole("main")
+      const staffMain = page.getByRole("main")
+      const bookingDetails = clientMain.getByRole("list").filter({ hasText: /Arrival /, visible: true })
       const originalTime = /^9:00\sAM–9:30\sAM$/
       const replacementTime = /^10:00\sAM–10:30\sAM$/
 
@@ -165,7 +167,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
         await client.goto(entry)
         await expectAccountCallbacks(callback)
         await client.goto(`${bookingPath}?reschedule=guest#synthetic-guest-capability`)
-        await expect(client.getByText("This replacement cannot be booked online", { exact: true })).toBeVisible()
+        await expect(clientMain.getByText("This replacement cannot be booked online", { exact: true })).toBeVisible()
         await expect(register).toHaveCount(0)
 
         await prisma.bookingPolicy.update({ where: { practiceId }, data: { requireClientAccount: false } })
@@ -181,7 +183,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
         await expectAccountCallbacks(callback)
 
         await page.goto(callback)
-        await expect(page.getByText("This booking cannot be moved online", { exact: true })).toBeVisible()
+        await expect(staffMain.getByText("This booking cannot be moved online", { exact: true })).toBeVisible()
 
         await register.click()
         const signInInstead = client.getByRole("link", { name: "Sign in instead" })
@@ -201,9 +203,9 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
         await showTimes(client)
         const interval = withAddOn ? /^10:00\sAM–10:45\sAM$/ : replacementTime
         await client.getByRole("button", { name: interval }).first().click()
-        await expect(client.getByText("Replacement studio", { exact: true })).toBeVisible()
-        await expect(client.getByText("Replacement provider", { exact: true })).toHaveCount(withAddOn ? 2 : 1)
-        await expect(client.getByText(/Synthetic massage cancellation policy. New cancellation terms./)).toBeVisible()
+        await expect(clientMain.getByText("Replacement studio", { exact: true })).toBeVisible()
+        await expect(clientMain.getByText("Replacement provider", { exact: true })).toHaveCount(withAddOn ? 2 : 1)
+        await expect(clientMain.getByText(/Synthetic massage cancellation policy. New cancellation terms./)).toBeVisible()
       }
 
       async function selectReplacement(withAddOn = false) {
@@ -224,7 +226,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
           status: "CONFIRMED", timezone: "UTC", visibility: "PRACTICE", blocksAvailability: true,
         } })
         await client.getByRole("button", { name: "Confirm replacement" }).click()
-        await expect(client.getByText(/The selected appointment is no longer available/)).toBeVisible()
+        await expect(clientMain.getByText(/The selected appointment is no longer available/)).toBeVisible()
         await client.goto(originalUrl)
         await expect(bookingDetails.getByText("Confirmed by the practice", { exact: true })).toBeVisible()
         await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
@@ -247,7 +249,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
 
         const declinedUrl = await moveRequest()
         await clickInteractive(page.getByRole("button", { name: "Decline", exact: true }))
-        await expect(page.getByText("No open appointment requests.")).toBeVisible()
+        await expect(staffMain.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(declinedUrl)
         await expect(bookingDetails.getByText("Cancelled", { exact: true })).toHaveCount(2)
         await client.goto(originalUrl)
@@ -256,7 +258,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
         const approvedUrl = await moveRequest()
         if (mailbox) expect(await openingMessages()).toHaveLength(0)
         await clickInteractive(page.getByRole("button", { name: "Confirm", exact: true }))
-        await expect(page.getByText("No open appointment requests.")).toBeVisible()
+        await expect(staffMain.getByText("No open appointment requests.")).toBeVisible()
         await client.goto(approvedUrl)
       } else {
         await client.getByRole("button", { name: "Confirm replacement" }).click()
@@ -270,7 +272,7 @@ for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["gue
       await expect(bookingDetails.getByText("Cancelled", { exact: true })).toBeVisible()
       await expect(bookingDetails.getByText("Old cancellation terms.")).toBeVisible()
       await page.goto(`/calendar?practice=${practiceId}&date=${date}`)
-      await expect(page.getByText("Cancelled", { exact: true }).first()).toBeVisible()
+      await expect(staffMain.getByText("Cancelled", { exact: true }).first()).toBeVisible()
 
       await client.goto(`/book/${practiceId}`)
       await showTimes(client, actor === "guest")
