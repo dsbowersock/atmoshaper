@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
@@ -31,11 +32,7 @@ test("practice timing and client consent control scoped appointment notices", as
   const policyPath = `/calendar/booking?practice=${practiceId}`
   const bookingPath = `/book/${practiceId}`
   const phone = "+12025550123"
-  const sms = await startWaitlistSmsCapture(smsEndpoint)
-  const contexts = await Promise.all([1, 2, 3].map(() => browser.newContext({
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-  })))
-  const [guest, account, opened] = await Promise.all(contexts.map((context) => context.newPage()))
+  const resources: { close(): Promise<unknown> }[] = []
 
   async function messages() {
     const lines = (await readFile(mailbox!, "utf8")).trim().split("\n").filter(Boolean)
@@ -81,7 +78,17 @@ test("practice timing and client consent control scoped appointment notices", as
     await target.getByRole("button", { name: time }).click()
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const sms = await startWaitlistSmsCapture(smsEndpoint)
+    resources.push(sms)
+    async function openPage() {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      resources.push(context)
+      return context.newPage()
+    }
+    const guest = await openPage()
+    const account = await openPage()
+    const opened = await openPage()
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: {
         ...user, emailVerified: new Date(),
@@ -180,14 +187,12 @@ test("practice timing and client consent control scoped appointment notices", as
     await sweep()
     expect(await messages()).toHaveLength(2)
     expect(sms.texts).toHaveLength(1)
-  } finally {
-    await Promise.all(contexts.map((context) => context.close()))
-    await sms.close()
+  }, () => resources, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const userIds = users.map(({ id }) => id)
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-  }
+  })
 })

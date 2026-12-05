@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator } from "@playwright/
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startWaitlistSmsCapture } from "./waitlist-sms-capture"
 
@@ -42,11 +43,17 @@ test("signed appointment SMS replies affect only the booking named by the delive
   const owner = user("owner")
   const buyer = user("buyer")
   const phone = "+12025550123"
-  const sms = await startWaitlistSmsCapture(smsEndpoint)
-  const buyerContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-  const account = await buyerContext.newPage()
-  const guest = await browser.newPage({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-  try {
+  const resources: { close(): Promise<unknown> }[] = []
+  await withBrowserFixtureCleanup(async () => {
+    const sms = await startWaitlistSmsCapture(smsEndpoint)
+    resources.push(sms)
+    async function openPage() {
+      const context = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      resources.push(context)
+      return context.newPage()
+    }
+    const account = await openPage()
+    const guest = await openPage()
     await prisma.$transaction([
       ...[owner, buyer].map((identity) => prisma.user.create({ data: {
         ...identity, emailVerified: new Date(),
@@ -181,12 +188,10 @@ test("signed appointment SMS replies affect only the booking named by the delive
     await guest.reload()
     await expect(guestBooking.getByRole("button", { name: "Cancel booking" })).toHaveCount(0)
     await expect(guestBooking.getByText("Cancelled", { exact: true })).toBeVisible()
-  } finally {
-    await Promise.all([buyerContext.close(), guest.close()])
-    await sms.close()
+  }, () => resources, async () => {
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const userIds = [owner.id, buyer.id]
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-  }
+  })
 })
