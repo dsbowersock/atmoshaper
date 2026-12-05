@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
-import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 import * as departurePolicy from "../lib/practice-departure-policy.ts"
 import { appointmentHandoffState } from "../lib/practice-departure-policy.ts"
 import { managePracticeHandover } from "../lib/practice-handover.ts"
@@ -161,7 +161,7 @@ test("removal and rejoining void the old nomination", async () => {
 })
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
-const { listPracticeAppointmentChanges, proposePracticeAppointmentChange, updatePracticeAppointmentHandoff } = createCompiledModuleLoader(import.meta.url)(
+const { listPracticeAppointmentChanges, proposePracticeAppointmentChange, updatePracticeAppointmentHandoff } = createAppointmentPilotModuleLoader(import.meta.url)(
   departureSource, "lib/practice-departures.ts", {
     "./practice-departure-policy": departurePolicy,
     "./practice-departure-capability": {},

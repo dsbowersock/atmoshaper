@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("a practice owner corrects an incomplete variant and reopens the saved service catalog choices", async ({ page, context, browser, baseURL }) => {
@@ -259,4 +260,190 @@ test("a practice owner corrects an incomplete variant and reopens the saved serv
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: owner.id } })
   }
+})
+
+test("provider-specific service offers keep the accepted price and timing after a catalog edit", async ({ page, browser, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Service offers browser QA needs a base URL.")
+  test.setTimeout(180_000)
+
+  const run = randomUUID()
+  const practiceId = `service-offers-${run}`
+  const people = ["Alex Provider", "Casey Provider"].map((name, index) => ({
+    id: `offer-provider-${index}-${run}`, email: `offer-provider-${index}-${run}@example.invalid`, name, authSessionVersion: 0,
+  }))
+  const [alex, casey] = people
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const dayOfWeek = new Date(`${date}T15:00:00Z`).getUTCDay()
+  const mobile = testInfo.project.name === "mobile-chromium"
+  const visitors: BrowserContext[] = []
+
+  const variant = (index: number) => page.getByRole("group", { name: `Variant ${index}`, exact: true })
+  const offer = async (index: number, name: string, minutes: string, price: string, provider: string) => {
+    const row = variant(index)
+    await row.getByLabel("Variant name", { exact: true }).fill(name)
+    const duration = row.getByRole("group", { name: "Service duration" })
+    await duration.getByLabel("Hours").fill("0")
+    await duration.getByLabel("Minutes").fill(minutes)
+    await row.getByLabel("Price (USD)", { exact: true }).fill(price)
+    const providers = row.getByRole("group", { name: "Providers for this variant" })
+    await providers.getByRole("checkbox", { name: provider }).check()
+  }
+  async function selectTime(buyer: Page, label: RegExp) {
+    const picker = buyer.getByRole("button", { name: "Choose availability date" })
+    const day = buyer.locator(`[data-public-booking-day="${date}"]`)
+    const dateChoice = buyer.locator(`[role="gridcell"][data-day="${date}"] button`)
+    const slot = buyer.locator(`[data-public-booking-times="${date}"]`).getByRole("button", { name: label })
+    await expect(async () => {
+      // Refreshing available times can replace the active mobile day and its buttons.
+      if (!await day.isVisible()) {
+        if (!await dateChoice.isVisible()) await picker.click({ timeout: 1_000 })
+        await dateChoice.click({ timeout: 1_000 })
+      }
+      await expect(slot).toBeVisible({ timeout: 1_000 })
+      if (await slot.getAttribute("aria-pressed") !== "true") await slot.click({ timeout: 1_000 })
+      await expect(slot).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 })
+    }).toPass({ timeout: 12_000 })
+  }
+
+  await withBrowserFixtureCleanup(async () => {
+    const visitor = await browser.newContext({ viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile, locale: "en-US", timezoneId: "UTC" })
+    visitors.push(visitor)
+    const buyer = await visitor.newPage()
+    await prisma.$transaction(async (tx) => {
+      for (const person of people) await tx.user.create({ data: {
+        ...person, emailVerified: new Date(),
+        legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+          documentKey: key, documentVersion: version,
+        })) },
+      } })
+      await tx.membershipSubscription.create({ data: {
+        userId: alex.id, stripeSubscriptionId: `offer-sub-${run}`, stripeCustomerId: `offer-customer-${run}`,
+        membershipLevel: "SUPPORTER", status: "active", currentPeriodEnd: new Date(Date.now() + 3_600_000),
+      } })
+      await tx.practice.create({ data: {
+        id: practiceId, slug: practiceId, name: "Service offers practice", timezone: "UTC",
+        bookingPolicy: { create: {
+          enabled: false, approvalMode: "AUTO_CONFIRM", publicRosterConfigured: true, teamSequencingEnabled: false, anyProviderEnabled: false,
+        } },
+        memberships: { create: [{ userId: alex.id, role: "OWNER" }, { userId: casey.id, role: "THERAPIST" }] },
+        providerBookingPolicies: { create: people.map(({ id, name }, index) => ({
+          providerUserId: id, displayLabel: name, practitionerSlug: index === 0 ? "alex" : "casey", publiclyBookable: true,
+        })) },
+        availabilityRules: { create: people.map(({ id }) => ({
+          therapistId: id, dayOfWeek, startMinute: 900, endMinute: 1080, timezone: "UTC",
+        })) },
+      } })
+    })
+
+    await installSignedInSessionCookie(page.context(), baseURL, alex)
+    const newService = `/calendar/services/new?practice=${practiceId}`
+    await page.goto(newService)
+    await page.getByLabel("Service name", { exact: true }).fill("Therapeutic massage")
+    await page.getByRole("searchbox", { name: "Category (optional)" }).fill("Bodywork")
+    await page.getByRole("button", { name: "Create category “Bodywork”" }).click()
+    await offer(1, "Focused", "30", "65", alex.name)
+    await page.getByRole("button", { name: "Add variant", exact: true }).click()
+    await offer(2, "Extended", "45", "85", casey.name)
+    await page.getByRole("button", { name: "Create service" }).click()
+    await expect(page.getByRole("button", { name: "Update service" })).toBeVisible()
+    const massageEditor = page.url()
+
+    await page.goto(newService)
+    await page.getByLabel("Service name", { exact: true }).fill("Assisted stretch")
+    await page.getByRole("searchbox", { name: "Category (optional)" }).fill("Bodywork")
+    await page.getByRole("list", { name: "Category suggestions" }).getByRole("button", { name: "Bodywork", exact: true }).click()
+    await page.getByLabel("Booking role").selectOption("ADD_ON")
+    await offer(1, "Stretch finish", "15", "12", casey.name)
+    await page.getByRole("button", { name: "Add variant", exact: true }).click()
+    await offer(2, "Private stretch", "15", "20", casey.name)
+    await variant(2).getByRole("checkbox", { name: "Hide from client booking" }).check()
+    await page.getByRole("button", { name: "Create service" }).click()
+    await expect(page.getByRole("status").filter({ hasText: /^Bodywork$/ })).toBeVisible()
+
+    await page.goto(`/calendar/booking?practice=${practiceId}&tab=public-page`)
+    await page.getByRole("button", { name: "Publish booking page", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Unpublish booking page" })).toBeVisible()
+
+    await buyer.goto(`/book/${practiceId}/therapists/alex`)
+    await expect(buyer.getByRole("button", { name: /Focused · 30 min · \$65.00/ })).toBeVisible()
+    await expect(buyer.getByRole("button", { name: /Extended · 45 min/ })).toHaveCount(0)
+    await expect(buyer.getByRole("button", { name: /Stretch finish/ })).toHaveCount(0)
+
+    const ordinaryBooking = async (email: string) => {
+      await buyer.goto(`/book/${practiceId}`)
+      await buyer.getByRole("button", { name: /Focused · 30 min · \$65.00/ }).click()
+      await expect(buyer.getByRole("button", { name: /Stretch finish/ })).toHaveCount(0)
+      await buyer.getByRole("button", { name: /Extended · 45 min · \$85.00/ }).click()
+      await expect(buyer.getByRole("button", { name: /Private stretch/ })).toHaveCount(0)
+      await buyer.getByRole("button", { name: /Stretch finish.*15 min · \$12.00/ }).click()
+      await buyer.getByRole("button", { name: "Continue", exact: true }).click()
+      await buyer.getByLabel("Name", { exact: true }).fill("Service offer visitor")
+      await buyer.getByLabel("Email", { exact: true }).fill(email)
+      await buyer.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+      await buyer.getByRole("button", { name: "Choose time", exact: true }).click()
+    }
+
+    await ordinaryBooking(`offer-buyer-${run}@example.invalid`)
+    await selectTime(buyer, /^3:00\sPM–4:00\sPM$/)
+    await expect(buyer.getByText("Casey Provider · $85.00", { exact: true })).toBeVisible()
+    await expect(buyer.getByText("Visit total $97.00", { exact: true })).toBeVisible()
+    await buyer.getByRole("button", { name: "Book selected time" }).click()
+    const receipt = buyer.getByRole("status").filter({ hasText: "Appointment confirmed" })
+    await expect(receipt).toBeVisible()
+    const management = await receipt.getByRole("link", { name: "Manage booking" }).getAttribute("href")
+    if (!management) throw new Error("Expected the accepted visit to have a management link.")
+
+    await ordinaryBooking(`offer-second-buyer-${run}@example.invalid`)
+    await selectTime(buyer, /^4:00\sPM–5:00\sPM$/)
+    await expect(buyer.getByText("Visit total $97.00", { exact: true })).toBeVisible()
+
+    await page.goto(massageEditor)
+    const extended = variant(2)
+    await expect(extended.getByRole("checkbox", { name: casey.name })).toBeChecked()
+    await extended.getByLabel("Price (USD)", { exact: true }).fill("105")
+    const editorPost = page.waitForResponse((response) => response.request().method() === "POST"
+      && new URL(response.url()).pathname === new URL(massageEditor).pathname)
+    await page.getByRole("button", { name: "Update service" }).click()
+    expect((await editorPost).ok()).toBe(true)
+    await expect(extended.getByLabel("Price (USD)", { exact: true })).toHaveValue("105")
+
+    // The same available time is rejected until the buyer reviews the new price.
+    await buyer.getByRole("button", { name: "Book selected time" }).click()
+    await expect(buyer.getByText(/selected appointment is no longer available/).first()).toBeVisible()
+    await buyer.getByRole("button", { name: "Refresh times" }).click()
+    await selectTime(buyer, /^4:00\sPM–5:00\sPM$/)
+    await expect(buyer.getByText("Visit total $117.00", { exact: true })).toBeVisible()
+    await buyer.getByRole("button", { name: "Book selected time" }).click()
+    await expect(receipt).toBeVisible()
+
+    await page.goto(massageEditor)
+    await extended.getByLabel("Variant name", { exact: true }).fill("Revised extended")
+    await extended.getByRole("group", { name: "Service duration" }).getByLabel("Minutes").fill("50")
+    const timingPost = page.waitForResponse((response) => response.request().method() === "POST"
+      && new URL(response.url()).pathname === new URL(massageEditor).pathname)
+    await page.getByRole("button", { name: "Update service" }).click()
+    expect((await timingPost).ok()).toBe(true)
+    await page.reload()
+    await expect(extended.getByLabel("Variant name", { exact: true })).toHaveValue("Revised extended")
+    await expect(extended.getByRole("group", { name: "Service duration" }).getByLabel("Minutes")).toHaveValue("50")
+
+    await buyer.goto(management)
+    const accepted = buyer.locator("li").filter({ hasText: "Therapeutic massage · Extended" })
+    await expect(accepted).toContainText("$85.00")
+    await expect(accepted).toContainText(/Finish .*3:45/)
+    await expect(buyer.locator("li").filter({ hasText: "Assisted stretch · Stretch finish" })).toContainText("$12.00")
+
+    await page.goto(`/calendar?practice=${practiceId}&date=${date}`)
+    await page.getByRole("button", { name: "View Only me" }).click()
+    await page.getByRole("menuitem", { name: "Combined" }).click()
+    await expect(page.locator(".fc-event").filter({ hasText: "Therapeutic massage" })).toHaveCount(2)
+    await expect(page.locator(".fc-event").filter({ hasText: "Assisted stretch" })).toHaveCount(2)
+  }, () => visitors, async () => {
+    await prisma.calendarEvent.deleteMany({ where: { practiceId } })
+    await prisma.practice.deleteMany({ where: { id: practiceId } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: people.map(({ id }) => id) } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: alex.id } })
+    await prisma.user.deleteMany({ where: { id: { in: people.map(({ id }) => id) } } })
+  })
 })

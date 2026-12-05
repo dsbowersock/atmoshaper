@@ -31,6 +31,11 @@ function fixture(options = {}) {
   const actionModule = load(source, "app/calendar/actions/cancel-personal.ts", {
     "server-only": {}, "@/lib/prisma": { prisma },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCalendarBlockRelease: async () => [],
+      queueWaitlistCapacityRelease: async () => null,
+    },
+    "@/lib/booking-waitlist-mail": {},
     "@/lib/calendar-sync-service": { pushCalendarEventToGoogleBestEffort: async (id) => {
       assert.equal(committed, true); assert.equal(id, snapshot.id); calls.push("google")
       return options.googleFailure ? { pushed: false, error: "Calendar sync failed." } : { deleted: true }
@@ -45,6 +50,7 @@ function fixture(options = {}) {
     } },
     "./revalidation": { revalidateCalendarRoutes: () => calls.push("revalidate") },
     "./access": {
+      assertCalendarLocationChange: async () => {},
       THERAPIST_ROLES: ["OWNER", "THERAPIST"], currentUserId: async () => actor,
       fieldString: (data, key) => String(data.get(key) ?? ""),
       assertPracticeAccess: async () => ({ role: options.role ?? "THERAPIST" }),

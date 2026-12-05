@@ -61,8 +61,9 @@ describe("calendar booking settings schema and route surface", () => {
   })
 
   it("organizes booking settings into tabs and exposes public booking links", () => {
-    assert.match(bookingSettingsPage, /Tabs defaultValue=\{query\?\.tab === "public-page" \? "public-page" : "booking-rules"\}/)
+    assert.match(bookingSettingsPage, /Tabs defaultValue=\{query\?\.tab === "public-page"[\s\S]*?"booking-rules"\}/)
     assert.match(bookingSettingsPage, /TabsTrigger value="public-page"/)
+    assert.match(bookingSettingsPage, /TabsTrigger value="locations"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="providers"/)
     assert.match(bookingSettingsPage, /TabsTrigger value="capacity"/)
     assert.match(bookingSettingsPage, /PublicBookingLinkCard/)
@@ -90,7 +91,7 @@ describe("calendar booking settings schema and route surface", () => {
     assert.match(bookingPicker, /\/register\?callbackUrl=/)
     assert.match(bookingPicker, /Continue as guest/)
     assert.match(publicBookingPage, /AccountRequiredCard bookingPath/)
-    assert.match(publicBookingPage, /primaryServices\.length > 0 && providerPreferences\.length === 0 && publiclyBookableProviders\.length > 0 && !viewerUserId/)
+    assert.match(publicBookingPage, /primaryServices\.length > 0 && guestPrimaries\.length === 0 && !viewerUserId/)
     assert.match(publicBookingPage, /\/register\?callbackUrl=/)
     assert.match(loginForm, /const requestedCallbackUrl = searchParams\.get\("callbackUrl"\)/)
     assert.match(loginForm, /isRegistrationLegalAcceptancePath\(requestedCallbackUrl\)/)
@@ -203,7 +204,7 @@ describe("calendar booking settings schema and route surface", () => {
     assert.match(bookingPicker, /day\.slots\.map/)
     assert.match(bookingPicker, /aria-pressed=\{selected\}/)
     assert.match(bookingPicker, /aria-pressed=\{requestedPressureLevel === level\}/)
-    assert.match(bookingPicker, /aria-pressed=\{provider\.id === preferredProviderId\}/)
+    assert.match(bookingPicker, /aria-pressed=\{provider\.id === currentProviderId\}/)
     assert.match(bookingPicker, /rounded-none border-x-0/)
     assert.match(bookingPicker, /overflow-hidden border-y/)
     assert.match(bookingPicker, /data-public-booking-day/)

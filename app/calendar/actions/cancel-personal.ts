@@ -1,5 +1,9 @@
 import "server-only"
 
+import { after } from "next/server"
+import { captureWaitlistCalendarBlockRelease, queueWaitlistCapacityRelease } from "@/lib/booking-waitlist-openings"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
+
 import { prisma } from "@/lib/prisma"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
@@ -7,7 +11,7 @@ import { redirect } from "next/navigation"
 import { lockAppointmentSchedulingRows } from "./availability"
 import { writeCalendarAuditAndNotifications } from "./audit"
 import { revalidateCalendarRoutes } from "./revalidation"
-import { THERAPIST_ROLES, assertPracticeAccess, currentUserId, fieldString } from "./access"
+import { THERAPIST_ROLES, assertCalendarLocationChange, assertPracticeAccess, currentUserId, fieldString } from "./access"
 
 const CANCEL_EVENT_INCLUDE = { practice: { select: { slug: true } }, personalBlock: true } as const
 
@@ -46,11 +50,13 @@ export async function cancelPersonalEvent(formData: FormData) {
   assertCancellationAccess(membership.role, userId, snapshot)
   const ownerUserId = snapshot.ownerUserId!
 
-  await prisma.$transaction(async (tx) => {
+  const releaseId = await prisma.$transaction(async (tx) => {
     await lockAppointmentSchedulingRows(tx, {
       practiceId: snapshot.practiceId, therapistId: ownerUserId, resourceIds: [],
       startsAt: snapshot.startsAt, endsAt: snapshot.endsAt, eventIds: [snapshot.id],
+      operator: { userId, roles: THERAPIST_ROLES },
     })
+    await assertCalendarLocationChange(tx, snapshot.practiceId, userId, null)
     const event = await tx.calendarEvent.findUnique({ where: { id: eventId }, include: CANCEL_EVENT_INCLUDE })
     const currentMembership = await tx.practiceMembership.findUnique({
       where: { practiceId_userId: { practiceId: snapshot.practiceId, userId } },
@@ -63,8 +69,9 @@ export async function cancelPersonalEvent(formData: FormData) {
     }
     assertCancellationAccess(currentMembership?.role, userId, event)
     // Repeated cancellation keeps one audit entry while allowing an owned Google removal to finish.
-    if (event.status === "CANCELLED") return
+    if (event.status === "CANCELLED") return null
     if (event.status !== "ACTIVE") throw new Error("This personal block can no longer be cancelled.")
+    const released = await captureWaitlistCalendarBlockRelease(tx, eventId)
     const changed = await tx.calendarEvent.updateMany({
       where: { id: eventId, practiceId: snapshot.practiceId, ownerUserId, kind: "PERSONAL", status: "ACTIVE",
         startsAt: snapshot.startsAt, endsAt: snapshot.endsAt },
@@ -76,9 +83,11 @@ export async function cancelPersonalEvent(formData: FormData) {
       action: "PERSONAL_CANCELLED", recipientUserIds: ownerUserId === userId ? [] : [ownerUserId],
       payload: { status: "CANCELLED" },
     })
+    return queueWaitlistCapacityRelease(tx, eventId, released)
   })
 
   const syncResult = await pushCalendarEventToGoogleBestEffort(eventId)
+  if (releaseId) after(() => dispatchWaitlistCancellationReleases([releaseId]))
   revalidateCalendarRoutes(snapshot.practice.slug)
   const googleFailed = Boolean(syncResult && "error" in syncResult)
   redirect(`/calendar/availability?block=cancelled${googleFailed ? "&google=error" : ""}&practice=${encodeURIComponent(snapshot.practiceId)}`)

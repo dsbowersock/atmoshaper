@@ -1,6 +1,7 @@
 import "server-only"
 
 import type { AppointmentNoShowFee, Prisma } from "@prisma/client"
+import { allowsCalendarLocation } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { canStartAppointmentPilotPayment, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { buildSavedCardCharge } from "./provider-contracts"
@@ -28,7 +29,8 @@ export async function squareFeeMerchantAccess(appointment: FeeAppointment, userI
   const scope = originalSquareFee(appointment)
   if (!scope || !hasOriginalFeeContext(appointment)) return null
   const member = await feeCalendarRole(userId, appointment.practiceId, db)
-  if (!member || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
+  if (!member || !allowsCalendarLocation(member.access.view, appointment.fixedLocationId ?? null)
+    || (member.role === "THERAPIST" && appointment.therapistId !== userId)) return null
   const merchant = await db.practiceSquareMerchant.findFirst({
     where: { id: scope.hold.merchantRef, practiceId: scope.merchantPracticeId, merchantId: scope.hold.merchantAccountId,
       mode: scope.hold.livemode ? "production" : "sandbox" },

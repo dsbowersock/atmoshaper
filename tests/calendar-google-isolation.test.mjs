@@ -10,6 +10,8 @@ import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const serviceSource = await readFile(new URL("../lib/calendar-sync-service.ts", import.meta.url), "utf8")
+const calendarLockSource = await readFile(new URL("../lib/practitioner-calendar-lock.ts", import.meta.url), "utf8")
+const calendarLock = load(calendarLockSource, "lib/practitioner-calendar-lock.ts", { "server-only": {} })
 const routeSource = await readFile(new URL("../app/api/calendar/google/callback/route.ts", import.meta.url), "utf8")
 const connectSource = await readFile(new URL("../app/api/calendar/google/connect/route.ts", import.meta.url), "utf8")
 const actionsSource = await readFile(new URL("../app/calendar/sync/actions.ts", import.meta.url), "utf8")
@@ -29,9 +31,15 @@ it("serializes source selection with calendar busy checks and imports after comm
     "@/lib/calendar-sync-access": { assertGoogleCalendarSyncAccess: async () => {} },
     "@/lib/calendar-sync-constants": constants,
     "@/lib/calendar-sync-service": { syncGoogleConnectionSources: async ({ connectionId }) => calls.push(["import", connectionId]) },
+    "@/lib/practitioner-calendar-lock": calendarLock,
     "@/lib/prisma": { prisma: {
       async $transaction(callback) {
         await callback({
+          async $executeRaw(parts, ...parameters) {
+            assert.match(parts.join(" "), /"PractitionerCalendarRevision".*ON CONFLICT.*"revision" \+ 1/s)
+            assert.deepEqual(parameters, ["user-a"])
+            calls.push(["revision"])
+          },
           async $queryRaw(parts, ...parameters) {
             assert.match(parts.join(" "), /"CalendarConnection".*"provider" = 'GOOGLE'.*"status" = 'ACTIVE'.*FOR UPDATE/s)
             assert.deepEqual(parameters, ["connection", "user-a"])
@@ -60,7 +68,7 @@ it("serializes source selection with calendar busy checks and imports after comm
   form.append("sourceId", "unowned")
   await google.saveGoogleCalendarSourceSelectionAction(form)
   assert.deepEqual(calls, [
-    ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
+    ["revision"], ["lock"], ["sources"], ["owned-selected", true], ["owned-unselected", false],
     ["commit"], ["import", "connection"], ["redirect", "/calendar/sync?google=saved"],
   ])
 })
@@ -171,6 +179,7 @@ describe("Google disconnect creation-intent boundary", () => {
         "@/lib/calendar-sync-access": {},
         "@/lib/calendar-sync-constants": constants,
         "@/lib/calendar-sync-service": {},
+        "@/lib/practitioner-calendar-lock": calendarLock,
         "@/lib/prisma": { prisma: { calendarConnection: { deleteMany: async ({ where }) => {
           const index = rows.findIndex((item) => matchesConnectionWhere(item, where))
           if (index < 0) return { count: 0 }
@@ -321,10 +330,14 @@ describe("AtmoShaper Google calendar discovery", () => {
  */
 function serviceFixture(fixture, existing = null, historical = []) {
   const calls = []
-  const state = { connection: existing, historical, sources: [], eventLinks: [], existingEventLinks: [], busyBlocks: [], transactions: [], runs: [] }
+  const state = { connection: existing, historical, sources: [], eventLinks: [], existingEventLinks: [], busyBlocks: [], busyWrites: [], transactions: [], runs: [] }
   let revision = 0
   const db = {
     $queryRaw: async () => { calls.push("user-lock") },
+    $executeRaw: async (parts, userId) => {
+      assert.match(parts.join(" "), /INSERT INTO "PractitionerCalendarRevision"/)
+      state.busyWrites.push(["revision", userId])
+    },
     calendarConnection: {
       findMany: async () => [...state.historical, ...(state.connection ? [state.connection] : [])],
       findUnique: async () => state.connection ? { ...state.connection, sources: state.sources } : null,
@@ -348,7 +361,10 @@ function serviceFixture(fixture, existing = null, historical = []) {
       },
       update: async ({ where, data }) => Object.assign(state.sources.find((item) => item.id === where.id), data),
     },
-    externalCalendarBusyBlock: { upsert: async ({ create }) => state.busyBlocks.push(create) },
+    externalCalendarBusyBlock: { upsert: async ({ create }) => {
+      state.busyBlocks.push(create)
+      state.busyWrites.push(["busy-block", create.ownerUserId])
+    } },
     calendarSyncRun: {
       create: async ({ data }) => { const run = { id: `run-${state.runs.length}`, ...data }; state.runs.push(run); return run },
       update: async ({ where, data }) => Object.assign(state.runs.find((run) => run.id === where.id), data),
@@ -379,6 +395,7 @@ function serviceFixture(fixture, existing = null, historical = []) {
     "./google-calendar-adapter.ts": { createGoogleCalendarAdapter: () => fixture.adapter, GoogleCalendarConnectionError },
     "./calendar-sync-normalization.ts": normalization,
     "./prisma.ts": { prisma: db },
+    "./practitioner-calendar-lock.ts": calendarLock,
   })
   return { service, calls, state, db }
 }
@@ -713,6 +730,7 @@ describe("Google callback and service coexistence seam", () => {
     const { service, state } = serviceFixture(google)
     await service.connectGoogleCalendar({ userId: "user-a", token, adapter: google.adapter })
     assert.equal(state.busyBlocks.length, 1)
+    assert.deepEqual(state.busyWrites, [["revision", "user-a"], ["busy-block", "user-a"]])
     assert.equal(state.busyBlocks[0].providerCalendarId, "primary-calendar")
     for (const field of ["summary", "description", "location", "clientName", "notes"]) assert.equal(state.busyBlocks[0][field], undefined)
     await service.pushCalendarEventToGoogle("event-a", google.adapter)

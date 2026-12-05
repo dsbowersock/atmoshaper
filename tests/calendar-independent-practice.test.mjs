@@ -1,3 +1,6 @@
+import { appointmentSeriesPath } from "../lib/appointment-series-display.ts"
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
 import { readFile } from "node:fs/promises"
@@ -8,12 +11,18 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { jsx, jsxs } from "react/jsx-runtime"
 import { loadAppointmentPilotAccess, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import * as waitlist from "../lib/booking-waitlist.ts"
+import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as calendar from "../lib/calendar.js"
 import * as flows from "../lib/calendar-flows.js"
 import * as membership from "../lib/membership.js"
 import * as catalog from "../lib/service-catalog.js"
+import * as appointmentProgress from "../lib/appointment-progress.js"
+import * as creditCancellation from "../lib/practice-payments/booking-credit-cancellation.ts"
 import * as calendarPreferences from "../lib/calendar-preferences.js"
+import * as savedViews from "../lib/calendar-saved-views.ts"
 import * as calendarWorkspace from "../lib/calendar-workspace.js"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const pilotAccess = loadAppointmentPilotAccess()
@@ -31,14 +40,16 @@ class Redirect extends Error {}
 const navigation = { redirect(path) { throw new Redirect(path) } }
 
 /** Synthetic persistence and session boundaries for the real authenticated setup action. */
-function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [], teamRole = existingOwner ? "OWNER" : "THERAPIST" } = {}) {
+function fixture({ signedIn = true, profileFailure = false, existingOwner = false, existingFounder = null, selfFounded = false, subscriptions = [],
+  teamRole = existingOwner ? "OWNER" : "THERAPIST", calendarAccessOverride } = {}) {
   const getCurrentSession = async () => signedIn ? { user: { id: actorId } } : null
   let state = {
     practices: [{ id: teamId, name: "Example Team", slug: "example-team", publicBookingSlug: "existing-public-booking",
       bookingPaymentMode: null, createdById: existingFounder }],
-    memberships: [{ userId: actorId, practiceId: teamId, role: teamRole },
+    memberships: [{ userId: actorId, practiceId: teamId, role: teamRole, calendarAccessOverride },
       { userId: otherId, practiceId: teamId, role: "OWNER" }],
     profiles: { [actorId]: { therapistName: "Previous profile", licenseNumber: "EXAMPLE-LICENSE" } },
+    availability: [],
   }
   if (selfFounded) {
     state.practices.push({ id: "self-founded", name: "Example Solo", slug: "example-solo",
@@ -55,12 +66,19 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   const repository = (data) => ({
     ...readEntitlements,
     $queryRaw: async () => [],
+    bookingWaitlistTimedReservation: { findMany: async () => [] },
     practiceMembership: {
+      findUnique: async ({ where: { practiceId_userId: where } }) => matches(data.memberships, where)[0] ?? null,
+      findFirst: async ({ where: { role, ...where } }) => matches(data.memberships, where).find((row) => role.in.includes(row.role)) ?? null,
       findMany: async ({ where }) => matches(data.memberships, where).map((row) => ({
         ...row, practice: data.practices.find(({ id }) => id === row.practiceId),
       })),
       count: async ({ where }) => matches(data.memberships, where).length,
     },
+    therapistAvailabilityRule: { create: async ({ data: rule }) => {
+      data.availability.push(rule)
+      return { id: "new-rule" }
+    } },
     practice: {
       findUnique: async ({ where }) => matches(data.practices, where)[0] ?? null,
       update: async ({ where: { memberships, ...where }, data: update }) => {
@@ -117,22 +135,43 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   }
   const access = load(accessSource, "app/calendar/actions/access.ts", {
     "server-only": {}, "next/navigation": navigation, "@/auth": { getCurrentSession },
-    "@/lib/prisma": { prisma }, "@/lib/calendar-flows": flows,
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma }, "@/lib/calendar-flows": flows,
   })
   const setup = load(source, "app/calendar/actions/setup.ts", {
     "server-only": {}, "next/navigation": navigation, "next/cache": { revalidatePath() {} },
     "@/lib/prisma": { prisma }, "@/lib/calendar": calendar, "@/lib/membership": membership,
+    "@/lib/calendar-location-permissions": calendarPermissions,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
-    "@/lib/independent-practice-setup": selection,
+    "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/booking-waitlist-working-hours": { captureWaitlistWorkingHours: async () => [], queueWaitlistWorkingHoursRelease: async () => null },
+    "@/lib/booking-waitlist-mail": {},
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,
   })
   const actions = load(actionsSource, "app/calendar/actions.ts", {
     "./actions/setup": setup, "./actions/booking": {}, "./actions/public-booking": {}, "./actions/preferences": {},
-    "./actions/events": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
+    "./actions/events": {}, "./actions/appointment-series": {}, "./actions/services": {}, "./actions/reschedule": {}, "./actions/cancel-personal": {},
     "@/lib/service-variant-editor": {},
   })
-  return { prisma, actions, getCurrentSession, get state() { return structuredClone(state) } }
+  return { prisma, access, actions, getCurrentSession, get state() { return structuredClone(state) } }
 }
+
+test("availability rules require view and change access to unassigned Calendar work", async () => {
+  const unassigned = { allLocations: false, locationIds: ["venue"], unassigned: true }
+  const assignedOnly = { ...unassigned, unassigned: false }
+  const data = new FormData()
+  for (const [key, value] of Object.entries({
+    practiceId: teamId, therapistId: actorId, dayOfWeek: "1", startTime: "09:00", endTime: "10:00",
+  })) data.set(key, value)
+  for (const calendarAccessOverride of [{ view: assignedOnly, change: unassigned }, { view: unassigned, change: assignedOnly }]) {
+    const app = fixture({ calendarAccessOverride })
+    await assert.rejects(app.actions.createAvailabilityRuleAction(data),
+      { message: "You need access to view and change unassigned Calendar items to edit availability." })
+    assert.deepEqual(app.state.availability, [])
+  }
+  const app = fixture({ calendarAccessOverride: { view: unassigned, change: unassigned } })
+  await app.actions.createAvailabilityRuleAction(data)
+  assert.deepEqual(app.state.availability, [{ practiceId: teamId, therapistId: actorId, dayOfWeek: 1, startMinute: 540, endMinute: 600 }])
+})
 
 function form(fields = {}) {
   const input = new FormData()
@@ -225,14 +264,24 @@ function fixturePage(app) {
     "next/link": (props) => jsx("a", props),
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
     "@/app/calendar/actions": app.actions,
-    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: app.prisma },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/appointment-progress": appointmentProgress,
+    "@/lib/practice-payments/booking-credit-cancellation": creditCancellation,
     "@/lib/calendar-preferences": calendarPreferences,
+    "@/lib/calendar-saved-views": savedViews,
+    "@/lib/calendar-saved-view-options": { loadSavedCalendarViewOptions: async (_db, _practiceId, _scope, providers) => ({
+      providers, locations: [], resources: [],
+    }) },
     "@/lib/calendar-workspace": calendarWorkspace,
+    "@/lib/appointment-series-display": { appointmentSeriesPath },
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/practice-departure-calendar": { listTransferredPracticeCalendarAppointments },
     "@/lib/calendar-flows": flows,
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
     "@/lib/independent-practice-setup": selection,
+    "./actions/access": app.access,
     "@/components/ui/app-surface": { AppSurface: ({ title, children }) => jsx("main", { children: [title, children] }) },
     "@/components/ui/button": { Button: button },
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
@@ -256,9 +305,11 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "next/link": (props) => jsx("a", props),
     "@/app/calendar/actions": app.actions,
     "@/lib/rsc-session": { getCurrentRscSession: app.getCurrentSession },
-    "@/lib/prisma": { prisma: app.prisma },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: { ...app.prisma, practiceFixedLocation: { findMany: async () => [] } } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/practice-payments/booking-prepayment": bookingPrepayment,
     "@/lib/practice-payments/booking-prepayment-service": { sweepExpiredBookingPrepayments: sweep },
+    "@/lib/booking-waitlist": waitlist,
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/components/ui/app-surface": {
       AppSurface: ({ title, description }) => jsx("div", { children: [title, description] }),
@@ -268,6 +319,8 @@ async function requestsFixturePage(app, sweep = async () => {}) {
     "@/components/ui/card": { Card: container, CardHeader: container, CardTitle: container, CardDescription: container, CardContent: container },
     "@/components/ui/input": {},
     "@/components/ui/label": {},
+    "@/lib/booking-waitlist-staff": { withdrawableWaitlistOpeningWhere: () => ({}) },
+    "./waitlist-opening-controls": {},
     "../calendar-operator-shell": { CalendarOperatorShell: container },
   }).default
 }

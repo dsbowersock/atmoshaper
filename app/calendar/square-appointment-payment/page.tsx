@@ -1,3 +1,8 @@
+import { BookingCreditReceiptSummary } from "@/app/book/booking-credit-choice"
+import { bookingCreditReceipt } from "@/lib/practice-payments/booking-credits"
+import { AppointmentRefundPanel } from "../appointment-refund-panel"
+import { FixedLocationDetails } from "@/app/book/fixed-location-details"
+import { bookedFixedLocation } from "@/lib/fixed-practice-locations"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { AppSurface } from "@/components/ui/app-surface"
@@ -8,6 +13,7 @@ import { getCurrentRscSession } from "@/lib/rsc-session"
 import { listSquareAppointments, loadSquareAppointment, locateSquareReturn, squareAppointmentQuote } from "@/lib/practice-payments/square-appointment-service"
 import { CARD_RESERVE_POLICY, cardReserveQuote } from "@/lib/practice-payments/booking-card-reserve"
 import { currentSquareCardHold, originalSquareCardHold } from "@/lib/practice-payments/booking-card-square"
+import { BOOKING_DEPOSIT_POLICY } from "@/lib/practice-payments/booking-prepayment"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { NO_SHOW_FEE_PAYMENT_PATH } from "@/lib/practice-payments/no-show-fee-review"
 import { prisma } from "@/lib/prisma"
@@ -49,7 +55,7 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     return <AppSurface title="Square appointment payments">
       <Link className="underline" href="/calendar">Back to Calendar</Link>
       {rows.length ? <ul className="space-y-3">{rows.map((row) => <li key={row.id}>
-        <Link className="underline" href={paymentHref(row.id)}>{row.originalMerchantLabel} · {date(row.startsAt, row.practice.timezone)}</Link>
+        <Link className="underline" href={paymentHref(row.id)}>{row.originalMerchantLabel} · {date(row.startsAt, row.bookingTimezone ?? row.practice.timezone)}</Link>
         {row.squarePayment?.paidAt ? <span> · Paid</span> : row.squarePayment?.orderCanceledAt && <span> · Checkout canceled</span>}
       </li>)}</ul> : <p>You have no Square appointment payments to review.</p>}
       {(page > 1 || hasOlder) && <nav aria-label="Appointment payment pages" className="flex gap-4">
@@ -64,7 +70,14 @@ export default async function SquareAppointmentPayment({ searchParams }: {
   const hold = appointment.bookingGroup?.prepayment
   const originalHold = hold?.paymentProvider === "SQUARE" && !practiceId
   const cardHold = originalHold && hold.policyVersion === CARD_RESERVE_POLICY
-  if (originalHold && hold.anchorAppointmentId !== appointment.id && hold.state !== "CONFIRMED") redirect(paymentHref(hold.anchorAppointmentId))
+  const depositHold = hold?.paymentProvider === "SQUARE" && hold.policyVersion === BOOKING_DEPOSIT_POLICY ? hold : null
+  if (originalHold && hold.anchorAppointmentId !== appointment.id && (depositHold || hold.state !== "CONFIRMED")) {
+    redirect(paymentHref(hold.anchorAppointmentId))
+  }
+  // Only the anchor carries the grouped Square receipt. Show the terms frozen with that hold.
+  const deposit = depositHold?.anchorAppointmentId === appointment.id && depositHold.depositTotalCents != null
+    ? { totalCents: depositHold.depositTotalCents, amountCents: depositHold.amountCents,
+        balanceCents: depositHold.depositTotalCents - depositHold.amountCents, location: depositHold.squareLocationName } : null
   const consent = cardHold && hold.anchorAppointmentId === appointment.id
     ? await prisma.bookingCardConsent.findUnique({ where: { bookingGroupId: hold.bookingGroupId } }) : null
   const cardRows = consent ? await prisma.appointment.findMany({
@@ -72,8 +85,9 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     orderBy: { bookingGroupOrder: "asc" },
     select: { servicePriceCents: true, serviceCurrency: true, originalSquareMerchantId: true },
   }) : []
+  const waitlistFeeWaived = Boolean(consent?.waitlistFeeWaiverOpeningId)
   const cardQuote = consent && cardReserveQuote(cardRows.map((row) => ({ amountCents: row.servicePriceCents,
-    currency: row.serviceCurrency, merchantRef: row.originalSquareMerchantId })), consent)
+    currency: row.serviceCurrency, merchantRef: row.originalSquareMerchantId })), consent, waitlistFeeWaived)
   const showCard = cardHold && consent?.sellerName && cardQuote && currentSquareCardHold(hold, merchant, config, consent.sellerName)
     && hold.squareLocationId && hold.squareLocationName
     && { locationId: hold.squareLocationId, locationName: hold.squareLocationName, sellerName: consent.sellerName }
@@ -83,32 +97,48 @@ export default async function SquareAppointmentPayment({ searchParams }: {
     select: { id: true, serviceName: true },
   }) : []
   const receipt = appointment.squarePayment
+  const credit = appointment.bookingGroup?.creditRedemption
   const checkoutPending = receipt?.dispatchStartedAt && !receipt.paidAt && !receipt.orderCanceledAt
   const statusLabel = receipt?.checkoutUrl ? "Check payment status"
     : receipt?.checkoutSearchCursor || receipt?.checkoutSearchOffset ? "Continue looking for the original checkout"
       : "Check for the original Square Checkout"
   const quote = config.enabled && squareAppointmentQuote(appointment, merchant, Boolean(practiceId))
-  const amountCents = receipt?.amountCents ?? (quote ? quote.amountCents : !cardHold && originalHold ? hold.amountCents : null)
-  return <AppSurface title={practiceId ? "Collect appointment payment" : cardHold ? "Card to reserve" : "Appointment payment"} description={date(appointment.startsAt, appointment.practice.timezone)}>
+  const amountCents = receipt?.amountCents ?? deposit?.amountCents ?? (quote ? quote.amountCents : !cardHold && originalHold ? hold.amountCents : null)
+  const cancelled = appointment.status === "CANCELLED"
+  const location = bookedFixedLocation(appointment)
+  return <AppSurface title={deposit ? "Appointment deposit" : practiceId ? "Collect appointment payment" : cardHold ? "Card to reserve" : "Appointment payment"} description={date(appointment.startsAt, appointment.bookingTimezone ?? appointment.practice.timezone)}>
     <div className="space-y-4">
       <Link className="underline" href={practiceId ? calendarPracticeHref(SQUARE_RECEPTION_PATH, practiceId) : SQUARE_PAYMENT_PATH}>
         {practiceId ? "Back to Square reception payments" : "All Square appointment payments"}
       </Link>
+      {location && <FixedLocationDetails location={location} />}
       {practiceId && <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>}
+      {credit?.giftState && <BookingCreditReceiptSummary credit={bookingCreditReceipt(credit)} remainderPaid={Boolean(receipt?.paidAt)} />}
       <dl className="space-y-2">
         <div><dt className="font-medium">Collecting business</dt><dd>{receipt?.sellerName ?? appointment.originalMerchantLabel}</dd></div>
-        {amountCents !== null && <div><dt className="font-medium">{receipt?.paidAt ? "Amount paid" : "Appointment amount"}</dt>
+        {deposit?.location && <div><dt className="font-medium">Square location</dt><dd>{deposit.location}</dd></div>}
+        {deposit && <div><dt className="font-medium">Booking total</dt><dd>{money.format(deposit.totalCents / 100)}</dd></div>}
+        {amountCents !== null && <div><dt className="font-medium">{deposit ? receipt?.paidAt ? "Deposit paid" : "Deposit"
+          : receipt?.paidAt ? "Amount paid" : credit?.giftState ? "Payment remainder" : "Appointment amount"}</dt>
           <dd>{money.format(amountCents / 100)}</dd></div>}
+        {deposit && <div><dt className="font-medium">{cancelled ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
+          <dd>{money.format(deposit.balanceCents / 100)}</dd></div>}
       </dl>
       {originalHold && hold.state === "AWAITING_APPROVAL" && <p role="status">The practice needs to approve your request before {cardHold ? "card setup" : "payment"} opens.</p>}
       {originalHold && hold.state === "AWAITING_PAYMENT" && hold.expiresAt && <p>
-        Complete {cardHold ? "card setup" : "payment"} before {date(hold.expiresAt, appointment.practice.timezone)} ({appointment.practice.timezone}) to confirm this booking.
+        Complete {cardHold ? "card setup" : deposit ? "the deposit payment" : "payment"} before {date(hold.expiresAt, appointment.practice.timezone)} ({appointment.practice.timezone}) to confirm this booking.
       </p>}
       {originalHold && hold.state === "RELEASED" && <p role="status">This booking hold ended. Choose another available time to book.</p>}
       {originalHold && hold.state === "PAID_REVIEW" && <p role="status">Square reported payment after the booking could no longer be confirmed. Contact the collecting business to review your payment.</p>}
       {practiceId && hold?.paymentProvider === "SQUARE" && hold.state === "PAID_REVIEW" && receipt?.paidAt
         && <p role="status">This late payment needs review by the collecting business. The booking hold ended.</p>}
-      {originalHold && hold.state === "CONFIRMED" && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
+      {originalHold && hold.state === "CONFIRMED" && (!deposit || appointment.status === "CONFIRMED")
+        && <p role="status">{cardHold ? "Square verified the saved card. Your booking is confirmed."
+          : deposit ? "Your booking is confirmed." : "Your prepaid booking is confirmed."}</p>}
+      {deposit && cancelled && <p role="status">This appointment was canceled.</p>}
+      {originalHold && (deposit || credit?.giftState) && (appointment.status === "REQUESTED" || appointment.status === "CONFIRMED")
+        && <Link className="underline" href={"/calendar/my-bookings?appointment=" + encodeURIComponent(appointment.id)}>Manage booking</Link>}
+      {waitlistFeeWaived && <p>Late cancellation and no-show fees are waived for this waitlist booking ($0.00).</p>}
       {showCardCheck && <form action={checkSquareBookingCardAction} className="space-y-2">
         <p role="status">Square has yet to verify the card. Check the original setup before continuing.</p>
         <input type="hidden" name="appointmentId" value={appointment.id} />
@@ -116,11 +146,15 @@ export default async function SquareAppointmentPayment({ searchParams }: {
       </form>}
       {showCard && !consent.dispatchStartedAt && <SquareCardReserveForm mode={config.mode} applicationId={config.applicationId}
         {...showCard} appointmentId={appointment.id} termsKey={consent.termsKey} sellerKey={hold.sellerIdentityKey}
-        maximumFee={money.format(cardQuote.maximumFeeCents / 100)} cancelHours={consent.cancelHours} graceMinutes={consent.graceMinutes} />}
+        waitlistFeeWaived={waitlistFeeWaived} maximumFee={money.format(cardQuote.maximumFeeCents / 100)} cancelHours={consent.cancelHours} graceMinutes={consent.graceMinutes} />}
       {status === "card-unavailable" && <p role="status">Square could not verify this card setup. Review the current setup status.</p>}
       {fees.map((fee) => <Link key={fee.id} className="block underline"
         href={NO_SHOW_FEE_PAYMENT_PATH + "?appointment=" + encodeURIComponent(fee.id)}>Review fee · {fee.serviceName ?? "Appointment"}</Link>)}
-      {receipt?.paidAt && <p role="status">Square confirmed payment to {receipt.sellerName}.</p>}
+      {receipt?.paidAt && <p role="status">{deposit
+        ? `Square confirmed a deposit of ${money.format(receipt.amountCents / 100)} to ${receipt.sellerName}.`
+        : `Square confirmed payment to ${receipt.sellerName}.`}</p>}
+      {practiceId && receipt?.paidAt && <AppointmentRefundPanel userId={userId} practiceId={practiceId}
+        appointmentId={appointment.id} provider="square" />}
       {receipt?.orderCanceledAt && !receipt.paidAt && <p role="status">Square confirmed the original checkout was canceled without payment.</p>}
       {checkoutPending && <p role="status">Square has yet to confirm this payment.</p>}
       {checkoutPending && <form action={checkSquareAppointmentStatus}>
@@ -141,7 +175,8 @@ export default async function SquareAppointmentPayment({ searchParams }: {
         <input type="hidden" name="merchantRef" value={quote.merchant.id} />
         <input type="hidden" name="sellerName" value={quote.merchant.sellerName} />
         <input type="hidden" name="locationName" value={quote.merchant.locationName} />
-        <Button type="submit">{receipt?.checkoutUrl ? "Return to Square Checkout" : practiceId ? "Open Square Checkout" : "Pay with Square"}</Button>
+        <Button type="submit">{receipt?.checkoutUrl ? "Return to Square Checkout" : practiceId ? "Open Square Checkout"
+          : deposit ? "Pay deposit with Square" : "Pay with Square"}</Button>
       </form>}
     </div>
   </AppSurface>

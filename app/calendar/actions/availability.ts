@@ -1,7 +1,8 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
-import { dateAtMinute } from "@/lib/calendar"
+import { timedResourceWindows, type ResourceBookingWindow } from "@/lib/calendar-resource-allocation.js"
+import { availabilityIntervalBounds, calendarDateCandidatesInRange } from "@/lib/calendar"
 import {
   availabilityRangeOverrideState,
   calendarDateParts,
@@ -9,15 +10,20 @@ import {
   resolveAvailabilityForDate,
 } from "@/lib/calendar-availability"
 import { assertNoExternalCalendarBusyConflict } from "@/lib/calendar-sync-conflicts"
+import { availabilityInTimeZone } from "@/lib/fixed-practice-locations"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
+import { elapsedBookingPrepaymentWhere } from "@/lib/practice-payments/booking-prepayment.js"
 import { sweepExpiredBookingPrepayments } from "@/lib/practice-payments/booking-prepayment-service"
 import { hasResourceConflict } from "@/lib/service-catalog"
+import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
 import { assertCanManageTherapistSchedule, lockCalendarOperatorAccess } from "./access"
 
 const ACTIVE_EVENT_STATUSES = ["REQUESTED", "CONFIRMED", "ACTIVE"] as const
 
 type CalendarDb = typeof prisma | Prisma.TransactionClient
+
+export class CalendarReservationConflictError extends Error {}
 
 export class OutsideProviderAvailabilityError extends Error {
   constructor(message = OUTSIDE_PROVIDER_AVAILABILITY_MESSAGE) {
@@ -26,18 +32,44 @@ export class OutsideProviderAvailabilityError extends Error {
   }
 }
 
+/** Only a recipient-verified exact claim passes its own notice ID to the shared conflict guards. */
+async function hasWaitlistReservationConflict(
+  db: CalendarDb,
+  scope: Prisma.BookingWaitlistTimedReservationWhereInput,
+  startsAt: Date,
+  endsAt: Date,
+  excludeWaitlistNoticeId?: string,
+) {
+  return Boolean(await db.bookingWaitlistTimedReservation.findFirst({
+    where: {
+      ...scope,
+      startsAt: { lt: endsAt },
+      endsAt: { gt: startsAt },
+      offer: activeWaitlistTimedOfferWhere(new Date()),
+      ...(excludeWaitlistNoticeId ? { noticeId: { not: excludeWaitlistNoticeId } } : {}),
+    },
+    select: { noticeId: true },
+  }))
+}
+
 export async function assertNoCalendarEventConflict({
   db = prisma,
   ownerUserId,
   startsAt,
   endsAt,
   excludeEventId,
+  excludeEventIds,
+  excludeWaitlistNoticeId,
+  preview = false,
 }: {
   db?: CalendarDb
   ownerUserId: string
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeEventIds?: readonly string[]
+  excludeWaitlistNoticeId?: string
+  preview?: boolean
 }) {
   const events = await db.calendarEvent.findMany({
     where: {
@@ -47,7 +79,10 @@ export async function assertNoCalendarEventConflict({
       kind: { not: "REMINDER" },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
-      ...(excludeEventId ? { id: { not: excludeEventId } } : {}),
+      // Review is read-only. A locked booking write sweeps these elapsed holds before rechecking.
+      ...(preview && { NOT: { appointment: { bookingGroup: { prepayment: elapsedBookingPrepaymentWhere(new Date()) } } } }),
+      ...(excludeEventIds?.length ? { id: { notIn: [...excludeEventIds] } }
+        : excludeEventId ? { id: { not: excludeEventId } } : {}),
     },
     select: {
       startsAt: true,
@@ -55,8 +90,9 @@ export async function assertNoCalendarEventConflict({
     },
   })
 
-  if (endsAt <= startsAt || events.length > 0) {
-    throw new Error("That calendar time is no longer available.")
+  if (endsAt <= startsAt || events.length > 0
+    || await hasWaitlistReservationConflict(db, { ownerUserId }, startsAt, endsAt, excludeWaitlistNoticeId)) {
+    throw new CalendarReservationConflictError("That calendar time is no longer available.")
   }
 
   await assertNoExternalCalendarBusyConflict({
@@ -73,12 +109,16 @@ export async function assertNoResourceConflict({
   startsAt,
   endsAt,
   excludeEventId,
+  excludeEventIds,
+  excludeWaitlistNoticeId,
 }: {
   db?: CalendarDb
   resourceIds: string[]
   startsAt: Date
   endsAt: Date
   excludeEventId?: string
+  excludeEventIds?: readonly string[]
+  excludeWaitlistNoticeId?: string
 }) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   if (uniqueResourceIds.length === 0) return
@@ -88,7 +128,8 @@ export async function assertNoResourceConflict({
       resourceId: { in: uniqueResourceIds },
       startsAt: { lt: endsAt },
       endsAt: { gt: startsAt },
-      ...(excludeEventId ? { eventId: { not: excludeEventId } } : {}),
+      ...(excludeEventIds?.length ? { eventId: { notIn: [...excludeEventIds] } }
+        : excludeEventId ? { eventId: { not: excludeEventId } } : {}),
       // The source booking remains as history after the departure releases its room.
       event: { OR: [
         { appointment: null },
@@ -101,8 +142,37 @@ export async function assertNoResourceConflict({
   })
 
   if (hasResourceConflict({ resourceIds: uniqueResourceIds, startsAt, endsAt, existingBookings })) {
-    throw new Error("A required room or resource is no longer available.")
+    throw new CalendarReservationConflictError("A required room or resource is no longer available.")
   }
+
+  const holds = await db.bookingWaitlistTimedReservation.findMany({
+    where: {
+      resourceIds: { hasSome: uniqueResourceIds },
+      startsAt: { lt: endsAt }, endsAt: { gt: startsAt },
+      offer: activeWaitlistTimedOfferWhere(new Date()),
+      ...(excludeWaitlistNoticeId ? { noticeId: { not: excludeWaitlistNoticeId } } : {}),
+    },
+    select: { resourceIds: true, startsAt: true, endsAt: true, resourceWindows: true },
+  })
+  if (holds.flatMap(timedResourceWindows).some((window) => uniqueResourceIds.includes(window.resourceId)
+    && window.startsAt < endsAt && window.endsAt > startsAt)) {
+    throw new CalendarReservationConflictError("A required room or resource is no longer available.")
+  }
+}
+
+/** Keep bulk checks for resources with identical windows; check each phase at its own boundaries. */
+export async function assertNoResourceWindowConflict(
+  args: Omit<Parameters<typeof assertNoResourceConflict>[0], "resourceIds" | "startsAt" | "endsAt">
+    & { windows: ResourceBookingWindow[] },
+) {
+  const byWindow = new Map<string, { startsAt: Date; endsAt: Date; resourceIds: string[] }>()
+  for (const { resourceId, startsAt, endsAt } of args.windows) {
+    const key = `${+startsAt}:${+endsAt}`
+    const entry = byWindow.get(key) ?? { startsAt, endsAt, resourceIds: [] }
+    entry.resourceIds.push(resourceId)
+    byWindow.set(key, entry)
+  }
+  for (const interval of byWindow.values()) await assertNoResourceConflict({ ...args, ...interval })
 }
 
 export async function assertProviderAvailability({
@@ -113,6 +183,7 @@ export async function assertProviderAvailability({
   endsAt,
   timezone,
   allowOutsideAvailability = false,
+  spanLocalDays = false,
 }: {
   db?: CalendarDb
   practiceId: string
@@ -121,14 +192,19 @@ export async function assertProviderAvailability({
   endsAt: Date
   timezone: string
   allowOutsideAvailability?: boolean
+  spanLocalDays?: boolean
 }) {
   const { date } = calendarDateParts(startsAt, timezone)
-  const dayStart = dateAtMinute(date, 0, timezone)
-  const nextDayStart = dateAtMinute(date, 24 * 60, timezone)
-
-  if (endsAt > nextDayStart) {
-    throw new Error("Calendar events must stay within one local availability day.")
+  const dayBounds = availabilityIntervalBounds(date, { startMinute: 0, endMinute: 1440 }, timezone)
+  if (!spanLocalDays && !dayBounds.some((range) => range.startsAt <= startsAt && range.endsAt >= endsAt)) {
+    throw new CalendarReservationConflictError("Calendar events must stay within one local availability day.")
   }
+  const overrideRanges = spanLocalDays
+    ? calendarDateCandidatesInRange(startsAt, endsAt).flatMap((localDate) => {
+        const ranges = availabilityIntervalBounds(localDate, { startMinute: 0, endMinute: 1440 }, timezone)
+        return ranges.some((range) => range.startsAt < endsAt && range.endsAt > startsAt) ? ranges : []
+      })
+    : dayBounds
 
   const [weeklyRules, schedules, overrides] = await Promise.all([
     db.therapistAvailabilityRule.findMany({
@@ -144,18 +220,15 @@ export async function assertProviderAvailability({
       where: {
         practiceId,
         therapistId,
-        date: {
-          gte: dayStart,
-          lt: nextDayStart,
-        },
+        OR: overrideRanges.map(({ startsAt, endsAt }) => ({ date: { gte: startsAt, lt: endsAt } })),
       },
       include: { intervals: true },
       orderBy: { createdAt: "asc" },
     }),
   ])
 
-  const availability = resolveAvailabilityForDate({
-    date,
+  const resolveDay = (localDate: string) => resolveAvailabilityForDate({
+    date: localDate,
     weeklyRules,
     schedules: schedules.map((schedule) => ({
       active: schedule.active,
@@ -164,14 +237,22 @@ export async function assertProviderAvailability({
       intervals: schedule.intervals,
     })),
     overrides: overrides.map((override) => ({
-      date: override.date,
+      date: calendarDateParts(override.date, timezone).date,
       kind: override.kind,
       intervals: override.intervals,
     })),
   })
 
+  // Fixed venues may span practice-local midnight. A deliberate staff override still skips the hours check.
+  if (spanLocalDays) {
+    if (!allowOutsideAvailability && !availabilityInTimeZone(timezone, (localDate) => resolveDay(localDate).intervals)(startsAt, endsAt)) {
+      throw new OutsideProviderAvailabilityError()
+    }
+    return
+  }
+
   const availabilityState = availabilityRangeOverrideState({
-    availability,
+    availability: resolveDay(date),
     date,
     timeZone: timezone,
     startsAt,
@@ -199,13 +280,13 @@ export async function sweepAppointmentSchedulingPrepayments(tx: Prisma.Transacti
   } } } })
 }
 
-/** Match prepayment review and Google sync by locking selected busy sources before event rows. */
+/** Match prepayment review and external calendar sync by locking selected busy sources before event rows. */
 export async function lockAppointmentSchedulingBusySources(tx: Prisma.TransactionClient, therapistIds: string[]) {
   const owners = [...new Set(therapistIds)]
   if (owners.length === 0) return
   await tx.$queryRaw(Prisma.sql`
     SELECT id FROM "CalendarConnection"
-    WHERE "userId" IN (${Prisma.join(owners)}) AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'
+    WHERE "userId" IN (${Prisma.join(owners)}) AND "status" = 'ACTIVE'
     ORDER BY id FOR UPDATE
   `)
 }
@@ -219,6 +300,8 @@ export async function lockAppointmentSchedulingRows(
     resourceIds,
     startsAt,
     endsAt,
+    prepaymentSlots = [{ startsAt, endsAt }],
+    lockSlots = [{ startsAt, endsAt }],
     eventIds = [],
     practitionerLocked = false,
     sequenceLocksHeld = false,
@@ -230,6 +313,8 @@ export async function lockAppointmentSchedulingRows(
     resourceIds: string[]
     startsAt: Date
     endsAt: Date
+    prepaymentSlots?: Array<{ startsAt: Date; endsAt: Date }>
+    lockSlots?: Array<{ startsAt: Date; endsAt: Date }>
     eventIds?: string[]
     practitionerLocked?: boolean
     sequenceLocksHeld?: boolean
@@ -239,6 +324,10 @@ export async function lockAppointmentSchedulingRows(
 ) {
   const uniqueResourceIds = [...new Set(resourceIds.filter(Boolean))]
   const uniqueEventIds = [...new Set(eventIds.filter(Boolean))]
+  // A moved occurrence can land far from its original slot. Lock its actual dates instead of the gap.
+  const overlaps = (startColumn: Prisma.Sql, endColumn: Prisma.Sql) => Prisma.join(lockSlots.map((slot) =>
+    Prisma.sql`(${startColumn} < ${slot.endsAt} AND ${endColumn} > ${slot.startsAt})`), " OR ")
+  const calendarOverlap = overlaps(Prisma.sql`"startsAt"`, Prisma.sql`"endsAt"`)
 
   if (!practitionerLocked) await lockPractitionerCalendar(tx, [therapistId])
 
@@ -248,7 +337,10 @@ export async function lockAppointmentSchedulingRows(
   }
 
   if (!sequenceLocksHeld) {
-    await sweepAppointmentSchedulingPrepayments(tx, [{ therapistId, resourceIds: uniqueResourceIds, startsAt, endsAt }])
+    // A series locks its bounded span but only sweeps prepayments at its actual sessions.
+    await sweepAppointmentSchedulingPrepayments(tx, prepaymentSlots.map((slot) => ({
+      ...slot, therapistId, resourceIds: uniqueResourceIds,
+    })))
   }
   const memberships = await tx.$queryRaw<Array<{ role: string }>>`
     SELECT role::text AS role
@@ -325,8 +417,7 @@ export async function lockAppointmentSchedulingRows(
           AND "blocksAvailability" = true
           AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
           AND "kind" <> 'REMINDER'
-          AND "startsAt" < ${endsAt}
-          AND "endsAt" > ${startsAt}
+          AND (${calendarOverlap})
         )
       ORDER BY id
       FOR UPDATE
@@ -339,8 +430,7 @@ export async function lockAppointmentSchedulingRows(
         AND "blocksAvailability" = true
         AND "status" IN ('REQUESTED', 'CONFIRMED', 'ACTIVE')
         AND "kind" <> 'REMINDER'
-        AND "startsAt" < ${endsAt}
-        AND "endsAt" > ${startsAt}
+        AND (${calendarOverlap})
       ORDER BY id
       FOR UPDATE
     `
@@ -354,27 +444,33 @@ export async function lockAppointmentSchedulingRows(
     WHERE b."ownerUserId" = ${therapistId}
       AND b."status" = 'BUSY'
       AND c."status" = 'ACTIVE'
-      AND b."startsAt" < ${endsAt}
-      AND b."endsAt" > ${startsAt}
+      AND (${overlaps(Prisma.sql`b."startsAt"`, Prisma.sql`b."endsAt"`)})
     ORDER BY b.id
     FOR UPDATE OF b
   `
 
   if (uniqueResourceIds.length === 0) return
 
-  await tx.$queryRaw(Prisma.sql`
-    SELECT id
-    FROM "CalendarResource"
-    WHERE id IN (${Prisma.join(uniqueResourceIds)})
-    ORDER BY id
-    FOR UPDATE
-  `)
+  await lockCalendarResourceRows(tx, uniqueResourceIds)
   await tx.$queryRaw(Prisma.sql`
     SELECT id
     FROM "CalendarResourceBooking"
     WHERE "resourceId" IN (${Prisma.join(uniqueResourceIds)})
-      AND "startsAt" < ${endsAt}
-      AND "endsAt" > ${startsAt}
+      AND (${calendarOverlap})
+    ORDER BY id
+    FOR UPDATE
+  `)
+}
+
+
+/** Serialize claims for actual items, including unused candidates, in global ID order. */
+export async function lockCalendarResourceRows(tx: Prisma.TransactionClient, resourceIds: string[]) {
+  const uniqueResourceIds = [...new Set(resourceIds)]
+  if (uniqueResourceIds.length === 0) return
+  await tx.$queryRaw(Prisma.sql`
+    SELECT id
+    FROM "CalendarResource"
+    WHERE id IN (${Prisma.join(uniqueResourceIds)})
     ORDER BY id
     FOR UPDATE
   `)

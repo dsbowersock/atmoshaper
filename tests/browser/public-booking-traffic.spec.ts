@@ -66,7 +66,8 @@ function transpile(source: string) {
 async function buildPublicBookingFixtureBundle() {
   if (fixtureBundle) return fixtureBundle
 
-  fixtureRoot = mkdtempSync(path.join(tmpdir(), "massagelab-public-booking-traffic-"))
+  const bundleRoot = mkdtempSync(path.join(tmpdir(), "massagelab-public-booking-traffic-"))
+  fixtureRoot = bundleRoot
   const outputRoot = path.join(fixtureRoot, "dist")
   const pickerPath = path.join(fixtureRoot, "booking-picker.js")
   const statePath = path.join(fixtureRoot, "public-booking-state.js")
@@ -74,7 +75,6 @@ async function buildPublicBookingFixtureBundle() {
   const navigationPath = path.join(fixtureRoot, "navigation.js")
   const linkPath = path.join(fixtureRoot, "link.js")
   const uiPath = path.join(fixtureRoot, "ui.js")
-  const constantsPath = path.join(fixtureRoot, "constants.js")
   const utilsPath = path.join(fixtureRoot, "utils.js")
   const entryPath = path.join(fixtureRoot, "entry.js")
 
@@ -82,6 +82,23 @@ async function buildPublicBookingFixtureBundle() {
     path.join(projectRoot, "app/book/[practiceSlug]/booking-picker.tsx"),
     "utf8",
   )))
+  // Compile the picker's TypeScript dependencies into the same temporary fixture.
+  const sourceDependencies = {
+    "../fixed-location-details$": "app/book/fixed-location-details.tsx",
+    "../booking-credit-choice$": "app/book/booking-credit-choice.tsx",
+    "@/app/book/booking-attendee-fields$": "app/book/booking-attendee-fields.tsx",
+    "../appointment-notice-fields$": "app/book/appointment-notice-fields.tsx",
+    "./waitlist-notice-fields$": "app/book/[practiceSlug]/waitlist-notice-fields.tsx",
+    "@/lib/fixed-practice-locations$": "lib/fixed-practice-locations.ts",
+    "@/lib/mobile-practice-visits$": "lib/mobile-practice-visits.ts",
+    "@/lib/practice-payments/booking-credit-terms$": "lib/practice-payments/booking-credit-terms.ts",
+    "./booking-credit-cancellation.ts$": "lib/practice-payments/booking-credit-cancellation.ts",
+  }
+  const pickerDependencies = Object.fromEntries(Object.entries(sourceDependencies).map(([specifier, source]) => {
+    const compiledPath = path.join(bundleRoot, `${path.basename(source, path.extname(source))}.js`)
+    writeFileSync(compiledPath, transpile(readFileSync(path.join(projectRoot, source), "utf8")))
+    return [specifier, compiledPath]
+  }))
   writeFileSync(statePath, transpile(readFileSync(
     path.join(projectRoot, "app/calendar/actions/public-booking-state.ts"),
     "utf8",
@@ -161,7 +178,6 @@ async function buildPublicBookingFixtureBundle() {
       return React.createElement("button", { ...props, ref }, children);
     });
   `)
-  writeFileSync(constantsPath, "export const MAX_PUBLIC_ADD_ONS = 3;\n")
   writeFileSync(utilsPath, "export function cn(...values) { return values.filter(Boolean).join(' '); }\n")
   writeFileSync(entryPath, `
     import React from "react";
@@ -188,13 +204,18 @@ async function buildPublicBookingFixtureBundle() {
       durationMinutes,
       priceCents: 9000,
       currency: "USD",
+      providerIds: anyProvider ? ["provider-1", "provider-2"] : ["provider-1"],
     });
     const model = {
       practiceId: "practice-browser-qa",
       practiceSlug: "browser-qa",
       practiceName: "Browser QA Practice",
       timeZone: "UTC",
-      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false,
+      fixedLocations: params.get("fixedLocations") === "1" ? [
+        { id: "studio-east", name: "East studio", address: null, timezone: "UTC", weeklyHours: [] },
+        { id: "studio-west", name: "West studio", address: null, timezone: "UTC", weeklyHours: [] },
+      ] : undefined,
+      policy: { approvalMode: "AUTO_CONFIRM", anyProviderEnabled: true, requireClientAccount: false, teamSequencingEnabled: true,
         prepaymentPolicyVersion: params.get("prepayment") === "1" ? "full-prepayment-v1" : undefined },
       viewer: { isSignedIn: signedIn },
       primaryServices: [{
@@ -226,6 +247,9 @@ async function buildPublicBookingFixtureBundle() {
       resolve: {
         extensions: [".js"],
         alias: {
+          ...pickerDependencies,
+          "./fixed-practice-locations.ts$": pickerDependencies["@/lib/fixed-practice-locations$"],
+          "./calendar.js$": path.join(projectRoot, "lib/calendar.js"),
           "@/app/calendar/actions$": actionsPath,
           "@/app/calendar/actions/public-booking-state$": statePath,
           "@/components/ui/app-surface$": uiPath,
@@ -240,7 +264,8 @@ async function buildPublicBookingFixtureBundle() {
           "@/components/ui/separator$": uiPath,
           "@/lib/practice-payments/booking-prepayment$": path.join(projectRoot, "lib/practice-payments/booking-prepayment.js"),
           "@/lib/practice-payments/booking-card-reserve$": path.join(projectRoot, "lib/practice-payments/booking-card-reserve.js"),
-          "@/lib/public-booking-constants$": constantsPath,
+          "@/lib/practice-payments/domain$": path.join(projectRoot, "lib/practice-payments/domain.js"),
+          "@/lib/public-booking-constants$": path.join(projectRoot, "lib/public-booking-constants.js"),
           "@/lib/public-booking-picker$": path.join(projectRoot, "lib/public-booking-picker.js"),
           "@/lib/utils$": utilsPath,
           "next/link$": linkPath,
@@ -296,6 +321,7 @@ async function openFixture({
   anyProvider = false,
   merchant,
   prepayment = false,
+  fixedLocations = false,
   availability,
 }: {
   page: Page
@@ -304,6 +330,7 @@ async function openFixture({
   anyProvider?: boolean
   merchant?: keyof typeof merchantFixtures
   prepayment?: boolean
+  fixedLocations?: boolean
   availability: (route: Route, call: number) => Promise<void>
 }) {
   const bundle = await buildPublicBookingFixtureBundle()
@@ -333,6 +360,7 @@ async function openFixture({
 
   const params = new URLSearchParams({ signedIn: signedIn ? "1" : "0", preview: preview ? "1" : "0",
     anyProvider: anyProvider ? "1" : "0", prepayment: prepayment ? "1" : "0" })
+  if (fixedLocations) params.set("fixedLocations", "1")
   if (merchant) params.set("merchant", merchant)
   await page.goto(`${fixturePath}?${params}`, { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "Services and add-ons" })).toBeVisible()
@@ -543,6 +571,40 @@ test("availability honors Retry-After and 503 without automatic replay", async (
   expect(fixture.unexpectedRequests).toEqual([])
 })
 
+test("a pending booking keeps the submitted venue and receipt if the client tries to go back", async ({ page }) => {
+  await pauseClock(page)
+  const slot = option("2026-09-02T10:00:00.000Z")
+  await openFixture({ page, signedIn: true, fixedLocations: true,
+    availability: (route) => fulfillJson(route, 200, { options: [{ ...slot, fixedLocationId: "studio-east" }] }) })
+  await page.clock.fastForward(350)
+  await goToTimeStep(page, { signedIn: true })
+  await page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true }).click()
+  await setActionResponses(page, "booking", [{
+    delayMs: 1_000,
+    state: { status: "SUCCESS", redirectTo: "/book/browser-qa/success",
+      receipt: { startsAt: slot.startsAt, endsAt: slot.endsAt, confirmed: true,
+        location: { name: "East studio", address: null, timezone: "UTC", weeklyHours: [] } } },
+  }])
+  const bookingForm = page.locator('form:has(input[name="startsAt"])')
+  const requestId = await bookingForm.locator('input[name="requestId"]').inputValue()
+  await bookingForm.getByRole("button", { name: "Book selected time" }).click()
+  await expect(bookingForm).toHaveAttribute("aria-busy", "true")
+
+  const back = bookingForm.locator("..").getByRole("button", { name: "Back", exact: true })
+  if (await back.isEnabled()) {
+    await back.click()
+    await page.getByRole("button", { name: "Back", exact: true }).click()
+    await page.getByLabel("Booking location").selectOption("studio-west")
+  }
+
+  await page.clock.runFor(1_000)
+  await expect(page.getByRole("status").filter({ hasText: "Appointment confirmed" })).toContainText("East studio")
+  const { calls, pushes } = await actionSnapshot(page)
+  expect(calls).toHaveLength(1)
+  expect(calls[0].fields).toMatchObject({ requestId, fixedLocationId: "studio-east" })
+  expect(pushes).toEqual(["/book/browser-qa/success"])
+})
+
 test("guest booking keeps one request identity through pending and recovery, then rotates deliberately", async ({ page }) => {
   await pauseClock(page)
   const fixture = await openFixture({
@@ -664,7 +726,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   const time = page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })
   const book = page.getByRole("button", { name: "Book selected time" })
   await time.click()
-  await expect(page.getByText("QA Provider", { exact: true })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: /^QA Provider$/ })).toBeVisible()
   await book.click()
   await expect(page.getByRole("alert")).toHaveText("Refresh times and choose another appointment.")
   await expect(book).toBeDisabled()
@@ -675,6 +737,10 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   await expect(page.getByRole("status").filter({ hasText: "Updated times are still pending." })).toBeVisible()
   await expect(page.getByText(/No available time fits/)).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Join waitlist" })).toHaveCount(0)
+  await expect(time).toHaveCount(0)
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await page.getByRole("button", { name: "Choose time", exact: true }).click()
+  await expect(time).toHaveCount(0)
   await checkAgain.click()
   await page.clock.fastForward(350)
   await expect(time).toHaveCount(1)
@@ -682,7 +748,7 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   await expect(time).toHaveAttribute("aria-pressed", "false")
   await expect(page.getByRole("button", { name: "Request selected time" })).toBeDisabled()
   await time.click()
-  await expect(page.getByText("Other Provider", { exact: true })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Other Provider$/ })).toBeVisible()
   await checkAgain.click()
   await page.clock.fastForward(350)
   await expect(page.getByText("These times are sent as appointment requests.")).toBeVisible()
@@ -701,16 +767,17 @@ test("a stale appointment requires a fresh selection and submits the newly chose
   expect(fixture.unexpectedRequests).toEqual([])
 })
 
-test("signed-in waitlist path submits once without guest identity or external traffic", async ({ page }) => {
+test("signed-in clients can join the waitlist for a different window while a time is bookable", async ({ page }) => {
   await pauseClock(page)
   const fixture = await openFixture({
     page,
     signedIn: true,
-    availability: async (route) => fulfillJson(route, 200, { options: [] }),
+    availability: async (route) => fulfillJson(route, 200, { options: [option("2026-09-02T10:00:00.000Z")] }),
   })
   await page.clock.fastForward(350)
   await goToTimeStep(page, { signedIn: true })
   await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "10:00 AM–11:00 AM", exact: true })).toBeVisible()
   await setActionResponses(page, "waitlist", [{
     delayMs: 750,
     state: { status: "SUCCESS", redirectTo: "/book/browser-qa/waitlist" },
@@ -718,6 +785,8 @@ test("signed-in waitlist path submits once without guest identity or external tr
 
   const waitlistForm = page.locator('form:has(input[name="requestId"]):not(:has(input[name="startsAt"]))')
   const requestIdInput = waitlistForm.locator('input[name="requestId"]')
+  await waitlistForm.getByLabel("Window 1 starts").fill("2026-09-04T13:00")
+  await waitlistForm.getByLabel("Window 1 ends").fill("2026-09-04T17:00")
   const requestId = await requestIdInput.inputValue()
   await waitlistForm.getByRole("button", { name: "Join waitlist" }).click()
   await expect(waitlistForm).toHaveAttribute("aria-busy", "true")
@@ -732,6 +801,8 @@ test("signed-in waitlist path submits once without guest identity or external tr
   expect(snapshot.calls[0].fields.guestName).toBeUndefined()
   expect(snapshot.calls[0].fields.guestEmail).toBeUndefined()
   expect(snapshot.calls[0].fields.guestPhone).toBeUndefined()
+  expect(snapshot.calls[0].fields.windowStartsAt).toBe("2026-09-04T13:00")
+  expect(snapshot.calls[0].fields.windowEndsAt).toBe("2026-09-04T17:00")
   expect(snapshot.pushes).toEqual(["/book/browser-qa/waitlist"])
   expect(fixture.unexpectedRequests).toEqual([])
 })

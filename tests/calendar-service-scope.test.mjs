@@ -28,10 +28,22 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
         return [{ id: `category-${where.practiceId}`, name: `Category ${where.practiceId}`, parentId: null }]
       },
     },
+    calendarResourcePool: {
+      findMany: async ({ where }) => {
+        reads.push({ kind: "resource pools", where })
+        return [{ id: `pool-${where.practiceId}`, name: "Rooms" }]
+      },
+    },
     calendarResource: {
       findMany: async args => {
         reads.push({ kind: "resources", where: args.where })
         return [{ id: `room-${args.where.practiceId}`, name: "Room 1" }]
+      },
+    },
+    bookingPolicy: {
+      findUnique: async ({ where }) => {
+        reads.push({ kind: "booking-policy", where })
+        return null
       },
     },
     serviceType: {
@@ -48,6 +60,12 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
     "@/lib/rsc-session": { getCurrentRscSession: async () => anonymous ? null : { user: { id: userId } } },
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
     "@/lib/prisma": { prisma },
+    "@/lib/practice-payments/class-group-service": {
+      canPublishClassGroupPayment: async practiceId => {
+        reads.push({ kind: "class-payment-seller", where: { practiceId } })
+        return false
+      },
+    },
     "@/components/ui/app-surface": { AppInset: pass, AppSurface: props => createElement("section", { children: [props.title, props.description] }), appSurfaceClassName: "" },
     "@/components/ui/button": { Button: pass },
     "@/components/ui/input": { Input: pass },
@@ -57,6 +75,7 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
     "@/components/ui/card": { Card: pass, CardContent: pass, CardDescription: pass, CardHeader: pass, CardTitle: pass },
     "../calendar-operator-shell": { CalendarOperatorShell: pass },
     "../../calendar-operator-shell": { CalendarOperatorShell: pass },
+    "./class-form": { ClassForm: pass },
     "../service-form": { ServiceForm: props => createElement("service-form", props) },
   }).default
   const tree = renderFunctionComponents(await page({ searchParams: Promise.resolve({ practice }), params: Promise.resolve({ serviceId: service.id }) }))
@@ -64,7 +83,7 @@ async function fixture(file, { practice, anonymous = false, deny = false } = {})
 }
 
 for (const file of ["app/calendar/new/class/page.tsx", "app/calendar/new/personal/page.tsx"]) {
-  test(`${file} keeps the requested practice on a role-denied return link without catalog reads`, async () => {
+  test(`${file} keeps the requested practice on a role-denied return link without catalog or seller reads`, async () => {
     const { reads, tree } = await fixture(file, { practice: "b", deny: true })
     assert.deepEqual(reads.map(read => read.kind), ["membership"])
     assert.equal(findElement(tree, node => node.type === "a").props.href, "/calendar/new?practice=b")
@@ -83,6 +102,7 @@ for (const file of ["app/calendar/services/page.tsx", "app/calendar/services/new
       const { props } = findElement(tree, node => node.type === "service-form")
       assert.equal(props.practiceId, "b")
       assert.deepEqual(props.categories.map(choice => choice.id), ["category-b"])
+      assert.deepEqual(props.pools, [{ id: "pool-b", name: "Rooms" }])
       assert.deepEqual(props.resources, [{ id: "room-b", name: "Room 1" }])
     }
   })

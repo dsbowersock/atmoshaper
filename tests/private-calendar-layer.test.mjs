@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm"
 import { compileCommonJsModule, createElement, findElement, findElements, passThroughElement } from "./helpers/compiled-module.mjs"
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "../lib/private-calendar-layer.js"
 import { normalizeCalendarPreferences } from "../lib/calendar-preferences.js"
+import { matchesCalendarView } from "../lib/calendar-saved-views.ts"
 import * as display from "../lib/calendar-display.js"
 import { parsePersonalCalendarRequest } from "../lib/wellness-calendar-view.js"
 
@@ -94,15 +95,19 @@ test("a next page reporting sign-out or another actor clears the previously owne
   }
 })
 
-test("actual calendar hides disabled private sources and prevents their drag callback from scheduling writes", async () => {
+async function workspaceFixture() {
   const host = hooks(), writes = [], routes = [], FullCalendar = passThroughElement("full-calendar"), SourceControls = passThroughElement("sources")
+  const AppointmentProgressDialog = passThroughElement("appointment-progress")
   const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
   const deps = {
     react: host.api, "react/jsx-runtime": { jsx: createElement, jsxs: createElement }, "next/navigation": { useRouter: () => ({ push: (url) => routes.push(url) }) },
+    "next/link": { __esModule: true, default: passThroughElement("a") },
     "@fullcalendar/react": { __esModule: true, default: FullCalendar }, "@fullcalendar/daygrid": {}, "@fullcalendar/timegrid": {}, "@fullcalendar/interaction": {}, "lucide-react": pass,
     "@/app/calendar/actions": { rescheduleCalendarEventAction: (input) => writes.push(input), saveCalendarPreferencesAction: (input) => writes.push(input) },
     "@/components/wellness/use-private-calendar-layer": { usePrivateCalendarLayer: ({ enabled }) => ({ key: "current", data: enabled ? data(["private"]) : null, loading: false, error: null }) },
     "@/components/wellness/private-calendar-record-details": pass, "@/lib/private-calendar-layer": { buildPrivateCalendarEvents, isPrivateCalendarEvent }, "./calendar-source-controls": { CalendarSourceControls: SourceControls },
+    "./saved-calendar-views": pass, "@/lib/calendar-saved-views": { matchesCalendarView },
+    "@/lib/appointment-progress": {}, "./appointment-progress-dialog": { AppointmentProgressDialog }, "./mobile-visit-calendar-details": pass,
     "@/lib/calendar-display": display, "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
   }
   for (const name of ["badge", "button", "calendar", "card", "dropdown-menu", "input", "label", "popover", "select", "toggle-control"]) deps[`@/components/ui/${name}`] = pass
@@ -113,13 +118,19 @@ test("actual calendar hides disabled private sources and prevents their drag cal
   const calendar = () => findElement(tree, (node) => node.type === FullCalendar).props
   const sources = () => findElement(tree, (node) => node.type === SourceControls).props
   const toolbar = () => findElement(tree, (node) => node.type?.name === "CalendarToolbarControls").props
+  return { props, FullCalendar, AppointmentProgressDialog, writes, routes, render, calendar, sources, toolbar, get tree() { return tree } }
+}
+
+test("actual calendar hides disabled private sources and prevents their drag callback from scheduling writes", async () => {
+  const view = await workspaceFixture()
+  const { FullCalendar, writes, routes, render, calendar, sources, toolbar } = view
   render(); assert.equal(calendar().events.length, 1)
-  assert.equal(findElements(tree,(node)=>node.type===FullCalendar).length,2)
+  assert.equal(findElements(view.tree,(node)=>node.type===FullCalendar).length,2)
   const viewedDate=new Date(2027,0,15,23,0,0)
   calendar().datesSet({start:new Date("2027-01-01"),end:new Date("2027-02-01"),view:{title:"January 2027",calendar:{getDate:()=>viewedDate}}});render()
   sources().changeScope("together"); render()
   assert.equal(calendar().events.length, 2)
-  assert.equal(findElements(tree,(node)=>node.type===FullCalendar).length,1)
+  assert.equal(findElements(view.tree,(node)=>node.type===FullCalendar).length,1)
   assert.equal(calendar().initialDate,viewedDate)
   let reverted = false
   calendar().eventDrop({ event: { id: "private:record:private", start: new Date(start), end: new Date(end) }, revert: () => { reverted = true } })
@@ -140,6 +151,82 @@ test("actual calendar hides disabled private sources and prevents their drag cal
   assert.equal(routes.length,1)
   const target=new URL(routes[0],"https://example.test").searchParams
   assert.equal(target.get("practice"),"practice-b");assert.equal(target.get("view"),"practice");assert.equal(target.get("date"),"2027-01-15")
+})
+
+test("a late appointment outcome leaves the newly opened appointment dialog available", async () => {
+  const view = await workspaceFixture()
+  const events = ["Appointment A", "Appointment B"].map((title, index) => ({
+    id: `appointment-${index}`, start, end, title,
+    extendedProps: { ownerUserId: "owner-a", appointmentProgress: { state: "SCHEDULED" } },
+  }))
+  view.props.events = events
+  view.props.preferences.showCancelledEvents = false
+  view.render()
+  const focus = []
+  view.toolbar().todayButton.current = { focus: () => focus.push("calendar") }
+  const open = (event) => {
+    const grid = view.calendar()
+    assert.equal(findElement(grid.eventContent({ event }), (node) => node.type === "button"), null)
+    const attributes = new Map()
+    const el = { isConnected: true, setAttribute: (key, value) => attributes.set(key, value), focus: () => focus.push(event.id) }
+    grid.eventDidMount({ event, el })
+    assert.equal(attributes.get("role"), "button")
+    assert.equal(attributes.get("aria-label"), `Appointment progress for ${event.title}`)
+    grid.eventClick({ event, el, jsEvent: { preventDefault() {} } })
+    view.render()
+    return el
+  }
+  const dialog = () => findElement(view.tree, (node) => node.type === view.AppointmentProgressDialog)?.props
+
+  open(events[0])
+  dialog().restoreFocus()
+  assert.deepEqual(focus, [events[0].id])
+  const closeFirst = dialog().close
+  closeFirst()
+  view.render()
+  const secondTrigger = open(events[1])
+  closeFirst()
+  view.render()
+  assert.equal(dialog().eventId, events[1].id)
+  dialog().restoreFocus(true)
+  secondTrigger.isConnected = false
+  dialog().restoreFocus()
+  assert.deepEqual(focus, [events[0].id, "calendar", "calendar"])
+  dialog().close()
+  view.render()
+  assert.equal(dialog(), undefined)
+})
+
+test("an open appointment dialog offers no-show recording when the scheduled start arrives", async () => {
+  const host = hooks()
+  const button = passThroughElement("button")
+  const pass = new Proxy({}, { get: (_target, key) => passThroughElement(String(key)) })
+  const noShowFrom = "2027-03-09T17:00:00.000Z"
+  let now = Date.parse(noShowFrom) - 1_000
+  let timer
+  const { AppointmentProgressDialog } = compile(await readFile(new URL("../app/calendar/appointment-progress-dialog.tsx", import.meta.url), "utf8"), "appointment-progress-dialog.tsx", {
+    react: host.api, "react/jsx-runtime": { jsx: createElement, jsxs: createElement },
+    "next/link": { __esModule: true, default: passThroughElement("a") },
+    "@/components/ui/button": { Button: button }, "@/components/ui/dialog": pass,
+    "@/lib/appointment-progress": { appointmentProgressLabel: () => "Scheduled" },
+    "./actions/appointment-progress": {}, "@/app/book/booking-credit-choice": pass, "./mobile-visit-calendar-details": pass,
+  }, { Date: { now: () => now, parse: Date.parse }, window: {
+    setTimeout(callback, delay) { timer = { callback, delay }; return 1 }, clearTimeout() {},
+  } })
+  const render = () => {
+    host.begin()
+    const tree = AppointmentProgressDialog({
+      progress: { state: "SCHEDULED", noShowFrom, creditCancellation: { cancellationHours: 12, ordinary: true, late: false, noShow: false } },
+      title: "Exact credit booking", eventId: "appointment", practiceId: "practice", close() {}, restoreFocus() {},
+    })
+    host.commit()
+    return findElement(tree, (node) => node.type === button && node.props.children === "Record no-show")
+  }
+  assert.equal(render(), null)
+  assert.equal(timer.delay, 1_000)
+  now += timer.delay
+  timer.callback()
+  assert.ok(render())
 })
 
 test("every creation entry binds a chosen practice to the authenticated actor and existing eligible roles", async () => {

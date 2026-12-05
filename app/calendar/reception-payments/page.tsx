@@ -1,3 +1,4 @@
+import { AppointmentRefundPanel } from "../appointment-refund-panel"
 import { SQUARE_PAYMENT_PATH, SQUARE_RECEPTION_PATH, squareConfig } from "@/lib/practice-payments/square-appointment-provider"
 import { loadSquareAppointment } from "@/lib/practice-payments/square-appointment-service"
 import Link from "next/link"
@@ -61,9 +62,13 @@ export default async function ReceptionPayments({ searchParams }: {
     if (!appointment) notFound()
     const hold = paymentRequiredHold(appointment)
     if (hold && (hold.anchorAppointmentId !== appointment.id || !appointment.stripePayment?.paidAt)) notFound()
+    const depositTotal = hold?.depositTotalCents
+    const depositBalance = hold && depositTotal != null ? depositTotal - hold.amountCents : null
     const payment = appointment.stripePayment
     const attempt = payment?.attempts[0]
-    const amount = payment?.amountCents ?? appointmentStripeAmount(appointment)
+    const credit = appointment.bookingGroup?.creditRedemption
+    const amount = payment?.amountCents ?? (credit?.giftState && credit.serviceAmountCents !== null
+      ? credit.serviceAmountCents - credit.amountCents : credit ? null : appointmentStripeAmount(appointment))
     const outstanding = !payment?.paidAt && (attempt?.state === "PENDING" || (attempt?.state === "RESERVED" && Boolean(attempt.dispatchStartedAt)))
     const quote = config && appointmentStripeQuote(appointment, true)
     const seller = config && quote && await confirmedAppointmentStripeSeller(appointment, quote, config).catch(() => null)
@@ -75,10 +80,14 @@ export default async function ReceptionPayments({ searchParams }: {
         <p>{appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"}</p>
         <dl className="space-y-2">
           <div><dt className="font-medium">Collecting business</dt><dd>{appointment.originalMerchantLabel || "Unavailable"}</dd></div>
-          <div><dt className="font-medium">{payment?.paidAt ? "Amount paid" : "Appointment amount"}</dt>
+          <div><dt className="font-medium">{payment?.paidAt ? depositBalance !== null ? "Deposit paid" : "Amount paid" : credit?.giftState ? "Payment remainder" : "Appointment amount"}</dt>
             <dd>{amount === null ? "Unavailable" : money.format(amount / 100)}</dd></div>
+          {depositBalance !== null && <div><dt className="font-medium">{appointment.status === "CANCELLED" ? "Original remaining balance" : "Remaining balance at the appointment"}</dt>
+            <dd>{money.format(depositBalance / 100)}</dd></div>}
         </dl>
         {payment?.paidAt && <p role="status">Stripe confirmed payment{payment.sellerName ? " to " + payment.sellerName : ""}.</p>}
+        {payment?.paidAt && <AppointmentRefundPanel userId={userId} practiceId={practiceId}
+          appointmentId={appointment.id} provider="stripe" />}
         {hold?.state === "PAID_REVIEW" && <p role="status">Payment needs merchant review. The booking hold was released.</p>}
         {outstanding && <p role="status">Stripe has yet to confirm the outcome of Checkout.</p>}
         {!payment?.paidAt && check && outstanding && <Link className="underline" href={check}>Check payment with Stripe</Link>}
@@ -164,7 +173,7 @@ export default async function ReceptionPayments({ searchParams }: {
             <Link className="underline" href={receptionHref(practiceId, appointment.id)}>
               {appointment.practiceClient.displayName} · {appointment.serviceName || "Appointment"} · {dateLabel(appointment.startsAt)}
             </Link>
-            <p>{appointment.originalMerchantLabel || "Collecting business unavailable"}{appointment.stripePayment?.paidAt ? " · Paid" : ""}</p>
+            <p>{appointment.originalMerchantLabel || "Collecting business unavailable"}{appointment.stripePayment?.paidAt ? appointment.bookingPrepaymentAnchor?.depositTotalCents != null ? " · Deposit paid" : " · Paid" : ""}</p>
           </li>)}</ul>}
         {(page > 1 || collection.hasOlder || (merchantReviews && merchantReviews.hasOlder)) && <nav aria-label="Reception payment pages" className="flex gap-4">
           {page > 1 && <Link className="underline" href={pageHref(page - 1)}>Newer appointments</Link>}

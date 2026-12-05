@@ -21,6 +21,54 @@ import {
   resolveCiBrowserQaLaneProjects,
 } from "./browser/ci-lanes.mjs"
 import { isHeldRouteTeardownCancellation } from "./browser/held-route-teardown.ts"
+import { withBrowserFixtureCleanup } from "./browser/browser-fixture-cleanup.ts"
+
+test("browser fixture cleanup retains the test failure and attempts every teardown step", async () => {
+  const primary = new Error("journey assertion failed")
+  const contextError = new Error("browser context failed to close")
+  const databaseError = new Error("database fixture could not be removed")
+  const observed = []
+
+  await assert.rejects(withBrowserFixtureCleanup(async () => {
+    observed.push("journey")
+    throw primary
+  }, () => [
+    { async close() { observed.push("context"); throw contextError } },
+    { async close() { observed.push("provider") } },
+  ], async () => {
+    observed.push("database")
+    throw databaseError
+  }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [primary, contextError, databaseError])
+    return true
+  })
+  assert.deepEqual(observed, ["journey", "context", "provider", "database"])
+  for (const expected of [primary, contextError]) {
+    await assert.rejects(withBrowserFixtureCleanup(async () => {
+      if (expected === primary) throw primary
+    }, () => [{ async close() { if (expected === contextError) throw contextError } }], async () => {}),
+    (error) => error === expected)
+  }
+})
+
+test("browser fixture cleanup removes rows even when resource discovery fails", async () => {
+  const primary = new Error("journey assertion failed")
+  const resourceError = new Error("resources could not be listed")
+  const databaseError = new Error("database fixture could not be removed")
+
+  await assert.rejects(withBrowserFixtureCleanup(async () => {
+    throw primary
+  }, () => {
+    throw resourceError
+  }, async () => {
+    throw databaseError
+  }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [primary, resourceError, databaseError])
+    return true
+  })
+})
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8")
@@ -379,22 +427,60 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "admin-user-operations.spec.ts",
     "anatomime-traffic.spec.ts",
     "app-shell.spec.ts",
+    "appointment-notices.spec.ts",
+    "appointment-progress.spec.ts",
+    "appointment-series.spec.ts",
+    "appointment-sms-replies.spec.ts",
+    "appointment-waitlist-advancement.spec.ts",
+    "appointment-waitlist-guest-offer.spec.ts",
+    "appointment-waitlist-recovery.spec.ts",
+    "appointment-waitlist-replacement.spec.ts",
+    "appointment-waitlist-schedule.spec.ts",
+    "appointment-waitlist-staff.spec.ts",
+    "appointment-waitlist-timed-offer.spec.ts",
+    "appointment-waitlist.spec.ts",
     "atmoshaper.spec.ts",
     "background-commerce.spec.ts",
+    "booking-credits.spec.ts",
+    "booking-for-attendee.spec.ts",
+    "booking-sharing.spec.ts",
+    "calendar-booking-reports.spec.ts",
+    "calendar-location-permissions.spec.ts",
+    "calendar-saved-views.spec.ts",
+    "class-attendee-payments.spec.ts",
+    "class-roster.spec.ts",
+    "class-waitlist.spec.ts",
+    "client-booking-reschedule.spec.ts",
+    "client-booking-self-service.spec.ts",
+    "concurrent-packages.spec.ts",
     "control-system-review.spec.ts",
+    "couples-booking.spec.ts",
+    "fixed-location-booking.spec.ts",
     "identity-method-safety.spec.ts",
     "immersive-panel-shell.spec.ts",
     "interaction-feedback.spec.ts",
     "local-first.spec.ts",
     "membership-return-status.spec.ts",
+    "mobile-visit-booking.spec.ts",
     "music-media-session.spec.ts",
     "music-visualizer.spec.ts",
+    "outlook-calendar.spec.ts",
     "phase6-preview-rebrand.spec.ts",
+    "practice-booking-policy.spec.ts",
+    "practice-import.spec.ts",
     "public-booking-traffic.spec.ts",
     "public-provider-ingress.spec.ts",
     "public-routes.spec.ts",
     "pwa.spec.ts",
+    "resource-pool-booking.spec.ts",
+    "service-room-move.spec.ts",
     "service-variant-editor.spec.ts",
+    "solo-practice-switch.spec.ts",
+    "square-booking-deposit.spec.ts",
+    "stripe-booking-deposit.spec.ts",
+    "successive-booking.spec.ts",
+    "waitlist-booking-fee-waiver.spec.ts",
+    "walk-in-queue.spec.ts",
   ]
 
   const developmentOnlySpecs = new Set(
@@ -419,8 +505,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 19)
-  assert.equal(expectedPairs.size, 38)
+  assert.equal(expectedSpecs.length, 57)
+  assert.equal(expectedPairs.size, 114)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -473,7 +559,45 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/interaction-feedback.spec.ts",
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
+          "**/appointment-waitlist.spec.ts",
+          "**/appointment-notices.spec.ts",
+          "**/booking-for-attendee.spec.ts",
+          "**/booking-sharing.spec.ts",
+          "**/couples-booking.spec.ts",
+          "**/appointment-progress.spec.ts",
+          "**/appointment-series.spec.ts",
+          "**/appointment-sms-replies.spec.ts",
+          "**/appointment-waitlist-advancement.spec.ts",
+          "**/appointment-waitlist-guest-offer.spec.ts",
+          "**/appointment-waitlist-recovery.spec.ts",
+          "**/appointment-waitlist-replacement.spec.ts",
+          "**/appointment-waitlist-timed-offer.spec.ts",
+          "**/appointment-waitlist-schedule.spec.ts",
+          "**/appointment-waitlist-staff.spec.ts",
+          "**/calendar-booking-reports.spec.ts",
+          "**/outlook-calendar.spec.ts",
+          "**/calendar-location-permissions.spec.ts",
+          "**/calendar-saved-views.spec.ts",
+          "**/class-attendee-payments.spec.ts",
+          "**/booking-credits.spec.ts",
+          "**/class-roster.spec.ts",
+          "**/class-waitlist.spec.ts",
+          "**/client-booking-reschedule.spec.ts",
+          "**/client-booking-self-service.spec.ts",
+          "**/fixed-location-booking.spec.ts",
+          "**/mobile-visit-booking.spec.ts",
+          "**/resource-pool-booking.spec.ts",
+          "**/service-room-move.spec.ts",
+          "**/successive-booking.spec.ts",
+          "**/concurrent-packages.spec.ts",
+          "**/practice-import.spec.ts",
+          "**/practice-booking-policy.spec.ts",
           "**/service-variant-editor.spec.ts",
+          "**/solo-practice-switch.spec.ts",
+          "**/square-booking-deposit.spec.ts",
+          "**/stripe-booking-deposit.spec.ts",
+          "**/waitlist-booking-fee-waiver.spec.ts",
+          "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },
@@ -502,7 +626,45 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/interaction-feedback.spec.ts",
           "**/anatomime-traffic.spec.ts",
           "**/public-booking-traffic.spec.ts",
+          "**/appointment-waitlist.spec.ts",
+          "**/appointment-notices.spec.ts",
+          "**/booking-for-attendee.spec.ts",
+          "**/booking-sharing.spec.ts",
+          "**/couples-booking.spec.ts",
+          "**/appointment-progress.spec.ts",
+          "**/appointment-series.spec.ts",
+          "**/appointment-sms-replies.spec.ts",
+          "**/appointment-waitlist-advancement.spec.ts",
+          "**/appointment-waitlist-guest-offer.spec.ts",
+          "**/appointment-waitlist-recovery.spec.ts",
+          "**/appointment-waitlist-replacement.spec.ts",
+          "**/appointment-waitlist-timed-offer.spec.ts",
+          "**/appointment-waitlist-schedule.spec.ts",
+          "**/appointment-waitlist-staff.spec.ts",
+          "**/calendar-booking-reports.spec.ts",
+          "**/outlook-calendar.spec.ts",
+          "**/calendar-location-permissions.spec.ts",
+          "**/calendar-saved-views.spec.ts",
+          "**/class-attendee-payments.spec.ts",
+          "**/booking-credits.spec.ts",
+          "**/class-roster.spec.ts",
+          "**/class-waitlist.spec.ts",
+          "**/client-booking-reschedule.spec.ts",
+          "**/client-booking-self-service.spec.ts",
+          "**/fixed-location-booking.spec.ts",
+          "**/mobile-visit-booking.spec.ts",
+          "**/resource-pool-booking.spec.ts",
+          "**/service-room-move.spec.ts",
+          "**/successive-booking.spec.ts",
+          "**/concurrent-packages.spec.ts",
+          "**/practice-import.spec.ts",
+          "**/practice-booking-policy.spec.ts",
           "**/service-variant-editor.spec.ts",
+          "**/solo-practice-switch.spec.ts",
+          "**/square-booking-deposit.spec.ts",
+          "**/stripe-booking-deposit.spec.ts",
+          "**/waitlist-booking-fee-waiver.spec.ts",
+          "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
         ],
       },

@@ -332,6 +332,22 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum BookingAttendeeKind {
+  GUEST
+  DEPENDENT
+}
+
+enum AppointmentNoticeChannel {
+  EMAIL
+  SMS
+}
+
+enum AppointmentNoticeKind {
+  CONFIRMATION
+  REMINDER
+  COUPLES_UPDATE
+}
+
 enum AppointmentBookingOwnership {
   PRACTICE
   PRACTITIONER
@@ -380,6 +396,19 @@ enum CalendarClassEnrollmentStatus {
   CANCELLED
 }
 
+enum CalendarClassGroupStatus {
+  PENDING
+  PAID
+  EXPIRED
+}
+
+enum CalendarClassAttendance {
+  RESERVED
+  CHECKED_IN
+  ATTENDED
+  NO_SHOW
+}
+
 enum CalendarNotificationChannel {
   INTERNAL
 }
@@ -399,6 +428,7 @@ enum CalendarAvailabilityOverrideKind {
 
 enum ExternalCalendarProvider {
   GOOGLE
+  OUTLOOK
 }
 
 enum CalendarConnectionStatus {
@@ -432,6 +462,12 @@ enum BookingApprovalMode {
   AUTO_CONFIRM
 }
 
+enum BookingClientEligibility {
+  ANY_CLIENT
+  NEW_CLIENTS
+  RETURNING_CLIENTS
+}
+
 enum BookingStaffVisibility {
   PUBLIC_LABELS
   HIDE_STAFF
@@ -447,6 +483,12 @@ enum ServiceBookingRole {
   ADD_ON
 }
 
+enum ServicePublicEntryAction {
+  BOOK
+  REQUEST
+  CALL
+}
+
 enum BookingGroupStatus {
   REQUESTED
   CONFIRMED
@@ -458,6 +500,23 @@ enum BookingWaitlistStatus {
   OPEN
   BOOKED
   CANCELLED
+}
+
+enum BookingWaitlistPreference {
+  REQUIRED
+  PREFERRED
+}
+
+enum BookingWaitlistTimedPriority {
+  LONGEST_WAITING
+  HIGHEST_SERVICE_PRICE
+}
+
+enum BookingWaitlistCategoryRanking {
+  HIGHEST_PRICE
+  LOWEST_PRICE
+  SHORTEST_DURATION
+  LONGEST_DURATION
 }
 
 enum MembershipLevel {
@@ -543,6 +602,8 @@ enum BackgroundCreditEntryType {
 }
 
 model User {
+  bookingCreditPurchases BookingCredit[] @relation("BookingCreditPurchaser")
+  recordedBookingCredits BookingCredit[] @relation("BookingCreditRecorder")
   id                    String                   @id @default(cuid())
   name                  String?
   email                 String?                  @unique
@@ -614,6 +675,9 @@ model User {
   createdBookingGroups  BookingGroup[]           @relation("BookingGroupCreator")
   createdBookingWaitlistEntries BookingWaitlistEntry[] @relation("BookingWaitlistCreator")
   instructedCalendarClasses CalendarClass[]       @relation("CalendarClassInstructor")
+  purchasedClassGroups CalendarClassGroupOrder[]
+  organizedClassAttendeeGroups CalendarClassAttendeeGroup[]
+  paidClassShares CalendarClassAttendeeShare[]
   calendarAuditLogs     CalendarAuditLog[]       @relation("CalendarAuditActor")
   createdNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationActor")
   receivedNotificationIntents CalendarNotificationIntent[] @relation("CalendarNotificationRecipient")
@@ -2593,6 +2657,7 @@ enum PracticeBookingPaymentMode {
   FULL_PREPAYMENT
   PAY_AT_APPOINTMENT
   CARD_TO_RESERVE
+  DEPOSIT
 }
 
 model Practice {
@@ -2606,9 +2671,12 @@ model Practice {
   publicBookingStateSlug String?
   publicBookingSlug String?
   bookingPaymentMode PracticeBookingPaymentMode?
+  bookingDepositFixedCents Int?
+  bookingDepositBasisPoints Int?
   cardReserveFeeCents Int?
   cardReserveCancelHours Int?
   cardReserveGraceMinutes Int?
+  waiveWaitlistBookingFees Boolean @default(false)
   independentOwnerId String?
   billingDelegatedAt DateTime?
   schedulingSponsorMembershipId String?
@@ -2624,23 +2692,66 @@ model Practice {
   bookingPolicy     BookingPolicy?
   providerBookingPolicies ProviderBookingPolicy[]
   providerBookingCapacityRules ProviderBookingCapacityRule[]
+  calendarRoleDefaults Json?
+  calendarAccessRevision Int @default(0)
+  fixedLocations   PracticeFixedLocation[]
+  mobileVisitSettings PracticeMobileVisitSettings?
   serviceTypes      ServiceType[]
   serviceCategories ServiceCategory[]
   calendarResources CalendarResource[]
+  calendarResourcePools CalendarResourcePool[]
   availabilityRules TherapistAvailabilityRule[]
   availabilitySchedules CalendarAvailabilitySchedule[]
   availabilityOverrides CalendarAvailabilityOverride[]
   calendarEvents    CalendarEvent[]
+  calendarClassSeries CalendarClassSeries[]
+  appointmentSeries AppointmentSeries[]
   calendarBlocks    CalendarBlock[]
   appointments      Appointment[]
   incomingAppointmentDepartures PracticeAppointmentDeparture[]
   bookingGroups     BookingGroup[]
+  bookingCredits    BookingCredit[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  walkIns           PracticeWalkIn[]
+  waitlistCancellationReleases BookingWaitlistCancellationRelease[]
+  waitlistTimedOffers BookingWaitlistTimedOffer[]
   stripeMerchant PracticeStripeMerchant?
   squareMerchant PracticeSquareMerchant?
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
+}
+
+// Fixed venues own local weekly hours. Existing practice labels remain available to legacy workflows.
+model PracticeFixedLocation {
+  id          String   @id @default(cuid())
+  practiceId  String
+  name        String
+  address     String?
+  timezone    String
+  weeklyHours Json
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+  walkIns      PracticeWalkIn[]
+
+  @@unique([id, practiceId])
+  @@index([practiceId, published])
+}
+
+// One bounded service area and travel policy per practice.
+model PracticeMobileVisitSettings {
+  practiceId        String   @id
+  published         Boolean  @default(false)
+  postalCodes       String[] @default([])
+  providerIds       String[] @default([])
+  serviceVariantIds String[] @default([])
+  weeklyHours       Json
+  travelMinutes     Int
+  updatedAt         DateTime @updatedAt
+  practice          Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
 }
 
 enum PracticeHandoverScope {
@@ -2690,7 +2801,10 @@ model PracticeInvitation {
 }
 
 model PracticeMembership {
+  calendarAccessOverride Json?
+  savedCalendarViews Json @default("[]")
   prepaymentPolicyKey String?
+  depositPolicyKey String?
   cardReservePolicyKey String?
   id         String       @id @default(cuid())
   practiceId String
@@ -2734,6 +2848,8 @@ model PracticeClient {
   appointments Appointment[]
   bookingGroups BookingGroup[]
   bookingWaitlistEntries BookingWaitlistEntry[]
+  classEnrollments CalendarClassEnrollment[]
+  classWaitlistEntries CalendarClassWaitlistEntry[]
 
   @@unique([practiceId, userId])
   @@index([userId])
@@ -2749,6 +2865,7 @@ model ServiceCategory {
   parent     ServiceCategory? @relation("ServiceCategoryChildren", fields: [practiceId, parentId], references: [practiceId, id], onDelete: NoAction)
   children   ServiceCategory[] @relation("ServiceCategoryChildren")
   services   ServiceType[]
+  waitlistEntries BookingWaitlistEntry[]
 
   @@unique([practiceId, id])
   @@unique([practiceId, parentId, nameKey])
@@ -2767,8 +2884,11 @@ model ServiceType {
   bufferMinutes   Int           @default(0)
   clientVisible   Boolean       @default(true)
   bookingRole     ServiceBookingRole @default(PRIMARY)
+  publicEntryAction ServicePublicEntryAction?
+  publicCallPhone String?
   countsTowardMassageCapacity Boolean @default(true)
   classEligible   Boolean       @default(false)
+  couplesBooking  Boolean       @default(false)
   supplies        String?
   prepNotes       String?
   intakeRequirements String?
@@ -2792,6 +2912,7 @@ model ServiceType {
   appointments    Appointment[]
   appointmentServiceItems AppointmentServiceItem[]
   variants        ServiceVariant[]
+  roomMove        ServiceTypeRoomMove?
   classes         CalendarClass[]
 
   @@index([practiceId, active])
@@ -2801,6 +2922,9 @@ model ServiceVariant {
   id                  String        @id @default(cuid())
   serviceTypeId       String
   name                String
+  // A published package uses this lead variant and these ordered companions.
+  concurrentPackageName String?
+  concurrentPackageVariantIds String[] @default([])
   durationMinutes     Int
   processingMinutes   Int           @default(0)
   bufferBeforeMinutes Int           @default(0)
@@ -2809,11 +2933,14 @@ model ServiceVariant {
   currency            String        @default("USD")
   active              Boolean       @default(true)
   clientVisible       Boolean       @default(true)
+  // Empty inherits the service roster. A selection can only narrow that roster.
+  eligibleProviderIds String[]      @default([])
   sortOrder           Int           @default(0)
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
   serviceType         ServiceType   @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
   resourceRequirements ServiceVariantResource[]
+  resourcePoolRequirements ServiceVariantResourcePool[]
   appointments        Appointment[]
   appointmentServiceItems AppointmentServiceItem[]
   classes             CalendarClass[]
@@ -2831,7 +2958,11 @@ model CalendarResource {
   updatedAt           DateTime      @updatedAt
   practice            Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   variantRequirements ServiceVariantResource[]
+  poolMemberships     CalendarResourcePoolMember[]
+  firstRoomMoves      ServiceTypeRoomMove[] @relation("FirstServiceRoom")
+  secondRoomMoves     ServiceTypeRoomMove[] @relation("SecondServiceRoom")
   bookings            CalendarResourceBooking[]
+  classes             CalendarClass[]
 
   @@index([practiceId, active])
 }
@@ -2846,6 +2977,63 @@ model ServiceVariantResource {
 
   @@unique([serviceVariantId, resourceId])
   @@index([resourceId])
+}
+
+model CalendarResourcePool {
+  id                  String                       @id @default(cuid())
+  practiceId          String
+  name                String
+  nameKey             String
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+  practice            Practice                     @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  members             CalendarResourcePoolMember[]
+  variantRequirements ServiceVariantResourcePool[]
+  firstRoomMoves      ServiceTypeRoomMove[] @relation("FirstServiceRoomPool")
+  secondRoomMoves     ServiceTypeRoomMove[] @relation("SecondServiceRoomPool")
+
+  @@unique([practiceId, nameKey])
+}
+
+model CalendarResourcePoolMember {
+  poolId     String
+  resourceId String
+  pool       CalendarResourcePool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  resource   CalendarResource     @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([poolId, resourceId])
+  @@index([resourceId])
+}
+
+model ServiceVariantResourcePool {
+  serviceVariantId String
+  poolId           String
+  serviceVariant   ServiceVariant       @relation(fields: [serviceVariantId], references: [id], onDelete: Cascade)
+  pool             CalendarResourcePool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@id([serviceVariantId, poolId])
+  @@index([poolId])
+}
+
+// The transition is measured from the client-facing start of each variant.
+model ServiceTypeRoomMove {
+  serviceTypeId     String @id
+  minutesAfterStart Int
+  retainFirstRoom   Boolean @default(false)
+  firstRoomId       String?
+  secondRoomId      String?
+  firstPoolId       String?
+  secondPoolId      String?
+  serviceType       ServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
+  firstRoom         CalendarResource? @relation("FirstServiceRoom", fields: [firstRoomId], references: [id], onDelete: SetNull)
+  secondRoom        CalendarResource? @relation("SecondServiceRoom", fields: [secondRoomId], references: [id], onDelete: SetNull)
+  firstPool         CalendarResourcePool? @relation("FirstServiceRoomPool", fields: [firstPoolId], references: [id], onDelete: SetNull)
+  secondPool        CalendarResourcePool? @relation("SecondServiceRoomPool", fields: [secondPoolId], references: [id], onDelete: SetNull)
+
+  @@index([firstRoomId])
+  @@index([secondRoomId])
+  @@index([firstPoolId])
+  @@index([secondPoolId])
 }
 
 model TherapistAvailabilityRule {
@@ -2945,12 +3133,46 @@ model CalendarBlock {
   @@index([practiceId, therapistId, startsAt])
 }
 
+/// The requested cadence and original selected positions remain stable when staff later edit appointments.
+model AppointmentSeries {
+  id                 String        @id
+  practiceId         String
+  firstLocalStart    String
+  timezone           String
+  intervalWeeks      Int
+  occurrenceCount    Int
+  selectedPositions  Int[]
+  createdAt          DateTime      @default(now())
+  practice           Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  appointments       Appointment[]
+
+  @@unique([id, practiceId])
+  @@index([practiceId])
+}
+
 model Appointment {
+  // Delegated booking identity stays separate from the purchaser's PracticeClient.
+  attendeeKind BookingAttendeeKind?
+  attendeeName String?
+  attendeeEmail String?
+  // Earlier attendance links stop working when staff replace the attendee.
+  attendeeRevision DateTime?
+  couplesChangedAt DateTime?
   bookingPrepaymentAnchor BookingPrepayment?
+  replacementRequests  BookingReplacement[]
   noShowFee             AppointmentNoShowFee?
   cardReserveCancelledAt DateTime?
   cardReserveOriginalStart DateTime?
   cardReserveFeeRevokedAt DateTime?
+  clientConfirmedAt DateTime?
+  checkedInAt DateTime?
+  serviceStartedAt DateTime?
+  noticeConfirmedAt DateTime?
+  noticeChannel AppointmentNoticeChannel?
+  noticeSmsPhone String?
+  noticePreferenceAt DateTime?
+  noticeDeliveries AppointmentNoticeDelivery[]
+  serviceCancellationPolicy String?
   id               String            @id @default(cuid())
   eventId          String            @unique
   practiceId       String
@@ -2960,12 +3182,22 @@ model Appointment {
   serviceVariantId String?
   bookingGroupId   String?
   bookingGroupOrder Int?
+  seriesId         String?
+  seriesPosition   Int?
   createdById      String?
   startsAt         DateTime
   endsAt           DateTime
   status           AppointmentStatus @default(REQUESTED)
   bookingOwnership AppointmentBookingOwnership @default(PRACTICE)
   bookingLocation String?
+  fixedLocationId String?
+  bookingLocationVersion DateTime?
+  bookingTimezone String?
+  bookingLocationAddress String?
+  /// Private client destination. Never use in provider calendar exports or messages.
+  mobileVisitAddress Json?
+  bookingLocationHours Json?
+  fixedLocation PracticeFixedLocation? @relation(fields: [fixedLocationId, practiceId], references: [id, practiceId], onDelete: NoAction)
   originalMerchantPracticeId String?
   originalMerchantLabel String?
   originalStripeMerchantId String?
@@ -2993,19 +3225,75 @@ model Appointment {
   practiceClient   PracticeClient    @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
   serviceType      ServiceType       @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict)
   serviceVariant   ServiceVariant?   @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
+  series           AppointmentSeries? @relation(fields: [seriesId, practiceId], references: [id, practiceId], onDelete: NoAction)
   bookingGroup     BookingGroup?      @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
   createdBy        User?             @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   serviceItems     AppointmentServiceItem[]
   stripePayment    AppointmentStripePayment?
   squarePayment    AppointmentSquarePayment?
   departures       PracticeAppointmentDeparture[]
+  walkIn           PracticeWalkIn?
 
+  @@unique([seriesId, seriesPosition])
   @@index([practiceId, startsAt])
+  @@index([status, startsAt])
   @@index([therapistId, startsAt])
   @@index([practiceClientId, startsAt])
   @@index([serviceVariantId])
   @@index([bookingGroupId, bookingGroupOrder])
   @@index([originalSquareMerchantId])
+}
+
+enum PracticeWalkInStatus {
+  WAITING
+  LEFT
+  BOOKED
+}
+
+// An on-site arrival is separate from requests to hear about future openings.
+model PracticeWalkIn {
+  id                String               @id @default(cuid())
+  practiceId        String
+  fixedLocationId   String?
+  clientName        String               @db.VarChar(80)
+  arrivedAt         DateTime             @default(now())
+  countdownEndsAt   DateTime?
+  status            PracticeWalkInStatus @default(WAITING)
+  appointmentId     String?              @unique
+  updatedAt         DateTime             @updatedAt
+  practice          Practice             @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  fixedLocation     PracticeFixedLocation? @relation(fields: [fixedLocationId, practiceId], references: [id, practiceId], onDelete: NoAction)
+  appointment       Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([practiceId, fixedLocationId, status, arrivedAt], map: "PracticeWalkIn_queue_idx")
+}
+
+// One transport attempt per notice occurrence, even when the channel preference changes.
+model AppointmentNoticeDelivery {
+  appointmentId     String
+  kind              AppointmentNoticeKind
+  occurrenceAt      DateTime
+  nextAttemptAt     DateTime?
+  attemptedAt       DateTime?
+  deliveredAt       DateTime?
+  smsReplyDigest    String?                      @unique
+  smsReplyScope     String?
+  smsReplyExpiresAt DateTime?
+  appointment       Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  smsReplies        AppointmentSmsReplyReceipt[]
+
+  @@id([appointmentId, kind, occurrenceAt])
+}
+
+// A provider event can be consumed once in the same transaction as its booking action.
+model AppointmentSmsReplyReceipt {
+  providerEventDigest String                    @id
+  appointmentId       String
+  kind                AppointmentNoticeKind
+  occurrenceAt        DateTime
+  delivery            AppointmentNoticeDelivery @relation(fields: [appointmentId, kind, occurrenceAt], references: [appointmentId, kind, occurrenceAt], onDelete: Cascade, map: "AppointmentSmsReplyReceipt_delivery_fkey")
+
+  @@index([appointmentId, kind, occurrenceAt], map: "AppointmentSmsReplyReceipt_delivery_idx")
 }
 
 // A restricted operational projection. The source appointment is the original practice's record.
@@ -3096,6 +3384,7 @@ model BookingPolicy {
   practiceId            String                @unique
   enabled               Boolean               @default(true)
   publicRosterConfigured Boolean              @default(false)
+  discoveryEnabled      Boolean               @default(false)
   approvalMode          BookingApprovalMode   @default(MANUAL)
   minNoticeMinutes      Int                   @default(0)
   maxAdvanceDays        Int                   @default(7)
@@ -3107,6 +3396,18 @@ model BookingPolicy {
   proximityNoticeEnabled Boolean              @default(false)
   proximityRadiusMiles  Int                   @default(45)
   requireClientAccount  Boolean               @default(false)
+  allowBookingForOthers Boolean               @default(false)
+  clientEligibility     BookingClientEligibility @default(ANY_CLIENT)
+  creditCancellationPolicy Json?
+  classWaitlistEnabled  Boolean               @default(false)
+  waitlistTimedOffers   Boolean               @default(false)
+  waitlistStaffOnly     Boolean               @default(false)
+  waitlistOfferMinutes  Int                   @default(15)
+  waitlistMinNoticeMinutes Int?
+  confirmationDelayMinutes Int?
+  reminderLeadMinutes Int?
+  waitlistTimedPriority BookingWaitlistTimedPriority @default(LONGEST_WAITING)
+  waitlistCategoryRanking BookingWaitlistCategoryRanking?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   practice              Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
@@ -3173,6 +3474,8 @@ model BookingPrepayment {
   squareLocationName    String?
   livemode             Boolean
   amountCents          Int
+  depositTotalCents    Int?
+  depositTermsKey      String?
   state                BookingPrepaymentState
   expiresAt            DateTime?
   bookingGroup         BookingGroup           @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade, map: "BookingPrepayment_group_fkey")
@@ -3188,6 +3491,8 @@ model BookingCardConsent {
   feeCents         Int
   cancelHours      Int
   graceMinutes     Int
+  // Snapshot of the verified claim that waived fees, retained if the notice is deleted.
+  waitlistFeeWaiverOpeningId String?
   acceptedAt       DateTime @default(now())
   sellerName       String?
   statementDescriptor String?
@@ -3233,11 +3538,32 @@ model AppointmentNoShowFee {
   appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
 }
 
+enum BookingEntryChannel {
+  DISCOVERY
+  SOCIAL_LINK
+  OWNED_ACTION
+}
+
 model BookingGroup {
+  // First-party link attribution accepted with the original booking.
+  entryChannel          BookingEntryChannel?
+  creditRedemption      BookingCreditRedemption?
   prepayment            BookingPrepayment?
+  replacement           BookingReplacement?
+  couplesBooking        Boolean            @default(false)
+  // Accepted provider offer and add-on quote for exact public request replay.
+  providerOfferOptionKey String?
+  // Accepted ordinary sequence with room-move versions for exact public request replay.
+  roomMoveOptionKey      String?
+  // Accepted public itinerary and prices for a successive visit.
+  successiveVisitOptionKey String?
+  // Frozen package label and quote remain available after catalog changes.
+  concurrentPackageOptionKey String?
+  concurrentPackageName String?
   id                     String             @id @default(cuid())
   practiceId             String
   practiceClientId       String
+  verifiedGuestWaitlistEntryIds String[]     @default([])
   createdById            String?
   requestedPressureLevel Int
   status                 BookingGroupStatus @default(REQUESTED)
@@ -3249,9 +3575,107 @@ model BookingGroup {
   createdBy              User?              @relation("BookingGroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
   appointments           Appointment[]
   convertedWaitlistEntry BookingWaitlistEntry?
+  waitlistOpeningClaim   BookingWaitlistOpeningNotice?
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+}
+
+enum BookingCreditKind {
+  PASS
+  PACKAGE
+  GIFT
+}
+
+enum BookingCreditTarget {
+  APPOINTMENT
+  CLASS
+}
+
+enum BookingGiftCreditState {
+  RESERVED
+  APPLIED
+  RELEASED
+}
+
+/// Owner-attested prepaid units or a money balance from an already completed purchase.
+model BookingCredit {
+  id                String                @id @default(cuid())
+  practiceId        String
+  purchaserUserId   String
+  recordedById      String?
+  purchaseReference String
+  kind              BookingCreditKind
+  target            BookingCreditTarget
+  label             String
+  serviceVariantId  String?
+  merchantKey       String
+  merchantProvider  String
+  merchantRef       String
+  currency          String
+  purchasedUnits    Int
+  remainingUnits    Int
+  purchasedCents    Int?
+  remainingCents    Int?
+  createdAt         DateTime              @default(now())
+  practice          Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  purchaser         User                  @relation("BookingCreditPurchaser", fields: [purchaserUserId], references: [id], onDelete: Cascade)
+  recordedBy        User?                 @relation("BookingCreditRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  redemptions       BookingCreditRedemption[]
+
+  @@unique([practiceId, purchaseReference])
+  @@index([practiceId, purchaserUserId, target])
+}
+
+enum CreditCancellationOutcome {
+  ORDINARY_CANCELLATION
+  LATE_CANCELLATION
+  NO_SHOW
+}
+
+/// Keep the original commitment identifiers even if Calendar later removes the live row.
+model BookingCreditRedemption {
+  id                    String                    @id @default(cuid())
+  creditId              String
+  bookingGroupId        String?                   @unique
+  classEnrollmentId     String?                   @unique
+  commitmentId          String                    @unique
+  targetId              String
+  target                BookingCreditTarget
+  merchantPracticeId    String
+  merchantLabel         String
+  merchantKey           String
+  merchantProvider      String
+  merchantRef           String
+  amountCents           Int
+  currency              String
+  remainingUnits        Int
+  remainingCents        Int?
+  serviceAmountCents    Int?
+  giftState             BookingGiftCreditState?
+  cancellationPolicy    Json?
+  cancellationOutcome   CreditCancellationOutcome?
+  cancellationRecordedAt DateTime?
+  creditRestoredAt      DateTime?
+  reviewedPaymentPolicy String                    @default("")
+  createdAt             DateTime                  @default(now())
+  credit                BookingCredit             @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  bookingGroup          BookingGroup?             @relation(fields: [bookingGroupId], references: [id], onDelete: SetNull)
+  classEnrollment       CalendarClassEnrollment?  @relation(fields: [classEnrollmentId], references: [id], onDelete: SetNull)
+
+  @@index([creditId])
+}
+
+// Preserve the original accepted appointment and link the later booking to it.
+model BookingReplacement {
+  bookingGroupId        String       @id
+  originalAppointmentId String?
+  originalRevision      String
+  replacementRevision   String
+  bookingGroup          BookingGroup @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
+  originalAppointment   Appointment? @relation(fields: [originalAppointmentId], references: [id], onDelete: SetNull)
+
+  @@index([originalAppointmentId])
 }
 
 model BookingWaitlistEntry {
@@ -3262,19 +3686,133 @@ model BookingWaitlistEntry {
   status                 BookingWaitlistStatus @default(OPEN)
   requestedPressureLevel Int
   primaryServiceVariantId String?
+  requestedCategoryId    String?
   addOnServiceVariantIds String[]              @default([])
   preferredProviderId    String?
   preferredStartsAt      DateTime?
+  providerPreference     BookingWaitlistPreference?
+  preferredLocationId    String?
+  locationPreference     BookingWaitlistPreference?
+  requestWindows         Json?
+  requestTimeZone        String?
+  expiresAt              DateTime?
+  guestManagementTokenHash String?
+  emailNotices            Boolean               @default(true)
+  smsConsentPhone         String?
+  smsConsentedAt          DateTime?
+  smsWithdrawnAt          DateTime?
   convertedBookingGroupId String?              @unique
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
   practice               Practice              @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   practiceClient         PracticeClient        @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+  requestedCategory      ServiceCategory?      @relation(fields: [practiceId, requestedCategoryId], references: [practiceId, id], onDelete: NoAction)
   createdBy              User?                 @relation("BookingWaitlistCreator", fields: [createdById], references: [id], onDelete: SetNull)
   convertedBookingGroup  BookingGroup?         @relation(fields: [convertedBookingGroupId], references: [id], onDelete: SetNull)
+  openingNotices         BookingWaitlistOpeningNotice[]
 
   @@index([practiceId, status, createdAt])
   @@index([practiceClientId, createdAt])
+  @@index([createdById, createdAt])
+  @@index([practiceId, requestedCategoryId])
+}
+
+// Freezing the capacity in the cancellation transaction lets matching run after commit.
+model BookingWaitlistCancellationRelease {
+  id          String   @id
+  practiceId  String
+  reservations Json
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+  processedAt DateTime?
+  nextAttemptAt DateTime?
+  currentOfferNoticeId String?
+  practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@index([practiceId])
+  @@index([nextAttemptAt])
+}
+
+// An opening notice binds an exact release to its recipient. Only a timed offer reserves capacity.
+model BookingWaitlistOpeningNotice {
+  id                  String   @id @default(uuid())
+  releaseEventId      String
+  entryId             String
+  recipientEmail      String
+  startsAt            DateTime
+  optionKey           String
+  providerUserId      String
+  primaryServiceVariantId String?
+  fixedLocationId     String?
+  claimedBookingGroupId String? @unique
+  deliveryAttemptedAt DateTime?
+  deliveredAt         DateTime?
+  emailSelected       Boolean  @default(true)
+  recipientSmsPhone   String?
+  smsDeliveryAttemptedAt DateTime?
+  smsDeliveredAt      DateTime?
+  deliveryRetryAt     DateTime?
+  withdrawnAt         DateTime?
+  withdrawalEmailAttemptedAt DateTime?
+  withdrawalEmailDeliveredAt DateTime?
+  withdrawalEmailRetryAt DateTime?
+  withdrawalSmsAttemptedAt DateTime?
+  withdrawalSmsDeliveredAt DateTime?
+  withdrawalSmsRetryAt DateTime?
+  createdAt           DateTime @default(now())
+  entry               BookingWaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  claimedBookingGroup BookingGroup? @relation(fields: [claimedBookingGroupId], references: [id], onDelete: SetNull)
+  timedOffer          BookingWaitlistTimedOffer?
+
+  @@unique([releaseEventId, recipientEmail], map: "BookingWaitlistOpeningNotice_release_recipient_key")
+  @@unique([releaseEventId, recipientSmsPhone], map: "BookingWaitlistOpeningNotice_release_sms_key")
+  @@index([entryId])
+  @@index([withdrawnAt])
+}
+
+// The offer's deadline protects the opening until the ordinary booking takes over.
+model BookingWaitlistTimedOffer {
+  noticeId        String   @id
+  practiceId      String
+  recipientUserId String?
+  guestChallengeIssuedAt DateTime?
+  expiresAt       DateTime
+  claimedAt       DateTime?
+  declinedAt      DateTime?
+  notice          BookingWaitlistOpeningNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  practice        Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  reservations    BookingWaitlistTimedReservation[]
+  guestVerifications BookingWaitlistGuestVerification[]
+
+  @@index([practiceId, recipientUserId, expiresAt], map: "BookingWaitlistTimedOffer_recipient_expiry_idx")
+}
+
+// The browser hash binds one proof to the notice, entry and recorded guest contact.
+model BookingWaitlistGuestVerification {
+  browserHash String @id
+  noticeId    String
+  codeHash    String?
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  offer       BookingWaitlistTimedOffer @relation(fields: [noticeId], references: [noticeId], onDelete: Cascade)
+
+  @@index([noticeId])
+}
+
+// One row per service item preserves prep, processing, cleanup and the exact rooms the offer reserved.
+model BookingWaitlistTimedReservation {
+  noticeId    String
+  sortOrder   Int
+  ownerUserId String
+  startsAt    DateTime
+  endsAt      DateTime
+  resourceIds String[]
+  resourceWindows Json?
+  offer       BookingWaitlistTimedOffer @relation(fields: [noticeId], references: [noticeId], onDelete: Cascade)
+
+  @@id([noticeId, sortOrder])
+  @@index([ownerUserId, startsAt])
+  @@index([resourceIds], type: Gin)
 }
 
 model PractitionerCalendarRevision {
@@ -3308,11 +3846,28 @@ model CalendarEvent {
   resourceBookings   CalendarResourceBooking[]
   auditLogs          CalendarAuditLog[]
   notificationIntents CalendarNotificationIntent[]
+  importNotice CalendarImportNotice?
   externalCalendarLinks ExternalCalendarEventLink[]
 
   @@index([practiceId, startsAt])
   @@index([ownerUserId, startsAt])
   @@index([kind, status])
+}
+
+model CalendarClassSeries {
+  id            String          @id @default(cuid())
+  practiceId    String
+  firstStartsAt DateTime
+  timezone      String
+  intervalWeeks Int
+  sessionCount  Int
+  courseEnrollmentEnabled Boolean @default(false)
+  courseDropInAllowed      Boolean @default(false)
+  createdAt     DateTime        @default(now())
+  practice      Practice        @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  sessions      CalendarClass[]
+
+  @@index([practiceId])
 }
 
 model CalendarClass {
@@ -3321,9 +3876,12 @@ model CalendarClass {
   instructorId     String
   serviceTypeId    String?
   serviceVariantId String?
+  seriesId         String?
+  seriesPosition   Int?
   capacity         Int
   enrollmentStatus CalendarClassEnrollmentStatus @default(OPEN)
   roomResource     String?
+  roomResourceId   String?
   clientVisible    Boolean                       @default(false)
   serviceName      String?
   serviceVariantName String?
@@ -3335,16 +3893,163 @@ model CalendarClass {
   serviceBufferAfterMinutes Int?
   servicePriceCents Int?
   serviceCurrency  String?
+  groupSeatPriceCents Int?
+  attendeePaidEnabled Boolean                      @default(false)
+  waitlistEnabled    Boolean                      @default(false)
   createdAt        DateTime                      @default(now())
   updatedAt        DateTime                      @updatedAt
   event            CalendarEvent                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
   instructor       User                          @relation("CalendarClassInstructor", fields: [instructorId], references: [id], onDelete: Cascade)
   serviceType      ServiceType?                  @relation(fields: [serviceTypeId], references: [id], onDelete: SetNull)
   serviceVariant   ServiceVariant?               @relation(fields: [serviceVariantId], references: [id], onDelete: SetNull)
+  series           CalendarClassSeries?          @relation(fields: [seriesId], references: [id], onDelete: NoAction)
+
+  room              CalendarResource?             @relation(fields: [roomResourceId], references: [id], onDelete: SetNull)
+  enrollments       CalendarClassEnrollment[]
+  waitlistEntries   CalendarClassWaitlistEntry[]
+  groupOrders       CalendarClassGroupOrder[]
+  attendeeGroups    CalendarClassAttendeeGroup[]
+  attendeeShares    CalendarClassAttendeeShare[]
 
   @@index([instructorId])
   @@index([enrollmentStatus])
   @@index([serviceVariantId])
+  @@index([roomResourceId])
+  @@unique([seriesId, seriesPosition])
+}
+
+model CalendarClassEnrollment {
+  creditRedemption BookingCreditRedemption?
+  id               String                  @id @default(cuid())
+  classId          String
+  practiceClientId String?
+  groupOrderId     String?
+  groupPosition    Int?
+  attendeeShareId  String?
+  attendeeName     String?
+  courseEnrollment Boolean                 @default(false)
+  attendance       CalendarClassAttendance @default(RESERVED)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  calendarClass    CalendarClass           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  practiceClient   PracticeClient?         @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+  groupOrder       CalendarClassGroupOrder? @relation(fields: [classId, groupOrderId], references: [classId, id], onDelete: Cascade)
+
+  attendeeShare    CalendarClassAttendeeShare? @relation(fields: [classId, attendeeShareId], references: [classId, id], onDelete: Restrict)
+
+  @@unique([classId, attendeeShareId])
+  @@unique([classId, practiceClientId])
+  @@unique([classId, groupOrderId, groupPosition], map: "CalendarClassEnrollment_group_seat_key")
+  @@index([practiceClientId])
+}
+
+// One waiting participant per session. Freeze the attendance window to protect staff placement after a move.
+model CalendarClassWaitlistEntry {
+  id               String          @id @default(cuid())
+  classId          String
+  practiceClientId String
+  startsAt         DateTime
+  endsAt           DateTime
+  createdAt        DateTime        @default(now())
+  calendarClass    CalendarClass   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  practiceClient   PracticeClient  @relation(fields: [practiceClientId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, practiceClientId])
+  @@index([practiceClientId])
+}
+
+// One payer and one Stripe direct charge own every seat in a confirmed group.
+model CalendarClassGroupOrder {
+  id                String                   @id @default(uuid())
+  classId           String
+  purchaserUserId   String?
+  attendeeNames     String[]
+  status            CalendarClassGroupStatus @default(PENDING)
+  seatCount         Int
+  seatPriceCents    Int
+  amountCents       Int
+  merchantId        String
+  merchantAccountId String
+  sellerIdentityKey String
+  sellerName        String
+  statementDescriptor String
+  livemode          Boolean
+  checkoutOrigin    String
+  dispatchBy        DateTime
+  expiresAt         DateTime
+  dispatchStartedAt DateTime?
+  sessionId         String?                  @unique
+  paymentIntentId   String?                  @unique
+  paidAt            DateTime?
+  createdAt         DateTime                 @default(now())
+  calendarClass     CalendarClass            @relation(fields: [classId], references: [id], onDelete: Restrict)
+  purchaser         User?                    @relation(fields: [purchaserUserId], references: [id], onDelete: SetNull)
+  enrollments       CalendarClassEnrollment[]
+
+  @@unique([classId, id])
+  @@index([classId, status])
+  @@index([purchaserUserId, classId])
+}
+
+// One invitation group freezes the price and exact attested merchant for each share.
+model CalendarClassAttendeeGroup {
+  id                  String                       @id @default(uuid())
+  classId             String
+  organizerUserId     String?
+  seatPriceCents      Int
+  merchantId          String
+  merchantAccountId   String
+  sellerIdentityKey   String
+  sellerName          String
+  statementDescriptor String
+  livemode            Boolean
+  checkoutOrigin      String
+  createdAt           DateTime                     @default(now())
+  calendarClass       CalendarClass                @relation(fields: [classId], references: [id], onDelete: Restrict)
+  organizer           User?                        @relation(fields: [organizerUserId], references: [id], onDelete: SetNull)
+  shares              CalendarClassAttendeeShare[]
+
+  @@unique([classId, id])
+  @@index([organizerUserId, classId])
+}
+
+// Before payment claim, recipientKey verifies the designated account's confirmed email.
+model CalendarClassAttendeeShare {
+  id              String                        @id @default(uuid())
+  classId         String
+  groupId         String
+  attendeeName    String
+  recipientKey    String
+  position        Int
+  holdUntil       DateTime?
+  claimedAt       DateTime?
+  payerUserId     String?
+  group           CalendarClassAttendeeGroup    @relation(fields: [classId, groupId], references: [classId, id], onDelete: Cascade)
+  calendarClass   CalendarClass                 @relation(fields: [classId], references: [id], onDelete: Restrict)
+  payer           User?                         @relation(fields: [payerUserId], references: [id], onDelete: SetNull)
+  attempts        CalendarClassAttendeeAttempt[]
+  enrollment      CalendarClassEnrollment?
+
+  @@unique([classId, id])
+  @@unique([groupId, position])
+  @@unique([groupId, recipientKey])
+  @@index([classId, recipientKey])
+  @@index([payerUserId, classId])
+}
+
+// Each retry after verified expiry requires a new attempt and durable provider key.
+model CalendarClassAttendeeAttempt {
+  id                String                   @id @default(uuid())
+  shareId           String
+  status            CalendarClassGroupStatus @default(PENDING)
+  expiresAt         DateTime
+  dispatchStartedAt DateTime
+  sessionId         String?                  @unique
+  paymentIntentId   String?                  @unique
+  paidAt            DateTime?
+  share             CalendarClassAttendeeShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, status])
 }
 
 model CalendarResourceBooking {
@@ -3357,7 +4062,7 @@ model CalendarResourceBooking {
   event      CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   resource   CalendarResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
 
-  @@unique([eventId, resourceId])
+  @@unique([eventId, resourceId, startsAt])
   @@index([resourceId, startsAt])
 }
 
@@ -3385,10 +4090,26 @@ model CalendarAuditLog {
   practice    Practice      @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   event       CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
   actor       User?         @relation("CalendarAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  importNotices CalendarImportNotice[]
 
   @@index([practiceId, createdAt])
   @@index([eventId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+// An opted-in import notice for an unlinked practice contact. The address remains on PracticeClient.
+model CalendarImportNotice {
+  eventId         String           @id
+  importAuditId   String
+  recipientDigest String
+  attemptedAt     DateTime?
+  deliveredAt     DateTime?
+  nextAttemptAt   DateTime?
+  event           CalendarEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  importAudit     CalendarAuditLog @relation(fields: [importAuditId], references: [id], onDelete: Cascade)
+
+  @@index([importAuditId])
+  @@index([attemptedAt, nextAttemptAt])
 }
 
 model CalendarNotificationIntent {
@@ -3447,6 +4168,7 @@ model ExternalCalendarSource {
   label                    String?
   timezone                 String?
   selectedForBusySync      Boolean            @default(false)
+  outboundEligible         Boolean            @default(false)
   syncToken                String?            @db.Text
   lastFullSyncAt           DateTime?
   lastIncrementalSyncAt    DateTime?

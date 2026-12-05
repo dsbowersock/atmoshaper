@@ -4,15 +4,20 @@ import { createHash } from "node:crypto"
 import { Prisma, type BookingPrepayment } from "@prisma/client"
 import { appointmentPilotReceiptPractice } from "@/lib/practice-payments/pilot-access"
 import { prisma } from "@/lib/prisma"
+import { confirmClientBookingReplacement } from "@/lib/client-bookings"
 import { writeCalendarAuditAndNotifications } from "@/app/calendar/actions/audit"
-import { bookingPrepaymentDeadline, bookingPrepaymentOutcome, elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY } from "./booking-prepayment"
+import { closeConfirmedBookingWaitlistEntries } from "@/lib/booking-waitlist-resolution"
+import {
+  BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, bookingPrepaymentOutcome,
+  elapsedBookingPrepaymentWhere, FULL_PREPAYMENT_POLICY, prepaymentDeadline,
+} from "./booking-prepayment"
 import { externalBusyBlocksWhere } from "@/lib/calendar-sync-conflicts"
+import { finishGiftCreditReservation } from "./booking-credits"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { squareConfig } from "./square-appointment-provider"
 import { appointmentStripeCreationConfig } from "./stripe-appointment-provider"
 
 type Db = Prisma.TransactionClient
-const deadlineEnv = () => process.env.ATMO_BOOKING_PREPAYMENT_HOLD_MINUTES
 const MERCHANT_REVIEW_PAGE_SIZE = 30
 
 type MerchantReviewReceipt = { paymentIntentId: string; paidAt: Date; amountCents: number }
@@ -50,9 +55,7 @@ export async function listIndependentMerchantReviewReceipts(userId: string, prac
   return { receipts: rows.slice(0, MERCHANT_REVIEW_PAGE_SIZE), hasOlder: rows.length > MERCHANT_REVIEW_PAGE_SIZE }
 }
 
-export function prepaymentDeadline(startsAt: Date, now = new Date()): Date | null {
-  return bookingPrepaymentDeadline(deadlineEnv(), startsAt, now)
-}
+export { prepaymentDeadline }
 
 /** Read the locked current mode before admitting any booking requiring online setup. */
 export async function lockedBookingPaymentMode(tx: Db, practiceId: string) {
@@ -63,10 +66,40 @@ export async function lockedBookingPaymentMode(tx: Db, practiceId: string) {
 }
 
 /** A practitioner accepts the exact assigned merchant and payment policy version. */
-export function practitionerPrepaymentKey(merchant: { id: string; accountId: string | null }) {
+export function practitionerPrepaymentKey(
+  merchant: { id: string; accountId: string | null }, deposit?: NonNullable<ReturnType<typeof bookingDepositPolicy>>,
+) {
   return merchant.accountId && createHash("sha256").update(JSON.stringify([
-    FULL_PREPAYMENT_POLICY, merchant.id, merchant.accountId,
+    deposit ? BOOKING_DEPOSIT_POLICY : FULL_PREPAYMENT_POLICY,
+    merchant.id, merchant.accountId, ...(deposit ? [deposit.kind, deposit.value] : []),
   ])).digest("hex")
+}
+
+const stripeDepositMerchant = {
+  select: { accountId: true, collectionEnabled: true, livemode: true, sellerIdentityKey: true, sellerConfirmedById: true,
+    practice: { select: { memberships: { where: { role: "OWNER" }, select: { userId: true } } } },
+  },
+} satisfies Prisma.PracticeStripeMerchantDefaultArgs
+
+/** Settings require at least one active Stripe route. The booking still verifies the selected seller. */
+export async function stripeBookingDepositAvailable(db: Db, practiceId: string, livemode: boolean) {
+  const practice = await db.practice.findUnique({
+    where: { id: practiceId },
+    select: {
+      stripeMerchant: stripeDepositMerchant,
+      squareMerchant: { select: { useForNewAppointments: true } },
+      memberships: {
+        where: { role: { in: ["OWNER", "THERAPIST"] } },
+        select: { practitionerSquareMerchantId: true, practitionerMerchant: stripeDepositMerchant },
+      },
+    },
+  })
+  return practice?.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) => {
+    if (practitionerSquareMerchantId || (!practitionerMerchant && practice.squareMerchant?.useForNewAppointments)) return false
+    const merchant = practitionerMerchant ?? practice.stripeMerchant
+    return Boolean(merchant?.accountId && merchant.collectionEnabled && merchant.livemode === livemode
+      && merchant.sellerIdentityKey && merchant.practice.memberships.some(({ userId }) => userId === merchant.sellerConfirmedById))
+  }) ?? false
 }
 
 /** Keep payment settlement and timeout/decline mutually exclusive for every row in a booking. */
@@ -80,7 +113,7 @@ async function prepaymentRows(tx: Db, groupId: string) {
     where: { bookingGroupId: groupId },
     orderBy: { eventId: "asc" },
     select: {
-      id: true, eventId: true, status: true, practiceId: true, therapistId: true, startsAt: true, endsAt: true, serviceName: true,
+      id: true, eventId: true, status: true, practiceId: true, therapistId: true, fixedLocationId: true, startsAt: true, endsAt: true, serviceName: true,
       practiceClient: { select: { userId: true } },
       event: { select: { status: true, blocksAvailability: true, startsAt: true, endsAt: true } },
       departures: { where: { state: { notIn: ["RESOLVED", "CANCELLED"] } }, select: { id: true } },
@@ -94,7 +127,7 @@ async function lockPrepaymentRows(tx: Db, groupId: string, checkBusySources = fa
     await tx.$queryRaw`
       SELECT c.id FROM "CalendarConnection" c
       WHERE c."userId" IN (SELECT a."therapistId" FROM "Appointment" a WHERE a."bookingGroupId" = ${groupId})
-        AND c.provider = 'GOOGLE' AND c.status = 'ACTIVE'
+        AND c.status = 'ACTIVE'
       ORDER BY c.id FOR UPDATE OF c
     `
   }
@@ -125,11 +158,23 @@ async function hasExternalCalendarConflict(tx: Db, rows: GroupRows) {
   }))
 }
 
+/** The locked payment hold and the reserved event starts bound confirmation. */
+function prepaymentConfirmationDeadline(hold: BookingPrepayment, rows: GroupRows) {
+  return rows.reduce((deadline, { event }) => Math.min(deadline, +event.startsAt), hold.expiresAt?.getTime() ?? 0)
+}
+
 /** Timeouts preserve booking and processor history while removing every outstanding reservation. */
 async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, state: "CONFIRMED" | "RELEASED" | "PAID_REVIEW") {
+  const card = hold.policyVersion === CARD_RESERVE_POLICY
+  const releasedOriginalEvents = state === "CONFIRMED" ? await confirmClientBookingReplacement(tx, hold.bookingGroupId, {
+    confirmBefore: prepaymentConfirmationDeadline(hold, rows),
+  }) : []
+  // A paid replacement that can no longer settle uses the existing receipt-review flow.
+  if (!releasedOriginalEvents) state = card ? "RELEASED" : "PAID_REVIEW"
   await tx.bookingPrepayment.update({ where: { bookingGroupId: hold.bookingGroupId }, data: { state } })
   const confirm = state === "CONFIRMED"
-  const card = hold.policyVersion === CARD_RESERVE_POLICY
+  // A late processor payment can require refund review after the gift reservation is released.
+  if (hold.policyVersion === FULL_PREPAYMENT_POLICY) await finishGiftCreditReservation(tx, hold.bookingGroupId, confirm)
   // Keep any historical departure/independent resolution untouched.
   const heldRows = rows.filter((row) => row.event.status === "REQUESTED" && row.status === "REQUESTED")
   if (heldRows.length) {
@@ -142,6 +187,7 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
   await tx.bookingGroup.update({
     where: { id: hold.bookingGroupId }, data: { status: confirm ? "CONFIRMED" : "CANCELLED" },
   })
+  if (confirm) await closeConfirmedBookingWaitlistEntries(tx, hold.anchorAppointmentId)
   if (confirm || state === "PAID_REVIEW" || heldRows.length > 0) {
     for (const row of confirm ? heldRows : rows.filter((item) => item.id === hold.anchorAppointmentId)) {
       const action = confirm ? "APPOINTMENT_CONFIRMED"
@@ -179,7 +225,7 @@ async function finishHold(tx: Db, hold: BookingPrepayment, rows: GroupRows, stat
       })
     }
   }
-  return confirm ? heldRows.map((row) => row.eventId) : []
+  return confirm ? [...heldRows.map((row) => row.eventId), ...releasedOriginalEvents ?? []] : []
 }
 
 /** Saved-card success shares the booking hold fence, with no payment receipt on late setup. */
@@ -187,8 +233,7 @@ export async function settleBookingCardReserve(tx: Db, hold: BookingPrepayment, 
   if (hold.policyVersion !== CARD_RESERVE_POLICY || hold.state !== "AWAITING_PAYMENT") return []
   const rows = await lockPrepaymentRows(tx, hold.bookingGroupId, receipt === "SAVED")
   const available = receipt === "SAVED" && intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
-  const now = new Date()
-  const canConfirm = available && hold.expiresAt && hold.expiresAt > now && rows.every((row) => row.event.startsAt > now)
+  const canConfirm = available && Date.now() < prepaymentConfirmationDeadline(hold, rows)
   return finishHold(tx, hold, rows, canConfirm ? "CONFIRMED" : "RELEASED")
 }
 
@@ -200,9 +245,7 @@ export async function settleBookingPrepayment(tx: Db, hold: BookingPrepayment, r
   if (outcome === "CONFIRMED") {
     const available = intactGroup(hold, rows) && !(await hasExternalCalendarConflict(tx, rows))
     // The busy lookup can span the hold deadline or the appointment start.
-    const now = new Date()
-    const final = available && hold.expiresAt && hold.expiresAt > now
-      && rows.every((row) => row.event.startsAt > now) ? "CONFIRMED" : "PAID_REVIEW"
+    const final = available && Date.now() < prepaymentConfirmationDeadline(hold, rows) ? "CONFIRMED" : "PAID_REVIEW"
     return finishHold(tx, hold, rows, final)
   }
   if (outcome === "RELEASED" || outcome === "PAID_REVIEW") return finishHold(tx, hold, rows, outcome)
@@ -234,8 +277,8 @@ export async function sweepExpiredBookingPrepayments(db: Db = prisma, scope: Pri
   })
   const release = async (tx: Db, groupId: string) => {
     const hold = await lockBookingPrepayment(tx, groupId)
-    // A Checkout may have crossed the dispatch boundary while this sweep waited.
-    if (hold?.state === "AWAITING_PAYMENT" && await tx.bookingPrepayment.findFirst({
+    // An approval or Checkout dispatch may have changed eligibility while this sweep waited.
+    if ((hold?.state === "AWAITING_APPROVAL" || hold?.state === "AWAITING_PAYMENT") && await tx.bookingPrepayment.findFirst({
       where: { bookingGroupId: groupId, ...elapsed }, select: { bookingGroupId: true },
     })) {
       await finishHold(tx, hold, await lockPrepaymentRows(tx, groupId), "RELEASED")
@@ -259,6 +302,7 @@ function canOpenApprovedPayment(hold: BookingPrepayment) {
 
 export async function reviewBookingPrepayment(
   tx: Db, groupId: string, practiceId: string, userId: string, role: string, approve: boolean,
+  authorizeLocations?: (locations: (string | null)[]) => Promise<unknown>,
 ) {
   const hold = await lockBookingPrepayment(tx, groupId)
   if (!hold || (hold.state !== "AWAITING_APPROVAL" && !(hold.state === "AWAITING_PAYMENT" && !approve))) {
@@ -269,13 +313,14 @@ export async function reviewBookingPrepayment(
     || (role === "THERAPIST" && rows.some((row) => row.therapistId !== userId))) {
     throw new Error("This booking request is no longer available for review.")
   }
+  await authorizeLocations?.(rows.map(({ fixedLocationId }) => fixedLocationId))
   if (!approve) {
     await finishHold(tx, hold, rows, "RELEASED")
     return
   }
   if (!canOpenApprovedPayment(hold)) throw new Error("Online payment setup is unavailable.")
   if (await hasExternalCalendarConflict(tx, rows)) {
-    throw new Error("That provider is busy on their connected Google Calendar.")
+    throw new Error("That provider is busy on their connected external calendar.")
   }
   const expiresAt = prepaymentDeadline(new Date(Math.min(...rows.map((row) => row.event.startsAt.getTime()))))
   if (!expiresAt) throw new Error("This booking cannot open a complete payment window.")

@@ -1,3 +1,6 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import * as classGroupCheckout from "../lib/practice-payments/class-group-checkout.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import { boundedWebhookBody } from "../lib/practice-payments/bounded-webhook-body.js"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -51,14 +54,17 @@ function fixture() {
     eventId: "event1", createdAt: at("2026-11-28T11:00:00Z"), departures: [], stripePayment: null,
     status: "CONFIRMED", startsAt, cardReserveOriginalStart: startsAt, noShowFee: null }
   const events = []
+  const waitlistEvents = []
+  const afterResponse = []
   let insideTransaction = false
+  let releasedResources = false
   const db = {
     appointment: {
       findFirst: async () => row,
       update: async ({ data }) => { Object.assign(row, data) },
     },
     calendarEvent: { update: async ({ data }) => { events.push(data.status) } },
-    calendarResourceBooking: { deleteMany: async () => {} },
+    calendarResourceBooking: { deleteMany: async () => { releasedResources = true } },
     practiceMembership: { findUnique: async () => ({ id: "member1", role: "OWNER" }) },
     practiceStripeMerchant: { findFirst: async () => merchant, findUnique: async () => merchant },
     practiceStripeNoShowGrant: { findUnique: async () => null },
@@ -85,7 +91,35 @@ function fixture() {
     },
   }
   const dependencies = {
-    "@/lib/prisma": { prisma: db },
+    "next/server": { after: (callback) => { assert.equal(insideTransaction, false); afterResponse.push(callback) } },
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCancellationRelease: async (tx, ids) => {
+        assert.equal(tx, db)
+        assert.equal(insideTransaction, true)
+        assert.equal(row.status, "CONFIRMED")
+        assert.equal(events.includes("CANCELLED"), false)
+        assert.equal(releasedResources, false)
+        assert.deepEqual(ids, [row.eventId])
+        waitlistEvents.push("captured")
+        return [{ id: row.eventId }]
+      },
+      queueWaitlistCancellationRelease: async (tx, released) => {
+        assert.equal(tx, db)
+        assert.equal(insideTransaction, true)
+        assert.equal(row.status, "CANCELLED")
+        assert.equal(events.includes("CANCELLED"), true)
+        assert.equal(releasedResources, true)
+        assert.deepEqual(released, [{ id: row.eventId }])
+        waitlistEvents.push("queued")
+        return row.eventId
+      },
+    },
+    "@/lib/booking-waitlist-mail": { dispatchWaitlistCancellationReleases: async (ids) => {
+      assert.equal(insideTransaction, false)
+      assert.deepEqual(ids, [row.eventId])
+      waitlistEvents.push("dispatched")
+    } },
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
     "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async (_tx, event) => { events.push(event.action) } },
     "./appointment-stripe-service": { isCurrentStripeSellerConfirmation: async () => true },
@@ -100,7 +134,7 @@ function fixture() {
   const recovery = load("../lib/practice-payments/no-show-fee-recovery.ts", {
     ...dependencies, "./no-show-fee-review": review, "./no-show-fee-stripe": stripeFee,
   })
-  return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, insideTransaction: () => insideTransaction }
+  return { events, db, row, consent, hold, dependencies, review, stripeFee, recovery, waitlistEvents, afterResponse, insideTransaction: () => insideTransaction }
 }
 
 test("a paused Stripe fee page can check its started checkout without opening a new checkout", async () => {
@@ -147,6 +181,17 @@ test("recording an outcome preserves an unresolved ordinary Checkout and honors 
   row.stripePayment.attempts[0].state = "EXPIRED"
   assert.equal(await record("NO_SHOW", "2026-12-01T15:10:00Z"), "outcome-saved")
   assert.equal(row.status, "NO_SHOW")
+})
+
+test("a card-reserve review cancellation queues the waitlist release before dispatching it after commit", async () => {
+  const { row, review, waitlistEvents, afterResponse, consent } = fixture()
+  const verifiedAt = consent.verifiedAt
+  assert.equal(await review.recordCardReserveOutcome("owner1", "practice1", row.id, "CANCELLED", "", () => at("2026-12-01T14:00:00Z")), "outcome-saved")
+  assert.deepEqual(waitlistEvents, ["captured", "queued"])
+  assert.equal(row.noShowFee, null)
+  assert.equal(consent.verifiedAt, verifiedAt)
+  for (const run of afterResponse) await run()
+  assert.deepEqual(waitlistEvents, ["captured", "queued", "dispatched"])
 })
 
 test("staff entry preserves the client's actual cancellation, and unknown occurrence confers no fee", async () => {
@@ -213,6 +258,16 @@ function noShowChargeFixture() {
   }
   return state
 }
+
+test("a Stripe waitlist booking with an accepted waiver cannot reserve a fee", async () => {
+  const { row, consent, stripeFee } = fixture()
+  row.status = "NO_SHOW"
+  consent.waitlistFeeWaiverOpeningId = "claimed-opening"
+  const decide = (decision) => stripeFee.decideAppointmentFee("owner1", "practice1", "appointment1", decision, 2500, null)
+  await assert.rejects(decide("charge"), /Review the current fee/)
+  await assert.rejects(decide("waive"), /Review the current fee/)
+  assert.equal(row.noShowFee, null)
+})
 
 test("a valid no-show fee cannot be reserved while Stripe collection is off", async () => {
   const { row, stripeFee, events } = noShowChargeFixture()
@@ -469,6 +524,7 @@ function stripeIngress({ setup, stripeFee, recovery }, read) {
   } } } }
   const { POST } = load("../app/api/appointments/stripe/webhook/route.ts", {
     "@/lib/practice-payments/bounded-webhook-body": { boundedWebhookBody },
+    "@/lib/practice-payments/class-group-checkout": classGroupCheckout,
     "@/lib/practice-payments/stripe-appointment-provider": { appointmentStripeConfig: () => ({ stripe, webhookSecret, livemode: mode }) },
     "@/lib/practice-payments/stripe-appointment-checkout": checkout,
     "@/lib/practice-payments/appointment-stripe-service": {},
@@ -549,38 +605,73 @@ test("a terminal recovery webhook retries until paid or safely expired and leave
   assert.equal(ingress.reads(), 5)
 })
 
-test("changing only the end, then returning to the accepted timing, leaves fee consent revoked", async () => {
-  const { row, db, review } = fixture()
-  const originalEnd = at("2026-12-01T16:00:00Z")
-  row.endsAt = originalEnd
+function rescheduleFixture() {
+  const state = fixture()
+  const { row, db } = state
+  row.endsAt = at("2026-12-01T16:00:00Z")
   const event = { id: "event1", practiceId: row.practiceId, practice: row.practice, ownerUserId: "owner1",
-    resourceBookings: [], status: "CONFIRMED", blocksAvailability: true, kind: "APPOINTMENT", startsAt, endsAt: originalEnd,
+    resourceBookings: [], status: "CONFIRMED", blocksAvailability: true, kind: "APPOINTMENT", startsAt, endsAt: row.endsAt,
     appointment: row }
   db.calendarEvent.findUnique = async () => structuredClone(event)
   db.calendarEvent.update = async ({ data }) => Object.assign(event, data)
   db.calendarResourceBooking.updateMany = async () => {}
   const { rescheduleCalendarEvent } = load("../app/calendar/actions/reschedule.ts", {
+    "next/cache": { revalidatePath: () => {} },
     "@/lib/prisma": { prisma: db },
     "@/lib/calendar": { dateValue: (value) => new Date(value) },
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/calendar-workspace": { canRescheduleCalendarEvent: () => true },
+    "@/lib/booking-waitlist-openings": { captureWaitlistCancellationRelease: async () => [] },
+    "@/lib/class-booking": {},
+    "@/lib/class-recurrence": {},
     "./availability": {
-      assertNoCalendarEventConflict: async () => {}, assertNoResourceConflict: async () => {},
+      assertNoCalendarEventConflict: async () => {}, assertNoResourceWindowConflict: async () => {},
       assertProviderAvailability: async () => {}, lockAppointmentSchedulingRows: async () => {},
     },
     "./audit": { writeCalendarAuditAndNotifications: async () => {} },
     "./revalidation": { revalidateCalendarRoutes: () => {} },
-    "./access": { STAFF_ROLES: ["OWNER"], assertPracticeAccess: async () => ({ role: "OWNER" }),
+    "./access": { assertCalendarLocationChange: async () => {}, STAFF_ROLES: ["OWNER"], assertPracticeAccess: async () => ({ role: "OWNER" }),
       currentUserId: async () => "owner1", formOrObjectValue: (input, name) => input[name] || "" },
   })
+  return { ...state, event, rescheduleCalendarEvent }
+}
+
+test("changing only the end, then returning to the accepted timing, leaves fee consent revoked", async () => {
+  const { row, review, rescheduleCalendarEvent } = rescheduleFixture()
+  const originalEnd = row.endsAt
+  row.clientConfirmedAt = at("2026-11-30T15:00:00Z")
+  row.checkedInAt = startsAt
+  row.serviceStartedAt = startsAt
+  const originalProgress = [row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt]
   const reschedule = (end) => rescheduleCalendarEvent({ eventId: "event1", startsAt: startsAt.toISOString(), endsAt: end })
   await reschedule(originalEnd.toISOString())
   assert.equal(review.hasOriginalFeeContext(row), true)
+  assert.deepEqual([row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt], originalProgress)
   await reschedule("2026-12-01T16:15:00Z")
+  assert.deepEqual([row.clientConfirmedAt, row.checkedInAt, row.serviceStartedAt], [null, null, null])
   const revokedAt = row.cardReserveFeeRevokedAt
   assert.ok(revokedAt)
   await reschedule(originalEnd.toISOString())
   assert.equal(row.cardReserveFeeRevokedAt, revokedAt)
   assert.equal(row.cardReserveOriginalStart, startsAt)
   assert.equal(review.hasOriginalFeeContext(row), false)
+})
+
+test("a fixed-location move must fit current venue hours across midnight in the venue's timezone", async () => {
+  const { row, event, rescheduleCalendarEvent } = rescheduleFixture()
+  event.practice = { timezone: "UTC" }
+  row.fixedLocationId = "venue"
+  row.fixedLocation = { timezone: "America/New_York", weeklyHours: [
+    { dayOfWeek: 1, startMinute: 1380, endMinute: 1440 },
+    { dayOfWeek: 2, startMinute: 30, endMinute: 90 },
+  ] }
+  row.bookingLocationHours = row.fixedLocation.weeklyHours.map((window) => ({ ...window, startMinute: 0 }))
+  const input = { eventId: event.id, startsAt: "2031-01-07T04:30:00Z", endsAt: "2031-01-07T05:30:00Z", allowOutsideAvailability: "true" }
+
+  await assert.rejects(rescheduleCalendarEvent(input), /location is closed during part of this appointment/)
+  assert.equal(event.startsAt, startsAt)
+  row.fixedLocation.weeklyHours[1].startMinute = 0
+  assert.deepEqual(await rescheduleCalendarEvent(input), { ok: true })
+  assert.equal(+event.startsAt, +at(input.startsAt))
 })

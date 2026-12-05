@@ -10,7 +10,7 @@ type MailResult = {
   notAttempted?: true
 }
 
-type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF"
+type MailAttemptClass = "PUBLIC_AUTH" | "SECURITY" | "PRACTICE_INVITATION" | "PRACTICE_HANDOFF" | "PRACTICE_IMPORT" | "WAITLIST_OPENING" | "APPOINTMENT_NOTICE"
 
 const ACCOUNT_CHANGE_EMAIL_SUBJECT_MAX_LENGTH = 200
 const ACCOUNT_CHANGE_EMAIL_MESSAGE_MAX_LENGTH = 5_000
@@ -37,7 +37,7 @@ function hasSmtpConfig() {
 }
 
 function isMailAttemptClass(value: unknown): value is MailAttemptClass {
-  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF"
+  return value === "PUBLIC_AUTH" || value === "SECURITY" || value === "PRACTICE_INVITATION" || value === "PRACTICE_HANDOFF" || value === "PRACTICE_IMPORT" || value === "WAITLIST_OPENING" || value === "APPOINTMENT_NOTICE"
 }
 
 /**
@@ -52,9 +52,10 @@ async function sendMail(
   subject: string,
   text: string,
   actorId?: string,
+  beforeDispatch?: () => Promise<boolean>,
 ): Promise<MailResult> {
-  // Handoff callers persist a claim before dispatch and need explicit proof that SMTP never began.
-  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF"
+  // Durable practice mail claims can be retried only with proof that SMTP never began.
+  const unavailable: MailResult = mailClass === "PRACTICE_HANDOFF" || mailClass === "PRACTICE_IMPORT" || mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
     ? { delivered: false, notAttempted: true }
     : { delivered: false }
   if (!isMailAttemptClass(mailClass)) {
@@ -64,10 +65,17 @@ async function sendMail(
     return unavailable
   }
 
-  const practiceMail = mailClass === "PRACTICE_INVITATION" || mailClass === "PRACTICE_HANDOFF"
-  if (practiceMail && !actorId) return unavailable
-  const decision = await consumeOperationalRateLimit(practiceMail
-    ? { operation: mailClass === "PRACTICE_INVITATION" ? "EMAIL_PRACTICE_INVITATION" : "EMAIL_PRACTICE_HANDOFF", actorId: actorId! }
+  const practiceOperation = {
+    PRACTICE_INVITATION: "EMAIL_PRACTICE_INVITATION",
+    PRACTICE_HANDOFF: "EMAIL_PRACTICE_HANDOFF",
+    PRACTICE_IMPORT: "EMAIL_PRACTICE_IMPORT",
+  } as const
+  const operation = mailClass === "SECURITY" || mailClass === "PUBLIC_AUTH" || mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
+    ? null : practiceOperation[mailClass]
+  if (operation && !actorId) return unavailable
+  const decision = await consumeOperationalRateLimit(mailClass === "WAITLIST_OPENING" || mailClass === "APPOINTMENT_NOTICE"
+    ? { operation: mailClass === "WAITLIST_OPENING" ? "EMAIL_WAITLIST_OPENING" : "EMAIL_APPOINTMENT_NOTICE", practiceId: actorId ?? "" }
+    : operation ? { operation, actorId: actorId! }
     : { operation: mailClass === "PUBLIC_AUTH" ? "EMAIL_PUBLIC_AUTH" : "EMAIL_SECURITY" })
   if (!decision.allowed) {
     // Expected limiter denials are intentionally silent at this shared mail boundary:
@@ -95,6 +103,8 @@ async function sendMail(
       : undefined,
   })
 
+  // Run the import's durable fence after all readiness checks and immediately before SMTP.
+  if (beforeDispatch && !await beforeDispatch()) return unavailable
   let deliveryTimer: ReturnType<typeof setTimeout> | undefined
   try {
     const delivery = transporter.sendMail({
@@ -180,6 +190,68 @@ export function sendAppointmentHandoffEmail(email: string, url: string, actorId:
   )
 }
 
+/** Generic copy keeps imported appointment details out of email. */
+export function sendCalendarImportEmail(email: string, actorId: string, beforeDispatch: () => Promise<boolean>): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return Promise.resolve({ delivered: false, notAttempted: true })
+  return sendMail(
+    "PRACTICE_IMPORT",
+    { name: "", address: email },
+    `Appointment notice from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    `A practice moved its appointment schedule to ${PUBLIC_PRODUCT_IDENTITY.name}. For details about your existing booking, contact the practice directly. If you were not expecting this notice, you can ignore it.`,
+    actorId,
+    beforeDispatch,
+  )
+}
+
+/** Opening notices share the practice email budget and omit appointment and recipient details. */
+export function sendWaitlistOpeningEmail(email: string, url: string, practiceId: string, expiresAt?: Date, guest = false, leaveUrl?: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return Promise.resolve({ delivered: false, notAttempted: true })
+  }
+  const opening = expiresAt && guest
+    ? "An appointment opening is reserved for you. Open this link and verify your email to review it."
+    : expiresAt
+      ? `An appointment opening is reserved for your account until ${expiresAt.toUTCString()}. Sign in to review and accept it.`
+      : "A time that fits your waitlist request has opened. View the opening and book if it is still available."
+  const paragraphs = [opening, url]
+  if (leaveUrl) paragraphs.push(`Leave the waitlist: ${leaveUrl}`)
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    `An appointment opening from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    paragraphs.join("\n\n"),
+    practiceId,
+  )
+}
+
+/** A withdrawal uses the same release gate and budget as the original email. */
+export function sendWaitlistWithdrawalEmail(email: string, practiceId: string, leaveUrl?: string): Promise<MailResult> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return Promise.resolve({ delivered: false, notAttempted: true })
+  }
+  const paragraphs = ["The appointment opening is no longer available. Your waitlist entry remains active."]
+  if (leaveUrl) paragraphs.push(`Leave the waitlist: ${leaveUrl}`)
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    `Waitlist update from ${PUBLIC_PRODUCT_IDENTITY.name}`,
+    paragraphs.join("\n\n"),
+    practiceId,
+  )
+}
+
+/** Send the browser-bound code without adding appointment or practice details to the email. */
+export function sendWaitlistGuestVerificationEmail(email: string, code: string, practiceId: string): Promise<MailResult> {
+  return sendMail(
+    "WAITLIST_OPENING",
+    { name: "", address: email },
+    "Verify your appointment waitlist opening",
+    "Enter this verification code in the browser where you requested it.\n\n" + code
+      + "\n\nIf you did not request a code, you can ignore this email.",
+    practiceId,
+  )
+}
+
 /** Reports SMTP configuration without contacting the provider. */
 export function isPracticeInvitationMailConfigured() {
   return hasSmtpConfig()
@@ -253,4 +325,31 @@ export async function sendPasswordSetupEmail(email: string, token: string, googl
   const result = await sendMail("PUBLIC_AUTH", email, copy.subject, copy.text)
 
   return process.env.NODE_ENV === "production" ? result : { ...result, devLink: link }
+}
+
+/** Use identical generic copy across transports. Booking details stay behind the scoped link. */
+export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER" | "COUPLES_UPDATE", managementUrl: string) {
+  const intro = kind === "CONFIRMATION" ? "Your booking is confirmed." : "This is a reminder about your booking."
+  return `${intro}\n\nOpen your booking or change your message preferences: ${managementUrl}`
+}
+
+/** Recovery mail proves possession of the saved inbox without including booking details. */
+export function sendGuestBookingRecoveryEmail(email: string, url: string, practiceId: string, beforeDispatch: () => Promise<boolean>) {
+  return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
+    `${PUBLIC_PRODUCT_IDENTITY.name} booking link`,
+    `Open your booking within 30 minutes: ${url}\n\nIf you did not request a link, you can ignore this email.`, practiceId, beforeDispatch)
+}
+
+export function sendAppointmentNoticeEmail(
+  email: string, kind: "CONFIRMATION" | "REMINDER" | "COUPLES_UPDATE", url: string, practiceId: string, attendanceOnly = false,
+) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return Promise.resolve({ delivered: false, notAttempted: true as const })
+  }
+  const subject = kind === "COUPLES_UPDATE" ? "Appointment update" : kind === "CONFIRMATION" ? "Booking confirmation" : "Booking reminder"
+  const attendanceMessage = kind === "COUPLES_UPDATE" ? "The practice updated your appointment."
+    : kind === "CONFIRMATION" ? "Your visit is confirmed." : "This is a reminder about your visit."
+  return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
+    `${PUBLIC_PRODUCT_IDENTITY.name} ${subject.toLowerCase()}`,
+    attendanceOnly ? `${attendanceMessage}\n\nOpen your attendance details: ${url}` : appointmentNoticeText(kind, url), practiceId)
 }

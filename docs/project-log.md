@@ -1,5 +1,299 @@
 # AtmoShaper Project Log
 
+## PR #237 revised release scope
+
+The owner selected an Instagram profile link for #234 and deferred #232 until Apple restores account access. #233 resumes once five participating Maps listings are available. #236 resumes when a practice selects an outside assisted-booking service. The approved first-party Book, Request, and Call behavior stays in the release. The exact `37d1d9ba` social booking acceptance passed on desktop and mobile. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237)
+
+The review recorded import email recovery in #240 after 17 focused checks and the separately run PostgreSQL reservation-lock check passed. The package reassignment policy moved to #239 after all 26 departure tests passed. Local integration `4e5efb37` recovers the class payment outcome using a positively matched Stripe session and passed all 19 focused checkout checks. #241 tracks verified no-session checkout failure. The owner approved guest-requested recovery through the email already on the booking. [Review follow-ups](superpowers/plans/2026-12-03-spec-178-integration.md#pr-237-release-scope-and-final-review)
+
+Integration `6cd96d5d` keeps the expired credential unusable for booking access and sends a fresh, short-lived link only to the current saved recipient. A final delivery fence rechecks the appointment and recipient after the mail quota check. The isolated correction passed 101 focused tests, TypeScript, and scoped lint. Desktop and mobile CI now exercise the recovery form and the existing booking journey. [Guest recovery review](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4805882664)
+
+## December 5 tenth review corrections
+
+Combined source `f2cb90f2` preserves approved ordinary appointments after a separately declined service, keeps linked and paid groups atomic, separates repeated unassigned clock times, and enforces current catalog, terms, and client eligibility on the legacy booking action. Thirty source and fixture paths integrate the 35 verified review findings and the independently reproduced roster locator failure. The combined focused suite passed 389 checks, with 19 Outlook checks covered separately on disposable PostgreSQL. The revised fixtures passed 34 desktop and mobile cases, and the application build, TypeScript, scoped lint, and Prisma validation passed. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#tenth-review-corrections)
+
+## December 5 Outlook provider acceptance and notice fixture correction
+
+The owner completed the approved Microsoft setup and consent using a personal Outlook account. The isolated run verified selected private busy time and public booking, generic export, in-place staff rescheduling, cancellation, disconnect, and a subsequent local booking. The test calendar was emptied and the loopback services stopped. #231 was added to the draft PR closure list. The four other provider acceptance issues remain open. [Provider verification](superpowers/plans/2026-12-03-spec-178-integration.md#approved-outlook-acceptance)
+
+Commit `41067351` updates the staff appointment progress locator for the signed SMS browser fixture. The supported fixture ran all four desktop and mobile notice and SMS cases without retries or skips. The preceding CI application artifact passed all 16 waitlist and staff Calendar cases, both complete #228 solo-practice switches, and two synthetic Outlook cases across desktop and mobile. The Outlook and Calendar suite passed 92 distinct focused checks and disposable PostgreSQL applied all 124 migrations. [Draft PR](https://github.com/dsbowersock/atmoshaper/pull/237)
+
+## December 5 completed tenth scoped CodeRabbit review
+
+CodeRabbit published both review submissions on `41067351` for all 69 selected paths. The strict receipt replay reached zero uncovered source paths after excluding the earlier partial publication. The protected coverage status passed, and the 18 remaining prior correction conversations were resolved. Exact Codex, required `qa`, all four hosted browser lanes, and Android passed. Code quality recorded 6,520 passes and 31 environment-dependent skips. The next grouped corrections address verified findings from this review. [Primary review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6199208058) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6199217488) · [Protected coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47459087441) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47457439781)
+
+## December 5 completed ninth scoped CodeRabbit review
+
+CodeRabbit completed three numbered submissions covering all 80 selected paths on `46656d90`. Independent replay found 32 outstanding paths. The automatic workflow reported 25 after crediting parts of an earlier failed publication. The complete exact review supported resolving 19 earlier corrected conversations. Hosted Code Quality passed 6,516 tests with 30 environment skips, and all hosted browser and Android jobs passed. The exact artifact passed 38 targeted desktop and mobile cases. [Primary review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198657062) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198671091) · [Final submission](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198684525) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47446115360)
+
+Combined source `67b8f24c` addresses the 48 scoped findings. Reservation tests reproduce current-role and occupied-start boundaries and confirm that expiry preserves the original booking. Linked notice choices keep a single sequence under contention. Fresh Prisma migration replay and populated PostgreSQL fixtures verify the concurrent index swap and deferred validation. Revised desktop and mobile fixtures verify waitlist rejection, notice scope, Calendar access and downloads, resources, and synthetic payment paths. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#ninth-scoped-coderabbit-review)
+
+## December 4 completed eighth scoped CodeRabbit review
+
+Both CodeRabbit submissions for the 80-path review completed on `9c3678b0`. Independent replay left 89 paths awaiting completed coverage and verified the source for 19 earlier corrected conversations, which were resolved. The automated check counted 77 outstanding paths because it credited part of the earlier failed publication. Hosted CI and Android passed, including 6,514 Node tests with 29 environment skips. The exact hosted artifact passed 42 local desktop and mobile cases, including the full solo-practice switch and waitlist race. [Primary review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198064703) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198078520) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47443379566) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47437116934)
+
+Combined source `eed489b6` addresses the 19 new findings across waitlist, payments, Outlook, Calendar readiness, and browser fixtures. The revised tests use observed PostgreSQL contention for both claimants and preserve the original journey failure during cleanup. First-party browser, solo, and waitlist tests passed on the preceding exact runtime. The combined correction passed current focused checks and separate disposable PostgreSQL cases. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#eighth-scoped-coderabbit-review)
+
+## December 4 completed seventh scoped CodeRabbit review
+
+The 54-path retry on `e58aef46` published both numbered review batches. Exact coverage verification left 141 outstanding paths after excluding the earlier incomplete publication. Nine previously addressed conversations were resolved after that proof. Hosted CI and Android passed, and the independent full local Node suite matched the 6,509 passes and 27 environment skips from hosted Code Quality. The exact hosted build passed 14 waitlist cases, both full solo-practice switches, and four synthetic Outlook cases. [Exact review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197475291) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6197486824) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47427262743)
+
+The additional first-party browser run verified discovery and Book, Request, and Call. Both social-link cases reproduced a withdrawn-service fallback that dropped the tag. The local corrected build passed all 10 cases. The combined source `28164a48` applies that fix and the supported findings on booking discovery, waitlist release, Calendar, Outlook, and payments. [Verification](superpowers/plans/2026-12-03-spec-178-integration.md#seventh-scoped-coderabbit-review)
+
+## December 4 sixth CodeRabbit publication and corrections
+
+CodeRabbit started a 98-path review on `fddfda15`. Its first review submission arrived, then GitHub timed out during the second of three publication batches. The review acknowledgement marked the run failed. The application receipts before that attempt still leave 190 paths outstanding on `fddfda15`. The hosted browser build, offline job, all four browser lanes, and both Android jobs passed on that head. Code quality exposed a missing Calendar lock test double. The repaired fixture passed the full local Node run with 6,486 passes and 25 environment skips. [Partial review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6196716680) · [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47418762982) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47418763007)
+
+Combined source `30ba7a09` applies the supported partial findings across booking, Calendar, payments, and Outlook. The combined credential-free suite passed 319 checks. Independent disposable PostgreSQL runs verified provider receipt and booking races after all 121 migrations. Browser fixtures verified recoverable booking selection, timed waitlist, staff Calendar, mobile visit privacy, and the walk-in draft after success and validation errors. [Review and test evidence](superpowers/plans/2026-12-03-spec-178-integration.md#sixth-scoped-coderabbit-publication-retry)
+
+## December 4 fifth scoped CodeRabbit corrections
+
+CodeRabbit covered the selected 98 paths on `3313707c` and posted 32 findings across two immutable review submissions. The trusted check credited the full scope, including all 60 correction paths, and left 148 paths outstanding. The prior Codex Outlook finding and the 43 fully corrected findings from the preceding CodeRabbit batch were resolved after verification. The import-mail interruption case and concurrent-package reassignment policy remain recorded for follow-up. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195927215) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195945192) · [Trusted coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47414320731)
+
+Source `48baca67` addresses the new findings across class and appointment cutoffs, venue permissions, walk-in handling, pending booking, provider sync, and fixture evidence. Outlook preserves the exact receipt for a possibly dispatched cancelled event. It gives that receipt an explicit reconciliation state and continues independent work. The joined check recorded 233 ordinary passes and all 15 gated checks passed on disposable PostgreSQL with 121 migrations. The browser harness passed 156 checks. The existing appointment waitlist, booking picker, staff Calendar, walk-in, and Breathing fixtures passed their targeted desktop and mobile reruns. Live provider acceptance remains separate.
+
+## December 4 Outlook export recovery review correction
+
+Codex found that a large calendar history could stall an Outlook export batch. Source `a57945dd` sends independent exports first. An unsuccessful recovery scan preserves and rotates the uncertain mapping. A successful scan can permit replay only at the same locked mapping revision. Three negative controls failed on `3c55f23e` and passed after the fix. The joined test run passed 33 cases, including seven on disposable PostgreSQL. All 121 migrations, TypeScript, and scoped lint passed. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6195389149)
+
+The CI-built `3c55f23e` application completed the #228 solo-practice switch on desktop and mobile and both-device timed waitlist advancement. The 12 device cases for signed-in and verified-guest earlier-opening replacements passed. Four staff cases passed after the fixture waited for both action responses, verified the committed winner, and checked both visible outcomes. A temporary local database transport issue was resolved in the fixture runner. [Browser build](https://github.com/dsbowersock/atmoshaper/actions/runs/47407546196/job/145302017612) · [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/47407547049)
+
+## December 4 fourth scoped CodeRabbit corrections
+
+CodeRabbit completed 98 paths on `93ffdb9d` across two recorded review batches and reported 45 findings. Combined correction `a37a3c88` addresses 43 findings and moves the import-notice delivery claim closer to the SMTP call. An interruption after that claim still needs delivery reconciliation before retry. Reassigning an existing concurrent package during staff departure requires a separate policy decision about preserving every appointment and resource in the package. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194977221) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194996641) · [Coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47403274356)
+
+The joined source passed 271 focused cases, with five requiring a disposable PostgreSQL retry after all 121 migrations. TypeScript, targeted lint, Prisma validation, desktop and phone Calendar, and nine independent-practice cases passed. Local synthetic Outlook verified the selected target, ambiguous exports, and cancelled events. The full solo-practice desktop and mobile journeys passed on the preceding application build with the stricter fixture, including synthetic payment and exact waitlist competition. The new correction is ready for exact-head CI and review.
+
+## December 4 third scoped CodeRabbit corrections
+
+CodeRabbit completed 81 paths on `85c0cb11` in two review publications. The trusted workflow recorded 241 uncovered paths. The completed source `8fbb1bd6` addresses 40 of 42 reports, plus five earlier browser-fixture comments in a review continuation. The existing Calendar walk-in route supplies an empty client list to its composer. The canonical public availability engine excludes unlinked guests before issuing account-required waitlist openings. Both findings had no reachable customer path in the reviewed source. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6193988879) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6194006693)
+
+The corrections cover timed and first-come waitlist handling, room-move replay, Calendar actions and class cutoffs, booking controls, and practice imports. Fresh and populated disposable PostgreSQL applied all 121 migrations. The upgrade retained existing booking, withdrawal, and import notice data. Scoped lint, TypeScript, Prisma validation, the desktop and mobile Calendar fixture, and joined focused cases passed. The solo-practice switch and staff waitlist checks passed using the prior exact application artifact with their updated fixtures.
+
+## December 4 second scoped CodeRabbit corrections
+
+CodeRabbit completed a 98-path review and its continuation on `0e198946`. Grouped application source `ab6e3273` addresses 33 of 36 findings. Disposable PostgreSQL confirmed the existing Serializable booking transaction forces a retry for the two reported stale policy and venue edits. The booking solver already rejects concurrent packages with a timed opening or release, and the regression verifies both paths. The combined correction passed 422 focused Node 24 tests, scoped lint, TypeScript and Prisma validation. A further nine Calendar independent-practice checks passed, including the signed-in workspace browser case. The verified CI-built app passed tracked timed advancement and staff venue tests on both devices. The staff fixture scopes positive labels to the visible page and preserves both whole-page privacy assertions. Both devices passed course conversion at capacity, successive-provider booking after a stale quote, and guest-link navigation while lookups were pending using disposable fixture variants. The correction awaits its exact CodeRabbit review. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192996842) · [Review continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6193017946)
+
+## December 4 scoped CodeRabbit waitlist corrections
+
+CodeRabbit completed the 55-path waitlist scope at `1fcea729` and posted 16 findings. The integrated source `97a48de6` addresses 15 supported findings. The remaining proposed offer deadline change was refuted by the exact-released-capacity matcher and a regression. The correction also preserves accepted generic venue snapshots after the owner removes the current public label. Combined verification passed 191 focused checks with zero skips, TypeScript, scoped lint, and Prisma generation and validation. Browser evidence includes both devices for staff venue permissions, repeated time and synthetic notification channels, plus desktop timed advancement. Mobile timed advancement passed on the verified CI-built app after the existing assertion was scoped to the visible main landmark. The 93-path next review awaits included quota. [CodeRabbit receipt](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6192013824)
+
+## December 4 first-party service actions
+
+Integrated the first-party portion of #236 from `2959bd89b5778893164465289460d34aaef7dcd9`. An Owner with a saved roster and scheduling access can configure eligible Book, Request, and Call actions while the page is in draft. A Call-only page can go live without available online times. Rendered public and direct-service pages hid the phone before publication and after withdrawal. Request uses current availability, terms, and manual approval.
+
+Desktop verified Book, its Calendar report attribution, and Request from sign-in through the pending receipt. Both devices verified Call-only withdrawal and republication before the draft-save correction. The first-publication device checks and full mobile Book and Request remain pending on the exact Browser QA artifact. The combined waitlist and service-action source passed 236 focused checks with zero skips, TypeScript, scoped lint, Prisma generation and validation, the booking-picker fixture build, and a fresh disposable PostgreSQL replay of all 119 migrations. The integrated acceptance count stays 53, and #236 remains open for approved synthetic assisted-provider verification. [Service action verification](superpowers/plans/2026-12-04-owned-service-actions-236.md)
+
+## December 4 appointment waitlist and class capacity review corrections
+
+Integrated local application source `a30edb572b8a7b3b4448466ceb199a7a57e04995`. Owners can select staff-led release, timed offers advance the exact held provider and resource footprint, and verified account clients and signed guests can move through a first-come opening while approval or payment protects the original. Card-reserve fee review and verified SMS cancellation each dispatch the committed capacity release. Named class overrides use enrolled seats and active payment holds.
+
+Independent review fixed a mode-change race. Both email and SMS proved that a definitive no-attempt after a switch to staff-led release frees an unused automatic timed hold. Attempted, delivered, claimed, and staff notices survive as applicable. All 177 focused Node checks, TypeScript, targeted lint, and disposable PostgreSQL verification passed. Desktop and mobile completion for the adjusted release, timed advancement, and first-come move journeys remains pending after shared-host browser failures. The accepted ticket count remains 53. [Correction verification](superpowers/plans/2026-12-04-spec-178-waitlist-review.md)
+
+## December 4 Outlook export queue correction
+
+Integrated `6aae570d60b88094ab255fe74b347fc1c1ea6ca8` locally. Fifteen unresolved retired exports had occupied the entire batch on every sync. Unresolved retirements now move behind waiting appointments and keep their original identities for later recovery. Independent verification passed 70 focused Outlook and Google checks, TypeScript, targeted lint, and all 117 migrations on disposable PostgreSQL. Provider acceptance for #231 remains open, and the integrated acceptance count is 53. [Outlook verification](superpowers/plans/2026-12-04-outlook-calendar-231.md#export-queue-correction)
+
+## December 4 Outlook Calendar connection
+
+Integrated the local portion of #231 from `6a9fc806`. Both devices passed with a synthetic Microsoft fixture. Selected private intervals block ordinary booking, and generic exports reconcile lost responses and later changes on the chosen calendar. The correction clears cancelled reservations with no possible provider write, preserves uncertain writes for recovery, and updates existing exports after a move beyond the initial window. Provider acceptance remains open and the integrated acceptance count is 53. [Outlook checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-53--outlook-calendar-connection)
+
+## December 4 first-party social booking links
+
+Integrated the first-party portion of #234 from `4333ad1b`. Owners and staff with full Calendar view and change access can copy links for a published practice or an eligible appointment offer. Desktop and mobile confirmed normal sign-in, current availability and terms, withdrawal, and Calendar report attribution. Provider verification remains open and the integrated acceptance count is 53. [Social link checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-52--first-party-social-booking-links)
+
+## December 4 booking credit restoration
+
+Integrated #220 from `88c7a751`. Owners control whether ordinary cancellation, late cancellation, or no-show returns booking credit. The accepted policy stays with the original redemption, and a restored unit or gift amount returns there once. Desktop and mobile covered the mixed Stripe checkout, a lapsed gift hold, class-seat cancellation, and late-cancellation and no-show decisions across runs. The mixed case preserved the original Stripe receipt. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md#batch-51--restore-booking-credit-after-cancellation-or-no-show)
+
+## December 4 first-party practice discovery
+
+Integrated #235 from `f9adf996`. Owners can opt eligible public practices into discovery. Clients can search public practice names, location labels, and services, then open the matching booking page. Both devices verified the owner control, sign-in return, booking confirmation, the appointment in Calendar, attribution in Booking reports, and removal from discovery. Partner publication still requires eligibility and approved provider access. [Discovery verification](superpowers/plans/2026-12-03-spec-178-integration.md#batch-50--find-bookable-practices-and-services)
+
+## December 4 Calendar booking reports
+
+Integrated #225 from verified source `9aa8c888`. Staff can report future bookings, utilization, cancellations, no-shows, booking sources, and rebookings by practice-local date. The report applies current Calendar visibility to appointments and repeat history. Desktop and mobile verified staff scope, totals, and an actual Book again checkout after a past confirmed appointment. [Report verification](superpowers/plans/2026-12-04-calendar-booking-reports.md)
+
+## December 4 gift credit at booking
+
+Integrated #219 at `0cb10e99`. Eligible purchasers can apply credit toward one appointment, see the amount due, and use a supported checkout for the remainder. The booking preserves the collecting merchant. Both devices verified that an unapproved payment hold releases reserved credit once when the checkout window closes. #220 can now implement restoration of applied credit under the cancellation policy. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 client appointment calendar downloads
+
+Integrated #230 from verified source `6a203287`. Confirmed clients can download a private calendar event from My bookings, guest booking management, or verified delegated attendance. The file carries the accepted arrival and finish in UTC and uses its persistent appointment revision. Both devices verified a changed venue and time from an already-open page and refused a download after cancellation. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 saved Calendar views
+
+Integrated #224 at `5b30e93d`. Staff can save and reopen day, week, month, and agenda views with provider, venue, and resource filters. Saved views are private to the practice membership. Both devices verified current data, revoked access, and navigation from an unavailable view. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 Square booking deposits
+
+Integrated #217 at `528592d1`. Square can use the existing fixed or percentage deposit policy. The buyer sees the accepted amount and balance, and the original seller and location remain attached to the payment and refund authorization. Both devices verified the Square deposit and the adjacent prepaid credit journey. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 pass and package redemption
+
+Integrated #218 at `89221b42`. Owners can record completed pass or package purchases, and eligible clients can redeem a unit for a supported appointment or priced class seat. Both devices verified purchaser scope, retry, and competing attempts to spend the last unit. Stripe and Square collection guards respect the recorded redemption. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 provider service offers
+
+Integrated #189 at `a7d409b9`. Staff can publish different durations and prices for providers under a shared service. Booking and waitlist requests use eligible providers and the current public catalog, and accepted terms survive later edits. Both devices verified stale quote rejection, eligible add-ons, and the original booking in Calendar. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 Stripe booking deposits
+
+Integrated #216 at `6fd0db21`. A practice can require a fixed Stripe deposit or a percentage of the visit. Booking shows the remaining balance and freezes its deposit terms. Both devices verified the quote, exact checkout retry, failure and release, confirmation, cancellation, and original-merchant refund authorization using a loopback Stripe fixture. #217 can use the same deposit policy for Square. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 concurrent service packages
+
+Integrated #202 locally. Staff can publish a named package of simultaneous services, and one client books the visit with distinct eligible providers and the required rooms and equipment. Desktop and mobile verified publication, stale prices, approval, Calendar reservations, and retention of the accepted itinerary after withdrawal. A competing provider reservation or exhausted workload limit leaves the whole package unbooked. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 series cancellation checkout correction
+
+Integrated the #196 checkout correction at `88925cd2`. A dispatched checkout that has yet to settle or close blocks cancellation of the selected appointment scope. Both devices verified the dispatch race, unchanged reservations on refusal, and preservation of settled and closed receipts. [Correction and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 change one service in a visit
+
+Integrated #201 at `e3cdf4e7`. A signed-in client can review and accept a single service change in a successive visit, retaining the original booking, appointment, and payment identities. The reviewed time, room, and price must still fit at submission. Both devices verified that a stale edit or conflict preserves the existing visit and that the original booking request still replays. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 booking eligibility and workload
+
+Integrated #190 at `88c0ed42`. Practice settings can limit public booking to new or returning clients. The public picker, embed, final booking, and staff waitlist conversion use verified eligibility. Earlier service time counts toward the same provider workload in availability and the reservation write. Both devices verified stale refusals, old guest history, existing appointments, and staff conversion for the correct recipient. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 booking embeds and QR links
+
+Integrated #229 at `d3b5aea0`. Calendar publishes booking embeds and scannable QR codes for practices and practitioners. The embed shows current bookable services and carries a selected public service, venue, and provider into booking. Desktop and mobile scanned the codes, opened the cross-origin embed, and exercised venue, provider, publication, and sign-in checks. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 4 successive multi-service visits
+
+Integrated #200 at `4332662f`. A client can choose a provider for each successive service and review one visit with its accepted times and prices. The whole group shares an approval and, when required, a checkout. Desktop and mobile verified stale-price recovery, approval, the guest receipt, and Calendar room reservations. #201 and #202 can build on the integrated sequence. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 appointment series changes
+
+Integrated #196 at `bc83c06c`. Staff can move or cancel one occurrence, this and following positions, or the applicable series. A move rechecks every selected date and preserves the appointment identity and payment links. Desktop and mobile verified stale reviews, access changes, provider and room conflicts, and an adjacent-week shift. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 class seat waitlist
+
+Integrated #206 at `c88d38de`. Owners can enable separate waitlists for eligible unpaid class sessions. Clients can join a full session and claim an open seat. Scoped staff can release an eligible reservation and seat a waiting client. A staff capacity override clears the seated person's entry in the same transaction. Desktop and mobile verified last-seat contention and the independent appointment waitlist. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 appointment series preview and booking
+
+Integrated #195 at `4c6a1821`. Staff can preview weekly or alternate-week appointments, choose available dates, and open the resulting series from Calendar. Desktop and mobile verified private conflicts, a competing room reservation before save, subset selection, replay, and public availability. #196 is ready to implement series changes. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 waitlist booking fee terms
+
+Integrated #221 at `8e0283eb`. A practice can publish a late-cancellation and no-show fee waiver for verified waitlist claims. The buyer accepts the waiver and still completes card setup. The accepted fee and claim reference remain auditable. Desktop and mobile verified exact-claim terms, staff authorization, and manual review of earlier signed terms. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 ordinary approval confirmations
+
+Integrated the review correction at `f1b3d90f`. Staff approval confirms an ordinary booking group after every appointment and Calendar reservation is confirmed. The migration repairs matching legacy groups, which restores their scoped attendance links and eligible notices. Desktop and mobile verified new approvals, historical recovery, and delivery replay. [Review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 phased room use
+
+Integrated #192 at `f2b01809`. Practices can schedule a move between two rooms and choose whether to release the first room at the move or keep it through cleanup. The provider remains reserved for the full service. Both devices verified actual room allocations, unavailable provider time, and contention for the released room. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 course enrollment and drop-ins
+
+Integrated #205 at `1c5281f2`. Staff can publish a course with full enrollment and choose whether to allow drop-ins. A full-course request checks and reserves every session together. Desktop and mobile verified stale schedules, disabled drop-ins, and all-or-none last-seat contention. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 on-site walk-in queue
+
+Integrated #209 at `5ecc7c33`. Staff can record a walk-in, maintain an optional countdown, and book an eligible opening. One transaction books the appointment, reserves the actual resources, and records the arrival's booked status. Desktop and mobile verified rejection, contention, and consistent queue state. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 named and pooled service resources
+
+Integrated #191 at `88610543`. A service can reserve a named item and a distinct eligible item from a pool. The shared Calendar records the chosen resources. Desktop and mobile verified contention for the final eligible room, while a distinct alternate still supported a booking. Combined acceptance also passed with pooled couples rooms. #192 can now build room release between service phases. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 linked couples booking changes
+
+Integrated #199 at `ee4897fb`. Authorized Calendar staff can change one attendee or therapist inside the linked visit. The operation rechecks the shared room and both providers, preserves the other appointment and original merchant terms, and revokes a replaced guest's old attendance link. Desktop and mobile verified the linked change, concurrent submissions, and private attendee access. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 separate class attendee payments
+
+Integrated #208 at `ccf7174a`. Practices can enable per-attendee checkout. The organizer shares individual invitations and sees payment state, and the verified attendee checks out and views their own receipt. Desktop and mobile verified concurrent seat retries, ambiguous payment recovery, and earlier class journeys. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 individual fixed-venue waitlist acceptance
+
+Integrated the fixed-venue acceptance for #178 at `5c92c586`. Clients can require a specific published venue or prefer one and accept an eligible alternative. First-come and timed offers keep the exact venue while staff actions recheck current location grants. Desktop and mobile verified first-come and timed claims, staff actions, and guest proof. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 one-payer class group checkout
+
+Integrated #207 at `24ce91a8`. An organizer can reserve named attendees and pay once in the practice's verified Stripe checkout. Confirmed payment creates the full roster together. Desktop and mobile verified competing requests, retry after a lost response, original merchant checks, and purchaser-only receipt access. #208 can now build separate attendee payments. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 couples bookings
+
+Integrated #198 at `ee0b8be8`. Couples booking reserves two eligible therapists and a shared room at one time. Staff approve or decline the whole visit. The purchaser sees the group receipt, and the guest sees their own attendance through a scoped link. Desktop and mobile verified concurrent contention and the existing fixed-location flow. #199 can now build linked changes. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 Calendar timezone and waitlist release corrections
+
+Integrated the four Code Review corrections at `cce23ba9`. Staff appointment creation and permitted overrides retain the venue and use the provider's practice-local hours. Verified SMS cancellations export generic Calendar updates after commit. Category-only waits participate in releases after availability edits or imported shifts. Both browser projects passed the staff timezone, category-hours, and imported-hours journeys, and the synthetic SMS replay check passed. [Review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 mobile appointments
+
+Integrated #194 at `c0647d2d`. Practices can publish service areas, weekly hours, eligible services and providers, and a per-leg travel allowance. The shared Calendar reserves the travel and the client retains the agreed service time. Desktop and mobile verified area rejection, travel contention, destination privacy, and adjacent fixed-location and delegated-booking flows. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 delegated booking and Calendar refund permissions
+
+Integrated #223 at `969b0726` for separate refund and class capacity permissions, and #197 at `e55eefcd` for purchaser-managed appointments for a guest or dependent. Desktop and mobile verified the permission gates, purchaser ownership, guest attendance access, and Calendar attendee labels. #198 and #207 are eligible. [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 SMS booking actions and category waitlist
+
+Integrated #215 at `97ef2466` for scoped booking actions from verified SMS replies and #188 at `102dbaf6` for category requests and immutable service selection. Both passed desktop and mobile. At `da82de14`, unavailable earlier notices no longer occupy every delivery recovery batch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 Calendar permissions by role and location
+
+Integrated #222 at `96ef90e3` after correcting two Square visibility and current-role checks. Owners can assign visibility and change rights by location, and stale actions recheck active grants. Desktop and mobile verified revoked access for staff offers and appointment progress. #223 can now use the same authorization. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 arrival and appointment progress
+
+Integrated #210 at `e0f332f6`. Staff and clients can record arrival through established booking access, and authorized staff can start service. The first arrival and the Calendar reservation survive duplicate submissions. Both devices passed the new and adjacent booking journeys. #215 can now use the same authorized arrival path. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 staff-led waitlist offers
+
+Integrated #185 at `4bd8b122`. Authorized staff can send an exact alert or timed offer with a private override reason. Withdrawal preserves the entry, releases its specific hold, and queues a generic client notice. Both devices verified control of the hold and simultaneous claim behavior. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 appointment confirmations and reminders
+
+Integrated #214 at `7cc3f228`. Practices set reminder timing and clients choose email or opt-in SMS. Both devices verified consent, retries, scoped links, and opt-out after appointment order changes. Hosted scheduling and delivery remain separately gated. #215 also needs #210. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 waitlist appointment moves and import closure
+
+Integrated #213 at `a5d48e1a`. A verified account or guest can use an exact held opening to move an eligible appointment. The guest proves both the notice and the original booking, and the original stays reserved to confirmation. The fourteen device cases passed. At `93a75ed1`, confirmed imports began applying the same transactional rule for closing matching waitlist entries. [Integration and review checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 fixed-location booking
+
+Integrated #193 at `3339a9f6`. Owners and staff can publish venue hours and time zones, and clients retain the accepted venue on the booking. Desktop and mobile verified provider contention across venues and SMS-only guest offer compatibility. This makes #194, #222, and #224 eligible. Individual venue matching on waitlist releases remains in the parent acceptance scope. [Integration checkpoint](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 waitlist SMS preferences and delivery
+
+Integrated #187 at `db826e67`. Exact-opening notices support opt-in SMS and email choices, individual channel receipts, a scoped leave confirmation, and withdrawal. Both Chromium projects verified delivery and the SMS-only guest's separate inbox proof through staff approval. #214 can now build on the transport. Production SMS setup has a separate gate. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 guest waitlist claims
+
+Integrated #186 at `0a0cc696`. Guests can claim a timed opening after verifying the inbox on their entry. Forwarded links and reused proof cannot claim it. Desktop and mobile cases covered guest claims, ordinary approval, and the existing account and advancement flows. #213 can start from this branch. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 schedule-change waitlist offers and recurring classes
+
+Integrated #182 and #204 at `0877152f`. Bookable schedule changes can release an exact waitlist offer with a practice-configured cutoff. Recurring classes share a series while each occurrence keeps its own occupancy and roster. The combined desktop and mobile acceptance passed after a mobile navigation retry and a controlled worker run. At `a7404bc7`, imported appointments use the existing generic Google Calendar export after commit, with a synthetic provider regression. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 timed waitlist advancement
+
+Integrated #184 at `f48ceb75`. Expiry or decline advances to the next eligible entry after rechecking the same opening. Staff can choose service-price priority with a deterministic fallback to longest waiting. The desktop, mobile, and worker contention checks passed. Hosted scheduling needs separate approval. Published batch 8 as `8d72bcc5` for fresh CI and review. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 timed waitlist and class scheduling
+
+Integrated #183 and #203 at `05ff3b92`. Verified clients can claim a timed offer while Calendar reserves the opening, and signed-in class attendees compete for places under the practice's seat limit. Staff manage the private class roster and attendance. Both tickets passed desktop and mobile acceptance and their combined database upgrade. At `5197b97d`, the two booking sign-in paths retain replacement intent for a client whose session expired. [Integration and review checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 solo-practice switch acceptance
+
+Integrated #181 at `27e59496` and #228 at `88f76c05`. The synthetic solo practice previewed and imported its setup, published a link, accepted a booking, confirmed and moved it, settled a reception payment through a loopback adapter, and booked again from the paid visit. Both Chromium projects verified exact cancellation emails and a single persisted winner across simultaneous claims. [Acceptance and fixtures](superpowers/plans/2026-12-03-solo-practice-switch.md) · [Integration checkpoints](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 scheduling spec integration batches 4–5
+
+Integrated #227 at `3125703d` and combined #180 and #212 at `4613e17f`. Staff can preview and import schedules and appointments, including a practice decision about notices. Exact-opening emails use durable post-cancellation release records. Clients review replacement terms, and the original remains reserved until the replacement confirms. Disposable database and controlled mail tests exercised these workflows. #228 can start. [Integration checkpoints and reviews](superpowers/plans/2026-12-03-spec-178-integration.md)
+
+## December 3 scheduling spec integration batches 1–3
+
+Started from remote main `dc1b0b30`, verified all 58 sub-issues and 44 native blocking links, and created the isolated integration branch. Integrated #211 at `dd248a8d`, #226 at `23424ffb`, and #179 at `dbc4ee84`. Desktop and mobile Chromium verified booking management, preview and import, and private appointment waitlist management. The confirmed frontier includes cancellation offers, matching booking closure, client rescheduling, booking reports, and schedule and booking import. [Draft PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Test receipts and graph](superpowers/plans/2026-12-03-spec-178-integration.md)
+
 ## December 3 scheduling workflow follow-up
 
 [Spec #178](https://github.com/dsbowersock/atmoshaper/issues/178) has 58 linked implementation tickets and 44 native blocking relationships. GitHub main now requires a pull request, resolved review threads, and passing `qa`. The [workflow plan](superpowers/plans/2026-12-03-agent-workflow-retro.md) records the receipt-check rollout, isolated browser evidence, and reusable ticket publisher. The scheduling implementation continues on its own branch.

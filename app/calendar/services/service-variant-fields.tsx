@@ -60,7 +60,9 @@ export function ServiceEditorForm({ action, children }: { action: (data: FormDat
   )
 }
 
-export function ServiceVariantFields({ variants }: { variants: SavedVariant[] }) {
+type Provider = { id: string; label: string }
+
+export function ServiceVariantFields({ variants, providers }: { variants: SavedVariant[]; providers: Provider[] }) {
   const { variants: listError } = useContext(FormErrors)
   const [rows, setRows] = useState<{ variant: SavedVariant | null; index: number }[]>(() => variants.length
     ? variants.map((variant, index) => ({ variant, index }))
@@ -97,7 +99,7 @@ export function ServiceVariantFields({ variants }: { variants: SavedVariant[] })
       </CardHeader>
       <CardContent className="space-y-4">
         {rows.map(({ variant, index }, position) => (
-          <VariantFields key={index} variant={variant} index={index} position={position}
+          <VariantFields key={index} variant={variant} index={index} position={position} providers={providers}
             onRemove={!variant && rows.length > 1 ? () => removeVariant(index) : undefined}
           />
         ))}
@@ -115,12 +117,16 @@ export function ServiceVariantFields({ variants }: { variants: SavedVariant[] })
   )
 }
 
-function VariantFields({ variant, index, position, onRemove }: {
+function VariantFields({ variant, index, position, providers, onRemove }: {
   variant: SavedVariant | null
   index: number
   position: number
+  providers: Provider[]
   onRemove?: () => void
 }) {
+  // Keep a departed provider checked until staff deliberately change this offer.
+  const formerProviders = variant?.eligibleProviderIds.filter((id) => !providers.some((provider) => provider.id === id)) ?? []
+  const offerProviders = [...providers, ...formerProviders.map((id) => ({ id, label: "Former provider" }))]
   const [currency, setCurrency] = useState(variant?.currency ?? "USD")
   const [timingValues, setTimingValues] = useState(() => [
     variant?.durationMinutes ?? (index === 0 ? 60 : null),
@@ -183,6 +189,20 @@ function VariantFields({ variant, index, position, onRemove }: {
           ) : null}
         </div>
       </dl>
+      {offerProviders.length > 0 && (
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium">Providers for this variant</legend>
+          <p className="text-xs text-muted-foreground">Leave unchecked to use the service’s eligible providers.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {offerProviders.map(({ id, label }) => (
+              <label className="flex items-center gap-2 text-sm" key={id}>
+                <Checkbox name={`variantProviders${index}`} value={id} defaultChecked={variant?.eligibleProviderIds.includes(id)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox name={`variantHidden${index}`} defaultChecked={variant ? !variant.clientVisible : false} />

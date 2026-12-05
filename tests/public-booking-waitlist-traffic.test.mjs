@@ -1,3 +1,15 @@
+import * as publicBookingEntry from "../lib/public-booking-entry-channel.ts"
+import * as bookingCreditTerms from "../lib/practice-payments/booking-credit-terms.ts"
+import { readProviderBookingWorkload } from "../lib/provider-booking-workload.js"
+import * as bookingAttendee from "../lib/booking-attendee.ts"
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
+import * as waitlistReservations from "../lib/booking-waitlist-reservations.ts"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
+import * as clientBookingAccess from "../lib/client-booking-access.ts"
+import * as serviceCatalog from "../lib/service-catalog.js"
 import assert from "node:assert/strict"
 import * as prepaymentPolicy from "../lib/practice-payments/booking-prepayment.js"
 import * as cardPolicy from "../lib/practice-payments/booking-card-reserve.js"
@@ -6,6 +18,9 @@ import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 
 import { sequenceOptionKey } from "../lib/public-booking-picker.js"
+import * as bookingWaitlist from "../lib/booking-waitlist.ts"
+import * as bookingWaitlistGuestProof from "../lib/booking-waitlist-guest-proof.ts"
+import * as bookingWaitlistResolution from "../lib/booking-waitlist-resolution.ts"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 import { createAppointmentPilotModuleLoader } from "./helpers/appointment-pilot.mjs"
 
@@ -146,12 +161,17 @@ function loadWaitlistAction({
   existingRows = [],
   allowGuestBooking = true,
   hasBookableOption = false,
+  catalogProviders = [{ userId: "provider-1", publiclyBookable: true }],
+  offerProviders = {},
+  teamSequencingEnabled = true,
+  fixedLocations = [],
   failFirstTransaction = false,
   failFirstRevalidation = false,
   failLimiterPersistence = false,
   retryFirstSerializableAttempt = false,
   staleConflictCode = "P2034",
   failLimiterUniqueWithoutWinner = false,
+  acceptsSms = false,
 } = {}) {
   const events = []
   const limiterCalls = []
@@ -347,6 +367,7 @@ function loadWaitlistAction({
     "app/calendar/actions/public-booking.waitlist-traffic-test.ts",
     {
       "server-only": {},
+      "@/lib/client-bookings": {},
       "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
       "@/lib/practice-payments/booking-card-reserve": cardPolicy,
       "@/lib/practice-payments/card-reserve-settings": {},
@@ -355,6 +376,7 @@ function loadWaitlistAction({
       "@/lib/practice-payments/booking-prepayment-service": { lockedBookingPaymentMode: async () => "PAY_AT_APPOINTMENT" },
       "@/lib/practice-payments/stripe-appointment-provider": {},
       "next/headers": {
+        cookies: async () => ({ set: () => {} }),
         async headers() {
           events.push("headers")
           return new Headers({ "x-forwarded-for": "198.51.100.8" })
@@ -380,6 +402,15 @@ function loadWaitlistAction({
           return typeof value === "string" ? value.trim().toLowerCase() : ""
         },
       },
+      "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+      "@/lib/booking-waitlist-mail": {},
+      "@/lib/booking-waitlist-sms": { acceptsWaitlistSmsNumber: () => acceptsSms },
+      "@/lib/booking-waitlist-reservations": waitlistReservations,
+      "@/lib/booking-waitlist": bookingWaitlist,
+      "@/lib/service-catalog": serviceCatalog,
+      "@/lib/booking-waitlist-guest-proof": bookingWaitlistGuestProof,
+      "@/lib/booking-waitlist-resolution": bookingWaitlistResolution,
+      "@/lib/booking-waitlist-openings": {},
       "@/lib/booking-policy": {
         capacityAllowsBooking: () => ({ allowed: true }),
         hasRestGapConflict: () => false,
@@ -455,18 +486,30 @@ function loadWaitlistAction({
           return limiterDecision
         },
       },
-      "@/lib/prisma": { prisma },
+      "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
+      "@/lib/practice-payments/booking-credit-terms": bookingCreditTerms,
+      "@/lib/practice-payments/booking-credits": {
+        // These requests use the existing booking and waitlist paths without a credit selection.
+        BookingCreditUnavailableError: class extends Error {},
+      },
       "@/lib/practice-appointment-ownership": { snapshotAppointmentOwnership },
+      "@/lib/provider-booking-workload": { readProviderBookingWorkload },
       "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
       "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
       "@/lib/safe-error-code": { safeErrorCode },
+      "@/lib/fixed-practice-locations": fixedPracticeLocations,
+      "@/lib/mobile-practice-visits": mobilePracticeVisits,
+      "@/lib/calendar-sync-conflicts": { ExternalCalendarBusyConflictError: class extends Error {} },
       "@/lib/public-booking-idempotency": publicBookingIdempotencyModule,
+      "@/lib/booking-attendee": bookingAttendee,
       "@/lib/public-booking-picker": { sequenceOptionKey },
       "@/lib/public-booking-sequences": {
+        PublicBookingCatalogUnavailableError,
         PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS: 8,
         async publicBookingSequenceOptions(input) {
           events.push("solver")
           assert.equal(input.maxOptions, 1)
+          assert.equal(input.catalogOnly, true)
           assert.ok(input.db, "expected the solver to use the caller-owned transaction")
           return {
             allowGuestBooking,
@@ -476,14 +519,21 @@ function loadWaitlistAction({
               publicBookingStateSlug: null,
               publicBookingSlug: null,
               timezone: "America/New_York",
+              publicLocationLabel: "Main studio",
+              fixedLocations,
             },
-            policy: {},
-            providers: [],
-            variants: [],
+            policy: { teamSequencingEnabled },
+            providers: catalogProviders,
+            variants: [input.primaryServiceVariantId, ...input.addOnServiceVariantIds].map((id) => ({
+              id, eligibleProviderIds: offerProviders[id] ?? [], serviceType: { eligibleProviderIds: [] },
+            })),
             options: hasBookableOption ? [{ startsAt: PREFERRED_START }] : [],
           }
         },
       },
+      "@/lib/public-booking-entry-channel": publicBookingEntry,
+      "@/lib/auth-env": { getAuthSecret: () => "" },
+      "@/lib/client-booking-access": clientBookingAccess,
       "@/lib/public-booking-url": {
         publicBookingPathForPractice(practice) {
           events.push("public-path")
@@ -502,7 +552,11 @@ function loadWaitlistAction({
           return typeof value === "string" ? value.trim() : ""
         },
       },
+      "./resource-allocation": {},
+      "@/lib/calendar-resource-allocation.js": {},
       "./availability": {
+        CalendarReservationConflictError: class extends Error {},
+        OutsideProviderAvailabilityError: class extends Error {},
         async lockAppointmentSchedulingBusySources() {},
         async sweepAppointmentSchedulingPrepayments() {},
         assertNoCalendarEventConflict: async () => {},
@@ -749,19 +803,155 @@ describe("public booking waitlist traffic", () => {
     }
   })
 
-  it("returns generic conflict after allowance when a current booking option exists", async () => {
-    const action = loadWaitlistAction({ hasBookableOption: true })
-    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm())
+  it("saves the requested windows and preferences when other booking options exist", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const action = loadWaitlistAction({ sessionUserId: "account-1", hasBookableOption: true })
+    const first = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+    const second = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
+    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({
+      preferredStartsAt: "",
+      windowTimeZone: "America/New_York",
+      windowStartsAt: [`${first}T14:00`, `${second}T10:00`],
+      windowEndsAt: [`${first}T17:00`, `${second}T13:00`],
+      providerPreference: "REQUIRED",
+      preferredLocationId: "practice-1",
+      locationPreference: "PREFERRED",
+    }))
 
-    assert.deepEqual(result, publicBookingStateModule.publicBookingConflict())
+    assert.equal(result.status, "SUCCESS")
     assert.equal(action.limiterCalls.length, 1)
-    assert.deepEqual(action.durable, {
-      entries: 0,
-      contactWrites: 0,
-      revalidations: 0,
-      quotaCharges: 0,
+    assert.deepEqual(action.waitlistRows[0].requestWindows, [
+      { startsAt: `${first}T19:00:00.000Z`, endsAt: `${first}T22:00:00.000Z` },
+      { startsAt: `${second}T15:00:00.000Z`, endsAt: `${second}T18:00:00.000Z` },
+    ])
+    assert.equal(action.waitlistRows[0].expiresAt.toISOString(), `${second}T18:00:00.000Z`)
+    assert.equal(action.waitlistRows[0].providerPreference, "REQUIRED")
+    assert.equal(action.waitlistRows[0].locationPreference, "PREFERRED")
+    assert.equal(action.waitlistRows[0].preferredLocationId, "practice-1")
+  })
+
+  it("requires an eligible provider for a specific offer and allows a preferred fallback", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const catalogProviders = ["provider-1", "provider-2"].map((userId) => ({ userId, publiclyBookable: true }))
+    const options = { sessionUserId: "account-1", catalogProviders, offerProviders: { "primary-60": ["provider-2"] } }
+    const form = (providerPreference) => waitlistForm({
+      preferredStartsAt: "", providerPreference,
+      windowTimeZone: "America/New_York", windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
     })
-    assert.doesNotMatch(action.events.join(","), /contact-|entry-create|revalidate/)
+    const required = loadWaitlistAction(options)
+    assert.deepEqual(await required.joinBookingWaitlist({ status: "IDLE" }, form("REQUIRED")), publicBookingStateModule.publicBookingUnavailable())
+    assert.equal(required.waitlistRows.length, 0)
+
+    const preferred = loadWaitlistAction(options)
+    assert.equal((await preferred.joinBookingWaitlist({ status: "IDLE" }, form("PREFERRED"))).status, "SUCCESS")
+    assert.equal(preferred.waitlistRows[0].preferredProviderId, "provider-1")
+    assert.equal(preferred.waitlistRows[0].providerPreference, "PREFERRED")
+  })
+
+  it("admits waitlist add-ons only when the practice can assign all services", async () => {
+    const catalogProviders = ["provider-1", "provider-2"].map((userId) => ({ userId, publiclyBookable: true }))
+    const offerProviders = { "primary-60": ["provider-1"], "addon-15": ["provider-2"] }
+    const solo = loadWaitlistAction({ catalogProviders, offerProviders, teamSequencingEnabled: false })
+    assert.deepEqual(await solo.joinBookingWaitlist({ status: "IDLE" }, waitlistForm()), publicBookingStateModule.publicBookingUnavailable())
+    assert.equal(solo.waitlistRows.length, 0)
+
+    const team = loadWaitlistAction({ catalogProviders, offerProviders, teamSequencingEnabled: true })
+    assert.equal((await team.joinBookingWaitlist({ status: "IDLE" }, waitlistForm())).status, "SUCCESS")
+    assert.deepEqual(team.waitlistRows[0].addOnServiceVariantIds, ["addon-20", "addon-15"])
+  })
+
+  const textNoticeSelection = {
+    preferredStartsAt: "", preferredProviderId: "",
+    windowTimeZone: "America/New_York", windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+    waitlistNoticeChannel: "SMS", waitlistSmsConsent: "yes", waitlistSmsPhone: "+1 (202) 555-0165",
+  }
+
+  it("rejects new SMS-only enrollment when safe SMS delivery is unavailable", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const action = loadWaitlistAction({ sessionUserId: "account-1" })
+    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm(textNoticeSelection))
+    assert.deepEqual(result, {
+      status: "VALIDATION_ERROR",
+      message: "Text notices are unavailable for this number. Choose Email to join the waitlist.",
+    })
+    assert.equal(action.durable.entries, 0)
+    assert.equal(action.durable.quotaCharges, 0)
+  })
+
+  it("requires affirmative consent and rejects changing the recipient or channels on replay", async (t) => {
+    const now = new Date("2026-12-03T12:00:00.000Z")
+    t.mock.timers.enable({ apis: ["Date"], now })
+    const action = loadWaitlistAction({ sessionUserId: "account-1", acceptsSms: true })
+    const join = (changes = {}) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({ ...textNoticeSelection, ...changes }))
+    assert.equal((await join({ waitlistSmsConsent: "" })).status, "VALIDATION_ERROR")
+    assert.equal((await join()).status, "SUCCESS")
+    assert.equal((await join({ waitlistSmsPhone: "+12025550165" })).status, "SUCCESS")
+    assert.equal((await join({ waitlistSmsPhone: "+12025550166" })).status, "CONFLICT")
+    assert.equal((await join({ waitlistNoticeChannel: "BOTH" })).status, "CONFLICT")
+    assert.equal(action.durable.entries, 1)
+    assert.equal(action.durable.quotaCharges, 1)
+  })
+
+  it("replays the same windows after expiry and rejects changed windows for the same request", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const action = loadWaitlistAction({ sessionUserId: "account-1" })
+    const selection = {
+      preferredStartsAt: "", preferredProviderId: "",
+      windowTimeZone: "America/New_York", windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+    }
+    const result = await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm(selection))
+    assert.equal(result.status, "SUCCESS")
+    t.mock.timers.setTime(Date.parse("2026-12-05T12:00:00.000Z"))
+    assert.deepEqual(await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm(selection)), result)
+    assert.equal(
+      (await action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({ ...selection, windowEndsAt: ["2026-12-04T18:00"] }))).status,
+      "CONFLICT",
+    )
+    assert.equal(action.durable.entries, 1)
+    assert.equal(action.durable.quotaCharges, 1)
+  })
+
+  it("rejects a skipped local clock time before recording a guest or quota charge", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-13T12:00:00.000Z") })
+    const action = loadWaitlistAction()
+    const join = (start) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({
+      preferredStartsAt: "", preferredProviderId: "", windowTimeZone: "America/New_York",
+      windowStartsAt: [start], windowEndsAt: ["2027-03-14T04:00"],
+      guestManagementToken: "a9".repeat(32),
+    }))
+    const result = await join("2027-03-14T02:30")
+    assert.deepEqual(result, {
+      status: "VALIDATION_ERROR",
+      message: "Review your waitlist window dates and times in the practice time zone.",
+    })
+    assert.equal(action.durable.entries, 0)
+    assert.equal(action.durable.contactWrites, 0)
+    assert.ok(!action.events.includes("contact-write"))
+    assert.equal(action.durable.quotaCharges, 0)
+
+    assert.equal((await join("2027-03-14T03:30")).status, "SUCCESS")
+    assert.equal(action.waitlistRows[0].createdById, null)
+    assert.equal(action.durable.contactWrites, 1)
+    assert.equal(action.durable.quotaCharges, 1)
+  })
+
+  it("accepts a published fixed venue and fences a different or removed venue before creating another entry", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T12:00:00.000Z") })
+    const fixedLocations = [{ id: "studio-east" }, { id: "studio-west" }]
+    const action = loadWaitlistAction({ sessionUserId: "account-1", fixedLocations })
+    const selection = {
+      preferredStartsAt: "", preferredProviderId: "", windowTimeZone: "America/New_York",
+      windowStartsAt: ["2026-12-04T14:00"], windowEndsAt: ["2026-12-04T17:00"],
+      preferredLocationId: "studio-east", locationPreference: "REQUIRED",
+    }
+    const submit = (overrides = {}) => action.joinBookingWaitlist({ status: "IDLE" }, waitlistForm({ ...selection, ...overrides }))
+    const first = await submit()
+    assert.equal(first.status, "SUCCESS")
+    assert.equal((await submit({ preferredLocationId: "studio-west" })).status, "CONFLICT")
+    fixedLocations.shift()
+    assert.deepEqual(await submit(), first)
+    assert.equal((await submit({ requestId: "c89148a7-cae4-4f8d-a7b2-fdc922f13767" })).status, "UNAVAILABLE")
+    assert.equal(action.durable.entries, 1)
   })
 
   it("locks and rechecks before contact and explicit waitlist owner creation", async () => {

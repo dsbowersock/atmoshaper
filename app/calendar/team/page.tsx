@@ -32,6 +32,8 @@ const statuses = {
   "member-denied": "Only a practice owner can manage another member.",
   "member-unavailable": "That team member or ownership offer is unavailable.",
   "member-removed": "Access and public booking ended. Review upcoming appointments in Appointment handoffs.",
+  "member-removed-package": "Access and public booking ended. Contact affected clients to coordinate their linked visits and review separate appointments in Appointment handoffs.",
+  "member-removed-couples": "Access and public booking ended. Assign coverage for linked visits in Calendar and review separate appointments in Appointment handoffs.",
   "ownership-offered": "Ownership offer saved. Future bookings stay practice-owned until the practitioner accepts.",
   "ownership-accepted": "Future bookings under this agreement will be practitioner-owned.",
   "ownership-reset": "Future bookings will be practice-owned.",
@@ -98,6 +100,11 @@ export default async function PracticeTeamPage({ searchParams }: {
       {((canBill && sponsorshipEnabled()) || hasSponsorshipReceipts) && (
         <Button asChild variant="outline" className="self-end">
           <Link href={calendarPracticeHref("/calendar/sponsorship", practiceId)}>{canBill ? "Supporter sponsorship" : "Sponsorship receipts"}</Link>
+        </Button>
+      )}
+      {isOwner && (
+        <Button asChild variant="outline" className="self-end">
+          <Link href={calendarPracticeHref("/calendar/team/permissions", practiceId)}>Calendar permissions</Link>
         </Button>
       )}
       <AppSurface title={practice.name} description={`Your practice role is ${calendarPracticeRoleLabel(role)}.`}>

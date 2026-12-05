@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
+import { renderToStaticMarkup } from "react-dom/server"
+import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
 const requiredCalendarRoutes = [
   "app/calendar/new/page.tsx",
@@ -24,7 +26,77 @@ function exportedActionBody(source, name) {
   return source.slice(start, next === -1 ? source.length : next)
 }
 
+/** Exercise the actual review action with both linked reservations locked. */
+async function linkedRequestReviewFixture(role, afterFinalConflict = () => {}) {
+  const startsAt = new Date("2030-01-02T14:00:00Z")
+  const endsAt = new Date("2030-01-02T14:30:00Z")
+  const rows = ["therapist-1", "therapist-2"].map((therapistId, index) => ({
+    id: `appointment-${index}`, eventId: `event-${index}`, therapistId, practiceId: "practice", practiceClientId: "client",
+    bookingGroupId: "couples", bookingGroupOrder: index, status: "REQUESTED", startsAt, endsAt,
+    event: { startsAt, endsAt, resourceBookings: [{ resourceId: "room", startsAt, endsAt }] },
+    practice: { slug: "practice", timezone: "UTC" }, practiceClient: { userId: "buyer" },
+    bookingGroup: { couplesBooking: true },
+  }))
+  const writes = []
+  const record = (resource) => async ({ where, data }) => writes.push([resource, where.id, data.status])
+  const tx = {
+    appointment: { findFirst: async ({ where }) => ({ id: where.id, fixedLocationId: "venue" }), update: record("appointment") },
+    calendarEvent: { update: record("event") },
+    calendarResource: { findFirst: async () => ({ id: "room" }) },
+    bookingGroup: { update: record("group") },
+  }
+  const noOp = async () => {}
+  let conflictsChecked = 0
+  const deps = {
+    currentUserId: async () => rows[0].therapistId,
+    assertCalendarDatabaseReady: noOp, fieldString: (form, key) => form.get(key),
+    prisma: { appointment: { findUnique: async () => rows[0], findMany: async () => rows }, $transaction: async (work) => work(tx) },
+    canAccessAppointmentPilotRecord: () => true, isAppointmentPilotPractice: () => false, STAFF_ROLES: ["OWNER", "THERAPIST"],
+    assertPracticeAccess: async () => ({ role }), assertCalendarLocationChange: async () => ({ role }),
+    lockPractitionerCalendar: noOp, lockCalendarOperatorAccess: async () => ({ role }),
+    sweepAppointmentSchedulingPrepayments: noOp, lockAppointmentSchedulingBusySources: noOp, lockAppointmentSchedulingRows: noOp,
+    assertProviderAvailability: noOp, assertNoCalendarEventConflict: noOp,
+    assertNoResourceWindowConflict: async () => {
+      conflictsChecked++
+      if (conflictsChecked === rows.length) afterFinalConflict(startsAt)
+    },
+    captureWaitlistCancellationRelease: async () => [], queueWaitlistCancellationRelease: async () => null,
+    closeConfirmedBookingWaitlistEntries: noOp, writeCalendarAuditAndNotifications: noOp,
+    pushCalendarEventToGoogleBestEffort: noOp, revalidateCalendarRoutes: noOp, redirect: noOp,
+  }
+  const action = exportedActionBody(await readFile("app/calendar/actions/events.ts", "utf8"), "updateAppointmentRequestStatus")
+  const { updateAppointmentRequestStatus } = createCompiledModuleLoader(import.meta.url)(
+    `import { ${Object.keys(deps).join(", ")} } from "calendar-request-fixture"\n${action}`,
+    "appointment-request-action.ts", { "calendar-request-fixture": deps },
+  )
+  return { writes, async review(status) {
+    const form = new FormData()
+    form.set("appointmentId", rows[0].id)
+    form.set("status", status)
+    return updateAppointmentRequestStatus(form)
+  } }
+}
+
 describe("calendar creation route wiring", () => {
+  it("keeps a therapist from confirming or declining a linked reservation for someone else", async () => {
+    for (const status of ["CONFIRMED", "CANCELLED"]) {
+      const { review, writes } = await linkedRequestReviewFixture("THERAPIST")
+      await assert.rejects(review(status), /only review requests for your own schedule/)
+      assert.deepEqual(writes, [])
+    }
+  })
+
+  it("checks the linked reservation start after the last availability check", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-01-02T13:59:59Z") })
+    const open = await linkedRequestReviewFixture("OWNER")
+    await open.review("CONFIRMED")
+    assert.deepEqual(open.writes.map(([resource]) => resource), ["group", "event", "appointment", "event", "appointment"])
+
+    const elapsed = await linkedRequestReviewFixture("OWNER", (startsAt) => t.mock.timers.setTime(+startsAt))
+    await assert.rejects(elapsed.review("CONFIRMED"), /no longer available for review/)
+    assert.deepEqual(elapsed.writes, [])
+  })
+
   it("ships dedicated pages for every planned calendar creation flow", async () => {
     const pages = await Promise.all(requiredCalendarRoutes.map((file) => readFile(file, "utf8")))
     const combined = pages.join("\n")
@@ -38,6 +110,53 @@ describe("calendar creation route wiring", () => {
     assert.equal(combined.includes("FullCalendar"), true)
     assert.equal(combined.includes("CalendarOperatorShell"), true)
     assert.equal(combined.includes("AppointmentComposer"), true)
+  })
+
+  it("renders unpaid class creation when either payment read is unavailable", async () => {
+    const path = "app/calendar/new/class/page.tsx"
+    const source = await readFile(path, "utf8")
+    const load = createCompiledModuleLoader(import.meta.url)
+    const unwrap = ({ children }) => children
+    const readiness = []
+    let merchantFailed = true
+    let policyFailed = false
+    const { default: NewClassPage } = load(source, path, {
+      "next/link": unwrap, "lucide-react": { UsersRound: () => null },
+      "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "operator" } }) },
+      "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+      "@/lib/prisma": { prisma: {
+        practiceMembership: {
+          findFirst: async () => ({ practiceId: "practice", practice: { timezone: "UTC" } }),
+          findMany: async () => [{ userId: "operator", user: { name: "Operator" } }],
+        },
+        serviceType: { findMany: async () => [{ name: "Class", variants: [{ id: "variant", name: "Class", durationMinutes: 30 }] }] },
+        calendarResource: { findMany: async () => [{ id: "room", name: "Room" }] },
+        bookingPolicy: { findUnique: async () => {
+          if (policyFailed) throw new Error("Booking policy unavailable")
+          return { allowBookingForOthers: true }
+        } },
+      } },
+      "@/lib/practice-payments/class-group-service": { canPublishClassGroupPayment: async () => {
+        if (merchantFailed) throw new Error("Payment readiness unavailable")
+        return true
+      } },
+      "@/components/ui/app-surface": { AppSurface: unwrap },
+      "@/components/ui/button": { Button: unwrap },
+      "@/components/ui/card": { Card: unwrap, CardContent: unwrap, CardDescription: unwrap, CardHeader: unwrap, CardTitle: unwrap },
+      "../../calendar-operator-shell": { CalendarOperatorShell: unwrap },
+      "./class-form": { ClassForm: ({ allowGroupPayment }) => {
+        readiness.push(allowGroupPayment)
+        return "Create class"
+      } },
+    })
+    const render = async () => renderToStaticMarkup(await NewClassPage({}))
+    assert.match(await render(), /Create class/)
+    merchantFailed = false
+    policyFailed = true
+    assert.match(await render(), /Create class/)
+    policyFailed = false
+    assert.match(await render(), /Create class/)
+    assert.deepEqual(readiness, [false, false, true])
   })
 
   it("exposes server actions for creation, rescheduling, preferences, availability, and request review", async () => {
@@ -157,14 +276,14 @@ describe("calendar creation route wiring", () => {
     assert.match(eventActions, /ensureAppointmentPracticeClient/)
   })
 
-  it("keeps calendar controls inside the workspace and hides team controls for solo providers", async () => {
+  it("keeps calendar controls inside the workspace and hides team controls for solo providers and saved views", async () => {
     const workspace = await readFile("app/calendar/calendar-workspace.tsx", "utf8")
 
     assert.doesNotMatch(workspace, /useCalendarOperatorToolbarControls/)
     assert.match(workspace, /\{toolbarControls\}/)
     assert.match(workspace, /CalendarDisplaySettings/)
     assert.match(workspace, /const hasMultipleProviders = providers\.length > 1/)
-    assert.match(workspace, /showProviderControls=\{hasMultipleProviders && showPractice\}/)
+    assert.match(workspace, /showProviderControls=\{hasMultipleProviders && showPractice && !activeSavedView\}/)
     assert.match(workspace, /flex-wrap/)
     assert.doesNotMatch(workspace, /SheetTrigger/)
     assert.doesNotMatch(workspace, /SlidersHorizontal/)
@@ -266,7 +385,7 @@ describe("calendar creation route wiring", () => {
         label: "rescheduleCalendarEventAction",
         name: "rescheduleCalendarEvent",
         source: rescheduleActions,
-        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
       {
         label: "createClassAction",
@@ -278,13 +397,13 @@ describe("calendar creation route wiring", () => {
         label: "requestAppointmentAction",
         name: "requestAppointment",
         source: eventActions,
-        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertProviderAvailability", "assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
       {
         label: "updateAppointmentRequestStatusAction",
         name: "updateAppointmentRequestStatus",
         source: eventActions,
-        checks: ["assertNoCalendarEventConflict", "assertNoResourceConflict"],
+        checks: ["assertNoCalendarEventConflict", "assertNoResourceWindowConflict"],
       },
     ]
 
@@ -310,7 +429,7 @@ describe("calendar creation route wiring", () => {
     )
     assert.match(
       await readFile("app/calendar/actions/availability.ts", "utf8"),
-      /FROM "CalendarConnection"[\s\S]+"provider" = 'GOOGLE'[\s\S]+FOR UPDATE/,
+      /FROM "CalendarConnection"[\s\S]+"status" = 'ACTIVE'[\s\S]+FOR UPDATE/,
     )
     assert.match(
       await readFile("lib/calendar-sync-service.ts", "utf8"),
@@ -352,11 +471,11 @@ describe("calendar creation route wiring", () => {
     assert.match(rescheduleActions, /currentEvent\.endsAt\.getTime\(\) !== snapshot\.endsAt\.getTime\(\)/)
     assert.match(rescheduleActions, /currentEvent\.status !== snapshot\.status/)
     assert.match(rescheduleActions, /currentEvent\.ownerUserId !== snapshot\.ownerUserId/)
-    assert.match(rescheduleActions, /currentResourceIds !== snapshotResourceIds/)
+    assert.match(rescheduleActions, /currentRooms !== snapshotRooms/)
     assert.match(availabilityActions, /eventIds = \[\]/)
     assert.match(availabilityActions, /id IN \(\$\{Prisma\.join\(uniqueEventIds\)\}\)/)
     assert.match(availabilityActions, /ORDER BY id[\s\S]+FOR UPDATE/)
-    assert.match(body, /const rescheduledEvent = await prisma\.\$transaction\(async \(tx\) => \{/)
+    assert.match(body, /const \{ rescheduledEvent, releaseId \} = await prisma\.\$transaction\(async \(tx\) => \{/)
 
     const snapshotOwnerIndex = body.indexOf("const snapshotOwnerUserId = event.ownerUserId")
     const schedulingLockIndex = body.indexOf("await lockAppointmentSchedulingRows(tx,")

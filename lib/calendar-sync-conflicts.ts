@@ -2,25 +2,27 @@ import type { Prisma } from "@prisma/client"
 import { intervalsOverlap } from "./calendar.js"
 import { prisma } from "./prisma.ts"
 
+export class ExternalCalendarBusyConflictError extends Error {}
+
 type CalendarDb = typeof prisma | Prisma.TransactionClient
 
 /**
  * Builds the shared busy-block predicate for scheduling checks.
- * Only active, selected Google sources with BUSY status block MassageLab time.
+ * Only active, selected sources with BUSY status block scheduling.
  */
 export function externalBusyBlocksWhere({
   ownerUserId,
   startsAt,
   endsAt,
 }: {
-  ownerUserId: string
+  ownerUserId: string | { in: string[] }
   startsAt: Date
-  endsAt: Date
+  endsAt?: Date
 }) {
   return {
     ownerUserId,
     status: { in: ["BUSY"] },
-    startsAt: { lt: endsAt },
+    ...(endsAt && { startsAt: { lt: endsAt } }),
     endsAt: { gt: startsAt },
     connection: { status: "ACTIVE" },
     source: { selectedForBusySync: true },
@@ -46,7 +48,7 @@ export function externalBusyBlockConflicts({
 }
 
 /**
- * Throws when selected Google busy time overlaps a proposed provider window.
+ * Throws when selected external busy time overlaps a proposed provider window.
  * Pass a transaction client when booking writes need this check in the same
  * database transaction.
  */
@@ -67,6 +69,6 @@ export async function assertNoExternalCalendarBusyConflict({
   })
 
   if (externalBusyBlockConflicts({ startsAt, endsAt, busyBlocks })) {
-    throw new Error("That provider is busy on their connected Google Calendar.")
+    throw new ExternalCalendarBusyConflictError("That provider is busy on their connected external calendar.")
   }
 }

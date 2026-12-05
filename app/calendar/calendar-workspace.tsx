@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentType, type CSSProperties } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import timeGridPlugin from "@fullcalendar/timegrid"
@@ -40,7 +41,12 @@ import { ToggleControl } from "@/components/ui/toggle-control"
 import { usePrivateCalendarLayer } from "@/components/wellness/use-private-calendar-layer"
 import { PrivateCalendarRecordDetails } from "@/components/wellness/private-calendar-record-details"
 import { buildPrivateCalendarEvents, isPrivateCalendarEvent } from "@/lib/private-calendar-layer"
+import { appointmentProgressLabel } from "@/lib/appointment-progress"
+import { AppointmentProgressDialog, type CalendarAppointmentProgress } from "./appointment-progress-dialog"
+import { MobileVisitCalendarDetails, type CalendarMobileVisit } from "./mobile-visit-calendar-details"
 import { CalendarSourceControls } from "./calendar-source-controls"
+import { SavedCalendarViews, type SavedCalendarViewsState } from "./saved-calendar-views"
+import { matchesCalendarView } from "@/lib/calendar-saved-views"
 import {
   deriveCalendarVisibleBounds,
   minuteToCalendarTime,
@@ -67,6 +73,7 @@ type WorkspaceEvent = {
   title: string
   start: string
   end: string
+  url?: string
   backgroundColor?: string
   borderColor?: string
   editable?: boolean
@@ -77,8 +84,21 @@ type WorkspaceEvent = {
     statusBadge?: string | null
     providerLabel?: string | null
     clientLabel?: string | null
+    couplesBooking?: boolean
+    concurrentPackage?: string
+    couplesChangeHref?: string
+    appointmentSeriesHref?: string
+    couplesNeedsCoverage?: boolean
+    locationLabel?: string | null
+    fixedLocationId?: string | null
+    resourceIds?: string[]
+    resourceNames?: string[]
+    bookingCreditApplied?: string
+    mobileVisit?: CalendarMobileVisit
+    clientConfirmed?: boolean
     ownerUserId?: string | null
     appointmentId?: string | null
+    appointmentProgress?: CalendarAppointmentProgress
     personalRecordId?: string
   }
 }
@@ -103,6 +123,7 @@ const VIEW_NAMES: Record<string, string> = {
   week: "timeGridWeek",
   "five-day": "timeGridFiveDay",
   month: "dayGridMonth",
+  agenda: "calendarAgenda",
 }
 
 const RANGE_LABELS = [
@@ -110,6 +131,7 @@ const RANGE_LABELS = [
   ["week", "Week"],
   ["five-day", "5-day"],
   ["month", "Month"],
+  ["agenda", "Agenda"],
 ] as const
 
 const PROVIDER_VIEW_LABELS = [
@@ -117,6 +139,11 @@ const PROVIDER_VIEW_LABELS = [
   ["combined", "Combined"],
   ["split", "Split"],
 ] as const
+
+/** Preserve the viewed local day across choices in the practice and saved view selectors. */
+function localCalendarDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
 
 function renderDayHeader(date: Date) {
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date)
@@ -143,6 +170,7 @@ export function CalendarWorkspace({
   selectedPracticeId,
   practiceUnavailable = false,
   loadedPracticeWindow,
+  savedViews,
 }: {
   events: WorkspaceEvent[]
   providers: WorkspaceProvider[]
@@ -156,6 +184,7 @@ export function CalendarWorkspace({
   selectedPracticeId?: string
   practiceUnavailable?: boolean
   loadedPracticeWindow?: { start: string; end: string }
+  savedViews?: SavedCalendarViewsState
 }) {
   const router = useRouter()
   const calendarRef = useRef<FullCalendar | null>(null)
@@ -165,6 +194,8 @@ export function CalendarWorkspace({
   const [viewTitle, setViewTitle] = useState("")
   const [scope, setScope] = useState(hasPractice ? initialScope : "personal")
   const showPersonal = scope !== "practice", showPractice = hasPractice && scope !== "personal"
+  const activeSavedView = scope === "practice" ? savedViews?.active : null
+  const unavailableSavedView = scope === "practice" && (savedViews?.missing || (activeSavedView && "unavailable" in activeSavedView))
   const [visibleWindow, setVisibleWindow] = useState({ start: "", end: "" })
   const requestedPracticeRange = useRef("")
   const dateIntent = useRef(0)
@@ -173,12 +204,15 @@ export function CalendarWorkspace({
   const routeNavigationPending = useRef(false)
   // All navigation paths report their complete visible range through datesSet.
   // Never display a bookable practice grid outside the server-read snapshot.
-  const practiceRangePending = Boolean(showPractice && loadedPracticeWindow && visibleWindow.start
+  const practiceRangePending = Boolean(showPractice && !unavailableSavedView && loadedPracticeWindow && visibleWindow.start
     && !(Date.parse(visibleWindow.start) >= Date.parse(loadedPracticeWindow.start)
       && Date.parse(visibleWindow.end) <= Date.parse(loadedPracticeWindow.end)))
+  const appointmentProgressTrigger = useRef<HTMLElement | null>(null)
+  const calendarTodayButton = useRef<HTMLButtonElement | null>(null)
+  const [openedAppointmentId, setOpenedAppointmentId] = useState<string | null>(null)
   const [openedPersonal, setOpenedPersonal] = useState<{ id: string; key: string } | null>(null)
   const personal = usePrivateCalendarLayer({ enabled: showPersonal, ownerKey: currentUserId, ...visibleWindow })
-  const [range, setRange] = useState(initialScope === "personal" ? "month" : preferences.defaultRange)
+  const [range, setRange] = useState(savedViews?.active?.range ?? (initialScope === "personal" ? "month" : preferences.defaultRange))
   const [providerViewMode, setProviderViewMode] = useState(preferences.providerViewMode)
   const [selectedProviderId, setSelectedProviderId] = useState(preferences.selectedProviderId ?? currentUserId)
   const [showCancelledEvents, setShowCancelledEvents] = useState(preferences.showCancelledEvents)
@@ -192,7 +226,7 @@ export function CalendarWorkspace({
 
   const hasMultipleProviders = providers.length > 1
   // Show the private layer once, never in each provider's split column.
-  const effectiveProviderViewMode = showPersonal && (!showPractice || providerViewMode === "split") ? "combined" : hasMultipleProviders ? providerViewMode : "only-me"
+  const effectiveProviderViewMode = activeSavedView ? "combined" : showPersonal && (!showPractice || providerViewMode === "split") ? "combined" : hasMultipleProviders ? providerViewMode : "only-me"
   const selectedProvider = providers.find((provider) => provider.id === selectedProviderId) ?? providers[0]
   const visibleProviders = effectiveProviderViewMode === "split" ? providers : [selectedProvider].filter(Boolean)
   const viewName = VIEW_NAMES[range] ?? VIEW_NAMES.week
@@ -219,14 +253,18 @@ export function CalendarWorkspace({
   const filteredEvents = useMemo(() => {
     return (showPractice ? events : []).filter((event) => {
       if (!showCancelledEvents && event.extendedProps.status === "CANCELLED") return false
+      if (unavailableSavedView) return false
+      if (activeSavedView) return matchesCalendarView(activeSavedView, event.extendedProps)
       if (effectiveProviderViewMode === "combined" || effectiveProviderViewMode === "split") return true
       return event.extendedProps.ownerUserId === selectedProvider?.id
     })
-  }, [effectiveProviderViewMode, events, selectedProvider?.id, showCancelledEvents, showPractice])
+  }, [activeSavedView, effectiveProviderViewMode, events, selectedProvider?.id, showCancelledEvents, showPractice, unavailableSavedView])
   const privateEvents = useMemo(() => buildPrivateCalendarEvents(personal.data, {
     ...visibleWindow, showCancelledEvents,
     practiceAppointmentIds: filteredEvents.flatMap((event) => event.extendedProps.appointmentId ? [event.extendedProps.appointmentId] : []),
   }), [personal.data, visibleWindow, showCancelledEvents, filteredEvents])
+  const openedAppointment = filteredEvents.find((event) => event.id === openedAppointmentId)
+  const openedProgress = openedAppointment?.extendedProps.appointmentProgress
   const privateEntry = showPersonal && openedPersonal?.key === personal.key
     ? personal.data?.records.find((record) => record.id === openedPersonal.id) ?? null : null
 
@@ -355,13 +393,14 @@ export function CalendarWorkspace({
     const requestKey = `${selectedPracticeId}:${scope}:${visibleWindow.start}:${visibleWindow.end}`
     if (requestedPracticeRange.current === requestKey) return
     requestedPracticeRange.current = requestKey
-    const date = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`
+    const date = localCalendarDate(selectedDate)
     const query = new URLSearchParams({ practice: selectedPracticeId, view: scope, date })
+    if (activeSavedView) query.set("savedView", activeSavedView.id)
     // Next replaces the previous navigation transition. Retain only its active
     // owner so an abandoned request cannot intercept a later explicit route.
     pendingRouteIntent.current = { key: `${scope}:${date}`, date: dateIntent.current, scope: scopeIntent.current }
     router.replace(`/calendar?${query}`, { scroll: false })
-  }, [practiceRangePending, selectedDate, selectedPracticeId, scope, router, visibleWindow.start, visibleWindow.end])
+  }, [activeSavedView, practiceRangePending, selectedDate, selectedPracticeId, scope, router, visibleWindow.start, visibleWindow.end])
 
   const updateProviderViewMode = useCallback((value: string) => {
     const nextMode = hasMultipleProviders ? value : "only-me"
@@ -436,11 +475,109 @@ export function CalendarWorkspace({
   }
 
   function handleDateClick(info: DateClickArg) {
-    if (practiceRangePending) return
+    if (practiceRangePending || unavailableSavedView) return
     if (!showPractice) { gotoDate(info.date); setCalendarRange("day"); return }
     const startsAt = info.dateStr.slice(0, 16)
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Preserve the established full-document transition from FullCalendar during this dependency upgrade.
     window.location.href = `/calendar/new?startsAt=${encodeURIComponent(startsAt)}${selectedPracticeId ? `&practice=${encodeURIComponent(selectedPracticeId)}` : ""}`
+  }
+
+  function appointmentControlLabel(event: Pick<WorkspaceEvent, "title" | "extendedProps">) {
+    if (event.extendedProps.appointmentProgress) return `Appointment progress for ${event.title}`
+    if (event.extendedProps.appointmentSeriesHref || event.extendedProps.couplesChangeHref || event.extendedProps.mobileVisit) {
+      return `Appointment details for ${event.title}`
+    }
+  }
+
+  function renderEventDetails(event: Pick<WorkspaceEvent, "id" | "title" | "extendedProps">, interactive: boolean) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1 px-1 py-0.5 text-[11px] leading-tight">
+        <div className="flex min-w-0 items-baseline gap-1">
+          {interactive && event.extendedProps.appointmentProgress ? (
+            <button type="button" aria-label={`Appointment progress for ${event.title}`}
+              data-calendar-appointment={event.id}
+              className="min-w-0 flex-1 truncate text-left font-semibold underline underline-offset-2 focus-visible:outline-2"
+              onClick={(click) => {
+                click.stopPropagation()
+                appointmentProgressTrigger.current = click.currentTarget
+                setOpenedAppointmentId(event.id)
+              }}>
+              {event.title}
+            </button>
+          ) : <div className={cn("min-w-0 flex-1 truncate font-semibold", !interactive && appointmentControlLabel(event) && "underline underline-offset-2")}>{event.title}</div>}
+          {interactive && event.extendedProps.appointmentSeriesHref ? (
+            <Link href={event.extendedProps.appointmentSeriesHref} aria-label="Appointment series"
+              className="shrink-0 underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
+              Series
+            </Link>
+          ) : event.extendedProps.appointmentSeriesHref && <span className="shrink-0">Series</span>}
+        </div>
+        {event.extendedProps.appointmentProgress && event.extendedProps.appointmentProgress.state !== "SCHEDULED" && (
+          <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
+            {appointmentProgressLabel(event.extendedProps.appointmentProgress.state)}
+          </Badge>
+        )}
+        {(showStatusBadges || isPrivateCalendarEvent(event.id)) && event.extendedProps.statusBadge ? (
+          <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
+            {event.extendedProps.statusBadge}
+          </Badge>
+        ) : null}
+        {event.extendedProps.clientConfirmed && (
+          <div className="truncate opacity-80">Client confirmed attendance</div>
+        )}
+        {event.extendedProps.bookingCreditApplied && (
+          <div className="truncate font-medium">{event.extendedProps.bookingCreditApplied}</div>
+        )}
+        {interactive && event.extendedProps.mobileVisit ? <MobileVisitCalendarDetails visit={event.extendedProps.mobileVisit} />
+          : event.extendedProps.locationLabel && <div className="truncate opacity-80">{event.extendedProps.locationLabel}</div>}
+        {event.extendedProps.resourceNames?.length ? (
+          <div className="truncate opacity-80" title={event.extendedProps.resourceNames.join(", ")}>
+            {event.extendedProps.resourceNames.join(", ")}
+          </div>
+        ) : null}
+        {event.extendedProps.clientLabel ? (
+          <div className="truncate opacity-80">{event.extendedProps.clientLabel}</div>
+        ) : null}
+        {interactive && event.extendedProps.couplesChangeHref ? (
+          <Link href={event.extendedProps.couplesChangeHref}
+            aria-label={`Change couples booking for ${event.extendedProps.clientLabel || "attendee"}`}
+            className="truncate underline underline-offset-2 focus-visible:outline-2" onClick={(event) => event.stopPropagation()}>
+            Couples visit
+          </Link>
+        ) : event.extendedProps.couplesBooking && <div className="truncate">Couples visit</div>}
+        {event.extendedProps.concurrentPackage && <div className="truncate">{event.extendedProps.concurrentPackage}</div>}
+        {event.extendedProps.couplesNeedsCoverage && <div className="truncate">Coverage needed</div>}
+      </div>
+    )
+  }
+
+  /** Agenda shares FullCalendar's navigation and complete visible-window checks. */
+  function renderAgenda(calendarEvents: WorkspaceEvent[]) {
+    const formatter = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    const start = Date.parse(visibleWindow.start), end = Date.parse(visibleWindow.end)
+    const visible = calendarEvents.filter((event) => Date.parse(event.start) < end && Date.parse(event.end) > start)
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id.localeCompare(b.id))
+    return (
+      <div className="p-2 sm:p-4">
+        <ul aria-label="Calendar agenda" className="divide-y divide-border rounded-md border border-border">
+          {visible.map((event) => (
+            <li key={event.id} className="grid min-w-0 gap-1 p-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+              <time dateTime={event.start} className="text-xs text-muted-foreground">{formatter.format(new Date(event.start))}</time>
+              <div className="min-w-0">
+                {renderEventDetails(event, true)}
+                {event.url && <Link className="underline" href={event.url}>Open {event.title}</Link>}
+                {event.extendedProps.personalRecordId && (
+                  <button type="button" className="underline" onClick={() => setOpenedPersonal({ id: event.extendedProps.personalRecordId!, key: personal.key })}>
+                    View recording
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {visible.length === 0 && <p className="p-2 text-sm text-muted-foreground">No events in this range.</p>}
+      </div>
+    )
   }
 
   function renderCalendar(provider?: WorkspaceProvider) {
@@ -468,6 +605,7 @@ export function CalendarWorkspace({
           initialView={viewName}
           initialDate={selectedDate ?? initialDate}
           views={{
+            calendarAgenda: { duration: { weeks: 1 }, classNames: "overflow-y-auto", content: () => renderAgenda(calendarEvents) },
             timeGridFiveDay: {
               type: "timeGrid",
               duration: { days: 5 },
@@ -506,20 +644,23 @@ export function CalendarWorkspace({
           }}
           eventClick={(info) => {
             if (info.event.extendedProps.kind === "personal-record" && typeof info.event.extendedProps.personalRecordId === "string") setOpenedPersonal({ id: info.event.extendedProps.personalRecordId, key: personal.key })
+            if (appointmentControlLabel(info.event)) {
+              info.jsEvent.preventDefault()
+              appointmentProgressTrigger.current = info.el
+              setOpenedAppointmentId(info.event.id)
+            }
           }}
-          eventContent={(arg) => (
-            <div className="flex min-w-0 flex-col gap-1 px-1 py-0.5 text-[11px] leading-tight">
-              <div className="truncate font-semibold">{arg.event.title}</div>
-              {(showStatusBadges || isPrivateCalendarEvent(arg.event.id)) && arg.event.extendedProps.statusBadge ? (
-                <Badge variant="secondary" className="w-fit max-w-full truncate px-1 py-0 text-[10px] leading-4">
-                  {arg.event.extendedProps.statusBadge}
-                </Badge>
-              ) : null}
-              {arg.event.extendedProps.clientLabel ? (
-                <div className="truncate opacity-80">{arg.event.extendedProps.clientLabel}</div>
-              ) : null}
-            </div>
-          )}
+          eventDidMount={({ el, event }) => {
+            const label = appointmentControlLabel(event)
+            if (label) {
+              el.setAttribute("role", "button")
+              el.setAttribute("aria-label", label)
+              el.setAttribute("aria-haspopup", "dialog")
+              el.setAttribute("data-calendar-appointment", event.id)
+            }
+          }}
+          // FullCalendar owns the grid event anchor. Put its controls in the event dialog.
+          eventContent={({ event }) => renderEventDetails(event, false)}
         />
       </div>
     )
@@ -527,13 +668,14 @@ export function CalendarWorkspace({
 
   const toolbarControls = useMemo(() => (
     <CalendarToolbarControls
+      todayButton={calendarTodayButton}
       range={range}
       viewTitle={viewTitle}
       selectedDate={selectedDate}
       providerViewMode={effectiveProviderViewMode}
       selectedProviderId={selectedProvider?.id ?? ""}
       providers={providers}
-      showProviderControls={hasMultipleProviders && showPractice}
+      showProviderControls={hasMultipleProviders && showPractice && !activeSavedView}
       dayBoundsDisabled={showPersonal}
       showCancelledEvents={showCancelledEvents}
       showStatusBadges={showStatusBadges}
@@ -552,8 +694,12 @@ export function CalendarWorkspace({
       onColorModeChange={updateColorMode}
       onDayBoundsChange={updateDayBounds}
       onSlotDensityChange={updateSlotDensity}
+      savedViewControls={scope === "practice" && savedViews && selectedPracticeId && (
+        <SavedCalendarViews data={savedViews} practiceId={selectedPracticeId} date={selectedDate ? localCalendarDate(selectedDate) : initialDate} range={range} />
+      )}
     />
   ), [
+    activeSavedView,
     calendarDayEndMinute,
     calendarDayStartMinute,
     calendarSlotDensity,
@@ -561,12 +707,16 @@ export function CalendarWorkspace({
     effectiveProviderViewMode,
     gotoDate,
     hasMultipleProviders,
+    initialDate,
     showPractice,
     showPersonal,
     navigate,
     providers,
     range,
+    savedViews,
+    scope,
     selectedDate,
+    selectedPracticeId,
     selectedProvider?.id,
     setCalendarRange,
     showCancelledEvents,
@@ -593,11 +743,11 @@ export function CalendarWorkspace({
       style={calendarSurfaceStyle}
     >
       <CardContent className="flex h-full flex-col p-0">
-        <CalendarSourceControls scope={scope} changeScope={(next) => { scopeIntent.current += 1; setOpenedPersonal(null); setScope(next) }} hasPractice={hasPractice}
+        <CalendarSourceControls scope={scope} changeScope={(next) => { scopeIntent.current += 1; setOpenedPersonal(null); setOpenedAppointmentId(null); setScope(next) }} hasPractice={hasPractice}
           practices={practiceOptions} practiceId={selectedPracticeId} changePractice={(id) => {
             const query = new URLSearchParams({ practice: id, view: scope })
             // Keep the viewed local day; UTC serialization can change its date.
-            if (selectedDate) query.set("date", `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`)
+            if (selectedDate) query.set("date", localCalendarDate(selectedDate))
             router.push(`/calendar?${query}`)
           }}
           practiceUnavailable={practiceUnavailable} loading={personal.loading || showPersonal && !visibleWindow.start} error={personal.error} refresh={personal.refresh}
@@ -605,15 +755,43 @@ export function CalendarWorkspace({
         <div className="flex shrink-0 items-center border-b border-border/70 bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
           {toolbarControls}
         </div>
+        {unavailableSavedView && (
+          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+            {activeSavedView ? "Some filters in this saved view are no longer available." : "This saved view is unavailable."}
+          </p>
+        )}
         <p className={cn("border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground", !(message || isPending) && "sr-only")}>
           {isPending ? "Saving preferences..." : message || (showPractice ? "Click a time to create. Drag existing practice items to reschedule. Personal items are read-only here." : "Your personal calendar is private. Select a recording to view it.")}
         </p>
         {practiceRangePending ? <p role="status" className="p-4 text-sm text-muted-foreground">Loading practice schedule for this date…</p> : null}
-        <div aria-busy={practiceRangePending} aria-hidden={practiceRangePending || undefined} inert={practiceRangePending || undefined} className={cn("min-h-0 flex-1 p-1 sm:p-2", practiceRangePending && "invisible", effectiveProviderViewMode === "split" && "grid gap-3 xl:grid-cols-2")}>
+        <div aria-busy={practiceRangePending} aria-hidden={practiceRangePending || unavailableSavedView || undefined} inert={practiceRangePending || unavailableSavedView || undefined} className={cn("min-h-0 flex-1 p-1 sm:p-2", (practiceRangePending || unavailableSavedView) && "invisible", effectiveProviderViewMode === "split" && "grid gap-3 xl:grid-cols-2")}>
           {effectiveProviderViewMode === "split"
             ? visibleProviders.map((provider) => renderCalendar(provider))
             : renderCalendar()}
         </div>
+        {openedAppointment && selectedPracticeId && !practiceRangePending && appointmentControlLabel(openedAppointment) && (
+          <AppointmentProgressDialog key={openedAppointment.id} eventId={openedAppointment.id} practiceId={selectedPracticeId}
+            title={openedAppointment.title} progress={openedProgress}
+            seriesHref={openedAppointment.extendedProps.appointmentSeriesHref}
+            couplesChangeHref={openedAppointment.extendedProps.couplesChangeHref}
+            couplesClient={openedAppointment.extendedProps.clientLabel}
+            mobileVisit={openedAppointment.extendedProps.mobileVisit}
+            close={() => setOpenedAppointmentId((current) => current === openedAppointment.id ? null : current)}
+            restoreFocus={(cancelled) => {
+              const trigger = appointmentProgressTrigger.current
+              if (!cancelled || showCancelledEvents) {
+                // FullCalendar can replace the anchor while closing the dialog.
+                const target = trigger?.isConnected ? trigger : surfaceRef.current?.querySelector<HTMLElement>(
+                  `[data-calendar-appointment="${CSS.escape(openedAppointment.id)}"]`,
+                )
+                if (target) {
+                  target.focus()
+                  return
+                }
+              }
+              calendarTodayButton.current?.focus()
+            }} />
+        )}
         <PrivateCalendarRecordDetails entry={privateEntry} close={() => setOpenedPersonal(null)} />
       </CardContent>
     </Card>
@@ -621,6 +799,7 @@ export function CalendarWorkspace({
 }
 
 function CalendarToolbarControls({
+  todayButton,
   range,
   viewTitle,
   selectedDate,
@@ -646,7 +825,9 @@ function CalendarToolbarControls({
   onColorModeChange,
   onDayBoundsChange,
   onSlotDensityChange,
+  savedViewControls,
 }: {
+  todayButton: React.RefObject<HTMLButtonElement | null>
   range: string
   viewTitle: string
   selectedDate?: Date
@@ -672,6 +853,7 @@ function CalendarToolbarControls({
   onColorModeChange: (checked: boolean) => void
   onDayBoundsChange: (startMinute: number | null, endMinute: number | null) => void
   onSlotDensityChange: (density: string) => void
+  savedViewControls?: React.ReactNode
 }) {
   const rangeLabel = RANGE_LABELS.find(([value]) => value === range)?.[1] ?? "Week"
   const providerViewLabel = PROVIDER_VIEW_LABELS.find(([value]) => value === providerViewMode)?.[1] ?? "Only me"
@@ -705,7 +887,7 @@ function CalendarToolbarControls({
       <Button type="button" variant="calendar" size="icon" className="h-10 w-10 shrink-0" onClick={() => onNavigate("next")} aria-label="Next range">
         <ChevronRight data-icon="inline-start" />
       </Button>
-      <Button type="button" variant="calendar" size="sm" className="h-10 shrink-0 px-3" onClick={() => onNavigate("today")}>Today</Button>
+      <Button ref={todayButton} type="button" variant="calendar" size="sm" className="h-10 shrink-0 px-3" onClick={() => onNavigate("today")}>Today</Button>
       <DropdownControl label="Range" value={rangeLabel}>
         {RANGE_LABELS.map(([value, label]) => (
           <DropdownMenuItem key={value} onClick={() => onRangeChange(value)}>
@@ -735,6 +917,7 @@ function CalendarToolbarControls({
         </>
       ) : null}
       <CalendarDisplaySettings {...settingsProps} />
+      {savedViewControls}
     </div>
   )
 }

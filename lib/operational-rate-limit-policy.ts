@@ -20,6 +20,8 @@ export type OperationalRateLimitRequest =
   | { operation: "ANATOMIME_UNJOINED_LOOKUP"; networkIdentifier: string; roomIdentifier: string }
   | { operation: "BOOKING_AVAILABILITY"; networkIdentifier: string; practiceId: string; account?: OperationalAccountSubject }
   | { operation: "BOOKING_CREATE"; networkIdentifier: string; practiceId: string; owner: OperationalBookingSubject }
+  | { operation: "BOOKING_GUEST_RECOVERY_INGRESS"; networkIdentifier: string }
+  | { operation: "BOOKING_GUEST_RECOVERY_DELIVERY"; appointmentId: string }
   | { operation: "WAITLIST_JOIN"; networkIdentifier: string; practiceId: string; owner: OperationalBookingSubject }
   | { operation: "DONATION_CHECKOUT"; networkIdentifier: string; account?: OperationalAccountSubject }
   | { operation: "PROBLEM_REPORT"; networkIdentifier: string }
@@ -27,6 +29,8 @@ export type OperationalRateLimitRequest =
   | { operation: "EMAIL_SECURITY" }
   | { operation: "EMAIL_PRACTICE_INVITATION"; actorId: string }
   | { operation: "EMAIL_PRACTICE_HANDOFF"; actorId: string }
+  | { operation: "EMAIL_WAITLIST_OPENING" | "EMAIL_APPOINTMENT_NOTICE"; practiceId: string }
+  | { operation: "EMAIL_PRACTICE_IMPORT"; actorId: string }
 
 export type OperationalRateLimitRule = {
   policy: string
@@ -74,6 +78,17 @@ export function resolveOperationalRateLimitRules(
       return bookingAvailabilityRules(request)
     case "BOOKING_CREATE":
       return bookingMutationRules(request, "booking.create")
+    case "BOOKING_GUEST_RECOVERY_INGRESS": {
+      const network = identifierComponent("network", request.networkIdentifier)
+      return network ? [rule("booking.guest-recovery.network.15m.v1", "NETWORK", 10, 15 * MINUTE_MS, [network])] : null
+    }
+    case "BOOKING_GUEST_RECOVERY_DELIVERY": {
+      const appointment = identifierComponent("appointment", request.appointmentId)
+      return appointment ? [
+        rule("booking.guest-recovery.appointment.5m.v1", "RESOURCE", 1, 5 * MINUTE_MS, [appointment]),
+        rule("booking.guest-recovery.appointment.24h.v1", "RESOURCE", 5, 24 * HOUR_MS, [appointment]),
+      ] : null
+    }
     case "WAITLIST_JOIN":
       return bookingMutationRules(request, "booking.waitlist")
     case "DONATION_CHECKOUT":
@@ -95,6 +110,30 @@ export function resolveOperationalRateLimitRules(
       if (!actor) return null
       return [
         rule("email.practice-handoff.account.24h.v1", "ACCOUNT", 10, 24 * HOUR_MS, actor),
+        ...publicEmailRules(),
+      ]
+    }
+    case "EMAIL_PRACTICE_IMPORT": {
+      const actor = accountComponents({ kind: "ACCOUNT_ID", value: request.actorId })
+      if (!actor) return null
+      return [
+        rule("email.practice-import.account.24h.v1", "ACCOUNT", 50, 24 * HOUR_MS, actor),
+        ...publicEmailRules(),
+      ]
+    }
+    case "EMAIL_WAITLIST_OPENING": {
+      const practice = identifierComponent("practice", request.practiceId)
+      if (!practice) return null
+      return [
+        rule("email.waitlist-opening.practice.24h.v1", "RESOURCE", 30, 24 * HOUR_MS, [practice]),
+        ...publicEmailRules(),
+      ]
+    }
+    case "EMAIL_APPOINTMENT_NOTICE": {
+      const practice = identifierComponent("practice", request.practiceId)
+      if (!practice) return null
+      return [
+        rule("email.appointment-notice.practice.24h.v1", "RESOURCE", 50, 24 * HOUR_MS, [practice]),
         ...publicEmailRules(),
       ]
     }

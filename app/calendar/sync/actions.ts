@@ -6,6 +6,7 @@ import { getCurrentSession } from "@/auth"
 import { assertGoogleCalendarSyncAccess } from "@/lib/calendar-sync-access"
 import { GOOGLE_CALENDAR_CREATION_PENDING_REASON } from "@/lib/calendar-sync-constants"
 import { syncGoogleConnectionSources } from "@/lib/calendar-sync-service"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
 import { prisma } from "@/lib/prisma"
 
 /** Require the authenticated application user before any connection or source mutation. */
@@ -58,7 +59,8 @@ export async function saveGoogleCalendarSourceSelectionAction(formData: FormData
   const connectionId = String(formData.get("connectionId") ?? "")
   const selected = new Set(formData.getAll("sourceId").map(String))
   await prisma.$transaction(async (tx) => {
-    // Scheduling and payment settlement take this fence before checking selected busy sources.
+    // Match inbound lock order and invalidate public availability with the new selection.
+    await lockPractitionerCalendar(tx, [userId])
     const [connection] = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM "CalendarConnection"
       WHERE id = ${connectionId} AND "userId" = ${userId} AND "provider" = 'GOOGLE' AND "status" = 'ACTIVE'

@@ -2,8 +2,12 @@
 
 import { notFound, redirect } from "next/navigation"
 import { Prisma } from "@prisma/client"
+import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
+import { publicServiceCallPhone, publicServiceCanSchedule } from "@/lib/public-service-entry"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
+import { canEnablePublicPracticeDiscovery } from "@/lib/public-practice-discovery"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { canAccessAppointmentPilotRecord, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
 import {
@@ -33,11 +37,22 @@ async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: strin
       slug: true,
       publicBookingSlug: true,
       publicBookingStateSlug: true,
-      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true } },
+      bookingPolicy: { select: { enabled: true, publicRosterConfigured: true, approvalMode: true } },
     },
   })
   if (!practice) notFound()
   return practice
+}
+
+/** Read only the current roster members who can appear on the public page. */
+async function publicPracticeProviderIds(tx: Prisma.TransactionClient, practiceId: string, rosterConfigured: boolean) {
+  const [members, providerPolicies] = await Promise.all([
+    tx.practiceMembership.findMany({ where: { practiceId, role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } }),
+    tx.providerBookingPolicy.findMany({ where: { practiceId }, select: { providerUserId: true, publiclyBookable: true, practitionerSlug: true } }),
+  ])
+  const policiesByProvider = new Map(providerPolicies.map((row) => [row.providerUserId, row]))
+  return members.map(({ userId }) => userId)
+    .filter((userId) => isPublicBookingProvider(rosterConfigured, policiesByProvider.get(userId)))
 }
 
 function finishPublication(practice: Awaited<ReturnType<typeof lockOwnedPractice>>, status: string) {
@@ -107,7 +122,7 @@ export async function savePublicBookingRoster(formData: FormData) {
   finishPublication(practice, "saved")
 }
 
-/** Require an immediately bookable primary service using real Calendar availability. */
+/** Publish a page with a currently eligible public contact or real Calendar availability. */
 export async function setPublicBookingPublication(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -127,7 +142,10 @@ export async function setPublicBookingPublication(formData: FormData) {
           clientVisible: true,
           serviceType: { practiceId, active: true, clientVisible: true, bookingRole: "PRIMARY" },
         },
-        select: { id: true },
+        select: {
+          id: true, eligibleProviderIds: true,
+          serviceType: { select: { publicEntryAction: true, publicCallPhone: true, eligibleProviderIds: true } },
+        },
       })
       if (variants.length === 0) return { practice, status: "needs-service" }
       // Legacy live pages keep their roster fallback. New publications require
@@ -136,33 +154,110 @@ export async function setPublicBookingPublication(formData: FormData) {
         return { practice, status: "needs-roster" }
       }
 
-      let hasAvailableTime = false
-      for (const { id } of variants) {
-        const { options } = await publicBookingSequenceOptions({
-          practiceId,
-          primaryServiceVariantId: id,
-          requestedPressureLevel: 3,
-          viewerUserId: userId,
-          maxOptions: 1,
-          draftPreview: true,
-          publicationCheck: true,
-          db: tx,
+      const policy = normalizeBookingPolicy(practice.bookingPolicy)
+      const callOffers = variants.filter(({ serviceType }) =>
+        serviceType.publicEntryAction === "CALL" && publicServiceCallPhone(serviceType.publicCallPhone))
+      // A Call-only page can be published with a valid contact and a current
+      // listed practitioner. Call never creates synthetic online availability.
+      const callProviders = callOffers.length
+        ? await publicPracticeProviderIds(tx, practiceId, policy.publicRosterConfigured) : []
+      const canOfferCall = callOffers.some((offer) => callProviders.some((id) =>
+        isServiceProviderEligible(id, offer.serviceType.eligibleProviderIds, offer.eligibleProviderIds)))
+      if (!canOfferCall) {
+        const venues = await tx.practiceFixedLocation.findMany({
+          where: { practiceId, published: true }, select: { id: true },
         })
-        if (options.length > 0) {
-          hasAvailableTime = true
-          break
+        let hasAvailableTime = false
+        for (const fixedLocationId of venues.length ? venues.map(({ id }) => id) : [undefined]) {
+          for (const { id, serviceType } of variants) {
+            if (!publicServiceCanSchedule(serviceType.publicEntryAction, policy.approvalMode)) continue
+            const { options } = await publicBookingSequenceOptions({
+              practiceId, fixedLocationId, primaryServiceVariantId: id, requestedPressureLevel: 3,
+              viewerUserId: userId, maxOptions: 1, draftPreview: true, publicationCheck: true, db: tx,
+            })
+            if (options.length > 0) {
+              hasAvailableTime = true
+              break
+            }
+          }
+          if (hasAvailableTime) break
         }
+        if (!hasAvailableTime) return { practice, status: "needs-time" }
       }
-      if (!hasAvailableTime) return { practice, status: "needs-time" }
     }
 
     await tx.bookingPolicy.upsert({
       where: { practiceId },
       create: { practiceId, enabled: publish },
-      update: { enabled: publish },
+      update: { enabled: publish, ...(!publish && { discoveryEnabled: false }) },
     })
     return { practice, status: publish ? "published" : "draft" }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 })
+  finishPublication(result.practice, result.status)
+}
+
+/** Save a primary-service action for a live page or a draft with a saved roster. */
+export async function savePublicServiceEntryAction(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const serviceId = fieldString(formData, "serviceId")
+  const choice = fieldString(formData, "publicEntryAction")
+  if (isAppointmentPilotPractice(practiceId) || !["DEFAULT", "BOOK", "REQUEST", "CALL"].includes(choice)) notFound()
+
+  const result = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    const publicEntryAction = choice === "BOOK" || choice === "REQUEST" || choice === "CALL" ? choice : null
+    const publicCallPhone = publicEntryAction === "CALL" ? publicServiceCallPhone(formData.get("publicCallPhone")) : null
+    if (publicEntryAction === "CALL" && !publicCallPhone) return { practice, status: "service-action-phone" }
+    const policy = normalizeBookingPolicy(practice.bookingPolicy)
+    if (publicEntryAction === "REQUEST" && policy.approvalMode !== "MANUAL") return { practice, status: "service-action-approval" }
+    if ((!practice.bookingPolicy?.enabled && !policy.publicRosterConfigured)
+      || !await hasPracticeClientScheduling(tx, practiceId)) {
+      return { practice, status: "service-action-unavailable" }
+    }
+
+    const service = await tx.serviceType.findFirst({
+      where: { id: serviceId, practiceId },
+      select: {
+        active: true, clientVisible: true, bookingRole: true, eligibleProviderIds: true,
+        variants: { where: { active: true, clientVisible: true }, select: { eligibleProviderIds: true } },
+      },
+    })
+    if (!service) notFound()
+    if (publicEntryAction) {
+      const providerIds = await publicPracticeProviderIds(tx, practiceId, policy.publicRosterConfigured)
+      const eligible = service.active && service.clientVisible && service.bookingRole === "PRIMARY"
+        && providerIds.some((id) => service.variants.some((variant) =>
+          isServiceProviderEligible(id, service.eligibleProviderIds, variant.eligibleProviderIds)))
+      if (!eligible) return { practice, status: "service-action-unavailable" }
+    }
+
+    await tx.serviceType.update({ where: { id: serviceId, practiceId }, data: { publicEntryAction, publicCallPhone } })
+    // Fence stale availability fallback entries from before this publication change.
+    await tx.practice.update({ where: { id: practiceId }, data: { updatedAt: new Date() } })
+    return { practice, status: "service-action-saved" }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  finishPublication(result.practice, result.status)
+}
+
+/** Discovery is a separate owner opt-in and is cleared when the booking page returns to draft. */
+export async function setPublicPracticeDiscovery(formData: FormData) {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const choice = fieldString(formData, "discover")
+  if (choice !== "yes" && choice !== "no") notFound()
+  const enabled = choice === "yes"
+
+  const result = await prisma.$transaction(async (tx) => {
+    const practice = await lockOwnedPractice(tx, practiceId, userId)
+    if (enabled && !await canEnablePublicPracticeDiscovery(tx, practiceId)) {
+      return { practice, status: "discovery-unavailable" }
+    }
+    await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { discoveryEnabled: enabled } })
+    return { practice, status: enabled ? "discovery-enabled" : "discovery-disabled" }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   finishPublication(result.practice, result.status)
 }
 
@@ -184,6 +279,7 @@ export async function previewBookingSequenceOptions(practiceId: string, selectio
       viewerUserId: userId,
       maxOptions: PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       draftPreview: true,
+      eligibilityPreview: true,
       db: tx,
     })
     return options

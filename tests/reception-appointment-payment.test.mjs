@@ -1,4 +1,7 @@
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import * as checkout from "../lib/practice-payments/stripe-appointment-checkout.js"
@@ -62,7 +65,7 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   }
   const db = { appointment: { findFirst: async () => fixture } }
   const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
   })
   const quote = async () => appointmentStripeQuote(await loadPaymentAppointment("buyer", "booking"))
   assert.equal(await quote(), null)
@@ -75,11 +78,48 @@ test("a newer Stripe connection cannot claim an unpaid appointment with no recor
   assert.equal(await quote(), null, "a reservation timestamp cannot establish when Stripe connected")
   fixture.originalStripeMerchantId = "host-stripe"
   assert.equal((await quote()).merchantLabel, "Original business")
+  fixture.bookingGroup = { creditRedemption: { id: "paid-by-package" } }
+  const redeemed = await loadPaymentAppointment("buyer", "booking")
+  assert.equal(appointmentStripeQuote(redeemed), null)
+  assert.equal(appointmentStripeQuote(redeemed, true), null)
+  delete fixture.bookingGroup
   merchant.collectionEnabled = false
   assert.equal(await quote(), null)
   merchant.collectionEnabled = true
   fixture.originalStripeMerchantId = null
   fixture.originalSquareMerchantId = "host-square"
+  assert.equal(await quote(), null)
+})
+
+test("ordinary Stripe collection charges only the gift remainder through its original account", async () => {
+  const merchant = { id: "studio-stripe", practiceId: "studio", accountId: "acct_original",
+    livemode: false, collectionEnabled: true, sellerIdentityKey: "original-seller" }
+  const merchantKey = createHash("sha256").update(JSON.stringify([
+    merchant.practiceId, "STRIPE", merchant.id, merchant.accountId, "test", merchant.sellerIdentityKey,
+  ])).digest("hex")
+  const booking = {
+    id: "appointment", practiceId: "studio", originalMerchantPracticeId: "studio", originalMerchantLabel: "Studio",
+    originalStripeMerchantId: merchant.id, originalSquareMerchantId: null, status: "CONFIRMED",
+    practice: { stripeMerchant: merchant }, departures: [],
+    serviceItems: [{ servicePriceCents: 7200, serviceCurrency: "USD" }],
+    bookingGroup: { creditRedemption: {
+      commitmentId: "appointment", merchantPracticeId: "studio", merchantProvider: "STRIPE", merchantRef: merchant.id,
+      merchantKey, giftState: "APPLIED", amountCents: 3400, serviceAmountCents: 7200, currency: "USD",
+    } },
+  }
+  const db = { appointment: { findFirst: async () => booking } }
+  const { appointmentStripeQuote, loadPaymentAppointment } = load("../lib/practice-payments/appointment-stripe-service.ts", {
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db },
+    "./stripe-appointment-checkout": checkout, "./stripe-appointment-provider": {},
+  })
+
+  const quote = async (reception = false) => appointmentStripeQuote(await loadPaymentAppointment("buyer", booking.id), reception)
+  assert.equal((await quote())?.amountCents, 3800)
+  assert.equal((await quote(true))?.amountCents, 3800)
+  merchant.accountId = "acct_reconnected"
+  assert.equal(await quote(), null)
+  merchant.accountId = "acct_original"
+  booking.bookingGroup.creditRedemption.amountCents = 7200
   assert.equal(await quote(), null)
 })
 
@@ -185,8 +225,9 @@ test("one front desk can collect ordinary payments for its two granted merchants
       update: async ({ where, data }) => Object.assign([...attempts.values()].find((value) => value.id === where.id), data),
     },
   }
+  db.bookingCreditRedemption = { fields: { amountCents: "fixture-amount" } }
   const { startAppointmentCheckout, listReceptionAppointments, locateReceptionCheckoutReturn, reconcileReceptionCheckoutReturn } = load("../lib/practice-payments/appointment-stripe-service.ts", {
-    "server-only": {}, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
+    "server-only": {}, "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma: db }, "./stripe-appointment-checkout": checkout,
     "./stripe-appointment-provider": {
       APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments", stripeSellerIdentityKey: () => "key", stripeHostedUrl: (url) => url,
       verifyStripeMerchant: async (_stripe, connection) => connection.collectionEnabled ? { state: "READY", seller } : { state: "DISABLED" },
@@ -308,6 +349,7 @@ test("receipt-only reception can render a saved receipt and offers no creation o
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { notFound: () => assert.fail("receipt route should stay available") },
     "@/app/calendar/actions/reception-payments": {}, "@/components/ui/app-surface": {}, "@/components/ui/button": {},
+    "../appointment-refund-panel": { AppointmentRefundPanel: () => null },
     "@/lib/calendar-practice-navigation": { calendarPracticeHref },
     "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "owner" } }) },
     "@/lib/practice-payments/booking-prepayment-service": {
@@ -352,6 +394,8 @@ test("a canceled Checkout preserves the scope through sign-in without a Stripe S
   let target
   const redirect = (location) => { throw Object.assign(new Error("redirect"), { location }) }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": { redirect },
@@ -392,6 +436,8 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
   const practice = { name: "Practice", timezone: "America/New_York" }
   const appointment = { id: "addon", practice, startsAt: new Date("2026-12-01T15:00:00Z"), bookingGroup: { prepayment } }
   const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
     "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/calendar/square-appointment-payment", SQUARE_RECEPTION_PATH: "/calendar/square-reception-payments" },
     "@/lib/practice-payments/square-appointment-service": {},
     "next/link": () => null, "next/navigation": {}, "@/app/calendar/actions/stripe-appointment": {},
@@ -435,6 +481,56 @@ test("buyers can find a payable non-anchor card-reserved service and see its cur
     if (status !== "CONFIRMED") {
       assert.equal(findElement(detail, (node) => node.props.role === "status"
         && typeof node.props.children === "string" && /is confirmed/.test(node.props.children)), null)
+    }
+  }
+})
+
+test("booking payment and card setup deadlines follow the appointment venue with a legacy practice fallback", async () => {
+  const startsAt = new Date("2100-02-01T15:00:00Z")
+  const expiresAt = new Date("2100-02-01T14:30:00Z")
+  const prepayment = { state: "AWAITING_PAYMENT", anchorAppointmentId: "booking", expiresAt, cardConsent: {} }
+  const appointment = {
+    id: "booking", status: "REQUESTED", startsAt, practice: { timezone: "America/New_York" },
+    bookingGroup: { prepayment },
+  }
+  const AppSurface = ({ children, description }) => [description, children]
+  const { default: appointmentPaymentsPage } = load("../app/calendar/appointment-payments/page.tsx", {
+    "@/app/book/fixed-location-details": {},
+    "@/lib/fixed-practice-locations": fixedPracticeLocations,
+    "@/lib/practice-payments/square-appointment-provider": { squareConfig: () => null, SQUARE_PAYMENT_PATH: "/square" },
+    "@/lib/practice-payments/square-appointment-service": {},
+    "next/link": () => null, "next/navigation": {},
+    "@/lib/prisma": { prisma: {} },
+    "@/app/calendar/actions/stripe-appointment": {},
+    "@/components/ui/app-surface": { AppSurface }, "@/components/ui/button": {},
+    "@/lib/calendar-practice-navigation": {},
+    "@/lib/rsc-session": { getCurrentRscSession: async () => ({ user: { id: "buyer" } }) },
+    "@/lib/practice-payments/appointment-stripe-service": {
+      loadPaymentAppointment: async (userId, id) => {
+        assert.equal(userId, "buyer")
+        assert.equal(id, appointment.id)
+        return appointment
+      },
+    },
+    "@/lib/practice-payments/booking-card-stripe": { loadClientCardHold: async () => prepayment },
+    "@/lib/practice-payments/stripe-appointment-checkout": checkout,
+    "@/lib/practice-payments/stripe-appointment-provider": {
+      APPOINTMENT_PAYMENT_PATH: "/calendar/appointment-payments",
+      appointmentStripeCreationConfig: () => null, appointmentStripeConfig: () => ({ livemode: false }),
+    },
+  })
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  for (const policyVersion of [prepaymentPolicy.FULL_PREPAYMENT_POLICY, cardPolicy.CARD_RESERVE_POLICY]) {
+    prepayment.policyVersion = policyVersion
+    for (const zone of ["America/Chicago", null]) {
+      appointment.bookingTimezone = zone
+      const page = renderToStaticMarkup(await appointmentPaymentsPage({ searchParams: Promise.resolve({ appointment: appointment.id }) }))
+      const displayed = (instant, timeStyle = "short") => instant.toLocaleString("en-US", {
+        dateStyle: "medium", timeStyle, timeZone: zone ?? appointment.practice.timezone,
+      })
+      assert.ok(page.includes(displayed(startsAt)))
+      assert.ok(page.includes(displayed(prepaymentPolicy.bookingPrepaymentCheckoutStartBy(expiresAt), "medium")))
+      assert.ok(page.includes(displayed(expiresAt)))
     }
   }
 })

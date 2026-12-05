@@ -31,10 +31,13 @@ export type PublicBookingSelectionLabel =
   | "addOnVariantId"
   | "pressure"
   | "requestedStart"
+  | "fixedLocationId"
+  | "mobileVisit"
   | "preferredProviderId"
 
 export type PublicWaitlistSelectionLabel =
   | "serviceVariantId"
+  | "serviceCategoryId"
   | "addOnVariantId"
   | "pressure"
   | "preferredStart"
@@ -137,7 +140,8 @@ function assertCanonicalSelectionComponents(
 
   const startLabel = namespace === "public-booking-v1" ? "requestedStart" : "preferredStart"
   let index = 0
-  if (components[index]?.label !== "serviceVariantId") {
+  if (components[index]?.label !== "serviceVariantId"
+    && !(namespace === "public-waitlist-v1" && components[index]?.label === "serviceCategoryId")) {
     throw new Error("Provide canonical public request selection components.")
   }
   index += 1
@@ -152,10 +156,13 @@ function assertCanonicalSelectionComponents(
     index += 1
   }
 
+  const place = components[index + 3]
+  const hasBookingPlace = namespace === "public-booking-v1"
+    && ((place?.label === "fixedLocationId" && Boolean(place.value)) || (place?.label === "mobileVisit" && place.value === "yes"))
   if (components[index]?.label !== "pressure"
     || components[index + 1]?.label !== startLabel
     || components[index + 2]?.label !== "preferredProviderId"
-    || index + 3 !== components.length) {
+    || index + (hasBookingPlace ? 4 : 3) !== components.length) {
     throw new Error("Provide canonical public request selection components.")
   }
 }

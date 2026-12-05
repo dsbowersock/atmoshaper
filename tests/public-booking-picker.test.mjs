@@ -8,6 +8,7 @@ import {
   providerPreferenceModel,
   publicBookingDayViewCount,
   sequenceWeekStartKey,
+  sharedItineraryProviders,
   visibleSequenceDays,
 } from "../lib/public-booking-picker.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
@@ -30,6 +31,24 @@ function loadPickerTrafficHelpers() {
 }
 
 describe("public booking picker helpers", () => {
+  it("indexes distinct repeated starts for fixed, mobile, and unassigned bookings", () => {
+    const first = { startsAt: "2026-11-01T05:30:00.000Z", endsAt: "2026-11-01T05:45:00.000Z" }
+    const second = { startsAt: "2026-11-01T06:30:00.000Z", endsAt: "2026-11-01T06:45:00.000Z" }
+    const later = { startsAt: "2026-11-01T07:30:00.000Z", endsAt: "2026-11-01T07:45:00.000Z" }
+    const grid = buildSequenceWeekGrid([
+      { ...second, mobileVisitKey: "mobile" },
+      { ...later, fixedLocationId: "studio" },
+      { ...first, fixedLocationId: "studio" },
+      { ...first, fixedLocationId: "duplicate-studio" },
+      first,
+    ], "America/New_York")
+    const day = grid.days.find(({ dateKey }) => dateKey === "2026-11-01")
+    assert.deepEqual(day.slots.map(({ repeatedStartIndex }) => repeatedStartIndex), [0, 0, 0, 1, undefined])
+    const unassigned = buildSequenceWeekGrid([first, second], "America/New_York")
+    assert.deepEqual(unassigned.days.find(({ dateKey }) => dateKey === "2026-11-01").slots
+      .map(({ repeatedStartIndex }) => repeatedStartIndex), [0, 1])
+  })
+
   it("debounce starts availability at 350ms and aborts a superseded in-flight request", async () => {
     const { schedulePublicAvailabilityRequest } = loadPickerTrafficHelpers()
     assert.equal(typeof schedulePublicAvailabilityRequest, "function")
@@ -184,6 +203,21 @@ describe("public booking picker helpers", () => {
 
     assert.equal(model.shouldShowProviderPreference, false)
     assert.equal(model.defaultProviderId, "provider_1")
+  })
+
+  it("finds providers common to the entire successive visit before a lead is picked", () => {
+    const providers = [
+      { id: "", label: "Any provider" },
+      { id: "p", label: "Provider P" },
+      { id: "q", label: "Provider Q" },
+      { id: "r", label: "Provider R" },
+    ]
+    const first = { providerIds: ["p", "q"] }
+    const second = { providerIds: ["p", "r"] }
+    const third = { providerIds: ["q", "r"] }
+    assert.deepEqual(sharedItineraryProviders(providers, [first, second]), [providers[1]])
+    assert.deepEqual(sharedItineraryProviders(providers, [first, third]), [providers[2]])
+    assert.deepEqual(sharedItineraryProviders(providers, [first, second, third]), [])
   })
 
   it("groups sequence options by the practice-local calendar date", () => {

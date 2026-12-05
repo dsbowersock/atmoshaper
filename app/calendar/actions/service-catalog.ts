@@ -1,11 +1,14 @@
 import "server-only"
 
 import { Prisma } from "@prisma/client"
+import { resourcePoolRequirementsSelect } from "@/lib/calendar-resource-allocation.js"
 import { MAX_PUBLIC_ADD_ONS } from "@/lib/public-booking-sequences"
 import { prisma } from "@/lib/prisma"
 import {
   buildServiceSnapshot,
   composeAppointmentServices,
+  isServiceProviderEligible,
+  serviceResourceIds,
   serviceVariantBookableMinutes,
 } from "@/lib/service-catalog"
 import { fieldBoolean, fieldString } from "./access"
@@ -16,10 +19,12 @@ export type ServiceVariantForScheduling = Prisma.ServiceVariantGetPayload<{
     resourceRequirements: {
       include: { resource: true }
     }
+    resourcePoolRequirements: typeof resourcePoolRequirementsSelect
   }
 }>
 
 export async function getServiceVariantForScheduling({
+  db = prisma,
   practiceId,
   serviceVariantId,
   serviceTypeId,
@@ -27,6 +32,7 @@ export async function getServiceVariantForScheduling({
   clientVisible = false,
   classEligible = false,
 }: {
+  db?: Prisma.TransactionClient
   practiceId: string
   serviceVariantId?: string
   serviceTypeId?: string
@@ -34,10 +40,13 @@ export async function getServiceVariantForScheduling({
   clientVisible?: boolean
   classEligible?: boolean
 }) {
-  const variant = await prisma.serviceVariant.findFirst({
+  const variant = await db.serviceVariant.findFirst({
     where: {
       ...(serviceVariantId ? { id: serviceVariantId } : {}),
       ...(serviceTypeId ? { serviceTypeId } : {}),
+      ...(!serviceVariantId && providerUserId ? {
+        OR: [{ eligibleProviderIds: { isEmpty: true } }, { eligibleProviderIds: { has: providerUserId } }],
+      } : {}),
       active: true,
       ...(clientVisible ? { clientVisible: true } : {}),
       serviceType: {
@@ -49,9 +58,8 @@ export async function getServiceVariantForScheduling({
     },
     include: {
       serviceType: true,
-      resourceRequirements: {
-        include: { resource: true },
-      },
+      resourceRequirements: { include: { resource: true } },
+      resourcePoolRequirements: resourcePoolRequirementsSelect,
     },
     orderBy: [
       { sortOrder: "asc" },
@@ -62,7 +70,7 @@ export async function getServiceVariantForScheduling({
   if (!variant) {
     throw new Error(classEligible ? "Choose a class-eligible service variant." : "Choose an available service variant.")
   }
-  if (providerUserId && variant.serviceType.eligibleProviderIds.length > 0 && !variant.serviceType.eligibleProviderIds.includes(providerUserId)) {
+  if (providerUserId && !isServiceProviderEligible(providerUserId, variant.serviceType.eligibleProviderIds, variant.eligibleProviderIds)) {
     throw new Error("Choose a provider who is eligible for the selected service.")
   }
 
@@ -70,11 +78,13 @@ export async function getServiceVariantForScheduling({
 }
 
 export async function getServiceVariantsForScheduling({
+  db = prisma,
   practiceId,
   serviceVariantIds,
   providerUserId,
   clientVisible = false,
 }: {
+  db?: Prisma.TransactionClient
   practiceId: string
   serviceVariantIds: string[]
   providerUserId: string
@@ -86,17 +96,13 @@ export async function getServiceVariantsForScheduling({
   }
 
   const variants = await Promise.all(uniqueIds.map((serviceVariantId) => (
-    getServiceVariantForScheduling({ practiceId, serviceVariantId, providerUserId, clientVisible })
+    getServiceVariantForScheduling({ db, practiceId, serviceVariantId, providerUserId, clientVisible })
   )))
 
   return variants
 }
 
-export function serviceResourceIds(variant: ServiceVariantForScheduling) {
-  return variant.resourceRequirements
-    .filter((requirement) => requirement.resource.active)
-    .map((requirement) => requirement.resourceId)
-}
+export { serviceResourceIds }
 
 export function serviceSnapshotForCreate(variant: ServiceVariantForScheduling) {
   return buildServiceSnapshot({ service: variant.serviceType, variant })

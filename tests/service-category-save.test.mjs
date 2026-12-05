@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import * as resourceAllocation from "../lib/calendar-resource-allocation.js"
 import { readServiceVariantSubmission, ServiceCatalogSaveError } from "../lib/service-variant-editor.js"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 
@@ -10,6 +11,9 @@ const compile = createCompiledModuleLoader(import.meta.url)
 function serviceEditor({ fullScheduling = true } = {}) {
   const services = []
   const categories = []
+  const rooms = ["first-room", "second-room"].map((id) => ({ id, practiceId: "practice-a", active: true }))
+  let revision = Date.parse("2026-12-04T08:00:00.000Z")
+  const nextVersion = () => new Date(++revision)
   const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value)
   const prisma = {
     $transaction: async (save) => save(prisma),
@@ -25,20 +29,40 @@ function serviceEditor({ fullScheduling = true } = {}) {
         }
       },
     },
+    practice: { update: async () => ({ updatedAt: nextVersion() }) },
+    practiceMembership: { count: async ({ where }) => where.userId.in.filter((id) => id === "owner").length },
+    calendarResource: {
+      count: async ({ where }) => rooms.filter(({ id, practiceId, active }) =>
+        where.id.in.includes(id) && where.practiceId === practiceId && where.active === active).length,
+    },
+    calendarResourcePool: { count: async () => 0 },
+    serviceTypeRoomMove: {
+      upsert: async ({ where, create, update }) => {
+        const service = services.find(({ id }) => id === where.serviceTypeId)
+        const move = service.roomMove ? { ...service.roomMove, ...update } : create
+        service.roomMove = { ...move, firstRoom: rooms.find(({ id }) => id === move.firstRoomId),
+          secondRoom: rooms.find(({ id }) => id === move.secondRoomId) }
+      },
+    },
     serviceType: {
       count: async ({ where }) => services.filter((row) => row.practiceId === where.practiceId && row.active && row.id !== where.id?.not).length,
       create: async ({ data }) => {
         const id = `service-${services.length + 1}`
-        const variants = data.variants.create.map((variant, index) => ({ ...variant, id: `${id}-variant-${index}` }))
-        const service = { ...data, id, variants }
+        const variants = data.variants.create.map((variant, index) => ({
+          ...variant, id: `${id}-variant-${index}`, resourceRequirements: [], resourcePoolRequirements: [],
+        }))
+        const service = { ...data, id, variants, updatedAt: nextVersion() }
         services.push(service)
         return service
       },
       findFirst: async ({ where }) => services.find((row) => matches(row, where)) ?? null,
-      update: async ({ where, data }) => Object.assign(services.find((row) => matches(row, where)), data),
+      update: async ({ where, data }) => Object.assign(services.find((row) => matches(row, where)), data, { updatedAt: nextVersion() }),
     },
     serviceVariant: {
-      findMany: async ({ where }) => services.find(({ id }) => id === where.serviceTypeId).variants,
+      findMany: async ({ where }) => {
+        const service = services.find(({ id }) => id === where.serviceTypeId)
+        return service.variants.map((variant) => ({ ...variant, serviceType: { roomMove: service.roomMove } }))
+      },
       update: async ({ where, data }) => Object.assign(services.flatMap(({ variants }) => variants).find(({ id }) => id === where.id), data),
     },
   }
@@ -48,6 +72,7 @@ function serviceEditor({ fullScheduling = true } = {}) {
     "next/navigation": { redirect: (path) => { throw new Error(path) } },
     "@/lib/prisma": { prisma },
     "@/lib/service-variant-editor": { readServiceVariantSubmission, ServiceCatalogSaveError },
+    "@/lib/calendar-resource-allocation.js": resourceAllocation,
     "@/lib/calendar-resource-name": { resourceNameKey: (value) => value.trim().toLowerCase() },
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/membership": {
@@ -65,6 +90,7 @@ function serviceEditor({ fullScheduling = true } = {}) {
     },
     "./access": {
       currentUserId: async () => "owner",
+      lockCalendarOperatorAccess: async () => ({ role: "OWNER" }),
       assertPracticeAccess: async (id) => {
         if (!["practice-a", "practice-b"].includes(id)) throw new Error("Access denied")
       },
@@ -78,6 +104,7 @@ function serviceEditor({ fullScheduling = true } = {}) {
   }
   modules["./service-categories"] = load("service-categories")
   modules["./service-resources"] = load("service-resources")
+  modules["./service-room-moves"] = load("service-room-moves")
   const { createService, updateService } = load("services")
   return {
     async save(practiceId, selection, serviceId, extraFields = {}) {
@@ -167,3 +194,17 @@ for (const fullScheduling of [false, true]) {
     assert.equal(editor.reopen("service-2"), undefined)
   })
 }
+
+test("an older service editor cannot overwrite the current room move", async () => {
+  const editor = serviceEditor()
+  const choice = { kind: "create", name: "Massage" }
+  const configured = {
+    roomMoveMode: "release", roomMoveMinutes: "15", firstRoom: "room:first-room", secondRoom: "room:second-room",
+  }
+  const id = await editor.save("practice-a", choice, undefined, configured)
+  const roomMoveEditorVersion = editor.reopen(id).updatedAt.toISOString()
+  await editor.save("practice-a", choice, id, { ...configured, roomMoveMode: "retain", roomMoveEditorVersion })
+  await assert.rejects(editor.save("practice-a", choice, id, { ...configured, roomMoveEditorVersion }), /service changed/)
+  await assert.rejects(editor.save("practice-a", choice, id), /service changed/)
+  assert.equal(editor.reopen(id).roomMove.retainFirstRoom, true)
+})

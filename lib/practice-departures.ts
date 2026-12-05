@@ -1,4 +1,5 @@
-import type { PracticeAppointmentDepartureState, PracticeAppointmentHandoverKind, Prisma } from "@prisma/client"
+import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking-credit-cancellation-write"
+import { Prisma, type PracticeAppointmentDepartureState, type PracticeAppointmentHandoverKind } from "@prisma/client"
 import { departureNoticeTokenId, departureNoticeUnexpired, validDepartureAccessToken } from "./practice-departure-capability"
 import { appointmentHandoffState, ownsDepartureNotice, type AppointmentHandoffTerms } from "./practice-departure-policy"
 import { lockPractitionerCalendar } from "./practitioner-calendar-lock"
@@ -157,17 +158,23 @@ export async function managePracticeDepartureMember(tx: Db, input: {
     },
     select: {
       id: true, startsAt: true, endsAt: true, bookingOwnership: true, bookingLocation: true,
+      bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true } },
       originalMerchantPracticeId: true, originalMerchantLabel: true, originalSquareMerchantId: true, serviceName: true,
       serviceType: { select: { name: true } },
       practiceClient: { select: { userId: true, email: true, displayName: true } },
     },
   })
-  const destination = appointments.some(({ bookingOwnership }) => bookingOwnership === "PRACTITIONER")
+  const standalone = appointments.filter(({ bookingGroup }) => !linkedCoverageVisit(bookingGroup))
+  const couplesCoverageCount = appointments.filter(({ bookingGroup }) => bookingGroup?.couplesBooking).length
+  const concurrentPackageCoverageCount = appointments.length - standalone.length - couplesCoverageCount
+  const destination = standalone.some(({ bookingOwnership }) => bookingOwnership === "PRACTITIONER")
     ? await findIndependentPractice(tx, memberId, practiceId)
     : null
   const noticeIds: string[] = []
   let checkoutHandoffPendingCount = 0
-  for (const appointment of appointments) {
+  // Keep a departed therapist's linked reservation for practice coverage.
+  // Standalone departures can transfer attendance and its room independently.
+  for (const appointment of standalone) {
     const original = {
       startsAt: appointment.startsAt,
       endsAt: appointment.endsAt,
@@ -208,9 +215,18 @@ export async function managePracticeDepartureMember(tx: Db, input: {
   }
   await tx.calendarAuditLog.create({
     data: { practiceId, actorUserId: actorId, action: "calendar.practice.member.remove", metadata: { practitionerId: memberId, appointmentCount: appointments.length,
-      ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }) } },
+      ...(checkoutHandoffPendingCount > 0 && { checkoutHandoffPendingCount }),
+      ...(concurrentPackageCoverageCount > 0 && { concurrentPackageCoverageCount }),
+      ...(couplesCoverageCount > 0 && { couplesCoverageCount }) } },
   })
-  return { status: operation === "leave" ? "member-left" : "member-removed", noticeIds }
+  const removalStatus = concurrentPackageCoverageCount ? "member-removed-package"
+    : couplesCoverageCount ? "member-removed-couples" : "member-removed"
+  return { status: operation === "leave" ? "member-left" : removalStatus, noticeIds }
+}
+
+/** A linked simultaneous visit stays with the practice for coordinated coverage. */
+function linkedCoverageVisit(group?: { couplesBooking: boolean; concurrentPackageOptionKey?: string | null } | null) {
+  return Boolean(group?.couplesBooking || group?.concurrentPackageOptionKey)
 }
 
 const handoffSelect = {
@@ -222,13 +238,16 @@ const handoffSelect = {
   proposedMerchantPracticeId: true,
   appointment: { select: {
     id: true, eventId: true, practiceId: true, therapistId: true, bookingOwnership: true, status: true,
-    startsAt: true, endsAt: true, bookingLocation: true,
-    bookingGroup: { select: { prepayment: { select: { state: true } } } },
+    startsAt: true, endsAt: true, bookingLocation: true, fixedLocationId: true, bookingGroupId: true,
+    bookingGroup: { select: { couplesBooking: true, concurrentPackageOptionKey: true,
+      prepayment: { select: { state: true } },
+      creditRedemption: { select: { cancellationPolicy: true, credit: { select: { purchaserUserId: true } } } } } },
     originalMerchantPracticeId: true, originalSquareMerchantId: true,
     practice: { select: { name: true, timezone: true, publicLocationLabel: true } },
     serviceTypeId: true,
     serviceItems: { select: { serviceTypeId: true } },
-    event: { select: { ownerUserId: true, status: true, resourceBookings: { select: { resourceId: true } } } },
+    event: { select: { ownerUserId: true, status: true, startsAt: true, endsAt: true,
+      resourceBookings: { select: { resourceId: true, startsAt: true, endsAt: true } } } },
   } },
   notices: {
     select: { id: true, revision: true, createdAt: true, emailAttemptedAt: true, emailDeliveredAt: true },
@@ -315,9 +334,9 @@ export async function listPracticeAppointmentHandoffs(tx: Db, actor: DepartureAc
     }),
   ])
   return [
-    ...owners.map((row) => displayHandoff(row, "owner")),
-    ...practitioners.map((row) => displayHandoff(row, "practitioner")),
-    ...clients.map((row) => displayHandoff(row, "client")),
+    ...owners.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "owner")),
+    ...practitioners.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "practitioner")),
+    ...clients.filter((row) => !linkedCoverageVisit(row.appointment.bookingGroup)).map((row) => displayHandoff(row, "client")),
   ]
 }
 
@@ -327,7 +346,7 @@ async function verifiedGuestNotice(tx: Db, token: string, secret: string, now: D
   const notice = await tx.practiceAppointmentDepartureNotice.findUnique({
     where: { id }, include: { departure: { select: handoffSelect } },
   })
-  return notice && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
+  return notice && !linkedCoverageVisit(notice.departure.appointment.bookingGroup) && !notice.departure.clientUserId && validDepartureAccessToken(token, notice, secret, now) ? notice : null
 }
 
 /** A consumed capability shows only its own confirmation, even after the appointment advances. */
@@ -382,7 +401,7 @@ function isAssignedPractitioner(handoff: Handoff, actorId?: string) {
 /** Resolve current authority before acquiring any write-producing lock and again under it. */
 async function handoffAuthority(tx: Db, handoff: Handoff, input: HandoffUpdate, now: Date) {
   const { operation, actor, therapistId } = input
-  if (handoff.revision !== input.revision) return null
+  if (linkedCoverageVisit(handoff.appointment.bookingGroup) || handoff.revision !== input.revision) return null
   const assigned = isAssignedPractitioner(handoff, actor?.id)
   if (operation === "retry-notice") {
     const sourceQueue = (handoff.appointment.bookingOwnership === "PRACTICE" || handoff.handoverKind != null)
@@ -494,7 +513,8 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
   for (const practiceId of [...practiceIds].filter((id): id is string => Boolean(id)).sort()) {
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id = ${practiceId} FOR NO KEY UPDATE`
   }
-  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel" || snapshot.handoverKind) {
+  if (input.operation === "approve" || input.operation === "decline" || input.operation === "cancel"
+    || input.operation === "reassign" || snapshot.handoverKind) {
     await tx.$queryRaw`SELECT id FROM "CalendarEvent" WHERE id = ${snapshot.appointment.eventId} FOR UPDATE`
   }
   const handoff = await getHandoff()
@@ -622,6 +642,16 @@ export async function updatePracticeAppointmentHandoff(tx: Db, input: HandoffUpd
     throw new RejectedDepartureWrite("handoff-unavailable")
   }
 
+  // A transferred provider can end the visit but the source booking owns the credit.
+  const appointment = handoff.appointment
+  const redemption = appointment.bookingGroup?.creditRedemption
+  if (state === "CANCELLED" && calendarEventId && redemption?.cancellationPolicy) {
+    await recordBookingCreditCancellation(tx, {
+      practiceId: appointment.practiceId, purchaserUserId: redemption.credit.purchaserUserId, startsAt: appointment.startsAt,
+      recordedAt: now, commitment: { appointmentId: appointment.id, bookingGroupId: appointment.bookingGroupId }, reason: "cancel",
+    })
+  }
+
   const revision = handoff.revision + 1
   const { notices } = await tx.practiceAppointmentDeparture.update({
     where: { id: handoff.id },
@@ -674,8 +704,9 @@ const laterAppointmentSelect = {
 function upcomingForHandover(practiceId: string, now: Date, kind?: PracticeAppointmentHandoverKind) {
   return {
     practiceId, startsAt: { gt: now }, status: { in: [...liveAppointments] },
-    OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
-      { bookingGroup: { prepayment: { state: "CONFIRMED" } } }],
+    ...(kind === "VENUE" ? { fixedLocationId: null, mobileVisitAddress: { equals: Prisma.DbNull } } : {}),
+    OR: [{ bookingGroupId: null }, { bookingGroup: { couplesBooking: false, concurrentPackageOptionKey: null, prepayment: { is: null } } },
+      { bookingGroup: { couplesBooking: false, concurrentPackageOptionKey: null, prepayment: { state: "CONFIRMED" } } }],
     departures: { none: { state: { notIn: kind === "VENUE" ? ["RESOLVED", "CANCELLED"] : ["OWNER_RESOLUTION", "RESOLVED", "CANCELLED"] } } },
   } satisfies Prisma.AppointmentWhereInput
 }
@@ -713,14 +744,14 @@ export async function listPracticeAppointmentChanges(tx: Db, practiceId: string,
   if (!eligible.length) return []
   const appointments = await tx.appointment.findMany({
     where: { AND: [visible, { OR: eligible }] },
-    select: { id: true, therapistId: true, startsAt: true, bookingLocation: true,
+    select: { id: true, therapistId: true, startsAt: true, bookingLocation: true, fixedLocationId: true, mobileVisitAddress: true,
       departures: { where: { state: "OWNER_RESOLUTION" }, select: { id: true }, take: 1 },
       serviceName: true, serviceType: { select: { name: true } },
       practiceClient: { select: { displayName: true } } },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 100,
   })
   return appointments.map((row) => {
-    const venue = !row.departures.length && venueLabel !== row.bookingLocation ? venueLabel : null
+    const venue = !row.fixedLocationId && !row.mobileVisitAddress && !row.departures.length && venueLabel !== row.bookingLocation ? venueLabel : null
     const canTransfer = sharedLapse || unresolved.has(row.therapistId)
     return { id: row.id, startsAt: row.startsAt.toISOString(), timezone: practice.timezone, venue, canTransfer,
       serviceName: row.serviceName ?? row.serviceType.name, clientName: row.practiceClient.displayName }

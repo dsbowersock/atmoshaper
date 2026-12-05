@@ -31,6 +31,7 @@ test("a saved-card fee settles only against its original customer, location, amo
 
 import { readFile } from "node:fs/promises"
 import { createAppointmentPilotModuleLoader, withAppointmentPilot } from "./helpers/appointment-pilot.mjs"
+import * as calendarLocationPermissions from "../lib/calendar-location-permissions.js"
 import * as prepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as cardReserve from "../lib/practice-payments/booking-card-reserve.js"
 import * as domain from "../lib/practice-payments/domain.js"
@@ -256,8 +257,10 @@ function feeApplication({ fail = false, ordinaryPayment = null, lostCreate = fal
   }
   const shared = {
     "server-only": {}, "@/lib/prisma": { prisma: db }, "./booking-card-reserve": cardReserve,
+    "@/lib/calendar-location-permissions": calendarLocationPermissions,
     "./domain": domain, "./booking-prepayment-service": { lockBookingPrepayment: async () => hold },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => undefined },
+    "@/lib/booking-waitlist-openings": {},
     "@/lib/calendar-sync-service": {},
   }
   const review = load(reviewSource, reviewPath, shared)
@@ -343,6 +346,15 @@ test("a simultaneous Square charge and waiver have one terminal decision and at 
     await decide("charge")
     assert.equal(calls.filter((path) => path === "/v2/payments").length, first === "charge" ? 1 : 0)
   }
+})
+
+test("a Square waitlist booking with an accepted waiver never opens a fee operation", async () => {
+  const { appointment, calls, decide } = feeApplication()
+  appointment.bookingGroup.prepayment.cardConsent.waitlistFeeWaiverOpeningId = "claimed-opening"
+  await assert.rejects(decide("charge"), /original fee/)
+  await assert.rejects(decide("waive"), /original fee/)
+  assert.equal(appointment.noShowFee, null)
+  assert.deepEqual(calls, [])
 })
 
 test("Square fee review without verified consent cannot dispatch or waive", async () => {

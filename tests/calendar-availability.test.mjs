@@ -1,3 +1,5 @@
+import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
+import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
@@ -106,17 +108,19 @@ describe("advanced calendar availability", () => {
     })
   })
 
-  it("accepts picked slots that cross the autumn clock change or end exactly at local midnight", async () => {
+  it("accepts clock changes and enforces availability across practice midnight unless staff explicitly override", async () => {
     const timeZone = "America/New_York"
     const date = "2026-11-01"
     const rules = [
       { dayOfWeek: 0, startMinute: 0, endMinute: 240 },
       { dayOfWeek: 0, startMinute: 23 * 60, endMinute: 24 * 60 },
     ]
+    const overrides = []
     const db = {
       therapistAvailabilityRule: { findMany: async () => rules },
       calendarAvailabilitySchedule: { findMany: async () => [] },
-      calendarAvailabilityOverride: { findMany: async () => [] },
+      calendarAvailabilityOverride: { findMany: async ({ where }) => overrides.filter((override) =>
+        where.OR.some(({ date: { gte, lt } }) => override.date >= gte && override.date < lt)) },
     }
     const path = "../app/calendar/actions/availability.ts"
     const { assertProviderAvailability } = createCompiledModuleLoader(import.meta.url)(
@@ -124,14 +128,18 @@ describe("advanced calendar availability", () => {
         "server-only": {},
         "@prisma/client": {},
         "@/lib/calendar": calendar,
+        "@/lib/calendar-resource-allocation.js": {},
+        "@/lib/fixed-practice-locations": fixedPracticeLocations,
         "@/lib/calendar-availability": calendarAvailability,
         "@/lib/calendar-sync-conflicts": {},
         "@/lib/calendar-flows": {},
         "@/lib/practitioner-calendar-lock": {},
+        "@/lib/practice-payments/booking-prepayment.js": bookingPrepayment,
         "@/lib/practice-payments/booking-prepayment-service": {},
         "./access": {},
         "@/lib/prisma": { prisma: db },
         "@/lib/service-catalog": {},
+        "@/lib/waitlist-timed-occupancy.js": {},
       },
     )
     const slots = calendar.buildAvailabilitySlots({ date, timeZone, serviceDurationMinutes: 30, rules })
@@ -144,9 +152,43 @@ describe("advanced calendar availability", () => {
       assert.equal(slot?.endsAt.toISOString(), end)
       await assertProviderAvailability({ ...input, startsAt: slot.startsAt, endsAt: slot.endsAt })
     }
-    await assert.rejects(assertProviderAvailability({
+    const overnight = {
       ...input, startsAt: new Date("2026-11-02T04:30:00Z"), endsAt: new Date("2026-11-02T05:15:00Z"),
-    }), /stay within one local availability day/)
+    }
+    await assert.rejects(assertProviderAvailability(overnight), /stay within one local availability day/)
+    await assert.rejects(assertProviderAvailability({ ...overnight, spanLocalDays: true }), /outside the provider's availability/)
+    await assertProviderAvailability({ ...overnight, spanLocalDays: true, allowOutsideAvailability: true })
+    rules.push({ dayOfWeek: 1, startMinute: 0, endMinute: 30 })
+    await assertProviderAvailability({ ...overnight, spanLocalDays: true })
+
+    rules.push({ dayOfWeek: 0, startMinute: 0, endMinute: 1440 }, { dayOfWeek: 6, startMinute: 0, endMinute: 1440 })
+    await assertProviderAvailability({ ...input, timezone: "America/St_Johns", spanLocalDays: true,
+      startsAt: new Date("2009-11-01T02:30:00Z"), endsAt: new Date("2009-11-01T02:31:30Z") })
+
+    const timezone = "America/Havana"
+    const [springDay] = calendar.availabilityIntervalBounds("2024-03-10", { startMinute: 0, endMinute: 1440 }, timezone)
+    assert.equal(springDay.startsAt.toISOString(), "2024-03-10T05:00:00.000Z")
+    overrides.push({ date: springDay.startsAt, kind: "CLOSED", intervals: [] })
+    for (const spanLocalDays of [false, true]) {
+      await assertProviderAvailability({ ...input, timezone, spanLocalDays,
+        startsAt: new Date("2024-03-10T04:30:00Z"), endsAt: new Date("2024-03-10T05:00:00Z") })
+      await assert.rejects(assertProviderAvailability({ ...input, timezone, spanLocalDays,
+        startsAt: new Date("2024-03-10T05:00:00Z"), endsAt: new Date("2024-03-10T05:30:00Z") }), /outside the provider's availability/)
+    }
+  })
+
+  it("joins interleaved venue hours when an offset change turns Sunday back into Saturday", () => {
+    const { fixedLocationAvailability } = fixedPracticeLocations
+    const saturday = { dayOfWeek: 6, startMinute: 0, endMinute: 1440 }
+    const sunday = { dayOfWeek: 0, startMinute: 0, endMinute: 1440 }
+    const timezone = "America/St_Johns"
+    const hours = fixedLocationAvailability({ timezone, weeklyHours: [saturday, sunday] })
+    const saturdayHours = fixedLocationAvailability({ timezone, weeklyHours: [saturday] })
+
+    assert.equal(hours(new Date("2009-11-01T02:30:00Z"), new Date("2009-11-01T02:31:30Z")), true)
+    assert.equal(hours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T03:31:00Z")), true)
+    assert.equal(saturdayHours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T03:31:00Z")), false)
+    assert.equal(saturdayHours(new Date("2009-11-01T02:29:00Z"), new Date("2009-11-01T02:30:00Z")), true)
   })
 
   it("accepts both occurrences of a repeated availability interval while keeping its gap closed", () => {

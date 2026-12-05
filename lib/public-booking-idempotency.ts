@@ -26,6 +26,8 @@ export type PublicBookingRequestSelection = Readonly<{
   primaryServiceVariantId: string
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
+  fixedLocationId?: string
+  mobilePostalCode?: string
   requestedStartsAt: string
   preferredProviderId: string
 }>
@@ -33,6 +35,7 @@ export type PublicBookingRequestSelection = Readonly<{
 export type PublicWaitlistRequestSelection = Readonly<{
   requestId: string
   primaryServiceVariantId: string
+  requestedCategoryId?: string
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
   preferredStartsAt: string
@@ -45,29 +48,40 @@ type PublicRequestLockTransaction = {
 
 /** Builds the booking row owner from immutable selection fields only. */
 export function publicBookingRequestOwner(input: PublicBookingRequestSelection): PublicRequestOwner {
-  assertExactSelectionFields(input, BOOKING_SELECTION_FIELDS)
+  assertExactSelectionFields(input, [
+    ...BOOKING_SELECTION_FIELDS, ...(input.fixedLocationId ? ["fixedLocationId"] : []),
+    ...(input.mobilePostalCode ? ["mobilePostalCode"] : []),
+  ])
   return publicRequestOwner({
     namespace: "public-booking-v1",
     requestId: input.requestId,
-    selectionComponents: selectionComponents({
-      primaryServiceVariantId: input.primaryServiceVariantId,
+    selectionComponents: [...selectionComponents({
+      primaryChoice: { label: "serviceVariantId", value: canonicalIdentifier(input.primaryServiceVariantId, "primary service variant") },
       addOnServiceVariantIds: input.addOnServiceVariantIds,
       requestedPressureLevel: input.requestedPressureLevel,
       startsAt: canonicalIso(input.requestedStartsAt, "requested start", false),
       startsAtLabel: "requestedStart",
       preferredProviderId: input.preferredProviderId,
-    }),
+    }), ...(input.fixedLocationId ? [{
+      label: "fixedLocationId" as const, value: canonicalIdentifier(input.fixedLocationId, "fixed location"),
+    }] : []), ...(input.mobilePostalCode ? [{ label: "mobileVisit" as const, value: "yes" }] : [])],
   })
 }
 
 /** Builds the waitlist row owner from immutable selection fields only. */
 export function publicWaitlistRequestOwner(input: PublicWaitlistRequestSelection): PublicRequestOwner {
-  assertExactSelectionFields(input, WAITLIST_SELECTION_FIELDS)
+  assertExactSelectionFields(input, input.requestedCategoryId
+    ? [...WAITLIST_SELECTION_FIELDS, "requestedCategoryId"] : WAITLIST_SELECTION_FIELDS)
+  if (Boolean(input.primaryServiceVariantId) === Boolean(input.requestedCategoryId)) {
+    throw new Error("Choose a service variant or category.")
+  }
   return publicRequestOwner({
     namespace: "public-waitlist-v1",
     requestId: input.requestId,
     selectionComponents: selectionComponents({
-      primaryServiceVariantId: input.primaryServiceVariantId,
+      primaryChoice: input.requestedCategoryId
+        ? { label: "serviceCategoryId", value: canonicalIdentifier(input.requestedCategoryId, "service category") }
+        : { label: "serviceVariantId", value: canonicalIdentifier(input.primaryServiceVariantId, "primary service variant") },
       addOnServiceVariantIds: input.addOnServiceVariantIds,
       requestedPressureLevel: input.requestedPressureLevel,
       startsAt: canonicalIso(input.preferredStartsAt, "preferred start", true),
@@ -94,13 +108,44 @@ export async function findPublicBookingRequest(
       practiceClientId: true,
       createdById: true,
       requestedPressureLevel: true,
+      couplesBooking: true,
+      providerOfferOptionKey: true,
+      roomMoveOptionKey: true,
+      successiveVisitOptionKey: true,
+      concurrentPackageOptionKey: true,
+      concurrentPackageName: true,
       practiceClient: { select: { userId: true, email: true } },
-      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true,
+      replacement: { select: { originalAppointmentId: true, originalRevision: true } },
+      waitlistOpeningClaim: { select: { id: true } },
+      creditRedemption: { select: {
+        creditId: true, amountCents: true, currency: true, remainingUnits: true, reviewedPaymentPolicy: true,
+        remainingCents: true, serviceAmountCents: true, giftState: true,
+        cancellationPolicy: true, cancellationOutcome: true, creditRestoredAt: true,
+        credit: { select: { label: true, kind: true } },
+      } },
+      prepayment: { select: { anchorAppointmentId: true, policyVersion: true, amountCents: true, depositTermsKey: true,
         cardConsent: { select: { termsKey: true } } } },
       appointments: {
         orderBy: { bookingGroupOrder: "asc" },
         select: {
+          id: true,
           bookingGroupOrder: true,
+          attendeeKind: true,
+          attendeeName: true,
+          attendeeEmail: true,
+          bookingLocation: true,
+          fixedLocationId: true,
+          bookingLocationVersion: true,
+          bookingLocationAddress: true,
+          mobileVisitAddress: true,
+          originalMerchantPracticeId: true,
+          originalMerchantLabel: true,
+          originalStripeMerchantId: true,
+          originalSquareMerchantId: true,
+          bookingLocationHours: true,
+          bookingTimezone: true,
+          servicePriceCents: true,
+          serviceCurrency: true,
           serviceVariantId: true,
           therapistId: true,
           startsAt: true,
@@ -128,9 +173,18 @@ export async function findPublicWaitlistRequest(
       status: true,
       requestedPressureLevel: true,
       primaryServiceVariantId: true,
+      requestedCategoryId: true,
       addOnServiceVariantIds: true,
       preferredProviderId: true,
       preferredStartsAt: true,
+      providerPreference: true,
+      preferredLocationId: true,
+      locationPreference: true,
+      requestWindows: true,
+      requestTimeZone: true,
+      guestManagementTokenHash: true,
+      emailNotices: true,
+      smsConsentPhone: true,
       convertedBookingGroupId: true,
       practiceClient: { select: { userId: true, email: true } },
     },
@@ -164,18 +218,20 @@ export async function acquirePublicRequestLock(
   await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${owner.prefix}, 0))::text`
 }
 
-function selectionComponents<StartLabel extends "requestedStart" | "preferredStart">(input: {
-  primaryServiceVariantId: string
+function selectionComponents<
+  PrimaryLabel extends "serviceVariantId" | "serviceCategoryId",
+  StartLabel extends "requestedStart" | "preferredStart",
+>(input: {
+  primaryChoice: { label: PrimaryLabel; value: string }
   addOnServiceVariantIds: readonly string[]
   requestedPressureLevel: number
   startsAt: string
   startsAtLabel: StartLabel
   preferredProviderId: string
 }): ReadonlyArray<Readonly<{
-  label: "serviceVariantId" | "addOnVariantId" | "pressure" | StartLabel | "preferredProviderId"
+  label: PrimaryLabel | "addOnVariantId" | "pressure" | StartLabel | "preferredProviderId"
   value: string
 }>> {
-  const primaryServiceVariantId = canonicalIdentifier(input.primaryServiceVariantId, "primary service variant")
   if (!Array.isArray(input.addOnServiceVariantIds)) {
     throw new Error("Provide valid public request selection fields.")
   }
@@ -190,7 +246,7 @@ function selectionComponents<StartLabel extends "requestedStart" | "preferredSta
   const preferredProviderId = optionalCanonicalIdentifier(input.preferredProviderId, "preferred provider")
 
   return [
-    { label: "serviceVariantId" as const, value: primaryServiceVariantId },
+    input.primaryChoice,
     ...addOnServiceVariantIds.map((value) => ({ label: "addOnVariantId" as const, value })),
     { label: "pressure" as const, value: String(input.requestedPressureLevel) },
     { label: input.startsAtLabel, value: input.startsAt },

@@ -93,6 +93,18 @@ const WAITLIST_SELECTION = Object.freeze({
 })
 
 describe("public request ownership", () => {
+  it("keeps a category request distinct from the exact-variant digest for the same identifier", () => {
+    const { publicWaitlistRequestOwner } = bookingIdempotencyModule
+    const exact = publicWaitlistRequestOwner(WAITLIST_SELECTION)
+    const category = { ...WAITLIST_SELECTION, primaryServiceVariantId: "", requestedCategoryId: WAITLIST_SELECTION.primaryServiceVariantId }
+    const categoryOwner = publicWaitlistRequestOwner(category)
+
+    assert.equal(categoryOwner.prefix, exact.prefix)
+    assert.notEqual(categoryOwner.id, exact.id)
+    assert.deepEqual(publicWaitlistRequestOwner(category), categoryOwner)
+    assert.throws(() => publicWaitlistRequestOwner({ ...category, primaryServiceVariantId: "variant-primary" }), /variant or category/)
+  })
+
   it("accepts only canonical lowercase UUIDv4 request ids", () => {
     const { normalizePublicRequestId } = requestIdModule
 

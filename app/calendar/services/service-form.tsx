@@ -9,16 +9,18 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ServiceCategoryPicker, type ServiceCategoryChoice } from "./service-category-picker"
+import { ServiceResourcePools } from "./service-resource-pools"
+import { ServiceRoomMoveFields } from "./service-room-move-fields"
 import { ServiceResourcePicker } from "./service-resource-picker"
 import { ServiceEditorForm, ServiceVariantFields } from "./service-variant-fields"
 
 type ServiceFormService = Prisma.ServiceTypeGetPayload<{
   include: {
+    roomMove: true
     variants: {
       include: {
-        resourceRequirements: {
-          select: { resourceId: true }
-        }
+        resourceRequirements: { select: { resourceId: true } }
+        resourcePoolRequirements: { select: { poolId: true } }
       }
     }
   }
@@ -54,6 +56,7 @@ export function ServiceForm({
   practiceId,
   providers = [],
   resources = [],
+  pools = [],
   service = null,
   categories = [],
 }: {
@@ -61,18 +64,23 @@ export function ServiceForm({
   providers?: ServiceFormProvider[]
   categories?: ServiceCategoryChoice[]
   resources?: { id: string; name: string; active: boolean }[]
+  pools?: { id: string; name: string }[]
   service?: ServiceFormService | null
 }) {
   const variants = service?.variants.map(({
     id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
-    priceCents, currency, active, clientVisible, sortOrder,
+    priceCents, currency, active, clientVisible, sortOrder, eligibleProviderIds,
   }) => ({
     id, name, durationMinutes, processingMinutes, bufferBeforeMinutes, bufferAfterMinutes,
-    priceCents, currency, active, clientVisible, sortOrder,
+    priceCents, currency, active, clientVisible, sortOrder, eligibleProviderIds,
   })) ?? []
   const action = service ? updateServiceAction : createServiceAction
   const requiredCounts = new Map<string, number>()
+  const poolCounts = new Map<string, number>()
   for (const variant of service?.variants ?? []) {
+    for (const { poolId } of variant.resourcePoolRequirements) {
+      poolCounts.set(poolId, (poolCounts.get(poolId) ?? 0) + 1)
+    }
     for (const { resourceId } of variant.resourceRequirements) {
       requiredCounts.set(resourceId, (requiredCounts.get(resourceId) ?? 0) + 1)
     }
@@ -112,6 +120,7 @@ export function ServiceForm({
             selectedIds={selectedResourceIds}
             partialIds={partiallySelectedResourceIds}
           />
+          <ServiceResourcePools practiceId={practiceId} pools={pools} assignedCounts={Object.fromEntries(poolCounts)} variantCount={variants.length} />
           <div className="space-y-2">
             <Label htmlFor="modality">Modality</Label>
             <Input id="modality" name="modality" defaultValue={service?.modality ?? ""} placeholder="Therapeutic massage" />
@@ -166,6 +175,10 @@ export function ServiceForm({
             <Checkbox name="classEligible" defaultChecked={service?.classEligible ?? false} />
             <span>Can be used for classes</span>
           </label>
+          <label className="grid grid-cols-[auto_1fr] items-start gap-x-2 text-sm">
+            <Checkbox name="couplesBooking" defaultChecked={service?.couplesBooking ?? false} />
+            <span>Offer a couples visit <span className="block text-xs text-muted-foreground">Choose one required room or room pool. Couples visits use two eligible therapists and the same service variant for both attendees.</span></span>
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox name="inactive" defaultChecked={service ? !service.active : false} />
             <span>Inactive</span>
@@ -173,7 +186,10 @@ export function ServiceForm({
         </CardContent>
       </Card>
 
-      <ServiceVariantFields variants={variants} />
+      <ServiceVariantFields variants={variants} providers={providers.map(({ userId, user }) => ({
+        id: userId, label: user.name ?? user.email ?? "Provider",
+      }))} />
+      <ServiceRoomMoveFields move={service?.roomMove} version={service?.updatedAt.toISOString()} resources={resources} pools={pools} />
 
       <Card className={appSurfaceClassName}>
         <CardHeader>

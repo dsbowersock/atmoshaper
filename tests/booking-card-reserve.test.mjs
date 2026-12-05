@@ -32,6 +32,16 @@ test("a card reservation shows each accepted fee cap and charges nothing at book
   assert.equal(cardReserveQuote(rows, { ...terms, cancelHours: null }), null)
 })
 
+test("a waitlist waiver shows zero fees and requires separately accepted terms", () => {
+  const rows = [{ merchantRef: "business-a", amountCents: 8000, currency: "USD" }]
+  const terms = { feeCents: 2500, cancelHours: 24, graceMinutes: 10 }
+  const ordinary = cardReserveQuote(rows, terms)
+  const waived = cardReserveQuote(rows, terms, true)
+  assert.deepEqual(waived, { totalCents: 8000, feeCaps: [0], maximumFeeCents: 0, dueNowCents: 0 })
+  assert.equal(cardReserve.cardReserveTermsKey(terms, ordinary), "[2500,24,10,2500]")
+  assert.equal(cardReserve.cardReserveTermsKey(terms, waived, true), '[2500,24,10,0,"waitlist-fee-waived"]')
+})
+
 test("only a matching completed setup may release the verified card reference", () => {
   const expected = { bookingGroupId: "group1", anchorAppointmentId: "appointment1", sessionId: "cs_test_setup1", customerId: "cus_buyer1",
     livemode: false, expiresAt: new Date("2026-12-01T15:00:00Z") }

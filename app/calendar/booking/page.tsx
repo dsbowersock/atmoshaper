@@ -1,3 +1,6 @@
+import { saveBookingCreditCancellationPolicy } from "@/app/calendar/actions/booking-credit-policy"
+import { MAX_CREDIT_CANCELLATION_HOURS, readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
+import { waitlistCategoryRankingLabels } from "@/lib/booking-waitlist-category-ranking"
 import Link from "next/link"
 import { CalendarCog, Clock, MapPin, SlidersHorizontal, UserRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -8,21 +11,25 @@ import {
   savePublicBookingUrlAction,
 } from "@/app/calendar/actions"
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy, savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
-import { bookingPaymentModeRouteAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
+import { bookingPaymentModeRouteAvailable, squareBookingDepositAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
 import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
+import { bookingDepositPolicy } from "@/lib/practice-payments/booking-prepayment"
 import { formatPaymentMoney } from "@/lib/practice-payments/domain"
-import { practitionerPrepaymentKey, prepaymentDeadline } from "@/lib/practice-payments/booking-prepayment-service"
+import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
 import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
 import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access"
-import { savePublicBookingRoster, setPublicBookingPublication } from "@/app/calendar/actions/booking-publication"
+import { savePublicBookingRoster, setPublicBookingPublication, setPublicPracticeDiscovery } from "@/app/calendar/actions/booking-publication"
+import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-preferences"
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { legalPublicBookingPath, publicBookingPathForPractice, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
+import { legalPublicBookingPath, publicBookingPathForPractice, publicBookingSelectionPath, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
+import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
+import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -34,6 +41,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CalendarOperatorShell } from "../calendar-operator-shell"
+import { allowsCalendarLocation, calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
+import { fixedLocationHours } from "@/lib/fixed-practice-locations"
+import { MobileVisitSettings } from "./mobile-visit-settings"
+import { FixedLocationSettings } from "./fixed-location-settings"
+import { PublicServiceEntrySettings } from "./public-service-entry-settings"
+import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
 
 const weekdays = [
@@ -47,7 +60,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string; mobileStatus?: string; creditCancellation?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -76,6 +89,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     where: { id: membership.practiceId },
     include: {
       bookingPolicy: true,
+      mobileVisitSettings: membership.role === "OWNER",
+      fixedLocations: membership.role !== "THERAPIST" ? { orderBy: { name: "asc" } } : false,
       squareMerchant: true,
       providerBookingPolicies: true,
       providerBookingCapacityRules: {
@@ -89,7 +104,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
       },
       serviceTypes: {
         where: { active: true },
-        include: { variants: { where: { active: true }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
+        include: { roomMove: { select: { serviceTypeId: true } }, variants: { where: { active: true }, include: { _count: { select: { resourceRequirements: true, resourcePoolRequirements: true } } }, orderBy: [{ sortOrder: "asc" }, { durationMinutes: "asc" }] } },
         orderBy: { name: "asc" },
       },
     },
@@ -99,11 +114,19 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     return <BookingSettingsShell><Notice title="Practice not found" description="Choose a valid practice calendar." /></BookingSettingsShell>
   }
 
+  const locationAccess = calendarAccessForMember(membership)
   const policy = normalizeBookingPolicy(practice.bookingPolicy)
+  const creditCancellation = readCreditCancellationPolicy(practice.bookingPolicy?.creditCancellationPolicy)
   const merchant = membership.practitionerMerchant
   const routedSquare = membership.practitionerSquareMerchant
   const collectingBusiness = routedSquare?.sellerName ?? merchant?.practice.name
-  const prepaymentPolicyKey = routedSquare ? squarePractitionerPolicyKey(routedSquare) : merchant && practitionerPrepaymentKey(merchant)
+  const savedDeposit = bookingDepositPolicy(practice)
+  const requiresDeposit = practice.bookingPaymentMode === "DEPOSIT"
+  const depositTerms = requiresDeposit ? savedDeposit : null
+  const prepaymentPolicyKey = (!requiresDeposit || depositTerms) && (routedSquare
+    ? squarePractitionerPolicyKey(routedSquare, depositTerms ?? undefined)
+    : merchant && practitionerPrepaymentKey(merchant, depositTerms ?? undefined))
+  const acceptedPrepaymentKey = requiresDeposit ? membership.depositPolicyKey : membership.prepaymentPolicyKey
   const reserveTerms = practiceCardReserveTerms(practice)
   const reserveKey = practice.bookingPaymentMode === "CARD_TO_RESERVE" && (routedSquare
     ? squarePractitionerPolicyKey(routedSquare, reserveTerms) : merchant && practitionerCardReserveKey(merchant, reserveTerms))
@@ -111,26 +134,82 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const square = canUseOnlinePayments ? squareConfig() : null
   const holdConfigured = Boolean(prepaymentDeadline(new Date(Date.now() + 86_400_000)))
   const squareRoutes = practice.memberships.filter((member) => member.practitionerSquareMerchantId)
-  const stripeAvailable = canUseOnlinePayments && Boolean(appointmentStripeCreationConfig())
+  const stripe = canUseOnlinePayments ? appointmentStripeCreationConfig() : null
+  const stripeAvailable = Boolean(stripe)
+  const depositAvailable = membership.role === "OWNER" && holdConfigured
+    && (await squareBookingDepositAvailable(prisma, practice.id, square)
+      || (stripe && await stripeBookingDepositAvailable(prisma, practice.id, stripe.livemode)))
   const prepaymentAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, false)
   const cardReserveAvailable = holdConfigured && bookingPaymentModeRouteAvailable(practice.squareMerchant, squareRoutes, square, stripeAvailable, true)
   const squareDefault = practice.squareMerchant?.useForNewAppointments
   const hasSquareRoutes = Boolean(squareDefault || squareRoutes.length)
   const published = practice.bookingPolicy?.enabled === true
   const privatePilot = isAppointmentPilotPractice(practice.id)
+  const discoveryEnabled = practice.bookingPolicy?.discoveryEnabled === true
   const canManagePracticePolicy = membership.role === "OWNER" || membership.role === "STAFF"
   const canManagePublicBookingUrl = canManagePracticePolicy || (membership.role === "THERAPIST" && practice.memberships.length === 1)
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const legalBookingPath = legalPublicBookingPath(practice)
   const activeBookingPath = publicBookingPathForPractice(practice)
+  // Owners can prepare a draft after saving its roster. Sharing still requires publication.
+  const owner = membership.role === "OWNER"
+  const publicBookingAccess = !privatePilot && Boolean(legalBookingPath)
+    && (published || (owner && policy.publicRosterConfigured))
+    && await hasPracticeClientScheduling(prisma, practice.id).catch(() => false)
+  const canShareBooking = published && publicBookingAccess
+  const canManageServiceActions = owner && publicBookingAccess
+  // Both destinations open the practice-wide picker, including bookings without a fixed location.
+  const canShareSocialBooking = canShareBooking && canManagePracticePolicy
+    && locationAccess.view.allLocations && locationAccess.change.allLocations && canChangeCalendarLocation(locationAccess, null)
+  const publicServiceOffers = canManageServiceActions || canShareSocialBooking ? practice.serviceTypes.flatMap((service) => {
+    if (!service.clientVisible || service.bookingRole !== "PRIMARY") return []
+    const offers = service.variants.filter((variant) => variant.clientVisible && practice.memberships.some(({ userId }) =>
+      isPublicBookingProvider(policy.publicRosterConfigured, providerPolicyByUserId.get(userId))
+      && isServiceProviderEligible(userId, service.eligibleProviderIds, variant.eligibleProviderIds),
+    ))
+    return offers.length ? [{ service, offers }] : []
+  }) : []
+  const socialServiceLinks = canShareSocialBooking ? publicServiceOffers.flatMap(({ service, offers }) => {
+    if (!publicServiceCanSchedule(service.publicEntryAction, policy.approvalMode)) return []
+    return offers.map((variant) => {
+      const label = variant.name === service.name ? service.name : `${service.name} · ${variant.name}`
+      return {
+        path: publicBookingSelectionPath(activeBookingPath, { service: variant.id, source: "social" }),
+        label: `${label} · ${variant.durationMinutes} min`,
+      }
+    })
+  }) : []
+  const socialBookingLinks = socialServiceLinks.length ? {
+    practicePath: publicBookingSelectionPath(activeBookingPath, { source: "social" }),
+    serviceLinks: socialServiceLinks,
+  } : undefined
+  const practitionerShares = canShareBooking && policy.staffVisibility === "PUBLIC_LABELS"
+    ? practice.memberships.flatMap((provider) => {
+      if (!canManagePracticePolicy && provider.userId !== session.user.id) return []
+      const providerPolicy = providerPolicyByUserId.get(provider.userId)
+      const slug = providerPolicy?.practitionerSlug
+      if (!slug || !isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy)) return []
+      return [{
+        path: therapistPublicBookingPath(practice.slug, slug),
+        name: providerPolicy.displayLabel || provider.user.profile?.therapistName || provider.user.name || "Practitioner",
+      }]
+    })
+    : []
   const publicationMessages = {
     saved: "Public page settings saved.",
     published: "Booking page published.",
     draft: "Booking page returned to draft.",
     "needs-service": "Add an active, client-visible primary service and duration before publishing.",
-    "needs-time": "Make an appointment time available for a listed practitioner before publishing.",
+    "needs-time": "A listed practitioner needs an available appointment time or an eligible Call service before you can publish.",
     "needs-roster": "Save the public roster before publishing.",
     "scheduling-unavailable": "This practice needs active client scheduling access before publishing.",
+    "discovery-enabled": "Practice discovery enabled.",
+    "discovery-disabled": "Practice removed from discovery.",
+    "service-action-saved": "Public service action saved.",
+    "service-action-phone": "Enter an international practice phone number starting with +.",
+    "service-action-approval": "Set the booking policy to manual approval before publishing a Request action.",
+    "service-action-unavailable": "Service actions require an active public primary service with a publicly bookable practitioner.",
+    "discovery-unavailable": "Discovery requires a published booking page, scheduling access, and a primary service with a publicly bookable practitioner.",
   }
   const publicationMessage = Object.entries(publicationMessages).find(([status]) => status === query?.publication)?.[1]
 
@@ -156,25 +235,63 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
         </CardHeader>
       </Card>
 
-      <Tabs defaultValue={query?.tab === "public-page" ? "public-page" : "booking-rules"} className="space-y-4">
+      {membership.role === "OWNER" && <Link className="w-fit text-sm text-primary underline"
+        href={`/calendar/booking/credits?practice=${encodeURIComponent(practice.id)}`}>Passes, packages and gift credit</Link>}
+      <Tabs defaultValue={query?.tab === "public-page" ? "public-page" : query?.tab === "locations" && canManagePracticePolicy ? "locations" : "booking-rules"} className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="booking-rules">Booking rules</TabsTrigger>
           <TabsTrigger value="public-page">Public page</TabsTrigger>
+          {canManagePracticePolicy && <TabsTrigger value="locations">Locations</TabsTrigger>}
           <TabsTrigger value="providers">Providers</TabsTrigger>
           <TabsTrigger value="capacity">Capacity</TabsTrigger>
           <TabsTrigger value="service-roles">Service roles</TabsTrigger>
         </TabsList>
 
         <TabsContent value="booking-rules" className="space-y-4">
+          {membership.role === "OWNER" && <Card className={appSurfaceClassName}>
+            <CardHeader>
+              <CardTitle><h2>Credit after cancellation</h2></CardTitle>
+              <CardDescription>Set when to return a pass, package unit, or gift credit for future bookings.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={saveBookingCreditCancellationPolicy} className="space-y-3">
+                <input type="hidden" name="practiceId" value={practice.id} />
+                <div className="max-w-sm space-y-2">
+                  <Label htmlFor="creditCancellationHours">Notice for ordinary cancellation (hours)</Label>
+                  <Input id="creditCancellationHours" name="cancellationHours" type="number" min="0" max={MAX_CREDIT_CANCELLATION_HOURS}
+                    required defaultValue={creditCancellation?.cancellationHours ?? 24} />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreOrdinary" defaultChecked={creditCancellation?.ordinary ?? false} />
+                    Restore after ordinary cancellation
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreLate" defaultChecked={creditCancellation?.late ?? false} />
+                    Restore after late cancellation
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="restoreNoShow" defaultChecked={creditCancellation?.noShow ?? false} />
+                    Restore after no-show
+                  </label>
+                </div>
+                <Button type="submit">Save credit cancellation policy</Button>
+                {query?.creditCancellation === "saved" && <p role="status">Credit cancellation policy saved.</p>}
+                {query?.creditCancellation === "invalid" && <p role="alert">Enter a whole number from 0 to {MAX_CREDIT_CANCELLATION_HOURS}.</p>}
+              </form>
+            </CardContent>
+          </Card>}
           {(membership.role === "OWNER" || prepaymentPolicyKey) && (
             <Card className={appSurfaceClassName}>
               <CardHeader>
                 <CardTitle>Booking payment</CardTitle>
-                <CardDescription>Full prepayment confirms an appointment after the collecting business’s processor verifies the complete payment. Manual requests open payment after approval.</CardDescription>
+                <CardDescription>Full prepayment and deposits confirm an appointment after the collecting business verifies payment. Manual requests open payment after approval.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {membership.role === "OWNER" && query?.payment === "square-routes" &&
                   <p role="status">The collecting business is unavailable for this payment policy. Review its payment settings.</p>}
+                {membership.role === "OWNER" && query?.payment === "deposit-terms" &&
+                  <p role="status">Enter a fixed deposit of at least $0.50 or a percentage from 0.01 to 99.99.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
                 {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
@@ -198,9 +315,23 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <select id="booking-payment-mode" name="bookingPaymentMode" defaultValue={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} className="block rounded-md border bg-background p-2">
                     <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
                     <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && practice.bookingPaymentMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
+                    <option value="DEPOSIT" disabled={!depositAvailable && !requiresDeposit}>Deposit</option>
                     <option value="CARD_TO_RESERVE" disabled={!cardReserveAvailable && practice.bookingPaymentMode !== "CARD_TO_RESERVE"}>Card to reserve</option>
                   </select>
                   {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
+                  {(depositAvailable || requiresDeposit) && <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Stripe deposit terms</legend>
+                    <p className="text-sm text-muted-foreground">Clients pay the deposit to confirm and pay the remaining balance at the appointment. The deposit must be at least $0.50 and less than the booking total.</p>
+                    <Label htmlFor="booking-deposit-kind">Deposit type</Label>
+                    <select id="booking-deposit-kind" name="depositKind" className="block rounded-md border bg-background p-2"
+                      defaultValue={savedDeposit?.kind ?? "fixed"}>
+                      <option value="fixed">Fixed amount in USD</option>
+                      <option value="percent">Percentage</option>
+                    </select>
+                    <Label htmlFor="booking-deposit-value">Deposit value</Label>
+                    <input id="booking-deposit-value" name="depositValue" inputMode="decimal" className="block rounded-md border bg-background p-2"
+                      defaultValue={savedDeposit ? (savedDeposit.value / 100).toFixed(2) : ""} />
+                  </fieldset>}
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Card to reserve terms</legend>
                     <p className="text-sm text-muted-foreground">Set all three values when choosing Card to reserve. The fee is capped at each appointment price.</p>
@@ -213,6 +344,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     <Label htmlFor="card-reserve-grace">No-show grace in minutes</Label>
                     <input className="block rounded-md border bg-background p-2" id="card-reserve-grace" name="cardReserveGraceMinutes" type="number"
                       min="0" max="1440" defaultValue={reserveTerms.graceMinutes ?? ""} />
+                    <label className="flex items-start gap-2">
+                      <input className="mt-1" type="checkbox" name="waiveWaitlistBookingFees" defaultChecked={practice.waiveWaitlistBookingFees} />
+                      <span>Waive late cancellation and no-show fees for bookings claimed through a waitlist opening.</span>
+                    </label>
+                    <p className="text-sm text-muted-foreground">This applies to future waitlist claims. Clients still save a card to confirm.</p>
                   </fieldset>
                   {!prepaymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
                   <Button type="submit">Save payment policy</Button>
@@ -220,10 +356,13 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 {collectingBusiness && prepaymentPolicyKey && <form action={acceptPractitionerPrepaymentPolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
                   <input type="hidden" name="policyKey" value={prepaymentPolicyKey} />
-                  <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>
-                  {membership.prepaymentPolicyKey === prepaymentPolicyKey
-                    ? <p role="status">Prepayment policy accepted.</p>
-                    : <Button type="submit">Accept prepayment policy</Button>}
+                  {requiresDeposit && savedDeposit
+                    ? <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect a deposit of {savedDeposit.kind === "fixed"
+                      ? formatPaymentMoney(savedDeposit.value) : `${savedDeposit.value / 100}%`} before confirmation.</p>
+                    : <p className="text-sm">For bookings paid to {collectingBusiness}, I agree to collect the full appointment price before confirmation when this practice requires prepayment.</p>}
+                  {acceptedPrepaymentKey === prepaymentPolicyKey
+                    ? <p role="status">{requiresDeposit ? "Deposit" : "Prepayment"} policy accepted.</p>
+                    : <Button type="submit">Accept {requiresDeposit ? "deposit" : "prepayment"} policy</Button>}
                 </form>}
                 {collectingBusiness && reserveKey && <form action={acceptPractitionerCardReservePolicy} className="space-y-3">
                   <input type="hidden" name="practiceId" value={practice.id} />
@@ -254,6 +393,25 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                       <Checkbox name="requireClientAccount" defaultChecked={policy.requireClientAccount} />
                       <span>Require client accounts</span>
                     </label>
+                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
+                      <Checkbox name="allowBookingForOthers" defaultChecked={policy.allowBookingForOthers} />
+                      <span>Allow booking for guests and dependents</span>
+                    </label>
+                    <p className="self-center text-sm text-muted-foreground">
+                      The purchaser signs in. Guest email requires a confirmation or reminder time below.
+                    </p>
+                    <div className="space-y-2">
+                      <Label htmlFor="clientEligibility">Online appointment eligibility</Label>
+                      <select id="clientEligibility" name="clientEligibility" defaultValue={policy.clientEligibility}
+                        aria-describedby="client-eligibility-help" className="w-full rounded-md border bg-background p-2 text-sm">
+                        <option value="ANY_CLIENT">New and returning clients</option>
+                        <option value="NEW_CLIENTS">New clients only</option>
+                        <option value="RETURNING_CLIENTS">Returning clients only</option>
+                      </select>
+                      <p id="client-eligibility-help" className="text-sm text-muted-foreground">
+                        Restricted booking checks the client&apos;s past visits. For appointments on behalf of someone else, clients can contact the practice.
+                      </p>
+                    </div>
                     <div className="space-y-2">
                       <Label>Approval mode</Label>
                       <Select name="approvalMode" defaultValue={policy.approvalMode}>
@@ -304,11 +462,93 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   </div>
 
                   <Separator />
+                  <fieldset className="grid gap-3 sm:grid-cols-2" aria-describedby="appointment-notice-help">
+                    <legend className="mb-2 font-medium">Appointment messages</legend>
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmationDelayMinutes">Confirmation delay (minutes)</Label>
+                      <Input id="confirmationDelayMinutes" name="confirmationDelayMinutes" type="number" min="0"
+                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.confirmationDelayMinutes ?? ""} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reminderLeadMinutes">Reminder before arrival (minutes)</Label>
+                      <Input id="reminderLeadMinutes" name="reminderLeadMinutes" type="number" min="1"
+                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.reminderLeadMinutes ?? ""} />
+                    </div>
+                    <p id="appointment-notice-help" className="text-sm text-muted-foreground sm:col-span-2">
+                      Leave a field blank to turn that message off. Use 0 to send a confirmation as soon as a booking is confirmed.
+                      Clients choose how to receive messages.
+                    </p>
+                  </fieldset>
+                  <Separator />
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="mb-2 font-medium">Appointment waitlist</legend>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistMinNoticeMinutes">Waitlist minimum notice (minutes)</Label>
+                      <Input id="waitlistMinNoticeMinutes" name="waitlistMinNoticeMinutes" type="number" min="0" max="525600"
+                        defaultValue={policy.waitlistMinNoticeMinutes ?? ""} aria-describedby="waitlist-notice-help" />
+                      <p id="waitlist-notice-help" className="text-sm text-muted-foreground">
+                        Leave blank to use the normal booking notice. A shorter notice still allows 15 minutes for manual
+                        approval and the required time for card setup or payment before appointment preparation begins.
+                      </p>
+                    </div>
+                    {membership.role === "OWNER" && <div className="space-y-2">
+                      <Label htmlFor="waitlistReleaseMode">Opening release mode</Label>
+                      <select id="waitlistReleaseMode" name="waitlistReleaseMode" defaultValue={policy.waitlistReleaseMode}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                        <option value="FIRST_COME">First-come alerts</option>
+                        <option value="TIMED">Timed offers</option>
+                        <option value="STAFF_ONLY">Staff-led only</option>
+                      </select>
+                    </div>}
+                    <div className="space-y-2">
+                      <Label htmlFor="waitlistOfferMinutes">Timed offer minutes</Label>
+                      <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required
+                        defaultValue={policy.waitlistOfferMinutes} />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistTimedPriority">Timed offer priority</Label>
+                      <select id="waitlistTimedPriority" name="waitlistTimedPriority"
+                        defaultValue={practice.bookingPolicy?.waitlistTimedPriority ?? "LONGEST_WAITING"}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                        <option value="LONGEST_WAITING">Longest waiting</option>
+                        <option value="HIGHEST_SERVICE_PRICE">Highest service price</option>
+                      </select>
+                      <p className="text-sm text-muted-foreground">Price priority uses the primary service price. Equal prices, missing prices, or different currencies use longest waiting.</p>
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="waitlistCategoryRanking">Category-only waitlist requests</Label>
+                      <select id="waitlistCategoryRanking" name="waitlistCategoryRanking"
+                        defaultValue={practice.bookingPolicy?.waitlistCategoryRanking ?? ""}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                        <option value="">Off</option>
+                        {Object.entries(waitlistCategoryRankingLabels).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      <p className="text-sm text-muted-foreground">
+                        Rank eligible services within a client’s category. Ties, missing prices, and different currencies use the client’s preferences and earliest time.
+                      </p>
+                    </div>
+                  </fieldset>
+                  <Separator />
+                  <fieldset className="space-y-2">
+                    <legend className="mb-2 font-medium">Class waitlists</legend>
+                    <input type="hidden" name="classWaitlistSettings" value="present" />
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="classWaitlistEnabled" defaultChecked={practice.bookingPolicy?.classWaitlistEnabled}
+                        className="h-4 w-4 shrink-0 accent-primary" />
+                      <span>Enable class waitlists</span>
+                    </label>
+                    <p className="text-sm text-muted-foreground">
+                      Enable a waitlist from each eligible class roster. Signed-in clients can join a full class and return to the booking page to accept an opening.
+                    </p>
+                  </fieldset>
+                  <Separator />
                   <div className="grid gap-4 md:grid-cols-4">
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="publicLocationLabel">Public location label</Label>
                       <Input id="publicLocationLabel" name="publicLocationLabel" defaultValue={practice.publicLocationLabel ?? ""} placeholder="Downtown Columbus studio" />
-                      <p className="text-sm text-muted-foreground">New bookings use this location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
+                      <p className="text-sm text-muted-foreground">This label is used for bookings without a fixed location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="publicLatitude">Latitude</Label>
@@ -337,12 +577,25 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           )}
         </TabsContent>
 
+        {canManagePracticePolicy && <TabsContent value="locations" className="space-y-4">
+          <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
+            canAdd={locationAccess.view.allLocations && locationAccess.change.allLocations}
+            locations={(practice.fixedLocations ?? []).filter(({ id }) => allowsCalendarLocation(locationAccess.view, id))
+              .map((row) => ({ ...row, weeklyHours: fixedLocationHours(row.weeklyHours), canEdit: canChangeCalendarLocation(locationAccess, row.id) }))} />
+          {membership.role === "OWNER" && <MobileVisitSettings practiceId={practice.id} timezone={practice.timezone}
+            settings={practice.mobileVisitSettings} status={query?.mobileStatus}
+            providers={practice.memberships.map(({ userId, user }) => ({ id: userId, label: user.name ?? user.email ?? "Provider" }))}
+            services={practice.serviceTypes.filter(({ clientVisible, bookingRole, roomMove }) => clientVisible && bookingRole === "PRIMARY" && !roomMove)
+              .flatMap(({ name, variants }) => variants.filter(({ clientVisible, _count }) => clientVisible && !_count.resourceRequirements && !_count.resourcePoolRequirements)
+                .map((variant) => ({ id: variant.id, label: `${name} · ${variant.name}` })))} />}
+        </TabsContent>}
+
         <TabsContent value="public-page" className="space-y-4">
           {publicationMessage ? <p role="status" className="text-sm">{publicationMessage}</p> : null}
           {membership.role === "OWNER" ? (
             <AppSurface
               title={privatePilot ? "Private booking pilot" : published ? "Booking page is published" : "Booking page draft"}
-              description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish once a listed practitioner has a time available for a primary service."}
+              description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish when a listed practitioner has an available appointment time or an eligible Call service."}
               contentClassName="gap-4"
             >
               <form action={savePublicBookingRoster} className="grid gap-4">
@@ -364,7 +617,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                           <input type="checkbox" name="providerUserIds" value={provider.userId} defaultChecked={selected} className="size-4 accent-primary" />
                           {label}
                         </label>
-                        {published && !privatePilot && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
+                        {canShareBooking && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
                           <Link className="text-sm text-primary underline" href={therapistPublicBookingPath(practice.slug, practitionerSlug)}>
                             Open {label}&apos;s booking page
                           </Link>
@@ -388,7 +641,35 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               </div>
             </AppSurface>
           ) : null}
-          {published && !privatePilot ? <PublicBookingLinkCard legalPath={legalBookingPath} activePath={activeBookingPath} /> : null}
+          {membership.role === "OWNER" && !privatePilot && (
+            <AppSurface
+              title="Practice discovery"
+              description="List your practice name, public location label, and bookable services in Find a practice."
+            >
+              <p className="text-sm text-muted-foreground">
+                {discoveryEnabled ? "Discovery is enabled while your booking page and services are eligible." : "Discovery is off."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <form action={setPublicPracticeDiscovery}>
+                  <input type="hidden" name="practiceId" value={practice.id} />
+                  <input type="hidden" name="discover" value={discoveryEnabled ? "no" : "yes"} />
+                  <Button type="submit" variant="outline" disabled={!discoveryEnabled && !canShareBooking}>
+                    {discoveryEnabled ? "Remove from discovery" : "List in discovery"}
+                  </Button>
+                </form>
+                <Button asChild variant="link">
+                  <Link prefetch={false} href="/find-a-practice">Find a practice</Link>
+                </Button>
+              </div>
+            </AppSurface>
+          )}
+          {canManageServiceActions && publicServiceOffers.length > 0 && (
+            <PublicServiceEntrySettings practiceId={practice.id} manualApproval={policy.approvalMode === "MANUAL"}
+              services={publicServiceOffers.map(({ service }) => service)} />
+          )}
+          {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath}
+            activePath={activeBookingPath} socialBookingLinks={socialBookingLinks} />}
+          {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>
               <CardHeader>

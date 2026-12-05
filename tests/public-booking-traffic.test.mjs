@@ -1,3 +1,7 @@
+import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
+import * as calendarPermissions from "../lib/calendar-location-permissions.js"
+import { PublicBookingCatalogUnavailableError } from "../lib/public-booking-sequences.js"
+import * as timedOccupancy from "../lib/waitlist-timed-occupancy.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
@@ -149,6 +153,57 @@ function exactSizeDescriptorBody(byteLength) {
   return serialized
 }
 
+it("publishes successive prices and isolates cached options by each provider choice", async () => {
+  const choice = { serviceVariantId: "stretch-20", providerId: "provider-2" }
+  const descriptor = { ...DESCRIPTOR_BODY, addOnServiceVariantIds: [], successiveServices: [choice] }
+  const first = { ...OPTIONS_WITH_OCCUPANCY[0].items[0], priceCents: 6500, currency: "USD" }
+  const solverOptions = [{
+    ...OPTIONS_WITH_OCCUPANCY[0], successiveVisit: true,
+    items: [first, { ...first, serviceVariantId: choice.serviceVariantId, sortOrder: 1, providerUserId: choice.providerId,
+      priceCents: 3500, resourceIds: ["private-room"] }],
+  }]
+  const route = loadAvailabilityRoute({ solverOptions })
+  const response = await postAvailability(route, descriptor)
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).options[0].items.map(({ providerUserId, priceCents, currency, resourceIds }) =>
+    [providerUserId, priceCents, currency, resourceIds]), [
+    ["provider-1", 6500, "USD", undefined], ["provider-2", 3500, "USD", undefined],
+  ])
+
+  const alternate = { ...descriptor, successiveServices: [{ ...choice, providerId: "provider-3" }] }
+  assert.equal((await postAvailability(route, alternate)).status, 200)
+  assert.notEqual(route.cacheWrites[1].key, route.cacheWrites[0].key)
+
+  const guest = loadAvailabilityRoute({ providerBookingPolicies: [{ providerUserId: "provider-2", requireClientAccount: true }] })
+  assert.equal((await postAvailability(guest, descriptor)).status, 401)
+  assert.equal(guest.solverCalls.length, 0)
+  assert.equal((await postAvailability(route, { ...descriptor, successiveServices: [choice, choice] })).status, 400)
+  assert.equal((await postAvailability(route, { ...descriptor, addOnServiceVariantIds: ["addon-15"] })).status, 400)
+})
+
+it("projects one quoted concurrent package and scopes cached results to its published selection", async () => {
+  const descriptor = { ...DESCRIPTOR_BODY, addOnServiceVariantIds: [], concurrentServiceVariantIds: ["stretch-20"] }
+  const first = { ...OPTIONS_WITH_OCCUPANCY[0].items[0], priceCents: 6500, currency: "USD" }
+  const route = loadAvailabilityRoute({ solverOptions: [{
+    ...OPTIONS_WITH_OCCUPANCY[0], concurrentPackage: "Recovery pair",
+    items: [first, { ...first, serviceVariantId: "stretch-20", sortOrder: 1, providerUserId: "provider-2",
+      priceCents: 3500, resourceIds: ["private-room"] }],
+  }] })
+  const response = await postAvailability(route, descriptor)
+  assert.equal(response.status, 200)
+  const { options: [option] } = await response.json()
+  assert.equal(option.concurrentPackage, "Recovery pair")
+  assert.deepEqual(option.items.map(({ providerUserId, priceCents, resourceIds, occupiedStartsAt }) =>
+    [providerUserId, priceCents, resourceIds, occupiedStartsAt]), [
+    ["provider-1", 6500, undefined, undefined], ["provider-2", 3500, undefined, undefined],
+  ])
+
+  assert.equal((await postAvailability(route, { ...descriptor, concurrentServiceVariantIds: ["different"] })).status, 200)
+  assert.notEqual(route.cacheWrites[1].key, route.cacheWrites[0].key)
+  assert.equal((await postAvailability(route, { ...descriptor, concurrentServiceVariantIds: ["stretch-20", "stretch-20"] })).status, 400)
+  assert.equal((await postAvailability(route, { ...descriptor, couplesBooking: true })).status, 400)
+})
+
 it("keeps unpublished availability private even when an old public response is cached", async () => {
   const { POST } = loadAvailabilityRoute({
     bookingPolicy: { enabled: false },
@@ -222,6 +277,7 @@ function loadAvailabilityRoute({
   const cache = loadAvailabilityCache()
   const storedOptions = new Map()
   const prisma = {
+    bookingWaitlistTimedOffer: { findMany: async () => [] },
     practiceMembership: {
       findMany: async () => calendarRevisions.map(({ userId, revision }) => ({
         userId, user: { practitionerCalendarRevision: { revision } },
@@ -271,9 +327,7 @@ function loadAvailabilityRoute({
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/public-booking-availability-cache": {
       projectPublicBookingOptions: cache.projectPublicBookingOptions,
-      publicAvailabilityCacheKey(input) {
-        return JSON.stringify(input)
-      },
+      publicAvailabilityCacheKey: cache.publicAvailabilityCacheKey,
       readPublicAvailabilityCache(key, input) {
         events.push("cache-read")
         cacheReads.push({ key, input })
@@ -288,6 +342,7 @@ function loadAvailabilityRoute({
       },
     },
     "@/lib/public-booking-sequences": {
+        PublicBookingCatalogUnavailableError,
       MAX_PUBLIC_ADD_ONS,
       PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
       async publicBookingSequenceOptions(input) {
@@ -310,7 +365,9 @@ function loadAvailabilityRoute({
         return normalizeBookingPolicy(input)
       },
     },
-    "@/lib/prisma": { prisma },
+    "@/lib/waitlist-timed-occupancy.js": timedOccupancy,
+    "@/lib/mobile-practice-visits": mobilePracticeVisits,
+    "@/lib/calendar-location-permissions": calendarPermissions, "@/lib/prisma": { prisma },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => hasSchedulingAccess },
   })
 
@@ -553,7 +610,7 @@ describe("public booking availability traffic", () => {
     assert.equal(response.status, 404)
     assert.deepEqual(await response.json(), { error: "Practice not found" })
     assert.equal(route.practiceReads.length, 1)
-    assert.deepEqual(route.practiceReads[0].select, { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } })
+    assert.deepEqual(route.practiceReads[0].select, { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true, clientEligibility: true } } })
     assert.deepEqual(route.limiterCalls, [])
     assert.doesNotMatch(route.events.join(","), /session|network|limiter|policy|solver/)
   })
@@ -596,7 +653,7 @@ describe("public booking availability traffic", () => {
     ])
     assert.deepEqual(route.practiceReads[0], {
       where: { slug: "practice-slug" },
-      select: { id: true, bookingPolicy: { select: { enabled: true, updatedAt: true } } },
+      select: { id: true, updatedAt: true, bookingPolicy: { select: { enabled: true, updatedAt: true, clientEligibility: true } } },
     })
     assert.deepEqual(route.limiterCalls, [{
       operation: "BOOKING_AVAILABILITY",
@@ -818,7 +875,7 @@ describe("public booking action state", () => {
       assert.doesNotMatch(block, /randomUUID/)
     }
     assert.match(bookingBlock, /publicBookingSuccess\([^)]*\?booking=requested/)
-    assert.match(waitlistBlock, /publicBookingSuccess\([^)]*\?waitlist=joined/)
+    assert.match(waitlistBlock, /publicWaitlistSuccess\(prepared,/)
     assert.doesNotMatch(actionWrappersSource, /randomUUID|Retry-After|status:\s*429|status:\s*503/)
   })
 })

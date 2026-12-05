@@ -22,8 +22,12 @@ export async function createCalendarWorkspaceBrowserBundle() {
   }
   export async function saveCalendarPreferencesAction(input){window.__calendarWrites.push(input)}
   export async function rescheduleCalendarEventAction(input){window.__calendarWrites.push(input)}
+  export async function updateCalendarAppointmentProgress(input){window.__calendarWrites.push(input)}
+  export async function changeSavedCalendarView(_state,input){window.__calendarWrites.push(input)}
   `)
   const router = dataModule(`export const useRouter=()=>({push:(url)=>window.__calendarNavigation.push(url),replace:(url)=>window.__calendarNavigation.push(url)});`)
+  // This standalone bundle has no Next router or build-time environment for Link.
+  const link = dataModule(`import React from 'react'; export default function Link(props) { return React.createElement('a', props); }`)
   const entry = dataModule(`
     import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
     import {CalendarWorkspace} from ${JSON.stringify(path.join(root,"app/calendar/calendar-workspace.tsx"))};
@@ -46,7 +50,7 @@ export async function createCalendarWorkspaceBrowserBundle() {
           loadedPracticeWindow:bounded?loadedWindow:undefined,
           selectedPracticeId:'fictional-practice',practiceOptions:noPractice?[]:[{id:'fictional-practice',name:'Example Studio'},{id:'fictional-second-practice',name:'Example Group'}],
           providers:[{id:owner,label:'Example provider'},...(split?[{id:'fictional-colleague',label:'Example colleague'}]:[])],providerAvailability:[],preferences:normalizeCalendarPreferences({defaultRange:'month',providerViewMode:split?'split':'only-me'}),
-          events:noPractice?[]:[{id:'fictional-appointment',title:'Example appointment',start:'2026-11-20T13:00:00Z',end:'2026-11-20T14:00:00Z',extendedProps:{ownerUserId:owner,statusBadge:'Confirmed'}}]
+          events:noPractice?[]:[{id:'fictional-appointment',title:'Example appointment',start:'2026-11-20T13:00:00Z',end:'2026-11-20T14:00:00Z',extendedProps:{ownerUserId:owner,statusBadge:'Confirmed',appointmentProgress:{state:'SCHEDULED'},appointmentSeriesHref:'/calendar/appointment-series/example',couplesChangeHref:'/calendar/couples/example',clientLabel:'Example client'}}]
         })))
     }createRoot(document.getElementById('root')).render(React.createElement(Fixture));
   `)
@@ -61,7 +65,10 @@ export async function createCalendarWorkspaceBrowserBundle() {
     ]},
     optimization:{minimize:false},plugins:[
       new webpack.NormalModuleReplacementPlugin(/^@\/app\/(wellness\/calendar-actions|calendar\/actions)$/, (resource)=>{resource.request=actions}),
+      new webpack.NormalModuleReplacementPlugin(/^\.\/actions\/appointment-progress$/, (resource)=>{resource.request=actions}),
+      new webpack.NormalModuleReplacementPlugin(/^\.\/saved-view-actions$/, (resource)=>{resource.request=actions}),
       new webpack.NormalModuleReplacementPlugin(/^next\/navigation$/, (resource)=>{resource.request=router}),
+      new webpack.NormalModuleReplacementPlugin(/^next\/link$/, (resource)=>{resource.request=link}),
       {apply(owner){owner.hooks.compilation.tap("CalendarStylesheetTrace",(compilation)=>{
         const span={traceChild:()=>span,traceFn:(fn)=>fn(),traceAsyncFn:(fn)=>fn()}
         webpack.NormalModule.getCompilationHooks(compilation).loader.tap("CalendarStylesheetTrace",(context)=>{context.currentTraceSpan=span})

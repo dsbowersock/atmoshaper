@@ -1,0 +1,17 @@
+# Course enrollment and drop-in seats
+
+[Issue #205](https://github.com/dsbowersock/atmoshaper/issues/205) adds an explicit enrollment choice when staff publish a recurring client-facing class. Staff can also allow participants to reserve an individual session. Regular recurring classes retain individual booking and their existing paid options. Full-course enrollment uses the existing reservation path without online payment.
+
+The public booking page lists the current time of each published course session and requires an account to reserve. Submission checks current practice access, complete schedule, instructor publication, session time, and available seats under the same per-session locks used by existing class booking. It locks course sessions in ID order. It fills any missing seats and associates existing eligible drop-in seats with the course in the same transaction. A stale, full, or unavailable session leaves existing seats untouched. All sessions retain their own attendance at the staff roster.
+
+Verification uses desktop and mobile Chromium against disposable local PostgreSQL. Staff publish a course, clients submit course and individual seat reservations, and staff inspect each roster. The acceptance cases cover stale times, disabled drop-ins, contention on the last available seat, and a failed enrollment's effect on earlier sessions. Existing recurring, one-payer, and attendee-paid booking regressions use synthetic provider fixtures. The additive migration is checked on fresh and populated disposable databases.
+
+## Local verification
+
+The initial browser case failed on both profiles at the missing course publication control on `0ec0458e8d2aee32a1e5c84f668bc00430bbeec0`. The completed course case passed on desktop and mobile on `e7a2344fe112224713d1930304b96d9deb8fe9a7`, after reconciling the resource pool changes. It verified same-account replay, an existing drop-in joining the course without a duplicate seat, a full later session leaving earlier seats available, a stale schedule after a staff move, and a stale drop-in submission rejected after the fixture disables drop-ins. Two concurrent browser requests competed for the last session and the staff rosters reflected the winning reservation.
+
+The combined course and walk-in source `77ea1fd7fe6762475767f3038a9c83ab81f670b6` passed four desktop and mobile cases, including private walk-in access and idempotent appointment creation. It also passed 157 focused checks, TypeScript, targeted ESLint, Prisma validation and generation, and both browser-lane assertions with 43 ordinary specs and 86 project assignments. A clean database applied 101 migrations. The populated upgrade from `5ecc7c33dabbb0b3addedbdfbe3a199c60f754f3` preserved the existing weekly series, both sessions, and the reserved seat's recorded attendance.
+
+The existing class regressions passed eight cases across `7889efe240168079ece81308486233216f735e0f` and `77ea1fd7fe6762475767f3038a9c83ab81f670b6`. The initial run passed both one-off class and appointment contention cases, both attendee-paid cases, and the mobile recurring and one-payer cases. A fresh browser run passed the remaining desktop recurring and one-payer cases after a browser process crash and a stalled control interaction. Payment journeys used the loopback Stripe fixture.
+
+The reconciliation with `dd2907647cf88d0310400b8ceca6ea0735df3050` preserved the exact combined application, schema, browser and session test files. Its corrected service editor fixture passed all six checks.

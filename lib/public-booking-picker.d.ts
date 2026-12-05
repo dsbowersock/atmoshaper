@@ -4,10 +4,16 @@ export type ProviderPreference = {
 }
 
 export type SequenceOptionLike = {
+  providerOffer?: true
+  successiveVisit?: true
+  concurrentPackage?: string
+  fixedLocationId?: string
+  fixedLocationVersion?: string
+  mobileVisitKey?: string
   startsAt: string
   endsAt?: string
   status?: string
-  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string }>
+  items?: Array<{ providerUserId?: string | null; serviceVariantId?: string | null; startsAt?: string; endsAt?: string; roomMoveVersion?: string; serviceName?: string; serviceVariantName?: string; priceCents?: number | null; currency?: string }>
 }
 
 export function providerPreferenceModel(providers: ProviderPreference[]): {
@@ -15,6 +21,8 @@ export function providerPreferenceModel(providers: ProviderPreference[]): {
   shouldShowProviderPreference: boolean
   defaultProviderId: string
 }
+
+export function sharedItineraryProviders(providers: ProviderPreference[], variants: { providerIds: string[] }[]): ProviderPreference[]
 
 export function practiceLocalDateKey(value: string | Date, timeZone: string): string
 
@@ -38,6 +46,7 @@ export type SequenceWeekSlot<T extends SequenceOptionLike> = {
   weekStartKey: string
   startMinutes: number
   endMinutes: number
+  repeatedStartIndex?: number
 }
 
 export function buildSequenceWeekGrid<T extends SequenceOptionLike>(options: T[], timeZone: string, requestedWeekStartKey?: string): {

@@ -1,5 +1,6 @@
 "use server"
 
+import { processAppointmentSeries } from "./actions/appointment-series"
 import {
   saveBookingPolicy,
   saveProviderBookingPolicy,
@@ -18,6 +19,7 @@ import {
   createAppointmentForm,
   createCalendarBlock,
   createClass,
+  type CreateClassState,
   createPersonalEvent,
   createReminder,
   requestAppointment,
@@ -126,6 +128,7 @@ export async function createAppointmentFormAction(
   previousState: AppointmentActionState,
   formData: FormData,
 ): Promise<AppointmentActionState> {
+  if (formData.get("seriesIntent") || formData.get("appointmentRepeat")) return processAppointmentSeries(formData)
   return createAppointmentForm(previousState, formData)
 }
 
@@ -137,8 +140,8 @@ export async function createCalendarBlockAction(formData: FormData) {
   return createCalendarBlock(formData)
 }
 
-export async function createClassAction(formData: FormData) {
-  return createClass(formData)
+export async function createClassAction(previousState: CreateClassState, formData: FormData) {
+  return createClass(previousState, formData)
 }
 
 export async function createReminderAction(formData: FormData) {

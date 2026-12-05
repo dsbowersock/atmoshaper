@@ -1,16 +1,18 @@
 import Link from "next/link"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
+import { calendarAccessForMember, canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { CalendarOperatorShell } from "../../calendar-operator-shell"
+import { walkInLocationWhere, walkInQueuePath } from "../../walk-ins/queue"
 import { AppointmentComposer } from "./appointment-composer"
 
 export default async function NewAppointmentPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ startsAt?: string; practice?: string }>
+  searchParams?: Promise<{ startsAt?: string; practice?: string; walkIn?: string }>
 }) {
   const session = await getCurrentSession()
   const params = await searchParams
@@ -34,6 +36,29 @@ export default async function NewAppointmentPage({
     return <AppointmentShell><Notice title="No practice calendar yet" description="Create or join a practice before creating appointments." /></AppointmentShell>
   }
 
+  const access = calendarAccessForMember(membership)
+  const canCreateUnassigned = canChangeCalendarLocation(access, null)
+  const locations = (await prisma.practiceFixedLocation.findMany({
+    where: { practiceId: membership.practiceId }, select: { id: true, name: true, timezone: true }, orderBy: { name: "asc" },
+  })).filter(({ id }) => canChangeCalendarLocation(access, id))
+  if (!canCreateUnassigned && locations.length === 0) {
+    return <AppointmentShell practiceId={membership.practiceId}><Notice title="Appointment creation unavailable"
+      description="You do not have booking changes at any location in this practice." /></AppointmentShell>
+  }
+
+  const walkIn = params?.walkIn ? await prisma.practiceWalkIn.findFirst({
+    where: {
+      id: params.walkIn, practiceId: membership.practiceId, status: "WAITING",
+      ...walkInLocationWhere(access),
+    },
+    select: { id: true, clientName: true, fixedLocationId: true },
+  }).catch(() => null) : null
+  const queuePath = walkInQueuePath(membership.practiceId)
+  if (params?.walkIn && !walkIn) {
+    return <AppointmentShell queuePath={queuePath}><Notice title="Walk-in unavailable"
+      description="Return to the queue to view the current status." /></AppointmentShell>
+  }
+
   const [therapists, clients, services] = await Promise.all([
     prisma.practiceMembership.findMany({
       where: {
@@ -44,7 +69,7 @@ export default async function NewAppointmentPage({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "asc" },
     }),
-    prisma.practiceClient.findMany({
+    walkIn ? [] : prisma.practiceClient.findMany({
       where: { practiceId: membership.practiceId },
       orderBy: { updatedAt: "desc" },
       take: 100,
@@ -77,12 +102,13 @@ export default async function NewAppointmentPage({
     priceCents: variant.priceCents,
     currency: variant.currency,
     eligibleProviderIds: service.eligibleProviderIds,
+    offerProviderIds: variant.eligibleProviderIds,
     resourceNames: variant.resourceRequirements.map((requirement) => requirement.resource.name),
   })))
   const defaultStartsAt = params?.startsAt ?? ""
 
   return (
-    <AppointmentShell practiceId={membership.practiceId}>
+    <AppointmentShell practiceId={membership.practiceId} queuePath={walkIn ? queuePath : undefined}>
       {serviceOptions.length === 0 || therapists.length === 0 ? (
         <Notice title="Appointment setup needed" description="Appointment creation needs at least one active service and therapist. Clients can be created while scheduling an appointment." />
       ) : (
@@ -100,17 +126,23 @@ export default async function NewAppointmentPage({
           }))}
           services={serviceOptions}
           defaultStartsAt={defaultStartsAt}
+          practiceTimezone={membership.practice.timezone}
+          canCreateUnassigned={canCreateUnassigned}
+          locations={locations}
+          walkIn={walkIn ?? undefined}
         />
       )}
     </AppointmentShell>
   )
 }
 
-function AppointmentShell({ children, practiceId }: { children: React.ReactNode; practiceId?: string }) {
+function AppointmentShell({ children, practiceId, queuePath }: { children: React.ReactNode; practiceId?: string; queuePath?: string }) {
   return (
     <CalendarOperatorShell width="standard">
       <div className="flex justify-end">
-        <Button asChild variant="outline"><Link href={practiceId ? `/calendar/new?practice=${encodeURIComponent(practiceId)}` : "/calendar/new"}>Creation menu</Link></Button>
+        <Button asChild variant="outline"><Link href={queuePath ?? (practiceId ? `/calendar/new?practice=${encodeURIComponent(practiceId)}` : "/calendar/new")}>
+          {queuePath ? "Back to walk-in queue" : "Creation menu"}
+        </Link></Button>
       </div>
       {children}
     </CalendarOperatorShell>

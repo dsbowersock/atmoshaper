@@ -1,11 +1,16 @@
 import "server-only"
+
+import { after } from "next/server"
+import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
+import { calendarAccessForMember, calendarRequestLocationWhere } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
 import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
+import { bookingCreditPaymentSelect, bookingCreditReceiptSelect, giftCreditPaymentRemainder, stripeBookingCreditMerchantKey } from "./booking-credits"
 import { CARD_RESERVE_POLICY } from "./booking-card-reserve"
 import { lockBookingPrepayment, settleBookingPrepayment } from "./booking-prepayment-service"
 import {
@@ -18,11 +23,12 @@ import {
 const FIRST_DISPATCH_LEASE_MS = 30_000
 
 const paymentAppointment = {
+  fixedLocationId: true, bookingLocation: true, bookingTimezone: true, bookingLocationAddress: true, bookingLocationHours: true,
   id: true, startsAt: true, practiceId: true, status: true, serviceName: true,
   practiceClient: { select: { displayName: true, userId: true } },
   originalMerchantPracticeId: true, originalMerchantLabel: true, originalStripeMerchantId: true, originalSquareMerchantId: true,
   servicePriceCents: true, serviceCurrency: true,
-  bookingGroupId: true, bookingGroup: { select: { prepayment: true } },
+  bookingGroupId: true, bookingGroup: { select: { prepayment: true, creditRedemption: { select: { ...bookingCreditReceiptSelect, ...bookingCreditPaymentSelect } } } },
   serviceItems: { select: { servicePriceCents: true, serviceCurrency: true } },
   departures: {
     where: { state: { notIn: ["RESOLVED", "CANCELLED"] } },
@@ -68,7 +74,7 @@ async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: 
   if (!canAccessAppointmentPilotRecord("owner", userId, practiceId)) return null
   const member = await db.practiceMembership.findUnique({
     where: { practiceId_userId: { practiceId, userId } },
-    select: { role: true, receptionGrants: { select: { merchantId: true, merchant: { select: { practiceId: true } } } } },
+    select: { role: true, calendarAccessOverride: true, practice: { select: { calendarRoleDefaults: true } }, receptionGrants: { select: { merchantId: true, merchant: { select: { practiceId: true } } } } },
   })
   if (member?.role !== "OWNER" && member?.role !== "STAFF") return null
   // The membership read supplies candidate seller IDs. Each sensitive query must
@@ -87,7 +93,8 @@ async function receptionAppointmentScopes(db: Prisma.TransactionClient, userId: 
     originalMerchantPracticeId: practiceId,
     practice: { memberships: { some: { userId, role: "OWNER" } } },
   })
-  return scopes
+  const visibility = calendarRequestLocationWhere(calendarAccessForMember(member).view)
+  return scopes.map((scope) => ({ ...scope, ...visibility }))
 }
 
 export async function loadPaymentAppointment(
@@ -120,13 +127,15 @@ export async function listReceptionAppointments(userId: string, practiceId: stri
       appointmentPilotReceiptScope("owner", userId),
       { OR: [
         { status: { in: ["CONFIRMED", "COMPLETED"] }, departures: { none: { state: "TRANSFERRED" } },
-          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null } } },
+          OR: [{ bookingGroupId: null }, { bookingGroup: { prepayment: { is: null }, OR: [{ creditRedemption: { is: null } }, { creditRedemption: { giftState: "APPLIED", serviceAmountCents: { gt: prisma.bookingCreditRedemption.fields.amountCents } } }] } },
             { bookingGroup: { prepayment: { state: "CONFIRMED", policyVersion: CARD_RESERVE_POLICY } } }] },
         { stripePayment: { paidAt: { not: null } } },
       ] },
     ] },
     select: { id: true, startsAt: true, originalMerchantLabel: true, serviceName: true,
-      practiceClient: { select: { displayName: true } }, stripePayment: { select: { paidAt: true } } },
+      practiceClient: { select: { displayName: true } }, stripePayment: { select: { paidAt: true } },
+      bookingPrepaymentAnchor: { select: { depositTotalCents: true } },
+    },
     orderBy: [{ startsAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize + 1,
   })
   return { appointments: rows.slice(0, pageSize), hasOlder: rows.length > pageSize }
@@ -174,7 +183,12 @@ export function appointmentStripeQuote(appointment: PaymentAppointment, receptio
       && ((departure.proposedMerchantPracticeId && departure.proposedMerchantPracticeId !== originalMerchantPracticeId)
       || (departure.proposedMerchantLabel && departure.proposedMerchantLabel !== originalMerchantLabel)))) return null
 
-  const amountCents = hold?.amountCents ?? appointmentStripeAmount(appointment)
+  const credit = appointment.bookingGroup?.creditRedemption
+  const serviceAmount = appointmentStripeAmount(appointment)
+  const amountCents = credit
+    ? giftCreditPaymentRemainder(credit, appointment.id, "STRIPE", merchant, stripeBookingCreditMerchantKey(merchant))
+    : hold?.amountCents ?? serviceAmount
+  if (credit && (credit.serviceAmountCents !== serviceAmount || (hold && hold.amountCents !== amountCents))) return null
   if (amountCents === null
     || (stripePayment && (stripePayment.merchantAccountId !== merchant.accountId
       || stripePayment.livemode !== merchant.livemode || stripePayment.amountCents !== amountCents
@@ -317,7 +331,10 @@ export async function startAppointmentCheckout(
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (resumesCheckout) return resumesCheckout
     const hold = paymentRequiredHold(appointment)
-    if (hold && (current || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
+    // A void preparation without dispatch proof cannot have collected a deposit.
+    const undispatchedVoid = current?.state === "VOIDED" && !current.dispatchStartedAt && !current.sessionId
+    if (hold && ((current && !(hold.depositTotalCents && undispatchedVoid))
+      || !hold.expiresAt || !canDispatchPrepayment(hold.expiresAt))) {
       throw new Error("The booking payment window is unavailable.")
     }
     if (previousActive?.dispatchStartedAt) throw new Error("The original Checkout requires reconciliation.")
@@ -416,7 +433,8 @@ export async function startAppointmentCheckout(
         }
         throw new Error("The original Checkout requires reconciliation.")
       }
-      const { params, options } = buildAppointmentCheckout(attemptScope(attempt), attempt.returnUrl, attempt.scopedCancelReturn)
+      const scope = { ...attemptScope(attempt), depositTotalCents: paymentRequiredHold(appointment)?.depositTotalCents }
+      const { params, options } = buildAppointmentCheckout(scope, attempt.returnUrl, attempt.scopedCancelReturn)
       let createError: { error: unknown } | undefined
       try {
         const created = await config.stripe.checkout.sessions.create({ ...params, expand: ["payment_intent"] }, options)
@@ -450,7 +468,9 @@ export async function startAppointmentCheckout(
       ? stripeHostedUrl(session.url, "checkout.stripe.com") : null }
   }, { timeout: 29_000 })
   if (outcome && "error" in outcome) throw outcome.error
-  await Promise.all((outcome?.confirmedEventIds ?? []).map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  const confirmedEventIds = outcome?.confirmedEventIds ?? []
+  await Promise.all(confirmedEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmedEventIds.length) after(() => dispatchWaitlistCancellationReleases(confirmedEventIds))
   return outcome?.url ?? null
 }
 
@@ -476,6 +496,7 @@ export async function reconcileAppointmentCheckout(stripe: Stripe, livemode: boo
     return persistStripeSession(tx, current, session, signal.type)
   })
   await Promise.all(confirmedEventIds.map((id) => pushCalendarEventToGoogleBestEffort(id)))
+  if (confirmedEventIds.length) after(() => dispatchWaitlistCancellationReleases(confirmedEventIds))
 }
 
 /** Return query parameters have no authority unless they match the signed-in client's saved Session. */
