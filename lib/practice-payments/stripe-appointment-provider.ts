@@ -1,7 +1,7 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import Stripe from "stripe"
-import type { PracticeStripeOnboardingKind } from "@prisma/client"
+import type { PracticeStripeOnboardingKind, Prisma } from "@prisma/client"
 import { stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import { stripeMerchantConfiguration } from "./provider-contracts"
 import { stripeMerchantId } from "./stripe-appointment-checkout"
@@ -116,6 +116,25 @@ export async function verifyStripeMerchant(
     || controller.losses?.payments !== "stripe" || controller.fees?.payer !== "account") return { state: "INCOMPATIBLE" }
   return account.capabilities?.card_payments === "active" && account.charges_enabled && account.payouts_enabled
     && !account.requirements?.disabled_reason ? publicSeller(account, accountId) : { state: "SETUP_REQUIRED" }
+}
+
+/** Public policy selection needs the practice's own active, currently confirmed live seller. */
+export async function publicStripeBookingReady(
+  db: Pick<Prisma.TransactionClient, "practiceStripeMerchant">, practiceId: string,
+  config: NonNullable<ReturnType<typeof appointmentStripeCreationConfig>>,
+) {
+  const merchant = await db.practiceStripeMerchant.findUnique({
+    where: { practiceId },
+    select: {
+      accountId: true, kind: true, livemode: true, collectionEnabled: true, sellerConfirmedById: true, sellerIdentityKey: true,
+      practice: { select: { memberships: { where: { role: "OWNER" }, select: { userId: true } } } },
+    },
+  })
+  if (!config.livemode || !merchant?.livemode || !merchant.accountId || !merchant.collectionEnabled || !merchant.sellerIdentityKey
+    || !merchant.practice.memberships.some(({ userId }) => userId === merchant.sellerConfirmedById)) return false
+  const verification = await verifyStripeMerchant(config.stripe, merchant, true).catch(() => null)
+  return verification?.state === "READY"
+    && stripeSellerIdentityKey(merchant.accountId, verification.seller) === merchant.sellerIdentityKey
 }
 
 /** Stripe collects identity information in the merchant's full Dashboard flow. */

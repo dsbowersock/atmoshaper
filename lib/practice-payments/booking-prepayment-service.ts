@@ -76,13 +76,13 @@ export function practitionerPrepaymentKey(
 }
 
 const stripeDepositMerchant = {
-  select: { accountId: true, collectionEnabled: true, livemode: true, sellerIdentityKey: true, sellerConfirmedById: true,
+  select: { practiceId: true, accountId: true, collectionEnabled: true, livemode: true, sellerIdentityKey: true, sellerConfirmedById: true,
     practice: { select: { memberships: { where: { role: "OWNER" }, select: { userId: true } } } },
   },
 } satisfies Prisma.PracticeStripeMerchantDefaultArgs
 
 /** Settings require at least one active Stripe route. The booking still verifies the selected seller. */
-export async function stripeBookingDepositAvailable(db: Db, practiceId: string, livemode: boolean) {
+export async function stripeBookingDepositAvailable(db: Db, practiceId: string, livemode: boolean, ownMerchantOnly = false) {
   const practice = await db.practice.findUnique({
     where: { id: practiceId },
     select: {
@@ -97,7 +97,8 @@ export async function stripeBookingDepositAvailable(db: Db, practiceId: string, 
   return practice?.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) => {
     if (practitionerSquareMerchantId || (!practitionerMerchant && practice.squareMerchant?.useForNewAppointments)) return false
     const merchant = practitionerMerchant ?? practice.stripeMerchant
-    return Boolean(merchant?.accountId && merchant.collectionEnabled && merchant.livemode === livemode
+    return Boolean(merchant?.accountId && (!ownMerchantOnly || merchant.practiceId === practiceId)
+      && merchant.collectionEnabled && merchant.livemode === livemode
       && merchant.sellerIdentityKey && merchant.practice.memberships.some(({ userId }) => userId === merchant.sellerConfirmedById))
   }) ?? false
 }

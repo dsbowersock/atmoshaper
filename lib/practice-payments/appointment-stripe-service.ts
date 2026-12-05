@@ -7,7 +7,7 @@ import type { Prisma } from "@prisma/client"
 import type Stripe from "stripe"
 import { calendarAccessForMember, calendarRequestLocationWhere } from "@/lib/calendar-location-permissions"
 import { prisma } from "@/lib/prisma"
-import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotReceiptScope, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { pushCalendarEventToGoogleBestEffort } from "@/lib/calendar-sync-service"
 import { canDispatchPrepayment } from "./booking-prepayment"
 import { bookingCreditPaymentSelect, bookingCreditReceiptSelect, giftCreditPaymentRemainder, stripeBookingCreditMerchantKey } from "./booking-credits"
@@ -159,6 +159,27 @@ export function appointmentStripeAmount(appointment: Pick<PaymentAppointment, "s
 export function paymentRequiredHold(appointment: PaymentAppointment | null | undefined) {
   const hold = appointment?.bookingGroup?.prepayment
   return hold?.policyVersion === CARD_RESERVE_POLICY && hold.state === "CONFIRMED" ? null : hold
+}
+
+/** This public release admits Checkout for a payment-required booking, with ordinary pay-at-visit collection unchanged. */
+function usesPublicStripeCheckout(appointment: PaymentAppointment, userId: string) {
+  return Boolean(paymentRequiredHold(appointment)) && canStartPublicStripeAppointmentPayment(
+    userId, appointment.practiceId, appointment.originalMerchantPracticeId,
+  )
+}
+
+export function canStartClientStripeCheckout(appointment: PaymentAppointment, userId: string) {
+  return usesPublicStripeCheckout(appointment, userId)
+    || canStartAppointmentPilotPayment("buyer", userId, appointment.practiceId, appointment.originalMerchantPracticeId)
+}
+
+async function canDispatchAppointmentStripeCheckout(
+  tx: Prisma.TransactionClient, appointment: PaymentAppointment, userId: string, reception: boolean, newReceptionCheckout: boolean,
+) {
+  return (!reception && usesPublicStripeCheckout(appointment, userId)) || await isCurrentAppointmentPilotActor(
+    tx, reception ? "owner" : "buyer", userId, appointment.practiceId, appointment.originalMerchantPracticeId,
+    newReceptionCheckout ? appointment.practiceClient : undefined,
+  )
 }
 
 /** Offer ordinary payment only for the appointment's own charging business and current terms. */
@@ -325,9 +346,8 @@ export async function startAppointmentCheckout(
     const previousActive = current && activeCheckout(current) ? current : null
     const resumesCheckout = previousActive && matchesSeller(previousActive, consent) ? previousActive : null
     const canResume = resumesCheckout?.sessionId
-    if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-      appointment.practiceId, appointment.originalMerchantPracticeId,
-      reception && !canResume ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
+    if (!appointment || !await canDispatchAppointmentStripeCheckout(tx, appointment, userId, Boolean(reception),
+      Boolean(reception && !canResume))) throw new Error("Online payment is unavailable.")
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (resumesCheckout) return resumesCheckout
     const hold = paymentRequiredHold(appointment)
@@ -359,9 +379,8 @@ export async function startAppointmentCheckout(
     const appointment = await lockAppointmentCheckout(tx, userId, appointmentId, reception)
     const attempt = appointment?.stripePayment?.attempts[0]
     if (!appointment || !attempt || attempt.id !== prepared.id || !activeCheckout(attempt)) return false
-    if (!await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-      appointment.practiceId, appointment.originalMerchantPracticeId,
-      reception && !attempt.sessionId ? appointment.practiceClient : undefined)) return false
+    if (!await canDispatchAppointmentStripeCheckout(tx, appointment, userId, Boolean(reception),
+      Boolean(reception && !attempt.sessionId))) return false
     const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
     if (attempt.returnUrl !== config.origin + APPOINTMENT_PAYMENT_PATH || !matchesSeller(attempt, consent)) {
       throw new Error("The original payment return is unavailable.")
@@ -404,9 +423,8 @@ export async function startAppointmentCheckout(
     if (attempt.firstDispatchToken && !ownsFirstDispatch) return null
 
     try {
-      if (!appointment || !await isCurrentAppointmentPilotActor(tx, reception ? "owner" : "buyer", userId,
-        appointment.practiceId, appointment.originalMerchantPracticeId,
-        reception && !attempt.sessionId ? appointment.practiceClient : undefined)) throw new Error("Online payment is unavailable.")
+      if (!appointment || !await canDispatchAppointmentStripeCheckout(tx, appointment, userId, Boolean(reception),
+        Boolean(reception && !attempt.sessionId))) throw new Error("Online payment is unavailable.")
       const quote = await assertCheckoutConsent(tx, appointment, consent, config.livemode, Boolean(reception))
       await verifyCheckoutSeller(quote, consent, config)
     } catch (error) {

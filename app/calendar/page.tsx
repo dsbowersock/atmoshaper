@@ -1,6 +1,6 @@
 import { readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { activeWaitlistTimedOfferWhere } from "@/lib/waitlist-timed-occupancy.js"
-import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment, stripeAppointmentCollectionEnabled, stripeAppointmentSetupOnly } from "@/lib/practice-payments/pilot-access"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -127,6 +127,7 @@ export default async function CalendarPage({
   }
   const practice = membership.practice
   const canEnrollPayments = membership.role === "OWNER" && canStartAppointmentPilotPayment("owner", session.user.id, practice.id)
+  const canManagePublicStripe = membership.role === "OWNER" && canStartPublicStripeAppointmentPayment(session.user.id, practice.id)
   const access = calendarAccessForMember(membership)
   const workspaceData = await loadCalendarWorkspaceData(practice.id, session.user.id, access.view, requestedDate).catch(() => null)
   if (!workspaceData) {
@@ -279,7 +280,7 @@ export default async function CalendarPage({
           )}
           <Link className="underline" href="/calendar/my-bookings">My bookings</Link>
           <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>
-          {canEnrollPayments && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
+          {(canEnrollPayments || canManagePublicStripe) && (stripeAppointmentSetupOnly() || stripeAppointmentCollectionEnabled()) && (
             <Link className="underline" href={`/calendar/stripe-payments?practice=${encodeURIComponent(practice.id)}`}>{stripeAppointmentSetupOnly() ? "Stripe setup" : "Stripe payments"}</Link>
           )}
           {(stripeAppointmentCollectionEnabled() || (hasAppointmentStripeReceipts && membership.role !== "THERAPIST")) && (

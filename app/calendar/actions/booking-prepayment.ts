@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
-import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment } from "@/lib/practice-payments/pilot-access"
+import { canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment, canStartStripeAppointmentPayment } from "@/lib/practice-payments/pilot-access"
 import { practitionerPrepaymentKey, prepaymentDeadline, stripeBookingDepositAvailable } from "@/lib/practice-payments/booking-prepayment-service"
-import { appointmentStripeCreationConfig } from "@/lib/practice-payments/stripe-appointment-provider"
+import { appointmentStripeCreationConfig, publicStripeBookingReady } from "@/lib/practice-payments/stripe-appointment-provider"
 import { cardReservePolicy, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { squareConfig } from "@/lib/practice-payments/square-appointment-provider"
@@ -23,8 +23,9 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     throw new Error("Choose a booking payment policy.")
   }
   if (!(mode === "PAY_AT_APPOINTMENT" ? canAccessAppointmentPilotRecord("owner", userId, practiceId)
-    : canStartAppointmentPilotPayment("owner", userId, practiceId))) throw new Error("Booking payment settings are unavailable.")
-  const square = squareConfig()
+    : canStartStripeAppointmentPayment("owner", userId, practiceId))) throw new Error("Booking payment settings are unavailable.")
+  const publicStripe = canStartPublicStripeAppointmentPayment(userId, practiceId)
+  const square = publicStripe ? null : squareConfig()
   const stripe = appointmentStripeCreationConfig()
   const stripeAvailable = Boolean(stripe)
   if (mode !== "PAY_AT_APPOINTMENT" && ((!stripeAvailable && !(square?.enabled && (mode !== "CARD_TO_RESERVE" || square.cardReserveEnabled)))
@@ -57,9 +58,14 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
     cancelHours: numberField("cardReserveCancelHours"), graceMinutes: numberField("cardReserveGraceMinutes"),
   } : null
   if (terms && !cardReservePolicy(terms)) throw new Error("Enter a fee of at least $0.50 and valid notice and grace periods.")
+  // Allow time for both Stripe account projections when verifying a public seller.
+  const options = publicStripe && mode !== "PAY_AT_APPOINTMENT" ? { timeout: 20_000 } : undefined
   const practice = await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
-    if (mode === "DEPOSIT") {
+    if (publicStripe && mode !== "PAY_AT_APPOINTMENT") {
+      if (!stripe || !await stripeBookingDepositAvailable(tx, practiceId, stripe.livemode, true)
+        || !await publicStripeBookingReady(tx, practiceId, stripe)) return null
+    } else if (mode === "DEPOSIT") {
       if (!await squareBookingDepositAvailable(tx, practiceId, square)
         && (!stripe || !await stripeBookingDepositAvailable(tx, practiceId, stripe.livemode))) return null
     } else if (mode !== "PAY_AT_APPOINTMENT") {
@@ -77,7 +83,7 @@ export async function savePracticeBookingPaymentMode(formData: FormData) {
       ...(terms && { cardReserveFeeCents: terms.feeCents, cardReserveCancelHours: terms.cancelHours,
         cardReserveGraceMinutes: terms.graceMinutes }),
     } })
-  })
+  }, options)
   if (!practice) redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId) + "&payment=square-routes")
   revalidateCalendarRoutes(practice.slug)
   redirect("/calendar/booking?practice=" + encodeURIComponent(practiceId))
@@ -102,7 +108,8 @@ export async function acceptPractitionerPrepaymentPolicy(formData: FormData) {
     } })
     const merchant = member?.practitionerMerchant
     const square = member?.practitionerSquareMerchant
-    if (!canStartAppointmentPilotPayment("owner", userId, practiceId, (square ?? merchant)?.practiceId ?? null)) {
+    const startPayment = square ? canStartAppointmentPilotPayment : canStartStripeAppointmentPayment
+    if (!startPayment("owner", userId, practiceId, (square ?? merchant)?.practiceId ?? null)) {
       throw new Error("Booking payment settings are unavailable.")
     }
     const squareOwner = square?.practice.independentOwnerId === userId && Boolean(square?.practice.memberships.length)
@@ -133,7 +140,8 @@ export async function acceptPractitionerCardReservePolicy(formData: FormData) {
     } })
     const sellerPracticeId = route?.practitionerSquareMerchant?.practiceId ?? route?.practitionerMerchant?.practiceId
     if (!sellerPracticeId) throw new Error("Review the collecting business and its card reserve terms.")
-    if (!canStartAppointmentPilotPayment("owner", userId, practiceId, sellerPracticeId)) throw new Error("Booking payment settings are unavailable.")
+    const startPayment = route?.practitionerSquareMerchant ? canStartAppointmentPilotPayment : canStartStripeAppointmentPayment
+    if (!startPayment("owner", userId, practiceId, sellerPracticeId)) throw new Error("Booking payment settings are unavailable.")
     await tx.$queryRaw`SELECT id FROM "Practice" WHERE id IN (${practiceId}, ${sellerPracticeId}) ORDER BY id FOR NO KEY UPDATE`
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["THERAPIST", "OWNER"])
     const member = await tx.practiceMembership.findUnique({ where, include: {

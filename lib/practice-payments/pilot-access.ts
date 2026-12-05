@@ -26,7 +26,7 @@ function appointmentPilot() {
   const liveCollection = (stripeAppointmentCollectionEnabled() && process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live")
     || (process.env.ATMO_APPOINTMENT_SQUARE_ENABLED === "1" && process.env.ATMO_APPOINTMENT_SQUARE_MODE === "production")
   const valid = Boolean(practiceId && ownerId && buyerId && ownerId !== buyerId)
-  return { practiceId, ownerId, buyerId, restricted: configured || stripeAppointmentSetupOnly() || liveCollection, valid }
+  return { practiceId, ownerId, buyerId, configured, restricted: configured || stripeAppointmentSetupOnly() || liveCollection, valid }
 }
 
 export function isAppointmentPilotPractice(practiceId: string) {
@@ -53,6 +53,24 @@ export function canStartAppointmentPilotPayment(
     && (actor === "owner" ? pilot.ownerId : pilot.buyerId) === userId)
 }
 
+/** Opt in one public practice to Stripe appointments without admitting a different collecting business. */
+export function canStartPublicStripeAppointmentPayment(
+  userId: string | null, practiceId: string, merchantPracticeId: string | null = practiceId,
+) {
+  const publicPracticeId = process.env.ATMO_APPOINTMENT_STRIPE_PUBLIC_WORKSPACE_ID?.trim()
+  return Boolean(userId && publicPracticeId && publicPracticeId === practiceId && merchantPracticeId === practiceId
+    && !appointmentPilot().configured && stripeAppointmentCollectionEnabled()
+    && process.env.ATMO_APPOINTMENT_STRIPE_MODE === "live")
+}
+
+/** Use at Stripe appointment entry points that already check booking or owner authorization. */
+export function canStartStripeAppointmentPayment(
+  actor: Actor, userId: string | null, practiceId: string, merchantPracticeId: string | null = practiceId,
+) {
+  return canStartAppointmentPilotPayment(actor, userId, practiceId, merchantPracticeId)
+    || canStartPublicStripeAppointmentPayment(userId, practiceId, merchantPracticeId)
+}
+
 /** Preserve existing recovery outside the pilot and restrict access to private records within it. */
 export function canAccessAppointmentPilotRecord(actor: Actor, userId: string | null, practiceId: string) {
   return !isAppointmentPilotPractice(practiceId) || canStartAppointmentPilotPayment(actor, userId, practiceId)
@@ -74,6 +92,15 @@ export async function isCurrentAppointmentPilotActor(
     select: { id: true },
   })
   return Boolean(practice)
+}
+
+/** Preserve private-pilot membership checks. Public callers must still authorize the specific booking or fee. */
+export async function isCurrentStripeAppointmentActor(
+  db: Pick<Prisma.TransactionClient, "practice">, actor: Actor, userId: string, practiceId: string,
+  merchantPracticeId: string | null = practiceId, appointmentBuyer?: { userId: string | null },
+) {
+  return canStartPublicStripeAppointmentPayment(userId, practiceId, merchantPracticeId)
+    || await isCurrentAppointmentPilotActor(db, actor, userId, practiceId, merchantPracticeId, appointmentBuyer)
 }
 
 /** Browser returns are identity-bound even when an earlier checkout is settled after the pause. */

@@ -2,7 +2,7 @@ import "server-only"
 
 import type Stripe from "stripe"
 import { prisma } from "@/lib/prisma"
-import { isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
+import { isCurrentStripeAppointmentActor } from "@/lib/practice-payments/pilot-access"
 import { stripeObjectId } from "./booking-card-reserve"
 import { STRIPE_SAFE_REPLAY_MS, appointmentCheckoutAttemptId, stripeCheckoutId, stripeMerchantId } from "./stripe-appointment-checkout"
 import { stripeHostedUrl } from "./stripe-appointment-provider"
@@ -29,7 +29,7 @@ export async function startClientFeeRecovery(userId: string, appointmentId: stri
   if (!initial || !initialScope || initialScope.hold.paymentProvider === "SQUARE" || !hasOriginalFeeContext(initial) || !original?.paymentIntentId
     || original.amountCents !== displayedCents
     || config.livemode !== initialScope.hold.livemode || !["RECOVERY_REQUIRED", "RECOVERY_READY"].includes(original.state)) return null
-  if (!await isCurrentAppointmentPilotActor(prisma, "buyer", userId, initial.practiceId, initialScope.merchantPracticeId)) return null
+  if (!await isCurrentStripeAppointmentActor(prisma, "buyer", userId, initial.practiceId, initialScope.merchantPracticeId)) return null
 
   const stripeAccount = initialScope.hold.merchantAccountId
   if (original.state === "RECOVERY_REQUIRED") {
@@ -46,7 +46,7 @@ export async function startClientFeeRecovery(userId: string, appointmentId: stri
       || appointment.practiceClient.userId !== userId || appointment.bookingGroup?.createdById !== userId
       || operation.operationId !== original.operationId
       || operation.state !== "RECOVERY_READY" || operation.amountCents !== displayedCents
-      || !await isCurrentAppointmentPilotActor(tx, "buyer", userId, appointment.practiceId, scope.merchantPracticeId)
+      || !await isCurrentStripeAppointmentActor(tx, "buyer", userId, appointment.practiceId, scope.merchantPracticeId)
       || !await verifyFeeSeller(config, appointment, tx)) return null
     const current = operation.recoveryStartedAt ? operation : await tx.appointmentNoShowFee.update({
       where: { appointmentId }, data: { recoveryStartedAt: new Date(), recoveryOrigin: config.origin },
