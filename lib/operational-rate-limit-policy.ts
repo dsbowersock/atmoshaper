@@ -20,6 +20,8 @@ export type OperationalRateLimitRequest =
   | { operation: "ANATOMIME_UNJOINED_LOOKUP"; networkIdentifier: string; roomIdentifier: string }
   | { operation: "BOOKING_AVAILABILITY"; networkIdentifier: string; practiceId: string; account?: OperationalAccountSubject }
   | { operation: "BOOKING_CREATE"; networkIdentifier: string; practiceId: string; owner: OperationalBookingSubject }
+  | { operation: "BOOKING_GUEST_RECOVERY_INGRESS"; networkIdentifier: string }
+  | { operation: "BOOKING_GUEST_RECOVERY_DELIVERY"; appointmentId: string }
   | { operation: "WAITLIST_JOIN"; networkIdentifier: string; practiceId: string; owner: OperationalBookingSubject }
   | { operation: "DONATION_CHECKOUT"; networkIdentifier: string; account?: OperationalAccountSubject }
   | { operation: "PROBLEM_REPORT"; networkIdentifier: string }
@@ -76,6 +78,17 @@ export function resolveOperationalRateLimitRules(
       return bookingAvailabilityRules(request)
     case "BOOKING_CREATE":
       return bookingMutationRules(request, "booking.create")
+    case "BOOKING_GUEST_RECOVERY_INGRESS": {
+      const network = identifierComponent("network", request.networkIdentifier)
+      return network ? [rule("booking.guest-recovery.network.15m.v1", "NETWORK", 10, 15 * MINUTE_MS, [network])] : null
+    }
+    case "BOOKING_GUEST_RECOVERY_DELIVERY": {
+      const appointment = identifierComponent("appointment", request.appointmentId)
+      return appointment ? [
+        rule("booking.guest-recovery.appointment.5m.v1", "RESOURCE", 1, 5 * MINUTE_MS, [appointment]),
+        rule("booking.guest-recovery.appointment.24h.v1", "RESOURCE", 5, 24 * HOUR_MS, [appointment]),
+      ] : null
+    }
     case "WAITLIST_JOIN":
       return bookingMutationRules(request, "booking.waitlist")
     case "DONATION_CHECKOUT":

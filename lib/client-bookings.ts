@@ -64,7 +64,7 @@ export async function readBooking(db: Db, credential: ClientBookingCredential, n
   })
   if (!anchor || anchor.practiceClient.practiceId !== anchor.practiceId) return null
   const userId = "token" in credential ? null : credential.userId
-  if ("token" in credential && !verifyClientBookingToken(credential.token, anchor, getAuthSecret() ?? "", now)) return null
+  if ("token" in credential && !verifyClientBookingToken(credential.token, anchor, getAuthSecret() ?? "", now, anchor.practiceClient.email)) return null
   if (await appointmentPilotBookingAccess(db, anchor.practiceId, userId) === "denied") return null
   return readBookingBundle(db, anchor)
 }

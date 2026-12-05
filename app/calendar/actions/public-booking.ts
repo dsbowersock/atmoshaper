@@ -701,10 +701,10 @@ async function trustedPublicBookingPath(
 /** Only a successful insert or an exact, owner-verified replay may mint the receipt link. */
 function bookingManagementReceipt(appointmentId: string | undefined, booking: {
   practiceId: string; practiceClientId: string; createdById: string | null
-}, endsAt: Date) {
+}, endsAt: Date, guestEmail?: string | null) {
   if (!appointmentId || !isClientBookingId(appointmentId)) return {}
   const managementHref = booking.createdById ? accountClientBookingHref(appointmentId)
-    : guestClientBookingHref({ id: appointmentId, practiceId: booking.practiceId, practiceClientId: booking.practiceClientId }, endsAt, getAuthSecret())
+    : guestClientBookingHref({ id: appointmentId, practiceId: booking.practiceId, practiceClientId: booking.practiceClientId }, endsAt, getAuthSecret(), guestEmail)
   return managementHref ? { managementHref } : {}
 }
 
@@ -723,7 +723,7 @@ function publicBookingReplayReceipt(
   const location = bookedFixedLocation(first)
   const mobileAddress = readMobileVisitAddress(first.mobileVisitAddress)
   return {
-    ...bookingManagementReceipt(first.id, existing, endsAt),
+    ...bookingManagementReceipt(first.id, existing, endsAt, existing.practiceClient?.email),
     ...(location ? { location } : {}),
     ...(existing.creditRedemption && { credit: bookingCreditReceipt(existing.creditRedemption) }),
     ...(existing.couplesBooking && { couplesBooking: true as const }),
@@ -1808,7 +1808,7 @@ async function createBookingSequenceMutation({
       practiceSlug: context.practice.slug,
       outcome: "CREATED" as const,
       receipt: {
-        ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt)) : {}),
+        ...(publicRequest ? bookingManagementReceipt(receiptAppointmentId, bookingGroup, dateValue(option.endsAt), clientIdentity?.guestEmail) : {}),
         ...(creditReceipt && { credit: creditReceipt }),
         ...(couplesBooking && { couplesBooking: true as const }),
         ...(option.successiveVisit && { successiveVisit: true as const }),

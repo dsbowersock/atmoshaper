@@ -333,6 +333,13 @@ export function appointmentNoticeText(kind: "CONFIRMATION" | "REMINDER" | "COUPL
   return `${intro}\n\nOpen your booking or change your message preferences: ${managementUrl}`
 }
 
+/** Recovery mail proves possession of the saved inbox without including booking details. */
+export function sendGuestBookingRecoveryEmail(email: string, url: string, practiceId: string, beforeDispatch: () => Promise<boolean>) {
+  return sendMail("APPOINTMENT_NOTICE", { name: "", address: email },
+    `${PUBLIC_PRODUCT_IDENTITY.name} booking link`,
+    `Open your booking within 30 minutes: ${url}\n\nIf you did not request a link, you can ignore this email.`, practiceId, beforeDispatch)
+}
+
 export function sendAppointmentNoticeEmail(
   email: string, kind: "CONFIRMATION" | "REMINDER" | "COUPLES_UPDATE", url: string, practiceId: string, attendanceOnly = false,
 ) {

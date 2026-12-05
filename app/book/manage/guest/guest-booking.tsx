@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useActionState, useEffect, useState, useSyncExternalStore } from "react"
+import { Button } from "@/components/ui/button"
 import { AppSurface } from "@/components/ui/app-surface"
 import type { ClientBookingModel } from "@/lib/client-bookings"
 import { openGuestClientBooking } from "@/app/calendar/my-bookings/actions"
 import { ClientBookingDetails } from "@/app/calendar/my-bookings/client-booking-details"
+import { requestGuestBookingRecovery } from "./actions"
 
 type GuestLinkVisit = { token: string }
 
@@ -34,6 +36,17 @@ function createGuestLinkStore() {
 
 const guestLinkBeforeHydration = () => null
 
+function GuestBookingRecovery({ token }: { token: string }) {
+  const [result, action, pending] = useActionState(requestGuestBookingRecovery, "")
+  return (
+    <form action={action} className="mt-3 space-y-2">
+      <input type="hidden" name="token" value={token} />
+      <Button type="submit" variant="outline" disabled={pending}>Email me a new link</Button>
+      {result ? <p role="status" className="text-sm">{result}</p> : null}
+    </form>
+  )
+}
+
 export function GuestBooking() {
   const [links] = useState(createGuestLinkStore)
   const visit = useSyncExternalStore(links.subscribe, links.getSnapshot, guestLinkBeforeHydration)
@@ -54,7 +67,9 @@ export function GuestBooking() {
     <div className="mx-auto w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-semibold">Manage booking</h1>
       {opened?.model ? <ClientBookingDetails key={opened.visit.token} booking={opened.model} token={opened.visit.token} />
-        : opened ? <AppSurface title="This booking link is unavailable" description="Open a current booking link or contact the practice." />
+        : opened ? <AppSurface title="This booking link is unavailable" description="Open a current booking link or contact the practice.">
+          {opened.visit.token ? <GuestBookingRecovery key={opened.visit.token} token={opened.visit.token} /> : null}
+        </AppSurface>
           : <p role="status" className="text-sm">Opening your booking…</p>}
     </div>
   )

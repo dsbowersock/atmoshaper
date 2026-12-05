@@ -418,6 +418,8 @@ test("returning to a guest link hides the past result before the current lookup 
         useEffect(callback) { effect = callback },
       },
       "@/components/ui/app-surface": {},
+      "@/components/ui/button": {},
+      "./actions": {},
       "@/app/calendar/my-bookings/client-booking-details": { ClientBookingDetails: "booking-details" },
       "@/app/calendar/my-bookings/actions": {
         openGuestClientBooking: (token) => new Promise((resolve) => requests.push({ token, resolve })),

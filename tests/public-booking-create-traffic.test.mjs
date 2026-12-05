@@ -1885,11 +1885,14 @@ describe("public booking create traffic", () => {
     const [tokenAppointment] = group.appointments
     const token = result.receipt.managementHref.split("#")[1]
     assert.equal(tokenAppointment.bookingGroupOrder, 0)
-    assert.equal(clientBookingAccess.verifyClientBookingToken(token, {
+    const scopedOwner = {
       id: tokenAppointment.id,
       practiceId: group.practiceId,
       practiceClientId: group.practiceClientId,
-    }, secret, new Date(BOOKING_START)), true)
+    }
+    const now = new Date(BOOKING_START)
+    assert.equal(clientBookingAccess.verifyClientBookingToken(token, scopedOwner, secret, now, "guest@example.com"), true)
+    assert.equal(clientBookingAccess.verifyClientBookingToken(token, scopedOwner, secret, now, "changed@example.com"), false)
     const replay = await action.requestBookingSequence({ status: "IDLE" }, bookingForm())
     assert.deepEqual(replay.receipt, result.receipt)
   })

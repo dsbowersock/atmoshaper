@@ -18,7 +18,7 @@ export async function applyAppointmentSmsReply({ eventId, from, text }: { eventI
   const delivery = await prisma.appointmentNoticeDelivery.findUnique({
     where: { smsReplyDigest },
     include: { appointment: {
-      select: { id: true, practiceId: true, practiceClientId: true, practiceClient: { select: { userId: true } } },
+      select: { id: true, practiceId: true, practiceClientId: true, practiceClient: { select: { userId: true, email: true } } },
     } },
   })
   const expiresAt = delivery?.smsReplyExpiresAt
@@ -49,7 +49,7 @@ export async function applyAppointmentSmsReply({ eventId, from, text }: { eventI
     const booking = await getClientBooking(credential, guard)
     if (!booking?.reschedulePath) return { response: unavailable }
     const bookingEnd = new Date(Math.max(...booking.appointments.map(({ endsAt }) => Date.parse(endsAt))))
-    const path = userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, bookingEnd, getAuthSecret())
+    const path = userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, bookingEnd, getAuthSecret(), owner.practiceClient.email)
     return path
       ? { response: { reply: "Open your booking to review rescheduling options.", url: new URL(path, getSiteUrl()).href } }
       : { response: unavailable }

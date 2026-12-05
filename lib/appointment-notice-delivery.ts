@@ -25,6 +25,7 @@ type DueNotice = {
   practiceId: string
   practiceClientId: string
   userId: string | null
+  guestEmail: string | null
   attendeeRevision: Date | null
   attendanceOnly: boolean
   forDependent: boolean
@@ -40,7 +41,7 @@ function dueNotices(db: Prisma.TransactionClient, now: Date, key?: Pick<DueNotic
   const exact = key ? Prisma.sql`AND a."id" = ${key.appointmentId} AND n.kind = ${key.kind}::"AppointmentNoticeKind"
       AND n.occurrence = ${key.occurrenceAt}` : Prisma.empty
   return db.$queryRaw<DueNotice[]>`
-    SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId",
+    SELECT a."id" AS "appointmentId", a."practiceId", a."practiceClientId", c."userId", c."email" AS "guestEmail",
       a."attendeeRevision", contact."attendanceOnly",
       (a."attendeeKind" IS NOT DISTINCT FROM 'DEPENDENT'::"BookingAttendeeKind") AS "forDependent",
       contact.channel, recipient.address AS recipient, n.kind, n.occurrence AS "occurrenceAt",
@@ -123,7 +124,7 @@ async function claimAppointmentNotice(key: DueNotice) {
     const owner = { id: notice.appointmentId, practiceId: notice.practiceId, practiceClientId: notice.practiceClientId }
     const path = notice.attendanceOnly
       ? bookingAttendanceHref({ ...owner, attendeeEmail: notice.recipient, attendeeRevision: notice.attendeeRevision }, notice.endsAt, getAuthSecret())
-      : notice.userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, notice.endsAt, getAuthSecret())
+      : notice.userId ? accountClientBookingHref(owner.id) : guestClientBookingHref(owner, notice.endsAt, getAuthSecret(), notice.guestEmail)
     const where = {
       appointmentId: notice.appointmentId, kind: notice.kind, occurrenceAt: notice.occurrenceAt,
     }
