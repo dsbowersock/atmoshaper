@@ -69,10 +69,13 @@ test("public Stripe admission is opt-in and limited to the same booking and sell
   const appointment = { practiceId: "public-workspace", originalMerchantPracticeId: "public-workspace" }
   assert.equal(canStartClientStripeCheckout(appointment, "buyer"), false)
   assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
-    prepayment: { policyVersion: "full-prepayment-v1", state: "AWAITING_PAYMENT" },
+    prepayment: { paymentProvider: "STRIPE", policyVersion: "full-prepayment-v1", state: "AWAITING_PAYMENT" },
   } }, "buyer"), true)
   assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
-    prepayment: { policyVersion: "card-to-reserve-v1", state: "CONFIRMED" },
+    prepayment: { paymentProvider: "SQUARE", policyVersion: "full-prepayment-v1", state: "AWAITING_PAYMENT" },
+  } }, "buyer"), false)
+  assert.equal(canStartClientStripeCheckout({ ...appointment, bookingGroup: {
+    prepayment: { paymentProvider: "STRIPE", policyVersion: "card-to-reserve-v1", state: "CONFIRMED" },
   } }, "buyer"), false)
 
   await withAppointmentPilot({ practiceId: "private-practice", ownerId: "private-owner", buyerId: "private-buyer" }, async () => {

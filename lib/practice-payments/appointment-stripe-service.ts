@@ -163,7 +163,7 @@ export function paymentRequiredHold(appointment: PaymentAppointment | null | und
 
 /** This public release admits Checkout for a payment-required booking, with ordinary pay-at-visit collection unchanged. */
 function usesPublicStripeCheckout(appointment: PaymentAppointment, userId: string) {
-  return Boolean(paymentRequiredHold(appointment)) && canStartPublicStripeAppointmentPayment(
+  return paymentRequiredHold(appointment)?.paymentProvider === "STRIPE" && canStartPublicStripeAppointmentPayment(
     userId, appointment.practiceId, appointment.originalMerchantPracticeId,
   )
 }
