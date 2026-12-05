@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 5 approved Outlook acceptance
+
+The approved personal Outlook connection passed #231. Private busy time blocked the exact public booking interval and appeared as Outlook busy in staff Calendar. A generic appointment exported to the isolated calendar, retained its external event identity when staff moved it, and was removed on cancellation. Disconnect cleared stored authorization and imported intervals. A later local booking created no Outlook export. The isolated calendar was emptied at teardown. [Acceptance evidence](superpowers/plans/2026-12-03-spec-178-integration.md#approved-outlook-acceptance)
+
+Draft PR #237 lists 54 accepted sub-issues for closure after merge. #232 awaits Apple account recovery and an authorized test credential. #233, #234, and #236 await approved partner access. Codex, CodeRabbit, hosted web CI, and both Android jobs passed on `41067351`. The next grouped corrections are in source `f2cb90f2`. The joined suite passed 389 focused checks and the disposable PostgreSQL suite passed all 19 gated Outlook cases. Revised fixtures passed 34 desktop and mobile cases. The combined source awaits exact review and hosted CI. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies) · [Codex review](https://github.com/dsbowersock/atmoshaper/pull/237#issuecomment-7428746967) · [Hosted CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47457439781)
+
 ## December 5 completed ninth scoped review and corrections
 
 CodeRabbit verified 80 paths on `46656d90` across three complete publications, including all 23 previous correction files. Strict replay left 32 paths awaiting completed review on that head. Exact Codex, required `qa`, all hosted browser lanes, Android, and 38 additional desktop and mobile checks passed. [CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198657062) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47446115360)

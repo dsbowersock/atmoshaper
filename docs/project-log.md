@@ -1,5 +1,19 @@
 # AtmoShaper Project Log
 
+## December 5 tenth review corrections
+
+Combined source `f2cb90f2` preserves approved ordinary appointments after a separately declined service, keeps linked and paid groups atomic, separates repeated unassigned clock times, and enforces current catalog, terms, and client eligibility on the legacy booking action. Thirty source and fixture paths integrate the 35 verified review findings and the independently reproduced roster locator failure. The combined focused suite passed 389 checks, with 19 Outlook checks covered separately on disposable PostgreSQL. The revised fixtures passed 34 desktop and mobile cases, and the application build, TypeScript, scoped lint, and Prisma validation passed. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#tenth-review-corrections)
+
+## December 5 Outlook provider acceptance and notice fixture correction
+
+The owner completed the approved Microsoft setup and consent using a personal Outlook account. The isolated run verified selected private busy time and public booking, generic export, in-place staff rescheduling, cancellation, disconnect, and a subsequent local booking. The test calendar was emptied and the loopback services stopped. #231 was added to the draft PR closure list. The four other provider acceptance issues remain open. [Provider verification](superpowers/plans/2026-12-03-spec-178-integration.md#approved-outlook-acceptance)
+
+Commit `41067351` updates the staff appointment progress locator for the signed SMS browser fixture. The supported fixture ran all four desktop and mobile notice and SMS cases without retries or skips. The preceding CI application artifact passed all 16 waitlist and staff Calendar cases, both complete #228 solo-practice switches, and two synthetic Outlook cases across desktop and mobile. The Outlook and Calendar suite passed 92 distinct focused checks and disposable PostgreSQL applied all 124 migrations. [Draft PR](https://github.com/dsbowersock/atmoshaper/pull/237)
+
+## December 5 completed tenth scoped CodeRabbit review
+
+CodeRabbit published both review submissions on `41067351` for all 69 selected paths. The strict receipt replay reached zero uncovered source paths after excluding the earlier partial publication. The protected coverage status passed, and the 18 remaining prior correction conversations were resolved. Exact Codex, required `qa`, all four hosted browser lanes, and Android passed. Code quality recorded 6,520 passes and 31 environment-dependent skips. The next grouped corrections address verified findings from this review. [Primary review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6199208058) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6199217488) · [Protected coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47459087441) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47457439781)
+
 ## December 5 completed ninth scoped CodeRabbit review
 
 CodeRabbit completed three numbered submissions covering all 80 selected paths on `46656d90`. Independent replay found 32 outstanding paths. The automatic workflow reported 25 after crediting parts of an earlier failed publication. The complete exact review supported resolving 19 earlier corrected conversations. Hosted Code Quality passed 6,516 tests with 30 environment skips, and all hosted browser and Android jobs passed. The exact artifact passed 38 targeted desktop and mobile cases. [Primary review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198657062) · [Continuation](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198671091) · [Final submission](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198684525) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47446115360)
