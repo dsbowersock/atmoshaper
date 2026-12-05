@@ -25,7 +25,11 @@ export async function GET(request: NextRequest) {
   if (!session?.user?.id) return finish(baseUrl, "login")
   const config = getOutlookCalendarConfig()
   if (!config || new URL(config.redirectUri).origin !== new URL(baseUrl).origin) return finish(baseUrl, "unavailable")
-  if (!(await getExternalCalendarSyncAccess(session.user.id)).allowed) return finish(baseUrl, "access")
+  try {
+    if (!(await getExternalCalendarSyncAccess(session.user.id)).allowed) return finish(baseUrl, "access")
+  } catch {
+    return finish(baseUrl, "unavailable")
+  }
 
   const code = request.nextUrl.searchParams.get("code")
   const state = request.nextUrl.searchParams.get("state") ?? ""

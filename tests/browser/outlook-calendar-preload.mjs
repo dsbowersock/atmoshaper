@@ -57,10 +57,14 @@ globalThis.fetch = async function outlookFixtureFetch(input, init) {
     assert.equal(searchParams.get("$select"), "id,start,end,showAs,isCancelled")
     const busyStart = new Date(Date.now() + 2 * 86_400_000)
     busyStart.setUTCHours(15, 0, 0, 0)
+    const busyEnd = new Date(+busyStart + 30 * 60_000)
+    const requestedStart = Date.parse(searchParams.get("startDateTime") ?? "")
+    const requestedEnd = Date.parse(searchParams.get("endDateTime") ?? "")
+    assert.ok(requestedStart <= +busyStart && requestedEnd >= +busyEnd, "Outlook busy fixture requires the full synthetic interval.")
     const time = (date) => ({ dateTime: date.toISOString().slice(0, -1), timeZone: "UTC" })
     appendFileSync(trace, JSON.stringify({ method: "BUSY", pathname }) + "\n")
     return Response.json({ value: [{
-      id: "fixture-busy", start: time(busyStart), end: time(new Date(+busyStart + 30 * 60_000)),
+      id: "fixture-busy", start: time(busyStart), end: time(busyEnd),
       showAs: "busy", isCancelled: false, subject: "Synthetic private Outlook title",
       body: "Synthetic private Outlook body", attendees: ["synthetic-attendee@example.invalid"],
     }] })

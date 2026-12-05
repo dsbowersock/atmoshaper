@@ -128,7 +128,12 @@ export async function dispatchWaitlistCancellationReleases(eventIds: string[]) {
  */
 export async function sweepDueWaitlistOffers() {
   const now = new Date()
-  const [freshReleases, scheduledReleases, { fresh, retries }] = await Promise.all([
+  const selectionFailures: unknown[] = []
+  const selected = <T>(result: PromiseSettledResult<T>) => {
+    if (result.status === "fulfilled") return result.value
+    selectionFailures.push(result.reason)
+  }
+  const [freshReleases, scheduledReleases, withdrawalSelection] = await Promise.allSettled([
     prisma.bookingWaitlistCancellationRelease.findMany({
       where: { ...dueWaitlistReleaseWhere(now), nextAttemptAt: null },
       orderBy: [{ expiresAt: "asc" }, { id: "asc" }], take: sweepBatchSize,
@@ -139,18 +144,19 @@ export async function sweepDueWaitlistOffers() {
     }),
     selectDueWaitlistWithdrawals(now, sweepBatchSize),
   ])
+  const due = shareSweepBatch(selected(freshReleases) ?? [], selected(scheduledReleases) ?? [])
+  const { fresh, retries } = selected(withdrawalSelection) ?? { fresh: [], retries: [] }
   const withdrawals = shareSweepBatch(fresh, retries)
   const withdrawalResults = Promise.allSettled(withdrawals.map(async ({ id }) => {
     const delivery = await deliverWaitlistWithdrawals([id])
     if (delivery.some(({ status }) => status === "rejected")) throw new Error("Waitlist withdrawal delivery failed.")
   }))
-  const due = shareSweepBatch(freshReleases, scheduledReleases)
   const results = await Promise.allSettled(due.map(processWaitlistReleaseWithDeferral))
   try {
     // Select after matching so new notices and due retries share one delivery budget.
     const deliveryAt = new Date()
     const noticeWhere = dueWaitlistNoticeWhere(deliveryAt)
-    const [freshNotices, retryNotices] = await Promise.all([
+    const [freshNotices, retryNotices] = await Promise.allSettled([
       prisma.bookingWaitlistOpeningNotice.findMany({
         where: { ...noticeWhere, deliveryRetryAt: null },
         select: { id: true }, take: sweepBatchSize,
@@ -162,11 +168,14 @@ export async function sweepDueWaitlistOffers() {
         orderBy: [{ deliveryRetryAt: "asc" }, { startsAt: "asc" }, { id: "asc" }],
       }),
     ])
-    const pending = shareSweepBatch(freshNotices, retryNotices)
+    const pending = shareSweepBatch(selected(freshNotices) ?? [], selected(retryNotices) ?? [])
     results.push(...await Promise.allSettled(pending.map(({ id }) => deliverWaitlistOpeningNotice(id))))
   } finally {
     // Finish withdrawals already in flight even when opening notice selection fails.
     results.push(...await withdrawalResults)
   }
+  // Preserve the scheduler's unavailable response while allowing healthy queues to finish.
+  if (selectionFailures.length === 1) throw selectionFailures[0]
+  if (selectionFailures.length) throw new AggregateError(selectionFailures, "Waitlist queue selection failed.")
   return { attempted: results.length, failed: results.filter(({ status }) => status === "rejected").length }
 }

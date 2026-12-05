@@ -426,11 +426,12 @@ test("a cancellation sends exact openings to category and exact entries and conc
     )))
     const claimants = [claimantOne, claimantTwo]
     const requested = claimants.map((claimant) => claimant.getByText("Appointment request sent", { exact: true }))
-    const unavailable = claimants.map((claimant) => claimant.getByText(/The selected appointment is no longer available/))
+    const unavailable = /The selected appointment is no longer available/
     await expect.poll(async () => (await Promise.all(requested.map((result) => result.isVisible()))).filter(Boolean).length).toBe(1)
-    await expect.poll(async () => (await Promise.all(unavailable.map((result) => result.isVisible()))).filter(Boolean).length).toBe(1)
     const winner = (await requested[0].isVisible()) ? claimantOne : claimantTwo
     const other = winner === claimantOne ? claimantTwo : claimantOne
+    await expect(other.getByText(unavailable)).toBeVisible()
+    await expect(winner.getByText(unavailable)).toBeHidden()
     await winner.getByRole("link", { name: "Manage booking" }).click()
     await expect(winner.getByText("Awaiting approval or booking setup", { exact: true }).first()).toBeVisible()
     await winner.goto("/appointment-waitlist")

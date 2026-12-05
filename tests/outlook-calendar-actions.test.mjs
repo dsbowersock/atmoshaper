@@ -9,7 +9,7 @@ const load = createCompiledModuleLoader(import.meta.url)
 const [actionSource, cardSource] = await Promise.all(["outlook-actions.ts", "outlook-calendar-card.tsx"].map((file) =>
   readFile(new URL(`../app/calendar/sync/${file}`, import.meta.url), "utf8")))
 
-test("an older Outlook callback cannot consume the newer consent cookie", async () => {
+test("only a verified Outlook callback consumes the current consent cookie", async () => {
   const path = "app/api/calendar/outlook/callback/route.ts"
   const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8")
   const userId = "fixture-owner"
@@ -17,6 +17,7 @@ test("an older Outlook callback cannot consume the newer consent cookie", async 
   const redirectUri = `${origin}${OUTLOOK_STATE_COOKIE_PATH}`
   const exchanges = []
   const connections = []
+  let access = async () => ({ allowed: true })
   const adapter = { exchangeCode: async (_config, code, verifier) => {
     exchanges.push([code, verifier])
     return "synthetic-token"
@@ -25,7 +26,7 @@ test("an older Outlook callback cannot consume the newer consent cookie", async 
     "next/server": { NextResponse },
     "@/auth": { getCurrentSession: async () => ({ user: { id: userId } }) },
     "@/lib/auth-env": { getSiteUrl: () => origin },
-    "@/lib/calendar-sync-access": { getExternalCalendarSyncAccess: async () => ({ allowed: true }) },
+    "@/lib/calendar-sync-access": { getExternalCalendarSyncAccess: () => access() },
     "@/lib/outlook-calendar-adapter": { createOutlookCalendarAdapter: () => adapter },
     "@/lib/outlook-calendar-config": { getOutlookCalendarConfig: () => ({ redirectUri }) },
     "@/lib/outlook-calendar-connection": { connectOutlookCalendar: async (connection) => { connections.push(connection) } },
@@ -48,6 +49,19 @@ test("an older Outlook callback cannot consume the newer consent cookie", async 
       return response
     }
 
+    access = async () => { throw new Error("Membership lookup unavailable.") }
+    const unavailable = await callback({ code: "new-code", state: newer.state })
+    assert.equal(unavailable.headers.get("location"), `${origin}/calendar/sync?outlook=unavailable`)
+    assert.equal(unavailable.headers.get("set-cookie"), null)
+    assert.deepEqual(exchanges, [])
+
+    access = async () => ({ allowed: false })
+    const deniedAccess = await callback({ code: "new-code", state: newer.state })
+    assert.equal(deniedAccess.headers.get("location"), `${origin}/calendar/sync?outlook=access`)
+    assert.equal(deniedAccess.headers.get("set-cookie"), null)
+    assert.deepEqual(exchanges, [])
+
+    access = async () => ({ allowed: true })
     const stale = await callback({ code: "old-code", state: earlier.state })
     assert.equal(stale.headers.get("location"), `${origin}/calendar/sync?outlook=expired`)
     assert.equal(stale.headers.get("set-cookie"), null)

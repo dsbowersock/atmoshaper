@@ -9,5 +9,5 @@ export OUTLOOK_CALENDAR_CLIENT_ID=fixture-outlook-calendar-client
 export OUTLOOK_CALENDAR_CLIENT_SECRET=fixture-outlook-calendar-secret
 export OUTLOOK_CALENDAR_REDIRECT_URI="$PLAYWRIGHT_BASE_URL/api/calendar/outlook/callback"
 export CALENDAR_SYNC_ENCRYPTION_KEY=fixture-outlook-calendar-encryption
-export NODE_OPTIONS="--import=$PWD/tests/browser/outlook-calendar-preload.mjs"
+export NODE_OPTIONS="--import=\"$PWD/tests/browser/outlook-calendar-preload.mjs\""
 exec npm run dev -- --hostname 127.0.0.1 --port "$test_port"

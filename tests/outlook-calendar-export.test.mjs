@@ -503,6 +503,63 @@ test("Outlook reports only prior calendar receipts that need an update or cancel
     assert.equal(await links(cancelled), 0)
   }))
 
+test("Outlook sends an undispatched export only to the selected calendar while retaining prior receipts", fixtureOptions,
+  () => withOutlookExportFixture(async ({
+    prisma, connection, providerCalendarId, newAppointment, outlookEventTransactionId, refresh, save, sync, mutations,
+  }) => {
+    const previous = { id: providerCalendarId, canExport: true }
+    const replacement = { id: "selected-outlook-export", canExport: true }
+    const replacementCatalog = [{ ...previous, canExport: false }, replacement]
+    await refresh(replacementCatalog)
+    const source = await prisma.externalCalendarSource.findFirstOrThrow({
+      where: { connectionId: connection.id, providerCalendarId: replacement.id },
+    })
+    await save(replacementCatalog, source.id)
+
+    const [reserved, rejected, known, uncertain] = await Promise.all(
+      Array.from({ length: 4 }, (_, index) => newAppointment(index)),
+    )
+    // Reproduce persisted prior-calendar mappings even after the selection changed.
+    const receipts = await prisma.externalCalendarEventLink.createManyAndReturn({ data: [
+      { calendarEventId: reserved.id },
+      { calendarEventId: rejected.id, lastErrorCode: "SYNC_FAILED" },
+      { calendarEventId: known.id, providerEventId: "known-before-selection" },
+      { calendarEventId: uncertain.id, lastErrorCode: "CREATE_UNCERTAIN" },
+    ].map((data) => ({ ...data, connectionId: connection.id, provider: "OUTLOOK", providerCalendarId })) })
+    const receiptFor = (event) => receipts.find(({ calendarEventId }) => calendarEventId === event.id)
+    const transactionFor = (event, target) => outlookEventTransactionId(connection.id, target, receiptFor(event).id)
+    const findExportIds = async ({ calendarId, transactionIds }) => {
+      const transaction = transactionFor(uncertain, previous.id)
+      assert.equal(calendarId, previous.id)
+      assert.deepEqual(transactionIds, new Set([transaction]))
+      return completeLookup([[transaction, "recovered-before-selection"]])
+    }
+    const creates = []
+    const createEvent = async ({ calendarId, startsAt, transactionId }) => {
+      creates.push([calendarId, startsAt, transactionId])
+      return `created-after-selection-${creates.length}`
+    }
+
+    assert.deepEqual(await sync({
+      listCalendars: async () => [previous, { ...replacement, canExport: false }], findExportIds, createEvent,
+    }), retry)
+    assert.deepEqual(creates, [])
+    assert.deepEqual(new Set(mutations), new Set([
+      ["update", previous.id, "known-before-selection", known.startsAt],
+      ["update", previous.id, "recovered-before-selection", uncertain.startsAt],
+    ]))
+    assert.deepEqual(await sync({ listCalendars: async () => [previous, replacement], findExportIds, createEvent }), done)
+    assert.deepEqual(new Set(creates), new Set([
+      [replacement.id, reserved.startsAt, transactionFor(reserved, replacement.id)],
+      [replacement.id, rejected.startsAt, transactionFor(rejected, replacement.id)],
+    ]))
+    assert.deepEqual(new Map((await prisma.externalCalendarEventLink.findMany({ where: { connectionId: connection.id } }))
+      .map(({ id, providerCalendarId: calendarId }) => [id, calendarId])), new Map([
+      [receiptFor(reserved).id, replacement.id], [receiptFor(rejected).id, replacement.id],
+      [receiptFor(known).id, previous.id], [receiptFor(uncertain).id, previous.id],
+    ]))
+  }))
+
 test("Outlook retires only safe intents and updates existing exports beyond the initial booking window", fixtureOptions,
   () => withOutlookExportFixture(async ({
     prisma, connection, providerCalendarId, now, newAppointment, cancel, links, mutations, sync, OutlookCalendarRequestError,
@@ -752,7 +809,11 @@ test("Outlook settles a found receipt and continues exact exports when recovery 
     } }), retry)
     assert.deepEqual(pages, Array.from({ length: 30 }, (_, index) => index))
     assert.deepEqual(creates, [fresh.startsAt])
-    assert.deepEqual(new Set(mutations.map((mutation) => mutation[2])), new Set(["known-update", "known-retirement", "early-recovery"]))
+    assert.deepEqual(new Set(mutations), new Set([
+      ["update", providerCalendarId, "known-update", known.startsAt],
+      ["delete", providerCalendarId, "known-retirement"],
+      ["update", providerCalendarId, "early-recovery", early.startsAt],
+    ]))
     assert.equal(await links(knownRetired), 0)
     const remaining = await prisma.externalCalendarEventLink.findMany({ where: { connectionId: connection.id, providerEventId: null } })
     assert.deepEqual(new Set(remaining.map(({ id }) => id)), new Set([receiptFor(uncertain).id, receiptFor(uncertainRetired).id]))
@@ -761,7 +822,10 @@ test("Outlook settles a found receipt and continues exact exports when recovery 
     assert.deepEqual(await sync({ findExportIds: async () => completeLookup([
       [transactionFor(uncertain), "recovered-update"], [transactionFor(uncertainRetired), "recovered-retirement"],
     ]) }), done)
-    assert.deepEqual(new Set(mutations.slice(3).map((mutation) => mutation[2])), new Set(["recovered-update", "recovered-retirement"]))
+    assert.deepEqual(new Set(mutations.slice(3)), new Set([
+      ["update", providerCalendarId, "recovered-update", uncertain.startsAt],
+      ["delete", providerCalendarId, "recovered-retirement"],
+    ]))
     assert.equal(await links(uncertainRetired), 0)
   }))
 

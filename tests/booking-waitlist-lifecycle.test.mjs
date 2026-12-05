@@ -365,6 +365,7 @@ test("guest verification keeps its browser proof through the committed-receipt r
   const id = "123e4567-e89b-42d3-a456-426614174001"
   const offerExpiresAt = afterMinutes(5)
   const writes = []
+  const challenges = []
   const noticePath = `/appointment-waitlist/openings/${id}`
   const { requestWaitlistGuestCodeAction } = createCompiledModuleLoader(import.meta.url)(source, path, {
     "next/cache": {}, "next/navigation": {}, "next/server": { after() {} },
@@ -375,7 +376,12 @@ test("guest verification keeps its browser proof through the committed-receipt r
     "@/lib/booking-waitlist-management": {}, "@/lib/booking-waitlist": {},
     "@/lib/booking-waitlist-openings": { validWaitlistOpeningId: (value) => value === id, waitlistOpeningPath: () => noticePath },
     "@/lib/booking-waitlist-guest-proof": guestProof,
-    "@/lib/booking-waitlist-guest-verification": { issueWaitlistGuestVerification: async () => ({ offerExpiresAt }) },
+    "@/lib/booking-waitlist-guest-verification": {
+      issueWaitlistGuestVerification: async (openingId, browserToken) => {
+        challenges.push([openingId, browserToken])
+        return { offerExpiresAt }
+      },
+    },
     "@/lib/public-booking-url": {},
   })
   const form = new FormData()
@@ -385,6 +391,7 @@ test("guest verification keeps its browser proof through the committed-receipt r
   const [[name, token, settings]] = writes
   assert.equal(name, guestProof.waitlistGuestOpeningCookieName(id))
   assert.match(token, /^[0-9a-f]{64}$/)
+  assert.deepEqual(challenges, [[id, token]])
   assert.equal(settings.httpOnly, true)
   assert.equal(settings.path, noticePath)
   assert.deepEqual(settings.expires, afterMinutes(20))
@@ -512,7 +519,8 @@ test("the sweep settles in-flight withdrawals before reporting a pending-notice 
     bookingWaitlistOpeningNotice: {
       findMany: async ({ where }) => {
         if (where.withdrawn) return where.NOT ? [] : [{ id: "withdrawal" }]
-        throw selectionError
+        if (where.deliveryRetryAt === null) throw selectionError
+        return []
       },
     },
   }
@@ -527,6 +535,64 @@ test("the sweep settles in-flight withdrawals before reporting a pending-notice 
   await new Promise((resolve) => setImmediate(resolve))
   finishWithdrawal.resolve()
   assert.deepEqual(await outcome, { error: selectionError, withdrawalSettled: true })
+})
+
+test("a withdrawal lookup failure leaves release matching and opening delivery running", async () => {
+  const selectionError = new Error("withdrawal lookup failed")
+  const work = []
+  const db = {
+    mode: "FIRST_COME",
+    $transaction: async (run) => run(db),
+    bookingWaitlistCancellationRelease: {
+      findMany: async ({ where }) => where.nextAttemptAt === null ? [{ id: "release", practiceId: "practice" }] : [],
+      updateMany: async () => ({ count: 1 }),
+    },
+    bookingWaitlistOpeningNotice: {
+      findMany: async ({ where }) => {
+        if (where.withdrawn) throw selectionError
+        return where.deliveryRetryAt === null ? [{ id: "opening" }] : []
+      },
+    },
+  }
+  const { sweepDueWaitlistOffers } = await loadWaitlistSource("mail", mailDependencies(
+    db, async (_db, { id }) => {
+      work.push(id)
+      return { mode: "FIRST_COME", timedCandidates: [], notices: [] }
+    }, async () => {}, async (id) => { work.push(id) },
+  ))
+
+  await assert.rejects(sweepDueWaitlistOffers(), (error) => error === selectionError)
+  assert.deepEqual(work, ["release", "opening"])
+})
+
+test("independent due withdrawals and opening retries finish when other queue lookups fail", async () => {
+  const freshReleaseError = new Error("fresh release lookup failed")
+  const retryReleaseError = new Error("release retry lookup failed")
+  const freshOpeningError = new Error("fresh opening lookup failed")
+  const work = []
+  const db = {
+    bookingWaitlistCancellationRelease: { findMany: async ({ where }) => {
+      throw where.nextAttemptAt === null ? freshReleaseError : retryReleaseError
+    } },
+    bookingWaitlistOpeningNotice: {
+      findMany: async ({ where }) => {
+        if (where.withdrawn) return [{ id: "withdrawal" }]
+        if (where.deliveryRetryAt === null) throw freshOpeningError
+        return [{ id: "opening retry" }]
+      },
+    },
+  }
+  const { sweepDueWaitlistOffers } = await loadWaitlistSource("mail", mailDependencies(
+    db, async () => assert.fail("No release loaded"), async () => {}, async (id) => { work.push(id) },
+    async (ids) => { work.push(...ids); return [] },
+  ))
+
+  await assert.rejects(sweepDueWaitlistOffers(), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [freshReleaseError, retryReleaseError, freshOpeningError])
+    return true
+  })
+  assert.deepEqual(work.sort(), ["opening retry", "withdrawal"])
 })
 
 test("opening delivery finishes independent attempts and retry writes before reporting unrecoverable failures", async () => {
@@ -652,9 +718,10 @@ test("due notice retries and fresh notices each receive a turn under sustained b
 test("a stale worker cannot claim either channel until a delivery deferral is due", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
   const notice = { id: "notice", entryId: "entry", recipientEmail: email, recipientSmsPhone: phone,
-    emailSelected: true, deliveryRetryAt: afterMinutes(1), deliveryAttemptedAt: null, smsDeliveryAttemptedAt: null,
+    emailSelected: true, deliveryRetryAt: null, deliveryAttemptedAt: null, smsDeliveryAttemptedAt: null,
     entry: { practiceId: "practice", practiceClient: {} } }
   const attempted = []
+  let firstRead = true
   const db = {
     $transaction: async (run) => run(db), $queryRaw: async () => [],
     bookingWaitlistOpeningNotice: {
@@ -674,7 +741,15 @@ test("a stale worker cannot claim either channel until a delivery deferral is du
     "@/lib/auth-mail": { sendWaitlistOpeningEmail: async () => { attempted.push("email"); return { delivered: true } } },
     "@/lib/booking-waitlist-message-leave": { waitlistMessageLeaveUrl: () => "http://127.0.0.1:3000/leave" },
     "@/lib/booking-waitlist-openings": {
-      readCurrentWaitlistOpening: async () => ({ ...notice }), resolveWaitlistOpening: async () => true, waitlistOpeningPath: () => "/opening",
+      readCurrentWaitlistOpening: async () => {
+        const snapshot = { ...notice }
+        if (firstRead) {
+          firstRead = false
+          notice.deliveryRetryAt = afterMinutes(1)
+        }
+        return snapshot
+      },
+      resolveWaitlistOpening: async () => true, waitlistOpeningPath: () => "/opening",
     },
     "@/lib/booking-waitlist-release-policy": { hasAutomaticWaitlistRelease: () => false },
     "@/lib/booking-waitlist-sms": {

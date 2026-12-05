@@ -14,6 +14,7 @@ const EXPORT_BATCH_SIZE = 15
 const RECOVERY_LOOKUP_BUDGET_MS = 10_000
 const CREATE_UNCERTAIN = "CREATE_UNCERTAIN"
 const CREATE_RECONCILIATION = "CREATE_RECONCILIATION_REQUIRED"
+const SYNC_FAILED = "SYNC_FAILED"
 
 type FirstExportWindow = { startsAt: Date; endsAt: Date }
 
@@ -21,7 +22,7 @@ function canHaveUnacknowledgedCreate(lastErrorCode: string | null) {
   return lastErrorCode === CREATE_STARTING || lastErrorCode === CREATE_UNCERTAIN || lastErrorCode === CREATE_RECONCILIATION
 }
 
-/** Reserve one durable mapping per appointment before a Graph POST can be sent. */
+/** Reserve one mapping per appointment, using the current target for a first export. */
 async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: string, writableCalendarIds: string[], firstExportWindow: FirstExportWindow) {
   return prisma.$transaction(async (tx) => {
     const connection = await lockOutlookConnection(tx, key)
@@ -29,13 +30,14 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
     const canCreateNew = writableCalendarIds.includes(pinnedCalendarId)
     const candidates = await tx.$queryRaw<Array<{
       id: string; linkId: string | null; providerCalendarId: string | null; providerEventId: string | null;
-      lastErrorCode: string | null; linkUpdatedAt: Date | null; writable: boolean
+      lastErrorCode: string | null; linkUpdatedAt: Date | null; writable: boolean; usesSelectedCalendar: boolean
     }>>`
       WITH eligible AS NOT MATERIALIZED (
         SELECT e.id, l.id AS "linkId", l."providerCalendarId", l."providerEventId", l."lastErrorCode",
           l."updatedAt" AS "linkUpdatedAt", COALESCE(l."updatedAt", e."updatedAt") AS "eligibleSince",
           (l."lastErrorCode" IS NOT DISTINCT FROM ${CREATE_RECONCILIATION}) AS reconciliation,
-          CASE WHEN l.id IS NULL THEN ${canCreateNew}
+          mapping."usesSelectedCalendar",
+          CASE WHEN mapping."usesSelectedCalendar" THEN ${canCreateNew}
             ELSE l."providerCalendarId" IN (${Prisma.join(writableCalendarIds)}) END AS writable,
           (e.status = 'CANCELLED' OR a.status = 'CANCELLED' OR e."ownerUserId" IS DISTINCT FROM ${key.userId}
             OR a."therapistId" <> ${key.userId}) AS retired
@@ -43,6 +45,10 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
         JOIN "Appointment" a ON a."eventId" = e.id
         LEFT JOIN "ExternalCalendarEventLink" l
           ON l."calendarEventId" = e.id AND l."connectionId" = ${key.connectionId}
+        CROSS JOIN LATERAL (
+          SELECT (l."providerEventId" IS NULL AND l."lastPushedAt" IS NULL
+            AND (l."lastErrorCode" IS NULL OR l."lastErrorCode" = ${SYNC_FAILED})) AS "usesSelectedCalendar"
+        ) mapping
         WHERE (l.id IS NULL OR l.provider = 'OUTLOOK') AND ((
           e."ownerUserId" = ${key.userId} AND a."therapistId" = ${key.userId}
           AND e.status = 'CONFIRMED' AND a.status = 'CONFIRMED'
@@ -54,7 +60,7 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
             OR e."ownerUserId" IS DISTINCT FROM ${key.userId} OR a."therapistId" <> ${key.userId})
         ))
       )
-      SELECT id, "linkId", "providerCalendarId", "providerEventId", "lastErrorCode", "linkUpdatedAt", writable
+      SELECT id, "linkId", "providerCalendarId", "providerEventId", "lastErrorCode", "linkUpdatedAt", writable, "usesSelectedCalendar"
       FROM (
         (SELECT * FROM eligible WHERE writable ORDER BY reconciliation, "eligibleSince", id LIMIT ${EXPORT_BATCH_SIZE + 1})
         UNION ALL
@@ -68,6 +74,16 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
     const writable = candidates.filter((candidate) => candidate.writable)
     const blocked = writable.length < candidates.length
     const batch = writable.slice(0, EXPORT_BATCH_SIZE)
+    // A prior calendar may have returned to the catalog. Only mappings with no
+    // accepted or possibly dispatched create can follow the selected target.
+    const reboundIds = batch.flatMap(({ linkId, providerCalendarId, usesSelectedCalendar }) =>
+      linkId && usesSelectedCalendar && providerCalendarId !== pinnedCalendarId ? [linkId] : [])
+    if (reboundIds.length) {
+      await tx.externalCalendarEventLink.updateMany({
+        where: { id: { in: reboundIds } },
+        data: { providerCalendarId: pinnedCalendarId },
+      })
+    }
     const newLinks = batch.filter(({ linkId }) => !linkId).map(({ id }) => ({
       connectionId: connection.id, calendarEventId: id, provider: "OUTLOOK" as const, providerCalendarId: pinnedCalendarId,
     }))
@@ -80,8 +96,9 @@ async function reserveExportBatch(key: OutlookConnectionKey, pinnedCalendarId: s
     return {
       batch: batch.map((row) => {
         const mappingId = row.linkId ?? newIds.get(row.id)
-        if (!mappingId) throw new Error("The Outlook export mapping is missing.")
-        return { ...row, mappingId, calendarId: row.providerCalendarId ?? pinnedCalendarId }
+        const calendarId = row.usesSelectedCalendar ? pinnedCalendarId : row.providerCalendarId
+        if (!mappingId || !calendarId) throw new Error("The Outlook export mapping is missing.")
+        return { ...row, mappingId, calendarId }
       }),
       more: Boolean(next && !unselectedReconciliation),
       blocked,
@@ -355,7 +372,7 @@ async function settleExport({ key, pinnedCalendarId, calendarId, eventId, mappin
         && current.ownerUserId === key.userId && current.status === "CONFIRMED"
         && current.appointment?.therapistId === key.userId && current.appointment.status === "CONFIRMED"
     }
-    let lastErrorCode = "SYNC_FAILED"
+    let lastErrorCode = SYNC_FAILED
     if (outcome.status === "failed" && claim.operation === "create") {
       if (outcome.uncertainCreate) lastErrorCode = CREATE_UNCERTAIN
       // A definitive rejection leaves the same established export eligible even
