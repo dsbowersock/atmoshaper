@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type Page } from "@playwright/test"
+import { devices, expect, test, type Page, type Route } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
@@ -126,6 +126,19 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await paymentMode.selectOption("FULL_PREPAYMENT")
     await expect(main(page).getByLabel("Cancellation notice in hours")).toHaveCount(0)
     await expect(main(page).getByLabel("No-show grace in minutes")).toHaveCount(0)
+    const settingsUrl = new URL(settingsPath, baseURL).href
+    async function interruptSave(route: Route) {
+      if (route.request().method() === "POST") await route.abort("connectionreset")
+      else await route.fallback()
+    }
+    await page.route(settingsUrl, interruptSave)
+    try {
+      await savePolicy.click()
+      await expect(main(page).getByRole("alert").filter({ hasText: "The save could not be confirmed." })).toBeVisible()
+      await expect(paymentMode).toHaveValue("FULL_PREPAYMENT")
+    } finally {
+      await page.unroute(settingsUrl, interruptSave)
+    }
     await savePolicy.click()
     await expect(main(page).getByRole("status").filter({ hasText: "Booking payment policy saved." })).toBeVisible()
     await expect(paymentMode).toHaveValue("FULL_PREPAYMENT")

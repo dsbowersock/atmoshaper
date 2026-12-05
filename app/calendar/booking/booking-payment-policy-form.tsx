@@ -2,8 +2,9 @@
 
 import type { PracticeBookingPaymentMode } from "@prisma/client"
 import { CircleAlert, CircleCheck } from "lucide-react"
+import { unstable_rethrow } from "next/navigation"
 import { startTransition, useActionState, useState, type FormEvent } from "react"
-import { savePracticeBookingPaymentMode } from "@/app/calendar/actions/booking-prepayment"
+import { savePracticeBookingPaymentMode, type BookingPaymentPolicyResult } from "@/app/calendar/actions/booking-prepayment"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,7 +31,14 @@ export function BookingPaymentPolicyForm({
   const [grace, setGrace] = useState(String(cardTerms.graceMinutes ?? ""))
   const [waive, setWaive] = useState(waiveWaitlistBookingFees)
   const [showResult, setShowResult] = useState(true)
-  const [result, submit, pending] = useActionState(savePracticeBookingPaymentMode, { status: "idle" })
+  const [result, submit, pending] = useActionState<BookingPaymentPolicyResult, FormData>(async (previous, data) => {
+    try {
+      return await savePracticeBookingPaymentMode(previous, data)
+    } catch (error) {
+      unstable_rethrow(error)
+      return { status: "error", message: "The save could not be confirmed. Check your connection and try again." }
+    }
+  }, { status: "idle" })
   const error = result.status === "error"
 
   function submitPolicy(event: FormEvent<HTMLFormElement>) {
