@@ -8,7 +8,7 @@ import {
   attendeePaidClassForBuyer, classAttendeeSharePath, currentClassAttendeeSeller, isClassShareRecipient, loadClassAttendeeShare,
 } from "./class-attendee-service"
 import {
-  buildClassAttendeeCheckout, CLASS_GROUP_CHECKOUT_MS, classAttendeeCheckoutState, validClassGroupSeatPrice,
+  buildClassAttendeeCheckout, CLASS_ATTENDEE_CHECKOUT_PURPOSE, CLASS_GROUP_CHECKOUT_MS, classAttendeeCheckoutState, validClassGroupSeatPrice,
 } from "./class-group-checkout"
 import { ClassGroupError, verifiedClassSeller } from "./class-group-service"
 import { appointmentCheckoutAttemptId, STRIPE_SAFE_REPLAY_MS, stripeCheckoutId } from "./stripe-appointment-checkout"
@@ -142,12 +142,36 @@ export async function reconcileClassAttendeeCheckout(
   return session
 }
 
-/** Browser return may identify an unknown session, but only Stripe can settle it. */
+/** Find a unique original session; absence or an incomplete lookup cannot release a seat. */
+async function findClassAttendeeSession(stripe: Stripe, attempt: CalendarClassAttendeeAttempt, stripeAccount: string) {
+  // Allow modest clock skew around the recorded dispatch. The request fixes its own expiry.
+  const created = { gte: Math.floor(+attempt.dispatchStartedAt / 1000) - 60, lte: Math.ceil(+attempt.expiresAt / 1000) }
+  let cursor: string | undefined
+  let sessionId: string | undefined
+  for (let page = 0; page < 2; page++) {
+    const result = await stripe.checkout.sessions.list({ created, limit: 100, starting_after: cursor }, { stripeAccount })
+    for (const session of result.data) {
+      if (session.client_reference_id !== attempt.id || session.metadata?.attempt_ref !== attempt.id
+        || session.metadata.purpose !== CLASS_ATTENDEE_CHECKOUT_PURPOSE) continue
+      if (sessionId || !stripeCheckoutId(session.id)) return
+      sessionId = session.id
+    }
+    if (!result.has_more) return sessionId
+    cursor = result.data.at(-1)?.id
+    if (!stripeCheckoutId(cursor)) return
+  }
+}
+
+/** A browser return or merchant lookup may identify a session; only its canonical read can settle it. */
 export async function refreshClassAttendeeShare(share: Share, candidate?: string) {
   const config = appointmentStripeConfig()
   const attempt = share.attempts[0]
-  const sessionId = attempt?.sessionId || candidate
-  if (attempt?.status !== "PENDING" || !config || !stripeCheckoutId(sessionId) || !sessionId) return
+  if (attempt?.status !== "PENDING" || !config || share.group.livemode !== config.livemode) return
+  let sessionId = attempt.sessionId || candidate
+  if (!sessionId && +attempt.expiresAt <= Date.now()) {
+    sessionId = await findClassAttendeeSession(config.stripe, attempt, share.group.merchantAccountId)
+  }
+  if (!stripeCheckoutId(sessionId) || !sessionId) return
   return reconcileClassAttendeeCheckout(config.stripe, config.livemode, {
     orderId: attempt.id, sessionId, merchantAccountId: share.group.merchantAccountId,
   })

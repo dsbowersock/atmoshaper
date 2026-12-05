@@ -269,3 +269,60 @@ test("a sessionless attendee checkout stops replay at the safe age and can still
   assert.equal(attempt.sessionId, sessionId)
   assert.deepEqual(enrollments, [{ classId: "class", attendeeShareId: shareId, attendeeName: attendee.name }])
 })
+
+test("an expired attendee checkout can recover the original missing session through the connected merchant", async (t) => {
+  const { attendeePayment, attendeeService, checkout, calls, attempt, session, enrollments } = await classCheckoutFixture()
+  t.mock.timers.enable({ apis: ["Date"], now: attempt.dispatchStartedAt })
+  const firstPageId = "cs_test_NotThisShare"
+  const pages = []
+  checkout.list = async (params, options) => {
+    assert.equal(options.stripeAccount, account)
+    assert.equal(params.limit, 100)
+    assert.deepEqual(params.created, { gte: Math.floor(+attempt.dispatchStartedAt / 1000) - 60, lte: Math.ceil(+attempt.expiresAt / 1000) })
+    pages.push(params.starting_after)
+    return params.starting_after === firstPageId
+      ? { data: [session(attempt, "class_attendee_v1", "expired")], has_more: false }
+      : { data: [session(attempt, "class_group_v1", "expired", firstPageId)], has_more: true }
+  }
+  checkout.retrieve = async (id, params, options) => {
+    calls.push(["retrieve", id])
+    assert.equal(options.stripeAccount, account)
+    assert.deepEqual(params.expand, ["payment_intent"])
+    return session(attempt, "class_attendee_v1", "expired", id)
+  }
+  const refresh = async () => attendeePayment.refreshClassAttendeeShare(await attendeeService.loadClassAttendeeShare(shareId, "buyer"))
+
+  await refresh()
+  assert.deepEqual(pages, [])
+  t.mock.timers.setTime(+attempt.expiresAt)
+  await refresh()
+  assert.deepEqual(pages, [undefined, firstPageId])
+  assert.deepEqual(calls, [["retrieve", sessionId]])
+  assert.equal(attempt.status, "EXPIRED")
+  assert.equal(attempt.sessionId, sessionId)
+  assert.deepEqual(enrollments, [])
+})
+
+test("a missing, ambiguous, or incomplete merchant result holds the attendee seat", async (t) => {
+  for (const outcome of ["missing", "ambiguous", "incomplete"]) {
+    await t.test(outcome, async (t) => {
+      const { attendeePayment, attendeeService, checkout, calls, attempt, session } = await classCheckoutFixture()
+      t.mock.timers.enable({ apis: ["Date"], now: attempt.expiresAt })
+      const original = session(attempt, "class_attendee_v1", "expired")
+      const alternate = session(attempt, "class_attendee_v1", "expired", "cs_test_AnotherSession")
+      let reads = 0
+      checkout.list = async (params) => {
+        reads++
+        if (outcome === "missing") return { data: [], has_more: false }
+        if (outcome === "ambiguous") return { data: [original, alternate], has_more: false }
+        return { data: params.starting_after ? [session(attempt, "class_group_v1", "expired", alternate.id)] : [original], has_more: true }
+      }
+
+      await attendeePayment.refreshClassAttendeeShare(await attendeeService.loadClassAttendeeShare(shareId, "buyer"))
+      assert.equal(reads, outcome === "incomplete" ? 2 : 1)
+      assert.deepEqual(calls, [])
+      assert.equal(attempt.status, "PENDING")
+      assert.equal(attempt.sessionId, null)
+    })
+  }
+})

@@ -37,8 +37,10 @@ export default async function ClassSharePage({ params, searchParams }: {
   let share = await loadClassAttendeeShare(shareId, userId)
   if (!share) return unavailable
   const candidate = (await searchParams).session_id
+  const pendingAttempt = share.attempts[0]
   let verificationUnavailable = false
-  if (share.attempts[0]?.status === "PENDING" && (share.attempts[0].sessionId || typeof candidate === "string")) {
+  if (pendingAttempt?.status === "PENDING"
+    && (pendingAttempt.sessionId || typeof candidate === "string" || +pendingAttempt.expiresAt <= Date.now())) {
     try {
       await refreshClassAttendeeShare(share, typeof candidate === "string" ? candidate : undefined)
       share = await loadClassAttendeeShare(shareId, userId)
