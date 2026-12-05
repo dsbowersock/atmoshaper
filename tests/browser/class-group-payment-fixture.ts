@@ -47,6 +47,7 @@ export async function startClassGroupPaymentFixture() {
   const accountId = "acct_Class" + randomUUID().replaceAll("-", "")
   const sellerIdentityKey = createHash("sha256").update(JSON.stringify([accountId, classSeller, statement])).digest("hex")
   const checkouts = new Map<string, Checkout>()
+  const createResponses = new Map<string, ReturnType<typeof session>>()
   let issue: unknown
   let lostFirstReply = false
 
@@ -96,14 +97,19 @@ export async function startClassGroupPaymentFixture() {
         if (!known && (!Number.isInteger(expiresAt) || expiresAt < fixtureNow() / 1000 + 29 * 60)) {
           throw new Error("Checkout expires too early.")
         }
-        if (!known) checkouts.set(id, { id, orderId, purpose, expiresAt, amount: 1500 * quantity,
-          returnPath: receipt!.slice(origin.length) + "?session_id=" + id, status: "open", requestParameters })
+        if (!known) {
+          const checkout: Checkout = { id, orderId, purpose, expiresAt, amount: 1500 * quantity,
+            returnPath: receipt!.slice(origin.length) + "?session_id=" + id, status: "open", requestParameters }
+          checkouts.set(id, checkout)
+          // Stripe replays the original POST result even after later reads or operations expire the session.
+          createResponses.set(id, session(checkout))
+        }
         if (!lostFirstReply) {
           lostFirstReply = true
-          // Stripe committed the session before the caller could save its ID.
+          // Inject a transport failure after recording Stripe’s successful create response.
           return reply({ error: { type: "api_error", message: "Synthetic lost Checkout response." } }, 503)
         }
-        return reply(session(checkouts.get(id)!))
+        return reply(createResponses.get(id)!)
       }
       const [, id, action] = /^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/.exec(pathname) || []
       const checkout = checkouts.get(id)

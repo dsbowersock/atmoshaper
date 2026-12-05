@@ -3,6 +3,7 @@ import { devices, expect, test, type Page } from "@playwright/test"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { startSoloPracticePaymentFixture } from "./solo-practice-switch-payment"
 
@@ -34,10 +35,6 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     "Requires a disposable Browser-QA database and the loopback Stripe fixture.")
   if (!baseURL) throw new Error("Deposit QA requires the loopback browser base URL.")
   test.setTimeout(210_000)
-  const payments = await startSoloPracticePaymentFixture(new Map([
-    [2000, remainingAtVisit + " $52.00"], [2400, remainingAtVisit + " $48.00"],
-  ]))
-  if (!payments) throw new Error("Deposit QA requires the loopback Stripe fixture.")
   const id = "stripe-deposit-" + randomUUID()
   const [owner, buyer, other] = ["owner", "buyer", "other"].map((role) => ({
     id: id + "-" + role, email: id + "-" + role + "@example.invalid", name: "Synthetic deposit " + role, authSessionVersion: 0,
@@ -47,10 +44,7 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
   const settingsPath = "/calendar/booking?practice=" + id
   const bookingPath = "/book/" + id
   const profile = { ...devices[isMobile ? "Pixel 7" : "Desktop Chrome"], locale: "en-US", timezoneId: "UTC", baseURL }
-  const customer = await browser.newContext(profile)
-  const otherCustomer = await browser.newContext(profile)
-  const client = await customer.newPage()
-  const stale = await otherCustomer.newPage()
+  const resources: { close(): Promise<unknown> }[] = []
   const actors = [owner, buyer, other]
   const userIds = actors.map(({ id }) => id)
 
@@ -74,13 +68,25 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     }
   }
 
-  async function openStripe(button = "Pay deposit with Stripe") {
-    await main(client).getByRole("button", { name: button }).click()
-    await expect(client).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/)
-    return client.url()
-  }
+  await withBrowserFixtureCleanup(async () => {
+    const payments = await startSoloPracticePaymentFixture(new Map([
+      [2000, remainingAtVisit + " $52.00"], [2400, remainingAtVisit + " $48.00"],
+    ]))
+    if (!payments) throw new Error("Deposit QA requires the loopback Stripe fixture.")
+    resources.push(payments)
+    const customer = await browser.newContext(profile)
+    resources.push(customer)
+    const otherCustomer = await browser.newContext(profile)
+    resources.push(otherCustomer)
+    const client = await customer.newPage()
+    const stale = await otherCustomer.newPage()
 
-  try {
+    async function openStripe(button = "Pay deposit with Stripe") {
+      await main(client).getByRole("button", { name: button }).click()
+      await expect(client).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/)
+      return client.url()
+    }
+
     await prisma.$transaction([
       ...actors.map((actor) => prisma.user.create({
         data: { ...actor, emailVerified: new Date(),
@@ -158,21 +164,31 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await expect(client).toHaveURL(/\/calendar\/appointment-payments\?appointment=/)
     const percentagePaymentPath = client.url()
     expect(percentagePaymentPath).not.toBe(fixedPaymentPath)
+    const receiptId = new URL(percentagePaymentPath).searchParams.get("appointment")
+    if (!receiptId) throw new Error("Expected the percentage deposit appointment.")
+    const deposit = () => prisma.appointment.findUniqueOrThrow({
+      where: { id: receiptId, practiceId: id },
+      select: { status: true, bookingGroup: { select: { prepayment: { select: { state: true } } } },
+        stripePayment: { select: { paidAt: true, paymentIntentId: true } } },
+    })
     await stale.goto(percentagePaymentPath)
     await expect(stale.getByText("This page could not be found.", { exact: true })).toBeVisible()
     await expect(main(stale).getByRole("button", { name: "Pay deposit with Stripe" })).toHaveCount(0)
     const secondCheckout = await openStripe()
     await expect(client.getByText(remainingAtVisit + " $48.00")).toBeVisible()
     await payments.notifyCheckout(client, secondCheckout, "paid", false)
+    await expect(deposit()).resolves.toEqual({ status: "REQUESTED", bookingGroup: { prepayment: { state: "AWAITING_PAYMENT" } },
+      stripePayment: { paidAt: null, paymentIntentId: null } })
     const unconfirmedReceipt = await client.request.get(percentagePaymentPath)
     expect(await unconfirmedReceipt.text()).not.toContain("Stripe confirmed a deposit of")
     await client.getByRole("button", { name: "Pay deposit $24.00" }).click()
     await expect(main(client).getByText("Stripe confirmed a deposit of $24.00 to Synthetic Solo Checkout.", { exact: false })).toBeVisible()
     await expect(main(client).getByText("Your booking is confirmed.")).toBeVisible()
+    await expect(deposit()).resolves.toEqual({ status: "CONFIRMED", bookingGroup: { prepayment: { state: "CONFIRMED" } },
+      stripePayment: { paidAt: expect.any(Date), paymentIntentId: expect.stringMatching(/^pi_/) } })
     await payments.notifyCheckout(client, secondCheckout, "paid")
     expect(payments.checkoutCount()).toBe(2)
 
-    const receiptId = new URL(percentagePaymentPath).searchParams.get("appointment")
     const calendarPath = `/calendar?practice=${id}&date=${date}&view=agenda`
     await page.goto(calendarPath)
     await expect(main(page).getByText(buyer.name, { exact: false }).first()).toBeVisible()
@@ -198,20 +214,15 @@ test("Stripe deposits freeze the quote and reconcile checkout returns, failure, 
     await expect(main(client).getByText("This appointment was canceled.")).toBeVisible()
     await expect(main(client).getByText("Stripe confirmed a deposit of $24.00 to Synthetic Solo Checkout.", { exact: false })).toBeVisible()
     await expect(main(client).getByText("$48.00", { exact: true })).toBeVisible()
-  } finally {
-    await Promise.all([customer.close(), otherCustomer.close()])
-    try {
-      await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: id } } } })
-      await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: id } } })
-      await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId: id } } })
-      await prisma.calendarEvent.deleteMany({ where: { practiceId: id } })
-      await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: id } })
-      await prisma.practice.deleteMany({ where: { id } })
-      await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
-      await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    } finally {
-      await payments.close()
-    }
-  }
+  }, () => resources, async () => {
+    await prisma.appointmentStripeCheckoutAttempt.deleteMany({ where: { payment: { appointment: { practiceId: id } } } })
+    await prisma.appointmentStripePayment.deleteMany({ where: { appointment: { practiceId: id } } })
+    await prisma.bookingPrepayment.deleteMany({ where: { bookingGroup: { practiceId: id } } })
+    await prisma.calendarEvent.deleteMany({ where: { practiceId: id } })
+    await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: id } })
+    await prisma.practice.deleteMany({ where: { id } })
+    await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
+    await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+  })
 })

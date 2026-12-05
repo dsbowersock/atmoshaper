@@ -17,7 +17,10 @@ const session = {
 }
 
 test("one checkout charges the verified seller for all named seats without sending attendee data", () => {
-  const checkout = buildClassGroupCheckout(order, "https://booking.example.invalid")
+  const attendeeNames = ["Synthetic Attendee Cedar", "Synthetic Attendee Quartz", "Synthetic Attendee Nimbus"]
+  const checkout = buildClassGroupCheckout({ ...order, attendeeNames }, "https://booking.example.invalid")
+  const request = JSON.stringify(checkout)
+  for (const name of attendeeNames) assert.equal(request.includes(name), false)
   assert.deepEqual(checkout.options, { stripeAccount: account, idempotencyKey: "class_group_checkout_" + id })
   assert.deepEqual(checkout.params.line_items, [{
     quantity: 3,

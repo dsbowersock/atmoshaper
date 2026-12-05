@@ -179,6 +179,13 @@ test("each class attendee pays their own held share and verified expiry releases
     originalCheckout.status = "paid"
     originalCheckout.amountReceived = 3000
     expect((await payments.deliver(page, originalCheckout, "checkout.session.completed")).status()).toBe(503)
+    const originalAttempt = await prisma.calendarClassAttendeeAttempt.findUniqueOrThrow({
+      where: { id: originalCheckout.orderId },
+      select: { status: true, paidAt: true, paymentIntentId: true,
+        share: { select: { attendeeName: true, enrollment: { select: { id: true } } } } },
+    })
+    expect(originalAttempt).toEqual({ status: "PENDING", paidAt: null, paymentIntentId: null,
+      share: { attendeeName: recipients[0], enrollment: null } })
 
     // A disabled merchant can still reconcile its original attested transaction.
     await prisma.practiceStripeMerchant.update({ where: { practiceId }, data: { collectionEnabled: false } })
@@ -211,15 +218,16 @@ test("each class attendee pays their own held share and verified expiry releases
     // Both expired links may retry, but only one can acquire the last seat.
     await second.reload()
     await Promise.all([second, third].map((client) => client.getByRole("button", { name: "Retry payment" }).click()))
-    await expect.poll(async () => (
-      await Promise.all([second, third].map(async (client) => await client.getByRole("heading", { name: "Pay $15.00" }).isVisible()
-        || await client.getByText("This class is full. No payment was collected.").isVisible()))
-    ).every(Boolean)).toBe(true)
-    expect(payments.checkouts.size).toBe(3)
+    await expect.poll(() => payments.checkouts.size).toBe(3)
     const retry = [...payments.checkouts.values()][2]
     expect(retry.id).not.toBe(failed.id)
-    const retryOwner = retry.returnPath.startsWith(secondPath + "?") ? second : third
+    const retryPath = new URL(retry.returnPath, baseURL).pathname
+    expect([secondPath, thirdPath]).toContain(retryPath)
+    const retryOwner = retryPath === secondPath ? second : third
     const other = retryOwner === second ? third : second
+    await expect(retryOwner.getByRole("heading", { name: "Pay $15.00", exact: true })).toBeVisible()
+    await expect(other.getByText("This class is full. No payment was collected.", { exact: true })).toBeVisible()
+    expect(payments.checkouts.size).toBe(3)
     retry.status = "paid"
     expect((await payments.deliver(page, retry, "checkout.session.completed")).status()).toBe(204)
     await retryOwner.goto(retry.returnPath)

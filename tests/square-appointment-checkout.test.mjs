@@ -460,6 +460,9 @@ function squareServiceFixture({ sale = {}, paymentHold, creditRedemption, giftCe
           assert.ok(state.commits.at(-1).dispatchStartedAt instanceof Date)
           assert.equal(body.idempotency_key, state.row.id)
           if (giftCents) assert.equal(body.order.line_items[0].base_price_money.amount, consent.amountCents - giftCents)
+          if (paymentHold?.policyVersion === prepayment.BOOKING_DEPOSIT_POLICY) {
+            assert.equal(body.order.line_items[0].base_price_money.amount, hold.amountCents)
+          }
           if (state.lostReply) throw new Error("ambiguous reply")
           return { payment_link: link }
         }
@@ -978,9 +981,10 @@ test("Square deposit checkout charges the held portion and settles the original 
   assert.equal(state.hold.state, "AWAITING_PAYMENT")
   assert.equal(await open(), hostedUrl)
   merchant.locationId = "replacement-location"
+  state.paymentStatus = "COMPLETED"
   await webhook({ paymentId: payment.id, eventId: "deposit-wrong-location", locationId: merchant.locationId })
   assert.equal(state.row.paidAt, null)
-  state.paymentStatus = "COMPLETED"
+  assert.equal(state.hold.state, "AWAITING_PAYMENT")
   await webhook({ paymentId: payment.id, eventId: "deposit-paid", locationId: operation.locationId })
   assert.equal(state.hold.state, "CONFIRMED")
   assert.equal(state.row.paymentId, payment.id)
