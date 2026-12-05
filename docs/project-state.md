@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 5 completed ninth scoped review and corrections
+
+CodeRabbit verified 80 paths on `46656d90` across three complete publications, including all 23 previous correction files. Strict replay left 32 paths awaiting completed review on that head. Exact Codex, required `qa`, all hosted browser lanes, Android, and 38 additional desktop and mobile checks passed. [CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198657062) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47446115360)
+
+Combined source `67b8f24c` applies 48 findings across linked booking permissions and deadlines, replacement notice consent, waitlist delivery, Outlook routing, migrations, and browser fixture coverage. The combined suite passed 225 focused checks. Separate disposable PostgreSQL verification passed the 20 database-gated cases and proved all 124 migrations. Forty desktop and mobile cases passed with the revised fixtures on the preceding verified Browser QA runtime. Current-head review and hosted verification continue. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#ninth-scoped-coderabbit-review)
+
+PR #237 remains draft. The owner completed Azure account signup. The approved Outlook test app registration and real isolated calendar verification are in progress. Apple account recovery, Google Actions Center Sandbox access, Meta test access, and assisted-booking partner setup are still pending. [Provider requirements](superpowers/plans/2026-12-03-spec-178-integration.md#provider-verification-dependencies)
+
 ## December 4 completed eighth scoped review and corrections
 
 CodeRabbit finished both numbered publications and verified 80 paths at `9c3678b0`. Complete-publication coverage left 89 outstanding paths on that head. Codex, required `qa`, all four hosted browser lanes, and both Android jobs passed. The verified build also passed 42 targeted desktop and mobile cases in isolated local fixtures. [Review](https://github.com/dsbowersock/atmoshaper/pull/237#pullrequestreview-6198064703) · [CI](https://github.com/dsbowersock/atmoshaper/actions/runs/47437116934)
