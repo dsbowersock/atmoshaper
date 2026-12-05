@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## PR #237 revised release scope
+
+The owner selected an Instagram profile link for #234 and deferred #232 until Apple restores account access. #233 resumes once five participating Maps listings are available. #236 resumes when a practice selects an outside assisted-booking service. The approved first-party Book, Request, and Call behavior stays in the release. The exact `37d1d9ba` social booking acceptance passed on desktop and mobile. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237)
+
+The review recorded import email recovery in #240 after 17 focused checks and the separately run PostgreSQL reservation-lock check passed. The package reassignment policy moved to #239 after all 26 departure tests passed. Local integration `4e5efb37` recovers the class payment outcome using a positively matched Stripe session and passed all 19 focused checkout checks. #241 tracks verified no-session checkout failure. The owner approved guest-requested recovery through the email already on the booking. [Review follow-ups](superpowers/plans/2026-12-03-spec-178-integration.md#pr-237-release-scope-and-final-review)
+
+Integration `6cd96d5d` keeps the expired credential unusable for booking access and sends a fresh, short-lived link only to the current saved recipient. A final delivery fence rechecks the appointment and recipient after the mail quota check. The isolated correction passed 101 focused tests, TypeScript, and scoped lint. Desktop and mobile CI now exercise the recovery form and the existing booking journey. [Guest recovery review](https://github.com/dsbowersock/atmoshaper/pull/237#discussion_r4805882664)
+
 ## December 5 tenth review corrections
 
 Combined source `f2cb90f2` preserves approved ordinary appointments after a separately declined service, keeps linked and paid groups atomic, separates repeated unassigned clock times, and enforces current catalog, terms, and client eligibility on the legacy booking action. Thirty source and fixture paths integrate the 35 verified review findings and the independently reproduced roster locator failure. The combined focused suite passed 389 checks, with 19 Outlook checks covered separately on disposable PostgreSQL. The revised fixtures passed 34 desktop and mobile cases, and the application build, TypeScript, scoped lint, and Prisma validation passed. [Correction evidence](superpowers/plans/2026-12-03-spec-178-integration.md#tenth-review-corrections)

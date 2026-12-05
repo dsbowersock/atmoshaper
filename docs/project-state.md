@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## PR #237 release scope and review follow-ups
+
+PR #237 includes the accepted Instagram profile-link route for #234. Desktop and mobile verified the copied link, service selection, current availability and terms, and Calendar source attribution. Outlook #231 passed on the approved isolated calendar. Apple #232, Google #233, and outside assisted booking #236 remain open under #178 and can proceed after the PR. Publishing a customer-facing social link uses the separately approved live destination. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Release scope](superpowers/plans/2026-12-03-spec-178-integration.md#pr-237-release-scope-and-final-review)
+
+Import email recovery and concurrent-package reassignment are tracked in #240 and #239. The class checkout correction uses a positively matched Stripe session and preserves the seat when provider evidence is inconclusive. #241 tracks verified no-session failures. The approved guest-requested recovery sends a short-lived link only to the saved inbox and verifies the recipient again before dispatch. The combined corrections are ready for exact Codex, CodeRabbit, and hosted CI verification. [Checkout follow-up](https://github.com/dsbowersock/atmoshaper/issues/241)
+
 ## December 5 approved Outlook acceptance
 
 The approved personal Outlook connection passed #231. Private busy time blocked the exact public booking interval and appeared as Outlook busy in staff Calendar. A generic appointment exported to the isolated calendar, retained its external event identity when staff moved it, and was removed on cancellation. Disconnect cleared stored authorization and imported intervals. A later local booking created no Outlook export. The isolated calendar was emptied at teardown. [Acceptance evidence](superpowers/plans/2026-12-03-spec-178-integration.md#approved-outlook-acceptance)

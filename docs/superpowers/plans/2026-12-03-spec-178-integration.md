@@ -2,6 +2,15 @@
 
 [Specification #178](https://github.com/dsbowersock/atmoshaper/issues/178) owns the acceptance criteria. The integration branch `codex/spec-178` started from verified GitHub `main` at `dc1b0b3079f5227444f11a68807a250cf7b25e67`. It then incorporated main commit `36b3deac4f12c48c746e93267f87cfef13dff094`, which introduced the isolated offline browser job and the trusted review-coverage workflow.
 
+## PR #237 release scope and final review
+
+- #234 uses a standard Instagram profile link to the AtmoShaper public booking page. The exact `37d1d9ba` desktop and mobile artifact passed both social-link cases, including selected service, current availability and terms, and staff attribution. Publishing and checking the actual profile link is release setup for the approved live destination.
+- #232 resumes after Apple account access is restored and an isolated calendar and revocable test credential are available. #233 resumes when at least five participating practices with Google Maps listings are ready. #236 resumes when a practice selects an outside service it wants to use. All three issues remain open.
+- An import email claim stays in place when delivery is uncertain. #240 tracks recovery using an approved mail transport that can deduplicate or verify acceptance. Standalone handoffs preserve linked visits and accepted payment terms. #239 tracks coordinated reassignment and the client approval policy.
+- Add guest-requested link recovery for the email recorded for the booking. Preserve signed expiry and appointment scope. Use inert mail to verify correct recovery and denial for a changed recipient or booking, and apply the existing request limits.
+- Recover a class attendee payment only with a Stripe Checkout session positively matched to the original attempt and merchant. The canonical provider result remains the authority for the seat. #241 tracks the case where a Checkout session cannot be found and the original request needs authoritative reconciliation.
+- Verify the focused corrections, then publish one bounded correction range for Codex, CodeRabbit, and hosted CI. Verify the recorded range and exact PR head before marking the PR ready. Merge and publication require their own approval.
+
 ## Implementation order
 
 - Start with waitlist entry (#179), preview and import (#226), and booking self-service (#211) in separate worktrees. Move #180, #227, and #212 forward as those changes are integrated. These paths converge for the synthetic solo-practice switch (#228).
