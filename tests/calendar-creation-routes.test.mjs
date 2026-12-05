@@ -26,7 +26,77 @@ function exportedActionBody(source, name) {
   return source.slice(start, next === -1 ? source.length : next)
 }
 
+/** Exercise the actual review action with both linked reservations locked. */
+async function linkedRequestReviewFixture(role, afterFinalConflict = () => {}) {
+  const startsAt = new Date("2030-01-02T14:00:00Z")
+  const endsAt = new Date("2030-01-02T14:30:00Z")
+  const rows = ["therapist-1", "therapist-2"].map((therapistId, index) => ({
+    id: `appointment-${index}`, eventId: `event-${index}`, therapistId, practiceId: "practice", practiceClientId: "client",
+    bookingGroupId: "couples", bookingGroupOrder: index, status: "REQUESTED", startsAt, endsAt,
+    event: { startsAt, endsAt, resourceBookings: [{ resourceId: "room", startsAt, endsAt }] },
+    practice: { slug: "practice", timezone: "UTC" }, practiceClient: { userId: "buyer" },
+    bookingGroup: { couplesBooking: true },
+  }))
+  const writes = []
+  const record = (resource) => async ({ where, data }) => writes.push([resource, where.id, data.status])
+  const tx = {
+    appointment: { findFirst: async ({ where }) => ({ id: where.id, fixedLocationId: "venue" }), update: record("appointment") },
+    calendarEvent: { update: record("event") },
+    calendarResource: { findFirst: async () => ({ id: "room" }) },
+    bookingGroup: { update: record("group") },
+  }
+  const noOp = async () => {}
+  let conflictsChecked = 0
+  const deps = {
+    currentUserId: async () => rows[0].therapistId,
+    assertCalendarDatabaseReady: noOp, fieldString: (form, key) => form.get(key),
+    prisma: { appointment: { findUnique: async () => rows[0], findMany: async () => rows }, $transaction: async (work) => work(tx) },
+    canAccessAppointmentPilotRecord: () => true, isAppointmentPilotPractice: () => false, STAFF_ROLES: ["OWNER", "THERAPIST"],
+    assertPracticeAccess: async () => ({ role }), assertCalendarLocationChange: async () => ({ role }),
+    lockPractitionerCalendar: noOp, lockCalendarOperatorAccess: async () => ({ role }),
+    sweepAppointmentSchedulingPrepayments: noOp, lockAppointmentSchedulingBusySources: noOp, lockAppointmentSchedulingRows: noOp,
+    assertProviderAvailability: noOp, assertNoCalendarEventConflict: noOp,
+    assertNoResourceWindowConflict: async () => {
+      conflictsChecked++
+      if (conflictsChecked === rows.length) afterFinalConflict(startsAt)
+    },
+    captureWaitlistCancellationRelease: async () => [], queueWaitlistCancellationRelease: async () => null,
+    closeConfirmedBookingWaitlistEntries: noOp, writeCalendarAuditAndNotifications: noOp,
+    pushCalendarEventToGoogleBestEffort: noOp, revalidateCalendarRoutes: noOp, redirect: noOp,
+  }
+  const action = exportedActionBody(await readFile("app/calendar/actions/events.ts", "utf8"), "updateAppointmentRequestStatus")
+  const { updateAppointmentRequestStatus } = createCompiledModuleLoader(import.meta.url)(
+    `import { ${Object.keys(deps).join(", ")} } from "calendar-request-fixture"\n${action}`,
+    "appointment-request-action.ts", { "calendar-request-fixture": deps },
+  )
+  return { writes, async review(status) {
+    const form = new FormData()
+    form.set("appointmentId", rows[0].id)
+    form.set("status", status)
+    return updateAppointmentRequestStatus(form)
+  } }
+}
+
 describe("calendar creation route wiring", () => {
+  it("keeps a therapist from confirming or declining a linked reservation for someone else", async () => {
+    for (const status of ["CONFIRMED", "CANCELLED"]) {
+      const { review, writes } = await linkedRequestReviewFixture("THERAPIST")
+      await assert.rejects(review(status), /only review requests for your own schedule/)
+      assert.deepEqual(writes, [])
+    }
+  })
+
+  it("checks the linked reservation start after the last availability check", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-01-02T13:59:59Z") })
+    const open = await linkedRequestReviewFixture("OWNER")
+    await open.review("CONFIRMED")
+    assert.deepEqual(open.writes.map(([resource]) => resource), ["group", "event", "appointment", "event", "appointment"])
+
+    const elapsed = await linkedRequestReviewFixture("OWNER", (startsAt) => t.mock.timers.setTime(+startsAt))
+    await assert.rejects(elapsed.review("CONFIRMED"), /no longer available for review/)
+    assert.deepEqual(elapsed.writes, [])
+  })
+
   it("ships dedicated pages for every planned calendar creation flow", async () => {
     const pages = await Promise.all(requiredCalendarRoutes.map((file) => readFile(file, "utf8")))
     const combined = pages.join("\n")

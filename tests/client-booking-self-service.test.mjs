@@ -130,7 +130,7 @@ test("an eligible waitlist replacement stays visible after a full page of mobile
   assert.deepEqual(queries, [{ cursor: undefined, skip: undefined }, { cursor: { id: "mobile-19" }, skip: 1 }])
 })
 
-test("confirmation retains the later SMS withdrawal across a pending replacement", async (t) => {
+test("a pending replacement preserves the newest consent and keeps a source that has started", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now })
   const practice = { id: booking.practiceId, bookingPolicy: { enabled: true } }
   const row = { ...booking, startsAt, endsAt: new Date(+startsAt + 30 * 60_000), practice, therapistId: "provider",
@@ -142,16 +142,27 @@ test("confirmation retains the later SMS withdrawal across a pending replacement
   const replacement = { ...row, id: "replacement", eventId: "replacement-event", bookingGroupId: "pending", bookingGroupOrder: 0, bookingGroup: group,
     noticeChannel: "NONE", noticeSmsPhone: null, noticePreferenceAt: new Date(+now + 1000) }
   const updatedPreferences = []
+  const eventUpdates = []
   const move = { originalAppointmentId: source.id, bookingGroup: group }
   const db = {
+    $transaction: async (work) => work(db),
     $queryRaw: async () => [], appointment: {
       findFirst: async ({ where }) => where.id === source.id ? source : replacement,
-      findMany: async () => [replacement], update: async ({ data }) => updatedPreferences.push(data), updateMany: async () => {},
+      findMany: async () => [replacement],
+      aggregate: async ({ where }) => {
+        assert.deepEqual(where, { practiceId: booking.practiceId, practiceClientId: booking.practiceClientId })
+        return { _max: { noticePreferenceAt: new Date(Math.max(+source.noticePreferenceAt, +replacement.noticePreferenceAt)) } }
+      },
+      update: async ({ where, data }) => {
+        Object.assign(where.id === source.id ? source : replacement, data)
+        updatedPreferences.push(data)
+      },
+      updateMany: async () => {},
     },
-    bookingReplacement: { findUnique: async () => move }, calendarEvent: { updateMany: async () => {} },
+    bookingReplacement: { findUnique: async () => move }, calendarEvent: { updateMany: async ({ where }) => eventUpdates.push(where) },
     calendarResourceBooking: { deleteMany: async () => {} }, practiceMembership: { findMany: async () => [] },
   }
-  const { confirmClientBookingReplacement, getBookingReplacementSource } = await loadClientBookings(db)
+  const { confirmClientBookingReplacement, getBookingReplacementSource, setClientAppointmentNoticeChoice } = await loadClientBookings(db)
   const revision = async (appointmentId) => (await getBookingReplacementSource({ appointmentId, userId: "buyer" })).model.revision
   move.originalRevision = await revision(source.id)
   move.replacementRevision = await revision(replacement.id)
@@ -162,6 +173,30 @@ test("confirmation retains the later SMS withdrawal across a pending replacement
   Object.assign(replacement, { noticeChannel: "SMS", noticeSmsPhone: "+12025550101" })
   assert.deepEqual(await confirmClientBookingReplacement(db, "pending"), [source.eventId])
   assert.deepEqual(updatedPreferences, [{ noticeChannel: "NONE", noticeSmsPhone: null, noticePreferenceAt: source.noticePreferenceAt }])
+
+  // Two replacement writes can advance its generation in a single clock tick.
+  // The chronologically later withdrawal on the source must still win.
+  t.mock.timers.setTime(+now + 3000)
+  const sms = { channel: "SMS", phone: "+12025550101" }
+  for (const choice of [{ channel: "EMAIL", phone: null }, sms]) {
+    assert.equal(await setClientAppointmentNoticeChoice({ userId: "buyer", appointmentId: replacement.id }, choice), true)
+  }
+  assert.equal(await setClientAppointmentNoticeChoice({ userId: "buyer", appointmentId: source.id }, { channel: "NONE", phone: null }), true)
+  assert.ok(source.noticePreferenceAt > replacement.noticePreferenceAt)
+  assert.deepEqual(await confirmClientBookingReplacement(db, "pending"), [source.eventId])
+  assert.equal(replacement.noticeChannel, "NONE")
+  assert.equal(replacement.noticeSmsPhone, null)
+
+  assert.equal(await setClientAppointmentNoticeChoice({ userId: "buyer", appointmentId: replacement.id }, sms), true)
+  assert.ok(replacement.noticePreferenceAt > source.noticePreferenceAt)
+  assert.deepEqual(await confirmClientBookingReplacement(db, "pending"), [source.eventId])
+  assert.equal(replacement.noticeChannel, "SMS")
+
+  const earlierWrites = eventUpdates.length
+  assert.equal(await confirmClientBookingReplacement(db, "pending", {
+    authorizeSource: async () => t.mock.timers.setTime(+occupiedFrom),
+  }), null)
+  assert.equal(eventUpdates.length, earlierWrites)
 })
 
 test("an accepted itinerary replay returns the current visit events for Calendar synchronization", async () => {

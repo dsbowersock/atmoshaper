@@ -1036,12 +1036,22 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
   }
 
   const requestEventIds = rows.map(({ eventId }) => eventId)
+  const confirmBefore = linkedGroupId && nextStatus === "CONFIRMED"
+    ? Math.min(...reservations.map(({ startsAt }) => +startsAt)) : undefined
+  function assertConfirmationOpen() {
+    if (confirmBefore !== undefined && Date.now() >= confirmBefore) {
+      throw new Error("This appointment request is no longer available for review.")
+    }
+  }
   const { releasedOriginalEvents, waitlistReleaseId } = await prisma.$transaction(async (tx) => {
     // A decision on a linked visit applies to all its reservations.
     if (linkedGroupId) {
       await lockPractitionerCalendar(tx, reservations.map(({ therapistId }) => therapistId))
       // Paid reviews hold the practice lock before touching external calendar sources.
-      await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
+      const operator = await lockCalendarOperatorAccess(tx, appointment.practiceId, userId, roles)
+      if (operator.role === "THERAPIST" && rows.some(({ therapistId }) => therapistId !== userId)) {
+        throw new Error("You can only review requests for your own schedule.")
+      }
       await sweepAppointmentSchedulingPrepayments(tx, reservations)
       await lockAppointmentSchedulingBusySources(tx, reservations.map(({ therapistId }) => therapistId))
     }
@@ -1091,6 +1101,8 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       }
     }
 
+    // Availability checks can take a linked reservation past its start.
+    assertConfirmationOpen()
     // Snapshot declined requests before changing their status or releasing their resources.
     const decisionTime = new Date()
     const cancelledReservations = nextStatus === "CANCELLED" ? await captureWaitlistCancellationRelease(tx, requestEventIds, decisionTime) : []
@@ -1098,6 +1110,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
     if (linkedGroupId) {
       if (replacement && nextStatus === "CONFIRMED") {
         const originalEvents = await confirmClientBookingReplacement(tx, replacement.bookingGroupId, {
+          confirmBefore,
           authorizeSource: async (source) => {
             const { role } = await assertCalendarLocationChange(tx, appointment.practiceId, userId, ...source.map((row) => row.fixedLocationId))
             if (role === "THERAPIST" && source.some((row) => row.therapistId !== userId)) {
@@ -1113,6 +1126,7 @@ export async function updateAppointmentRequestStatus(formData: FormData) {
       await tx.bookingGroup.update({ where: { id: linkedGroupId }, data: { status: nextStatus } })
     }
     for (const row of rows) {
+      assertConfirmationOpen()
       await tx.calendarEvent.update({
         where: { id: row.eventId },
         data: { status: nextStatus, ...(linkedGroupId && nextStatus === "CANCELLED" && { blocksAvailability: false }) },

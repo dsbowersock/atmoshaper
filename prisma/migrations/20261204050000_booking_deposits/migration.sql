@@ -9,7 +9,7 @@ ALTER TABLE "Practice"
       AND "bookingDepositBasisPoints" IS NULL)
     OR ("bookingDepositFixedCents" IS NULL AND "bookingDepositBasisPoints" IS NOT NULL
       AND "bookingDepositBasisPoints" BETWEEN 1 AND 9999)
-  );
+  ) NOT VALID;
 
 ALTER TABLE "PracticeMembership" ADD COLUMN "depositPolicyKey" TEXT;
 
@@ -20,4 +20,4 @@ ALTER TABLE "BookingPrepayment"
     ("policyVersion" <> 'booking-deposit-v1' AND "depositTotalCents" IS NULL AND "depositTermsKey" IS NULL)
     OR ("policyVersion" = 'booking-deposit-v1' AND "depositTotalCents" IS NOT NULL AND "depositTermsKey" IS NOT NULL
       AND "amountCents" >= 50 AND "depositTotalCents" > "amountCents" AND "depositTotalCents" <= 99999999)
-  );
+  ) NOT VALID;

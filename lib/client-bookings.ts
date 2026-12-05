@@ -364,12 +364,20 @@ export async function setClientAppointmentNoticeChoice(credential: ClientBooking
     const originalAnchor = initial && bookingNoticeAnchor(initial)
     if (!originalAnchor) return false
     await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${originalAnchor.id} FOR UPDATE`
+    // Replacement confirmation also takes the client lock after appointment
+    // locks. Choices on the source and replacement share one ordering fence.
+    await tx.$queryRaw`SELECT id FROM "PracticeClient" WHERE id = ${originalAnchor.practiceClientId} FOR NO KEY UPDATE`
     const now = new Date()
     const rows = await readBooking(tx, credential, now)
     const anchor = rows && bookingNoticeAnchor(rows)
-    if (!rows || anchor?.id !== originalAnchor.id || !bookingModel(rows, now).appointmentNotices) return false
-    // Advance the consent generation even within one clock tick, independently of the booking revision.
-    const preferenceAt = new Date(Math.max(+now, Number(anchor.noticePreferenceAt) + 1))
+    if (!rows || anchor?.id !== originalAnchor.id || anchor.practiceClientId !== originalAnchor.practiceClientId
+      || anchor.practiceId !== originalAnchor.practiceId || !bookingModel(rows, now).appointmentNotices) return false
+    const { _max } = await tx.appointment.aggregate({
+      where: { practiceId: anchor.practiceId, practiceClientId: anchor.practiceClientId },
+      _max: { noticePreferenceAt: true },
+    })
+    // Advance consent even within one clock tick across both sides of a move.
+    const preferenceAt = new Date(Math.max(+now, Number(_max.noticePreferenceAt) + 1))
     await tx.appointment.update({
       where: { id: anchor.id },
       data: { noticeChannel: choice.channel, noticeSmsPhone: choice.phone, noticePreferenceAt: preferenceAt, updatedAt: anchor.updatedAt },
@@ -575,7 +583,7 @@ export async function confirmClientBookingReplacement(
   const [original] = rows
   const eventIds = rows.map((row) => row.eventId)
   const released = await captureWaitlistCancellationRelease(tx, eventIds)
-  if (!canConfirmNow()) return null
+  if (!canConfirmNow() || !canReplaceBooking(rows, new Date())) return null
   // Use the most recent explicit choice on either booking, including withdrawals made while the move was pending.
   const newAnchor = bookingNoticeAnchor(proposed)
   const sourceAnchor = bookingNoticeAnchor(rows)

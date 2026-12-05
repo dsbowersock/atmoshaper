@@ -25,5 +25,3 @@ CREATE INDEX "ServiceTypeRoomMove_secondPoolId_idx" ON "ServiceTypeRoomMove"("se
 
 -- Keep legacy offer and booking rows intact. New offers can distinguish their room windows.
 ALTER TABLE "BookingWaitlistTimedReservation" ADD COLUMN "resourceWindows" JSONB;
-CREATE UNIQUE INDEX "CalendarResourceBooking_eventId_resourceId_startsAt_key" ON "CalendarResourceBooking"("eventId", "resourceId", "startsAt");
-DROP INDEX "CalendarResourceBooking_eventId_resourceId_key";

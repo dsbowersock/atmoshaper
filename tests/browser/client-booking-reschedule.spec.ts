@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { hashPassword } from "../../lib/auth-security.js"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
-for (const actor of ["guest", "account"] as const) {
-  test(actor === "guest" ? "a guest reviews changed terms and moves to a confirmed replacement"
-    : "failed replacements preserve an account booking and staff approval completes the move", async ({ page, context, browser, baseURL }) => {
+for (const [actor, verifyNotice] of [["guest", false], ["account", false], ["guest", true], ["account", true]] as const) {
+  const scenario = actor === "guest" ? "a guest reviews changed terms and moves to a confirmed replacement"
+    : "failed replacements preserve an account booking and staff approval completes the move"
+  test(scenario + (verifyNotice ? " and sends the exact waitlist opening" : ""), async ({ page, context, browser, baseURL }) => {
     test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires an explicitly approved disposable Browser-QA database.")
+    const mailbox = verifyNotice ? process.env.ATMO_WAITLIST_QA_MAILBOX : undefined
+    test.skip(verifyNotice && !mailbox, "Requires the disposable loopback waitlist mailbox.")
     if (!baseURL) throw new Error("Booking reschedule browser QA needs a base URL.")
     test.setTimeout(120_000)
 
-    const mailbox = process.env.ATMO_WAITLIST_QA_MAILBOX
     const run = randomUUID()
     const owner = { id: `operator-${run}`, name: "Synthetic provider", email: `operator-${run}@example.invalid`, authSessionVersion: 0 }
     const provider = { id: `provider-${run}`, name: "Replacement provider", email: `provider-${run}@example.invalid`, authSessionVersion: 0 }
@@ -27,44 +30,46 @@ for (const actor of ["guest", "account"] as const) {
     start.setUTCDate(start.getUTCDate() + 2)
     start.setUTCHours(9, 0, 0, 0)
     const date = start.toISOString().slice(0, 10)
-    const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
-    const client = await anonymous.newPage()
-    const bookingDetails = client.getByRole("list").filter({ hasText: /Arrival /, visible: true })
-    const originalTime = /^9:00\sAM–9:30\sAM$/
-    const replacementTime = /^10:00\sAM–10:30\sAM$/
+    const resources: BrowserContext[] = []
+    await withBrowserFixtureCleanup(async () => {
+      const anonymous = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC" })
+      resources.push(anonymous)
+      const client = await anonymous.newPage()
+      const bookingDetails = client.getByRole("list").filter({ hasText: /Arrival /, visible: true })
+      const originalTime = /^9:00\sAM–9:30\sAM$/
+      const replacementTime = /^10:00\sAM–10:30\sAM$/
 
-    // The visible server-rendered form can precede its interactive React state.
-    async function waitForReactHydration(locator: Locator) {
-      await expect.poll(() => locator.evaluate((node) =>
-        Object.keys(node).some((property) => property.startsWith("__reactProps")),
-      )).toBe(true)
-    }
-
-    async function clickInteractive(button: Locator) {
-      await waitForReactHydration(button)
-      await button.click()
-    }
-
-    async function showTimes(target: Page, enterGuestDetails = false) {
-      await clickInteractive(target.getByRole("button", { name: /Synthetic session/ }))
-      await target.getByRole("button", { name: "Continue", exact: true }).click()
-      if (enterGuestDetails) {
-        await target.getByLabel("Name", { exact: true }).fill("Synthetic booking guest")
-        await target.getByLabel("Email", { exact: true }).fill(`guest-${run}@example.invalid`)
-        await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+      // The visible server-rendered form can precede its interactive React state.
+      async function waitForReactHydration(locator: Locator) {
+        await expect.poll(() => locator.evaluate((node) =>
+          Object.keys(node).some((property) => property.startsWith("__reactProps")),
+        )).toBe(true)
       }
-      await target.getByRole("button", { name: "Choose time", exact: true }).click()
-      const day = target.locator(`[data-public-booking-day="${date}"]`)
-      const datePicker = target.getByRole("button", { name: "Choose availability date" })
-      await expect(datePicker).toBeVisible()
-      if (!(await day.isVisible())) {
-        await datePicker.click()
-        await target.locator(`[role="gridcell"][data-day="${date}"] button`).click()
-      }
-      await expect(day).toBeVisible()
-    }
 
-    try {
+      async function clickInteractive(button: Locator) {
+        await waitForReactHydration(button)
+        await button.click()
+      }
+
+      async function showTimes(target: Page, enterGuestDetails = false) {
+        await clickInteractive(target.getByRole("button", { name: /Synthetic session/ }))
+        await target.getByRole("button", { name: "Continue", exact: true }).click()
+        if (enterGuestDetails) {
+          await target.getByLabel("Name", { exact: true }).fill("Synthetic booking guest")
+          await target.getByLabel("Email", { exact: true }).fill(`guest-${run}@example.invalid`)
+          await target.getByLabel("Phone", { exact: true }).fill("202-555-0100")
+        }
+        await target.getByRole("button", { name: "Choose time", exact: true }).click()
+        const day = target.locator(`[data-public-booking-day="${date}"]`)
+        const datePicker = target.getByRole("button", { name: "Choose availability date" })
+        await expect(datePicker).toBeVisible()
+        if (!(await day.isVisible())) {
+          await datePicker.click()
+          await target.locator(`[role="gridcell"][data-day="${date}"] button`).click()
+        }
+        await expect(day).toBeVisible()
+      }
+
       await prisma.$transaction([
         ...[owner, provider, buyer].map((identity) => prisma.user.create({ data: { ...identity, emailVerified: new Date(),
           legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
@@ -107,7 +112,11 @@ for (const actor of ["guest", "account"] as const) {
       }
       async function openingMessages() {
         if (!mailbox) return []
-        return (await readFile(mailbox, "utf8")).trim().split("\n").filter(Boolean)
+        const contents = await readFile(mailbox, "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return ""
+          throw error
+        })
+        return contents.trim().split("\n").filter(Boolean)
           .map((line) => JSON.parse(line) as { recipient: string; data: string })
           .filter((message) => message.recipient === owner.email && message.data.includes("/appointment-waitlist/openings/"))
       }
@@ -275,14 +284,13 @@ for (const actor of ["guest", "account"] as const) {
         await expect(opening.getByText(/Arrival .*9:00 AM/)).toBeVisible()
         await expect(opening.getByRole("button", { name: actor === "guest" ? "Book selected time" : "Request selected time" })).toBeEnabled()
       }
-    } finally {
-      await anonymous.close()
+    }, () => resources, async () => {
       await prisma.calendarEvent.deleteMany({ where: { practiceId } })
       await prisma.practice.deleteMany({ where: { id: practiceId } })
       const userIds = [owner.id, provider.id, buyer.id]
       await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
       await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
       await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    }
+    })
   })
 }

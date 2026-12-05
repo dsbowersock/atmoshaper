@@ -360,7 +360,9 @@ test("confirmed buyers and verified guests can save the accepted appointment, wi
     await expect(page.getByText(/Arrival .*1:30 AM EDT/)).toBeVisible()
     const movedFile = await downloadAppointment(page)
     expect(movedFile).toContain("DTSTAMP:20301022T101500Z\r\nDTSTART:20301104T153000Z\r\nDTEND:20301104T163000Z\r\n")
-    expect(movedFile.match(uid)?.[0]).toBe(file.match(uid)?.[0])
+    const originalUid = file.match(uid)?.[0]
+    expect(originalUid).toBeTruthy()
+    expect(movedFile.match(uid)?.[0]).toBe(originalUid)
     expect(movedFile).not.toContain("Synthetic")
     await guestPage.goto(`/book/attendance#${attendanceToken}`)
     expect(await downloadAppointment(guestPage)).toBe(movedFile)
