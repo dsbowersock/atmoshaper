@@ -18,7 +18,7 @@ function publicationAction(bookingPolicy, {
 } = {}) {
   const practice = { id: "practice-1", slug: "practice-1", bookingPolicy: bookingPolicy && { ...bookingPolicy } }
   const serviceType = {
-    active: true, clientVisible: true, bookingRole: "PRIMARY", eligibleProviderIds: [],
+    practiceId: practice.id, active: true, clientVisible: true, bookingRole: "PRIMARY", eligibleProviderIds: [],
     variants: [{ eligibleProviderIds: [] }], publicEntryAction: null, publicCallPhone: null,
   }
   const tx = {
@@ -29,7 +29,8 @@ function publicationAction(bookingPolicy, {
     },
     practiceFixedLocation: { findMany: async () => [] },
     // Publication sees the same service row saved by the owner action.
-    serviceVariant: { findMany: async () => variants ?? [{ id: "primary", eligibleProviderIds: [], serviceType }] },
+    serviceVariant: { findMany: async ({ where }) => (variants ?? [{ id: "primary", eligibleProviderIds: [], serviceType }])
+      .filter((variant) => !where.serviceType?.practiceId || variant.serviceType.practiceId === where.serviceType.practiceId) },
     serviceType: {
       findFirst: async ({ where }) => where.id === "primary" && where.practiceId === practice.id ? serviceType : null,
       update: async ({ data }) => Object.assign(serviceType, data),
@@ -119,11 +120,14 @@ test("draft action settings require a saved roster, scheduling access, and an el
 
 test("an eligible Call-only practice can republish and an invalid contact or unlisted roster cannot", async () => {
   const policy = { enabled: false, publicRosterConfigured: true }
-  const serviceType = { publicEntryAction: "CALL", publicCallPhone: "+12025550102", eligibleProviderIds: [] }
+  const serviceType = { practiceId: "practice-1", publicEntryAction: "CALL", publicCallPhone: "+12025550102", eligibleProviderIds: [] }
   const variantsFor = (type) => [{ id: "call", eligibleProviderIds: [], serviceType: type }]
   const eligible = publicationAction(policy, { variants: variantsFor(serviceType), options: [] })
   await assert.rejects(eligible.publish(), /publication=published$/)
   assert.equal(eligible.enabled(), true)
+  const otherPractice = publicationAction(policy, { variants: variantsFor({ ...serviceType, practiceId: "other-practice" }), options: [] })
+  await assert.rejects(otherPractice.publish(), /publication=needs-service$/)
+  assert.equal(otherPractice.enabled(), false)
 
   for (const input of [
     { variants: variantsFor({ ...serviceType, publicCallPhone: null }) },

@@ -37,10 +37,11 @@ function serviceEditor({ fullScheduling = true } = {}) {
     },
     calendarResourcePool: { count: async () => 0 },
     serviceTypeRoomMove: {
-      upsert: async ({ where, create }) => {
+      upsert: async ({ where, create, update }) => {
         const service = services.find(({ id }) => id === where.serviceTypeId)
-        service.roomMove = { ...create, firstRoom: rooms.find(({ id }) => id === create.firstRoomId),
-          secondRoom: rooms.find(({ id }) => id === create.secondRoomId) }
+        const move = service.roomMove ? { ...service.roomMove, ...update } : create
+        service.roomMove = { ...move, firstRoom: rooms.find(({ id }) => id === move.firstRoomId),
+          secondRoom: rooms.find(({ id }) => id === move.secondRoomId) }
       },
     },
     serviceType: {

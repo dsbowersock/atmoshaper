@@ -367,7 +367,9 @@ test("ordinary public availability omits selected external busy time while keepi
       assert.deepEqual(select, { ownerUserId: true, startsAt: true, endsAt: true })
       if (where.provider && where.provider !== provider && !where.provider.in?.includes(provider)) return []
       const block = { ownerUserId: "listed", startsAt: at("09"), endsAt: at("10"), provider }
-      return where.ownerUserId?.in?.includes(block.ownerUserId) ? [block] : []
+      assert.ok(where.endsAt?.gt instanceof Date)
+      return where.ownerUserId?.in?.includes(block.ownerUserId)
+        && (!where.startsAt?.lt || block.startsAt < where.startsAt.lt) && block.endsAt > where.endsAt.gt ? [block] : []
     } }
     const busyProvider = await publicBookingSequenceOptions({ ...fixture, preferredProviderId: "listed" })
     const otherProvider = await publicBookingSequenceOptions({ ...fixture, preferredProviderId: "hidden" })

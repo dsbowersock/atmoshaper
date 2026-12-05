@@ -14,16 +14,16 @@ const now = new Date("2027-01-01T16:00:00Z")
 const slot = { startsAt, occupiedFrom, status: "CONFIRMED", clientConfirmed: false }
 const booking = { id: "appointment-1", practiceId: "practice-1", practiceClientId: "client-1" }
 
-async function loadClientBookings(prisma) {
+async function loadClientBookings(prisma, overrides = {}) {
   const source = await readFile(new URL("../lib/client-bookings.ts", import.meta.url), "utf8")
   return createCompiledModuleLoader(import.meta.url)(source, "client-bookings.ts", {
     "server-only": {}, "@/lib/prisma": { prisma },
-    "@/lib/appointment-progress": {}, "@/lib/appointment-progress-write": {},
+    "@/lib/appointment-progress": { appointmentProgress: () => null }, "@/lib/appointment-progress-write": {},
     "@/lib/booking-waitlist-sms": { hasWaitlistSmsDelivery: () => true },
     "@/lib/calendar-import-notices": {},
     "@/lib/mobile-practice-visits": { readMobileVisitAddress: () => null },
     "@/lib/fixed-practice-locations": { bookedFixedLocation: () => null },
-    "@/lib/auth-env": {}, "@/lib/practitioner-calendar-lock": {},
+    "@/lib/auth-env": {}, "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
     "@/lib/booking-waitlist-openings": {
       captureWaitlistCancellationRelease: async () => [], queueWaitlistCancellationRelease: async () => null,
     },
@@ -33,7 +33,9 @@ async function loadClientBookings(prisma) {
     "@/lib/practice-payments/booking-card-reserve": { CARD_RESERVE_POLICY: "card-reserve-v1" },
     "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async () => {} },
     "./client-booking-access": { clientBookingActions, isClientBookingId: Boolean, PAST_VISIT_STATUSES: ["CONFIRMED", "COMPLETED"] },
-    "@/lib/practice-payments/booking-credit-cancellation-write": {}, "@/lib/practice-payments/booking-credits": {},
+    "@/lib/practice-payments/booking-credit-cancellation-write": {},
+    "@/lib/practice-payments/booking-credits": { bookingCreditReceipt: () => ({}) },
+    ...overrides,
   })
 }
 
@@ -77,11 +79,90 @@ test("clients acknowledge approved visits and respect reserved time and accepted
 
 test("revoked card terms on one item leave a second item's notice in effect", () => {
   const secondSlot = { ...slot, startsAt: new Date("2027-01-02T17:00:00Z") }
+  assert.equal(clientBookingActions([{ ...slot, cardNoticeApplies: false }, secondSlot], {
+    now: new Date("2027-01-01T16:30:00Z"), cancelHours: 24,
+  }).canCancel, true)
   const actions = clientBookingActions([{ ...slot, cardNoticeApplies: false }, secondSlot], {
     now: new Date("2027-01-01T17:00:01Z"), cancelHours: 24,
   })
   assert.equal(actions.cancelBy.toISOString(), "2027-01-01T17:00:00.000Z")
   assert.equal(actions.canCancel, false)
+})
+
+test("ordinary booking keeps the approved remainder exportable and cancels only its active reservation", async (t) => {
+  const declinedStart = new Date("2027-01-02T14:00:00Z")
+  const current = new Date("2027-01-02T15:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: current })
+  const group = { practiceId: "practice-1", practiceClientId: "client-1", status: "REQUESTED" }
+  const practice = { id: "practice-1", slug: "synthetic", name: "Synthetic practice" }
+  const client = { practiceId: practice.id, userId: "buyer" }
+  const base = { bookingGroupId: "group", bookingGroup: group, practiceId: practice.id, practice, practiceClientId: "client-1",
+    practiceClient: client, therapistId: "provider", departures: [], updatedAt: now, serviceType: { name: "Synthetic service" } }
+  function item(id, status, startsAt, endsAt, bookingGroupOrder) {
+    return { ...base, id, status, startsAt, endsAt, bookingGroupOrder, eventId: `event-${id}`,
+      event: { kind: "APPOINTMENT", practiceId: practice.id, status, startsAt, endsAt, timezone: "UTC", blocksAvailability: true, updatedAt: now } }
+  }
+  const declined = item("declined", "CANCELLED", declinedStart, new Date(+declinedStart + 30 * 60_000), 1)
+  const approved = item("approved", "CONFIRMED", occupiedFrom, startsAt, 0)
+  const rows = [declined, approved]
+  const writes = []
+  const audit = []
+  const tx = {
+    $queryRaw: async () => [],
+    appointment: { findFirst: async ({ where }) => rows.find(({ id }) => id === where.id && client.userId === where.practiceClient.userId),
+      findMany: async () => rows,
+      update: async ({ where, data }) => {
+        writes.push(["appointment", where.id])
+        Object.assign(rows.find(({ id }) => id === where.id), data)
+      },
+    },
+    calendarEvent: { updateMany: async ({ where, data }) => {
+      writes.push(["events", where.id.in])
+      for (const row of rows.filter(({ eventId }) => where.id.in.includes(eventId))) Object.assign(row.event, data)
+    } },
+    calendarResourceBooking: { deleteMany: async ({ where }) => writes.push(["resources", where.eventId.in]) },
+    bookingGroup: { update: async ({ data }) => Object.assign(group, data) },
+    practiceMembership: { findMany: async () => [] },
+  }
+  const { bookingModel, readClientBookingCalendarAppointment, updateClientBooking } = await loadClientBookings({ $transaction: (work) => work(tx) }, {
+    "@/lib/booking-waitlist-openings": {
+      captureWaitlistCancellationRelease: async (_tx, eventIds) => { writes.push(["release", eventIds]); return eventIds },
+      queueWaitlistCancellationRelease: async (_tx, eventIds) => eventIds[0],
+    },
+    "@/app/calendar/actions/audit": { writeCalendarAuditAndNotifications: async (_tx, value) => audit.push(value.eventId) },
+  })
+  const credential = { userId: "buyer", appointmentId: approved.id }
+  const model = bookingModel(rows, current)
+  assert.equal(model.canCancel, true)
+  assert.equal(model.cancelBy, occupiedFrom.toISOString())
+  assert.deepEqual(model.appointments.map(({ canAddToCalendar }) => canAddToCalendar), [false, true])
+  assert.equal((await readClientBookingCalendarAppointment(tx, credential, approved.id)).id, approved.id)
+  assert.equal(await readClientBookingCalendarAppointment(tx, credential, declined.id), null)
+  assert.equal(await readClientBookingCalendarAppointment(tx, { ...credential, userId: "other" }, approved.id), null)
+
+  for (const linked of [{ couplesBooking: true }, { successiveVisitOptionKey: "pair" }, { concurrentPackageOptionKey: "team" },
+    { prepayment: { state: "AWAITING_APPROVAL" } }, { creditRedemption: {} }]) {
+    Object.assign(group, linked)
+    assert.equal(bookingModel(rows, current).canCancel, false)
+    assert.equal(await readClientBookingCalendarAppointment(tx, credential, approved.id), null)
+    for (const key of Object.keys(linked)) delete group[key]
+  }
+  declined.stripePayment = { paidAt: current, attempts: [] }
+  assert.equal(bookingModel(rows, current).canCancel, false)
+  assert.equal(await readClientBookingCalendarAppointment(tx, credential, approved.id), null)
+  delete declined.stripePayment
+  assert.equal((await updateClientBooking(credential, "stale", "cancel")).changed, false)
+  assert.deepEqual(writes, [])
+  const result = await updateClientBooking(credential, model.revision, "cancel")
+  assert.equal(result.changed, true)
+  assert.deepEqual(result.cancelledEventIds, [approved.eventId])
+  assert.equal(result.waitlistReleaseEventId, approved.eventId)
+  assert.deepEqual(writes, [["release", [approved.eventId]], ["events", [approved.eventId]],
+    ["resources", [approved.eventId]], ["appointment", approved.id]])
+  assert.deepEqual(audit, [approved.eventId])
+  assert.equal(group.status, "CANCELLED")
+  assert.equal(result.model.canCancel, false)
+  assert.equal(await readClientBookingCalendarAppointment(tx, credential, approved.id), null)
 })
 
 test("My bookings lists a visit once and moves it to Recent only when all appointments end", async (t) => {

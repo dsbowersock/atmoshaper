@@ -327,9 +327,7 @@ function loadAvailabilityRoute({
     "@/lib/practice-payments/pilot-access": pilotAccess,
     "@/lib/public-booking-availability-cache": {
       projectPublicBookingOptions: cache.projectPublicBookingOptions,
-      publicAvailabilityCacheKey(input) {
-        return JSON.stringify(input)
-      },
+      publicAvailabilityCacheKey: cache.publicAvailabilityCacheKey,
       readPublicAvailabilityCache(key, input) {
         events.push("cache-read")
         cacheReads.push({ key, input })

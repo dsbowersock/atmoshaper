@@ -389,11 +389,17 @@ test("Outlook replaces a proven missing event with a new transaction identity be
     const replacement = await prisma.externalCalendarEventLink.findUniqueOrThrow({ where })
     assert.notEqual(replacement.id, originalMapping.id)
     assert.equal(replacement.providerEventId, null)
-    assert.deepEqual(await sync({ createEvent: async () => { throw new OutlookCalendarRequestError(403) } }), retry)
+    const replacementTransaction = outlookEventTransactionId(connection.id, providerCalendarId, replacement.id)
+    const rejectedCreates = []
+    assert.deepEqual(await sync({ createEvent: async ({ calendarId, transactionId }) => {
+      rejectedCreates.push([calendarId, transactionId])
+      throw new OutlookCalendarRequestError(403)
+    } }), retry)
+    assert.deepEqual(rejectedCreates, [[providerCalendarId, replacementTransaction]])
     assert.deepEqual(await sync({ createEvent: async (request) => {
       assert.equal(request.calendarId, providerCalendarId)
       assert.deepEqual([request.startsAt, request.endsAt], [startsAt, endsAt])
-      assert.equal(request.transactionId, outlookEventTransactionId(connection.id, providerCalendarId, replacement.id))
+      assert.equal(request.transactionId, replacementTransaction)
       assert.notEqual(request.transactionId, originalTransaction)
       return "replacement-remote-event"
     } }), done)

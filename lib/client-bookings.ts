@@ -154,11 +154,27 @@ function clientAppointmentProgress(row: Row, now: Date) {
   return progress && { state: progress.state, canCheckIn: !row.attendeeKind && progress.canCheckIn }
 }
 
+/** Staff review ordinary unpaid appointments independently; linked visits and payment receipts stay together. */
+function independentlyManagedClientBooking(rows: Booking) {
+  const group = rows[0].bookingGroup
+  return Boolean(group && (group.status === "REQUESTED" || group.status === "CONFIRMED")
+    && !group.couplesBooking && !group.successiveVisitOptionKey && !group.concurrentPackageOptionKey
+    && !group.prepayment && !group.creditRedemption && rows.every((row) =>
+      !row.stripePayment && !row.squarePayment && !row.cardReserveOriginalStart && !row.cardReserveCancelledAt))
+}
+
+/** Keep the approved remainder of ordinary bookings actionable after a separate item was declined. */
+function rowsForClientCancellation(rows: Booking, independentlyManaged: boolean): Booking {
+  if (!independentlyManaged) return rows
+  const remaining = rows.filter((row) => row.status !== "CANCELLED" || row.event.status !== "CANCELLED")
+  return remaining[0] && remaining.length !== rows.length ? [remaining[0], ...remaining.slice(1)] : rows
+}
+
 /** Export only appointments backed by a confirmed reservation and settled booking state. */
-function canExportClientAppointment(row: Row) {
+function canExportClientAppointment(row: Row, independentlyManaged: boolean) {
   return row.status === "CONFIRMED" && row.event.status === "CONFIRMED" && row.event.blocksAvailability
     && row.event.kind === "APPOINTMENT" && row.event.practiceId === row.practiceId
-    && (!row.bookingGroupId || row.bookingGroup?.status === "CONFIRMED")
+    && (!row.bookingGroupId || independentlyManaged || row.bookingGroup?.status === "CONFIRMED")
     && (!row.bookingGroup?.prepayment || row.bookingGroup.prepayment.state === "CONFIRMED")
     && row.departures.length === 0 && row.startsAt < row.endsAt
 }
@@ -170,11 +186,16 @@ export function bookingModel(rows: Booking, now: Date) {
   const cardTerms = hold?.policyVersion === CARD_RESERVE_POLICY ? hold.cardConsent : null
   const cancelHours = cardTerms && rows.some((row) => !row.cardReserveFeeRevokedAt)
     ? cardTerms.cancelHours : null
-  const [head, ...tail] = rows.map((row) => ({
+  const toActionSlot = (row: Row) => ({
     startsAt: row.startsAt, occupiedFrom: row.event.startsAt, status: row.status, clientConfirmed: Boolean(row.clientConfirmedAt),
     cardNoticeApplies: !row.cardReserveFeeRevokedAt,
-  }))
-  const action = clientBookingActions([head, ...tail], { now, cancelHours })
+  })
+  const action = clientBookingActions([toActionSlot(first), ...rows.slice(1).map(toActionSlot)], { now, cancelHours })
+  const independentlyManaged = independentlyManagedClientBooking(rows)
+  const cancellationRows = rowsForClientCancellation(rows, independentlyManaged)
+  const cancellationAction = cancellationRows === rows ? action : clientBookingActions(
+    [toActionSlot(cancellationRows[0]), ...cancellationRows.slice(1).map(toActionSlot)], { now, cancelHours },
+  )
   const requiresPractice = rows.some((row) => row.departures.length > 0
     || row.event.status !== row.status || (["CONFIRMED", "REQUESTED"].includes(row.status) && !row.event.blocksAvailability))
   const pendingPayment = hold?.state === "AWAITING_APPROVAL" || hold?.state === "AWAITING_PAYMENT"
@@ -208,7 +229,7 @@ export function bookingModel(rows: Booking, now: Date) {
     location: first.bookingLocation,
     appointments: rows.map((row) => ({
       id: row.id, progress: clientAppointmentProgress(row, now),
-      canAddToCalendar: canExportClientAppointment(row),
+      canAddToCalendar: canExportClientAppointment(row, independentlyManaged),
       attendeeName: row.attendeeName,
       couplesUpdated: Boolean(row.couplesChangedAt),
       name: row.serviceName ?? row.serviceType.name, variant: row.serviceVariantName,
@@ -218,9 +239,9 @@ export function bookingModel(rows: Booking, now: Date) {
     })),
     confirmed: rows.every((row) => Boolean(row.clientConfirmedAt) && row.status === "CONFIRMED"),
     canConfirm: action.canConfirm && !requiresPractice && !pendingPayment,
-    canCancel: action.canCancel && !requiresPractice && !unresolvedPayment,
+    canCancel: cancellationAction.canCancel && !requiresPractice && !unresolvedPayment,
     confirmBy: action.confirmBy.toISOString(),
-    cancelBy: action.cancelBy.toISOString(),
+    cancelBy: cancellationAction.cancelBy.toISOString(),
     cardNoticeHours: cancelHours,
     hasPayment,
     contactPractice: requiresPractice || unresolvedPayment,
@@ -241,7 +262,7 @@ export type ClientBookingModel = ReturnType<typeof bookingModel>
 export async function readClientBookingCalendarAppointment(db: Db, credential: ClientBookingCredential, appointmentId: string) {
   const rows = await readBooking(db, credential, new Date())
   const row = rows?.find((item) => item.id === appointmentId)
-  return row && canExportClientAppointment(row)
+  return rows && row && canExportClientAppointment(row, independentlyManagedClientBooking(rows))
     ? { id: row.id, startsAt: row.startsAt, endsAt: row.endsAt, updatedAt: row.updatedAt }
     : null
 }
@@ -434,7 +455,8 @@ export async function updateClientBooking(
     }
     const [first] = rows
     const isCancel = action === "cancel"
-    const eventIds = rows.map((row) => row.eventId)
+    const affectedRows = isCancel ? rowsForClientCancellation(rows, independentlyManagedClientBooking(rows)) : rows
+    const eventIds = affectedRows.map((row) => row.eventId)
     const released = isCancel ? await captureWaitlistCancellationRelease(tx, eventIds, now) : []
     if (isCancel) {
       const groupId = first.bookingGroupId
@@ -451,7 +473,7 @@ export async function updateClientBooking(
     const staff = await tx.practiceMembership.findMany({
       where: { practiceId: first.practiceId, role: { in: ["OWNER", "STAFF"] } }, select: { userId: true },
     })
-    for (const row of rows) {
+    for (const row of affectedRows) {
       await tx.appointment.update({ where: { id: row.id }, data: isCancel
         ? { status: "CANCELLED", ...(row.cardReserveOriginalStart && { cardReserveCancelledAt: now }) }
         : { clientConfirmedAt: now } })

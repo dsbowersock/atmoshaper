@@ -316,13 +316,19 @@ test("overlapping working-hours releases publish a first-come opening once per e
   }))
   const written = []
   const delivered = []
-  // The production transaction shares a practice lock with other releases.
-  let transactions = Promise.resolve()
+  let practiceLock = Promise.resolve()
+  let activeTransactions = 0
+  let peakTransactions = 0
   const db = {
     mode: "FIRST_COME",
-    $transaction: (run) => {
-      transactions = transactions.then(() => run(db))
-      return transactions
+    $transaction: async (run) => {
+      const tx = { ...db, releasePracticeLock: null }
+      activeTransactions += 1
+      peakTransactions = Math.max(peakTransactions, activeTransactions)
+      try { return await run(tx) } finally {
+        activeTransactions -= 1
+        tx.releasePracticeLock?.()
+      }
     },
     bookingWaitlistCancellationRelease: releaseQueue(releases),
     bookingWaitlistOpeningNotice: {
@@ -332,7 +338,7 @@ test("overlapping working-hours releases publish a first-come opening once per e
       }))),
     },
   }
-  const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", mailDependencies(
+  const dependencies = mailDependencies(
     db, async (_db, { id }) => ({
       mode: db.mode, timedCandidates: [], notices: [{
         releaseEventId: id, entryId: "entry", startsAt: afterMinutes(45),
@@ -342,8 +348,18 @@ test("overlapping working-hours releases publish a first-come opening once per e
     }), async () => {}, async (ids) => {
       delivered.push(...written.filter(({ releaseEventId }) => ids.includes(releaseEventId)).map(({ optionKey }) => optionKey))
     },
-  ))
+  )
+  // Only the injected practice lock serializes the overlapping transactions.
+  dependencies["@/lib/booking-waitlist-release-policy"].lockWaitlistReleaseMode = async (tx, practiceId) => {
+    assert.equal(practiceId, "practice")
+    const prior = practiceLock
+    practiceLock = new Promise((resolve) => { tx.releasePracticeLock = resolve })
+    await prior
+    return db.mode
+  }
+  const { dispatchWaitlistCancellationReleases } = await loadWaitlistSource("mail", dependencies)
   await Promise.all(releases.slice(0, 2).map(({ id }) => dispatchWaitlistCancellationReleases([id])))
+  assert.equal(peakTransactions, 2)
   assert.equal(written.length, 1)
   await dispatchWaitlistCancellationReleases(["later-edit", "new-venue"])
   assert.deepEqual(written.slice(1).map(({ releaseEventId }) => releaseEventId), ["new-venue"])
@@ -601,6 +617,7 @@ test("opening delivery finishes independent attempts and retry writes before rep
   const retryError = new Error("deferral write failed")
   const deferrals = []
   const sent = []
+  const smsCalls = []
   const notices = ["claim-error", "read-error", "success"]
   const db = {
     $transaction: async (run) => run(db), $queryRaw: async () => [],
@@ -631,7 +648,8 @@ test("opening delivery finishes independent attempts and retry writes before rep
     },
     "@/lib/booking-waitlist-release-policy": { hasAutomaticWaitlistRelease: () => false },
     "@/lib/booking-waitlist-sms": {
-      acceptsWaitlistSmsNumber: () => true, hasWaitlistSmsDelivery: () => true, sendWaitlistOpeningSms: async () => "DELIVERED",
+      acceptsWaitlistSmsNumber: () => true, hasWaitlistSmsDelivery: () => true,
+      sendWaitlistOpeningSms: async ({ noticeId }) => { smsCalls.push(noticeId); return "DELIVERED" },
     },
     "@/lib/prisma": { prisma: db },
     "@/lib/waitlist-timed-occupancy.js": { activeWaitlistTimedOfferWhere, openWaitlistEntryWhere },
@@ -646,6 +664,7 @@ test("opening delivery finishes independent attempts and retry writes before rep
     return true
   })
   assert.deepEqual(new Set(deferrals), new Set(notices))
+  assert.deepEqual(smsCalls, ["claim-error"])
   assert.deepEqual(new Set(sent), new Set(["claim-error", "success"]))
 })
 
