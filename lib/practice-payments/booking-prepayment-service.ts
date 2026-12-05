@@ -81,7 +81,7 @@ const stripeDepositMerchant = {
   },
 } satisfies Prisma.PracticeStripeMerchantDefaultArgs
 
-/** Settings require at least one active Stripe route. The booking still verifies the selected seller. */
+/** Public payment policies cover the whole practice and require a single collecting business. */
 export async function stripeBookingDepositAvailable(db: Db, practiceId: string, livemode: boolean, ownMerchantOnly = false) {
   const practice = await db.practice.findUnique({
     where: { id: practiceId },
@@ -94,13 +94,16 @@ export async function stripeBookingDepositAvailable(db: Db, practiceId: string, 
       },
     },
   })
-  return practice?.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) => {
-    if (practitionerSquareMerchantId || (!practitionerMerchant && practice.squareMerchant?.useForNewAppointments)) return false
+  if (!practice) return false
+  const squareDefault = practice.squareMerchant?.useForNewAppointments
+  if (ownMerchantOnly && (squareDefault || practice.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) =>
+    practitionerSquareMerchantId || (practitionerMerchant && practitionerMerchant.practiceId !== practiceId)))) return false
+  return practice.memberships.some(({ practitionerSquareMerchantId, practitionerMerchant }) => {
+    if (practitionerSquareMerchantId || (!practitionerMerchant && squareDefault)) return false
     const merchant = practitionerMerchant ?? practice.stripeMerchant
-    return Boolean(merchant?.accountId && (!ownMerchantOnly || merchant.practiceId === practiceId)
-      && merchant.collectionEnabled && merchant.livemode === livemode
+    return Boolean(merchant?.accountId && merchant.collectionEnabled && merchant.livemode === livemode
       && merchant.sellerIdentityKey && merchant.practice.memberships.some(({ userId }) => userId === merchant.sellerConfirmedById))
-  }) ?? false
+  })
 }
 
 /** Keep payment settlement and timeout/decline mutually exclusive for every row in a booking. */

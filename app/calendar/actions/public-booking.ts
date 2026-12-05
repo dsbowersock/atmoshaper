@@ -85,7 +85,7 @@ import { MOBILE_VISIT_LABEL, mobileVisitAvailability, mobileVisitKey, readMobile
 import { sequenceOptionKey } from "@/lib/public-booking-picker"
 import { normalizePublicBookingSequenceDescriptor, PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS, PublicBookingCatalogUnavailableError, publicBookingSequenceOptions, type SuccessiveServiceChoice } from "@/lib/public-booking-sequences"
 import { publicBookingPathForPractice } from "@/lib/public-booking-url"
-import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartPublicStripeAppointmentPayment, canStartStripeAppointmentPayment, isAppointmentPilotPractice, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
+import { appointmentPilotBookingAccess, canAccessAppointmentPilotRecord, canStartAppointmentPilotPayment, canStartStripeAppointmentPayment, isAppointmentPilotPractice, isCurrentAppointmentPilotActor } from "@/lib/practice-payments/pilot-access"
 import { normalizePublicRequestId } from "@/lib/public-request-id"
 import {
   STAFF_ROLES,
@@ -1299,7 +1299,7 @@ async function createBookingSequenceMutation({
       throw new PublicBookingExpectedUnavailableError("SELECTION", "The practice payment policy changed. Review the current payment terms.")
     }
     const paymentConfig = requiresPrepayment ? appointmentStripeCreationConfig() : null
-    const square = requiresPrepayment && !canStartPublicStripeAppointmentPayment(userId, practiceId) ? squareConfig() : null
+    const square = requiresPrepayment ? squareConfig() : null
     const status = requiresPrepayment ? "REQUESTED" : forceStatus ?? option.status as "REQUESTED" | "CONFIRMED"
     const groupStatus = status === "CONFIRMED" ? "CONFIRMED" : "REQUESTED"
     const variantById = new Map(context.variants.map((variant) => [variant.id, variant]))
@@ -1475,6 +1475,7 @@ async function createBookingSequenceMutation({
         requirePracticeTherapist: true,
       })
       const ownership = await snapshotAppointmentOwnership(tx, practiceId, item.providerUserId)
+      // The public opt-in applies only to Stripe. Keep the frozen seller and the Square pilot gate.
       const startPayment = ownership.originalSquareMerchantId ? canStartAppointmentPilotPayment : canStartStripeAppointmentPayment
       if (requiresPrepayment && !startPayment("buyer", userId, practiceId, ownership.originalMerchantPracticeId)) {
         throw new PublicBookingExpectedUnavailableError("POLICY", "Online booking payment is unavailable for this collecting business.")
