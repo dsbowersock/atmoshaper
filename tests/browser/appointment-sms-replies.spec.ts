@@ -169,9 +169,7 @@ test("signed appointment SMS replies affect only the booking named by the delive
     await account.goto(`/calendar/my-bookings?appointment=${first.id}`)
     await expect(account.locator("main:visible").getByText("Checked in", { exact: true })).toBeVisible()
     await page.goto(`/calendar?practice=${practiceId}&date=${first.startsAt.toISOString().slice(0, 10)}`)
-    const firstEntry = page.locator(".fc-event").filter({
-      has: page.getByRole("button", { name: "Appointment progress for SMS reply appointment", exact: true }),
-    })
+    const firstEntry = page.getByRole("button", { name: "Appointment progress for SMS reply appointment", exact: true })
     await expect(firstEntry.getByText("Client confirmed attendance", { exact: true })).toBeVisible()
     await expect(firstEntry.getByText("Checked in", { exact: true })).toBeVisible()
 
