@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, test } from "@playwright/test"
+import { expect, test, type BrowserContext } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("staff reopen all four Calendar ranges with live practice and venue permissions", async ({ page, context, browser, baseURL }) => {
@@ -25,10 +26,12 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
   start.setUTCHours(11, 0, 0, 0)
   const date = start.toISOString().slice(0, 10)
   const calendarPath = `/calendar?practice=${practiceId}&date=${date}`
-  const staffContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
-    isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch })
+  const contexts: BrowserContext[] = []
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    const staffContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC",
+      isMobile: test.info().project.use.isMobile, hasTouch: test.info().project.use.hasTouch })
+    contexts.push(staffContext)
     for (const user of [owner, provider, staff]) {
       await prisma.user.create({ data: { ...user, emailVerified: new Date(), legalAcceptances: { create:
         requiredLegalDocumentsForEvent("registration").map((document) => ({ documentKey: document.key, documentVersion: document.version })),
@@ -122,7 +125,10 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
     await staffPage.getByRole("button", { name: "Save view", exact: true }).click()
     await expect(staffPage.getByRole("status").filter({ hasText: "Choose filters from the locations and resources you can currently view." })).toBeVisible()
     await staffPage.goto(agendaPath)
-    await expect(staffPage.getByText("Some filters in this saved view are no longer available.")).toBeVisible()
+    const unavailableFilters = staffPage.getByRole("status").filter({
+      hasText: "Some filters in this saved view are no longer available.", visible: true,
+    })
+    await expect(unavailableFilters.first()).toBeVisible()
     for (const title of ["Updated matching appointment", "Wrong staff", "Wrong location", "Wrong resource"]) await expect(appointment(title)).toHaveCount(0)
 
     // Jump past the loaded range while the saved filters remain unavailable.
@@ -135,18 +141,21 @@ test("staff reopen all four Calendar ranges with live practice and venue permiss
       if (await historicalRange.isVisible()) await staffPage.getByRole("button", { name: "Today", exact: true }).click()
       await expect(historicalRange).toHaveCount(0, { timeout: 1_000 })
     }).toPass({ timeout: 8_000 })
-    await expect(staffPage.getByText("Some filters in this saved view are no longer available.")).toBeVisible()
+    const today = await staffPage.evaluate(() => new Date().toLocaleDateString("en-US", { timeZone: "UTC" }))
+    await staffPage.getByRole("button", { name: /^Date / }).click()
+    await expect(staffPage.locator('[data-slot="calendar"] [data-selected-single="true"]')).toHaveAttribute("data-day", today)
+    await staffPage.keyboard.press("Escape")
+    await expect(unavailableFilters.first()).toBeVisible()
     await expect(staffPage.getByText("Loading practice schedule for this date…")).toHaveCount(0)
 
     await prisma.practiceMembership.delete({ where: { practiceId_userId: { practiceId, userId: staff.id } } })
     await staffPage.goto(agendaPath)
     await expect(appointment("Calendar is temporarily unavailable")).toBeVisible()
     await expect(controls).toHaveCount(0)
-  } finally {
-    await staffContext.close()
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, otherPracticeId] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: [owner.id, provider.id, staff.id] } } })
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, provider.id, staff.id] } } })
-  }
+  })
 })

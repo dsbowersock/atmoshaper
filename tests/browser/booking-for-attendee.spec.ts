@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { prisma } from "../../lib/prisma"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 
 test("staff approve ordinary guest and dependent bookings before scoped notices and attendance are available", async ({ page, browser, baseURL }) => {
@@ -29,11 +30,7 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
   const policyPath = `/calendar/booking?practice=${practiceId}`
   const requestsPath = `/calendar/requests?practice=${practiceId}`
   const isMobile = test.info().project.name === "mobile-chromium"
-  const contexts = await Promise.all([1, 2].map(() => browser.newContext({
-    viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch: isMobile,
-  })))
-  const [purchaserPage, guestPage] = await Promise.all(contexts.map((context) => context.newPage()))
-  const guestBookingUnavailable = guestPage.locator("main:visible").getByText("This booking is unavailable", { exact: true })
+  const contexts: BrowserContext[] = []
 
   async function chooseTime(target: Page, time: RegExp, withAddOn = false) {
     await target.goto(bookingPath)
@@ -74,7 +71,17 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(remaining)
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
+    async function openPage() {
+      const context = await browser.newContext({
+        viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch: isMobile,
+      })
+      contexts.push(context)
+      return context.newPage()
+    }
+    const purchaserPage = await openPage()
+    const guestPage = await openPage()
+    const guestBookingUnavailable = guestPage.locator("main:visible").getByText("This booking is unavailable", { exact: true })
     await prisma.$transaction([
       ...users.map((user) => prisma.user.create({ data: { ...user, emailVerified: new Date(),
         legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
@@ -174,14 +181,20 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     }
     expect((await sweep()).ok()).toBeTruthy()
     expect(await notices()).toHaveLength(4)
-    const guestNotice = delivered.find(({ recipient }) => recipient === guest.email)!.data
-    const buyerNotice = delivered.find(({ recipient }) => recipient === buyer.email)!.data
-    const attendanceLink = guestNotice.match(/https?:\/\/\S+\/book\/attendance#[\w.-]+/)?.[0]
+    const attendanceHref = /https?:\/\/\S+\/book\/attendance#[\w.-]+/
+    const guestNotices = delivered.filter(({ recipient }) => recipient === guest.email)
+    for (const { data } of guestNotices) {
+      expect(data).toMatch(attendanceHref)
+      expect(data).not.toContain("/calendar/my-bookings")
+      expect(data).not.toContain(buyer.email)
+    }
+    for (const { data } of delivered.filter(({ recipient }) => recipient === buyer.email)) {
+      expect(data).toContain(dependentPath)
+      expect(data).not.toContain(guest.email)
+    }
+    const confirmation = guestNotices.find(({ data }) => data.includes("Your visit is confirmed."))
+    const attendanceLink = confirmation?.data.match(attendanceHref)?.[0]
     expect(attendanceLink).toBeTruthy()
-    expect(guestNotice).not.toContain("/calendar/my-bookings")
-    expect(guestNotice).not.toContain(buyer.email)
-    expect(buyerNotice).toContain(dependentPath)
-    expect(buyerNotice).not.toContain(guest.email)
     await guestPage.context().clearCookies()
     await guestPage.goto(attendanceLink!)
     await expect(guestPage.getByRole("heading", { name: "Appointment attendance" })).toBeVisible()
@@ -200,13 +213,12 @@ test("staff approve ordinary guest and dependent bookings before scoped notices 
     await expect(purchaserPage.getByText("Your booking was cancelled.", { exact: true })).toBeVisible()
     await guestPage.goto(attendanceLink!)
     await expect(guestPage.getByText("This attendance link is unavailable")).toBeVisible()
-  } finally {
-    await Promise.all(contexts.map((context) => context.close()))
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: practiceId } })
     const userIds = users.map(({ id }) => id)
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.membershipSubscription.deleteMany({ where: { userId: owner.id } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-  }
+  })
 })

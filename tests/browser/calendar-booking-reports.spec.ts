@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto"
 import type { AppointmentStatus } from "@prisma/client"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { dateAtMinute, calendarDateParts } from "../../lib/calendar"
 import { CALENDAR_APPOINTMENT_IMPORT_ACTION } from "../../lib/calendar-import-notices"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents"
 import { prisma } from "../../lib/prisma"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
+import { withBrowserFixtureCleanup } from "./browser-fixture-cleanup"
 import { installSignedInSessionCookie, type SignedInSessionIdentity } from "./signed-in-session-cookie"
 
 test("staff Calendar reports reconcile visible appointments, reserved time, outcomes, and booking sources", async ({ page, context, browser, baseURL, isMobile, hasTouch }) => {
@@ -41,16 +42,18 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
   const calendarPath = `/calendar?practice=${practiceId}&date=${future}`
   const scopedView = (id: string) => ({ allLocations: false, unassigned: false, locationIds: [id] })
   const noLocations = { allLocations: false, unassigned: false, locationIds: [] }
+  const contexts: BrowserContext[] = []
 
   async function openForRole(identity: SignedInSessionIdentity, path: string) {
-    // Isolate each role's session cookies and let the Playwright browser own context teardown.
-    const rolePage = await browser.newPage({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch })
-    await installSignedInSessionCookie(rolePage.context(), origin, identity)
+    const roleContext = await browser.newContext({ viewport: page.viewportSize(), locale: "en-US", timezoneId: "UTC", isMobile, hasTouch })
+    contexts.push(roleContext)
+    const rolePage = await roleContext.newPage()
+    await installSignedInSessionCookie(roleContext, origin, identity)
     await rolePage.goto(path)
     return rolePage
   }
 
-  try {
+  await withBrowserFixtureCleanup(async () => {
     for (const identity of identities) await prisma.user.create({ data: {
       ...identity, emailVerified: new Date(), legalAcceptances: { create: requiredLegalDocumentsForEvent("registration").map((document) => ({
         documentKey: document.key, documentVersion: document.version,
@@ -180,12 +183,12 @@ test("staff Calendar reports reconcile visible appointments, reserved time, outc
     const outsiderPage = await openForRole(outsider, reportPath)
     await expect(outsiderPage.getByRole("heading", { name: "Booking reports unavailable" })).toBeVisible()
     await expect(outsiderPage.getByText("Synthetic report practice")).toHaveCount(0)
-  } finally {
+  }, () => contexts, async () => {
     await prisma.calendarEvent.deleteMany({ where: { practiceId } })
     await prisma.practice.deleteMany({ where: { id: { in: [practiceId, foreign] } } })
     await prisma.legalAcceptance.deleteMany({ where: { userId: { in: identities.map(({ id }) => id) } } })
     await prisma.user.deleteMany({ where: { id: { in: identities.map(({ id }) => id) } } })
-  }
+  })
 })
 
 /** Shift calendar labels rather than elapsed practice hours, keeping event days stable near DST. */
