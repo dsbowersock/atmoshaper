@@ -101,6 +101,7 @@ test("the summary distinguishes unfinished Codex, a missing range, and an eviden
   const deltaMissing = verify([codexComment(), rabbitComment({ to: skipped })])
   const summary = formatReviewSummary({ head, mergeBase: base, result: deltaMissing })
   assert.match(summary, new RegExp(`${base} → ${skipped}`))
+  assert.match(summary, /@coderabbitai review/)
   assert.match(summary, /@coderabbitai full review/)
   assert.match(formatReviewSummary({ head, evidenceError: true }), /evidence could not be checked/)
 })

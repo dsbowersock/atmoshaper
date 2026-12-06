@@ -1047,6 +1047,11 @@ Load the following inputs through your private operator environment.
 
 - `VERCEL_TOKEN`, `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID` for the Production
   project that owns `www.atmoshaper.com`.
+- `ATMO_PRODUCTION_TARGET_CHECK_SECRET` matching the dedicated verifier secret
+  on the approved Production deployment. Set a strong random value in Vercel
+  during an authorized deployment and retain it in the private operator
+  environment. Enable the standard `VERCEL_DEPLOYMENT_ID` system variable for
+  that deployment.
 - `NEON_API_KEY`, `ATMO_PRODUCTION_NEON_ORG_ID`,
   `ATMO_PRODUCTION_NEON_PROJECT_ID` and `ATMO_PRODUCTION_NEON_BRANCH_ID`
   for the approved branch in the Vercel-managed Neon organization. Personal or legacy MassageLab projects
@@ -1057,9 +1062,11 @@ Load the following inputs through your private operator environment.
   only the read access needed for the catalog query.
 
 The check resolves the live Vercel alias and compares its build-recorded
-database fingerprint to the supplied URLs. It confirms the Neon organization's
-project and branch, then reads the booking and handoff catalog in a read-only
-SQL transaction. Output contains no credentials or connection details.
+database fingerprint to the supplied URLs. The live runtime independently
+checks its own Prisma connection and deployment ID before the CLI confirms
+the Neon project, branch, and database schema. The catalog query runs in
+a read-only transaction. The verifier answers with a status code and
+returns no connection details.
 
 The Production migration gate records the fingerprint after Prisma confirms
 migration status. Builds predating this step lack that evidence and cannot

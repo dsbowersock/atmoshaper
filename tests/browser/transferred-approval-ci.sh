@@ -6,7 +6,7 @@ if [[ -n "${PLAYWRIGHT_CI_LANE:-}" ]]; then
   assigned=$(node --input-type=module -e '
     import { resolveCiBrowserQaLaneProjects } from "./tests/browser/ci-lanes.mjs"
     const projects = resolveCiBrowserQaLaneProjects(process.env.PLAYWRIGHT_CI_LANE)
-    console.log(projects.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")))
+    console.log(projects?.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")) ?? true)
   ')
   if [[ "$assigned" != true ]]; then exit 0; fi
 fi

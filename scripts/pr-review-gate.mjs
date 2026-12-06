@@ -131,8 +131,8 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
       }
       lines.push(
         "",
-        "Request \`@coderabbitai full review\` for the displayed merge base through this head and wait for it to finish.",
-        "If earlier coverage is complete and only a correction remains, review that correction range.",
+        "If earlier source has complete review coverage and only a correction is missing, request \`@coderabbitai review\` for that correction.",
+        "Otherwise, request \`@coderabbitai full review\` for the displayed merge base through this head.",
         "Rerun the coverage workflow if the finished receipt does not trigger a check.",
       )
     }

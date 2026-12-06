@@ -1,6 +1,7 @@
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { neon } from "@neondatabase/serverless"
+import { productionTargetAttestationPath } from "../lib/production-target-attestation.mjs"
 import { requireDirectProductionMigrationUrl } from "./assert-production-migrations-current.mjs"
 import { parseProductionDatabaseTarget, productionDatabaseTargetPrefix } from "./production-database-target.mjs"
 
@@ -63,6 +64,7 @@ export async function assertProductionTarget({
   const projectId = required(env, "VERCEL_PROJECT_ID")
   const teamId = required(env, "VERCEL_TEAM_ID")
   const vercelToken = required(env, "VERCEL_TOKEN")
+  const runtimeSecret = required(env, "ATMO_PRODUCTION_TARGET_CHECK_SECRET")
   const neonOrganization = required(env, "ATMO_PRODUCTION_NEON_ORG_ID")
   const neonProject = required(env, "ATMO_PRODUCTION_NEON_PROJECT_ID")
   const neonBranch = required(env, "ATMO_PRODUCTION_NEON_BRANCH_ID")
@@ -83,8 +85,11 @@ export async function assertProductionTarget({
   const deploymentResponse = await readProvider(deploymentUrl, vercelToken, "Vercel", fetchImpl)
   if (!deploymentResponse.data) throw new Error(`Vercel deployment lookup failed (HTTP ${deploymentResponse.status}).`)
   const deployment = deploymentResponse.data
-  const sha = deployment.gitSource?.sha ?? deployment.meta?.githubCommitSha
-  const ref = deployment.gitSource?.ref ?? deployment.meta?.githubCommitRef
+  // For Git-integrated builds, Vercel can return source identity in GitHub metadata.
+  const fromRepository = deployment.source === "git" && deployment.meta?.githubOrg === "dsbowersock"
+    && deployment.meta?.githubRepo === "atmoshaper"
+  const sha = deployment.gitSource?.sha ?? (fromRepository ? deployment.meta.githubCommitSha : null)
+  const ref = deployment.gitSource?.ref ?? (fromRepository ? deployment.meta.githubCommitRef : null)
   if ((deployment.projectId ?? deployment.project?.id) !== projectId || deployment.target !== "production"
     || deployment.readyState !== "READY" || sha !== expectedCommit || ref !== "main"
     || deployment.id !== alias.deploymentId) {
@@ -104,6 +109,26 @@ export async function assertProductionTarget({
   }
   if (records.some((line) => line !== productionDatabaseTargetPrefix + target.fingerprint)) {
     throw new Error("The supplied database does not match the live Vercel build's database target.")
+  }
+
+  let runtimeStatus
+  try {
+    const runtime = await fetchImpl(new URL(productionTargetAttestationPath, `https://${productionHost}`), {
+      headers: {
+        Authorization: `Bearer ${runtimeSecret}`,
+        "x-atmoshaper-deployment": deployment.id,
+        "x-atmoshaper-database-target": target.fingerprint,
+      },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    })
+    runtimeStatus = runtime.status
+  } catch {
+    throw new Error("Could not reach the live Production target verifier.")
+  }
+  if (runtimeStatus !== 204) {
+    throw new Error(`The running deployment did not confirm its database target (HTTP ${runtimeStatus}). Check the verifier credential and runtime connection.`)
   }
 
   const projectUrl = new URL(`https://console.neon.tech/api/v2/projects/${encodeURIComponent(neonProject)}`)

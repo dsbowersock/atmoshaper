@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { attestProductionRuntimeTarget, productionTargetAttestationPath } from "../lib/production-target-attestation.mjs"
 import { assertProductionTarget } from "../scripts/assert-production-target.mjs"
 import { parseProductionDatabaseTarget, productionDatabaseTargetPrefix } from "../scripts/production-database-target.mjs"
 
@@ -9,6 +10,7 @@ const baseEnv = {
   VERCEL_PROJECT_ID: "prj_test",
   VERCEL_TEAM_ID: "team_test",
   VERCEL_TOKEN: "vercel-fixture-token",
+  ATMO_PRODUCTION_TARGET_CHECK_SECRET: "handoff-verifier-fixture",
   ATMO_PRODUCTION_NEON_ORG_ID: "org-test",
   ATMO_PRODUCTION_NEON_PROJECT_ID: "project-test",
   ATMO_PRODUCTION_NEON_BRANCH_ID: "br-test",
@@ -20,7 +22,7 @@ const baseEnv = {
 const { fingerprint } = parseProductionDatabaseTarget(baseEnv.DATABASE_URL, baseEnv.DATABASE_URL_UNPOOLED)
 const defaultEvents = [{ text: productionDatabaseTargetPrefix + fingerprint }]
 
-function fixture({ env = {}, deployment = {}, endpoint = {}, project = {}, events = defaultEvents, nextAlias = {}, schema } = {}) {
+function fixture({ env = {}, deployment = {}, endpoint = {}, project = {}, events = defaultEvents, nextAlias = {}, runtimeStatus = 204, schema } = {}) {
   const activity = []
   const options = {
     expectedCommit,
@@ -48,6 +50,15 @@ function fixture({ env = {}, deployment = {}, endpoint = {}, project = {}, event
           gitSource: { sha: expectedCommit, ref: "main" }, ...deployment,
         })
       }
+      if (url.hostname === "www.atmoshaper.com") {
+        assert.equal(url.pathname, productionTargetAttestationPath)
+        assert.equal(init.headers.Authorization, "Bearer handoff-verifier-fixture")
+        assert.equal(init.headers["x-atmoshaper-deployment"], "dpl_Test")
+        assert.equal(init.headers["x-atmoshaper-database-target"], fingerprint)
+        assert.equal(init.cache, "no-store")
+        activity.push("runtime")
+        return new Response(null, { status: runtimeStatus })
+      }
       assert.equal(url.origin, "https://console.neon.tech")
       assert.equal(init.headers.Authorization, "Bearer neon-fixture-token")
       if (url.pathname === "/api/v2/projects/project-test") {
@@ -74,7 +85,7 @@ test("checks the public alias and approved branch before reading the schema", as
   assert.deepEqual(await assertProductionTarget(options), {
     deployment: "verified", databaseBranch: "verified", schema: "verified",
   })
-  assert.deepEqual(activity, ["alias", "deployment", "build evidence", "Neon project", "Neon endpoint", "schema", "alias"])
+  assert.deepEqual(activity, ["alias", "deployment", "build evidence", "runtime", "Neon project", "Neon endpoint", "schema", "alias"])
 })
 
 test("refuses mismatched URLs before any network access", async () => {
@@ -86,7 +97,7 @@ test("refuses mismatched URLs before any network access", async () => {
     baseEnv.DATABASE_URL.replace("neondb", "otherdb"),
   ]) {
     const { activity, options } = fixture({ env: { DATABASE_URL: url } })
-    await assert.rejects(assertProductionTarget(options), /same Neon database/)
+    await assert.rejects(assertProductionTarget(options), /same Neon database|pooled Neon connection|canonical database name/)
     assert.deepEqual(activity, [])
   }
 })
@@ -96,6 +107,7 @@ test("refuses an unexpected live commit, project, or deployment environment", as
     { gitSource: { sha: "b".repeat(40), ref: "main" } },
     { target: "preview" },
     { projectId: "prj_other" },
+    { gitSource: null, source: "cli", meta: { githubCommitSha: expectedCommit, githubCommitRef: "main" } },
   ]) {
     const { activity, options } = fixture({ deployment })
     await assert.rejects(assertProductionTarget(options), /intended ready Production commit/)
@@ -107,7 +119,7 @@ test("refuses the wrong Neon target before querying PostgreSQL", async () => {
   for (const endpoint of [{ branch_id: "br-other" }, { project_id: "other" }, { type: "read_only" }]) {
     const { activity, options } = fixture({ endpoint })
     await assert.rejects(assertProductionTarget(options), /approved Production project and branch/)
-    assert.deepEqual(activity, ["alias", "deployment", "build evidence", "Neon project", "Neon endpoint"])
+    assert.deepEqual(activity, ["alias", "deployment", "build evidence", "runtime", "Neon project", "Neon endpoint"])
   }
 })
 
@@ -142,7 +154,36 @@ test("requires the exact live deployment's database evidence", async () => {
 test("requires the approved organization and rechecks the live alias at completion", async () => {
   const personalTarget = fixture({ project: { org_id: "org-personal" } })
   await assert.rejects(assertProductionTarget(personalTarget.options), /approved Vercel-managed organization/)
-  assert.deepEqual(personalTarget.activity, ["alias", "deployment", "build evidence", "Neon project"])
+  assert.deepEqual(personalTarget.activity, ["alias", "deployment", "build evidence", "runtime", "Neon project"])
   const changed = fixture({ nextAlias: { deploymentId: "dpl_Replaced" } })
   await assert.rejects(assertProductionTarget(changed.options), /alias changed during the check/)
+})
+
+test("accepts repository metadata backed by a Vercel Git deployment", async () => {
+  const { options } = fixture({ deployment: {
+    gitSource: null, source: "git", meta: {
+      githubOrg: "dsbowersock", githubRepo: "atmoshaper", githubCommitSha: expectedCommit, githubCommitRef: "main",
+    },
+  } })
+  assert.equal((await assertProductionTarget(options)).deployment, "verified")
+})
+
+test("refuses to query the approved database when the live runtime disagrees", async () => {
+  const { activity, options } = fixture({ runtimeStatus: 409 })
+  await assert.rejects(assertProductionTarget(options), /running deployment did not confirm/)
+  assert.deepEqual(activity, ["alias", "deployment", "build evidence", "runtime"])
+})
+
+test("the runtime verifier authenticates the operator and compares the deployment and runtime URL", () => {
+  const env = { ...baseEnv, VERCEL_ENV: "production", VERCEL_DEPLOYMENT_ID: "dpl_Test" }
+  const headers = new Headers({
+    authorization: "Bearer handoff-verifier-fixture",
+    "x-atmoshaper-deployment": "dpl_Test",
+    "x-atmoshaper-database-target": fingerprint,
+  })
+  assert.equal(attestProductionRuntimeTarget(headers, env), 204)
+  assert.equal(attestProductionRuntimeTarget(new Headers(), env), 401)
+  assert.equal(attestProductionRuntimeTarget(headers, { ...env, VERCEL_ENV: "preview" }), 404)
+  assert.equal(attestProductionRuntimeTarget(headers, { ...env, VERCEL_DEPLOYMENT_ID: "dpl_Wrong" }), 409)
+  assert.equal(attestProductionRuntimeTarget(headers, { ...env, DATABASE_URL: env.DATABASE_URL.replace("neondb", "wrong") }), 409)
 })
