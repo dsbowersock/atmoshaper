@@ -55,7 +55,7 @@ npm run prisma:migrate:deploy
 node tests/browser/transferred-approval-postgres.mjs >"$fixture_dir/postgres-proxy.log" 2>&1 &
 proxy_pid=$!
 for attempt in {1..30}; do
-  if rg -q 'fixture is listening' "$fixture_dir/postgres-proxy.log"; then break; fi
+  if grep -Fq 'fixture is listening' "$fixture_dir/postgres-proxy.log"; then break; fi
   if [[ $attempt == 30 ]] || ! kill -0 "$proxy_pid" 2>/dev/null; then
     cat "$fixture_dir/postgres-proxy.log" >&2
     exit 1
