@@ -66,7 +66,7 @@ test("a guest capability is private to one notice revision and expires", () => {
 
 const departureSource = await readFile(new URL("../lib/practice-departures.ts", import.meta.url), "utf8")
 const load = createAppointmentPilotModuleLoader(import.meta.url)
-const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = load(departureSource, "lib/practice-departures.ts", {
+const departures = load(departureSource, "lib/practice-departures.ts", {
   "./practice-departure-policy": policy,
   "./membership.js": {},
   "./practice-scheduling-access": {},
@@ -76,6 +76,7 @@ const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeA
   "./supporter-sponsorship/renewal": { endSponsorshipOnDeparture },
   "./supporter-sponsorship/lapse-evidence": {},
 })
+const { managePracticeDepartureMember, readGuestDepartureNotice, updatePracticeAppointmentHandoff } = departures
 
 test("an outsider or unknown member cannot cause a calendar revision write", async () => {
   const db = {
@@ -453,6 +454,65 @@ test("only the current destination practitioner can approve a transferred reques
   assert.deepEqual(statuses, ["CONFIRMED", "CONFIRMED"])
   assert.equal(handoff.state, "TRANSFERRED")
   assert.equal(handoff.revision, 3)
+})
+
+test("transferred approval rejects a cleanup overlap and allows the reservation boundary", async () => {
+  const event = { status: "REQUESTED", startsAt: new Date("2031-01-01T14:45Z"), endsAt: new Date("2031-01-01T16:45Z") }
+  const handoff = {
+    id: "handoff", practitionerId: "provider", independentPracticeId: "independent", state: "TRANSFERRED", revision: 2,
+    originalStartsAt: original.startsAt, originalEndsAt: original.endsAt,
+    appointment: {
+      id: "appointment", eventId: "event", practiceId: "source", therapistId: "provider", status: "REQUESTED",
+      bookingOwnership: "PRACTITIONER", event,
+    },
+  }
+  const writes = []
+  const tx = {
+    revisionWrites: [],
+    $queryRaw: async () => [],
+    practice: { findFirst: async () => ({ id: "independent" }) },
+    practiceAppointmentDeparture: {
+      findUnique: async () => handoff,
+      update: async () => { writes.push("handoff"); return { notices: [] } },
+    },
+    calendarEvent: { update: async () => writes.push("event") },
+    appointment: { update: async () => writes.push("appointment") },
+  }
+  let nextStartsAt = new Date("2031-01-01T16:15Z")
+  const nextEndsAt = new Date("2031-01-01T17:30Z")
+  const path = "../app/calendar/handoffs/actions.ts"
+  const action = load(await readFile(new URL(path, import.meta.url), "utf8"), path, {
+    "next/cache": { revalidatePath() {} },
+    "next/navigation": { redirect: (target) => { throw new Error(target) } },
+    "@/auth": { getCurrentSession: async () => ({ user: { id: "provider" } }) },
+    "@/lib/auth-env": { getAuthSecret: () => "" },
+    "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
+    "@/lib/calendar-sync-service": {},
+    "@/lib/practice-departures": departures,
+    "@/lib/practice-departure-mail": { notifyPracticeDepartureClients: async () => {} },
+    "@/lib/prisma": { prisma: tx },
+    "@/lib/supporter-sponsorship/transaction": { withSupporterSponsorshipTransaction: (db, run) => run(db) },
+    "../actions/access": { fieldString: (form, name) => form.get(name) ?? "" },
+    "../actions/availability": {
+      async assertNoCalendarEventConflict({ ownerUserId, startsAt, endsAt, excludeEventId }) {
+        assert.equal(ownerUserId, "provider")
+        assert.equal(excludeEventId, "event")
+        if (startsAt < nextEndsAt && endsAt > nextStartsAt) throw new Error("Calendar conflict")
+      },
+    },
+    "../actions/revalidation": { revalidateCalendarRoutes() {} },
+  })
+  const form = new FormData()
+  for (const [key, value] of Object.entries({ handoffId: handoff.id, revision: "2", practiceId: "independent", operation: "approve" })) {
+    form.set(key, value)
+  }
+
+  await assert.rejects(action.updateAppointmentHandoffAction(form), /status=appointment-time-unavailable$/)
+  assert.deepEqual(writes, [])
+
+  nextStartsAt = event.endsAt
+  await assert.rejects(action.updateAppointmentHandoffAction(form), /status=appointment-approved$/)
+  assert.deepEqual(writes, ["event", "appointment", "handoff"])
 })
 
 test("handoff cancellation restores the recorded purchaser's credit for a dependent appointment once", async () => {

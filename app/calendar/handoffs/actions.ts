@@ -40,9 +40,10 @@ export async function updateAppointmentHandoffAction(formData: FormData) {
     guestToken, guestSecret: getAuthSecret(),
     therapistId: operation === "reassign" ? fieldString(formData, "therapistId") : undefined,
     async checkTransferredApproval(tx, handoff) {
-      const { practitionerId, originalStartsAt: startsAt, originalEndsAt: endsAt } = handoff
+      // The calendar event includes prep and cleanup around the client appointment.
+      const { eventId, event: { startsAt, endsAt } } = handoff.appointment
       try {
-        await assertNoCalendarEventConflict({ db: tx, ownerUserId: practitionerId, startsAt, endsAt, excludeEventId: handoff.appointment.eventId })
+        await assertNoCalendarEventConflict({ db: tx, ownerUserId: handoff.practitionerId, startsAt, endsAt, excludeEventId: eventId })
       } catch {
         throw new RejectedDepartureWrite("appointment-time-unavailable")
       }
