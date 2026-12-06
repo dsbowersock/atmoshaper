@@ -1065,9 +1065,9 @@ The check resolves the live Vercel alias and compares its build-recorded
 database fingerprint to the supplied URLs. The live runtime independently
 checks its own Prisma connection and deployment ID before the CLI confirms
 the Neon project, branch, and database schema. The direct connection checks
-catalog access in a read-only transaction. The runtime verifier checks the
-configured target and replies with a status code. Runtime app connectivity
-is covered by the deployment smoke.
+catalog access in a read-only transaction. The runtime verifier compares
+the application's configuration and replies with a status code. The direct
+catalog check is the only PostgreSQL query in this preflight.
 
 The Production migration gate records the fingerprint after Prisma confirms
 migration status and the build URLs identify the same Neon database. If the
