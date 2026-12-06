@@ -25,7 +25,7 @@ export const classAttendeeSharePath = (id: string) => "/book/class-share/" + id
 
 const classScope = {
   include: { event: { select: { practiceId: true, title: true, startsAt: true, endsAt: true, timezone: true,
-    practice: { select: { slug: true } } } } },
+    practice: { select: { slug: true, primaryBookingSlug: true } } } } },
 } as const
 
 const currentAttempt = { where: { status: { in: ["PENDING", "PAID"] } }, take: 1 } satisfies Prisma.CalendarClassAttendeeAttemptFindManyArgs

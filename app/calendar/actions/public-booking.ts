@@ -689,6 +689,7 @@ async function trustedPublicBookingPath(
     select: {
       slug: true,
       publicBookingStateSlug: true,
+      primaryBookingSlug: true,
       publicBookingSlug: true,
     },
   })

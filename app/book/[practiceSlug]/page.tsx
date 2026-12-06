@@ -4,12 +4,14 @@ export default async function BookingPage({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ service?: string; location?: string; provider?: string; reschedule?: string; source?: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
   params: Promise<{ practiceSlug: string }>
 }) {
   const { practiceSlug } = await params
-  const { service, location, provider, reschedule, source } = await searchParams
+  const addressQuery = await searchParams
+  const { service, location, provider, reschedule, source } = addressQuery
   return renderPublicBookingPage({
+    addressQuery,
     requestedSource: source,
     reschedule: typeof reschedule === "string" ? reschedule : undefined,
     requestedService: typeof service === "string" ? service : undefined,

@@ -15,8 +15,10 @@ import {
   publicBookingSequenceOptions,
   PUBLIC_SEQUENCE_PICKER_MAX_OPTIONS,
 } from "@/lib/public-booking-sequences"
-import { normalizePublicBookingSlug, publicBookingPathForPractice } from "@/lib/public-booking-url"
-import { currentUserId, fieldString } from "./access"
+import { editableBookingSlug, legalPublicBookingPath, mainPracticeBookingSlug, normalizePublicBookingSlug, practitionerPublicName, publicBookingPathForPractice, reservedPracticeBookingSlug } from "@/lib/public-booking-url"
+import { isPracticeBookingAddressHeld, lockPracticeSlugAllocation } from "@/lib/practice-booking-address-lock"
+import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
+import { assertPracticeTherapist, currentUserId, fieldString } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
 
 /** All publication mutations use one owner-scoped transaction and stable practice address. */
@@ -35,6 +37,7 @@ async function lockOwnedPractice(tx: Prisma.TransactionClient, practiceId: strin
     select: {
       id: true,
       slug: true,
+      primaryBookingSlug: true,
       publicBookingSlug: true,
       publicBookingStateSlug: true,
       bookingPolicy: { select: { enabled: true, publicRosterConfigured: true, approvalMode: true } },
@@ -60,14 +63,96 @@ function finishPublication(practice: Awaited<ReturnType<typeof lockOwnedPractice
   redirect(`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=public-page&publication=${status}`)
 }
 
+export type BookingIdentityResult = { status: "idle" } | { status: "saved" | "error"; message: string }
+
+/** Changes the customer-facing business name and address on the existing practice. */
+export async function savePracticeBookingIdentity(_previous: BookingIdentityResult, formData: FormData): Promise<BookingIdentityResult> {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const name = fieldString(formData, "name")
+  const slug = fieldString(formData, "bookingSlug")
+  if (!name || name.length > 120) return { status: "error", message: "Enter a business name of up to 120 characters." }
+
+  const conflict = "That booking address is in use or still in the 90-day hold after a change."
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockPracticeSlugAllocation(tx)
+      const practice = await lockOwnedPractice(tx, practiceId, userId)
+      if (!slug || (slug !== mainPracticeBookingSlug(practice) && !editableBookingSlug(slug))) {
+        return { error: "Use 3 to 80 lowercase letters, numbers, and single hyphens for the URL name." }
+      }
+      if (slug !== mainPracticeBookingSlug(practice) && reservedPracticeBookingSlug(slug)) {
+        return { error: "That URL name is reserved. Choose another name." }
+      }
+      if (await isPracticeBookingAddressHeld(tx, slug, practiceId)) return { error: conflict }
+
+      const updated = await tx.practice.update({
+        where: { id: practiceId },
+        data: { name, primaryBookingSlug: slug === practice.slug ? null : slug },
+        select: { slug: true, primaryBookingSlug: true },
+      })
+      return { updated }
+    })
+    if (result.error !== undefined) return { status: "error", message: result.error }
+    revalidateCalendarRoutes(result.updated.slug, legalPublicBookingPath(result.updated))
+    return { status: "saved", message: "Practice details saved." }
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { status: "error", message: conflict }
+    throw error
+  }
+}
+
+/** Updates one practice membership’s public identity while preserving its booking policy and roster selection. */
+export async function savePractitionerBookingIdentity(_previous: BookingIdentityResult, formData: FormData): Promise<BookingIdentityResult> {
+  const userId = await currentUserId()
+  await assertCalendarDatabaseReady()
+  const practiceId = fieldString(formData, "practiceId")
+  const providerUserId = fieldString(formData, "providerUserId")
+  const displayLabel = fieldString(formData, "name")
+  const slug = fieldString(formData, "bookingSlug")
+  if (!displayLabel || displayLabel.length > 120) return { status: "error", message: "Enter a public name of up to 120 characters." }
+
+  const conflict = "That URL name is already in use or reserved by another practitioner in this practice."
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockPractitionerCalendar(tx, [providerUserId])
+      const practice = await lockOwnedPractice(tx, practiceId, userId)
+      await assertPracticeTherapist(practiceId, providerUserId, tx)
+      const where = { practiceId_providerUserId: { practiceId, providerUserId } }
+      const existing = await tx.providerBookingPolicy.findUnique({ where, select: { practitionerSlug: true } })
+      if ((!slug && existing?.practitionerSlug) || (slug && slug !== existing?.practitionerSlug && !editableBookingSlug(slug))) {
+        return { error: "Use 3 to 80 lowercase letters, numbers, and single hyphens for the URL name." }
+      }
+      const address = slug && await tx.practitionerBookingAddress.findUnique({
+        where: { practiceId_slug: { practiceId, slug } }, select: { providerUserId: true },
+      })
+      if (address && address.providerUserId !== providerUserId) return { error: conflict }
+
+      const identity = { displayLabel, practitionerSlug: slug || null }
+      const publiclyBookable = !practice.bookingPolicy?.publicRosterConfigured
+      await tx.providerBookingPolicy.upsert({
+        where,
+        create: { practiceId, providerUserId, publiclyBookable, ...identity },
+        update: { ...identity, ...(!existing?.practitionerSlug && !publiclyBookable && { publiclyBookable: false }) },
+      })
+      await tx.bookingPolicy.updateMany({ where: { practiceId }, data: { updatedAt: new Date() } })
+      return { practice }
+    })
+    if (result.error !== undefined) return { status: "error", message: result.error }
+    revalidateCalendarRoutes(result.practice.slug, legalPublicBookingPath(result.practice))
+    return { status: "saved", message: "Practitioner details saved." }
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { status: "error", message: conflict }
+    throw error
+  }
+}
+
 /** Allocate each address once, even if the owner later removes and relists the provider. */
 export async function savePublicBookingRoster(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
   const practiceId = fieldString(formData, "practiceId")
-  const name = fieldString(formData, "name")
-  if (!name || name.length > 120) throw new Error("Enter a practice name of up to 120 characters.")
-
   const practice = await prisma.$transaction(async (tx) => {
     const practice = await lockOwnedPractice(tx, practiceId, userId)
     const providers = await tx.practiceMembership.findMany({
@@ -87,7 +172,10 @@ export async function savePublicBookingRoster(formData: FormData) {
       select: { providerUserId: true, practitionerSlug: true, displayLabel: true },
     })
     const policiesByProvider = new Map(existing.map((policy) => [policy.providerUserId, policy]))
-    const usedSlugs = new Set(existing.map((policy) => policy.practitionerSlug).filter(Boolean))
+    const addresses = await tx.practitionerBookingAddress.findMany({
+      where: { practiceId }, select: { slug: true, providerUserId: true },
+    })
+    const addressOwnerBySlug = new Map(addresses.map(({ slug, providerUserId }) => [slug, providerUserId]))
 
     await tx.providerBookingPolicy.updateMany({
       where: { practiceId, providerUserId: { notIn: selected.map((provider) => provider.userId) }, publiclyBookable: true },
@@ -97,12 +185,12 @@ export async function savePublicBookingRoster(formData: FormData) {
       const policy = policiesByProvider.get(provider.userId)
       let practitionerSlug = policy?.practitionerSlug
       if (!practitionerSlug) {
-        const base = normalizePublicBookingSlug(policy?.displayLabel || provider.user.profile?.therapistName || provider.user.name).slice(0, 70).replace(/-+$/, "") || "therapist"
+        const base = normalizePublicBookingSlug(practitionerPublicName(policy?.displayLabel, provider.user)).slice(0, 70).replace(/-+$/, "") || "therapist"
         practitionerSlug = base
-        for (let suffix = 2; usedSlugs.has(practitionerSlug); suffix += 1) {
+        for (let suffix = 2; addressOwnerBySlug.has(practitionerSlug) && addressOwnerBySlug.get(practitionerSlug) !== provider.userId; suffix += 1) {
           practitionerSlug = `${base}-${suffix}`
         }
-        usedSlugs.add(practitionerSlug)
+        addressOwnerBySlug.set(practitionerSlug, provider.userId)
       }
       await tx.providerBookingPolicy.upsert({
         where: { practiceId_providerUserId: { practiceId, providerUserId: provider.userId } },
@@ -111,7 +199,6 @@ export async function savePublicBookingRoster(formData: FormData) {
       })
     }
 
-    await tx.practice.update({ where: { id: practiceId }, data: { name } })
     await tx.bookingPolicy.upsert({
       where: { practiceId },
       create: { practiceId, enabled: false, publicRosterConfigured: true },

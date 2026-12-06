@@ -10,7 +10,7 @@ import { isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { publicBookingSequenceOptions, PublicBookingCatalogUnavailableError } from "@/lib/public-booking-sequences"
 import {
-  brandedPublicBookingPath, canonicalPracticeBookingSlug, legalPublicBookingPath, therapistPublicBookingPath,
+  brandedPublicBookingPath, canonicalPracticeBookingSlug, legalPublicBookingPath, mainPracticeBookingSlug, practitionerPublicBookingPath, practitionerPublicName,
 } from "@/lib/public-booking-url"
 import { bookingEmbedResponse } from "../booking-embed-document"
 
@@ -20,9 +20,11 @@ function publicLookup(parts: string[]) {
     return { where: { publicBookingStateSlug: first, publicBookingSlug: second }, brandedPath: `/book/${first}/${second}` }
   }
   if (!canonicalPracticeBookingSlug(first)) return null
-  if (parts.length === 1) return { where: { slug: first } }
-  if (parts.length === 3 && second === "therapists" && third) {
-    return { where: { slug: first }, practitionerSlug: third }
+  const where = { bookingAddresses: { some: { slug: first } } }
+  if (parts.length === 1) return { where }
+  if (parts.length === 2 && second && !brandedPublicBookingPath(first, second)) return { where, practitionerSlug: second }
+  if (parts.length === 3 && canonicalPracticeBookingSlug(second) && third) {
+    return { where, practitionerSlug: third, locationSlug: second === "therapists" || second === "providers" ? undefined : second }
   }
   return null
 }
@@ -45,9 +47,12 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const practice = await prisma.practice.findFirst({
     where: { ...lookup.where, bookingPolicy: { enabled: true } },
     select: {
-      id: true, slug: true, name: true, timezone: true, bookingPaymentMode: true,
+      id: true, slug: true, primaryBookingSlug: true, name: true, timezone: true, bookingPaymentMode: true,
+      practitionerBookingAddresses: lookup.practitionerSlug
+        ? { where: { slug: lookup.practitionerSlug }, select: { providerUserId: true } }
+        : false,
       bookingPolicy: true,
-      fixedLocations: { where: { published: true }, select: { id: true, name: true, timezone: true },
+      fixedLocations: { where: { published: true }, select: { id: true, name: true, timezone: true, bookingSlug: true },
         orderBy: [{ name: "asc" }, { id: "asc" }] },
       memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, orderBy: { createdAt: "asc" },
         select: { userId: true, user: { select: { name: true, profile: { select: { therapistName: true } } } } } },
@@ -71,20 +76,27 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const providerPolicies = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const providers = practice.memberships.flatMap(({ userId, user }) => {
     const provider = providerPolicies.get(userId)
-    const fallbackLabel = (provider?.practitionerSlug && user.profile?.therapistName) || user.name || "Provider"
     return isPublicBookingProvider(policy.publicRosterConfigured, provider) ? [{
       id: userId,
-      label: showStaffLabels ? provider?.displayLabel || fallbackLabel : "Available provider",
+      label: showStaffLabels ? practitionerPublicName(provider?.displayLabel, user) : "Available provider",
       slug: provider?.practitionerSlug,
       accountRequired: provider?.requireClientAccount === true,
     }] : []
   })
+  const addressedPractitionerId = practice.practitionerBookingAddresses?.[0]?.providerUserId
   const practitioner = lookup.practitionerSlug && showStaffLabels
-    ? providers.find(({ slug }) => slug === lookup.practitionerSlug) : undefined
+    ? providers.find(({ id, slug }) => id === addressedPractitionerId && slug) : undefined
   if (lookup.practitionerSlug && !practitioner) return bookingEmbedResponse(undefined, 404)
 
+  const params = new URL(request.url).searchParams
+  const pathLocation = lookup.locationSlug
+    ? practice.fixedLocations.find(({ bookingSlug }) => bookingSlug === lookup.locationSlug) : undefined
+  if (lookup.locationSlug && !pathLocation) return bookingEmbedResponse(undefined, 404)
+  const selectedLocation = practice.fixedLocations.find(({ id }) => id === params.get("location"))
+  const addressedLocation = pathLocation ?? (practitioner && practice.fixedLocations.length > 1 ? selectedLocation : undefined)
   const bookingPath = lookup.brandedPath ?? (practitioner?.slug
-    ? therapistPublicBookingPath(practice.slug, practitioner.slug) : legalPublicBookingPath(practice))
+    ? practitionerPublicBookingPath(mainPracticeBookingSlug(practice), practitioner.slug, addressedLocation?.bookingSlug)
+    : legalPublicBookingPath(practice))
   if (!bookingPath) return bookingEmbedResponse(undefined, 404)
 
   const visibleProviders = practitioner ? [practitioner] : providers
@@ -95,9 +107,8 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
       priceCents: variant.priceCents, currency: variant.currency, serviceName: name, cancellationPolicy, request: publicEntryAction === "REQUEST",
       providerIds: visibleProviders.filter(({ id }) => isServiceProviderEligible(id, eligibleProviderIds, variant.eligibleProviderIds)).map(({ id }) => id),
     })).filter(({ providerIds }) => providerIds.length))
-  const params = new URL(request.url).searchParams
   const service = services.find(({ id }) => id === params.get("service")) ?? services[0]
-  const location = practice.fixedLocations.find(({ id }) => id === params.get("location")) ?? practice.fixedLocations[0]
+  const location = addressedLocation ?? selectedLocation ?? practice.fixedLocations[0]
   const eligibleProviders = visibleProviders.filter(({ id }) => !service || service.providerIds.includes(id))
   const guestProviders = eligibleProviders.filter(({ accountRequired }) => !accountRequired)
   const paymentRequired = requiresOnlineBookingPayment(practice.bookingPaymentMode)
@@ -166,7 +177,7 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
       return { id, label: `${serviceName} · ${name} · ${durationMinutes} min${price}` }
     }),
     selectedService: service,
-    locations: practice.fixedLocations.map(({ id, name }) => ({ id, label: name })),
+    locations: (pathLocation ? [pathLocation] : practice.fixedLocations).map(({ id, name }) => ({ id, label: name })),
     selectedLocation: location?.id,
     providers: providerChoices.map(({ id, label }, index) => ({
       id, label: showStaffLabels ? label : `${label} ${index + 1}`,

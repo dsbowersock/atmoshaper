@@ -2,6 +2,8 @@ import { appointmentSeriesPath } from "../lib/appointment-series-display.ts"
 import * as mobilePracticeVisits from "../lib/mobile-practice-visits.ts"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import assert from "node:assert/strict"
+import * as publicBookingUrl from "../lib/public-booking-url.js"
+import { isPracticeBookingAddressHeld } from "../lib/practice-booking-address-lock.ts"
 import { listTransferredPracticeCalendarAppointments } from "../lib/practice-departure-calendar.ts"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
@@ -65,7 +67,9 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   }
   const repository = (data) => ({
     ...readEntitlements,
-    $queryRaw: async () => [],
+    $queryRaw: async (strings, slug, claimingPracticeId) => strings.join(" ").includes('FROM "PracticeBookingAddress"')
+      ? [{ held: matches(data.practices, { slug }).some(({ id }) => id !== claimingPracticeId) }]
+      : [],
     bookingWaitlistTimedReservation: { findMany: async () => [] },
     practiceMembership: {
       findUnique: async ({ where: { practiceId_userId: where } }) => matches(data.memberships, where)[0] ?? null,
@@ -143,6 +147,8 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
     "@/lib/calendar-location-permissions": calendarPermissions,
     "@/lib/service-catalog": catalog, "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => {} },
     "@/lib/independent-practice-setup": selection, "@/lib/practitioner-calendar-lock": { lockPractitionerCalendar: async () => {} },
+    "@/lib/practice-booking-address-lock": { isPracticeBookingAddressHeld, lockPracticeSlugAllocation: async () => {} },
+    "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/booking-waitlist-working-hours": { captureWaitlistWorkingHours: async () => [], queueWaitlistWorkingHoursRelease: async () => null },
     "@/lib/booking-waitlist-mail": {},
     "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} }, "./access": access,

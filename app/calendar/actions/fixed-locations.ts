@@ -65,7 +65,7 @@ export async function saveFixedPracticeLocation(formData: FormData) {
     // Both availability caches observe the workspace version, including when a venue is unpublished.
     return tx.practice.update({
       where: { id: practiceId }, data: { updatedAt: new Date() },
-      select: { slug: true, publicBookingStateSlug: true, publicBookingSlug: true },
+      select: { slug: true, primaryBookingSlug: true, publicBookingStateSlug: true, publicBookingSlug: true },
     })
   })
 

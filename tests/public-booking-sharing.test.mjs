@@ -8,7 +8,7 @@ import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
 const { publicBookingEmbedCode } = sharing
 
 test("the embed includes a responsive booking frame and a direct-link fallback", () => {
-  for (const path of ["/book/practice", "/book/ohio/brand", "/book/practice/therapists/practitioner"]) {
+  for (const path of ["/book/practice", "/book/ohio/brand", "/book/practice/practitioner", "/book/practice/venue/practitioner"]) {
     const code = publicBookingEmbedCode("https://booking.example", path, 'A "quoted" & <public> label')
     const embedPath = path.replace("/book/", "/api/booking-embed/")
     assert.ok(code.includes(`src="https://booking.example${embedPath}"`))

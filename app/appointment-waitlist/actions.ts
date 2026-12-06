@@ -31,7 +31,7 @@ export async function returnToWaitlistBookingAction(formData: FormData) {
 
   const entry = await prisma.bookingWaitlistEntry.findFirst({
     where: { AND: [scope, openWaitlistEntryWhere(new Date())] },
-    select: { practice: { select: { slug: true, publicBookingStateSlug: true, publicBookingSlug: true } } },
+    select: { practice: { select: { slug: true, primaryBookingSlug: true, publicBookingStateSlug: true, publicBookingSlug: true } } },
   })
   const bookingPath = entry && publicBookingPathForPractice(entry.practice)
   if (!bookingPath) redirect(waitlistManagementPath(entryId))

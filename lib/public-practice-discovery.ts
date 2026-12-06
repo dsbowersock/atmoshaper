@@ -21,7 +21,7 @@ const visibleService = {
   active: true, clientVisible: true, bookingRole: "PRIMARY", variants: { some: visibleVariant },
 } satisfies Prisma.ServiceTypeWhereInput
 const discoverySelect = {
-  id: true, name: true, slug: true, publicBookingStateSlug: true, publicBookingSlug: true, publicLocationLabel: true,
+  id: true, name: true, slug: true, primaryBookingSlug: true, publicBookingStateSlug: true, publicBookingSlug: true, publicLocationLabel: true,
   bookingPolicy: { select: { enabled: true, publicRosterConfigured: true, approvalMode: true } },
   memberships: { where: { role: { in: ["OWNER", "THERAPIST"] } }, select: { userId: true } },
   providerBookingPolicies: { select: { providerUserId: true, publiclyBookable: true, practitionerSlug: true } },

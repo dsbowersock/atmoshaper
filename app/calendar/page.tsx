@@ -268,6 +268,7 @@ export default async function CalendarPage({
         <nav aria-label="Selected practice management" className="flex flex-wrap items-center gap-3 text-sm">
           <span>{practice.name} · {membership.role === "OWNER" ? "Owner" : membership.role === "THERAPIST" ? "Therapist" : "Staff"}</span>
           <Link className="underline" href={`/calendar/team?practice=${encodeURIComponent(practice.id)}`}>Practice team</Link>
+          {membership.role === "OWNER" && <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}&tab=locations`}>Practice details</Link>}
           {membership.role !== "STAFF" && allowsCalendarLocation(access.view, null) && <Link className="underline" href={`/calendar/availability?practice=${encodeURIComponent(practice.id)}`}>Availability</Link>}
           <Link className="underline" href={`/calendar/services?practice=${encodeURIComponent(practice.id)}`}>Services</Link>
           <Link className="underline" href={`/calendar/booking?practice=${encodeURIComponent(practice.id)}`}>Booking settings</Link>
