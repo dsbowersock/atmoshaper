@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { parseProductionDatabaseTarget, productionDatabaseTargetPrefix } from "./production-database-target.mjs"
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const prismaCliPath = resolve(repoRoot, "node_modules", "prisma", "build", "index.js")
@@ -63,6 +64,13 @@ export function runProductionMigrationGate({
   }
 
   log("Production migration gate passed: all committed migrations are applied.")
+  try {
+    const { fingerprint } = parseProductionDatabaseTarget(env.DATABASE_URL, directUrl)
+    log(productionDatabaseTargetPrefix + fingerprint)
+  } catch {
+    // Keep the migration result independent. The operator preflight requires a matching build record.
+    log("Production database target evidence unavailable for this build.")
+  }
   return { checked: true }
 }
 

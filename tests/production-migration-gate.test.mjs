@@ -74,6 +74,21 @@ describe("Production migration deployment gate", () => {
     assert.equal(invocation.options.stdio, "inherit")
   })
 
+  it("logs a database target fingerprint after a successful Production migration check", () => {
+    const lines = []
+    runProductionMigrationGate({
+      env: {
+        VERCEL_ENV: "production",
+        DATABASE_URL: "postgresql://runtime:secret@ep-production-pooler.region.example.neon.tech/db",
+        DIRECT_URL: "postgresql://owner:secret@ep-production.region.example.neon.tech/db",
+      },
+      spawnSyncImpl: () => ({ status: 0 }),
+      log: (line) => lines.push(line),
+    })
+    assert.match(lines[1], /^Production database target v1: [a-f0-9]{64}$/)
+    assert.doesNotMatch(lines.join("\n"), /secret|ep-production/)
+  })
+
   it("passes the unpooled fallback to Prisma when DIRECT_URL is blank", () => {
     const env = {
       VERCEL_ENV: "production",

@@ -225,6 +225,9 @@ jobs:
       - name: Browser QA
         run: npm run test:browser
 
+      - name: Transferred approval with disposable PostgreSQL
+        run: npm run test:browser:transferred-approval
+
       - name: Upload browser diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

@@ -1033,6 +1033,49 @@ records the generated-map/debug-ID checks and corrected upload preparation.
 Keep source-map submission, the protected diagnostic event, owner notification
 and Production promotion behind their separate approvals.
 
+## Production Target Preflight
+
+Run this read-only check before any separately approved production booking or
+handoff fixture writes. Start with the full commit SHA of the intended live
+release and the approved target from the private operator record.
+
+```sh
+npm run production:target:check -- --commit=<full-live-commit-sha>
+```
+
+Load the following inputs through your private operator environment.
+
+- `VERCEL_TOKEN`, `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID` for the Production
+  project that owns `www.atmoshaper.com`.
+- `ATMO_PRODUCTION_TARGET_CHECK_SECRET` matching the dedicated verifier secret
+  on the approved Production deployment. Set a strong random value in Vercel
+  during an authorized deployment and retain it in the private operator
+  environment. Enable the standard `VERCEL_DEPLOYMENT_ID` system variable for
+  that deployment.
+- `NEON_API_KEY`, `ATMO_PRODUCTION_NEON_ORG_ID`,
+  `ATMO_PRODUCTION_NEON_PROJECT_ID` and `ATMO_PRODUCTION_NEON_BRANCH_ID`
+  for the approved branch in the Vercel-managed Neon organization. Personal or legacy MassageLab projects
+  serve different databases.
+- `DATABASE_URL` and either `DIRECT_URL` or `DATABASE_URL_UNPOOLED` from the
+  approved Production connection configuration for this release. The pooled
+  and direct URLs must select the same database. Use a direct credential with
+  only the read access needed for the catalog query.
+
+The check resolves the live Vercel alias and compares its build-recorded
+database fingerprint to the supplied URLs. The live runtime independently
+checks its own Prisma connection and deployment ID before the CLI confirms
+the Neon project, branch, and database schema. The direct connection checks
+catalog access in a read-only transaction. The runtime verifier compares
+the application's configuration and replies with a status code. The direct
+catalog check is the only PostgreSQL query in this preflight.
+
+The Production migration gate records the fingerprint after Prisma confirms
+migration status and the build URLs identify the same Neon database. If the
+build log reports that target evidence is unavailable, correct the pooled
+and direct build configuration before rebuilding. Older deployments without
+this check also need an approved replacement that records the fingerprint
+before fixture writes.
+
 ## Production Migrations
 
 Run migrations as a deploy step before serving new code:
