@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { evaluateReviews, reportReviewStatus } from "../scripts/pr-review-gate.mjs"
+import { evaluateReviews, formatReviewSummary, reportReviewStatus } from "../scripts/pr-review-gate.mjs"
 
 const base = "a".repeat(40)
 const skipped = "b".repeat(40)
@@ -80,4 +80,27 @@ test("completed evaluations still publish success or failure", async () => {
     assert.equal(await reportReviewStatus(async (state) => { states.push(state) }, async () => evaluation), evaluation)
     assert.deepEqual(states, ["pending", passed ? "success" : "failure"])
   }
+})
+
+test("the status link points to actionable gap details without changing the gate", async () => {
+  const result = { ...verify([codexComment()]), uncovered: [path, "app/<script>&weird.ts"] }
+  const summary = formatReviewSummary({ head, mergeBase: base, result })
+  assert.match(summary, new RegExp(head))
+  assert.match(summary, new RegExp(base))
+  assert.match(summary, /Uncovered source paths: \*\*2\*\*/)
+  assert.match(summary, /app\/&lt;script&gt;&amp;weird\.ts/)
+  assert.match(summary, /@coderabbitai full review/)
+  const published = []
+  await reportReviewStatus(async (state, description) => published.push([state, description]), async () => result)
+  assert.deepEqual(published.at(-1), ["failure", "CodeRabbit coverage incomplete (2 uncovered). See Details."])
+})
+
+test("the summary distinguishes unfinished Codex, a missing range, and an evidence error", () => {
+  const codexMissing = verify([])
+  assert.match(formatReviewSummary({ head, mergeBase: base, result: codexMissing }), /Request a Codex review/)
+  const deltaMissing = verify([codexComment(), rabbitComment({ to: skipped })])
+  const summary = formatReviewSummary({ head, mergeBase: base, result: deltaMissing })
+  assert.match(summary, new RegExp(`${base} → ${skipped}`))
+  assert.match(summary, /Review the missing commit ranges/)
+  assert.match(formatReviewSummary({ head, evidenceError: true }), /evidence could not be checked/)
 })

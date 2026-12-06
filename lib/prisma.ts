@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client"
 import { neonConfig } from "@neondatabase/serverless"
 import { PrismaNeon } from "@prisma/adapter-neon"
 import ws from "ws"
+import { isBrowserQaDatabaseTargetAuthorized } from "../scripts/assert-browser-qa-database-target.mjs"
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient
@@ -54,6 +55,18 @@ function databaseUrl() {
 }
 
 function createPrismaClient() {
+  if (process.env.NEXT_PUBLIC_ATMOSHAPER_BROWSER_QA === "1" && process.env.ATMO_TRANSFERRED_APPROVAL_LOOPBACK === "1") {
+    // The Browser QA fixture emulates Neon's transport on loopback only.
+    if (!isBrowserQaDatabaseTargetAuthorized() || databaseUrl() !== "postgresql://handoff_qa:handoff_qa@127.0.0.1:35432/handoff_qa") {
+      throw new Error("Transferred approval Browser QA requires its exact disposable loopback database.")
+    }
+    neonConfig.useSecureWebSocket = false
+    neonConfig.pipelineConnect = false
+    neonConfig.wsProxy = (host, port) => {
+      if (host !== "127.0.0.1" || port !== 35432) throw new Error("Transferred approval Browser QA proxy is loopback-only.")
+      return "127.0.0.1:35433/"
+    }
+  }
   const adapter = new PrismaNeon({ connectionString: databaseUrl() })
 
   return new PrismaClient({

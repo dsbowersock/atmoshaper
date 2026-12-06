@@ -40,8 +40,10 @@ resolved review conversations, and passing `qa` on main. The
 `AtmoShaper review coverage` workflow uses trusted main code and posts a
 status to the checked PR head. It verifies a completed Codex receipt for that
 head and CodeRabbit's reviewed source transitions starting at the actual merge
-base. Run it again from GitHub Actions if a receipt or correction has arrived
-without triggering a check. Prose-only changes are exempt from app receipts
+base. Open **Details** on the status for the Actions summary with the checked
+head and merge base, any uncovered paths and the next action. The step log
+has the full lists. Rerun from GitHub Actions if a receipt or correction has
+arrived without triggering a check. Prose-only changes are exempt from app receipts
 under this check.
 
 After this workflow reaches main, verify a passing reviewed PR and a failing

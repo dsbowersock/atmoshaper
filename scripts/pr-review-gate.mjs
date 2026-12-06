@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises"
+import { appendFile, readFile } from "node:fs/promises"
 import { pathToFileURL } from "node:url"
 import { readCodeRabbitGitHubReceipts } from "./coderabbit-github-receipts.mjs"
 import {
@@ -60,12 +60,14 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
     comments.filter((item) => isBot(item, rabbit)),
   )
   const transitions = new Map()
+  const reviewedRanges = new Set()
   for (const receipt of receipts) {
     if (receipt.selected !== receipt.parsed) continue
     const before = tree(receipt.base)
     const after = tree(receipt.head)
     if (!before || !after || !git.isAncestor(receipt.base, receipt.head)
       || !git.isAncestor(receipt.head, head)) continue
+    reviewedRanges.add(`${receipt.base} → ${receipt.head}`)
     for (const path of receipt.paths) {
       const edges = transitions.get(path) ?? []
       edges.push({ from: before.get(path) ?? null, to: after.get(path) ?? null })
@@ -75,7 +77,60 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
   const uncovered = sourcePaths.filter((path) =>
     !reachableReviewedBlobs(baseline.get(path) ?? null, transitions.get(path) ?? []).has(current.get(path) ?? null),
   )
-  return { passed: uncovered.length === 0, code: uncovered.length ? "CodeRabbit coverage incomplete" : "Review coverage verified", uncovered }
+  return {
+    passed: uncovered.length === 0,
+    code: uncovered.length ? "CodeRabbit coverage incomplete" : "Review coverage verified",
+    uncovered,
+    reviewedRanges: [...reviewedRanges].sort(),
+  }
+}
+
+/** Use HTML escaping so a path from an untrusted PR stays plain text in the Actions summary. */
+function textBlock(lines) {
+  const content = lines.join("\n").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  return `<pre>${content}</pre>`
+}
+
+/** Describe the gate decision without crediting unfinished or unusable receipts. */
+export function formatReviewSummary({ head, mergeBase, result, evidenceError = false }) {
+  const lines = [
+    "## AtmoShaper review coverage",
+    "",
+    `- PR head: \`${head}\``,
+    `- Merge base: ${mergeBase ? `\`${mergeBase}\`` : "unavailable"}`,
+    "",
+  ]
+  if (evidenceError) {
+    lines.push("Review evidence could not be checked. Open the failed step for details, then rerun the review coverage workflow.")
+  } else if (!result) {
+    lines.push("The pull request changed during the check. Open the coverage run for the updated pull request.")
+  } else if (result.code === "prose-only") {
+    lines.push("This pull request only changes prose. Application review receipts are exempt.")
+  } else if (!result.reviewedRanges) {
+    const nextAction = result.code === "Codex still reports unresolved findings"
+      ? "Resolve the Codex findings and request a review of the final head."
+      : "Request a Codex review of the current head and wait for its completed receipt."
+    lines.push(result.code + ".", "", nextAction, "CodeRabbit coverage is evaluated after Codex clears this gate.")
+  } else {
+    const { uncovered, reviewedRanges } = result
+    lines.push(
+      `Uncovered source paths: **${uncovered.length}**. These paths lack a complete chain of CodeRabbit-reviewed changes from the merge base to this head.`,
+      "",
+      `Accepted CodeRabbit commit ranges: **${reviewedRanges.length}**.`,
+    )
+    if (reviewedRanges.length) lines.push("", textBlock(reviewedRanges.slice(0, 20)))
+    if (uncovered.length) {
+      lines.push("", textBlock(uncovered.slice(0, 40)))
+      if (uncovered.length > 40 || reviewedRanges.length > 20) {
+        lines.push("", "The step log contains the complete path and range lists.")
+      }
+      const nextAction = reviewedRanges.length
+        ? "Review the missing commit ranges through this head. Request a full PR review if the earlier source is also missing coverage."
+        : "Request \`@coderabbitai full review\` in the pull request and wait for it to finish."
+      lines.push("", nextAction, "Rerun the coverage workflow if the finished receipt does not trigger a check.")
+    }
+  }
+  return lines.concat("").join("\n")
 }
 
 async function github(path, { token, method = "GET", payload } = {}) {
@@ -115,7 +170,12 @@ export async function reportReviewStatus(write, evaluate) {
   await write("pending", "Checking review receipts")
   try {
     const result = await evaluate()
-    if (result) await write(result.passed ? "success" : "failure", result.code)
+    if (result) {
+      const description = result.uncovered?.length
+        ? `CodeRabbit coverage incomplete (${result.uncovered.length} uncovered). See Details.`
+        : result.code
+      await write(result.passed ? "success" : "failure", description)
+    }
     return result
   } catch (error) {
     try {
@@ -153,6 +213,12 @@ async function run() {
     },
   })
 
+  let mergeBase
+  const writeSummary = (result, evidenceError = false) => process.env.GITHUB_STEP_SUMMARY
+    ? appendFile(process.env.GITHUB_STEP_SUMMARY, formatReviewSummary({
+      head: pr.head.sha, mergeBase, result, evidenceError,
+    }))
+    : Promise.resolve()
   const result = await reportReviewStatus(writeStatus, async () => {
     // Fetch Git objects only. The trusted checkout keeps its base files and
     // never checks out, imports, or runs content from the pull request.
@@ -161,14 +227,20 @@ async function run() {
       pages(`issues/${number}/comments`, token),
       pages(`pulls/${number}/reviews`, token),
     ])
-    const evidence = evaluateReviews(gitEvidence(pr, comments, reviews))
+    const inputs = gitEvidence(pr, comments, reviews)
+    mergeBase = inputs.mergeBase
+    const evidence = evaluateReviews(inputs)
     const latest = await github(`pulls/${number}`, { token })
     if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha || latest.state !== "open") {
       console.log("Pull request changed during the check. A fresh event will check the new source.")
       return null
     }
     return evidence
+  }).catch(async (error) => {
+    await writeSummary(null, true)
+    throw error
   })
+  await writeSummary(result)
   if (!result) return
   console.log(JSON.stringify(result, null, 2))
   process.exitCode = result.passed ? 0 : 1

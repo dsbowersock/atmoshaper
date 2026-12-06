@@ -479,6 +479,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "square-booking-deposit.spec.ts",
     "stripe-booking-deposit.spec.ts",
     "successive-booking.spec.ts",
+    "transferred-approval.spec.ts",
     "waitlist-booking-fee-waiver.spec.ts",
     "walk-in-queue.spec.ts",
   ]
@@ -505,8 +506,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 57)
-  assert.equal(expectedPairs.size, 114)
+  assert.equal(expectedSpecs.length, 58)
+  assert.equal(expectedPairs.size, 116)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -596,6 +597,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/solo-practice-switch.spec.ts",
           "**/square-booking-deposit.spec.ts",
           "**/stripe-booking-deposit.spec.ts",
+          "**/transferred-approval.spec.ts",
           "**/waitlist-booking-fee-waiver.spec.ts",
           "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
@@ -663,6 +665,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/solo-practice-switch.spec.ts",
           "**/square-booking-deposit.spec.ts",
           "**/stripe-booking-deposit.spec.ts",
+          "**/transferred-approval.spec.ts",
           "**/waitlist-booking-fee-waiver.spec.ts",
           "**/walk-in-queue.spec.ts",
           "**/public-provider-ingress.spec.ts",
@@ -1331,6 +1334,9 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
   assert.equal((browserQaJob.match(/^        run: npm run build:browser-qa$/gm) ?? []).length, 1)
   assertWorkflowStepBefore(browserQaJob, "id: download_browser_runtime", "npm run build:browser-qa")
   assertWorkflowStepBefore(browserQaJob, "npm run build:browser-qa", "npm run test:browser")
+  assertWorkflowStepBefore(browserQaJob, "npm run test:browser", "npm run test:browser:transferred-approval")
+  assert.ok(browserQaJob.includes(`if: \${{ matrix.lane == '1' || matrix.lane == '2' }}
+        run: npm run test:browser:transferred-approval`))
   assert.match(
     ciWorkflow,
     /if: \$\{\{ always\(\) \}\}\r?\n        uses: actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\r?\n        with:\r?\n          name: browser-diagnostics-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}-lane-\$\{\{ matrix\.lane \}\}\r?\n          path: test-results\r?\n          if-no-files-found: ignore\r?\n          retention-days: 7\r?\n          include-hidden-files: true/,
