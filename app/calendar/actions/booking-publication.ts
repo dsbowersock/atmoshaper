@@ -85,8 +85,7 @@ export async function savePracticeBookingIdentity(_previous: BookingIdentityResu
       if (slug !== mainPracticeBookingSlug(practice) && reservedPracticeBookingSlug(slug)) {
         return { error: "That URL name is reserved. Choose another name." }
       }
-      const address = await tx.practiceBookingAddress.findUnique({ where: { slug }, select: { practiceId: true, claimableAt: true } })
-      if (address?.practiceId !== practiceId && isPracticeBookingAddressHeld(address)) return { error: conflict }
+      if (await isPracticeBookingAddressHeld(tx, slug, practiceId)) return { error: conflict }
 
       const updated = await tx.practice.update({
         where: { id: practiceId },

@@ -67,7 +67,9 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
   }
   const repository = (data) => ({
     ...readEntitlements,
-    $queryRaw: async () => [],
+    $queryRaw: async (strings, slug, claimingPracticeId) => strings.join(" ").includes('FROM "PracticeBookingAddress"')
+      ? [{ held: matches(data.practices, { slug }).some(({ id }) => id !== claimingPracticeId) }]
+      : [],
     bookingWaitlistTimedReservation: { findMany: async () => [] },
     practiceMembership: {
       findUnique: async ({ where: { practiceId_userId: where } }) => matches(data.memberships, where)[0] ?? null,
@@ -100,7 +102,6 @@ function fixture({ signedIn = true, profileFailure = false, existingOwner = fals
         return practice
       },
     },
-    practiceBookingAddress: { findUnique: async ({ where }) => matches(data.practices, where).length ? { claimableAt: null } : null },
     userProfile: {
       upsert: async ({ where, create, update }) => {
         if (profileFailure) throw new Error("Synthetic profile write failed")

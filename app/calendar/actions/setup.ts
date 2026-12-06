@@ -258,9 +258,7 @@ export async function createPractice(formData: FormData, { independentSetup = fa
     let bookingSlug = baseSlug
     let suffix = 2
 
-    while (reservedPracticeBookingSlug(bookingSlug) || isPracticeBookingAddressHeld(
-      await tx.practiceBookingAddress.findUnique({ where: { slug: bookingSlug }, select: { claimableAt: true } }),
-    )) {
+    while (reservedPracticeBookingSlug(bookingSlug) || await isPracticeBookingAddressHeld(tx, bookingSlug)) {
       bookingSlug = `${baseSlug}-${suffix}`
       suffix += 1
     }

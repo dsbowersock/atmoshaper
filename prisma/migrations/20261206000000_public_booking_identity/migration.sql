@@ -24,12 +24,21 @@ INSERT INTO "PractitionerBookingAddress" ("practiceId", "slug", "providerUserId"
 SELECT "practiceId", "practitionerSlug", "providerUserId"
 FROM "ProviderBookingPolicy" WHERE "practitionerSlug" IS NOT NULL;
 
+-- Retain the professional name already shown by addressed practitioner pages.
+UPDATE "ProviderBookingPolicy" AS policy
+SET "displayLabel" = profile."therapistName"
+FROM "UserProfile" AS profile
+WHERE profile."userId" = policy."providerUserId"
+    AND policy."practitionerSlug" IS NOT NULL
+    AND (policy."displayLabel" IS NULL OR policy."displayLabel" = '')
+    AND NULLIF(profile."therapistName", '') IS NOT NULL;
+
 -- The address registry serializes claims across practice creation and address edits.
 CREATE FUNCTION "registerPracticeBookingAddress"() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
     address TEXT := COALESCE(NEW."primaryBookingSlug", NEW."slug");
     previous_address TEXT;
-    changed_at TIMESTAMP(3) := CURRENT_TIMESTAMP AT TIME ZONE 'UTC';
+    changed_at TIMESTAMP(3) := clock_timestamp() AT TIME ZONE 'UTC';
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         previous_address := COALESCE(OLD."primaryBookingSlug", OLD."slug");

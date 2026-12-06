@@ -517,7 +517,7 @@ describe("calendar creation route wiring", () => {
     const lockIndex = body.indexOf("await lockPracticeCreationOwner(tx, userId)")
     const slugLockIndex = body.indexOf("await lockPracticeSlugAllocation(tx)")
     const countIndex = body.indexOf("await tx.practiceMembership.count")
-    const slugReadIndex = body.indexOf("await tx.practiceBookingAddress.findUnique")
+    const slugReadIndex = body.indexOf("await isPracticeBookingAddressHeld(tx, bookingSlug)")
     const createIndex = body.indexOf("return tx.practice.create")
 
     assert.notEqual(lockIndex, -1, "practice creation should lock the owner before quota checks")

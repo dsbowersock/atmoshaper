@@ -104,7 +104,7 @@ it("installed decoder rejects both native void results even with valid lock sign
 it("practice owner and slug locks remain before quota, lookup and create in the transaction", () => {
   const body = setupSource.slice(setupSource.indexOf("export async function createPractice("), setupSource.indexOf("export async function createAvailabilityRule("))
   const ordered = ["await prisma.$transaction(async (tx)", "await lockPracticeCreationOwner(tx, userId)",
-    "await lockPracticeSlugAllocation(tx)", "await tx.practiceMembership.count", "await tx.practiceBookingAddress.findUnique", "return tx.practice.create"]
+    "await lockPracticeSlugAllocation(tx)", "await tx.practiceMembership.count", "await isPracticeBookingAddressHeld(tx, bookingSlug)", "return tx.practice.create"]
   const indexes = ordered.map((text) => body.indexOf(text))
   assert.ok(indexes.every((value, index) => value >= 0 && (index === 0 || value > indexes[index - 1])))
 })
