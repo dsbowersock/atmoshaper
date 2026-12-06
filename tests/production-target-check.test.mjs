@@ -40,6 +40,7 @@ function fixture({ env = {}, deployment = {}, endpoint = {}, project = {}, event
           return Response.json({ alias: "www.atmoshaper.com", projectId: "prj_test", deploymentId: "dpl_Test", ...replacement })
         }
         if (url.pathname === "/v3/deployments/dpl_Test/events") {
+          assert.equal(url.searchParams.get("limit"), "-1")
           activity.push("build evidence")
           return Response.json(events)
         }

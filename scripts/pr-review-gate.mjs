@@ -244,7 +244,11 @@ async function run() {
     }
     return evidence
   }).catch(async (error) => {
-    await writeSummary(null, true)
+    try {
+      await writeSummary(null, true)
+    } catch (summaryError) {
+      console.error("Could not write the review error summary.", summaryError)
+    }
     throw error
   })
   await writeSummary(result)

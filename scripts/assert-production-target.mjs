@@ -97,7 +97,7 @@ export async function assertProductionTarget({
   }
 
   const eventsUrl = new URL(`https://api.vercel.com/v3/deployments/${deployment.id}/events`)
-  eventsUrl.search = new URLSearchParams({ teamId, builds: "1", direction: "forward", limit: "1000" }).toString()
+  eventsUrl.search = new URLSearchParams({ teamId, builds: "1", direction: "forward", limit: "-1" }).toString()
   const eventsResponse = await readProvider(eventsUrl, vercelToken, "Vercel build", fetchImpl)
   if (!Array.isArray(eventsResponse.data)) throw new Error("Could not read database target evidence for the live Vercel deployment.")
   const records = eventsResponse.data.flatMap((event) => {
