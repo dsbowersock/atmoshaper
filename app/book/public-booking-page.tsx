@@ -23,7 +23,7 @@ import { listWaitlistReplacementBookings } from "@/lib/client-bookings"
 import { APPOINTMENT_PAYMENT_PATH } from "@/lib/practice-payments/stripe-appointment-provider"
 import { publicServiceCallPhone, publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
-import { canonicalPracticeBookingSlug, legalPublicBookingPath, mainPracticeBookingSlug, normalizePublicBookingSlug, normalizePublicBookingStateSlug, practitionerPublicName, publicBookingAddressRedirect, publicBookingLinkSource, publicBookingSelectionPath, therapistPublicBookingPath } from "@/lib/public-booking-url"
+import { canonicalPracticeBookingSlug, legalPublicBookingPath, mainPracticeBookingSlug, normalizePublicBookingSlug, normalizePublicBookingStateSlug, practitionerPublicBookingLinks, practitionerPublicBookingPath, practitionerPublicName, publicBookingAddressRedirect, publicBookingLinkSource, publicBookingSelectionPath } from "@/lib/public-booking-url"
 import { bookingCreditMerchant, listAvailableBookingCredits } from "@/lib/practice-payments/booking-credits"
 import { BOOKING_DEPOSIT_POLICY, bookingDepositPolicy, FULL_PREPAYMENT_POLICY, requiresOnlineBookingPayment } from "@/lib/practice-payments/booking-prepayment"
 import { CARD_RESERVE_POLICY, practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
@@ -40,7 +40,7 @@ import { BookingPicker } from "./[practiceSlug]/booking-picker"
 type PublicBookingLookup =
   | { kind: "legal"; practiceSlug: string }
   | { kind: "branded"; stateSlug: string; bookingSlug: string }
-  | { kind: "therapist"; practiceSlug: string; practitionerSlug: string }
+  | { kind: "therapist"; practiceSlug: string; practitionerSlug: string; locationSlug?: string; requestedPath: string }
   | { kind: "preview"; practiceId: string }
   | { kind: "waitlist-opening"; openingId: string }
 
@@ -109,7 +109,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
         mobileVisitSettings: { select: { published: true, providerIds: true, serviceVariantIds: true } },
         fixedLocations: {
           where: { published: true },
-          select: { id: true, name: true, address: true, timezone: true, weeklyHours: true, updatedAt: true },
+          select: { id: true, name: true, bookingSlug: true, address: true, timezone: true, weeklyHours: true, updatedAt: true },
           orderBy: [{ name: "asc" }, { id: "asc" }],
         },
         publicLatitude: true,
@@ -315,14 +315,20 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     ? listedProviders.find((provider) => provider.userId === addressedPractitionerId) : undefined
   if (lookup.kind === "therapist" && !therapist) notFound()
 
+  const locationSlug = lookup.kind === "therapist" ? lookup.locationSlug : undefined
+  const pathLocation = locationSlug ? practice.fixedLocations.find(({ bookingSlug }) => bookingSlug === locationSlug) : undefined
+  if (locationSlug && !pathLocation) notFound()
+  // Existing links with a location selection use its named path. The URL's venue wins over query parameters.
+  const bookingLocation = pathLocation ?? (therapist && practice.fixedLocations.length > 1
+    ? practice.fixedLocations.find(({ id }) => id === requestedLocation) : undefined)
   const mainSlug = mainPracticeBookingSlug(practice)
   const currentBookingPath = openingPath ?? (lookup.kind === "branded"
     ? `/book/${normalizePublicBookingStateSlug(lookup.stateSlug)}/${normalizePublicBookingSlug(lookup.bookingSlug)}`
     : therapist?.practitionerSlug
-      ? therapistPublicBookingPath(mainSlug, therapist.practitionerSlug)
+      ? practitionerPublicBookingPath(mainSlug, therapist.practitionerSlug, bookingLocation?.bookingSlug)
       : legalPublicBookingPath(practice))
-  if ("practiceSlug" in lookup && currentBookingPath && (lookup.practiceSlug !== mainSlug
-    || (lookup.kind === "therapist" && lookup.practitionerSlug !== therapist?.practitionerSlug))) {
+  if (currentBookingPath && ((lookup.kind === "legal" && lookup.practiceSlug !== mainSlug)
+    || (lookup.kind === "therapist" && lookup.requestedPath !== currentBookingPath))) {
     redirect(publicBookingAddressRedirect(currentBookingPath, addressQuery))
   }
 
@@ -351,7 +357,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     const service = publicPrimaryServices.find(({ variants }) => variants.some(({ id }) => id === requestedService))
     const phone = service?.publicEntryAction === "CALL" ? publicServiceCallPhone(service.publicCallPhone) : null
     return (
-      <BookingShell practiceName={pageName}>
+      <BookingShell practiceName={pageName} locationName={bookingLocation?.name}>
         <BookingShellSection>
           <AppSurface title={service?.name ?? "Service unavailable"}>
             {service && phone ? <ServiceCallLink name={service.name} phone={phone} />
@@ -364,8 +370,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   }
 
   const rebookService = selectedService ? requestedService : undefined
-  const selectedLocation = acceptsShareSelections && requestedLocation
-    ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined
+  const selectedLocation = bookingLocation?.id ?? (acceptsShareSelections && requestedLocation
+    ? practice.fixedLocations.find(({ id }) => id === requestedLocation)?.id : undefined)
   const sharedOffer = selectedService?.variants.find(({ id }) => id === rebookService)
   const eligibleServiceProviders = publiclyBookableProviders.filter(({ userId }) => !sharedOffer || sharedOffer.providerIds.includes(userId))
   const selectedProvider = acceptsShareSelections && !therapist && !policy.anyProviderEnabled && requestedProvider
@@ -412,7 +418,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       waitlistsEnabled={practice.bookingPolicy?.classWaitlistEnabled === true} creditCancellationPolicy={creditCancellationPolicy} />
   ) : null
   if (primaryServices.length === 0 && serviceEntryActions) {
-    return <BookingShell practiceName={pageName}>{serviceEntryActions}{classSchedule}</BookingShell>
+    return <BookingShell practiceName={pageName} locationName={bookingLocation?.name}>{serviceEntryActions}{classSchedule}</BookingShell>
   }
   const guestReschedule = reschedule === "guest"
   const bookingReturnPath = rebookReturnPath ?? currentBookingPath
@@ -427,7 +433,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   if ((!viewerUserId || guestReschedule) && (requiresOnlinePayment || policy.requireClientAccount
     || therapist?.requireClientAccount || serviceRequiresAccount || (restrictedEligibility && !notice))) {
     return (
-      <BookingShell practiceName={pageName}>
+      <BookingShell practiceName={pageName} locationName={bookingLocation?.name}>
         {serviceEntryActions}
         {classSchedule}
         <BookingShellSection>
@@ -443,7 +449,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
   if (!preview && !notice && restrictedEligibility && viewerUserId
     && !await bookingClientIsEligible(prisma, practice.id, policy.clientEligibility, { userId: viewerUserId })) {
     return (
-      <BookingShell practiceName={pageName}>
+      <BookingShell practiceName={pageName} locationName={bookingLocation?.name}>
         {serviceEntryActions}
         {classSchedule}
         <BookingShellSection>
@@ -481,7 +487,7 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     })).values()].sort((left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id))
     : []
   const mobileSettings = practice.mobileVisitSettings
-  const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule
+  const mobileProviders = mobileSettings?.published && !waitlistOpening && !reschedule && !bookingLocation
     ? guestEligibleProviders.filter(({ userId }) => (!therapist || therapist.userId === userId) && mobileSettings.providerIds.includes(userId)).map(({ userId }) => userId) : []
   const mobileServices = guestPrimaries.flatMap(({ variants, roomMove }) => roomMove ? [] : variants)
     .filter((variant) => mobileSettings?.serviceVariantIds.includes(variant.id)
@@ -580,7 +586,8 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
     locationLabel: practice.publicLocationLabel,
     ...(mobileProviders.length && mobileServices.length
       ? { mobileVisit: { providers: mobileProviders, services: mobileServices } } : {}),
-    fixedLocations: (waitlistOpening ? openingLocation ? [openingLocation] : [] : practice.fixedLocations).map((location) => ({
+    fixedLocations: (waitlistOpening ? openingLocation ? [openingLocation] : []
+      : bookingLocation ? [bookingLocation] : practice.fixedLocations).map((location) => ({
       id: location.id, name: location.name, address: location.address, timezone: location.timezone,
       weeklyHours: fixedLocationHours(location.weeklyHours),
     })),
@@ -629,10 +636,14 @@ export async function renderPublicBookingPage({ lookup, requestedService, reques
       ) : listedProviders.length > 0 ? (
         <BookingShellSection>
           <nav aria-label="Practitioner booking pages" className="flex flex-wrap gap-x-4 gap-y-2">
-            {listedProviders.map((provider) => (
+            {listedProviders.flatMap((provider) => (
               preview || !provider.practitionerSlug
                 ? <span className="text-sm" key={provider.userId}>{provider.label}</span>
-                : <Link className="text-sm text-primary underline" key={provider.userId} href={publicBookingSelectionPath(therapistPublicBookingPath(mainSlug, provider.practitionerSlug), { source })}>{provider.label}</Link>
+                : practitionerPublicBookingLinks(mainSlug, provider.practitionerSlug, practice.fixedLocations).map(({ path, locationName }) => (
+                  <Link className="text-sm text-primary underline" key={path} href={publicBookingSelectionPath(path, { source })}>
+                    {locationName ? `${provider.label} · ${locationName}` : provider.label}
+                  </Link>
+                ))
             ))}
           </nav>
         </BookingShellSection>
@@ -701,7 +712,7 @@ function ServiceCallLink({ name, phone }: { name: string; phone: string }) {
   </Button>
 }
 
-function BookingShell({ practiceName, children }: { practiceName: string; children: React.ReactNode }) {
+function BookingShell({ practiceName, locationName, children }: { practiceName: string; locationName?: string; children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-transparent pb-4 pt-2 sm:pb-6 sm:pt-3 lg:pb-8 lg:pt-4">
       <div className="space-y-5">
@@ -711,6 +722,7 @@ function BookingShell({ practiceName, children }: { practiceName: string; childr
             <div className="order-1 ml-auto min-w-0 max-w-full text-right min-[900px]:order-2 min-[900px]:flex-1 min-[900px]:basis-80">
               <p className="text-sm font-medium text-brand-orange">Online booking with</p>
               <h1 className="text-3xl font-semibold tracking-normal text-foreground">{practiceName}</h1>
+              {locationName && <p className="text-sm text-muted-foreground">{locationName}</p>}
             </div>
           </div>
         </div>

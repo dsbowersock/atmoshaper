@@ -48,9 +48,10 @@ async function verifyBookingSharing({ page, context, browser, baseURL }: Sharing
   const otherPracticeId = `sharing-private-${run}`
   const brandedSlug = `sharing-brand-${run}`
   const publicPath = `/book/ohio/${brandedSlug}`
-  const practitionerPath = `/book/${practiceId}/therapists/provider`
+  const practitionerPath = `/book/${practiceId}/a-first-public-venue/provider`
   const practiceEmbedPath = `/api/booking-embed/ohio/${brandedSlug}`
-  const practitionerEmbedPath = `/api/booking-embed/${practiceId}/therapists/provider`
+  const practitionerEmbedPath = `/api/booking-embed/${practiceId}/a-first-public-venue/provider`
+  const legacyPractitionerEmbedPath = `/api/booking-embed/${practiceId}/therapists/provider`
   const settingsPath = `/calendar/booking?practice=${practiceId}&tab=public-page`
   const primaryService = `sharing-service-${run}`
   const otherService = `sharing-other-service-${run}`
@@ -157,8 +158,8 @@ async function verifyBookingSharing({ page, context, browser, baseURL }: Sharing
     await installSignedInSessionCookie(context, baseURL, owner)
     await page.goto(settingsPath)
     const shares = [
-      { card: "Public booking page", name: "Synthetic sharing practice", target: publicPath, draft: practiceEmbedPath },
-      { card: "Synthetic public provider booking page", name: "Synthetic public provider", target: practitionerPath, draft: practitionerEmbedPath },
+      { card: "Public booking page", name: "Synthetic sharing practice", target: publicPath, draft: practiceEmbedPath, pinned: false },
+      { card: "Synthetic public provider booking page · A First public venue", name: "Synthetic public provider", target: practitionerPath, draft: practitionerEmbedPath, pinned: true },
     ]
     for (const [index, share] of shares.entries()) {
       const card = page.getByRole("region", { name: share.card, exact: true })
@@ -206,19 +207,23 @@ async function verifyBookingSharing({ page, context, browser, baseURL }: Sharing
       await expect(frame.getByText("Unpublished venue")).toHaveCount(0)
       await expect(frame.locator("script, input, [name=appointment], [name=reschedule]")).toHaveCount(0)
       await frame.getByLabel("Service").selectOption(otherService)
-      await frame.getByLabel("Location").selectOption(laterLocation)
+      const selectedLocation = share.pinned ? primaryLocation : laterLocation
+      if (share.pinned) await expect(frame.getByLabel("Location").locator("option")).toHaveCount(1)
+      else await frame.getByLabel("Location").selectOption(selectedLocation)
       await frame.getByRole("button", { name: "Check times" }).click()
-      await expect(frame.locator(`time[datetime="${date}T17:00:00.000Z"]`)).toBeVisible()
-      await expect(frame.locator(`time[datetime="${date}T15:00:00.000Z"]`)).toHaveCount(0)
+      await expect(frame.locator(`time[datetime="${date}T${share.pinned ? "15" : "17"}:00:00.000Z"]`)).toBeVisible()
+      await expect(frame.locator(`time[datetime="${date}T${share.pinned ? "17" : "15"}:00:00.000Z"]`)).toHaveCount(0)
       const embeddedDocument = frame.locator("html")
       expect(await embeddedDocument.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
       const [booking] = await Promise.all([
         visitor.waitForEvent("page"), frame.getByRole("link", { name: "Continue to booking" }).click(),
       ])
-      await expect(booking).toHaveURL(`${baseURL}${share.target}?service=${otherService}&location=${laterLocation}`)
+      await expect(booking).toHaveURL(`${baseURL}${share.target}?service=${otherService}&location=${selectedLocation}`)
       await expect(booking.getByRole("button", { name: /B Published massage/ })).toHaveAttribute("aria-pressed", "true")
-      await expect(booking.getByRole("combobox", { name: "Booking location", exact: true })).toHaveValue(laterLocation)
-      await reviewAvailableTime(booking, /^5:00\sPM–5:30\sPM$/)
+      const bookingLocation = booking.getByRole("combobox", { name: "Booking location", exact: true })
+      if (share.pinned) await expect(bookingLocation).toHaveCount(0)
+      else await expect(bookingLocation).toHaveValue(selectedLocation)
+      await reviewAvailableTime(booking, share.pinned ? /^3:00\sPM–3:30\sPM$/ : /^5:00\sPM–5:30\sPM$/)
       await booking.close()
     }
     if (decoderPath) return
@@ -229,8 +234,8 @@ async function verifyBookingSharing({ page, context, browser, baseURL }: Sharing
     }
 
     await prisma.providerBookingPolicy.updateMany({ where: { practiceId }, data: { requireClientAccount: true } })
-    const accountPath = `${practitionerPath}?service=${otherService}&location=${laterLocation}`
-    await guest.goto(`${baseURL}${practitionerEmbedPath}?service=${otherService}&location=${laterLocation}`)
+    const accountPath = `/book/${practiceId}/b-later-public-venue/provider?service=${otherService}&location=${laterLocation}`
+    await guest.goto(`${baseURL}${legacyPractitionerEmbedPath}?service=${otherService}&location=${laterLocation}`)
     await expect(guest.getByText("Continue to booking and sign in to see available times.")).toBeVisible()
     await expect(guest.locator("time")).toHaveCount(0)
     await expect(guest.getByRole("link", { name: "Continue to booking" })).toHaveAttribute("href", accountPath)

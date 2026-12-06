@@ -27,7 +27,7 @@ import { APPOINTMENT_NOTICE_MAX_MINUTES } from "@/lib/appointment-notice-prefere
 import { isPublicBookingProvider, normalizeBookingPolicy } from "@/lib/booking-policy"
 import { isCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
-import { legalPublicBookingPath, mainPracticeBookingSlug, practitionerPublicName, publicBookingPathForPractice, publicBookingSelectionPath, therapistPublicBookingPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
+import { legalPublicBookingPath, mainPracticeBookingSlug, practitionerPublicBookingLinks, practitionerPublicName, publicBookingPathForPractice, publicBookingSelectionPath, US_STATE_OPTIONS } from "@/lib/public-booking-url"
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
@@ -92,7 +92,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
     include: {
       bookingPolicy: true,
       mobileVisitSettings: membership.role === "OWNER",
-      fixedLocations: membership.role !== "THERAPIST" ? { orderBy: { name: "asc" } } : false,
+      fixedLocations: {
+        where: membership.role === "THERAPIST" ? { published: true } : undefined,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      },
       squareMerchant: true,
       providerBookingPolicies: true,
       providerBookingCapacityRules: {
@@ -157,6 +160,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
   const providerPolicyByUserId = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const legalBookingPath = legalPublicBookingPath(practice)
   const mainBookingSlug = mainPracticeBookingSlug(practice)
+  const publishedLocations = practice.fixedLocations.filter(({ published }) => published)
   const activeBookingPath = publicBookingPathForPractice(practice)
   // Owners can prepare a draft after saving its roster. Sharing still requires publication.
   const owner = membership.role === "OWNER"
@@ -196,10 +200,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
       const providerPolicy = providerPolicyByUserId.get(provider.userId)
       const slug = providerPolicy?.practitionerSlug
       if (!slug || !isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy)) return []
-      return [{
-        path: therapistPublicBookingPath(mainBookingSlug, slug),
+      return practitionerPublicBookingLinks(mainBookingSlug, slug, publishedLocations).map((link) => ({
+        ...link,
+        userId: provider.userId,
         name: practitionerPublicName(providerPolicy.displayLabel, provider.user),
-      }]
+      }))
     })
     : []
   const publicationMessages = {
@@ -543,7 +548,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
         {canManagePracticePolicy && <TabsContent value="locations" className="space-y-4">
           {owner && <AppSurface title="Practice details" description="Manage the business name and main address clients see on the booking page. The optional state-prefixed address is in Public page.">
-            <BookingIdentityForm practiceId={practice.id} savedName={practice.name} savedSlug={mainBookingSlug} pathPrefix="/book/" />
+            <BookingIdentityForm practiceId={practice.id} savedName={practice.name} savedSlug={mainBookingSlug} pathPrefixes={[{ path: "/book/" }]} />
           </AppSurface>}
           <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
             canAdd={locationAccess.view.allLocations && locationAccess.change.allLocations}
@@ -575,7 +580,6 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   {practice.memberships.map((provider) => {
                     const providerPolicy = providerPolicyByUserId.get(provider.userId)
                     const selected = isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy)
-                    const practitionerSlug = providerPolicy?.practitionerSlug
                     const label = practitionerPublicName(providerPolicy?.displayLabel, provider.user)
                     return (
                       <div key={provider.userId} className="flex flex-wrap items-center gap-3 rounded-md border border-border/70 p-3">
@@ -583,11 +587,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                           <input type="checkbox" name="providerUserIds" value={provider.userId} defaultChecked={selected} className="size-4 accent-primary" />
                           {label}
                         </label>
-                        {canShareBooking && selected && practitionerSlug && policy.staffVisibility === "PUBLIC_LABELS" ? (
-                          <Link className="text-sm text-primary underline" href={therapistPublicBookingPath(mainBookingSlug, practitionerSlug)}>
-                            Open {label}&apos;s booking page
+                        {practitionerShares.filter(({ userId }) => userId === provider.userId).map(({ path, locationName }) => (
+                          <Link className="text-sm text-primary underline" href={path} key={path}>
+                            Open {label}&apos;s booking page{locationName ? ` · ${locationName}` : ""}
                           </Link>
-                        ) : null}
+                        ))}
                       </div>
                     )
                   })}
@@ -635,7 +639,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           )}
           {canShareBooking && <PublicBookingLinkCard key={activeBookingPath} name={practice.name} legalPath={legalBookingPath}
             activePath={activeBookingPath} socialBookingLinks={socialBookingLinks} />}
-          {practitionerShares.map(({ name, path }) => <PublicBookingLinkCard key={path} name={name} activePath={path} practitioner />)}
+          {practitionerShares.map(({ name, path, locationName }) => <PublicBookingLinkCard key={path} name={name} activePath={path} locationName={locationName} practitioner />)}
           {canManagePublicBookingUrl ? (
             <Card className={appSurfaceClassName}>
               <CardHeader>
@@ -691,7 +695,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <CardContent className="space-y-5">
                     {owner && <BookingIdentityForm practiceId={practice.id} providerUserId={provider.userId}
                       savedName={practitionerPublicName(providerPolicy?.displayLabel, provider.user)}
-                      savedSlug={providerPolicy?.practitionerSlug ?? ""} pathPrefix={`${legalBookingPath}/therapists/`} />}
+                      savedSlug={providerPolicy?.practitionerSlug ?? ""} pathPrefixes={practitionerPublicBookingLinks(mainBookingSlug, "", publishedLocations)} />}
                     <form action={saveProviderBookingPolicyAction} className="grid gap-3">
                       <input type="hidden" name="practiceId" value={practice.id} />
                       <input type="hidden" name="providerUserId" value={provider.userId} />

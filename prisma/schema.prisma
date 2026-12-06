@@ -2750,6 +2750,7 @@ model PracticeFixedLocation {
   id          String   @id @default(cuid())
   practiceId  String
   name        String
+  bookingSlug String   @default("")
   address     String?
   timezone    String
   weeklyHours Json
@@ -2761,6 +2762,7 @@ model PracticeFixedLocation {
   walkIns      PracticeWalkIn[]
 
   @@unique([id, practiceId])
+  @@unique([practiceId, bookingSlug])
   @@index([practiceId, published])
 }
 

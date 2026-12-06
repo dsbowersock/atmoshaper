@@ -11,6 +11,7 @@ export function revalidateCalendarRoutes(practiceSlug?: string, publicBookingPat
   revalidatePath("/calendar/booking")
   revalidatePath("/book/[practiceSlug]", "page")
   revalidatePath("/book/[practiceSlug]/[bookingSlug]", "page")
+  revalidatePath("/book/[practiceSlug]/[bookingSlug]/[practitionerSlug]", "page")
   revalidatePath("/book/[practiceSlug]/therapists/[practitionerSlug]", "page")
   if (practiceSlug) {
     revalidatePath(`/book/${practiceSlug}`)

@@ -136,6 +136,7 @@ async function loadCalendarDatabaseReadiness() {
         FROM (VALUES
           ('Practice', 'independentOwnerId'),
           ('Practice', 'primaryBookingSlug'),
+          ('PracticeFixedLocation', 'bookingSlug'),
           ('Practice', 'billingDelegatedAt'),
           ('Practice', 'schedulingSponsorMembershipId'),
           ('Practice', 'calendarRoleDefaults'),

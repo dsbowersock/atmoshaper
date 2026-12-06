@@ -199,7 +199,7 @@ test("Massage Lab booking identity keeps each practice and practitioner address 
     await page.getByRole("tab", { name: "Public page" }).click()
     await expect(page.getByRole("group", { name: "Public roster" }).getByRole("checkbox", { name: "Derrick Bowersock" })).toBeChecked()
     await expect(page.getByRole("link", { name: "Open main booking link" })).toHaveAttribute("href", "/book/massage-lab")
-    await expect(page.getByRole("link", { name: "Open Derrick Bowersock's booking page" })).toHaveAttribute("href", "/book/massage-lab/therapists/derrick-bowersock")
+    await expect(page.getByRole("link", { name: "Open Derrick Bowersock's booking page" })).toHaveAttribute("href", "/book/massage-lab/derrick-bowersock")
 
     const visitor = await guest.newPage()
     const query = new URLSearchParams([
@@ -207,7 +207,8 @@ test("Massage Lab booking identity keeps each practice and practitioner address 
     ])
     for (const { oldAddress, currentAddress, publicName } of [
       { oldAddress: "/book/atmoshaper-studio", currentAddress: "/book/massage-lab", publicName: "Massage Lab" },
-      { oldAddress: "/book/atmoshaper-studio/therapists/massage-lab", currentAddress: "/book/massage-lab/therapists/derrick-bowersock", publicName: "Derrick Bowersock" },
+      { oldAddress: "/book/atmoshaper-studio/therapists/massage-lab", currentAddress: "/book/massage-lab/derrick-bowersock", publicName: "Derrick Bowersock" },
+      { oldAddress: "/book/massage-lab/therapists/derrick-bowersock", currentAddress: "/book/massage-lab/derrick-bowersock", publicName: "Derrick Bowersock" },
     ]) {
       expect((await visitor.goto(currentAddress))?.ok()).toBe(true)
       await expect(main(visitor).getByRole("heading", { name: publicName, exact: true })).toBeVisible()
@@ -236,6 +237,46 @@ test("Massage Lab booking identity keeps each practice and practitioner address 
       id: before.id, minRestMinutes: 7, publiclyBookable: true,
       displayLabel: "Derrick Bowersock", practitionerSlug: "derrick-bowersock",
     })
+
+    await page.getByRole("tab", { name: "Providers" }).click()
+    await practitionerAddress.fill("derrick")
+    await page.getByRole("button", { name: "Save practitioner details" }).click()
+    await expect(main(page).getByRole("status").filter({ hasText: "Practitioner details saved." })).toBeVisible()
+    const shortPath = "/book/massage-lab/derrick"
+    await visitor.goto("/book/massage-lab/derrick-bowersock", { waitUntil: "commit" })
+    await expect(visitor).toHaveURL((url) => url.pathname === shortPath)
+    const venueHours = [{ dayOfWeek: practice.start.getUTCDay(), startMinute: 600, endMinute: 690 }]
+    const downtown = await prisma.practiceFixedLocation.create({ data: {
+      practiceId: practice.id, name: "Downtown", timezone: "UTC", published: true, weeklyHours: venueHours,
+    } })
+    await page.goto(`/calendar/booking?practice=${practice.id}&tab=public-page`)
+    await expect(page.getByRole("link", { name: "Open Derrick Bowersock's booking page", exact: true })).toHaveAttribute("href", shortPath)
+    const west = await prisma.practiceFixedLocation.create({ data: {
+      practiceId: practice.id, name: "West Side", timezone: "UTC", published: true, weeklyHours: venueHours,
+    } })
+    await page.reload()
+    for (const { name, bookingSlug } of [downtown, west]) {
+      const path = `/book/massage-lab/${bookingSlug}/derrick`
+      await expect(page.getByRole("link", { name: `Open Derrick Bowersock's booking page · ${name}` })).toHaveAttribute("href", path)
+      await visitor.goto(path)
+      await expect(main(visitor).getByRole("heading", { name: "Derrick Bowersock", exact: true })).toBeVisible()
+      await expect(main(visitor).getByText(name, { exact: true })).toBeVisible()
+    }
+    const downtownPath = "/book/massage-lab/downtown/derrick"
+    await visitor.goto(`/book/atmoshaper-studio/therapists/massage-lab?location=${downtown.id}&ref=instagram`, { waitUntil: "commit" })
+    await expect(visitor).toHaveURL((url) => url.pathname === downtownPath && url.searchParams.get("ref") === "instagram")
+    await visitor.goto(`${downtownPath}?location=${west.id}`)
+    await expect(main(visitor).getByText("Downtown", { exact: true })).toBeVisible()
+    await expect(main(visitor).getByText("West Side", { exact: true })).toHaveCount(0)
+    const pinnedEmbed = await guest.request.get(`/api/booking-embed/massage-lab/downtown/derrick?location=${west.id}`)
+    const embedMarkup = await pinnedEmbed.text()
+    expect(pinnedEmbed.ok()).toBe(true)
+    expect(embedMarkup).toContain(`href="${downtownPath}?`)
+    expect(embedMarkup).toContain(`location=${downtown.id}`)
+    expect(embedMarkup).not.toContain(west.id)
+    await prisma.practiceFixedLocation.update({ where: { id: downtown.id }, data: { name: "Downtown Studio" } })
+    await visitor.goto(downtownPath)
+    await expect(main(visitor).getByText("Downtown Studio", { exact: true })).toBeVisible()
 
     // Advance just this synthetic address to the end of its hold.
     await prisma.practiceBookingAddress.update({

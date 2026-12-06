@@ -233,10 +233,10 @@ describe("calendar booking settings schema and route surface", () => {
     assert.match(sequenceOptionsRoute, /error: "Unable to load booking options\."/)
     assert.doesNotMatch(sequenceOptionsRoute, /error: message/)
     assert.match(publicBookingPage, /console\.error\("Unable to load public booking page"/)
-    assert.match(publicBookingPage, /const fallbackLabel = .*therapist\.user\.profile\?\.therapistName.*therapist\.user\.name \|\| "Provider"/)
-    assert.match(publicBookingSequences, /const fallbackLabel = .*membership\.user\.profile\?\.therapistName.*membership\.user\.name \|\| "Provider"/)
-    assert.doesNotMatch(publicBookingPage, /fallbackLabel = therapist\.user\.name \?\? therapist\.user\.email/)
-    assert.doesNotMatch(publicBookingSequences, /fallbackLabel = membership\.user\.name \?\? membership\.user\.email/)
+    assert.match(publicBookingPage, /practitionerPublicName\(providerPolicy\?\.displayLabel, therapist\.user\)/)
+    assert.match(publicBookingSequences, /practitionerPublicName\(providerPolicy\?\.displayLabel, membership\.user\)/)
+    assert.doesNotMatch(publicBookingPage, /therapist\.user\.email/)
+    assert.doesNotMatch(publicBookingSequences, /membership\.user\.email/)
   })
 
   it("loads public booking sequence options lazily instead of precomputing every group", () => {

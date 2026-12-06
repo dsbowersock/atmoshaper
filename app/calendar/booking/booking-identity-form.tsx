@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export function BookingIdentityForm({ practiceId, providerUserId, savedName, savedSlug, pathPrefix }: {
+export function BookingIdentityForm({ practiceId, providerUserId, savedName, savedSlug, pathPrefixes }: {
   practiceId: string
   providerUserId?: string
   savedName: string
   savedSlug: string
-  pathPrefix: string
+  pathPrefixes: { path: string; locationName?: string }[]
 }) {
   const id = useId()
   const [name, setName] = useState(savedName)
@@ -52,7 +52,9 @@ export function BookingIdentityForm({ practiceId, providerUserId, savedName, sav
                 ? "Old practitioner links keep working while the practice address still points here."
                 : "Leave it blank to assign a URL name when this person joins the public roster."}
           </p>
-          <p className="break-all text-sm"><span className="text-muted-foreground">Booking address </span>{pathPrefix}{slug || "your-url-name"}</p>
+          {pathPrefixes.map(({ path, locationName }) => <p key={path} className="break-all text-sm">
+            <span className="text-muted-foreground">{locationName ?? "Booking address"} </span>{path}{slug || "your-url-name"}
+          </p>)}
         </div>
       </fieldset>
       {showResult && result.status !== "idle" && (

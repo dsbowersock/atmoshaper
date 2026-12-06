@@ -139,23 +139,24 @@ it("uses the full saved practice address for legal and therapist booking links a
   }, () => viewerUserId)
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })
   assert.equal(legal.props.practiceName, `Practice ${longSlug}`)
-  assert.ok(findElement(legal, (node) => node.type === Link && node.props.href === `/book/${longSlug}/therapists/same-name`))
+  assert.ok(findElement(legal, (node) => node.type === Link && node.props.href === `/book/${longSlug}/same-name`))
   assert.equal(publicBookingUrl.legalPublicBookingPath(practices.get(longSlug)), `/book/${longSlug}`)
 
-  const therapist = await renderPublicBookingPage({
-    lookup: { kind: "therapist", practiceSlug: longSlug, practitionerSlug: "same-name" },
-  })
+  const practitionerLookup = {
+    kind: "therapist", practiceSlug: longSlug, practitionerSlug: "same-name", requestedPath: `/book/${longSlug}/same-name`,
+  }
+  const therapist = await renderPublicBookingPage({ lookup: practitionerLookup })
   assert.equal(therapist.props.practiceName, `Therapist ${longSlug}`)
   assert.ok(findElement(therapist, (node) => node.type === Link && node.props.href === `/book/${longSlug}`))
   await assert.rejects(renderPublicBookingPage({
-    lookup: { kind: "therapist", practiceSlug: `${prefix}-missing`, practitionerSlug: "same-name" },
+    lookup: { ...practitionerLookup, practiceSlug: `${prefix}-missing` },
   }), /not found/)
 
   await withAppointmentPilot({ practiceId: pilotPractice.id, ownerId: "pilot-owner", buyerId: "pilot-buyer" }, async () => {
     const lookups = [
       { kind: "legal", practiceSlug: longSlug },
       { kind: "branded", stateSlug: "ohio", bookingSlug: "pilot" },
-      { kind: "therapist", practiceSlug: longSlug, practitionerSlug: "same-name" },
+      practitionerLookup,
     ]
     for (const actor of [null, "pilot-owner", "other-buyer", "staff", "unrelated-owner"]) {
       viewerUserId = actor
@@ -170,6 +171,20 @@ it("uses the full saved practice address for legal and therapist booking links a
     assert.equal((await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: prefix } })).props.practiceName,
       `Practice ${prefix}`)
   })
+})
+
+it("keeps state-branded addresses distinct from short and location-specific practitioner addresses", () => {
+  assert.equal(publicBookingUrl.practitionerPublicBookingPath("massage-lab", "derrick"), "/book/massage-lab/derrick")
+  assert.equal(publicBookingUrl.practitionerPublicBookingPath("ohio", "derrick"), "/book/ohio/providers/derrick")
+  assert.equal(publicBookingUrl.practitionerPublicBookingPath("ohio", "derrick", "downtown"), "/book/ohio/downtown/derrick")
+  assert.equal(publicBookingUrl.brandedPublicBookingPath("ohio", "derrick"), "/book/ohio/derrick")
+})
+
+it("uses a person's public display name without exposing their email address", () => {
+  const person = { name: "Derrick Bowersock", profile: { therapistName: "Massage Lab" }, email: "private@example.invalid" }
+  assert.equal(publicBookingUrl.practitionerPublicName("Derrick", person), "Derrick")
+  assert.equal(publicBookingUrl.practitionerPublicName(null, person), "Derrick Bowersock")
+  assert.equal(publicBookingUrl.practitionerPublicName(null, { email: person.email }), "Practitioner")
 })
 
 it("keeps a saved Call contact off the public page and direct service link before publication and after withdrawal", async () => {

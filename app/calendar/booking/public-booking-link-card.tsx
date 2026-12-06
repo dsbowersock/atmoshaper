@@ -12,6 +12,7 @@ type PublicBookingLinkCardProps = {
   activePath: string
   legalPath?: string
   practitioner?: boolean
+  locationName?: string
   socialBookingLinks?: { practicePath: string; serviceLinks: { path: string; label: string }[] }
 }
 
@@ -24,7 +25,7 @@ function linkActionErrorMessage(error: unknown) {
 }
 
 /** Shares only public destinations supplied by the authorized booking settings page. */
-export function PublicBookingLinkCard({ name, activePath, legalPath, practitioner, socialBookingLinks }: PublicBookingLinkCardProps) {
+export function PublicBookingLinkCard({ name, activePath, legalPath, practitioner, locationName, socialBookingLinks }: PublicBookingLinkCardProps) {
   const origin = useSyncExternalStore(subscribeToOrigin, browserOrigin, serverOrigin)
   const [message, setMessage] = useState("")
   const [qr, setQr] = useState<{ url: string; image: string }>()
@@ -32,7 +33,7 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
   const activeUrl = origin + activePath
   const legalUrl = legalPath && origin + legalPath
   const embedCode = origin ? publicBookingEmbedCode(origin, activePath, name) : ""
-  const title = practitioner ? `${name} booking page` : "Public booking page"
+  const title = practitioner ? `${name} booking page${locationName ? ` · ${locationName}` : ""}` : "Public booking page"
   const qrImage = qr?.url === activeUrl ? qr.image : undefined
   const socialPath = socialBookingLinks?.serviceLinks.find(({ path }) => path === selectedSocialPath)?.path ?? socialBookingLinks?.practicePath
   const socialUrl = socialPath && origin + socialPath
