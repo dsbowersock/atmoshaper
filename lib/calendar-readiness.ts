@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma"
 
 const CALENDAR_MODEL_DELEGATES = [
   "practice",
+  "practiceBookingAddress",
+  "practitionerBookingAddress",
   "practiceFixedLocation",
   "practiceMobileVisitSettings",
   "practiceMembership",
@@ -52,6 +54,8 @@ type CalendarPrismaClient = typeof prisma & Partial<Record<CalendarModelDelegate
 // Keep the readiness predicate and its diagnostics on the same schema inventory.
 const CALENDAR_REQUIRED_TABLES = [
   "Practice",
+  "PracticeBookingAddress",
+  "PractitionerBookingAddress",
   "PracticeFixedLocation",
   "PracticeMobileVisitSettings",
   "PracticeMembership",
@@ -131,6 +135,7 @@ async function loadCalendarDatabaseReadiness() {
         SELECT table_name, column_name
         FROM (VALUES
           ('Practice', 'independentOwnerId'),
+          ('Practice', 'primaryBookingSlug'),
           ('Practice', 'billingDelegatedAt'),
           ('Practice', 'schedulingSponsorMembershipId'),
           ('Practice', 'calendarRoleDefaults'),

@@ -92,7 +92,13 @@ function publicBookingRenderer(findPractice, currentViewer = () => null) {
     "@/lib/practice-payments/booking-prepayment": prepaymentPolicy,
     "@/lib/practice-payments/booking-card-reserve": cardPolicy,
     "@/lib/calendar-readiness": { isCalendarDatabaseReady: async () => true },
-    "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where }) => findPractice(where) } } },
+    "@/lib/prisma": { prisma: { practice: { findFirst: async ({ where, select }) => {
+      const practice = findPractice(where)
+      if (!practice || !select.practitionerBookingAddresses) return practice
+      const { slug } = select.practitionerBookingAddresses.where
+      const policy = practice.providerBookingPolicies.find(({ practitionerSlug }) => practitionerSlug === slug)
+      return { ...practice, practitionerBookingAddresses: policy ? [{ providerUserId: policy.providerUserId }] : [] }
+    } } } },
     "@/lib/practice-scheduling-access": { hasPracticeClientScheduling: async () => true },
     "@/lib/public-booking-url": publicBookingUrl,
     "@/lib/practice-appointment-ownership": appointmentOwnership,
@@ -129,7 +135,7 @@ it("uses the full saved practice address for legal and therapist booking links a
   const renderPublicBookingPage = publicBookingRenderer((where) => {
     if (where.id === pilotPractice.id && where.memberships?.some.userId === "pilot-owner"
       && where.memberships?.none?.userId === "pilot-buyer") return pilotPractice
-    return where.publicBookingSlug === "pilot" ? pilotPractice : practices.get(where.slug)
+    return where.publicBookingSlug === "pilot" ? pilotPractice : practices.get(where.bookingAddresses?.some.slug)
   }, () => viewerUserId)
   const legal = await renderPublicBookingPage({ lookup: { kind: "legal", practiceSlug: longSlug } })
   assert.equal(legal.props.practiceName, `Practice ${longSlug}`)
@@ -179,7 +185,7 @@ it("keeps a saved Call contact off the public page and direct service link befor
       variants: [{ id: "call-offer", active: true, clientVisible: true, eligibleProviderIds: [] }],
     }],
   }
-  const renderPublicBookingPage = publicBookingRenderer((where) => where.slug === practice.slug ? practice : null)
+  const renderPublicBookingPage = publicBookingRenderer((where) => where.bookingAddresses?.some.slug === practice.slug ? practice : null)
   const lookup = { kind: "legal", practiceSlug: practice.slug }
   const renderPractice = async () => renderToStaticMarkup(await renderPublicBookingPage({ lookup }))
   const renderDirect = async () => renderToStaticMarkup(await renderPublicBookingPage({
@@ -208,7 +214,7 @@ it("preserves tagged sign-in for a withdrawn social offer and blocks a withdrawn
       variants: [{ id: "current-offer", active: true, clientVisible: true, eligibleProviderIds: [] }],
     }],
   }
-  const render = publicBookingRenderer((where) => where.slug === practice.slug ? practice : null)
+  const render = publicBookingRenderer((where) => where.bookingAddresses?.some.slug === practice.slug ? practice : null)
   const lookup = { kind: "legal", practiceSlug: practice.slug }
   const picker = (tree) => findElement(tree, ({ type }) => type === BookingPicker)
   const linked = await render({ lookup, requestedService: "withdrawn-offer", requestedSource: "owned-action" })

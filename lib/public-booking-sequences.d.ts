@@ -70,6 +70,7 @@ export type PublicBookingSequenceContext = {
   practice: {
     id: string
     slug: string
+    primaryBookingSlug?: string | null
     timezone: string
     publicLocationLabel?: string | null
     fixedLocations?: Array<Pick<FixedLocation, "id">>

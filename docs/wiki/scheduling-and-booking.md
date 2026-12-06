@@ -5,3 +5,7 @@
 3. Consult the [parity plan](../superpowers/plans/2026-12-03-scheduling-booking-parity.md) for delivery tracks, the [waitlist plan](../superpowers/plans/2026-12-03-appointment-waitlist.md) for waitlist work, and the [competitor evidence](../audits/2026-12-03-scheduling-booking-parity.md) for scope or acceptance details.
 
 GitHub issue and PR records supply live implementation status. Use [project state](../project-state.md) for release and provider boundaries. For a checkout that predates this guide, the GitHub spec and sub-issues provide the agreed product decisions.
+
+Owners manage the business name, main booking address, and locations in **Calendar → Practice details**. Use **Booking settings → Providers** to set each person's public name and URL name, and **Public page → Public roster** to choose who appears. The optional state-prefixed branded address is managed under **Public page**.
+
+Former main addresses redirect for at least 90 days while the booking page remains public. After 90 days another practice can claim the address. Update shared links before that happens. Former practitioner URL names remain tied to the same person within their practice.

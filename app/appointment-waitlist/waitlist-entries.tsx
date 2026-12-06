@@ -5,7 +5,7 @@ import { getCurrentRscSession } from "@/lib/rsc-session"
 import { prisma } from "@/lib/prisma"
 import { managedWaitlistScope, managedWaitlistStatus } from "@/lib/booking-waitlist-management"
 import { formatWaitlistWindows, openWaitlistEntryWhere, validWaitlistEntryId, waitlistGuestCookieName, WAITLIST_MANAGEMENT_PATH } from "@/lib/booking-waitlist"
-import { publicBookingPathForPractice } from "@/lib/public-booking-url"
+import { practitionerPublicName, publicBookingPathForPractice } from "@/lib/public-booking-url"
 import { AppSurface } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { leaveWaitlistAction, returnToWaitlistBookingAction, withdrawWaitlistSmsAction } from "./actions"
@@ -19,7 +19,7 @@ const entryQuery = {
     addOnServiceVariantIds: true, preferredStartsAt: true, preferredProviderId: true, providerPreference: true,
     preferredLocationId: true, locationPreference: true, requestWindows: true, requestTimeZone: true,
     practice: { select: { id: true, name: true, slug: true, timezone: true, publicLocationLabel: true,
-      publicBookingStateSlug: true, publicBookingSlug: true,
+      primaryBookingSlug: true, publicBookingStateSlug: true, publicBookingSlug: true,
       fixedLocations: { where: { published: true }, select: { id: true, name: true } },
       bookingPolicy: { select: { staffVisibility: true } },
       providerBookingPolicies: { where: { publiclyBookable: true }, select: { providerUserId: true, displayLabel: true } },
@@ -75,8 +75,8 @@ export async function WaitlistEntries({ entryId }: { entryId?: string }) {
         const windows = formatWaitlistWindows(row.requestWindows, row.requestTimeZone ?? practice.timezone)
         const providerPolicy = practice.providerBookingPolicies.find(({ providerUserId }) => providerUserId === row.preferredProviderId)
         const member = practice.memberships.find(({ userId }) => userId === row.preferredProviderId)
-        const providerName = practice.bookingPolicy?.staffVisibility === "PUBLIC_LABELS" && providerPolicy
-          ? providerPolicy.displayLabel || member?.user.profile?.therapistName || member?.user.name
+        const providerName = practice.bookingPolicy?.staffVisibility === "PUBLIC_LABELS" && providerPolicy && member
+          ? practitionerPublicName(providerPolicy.displayLabel, member.user)
           : null
         const locationName = row.preferredLocationId === practice.id ? practice.publicLocationLabel
           : practice.fixedLocations.find(({ id }) => id === row.preferredLocationId)?.name

@@ -110,7 +110,7 @@ export async function reserveClassGroup(input: {
 
 const receiptScope = {
   calendarClass: { include: { event: { select: {
-    practiceId: true, title: true, timezone: true, startsAt: true, endsAt: true, practice: { select: { slug: true } },
+    practiceId: true, title: true, timezone: true, startsAt: true, endsAt: true, practice: { select: { slug: true, primaryBookingSlug: true } },
   } } } },
 } as const
 

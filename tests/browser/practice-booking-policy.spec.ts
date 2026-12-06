@@ -123,6 +123,142 @@ async function chooseFirstTimeOnCurrentPage(page: Page, date: string) {
   await main(page).getByRole("button", { name: /^10:00\sAM–10:30\sAM$/ }).click()
 }
 
+test("Massage Lab booking identity keeps each practice and practitioner address attached to the existing record", async ({ page, browser, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Booking identity browser QA needs a base URL.")
+  test.setTimeout(120_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const collisionId = `${practice.id}-collision`
+  const guest = await browser.newContext({ baseURL, viewport: page.viewportSize() })
+  const businessName = main(page).getByRole("textbox", { name: "Business name" })
+  const practiceAddress = main(page).getByRole("textbox", { name: "Main booking URL name" })
+  const practitionerName = main(page).getByRole("textbox", { name: "Practitioner public name" })
+  const practitionerAddress = main(page).getByRole("textbox", { name: "Practitioner URL name" })
+  try {
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: practice.owner.id }, data: { name: "Derrick Bowersock" } }),
+      prisma.practice.update({ where: { id: practice.id }, data: {
+        name: "AtmoShaper Studio", slug: "atmoshaper-studio", bookingPaymentMode: "FULL_PREPAYMENT",
+        publicBookingStateSlug: "new-york", publicBookingSlug: "separate-studio",
+      } }),
+      prisma.bookingPolicy.update({ where: { practiceId: practice.id }, data: { publicRosterConfigured: true } }),
+      prisma.providerBookingPolicy.create({ data: {
+        practiceId: practice.id, providerUserId: practice.owner.id, displayLabel: "Massage Lab",
+        practitionerSlug: "massage-lab", minRestMinutes: 7, publiclyBookable: true,
+      } }),
+      prisma.providerBookingPolicy.create({ data: {
+        practiceId: practice.id, providerUserId: practice.newcomer.id, practitionerSlug: "former-provider", publiclyBookable: false,
+      } }),
+      prisma.practiceStripeMerchant.create({ data: {
+        practiceId: practice.id, kind: "EXISTING_STANDARD", accountId: "acct_synthetic_booking_identity", livemode: false,
+        sellerConfirmedById: practice.owner.id, sellerIdentityKey: "synthetic-booking-identity",
+      } }),
+      prisma.practice.create({ data: {
+        id: collisionId, name: "Other practice", slug: collisionId, primaryBookingSlug: "reserved-lab",
+        memberships: { create: { userId: practice.owner.id, role: "OWNER" } },
+        bookingPolicy: { create: { enabled: true } },
+      } }),
+    ])
+    await prisma.practice.update({ where: { id: collisionId }, data: { primaryBookingSlug: "other-lab" } })
+    await prisma.providerBookingPolicy.delete({
+      where: { practiceId_providerUserId: { practiceId: practice.id, providerUserId: practice.newcomer.id } },
+    })
+    await practice.appointment(practice.start, practice.end, "CONFIRMED", "Existing synthetic appointment")
+    const providerKey = { practiceId_providerUserId: { practiceId: practice.id, providerUserId: practice.owner.id } }
+    const before = await prisma.providerBookingPolicy.findUniqueOrThrow({ where: providerKey })
+
+    await page.goto(`/calendar?practice=${practice.id}`)
+    await page.getByRole("link", { name: "Practice details" }).click()
+    await expect(page.getByRole("tab", { name: "Practice details" })).toHaveAttribute("aria-selected", "true")
+    await expect(businessName).toHaveValue("AtmoShaper Studio")
+    await expect(practiceAddress).toHaveValue("atmoshaper-studio")
+    await expect(main(page).getByText(/Old links redirect here for at least 90 days/i)).toBeVisible()
+    await businessName.fill("Massage Lab")
+    await practiceAddress.fill("reserved-lab")
+    await page.getByRole("button", { name: "Save practice details" }).click()
+    await expect(main(page).getByRole("alert")).toContainText("90-day hold")
+    await expect(businessName).toHaveValue("Massage Lab")
+    await expect.poll(async () => (await prisma.practice.findUnique({ where: { id: practice.id } }))?.name).toBe("AtmoShaper Studio")
+    await practiceAddress.fill("massage-lab")
+    await page.getByRole("button", { name: "Save practice details" }).click()
+    await expect(main(page).getByRole("status").filter({ hasText: "Practice details saved." })).toBeVisible()
+    const former = await prisma.practiceBookingAddress.findUniqueOrThrow({ where: { slug: "atmoshaper-studio" } })
+    expect(former.practiceId).toBe(practice.id)
+    expect(Math.abs(former.claimableAt!.valueOf() - (Date.now() + 90 * 86_400_000))).toBeLessThan(60_000)
+
+    await page.getByRole("tab", { name: "Providers" }).click()
+    await expect(practitionerName).toHaveValue("Massage Lab")
+    await expect(practitionerAddress).toHaveValue("massage-lab")
+    await practitionerName.fill("Derrick Bowersock")
+    await practitionerAddress.fill("former-provider")
+    await page.getByRole("button", { name: "Save practitioner details" }).click()
+    await expect(main(page).getByRole("alert")).toContainText("reserved by another practitioner")
+    await practitionerAddress.fill("derrick-bowersock")
+    await page.getByRole("button", { name: "Save practitioner details" }).click()
+    await expect(main(page).getByRole("status").filter({ hasText: "Practitioner details saved." })).toBeVisible()
+    await page.getByRole("tab", { name: "Public page" }).click()
+    await expect(page.getByRole("group", { name: "Public roster" }).getByRole("checkbox", { name: "Derrick Bowersock" })).toBeChecked()
+    await expect(page.getByRole("link", { name: "Open main booking link" })).toHaveAttribute("href", "/book/massage-lab")
+    await expect(page.getByRole("link", { name: "Open Derrick Bowersock's booking page" })).toHaveAttribute("href", "/book/massage-lab/therapists/derrick-bowersock")
+
+    const visitor = await guest.newPage()
+    const query = new URLSearchParams([
+      ["service", practice.variantId], ["source", "social"], ["utm_campaign", "fall launch"], ["ref", "instagram"], ["ref", "profile"],
+    ])
+    for (const { oldAddress, currentAddress, publicName } of [
+      { oldAddress: "/book/atmoshaper-studio", currentAddress: "/book/massage-lab", publicName: "Massage Lab" },
+      { oldAddress: "/book/atmoshaper-studio/therapists/massage-lab", currentAddress: "/book/massage-lab/therapists/derrick-bowersock", publicName: "Derrick Bowersock" },
+    ]) {
+      expect((await visitor.goto(currentAddress))?.ok()).toBe(true)
+      await expect(main(visitor).getByRole("heading", { name: publicName, exact: true })).toBeVisible()
+      // Next can stream a redirect after the root loading shell starts.
+      await visitor.goto(`${oldAddress}?${query}`, { waitUntil: "commit" })
+      await expect(visitor).toHaveURL((url) => url.pathname === currentAddress)
+      expect([...new URL(visitor.url()).searchParams]).toEqual([...query])
+      await expect(main(visitor).getByRole("heading", { name: publicName, exact: true })).toBeVisible()
+      const embed = await guest.request.get(oldAddress.replace("/book/", "/api/booking-embed/"))
+      expect(embed.ok()).toBe(true)
+      expect(await embed.text()).toContain(`href="${currentAddress}?`)
+    }
+    expect((await visitor.goto("/book/new-york/separate-studio"))?.ok()).toBe(true)
+    await expect(main(visitor).getByRole("heading", { name: "Massage Lab", exact: true })).toBeVisible()
+
+    const existing = await prisma.practice.findUniqueOrThrow({
+      where: { id: practice.id },
+      include: { appointments: true, availabilityRules: true, serviceTypes: { include: { variants: true } }, stripeMerchant: true },
+    })
+    expect(existing).toMatchObject({ slug: "atmoshaper-studio", primaryBookingSlug: "massage-lab", bookingPaymentMode: "FULL_PREPAYMENT" })
+    expect(existing.appointments).toEqual([expect.objectContaining({ therapistId: practice.owner.id, serviceVariantId: practice.variantId })])
+    expect(existing.availabilityRules).toEqual([expect.objectContaining({ therapistId: practice.owner.id })])
+    expect(existing.serviceTypes[0].variants[0].id).toBe(practice.variantId)
+    expect(existing.stripeMerchant?.accountId).toBe("acct_synthetic_booking_identity")
+    expect(await prisma.providerBookingPolicy.findUniqueOrThrow({ where: providerKey })).toMatchObject({
+      id: before.id, minRestMinutes: 7, publiclyBookable: true,
+      displayLabel: "Derrick Bowersock", practitionerSlug: "derrick-bowersock",
+    })
+
+    // Advance just this synthetic address to the end of its hold.
+    await prisma.practiceBookingAddress.update({
+      where: { slug: "atmoshaper-studio" }, data: { claimableAt: new Date(Date.now() - 60_000) },
+    })
+    await visitor.goto("/book/atmoshaper-studio", { waitUntil: "commit" })
+    await expect(visitor).toHaveURL((url) => url.pathname === "/book/massage-lab")
+    await page.goto(`/calendar/booking?practice=${collisionId}&tab=locations`)
+    await expect(practiceAddress).toHaveValue("other-lab")
+    await practiceAddress.fill("atmoshaper-studio")
+    await page.getByRole("button", { name: "Save practice details" }).click()
+    await expect(main(page).getByRole("status").filter({ hasText: "Practice details saved." })).toBeVisible()
+    await visitor.goto("/book/atmoshaper-studio")
+    await expect(main(visitor).getByRole("heading", { name: "Other practice", exact: true })).toBeVisible()
+    await expect(visitor).toHaveURL((url) => url.pathname === "/book/atmoshaper-studio")
+  } finally {
+    await guest.close()
+    await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: practice.id } })
+    await prisma.practice.deleteMany({ where: { id: collisionId } })
+    await practice.cleanup()
+  }
+})
+
 test("client eligibility filters current public times and invalidates a stale selection", async ({ page, browser, baseURL }) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
   if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")

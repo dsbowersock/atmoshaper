@@ -505,18 +505,19 @@ describe("calendar creation route wiring", () => {
 
   it("checks free-practice quota inside the locked creation transaction", async () => {
     const setupActions = await readFile("app/calendar/actions/setup.ts", "utf8")
+    const addressLock = await readFile("lib/practice-booking-address-lock.ts", "utf8")
     const body = exportedActionBody(setupActions, "createPractice")
 
     assert.match(setupActions, /function lockPracticeCreationOwner\(tx: Prisma\.TransactionClient,\s*userId: string\)/)
-    assert.match(setupActions, /function lockPracticeSlugAllocation\(tx: Prisma\.TransactionClient\)/)
+    assert.match(addressLock, /function lockPracticeSlugAllocation\(tx: Prisma\.TransactionClient\)/)
     assert.match(setupActions, /FROM "User"[\s\S]+FOR UPDATE/)
-    assert.match(setupActions, /pg_advisory_xact_lock/)
+    assert.match(addressLock, /pg_advisory_xact_lock/)
     assert.match(body, /await prisma\.\$transaction\(async \(tx\) => \{/)
 
     const lockIndex = body.indexOf("await lockPracticeCreationOwner(tx, userId)")
     const slugLockIndex = body.indexOf("await lockPracticeSlugAllocation(tx)")
     const countIndex = body.indexOf("await tx.practiceMembership.count")
-    const slugReadIndex = body.indexOf("await tx.practice.findUnique")
+    const slugReadIndex = body.indexOf("await tx.practiceBookingAddress.findUnique")
     const createIndex = body.indexOf("return tx.practice.create")
 
     assert.notEqual(lockIndex, -1, "practice creation should lock the owner before quota checks")

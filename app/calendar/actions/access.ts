@@ -171,6 +171,7 @@ export async function getPracticeOrThrow(practiceId: string) {
       slug: true,
       timezone: true,
       publicBookingStateSlug: true,
+      primaryBookingSlug: true,
       publicBookingSlug: true,
     },
   })

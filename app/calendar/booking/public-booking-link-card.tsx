@@ -97,7 +97,7 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
       <AppSurface
         title={title}
         description={legalPath && legalPath !== activePath
-          ? "Share this link with clients. The legal-name URL remains available when a branded URL is active."
+          ? "Clients can book through either the branded link or the main booking link."
           : undefined}
         contentClassName="gap-4"
       >
@@ -108,8 +108,9 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
           </AppInset>
           {legalUrl && legalUrl !== activeUrl ? (
             <AppInset className="p-3">
-              <p className="text-xs font-medium uppercase text-muted-foreground">Legal-name link</p>
+              <p className="text-xs font-medium uppercase text-muted-foreground">Main booking link</p>
               <p className="mt-1 break-all text-sm">{legalUrl}</p>
+              <a className="mt-2 inline-block text-sm text-primary underline" href={legalPath}>Open main booking link</a>
             </AppInset>
           ) : null}
         </div>

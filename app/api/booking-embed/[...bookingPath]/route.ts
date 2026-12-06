@@ -10,7 +10,7 @@ import { isAppointmentPilotPractice } from "@/lib/practice-payments/pilot-access
 import { hasPracticeClientScheduling } from "@/lib/practice-scheduling-access"
 import { publicBookingSequenceOptions, PublicBookingCatalogUnavailableError } from "@/lib/public-booking-sequences"
 import {
-  brandedPublicBookingPath, canonicalPracticeBookingSlug, legalPublicBookingPath, therapistPublicBookingPath,
+  brandedPublicBookingPath, canonicalPracticeBookingSlug, legalPublicBookingPath, mainPracticeBookingSlug, practitionerPublicName, therapistPublicBookingPath,
 } from "@/lib/public-booking-url"
 import { bookingEmbedResponse } from "../booking-embed-document"
 
@@ -20,9 +20,10 @@ function publicLookup(parts: string[]) {
     return { where: { publicBookingStateSlug: first, publicBookingSlug: second }, brandedPath: `/book/${first}/${second}` }
   }
   if (!canonicalPracticeBookingSlug(first)) return null
-  if (parts.length === 1) return { where: { slug: first } }
+  const where = { bookingAddresses: { some: { slug: first } } }
+  if (parts.length === 1) return { where }
   if (parts.length === 3 && second === "therapists" && third) {
-    return { where: { slug: first }, practitionerSlug: third }
+    return { where, practitionerSlug: third }
   }
   return null
 }
@@ -45,7 +46,10 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const practice = await prisma.practice.findFirst({
     where: { ...lookup.where, bookingPolicy: { enabled: true } },
     select: {
-      id: true, slug: true, name: true, timezone: true, bookingPaymentMode: true,
+      id: true, slug: true, primaryBookingSlug: true, name: true, timezone: true, bookingPaymentMode: true,
+      practitionerBookingAddresses: lookup.practitionerSlug
+        ? { where: { slug: lookup.practitionerSlug }, select: { providerUserId: true } }
+        : false,
       bookingPolicy: true,
       fixedLocations: { where: { published: true }, select: { id: true, name: true, timezone: true },
         orderBy: [{ name: "asc" }, { id: "asc" }] },
@@ -71,20 +75,20 @@ async function publishedBookingEmbed(request: Request, lookup: NonNullable<Retur
   const providerPolicies = new Map(practice.providerBookingPolicies.map((row) => [row.providerUserId, row]))
   const providers = practice.memberships.flatMap(({ userId, user }) => {
     const provider = providerPolicies.get(userId)
-    const fallbackLabel = (provider?.practitionerSlug && user.profile?.therapistName) || user.name || "Provider"
     return isPublicBookingProvider(policy.publicRosterConfigured, provider) ? [{
       id: userId,
-      label: showStaffLabels ? provider?.displayLabel || fallbackLabel : "Available provider",
+      label: showStaffLabels ? practitionerPublicName(provider?.displayLabel, user) : "Available provider",
       slug: provider?.practitionerSlug,
       accountRequired: provider?.requireClientAccount === true,
     }] : []
   })
+  const addressedPractitionerId = practice.practitionerBookingAddresses?.[0]?.providerUserId
   const practitioner = lookup.practitionerSlug && showStaffLabels
-    ? providers.find(({ slug }) => slug === lookup.practitionerSlug) : undefined
+    ? providers.find(({ id, slug }) => id === addressedPractitionerId && slug) : undefined
   if (lookup.practitionerSlug && !practitioner) return bookingEmbedResponse(undefined, 404)
 
   const bookingPath = lookup.brandedPath ?? (practitioner?.slug
-    ? therapistPublicBookingPath(practice.slug, practitioner.slug) : legalPublicBookingPath(practice))
+    ? therapistPublicBookingPath(mainPracticeBookingSlug(practice), practitioner.slug) : legalPublicBookingPath(practice))
   if (!bookingPath) return bookingEmbedResponse(undefined, 404)
 
   const visibleProviders = practitioner ? [practitioner] : providers

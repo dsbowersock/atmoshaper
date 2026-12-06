@@ -58,6 +58,8 @@ function publicationAction(bookingPolicy, {
       publicBookingSequenceOptions: async () => ({ options }),
     },
     "@/lib/public-booking-url": { publicBookingPathForPractice: () => "/book/practice-1" },
+    "@/lib/practice-booking-address-lock": {},
+    "@/lib/practitioner-calendar-lock": {},
     "./access": { currentUserId: async () => "owner", fieldString: (form, key) => form.get(key) },
     "./revalidation": { revalidateCalendarRoutes: () => {} },
   })

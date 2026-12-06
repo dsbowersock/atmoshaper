@@ -2668,6 +2668,7 @@ model Practice {
   publicLocationLabel String?
   publicLatitude    Float?
   publicLongitude   Float?
+  primaryBookingSlug String?
   publicBookingStateSlug String?
   publicBookingSlug String?
   bookingPaymentMode PracticeBookingPaymentMode?
@@ -2690,6 +2691,8 @@ model Practice {
   supporterSponsorships PracticeSupporterSponsorship[]
   clients           PracticeClient[]
   bookingPolicy     BookingPolicy?
+  bookingAddresses PracticeBookingAddress[]
+  practitionerBookingAddresses PractitionerBookingAddress[]
   providerBookingPolicies ProviderBookingPolicy[]
   providerBookingCapacityRules ProviderBookingCapacityRule[]
   calendarRoleDefaults Json?
@@ -2720,6 +2723,26 @@ model Practice {
   calendarAuditLogs CalendarAuditLog[]
 
   @@unique([publicBookingStateSlug, publicBookingSlug])
+}
+
+// A former main address redirects here until another practice claims it after the hold.
+model PracticeBookingAddress {
+  slug       String   @id
+  practiceId String
+  claimableAt DateTime?
+  practice   Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@index([practiceId])
+}
+
+// A departed practitioner's former address stays reserved within the practice.
+model PractitionerBookingAddress {
+  practiceId     String
+  slug           String
+  providerUserId String
+  practice       Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+
+  @@id([practiceId, slug])
 }
 
 // Fixed venues own local weekly hours. Existing practice labels remain available to legacy workflows.

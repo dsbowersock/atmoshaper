@@ -256,7 +256,7 @@ export async function saveProviderBookingPolicy(formData: FormData) {
     assertCanManageTherapistSchedule(member.role, userId, providerUserId)
     await assertPracticeTherapist(practiceId, providerUserId, tx)
     const settings = {
-      displayLabel: fieldString(formData, "displayLabel") || null,
+      ...(formData.has("displayLabel") && { displayLabel: fieldString(formData, "displayLabel") || null }),
       minRestMinutes: Math.max(0, fieldInteger(formData, "minRestMinutes", 0)),
       dailyAppointmentLimit: parseOptionalPositive(formData, "dailyAppointmentLimit"),
       weeklyAppointmentLimit: parseOptionalPositive(formData, "weeklyAppointmentLimit"),

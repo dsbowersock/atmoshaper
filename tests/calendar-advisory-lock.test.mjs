@@ -18,14 +18,7 @@ after(() => { [net.Socket.prototype.connect, tls.connect, globalThis.fetch] = or
 const load = createCompiledModuleLoader(import.meta.url)
 const read = (file) => readFile(new URL(`../${file}`, import.meta.url), "utf8")
 const setupSource = await read("app/calendar/actions/setup.ts")
-// Expose the existing private helper only in the in-memory test module.
-const setup = load(setupSource + "\nexport { lockPracticeSlugAllocation }", "app/calendar/actions/setup.lock-test.ts", {
-  "server-only": {}, "next/cache": {}, "next/navigation": {}, "@/lib/prisma": {},
-  "@/lib/calendar": {}, "@/lib/calendar-location-permissions": {}, "@/lib/calendar-readiness": {}, "@/lib/membership": {},
-  "@/lib/independent-practice-setup": {}, "@/lib/practitioner-calendar-lock": {},
-  "@/lib/booking-waitlist-working-hours": {}, "@/lib/booking-waitlist-mail": {},
-  "@/lib/service-catalog": {}, "@/lib/account-surface-data": {}, "./access": {},
-})
+const addresses = load(await read("lib/practice-booking-address-lock.ts"), "lib/practice-booking-address-lock.test.ts")
 const ids = load(await read("lib/public-request-id.ts"), "lib/public-request-id.lock-test.ts")
 const owners = load(await read("lib/public-request-owner.ts"), "lib/public-request-owner.lock-test.ts", {
   "server-only": {}, "./public-request-id.ts": ids,
@@ -65,7 +58,7 @@ async function withClient(run) {
 
 it("actual practice slug lock preserves both keys with int4 overload and decodable output", async () => {
   await withClient(async (client, queries, compiled) => {
-    await client.$transaction((tx) => setup.lockPracticeSlugAllocation(tx))
+    await client.$transaction((tx) => addresses.lockPracticeSlugAllocation(tx))
     assert.equal(queries.length, 1)
     assert.deepEqual(queries[0].args.map(Number), [8520, 1])
     assert.match(queries[0].sql, /pg_advisory_xact_lock\(\$1::int,\s*\$2::int\)::text/)
@@ -111,7 +104,7 @@ it("installed decoder rejects both native void results even with valid lock sign
 it("practice owner and slug locks remain before quota, lookup and create in the transaction", () => {
   const body = setupSource.slice(setupSource.indexOf("export async function createPractice("), setupSource.indexOf("export async function createAvailabilityRule("))
   const ordered = ["await prisma.$transaction(async (tx)", "await lockPracticeCreationOwner(tx, userId)",
-    "await lockPracticeSlugAllocation(tx)", "await tx.practiceMembership.count", "await tx.practice.findUnique", "return tx.practice.create"]
+    "await lockPracticeSlugAllocation(tx)", "await tx.practiceMembership.count", "await tx.practiceBookingAddress.findUnique", "return tx.practice.create"]
   const indexes = ordered.map((text) => body.indexOf(text))
   assert.ok(indexes.every((value, index) => value >= 0 && (index === 0 || value > indexes[index - 1])))
 })

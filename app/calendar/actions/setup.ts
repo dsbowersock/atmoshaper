@@ -8,6 +8,8 @@ import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
 import { dispatchWaitlistCancellationReleases } from "@/lib/booking-waitlist-mail"
 import { captureWaitlistWorkingHours, queueWaitlistWorkingHoursRelease } from "@/lib/booking-waitlist-working-hours"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
+import { isPracticeBookingAddressHeld, lockPracticeSlugAllocation } from "@/lib/practice-booking-address-lock"
+import { reservedPracticeBookingSlug } from "@/lib/public-booking-url"
 import { prisma } from "@/lib/prisma"
 import { availabilityIntervalBounds, calendarDateParts, dateAtMinute, parseTimeToMinute } from "@/lib/calendar"
 import { canChangeCalendarLocation } from "@/lib/calendar-location-permissions"
@@ -44,15 +46,6 @@ async function lockPracticeCreationOwner(tx: Prisma.TransactionClient, userId: s
     WHERE id = ${userId}
     FOR UPDATE
   `
-}
-
-/**
- * Serializes global practice slug allocation. The owner-row lock protects the
- * free-account quota, but slugs are unique across all owners.
- * Select the two-integer overload and cast its void result for Prisma decoding.
- */
-async function lockPracticeSlugAllocation(tx: Prisma.TransactionClient) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${8520}::int, ${1}::int)::text`
 }
 
 /** Availability edits share a provider lock with imports and bookings so a check cannot miss a concurrent shift. */
@@ -262,12 +255,22 @@ export async function createPractice(formData: FormData, { independentSetup = fa
       }
     }
 
-    let slug = baseSlug
+    let bookingSlug = baseSlug
     let suffix = 2
 
-    while (await tx.practice.findUnique({ where: { slug }, select: { id: true } })) {
-      slug = `${baseSlug}-${suffix}`
+    while (reservedPracticeBookingSlug(bookingSlug) || isPracticeBookingAddressHeld(
+      await tx.practiceBookingAddress.findUnique({ where: { slug: bookingSlug }, select: { claimableAt: true } }),
+    )) {
+      bookingSlug = `${baseSlug}-${suffix}`
       suffix += 1
+    }
+
+    // A reusable booking address can still match another practice's internal workspace slug.
+    let slug = bookingSlug
+    let workspaceSuffix = 2
+    while (await tx.practice.findUnique({ where: { slug }, select: { id: true } })) {
+      slug = `${bookingSlug}-${workspaceSuffix}`
+      workspaceSuffix += 1
     }
 
     if (profile) await savePracticeSetupProfile(tx, userId, profile)
@@ -276,6 +279,7 @@ export async function createPractice(formData: FormData, { independentSetup = fa
       data: {
         name,
         slug,
+        primaryBookingSlug: slug === bookingSlug ? null : bookingSlug,
         createdById: userId,
         bookingPaymentMode,
         independentOwnerId: independentSetup ? userId : undefined,

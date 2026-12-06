@@ -65,7 +65,7 @@ export async function saveMobileVisitSettings(formData: FormData) {
     const settings = { published, postalCodes, travelMinutes, providerIds, serviceVariantIds, weeklyHours }
     await tx.practiceMobileVisitSettings.upsert({ where: { practiceId }, create: { practiceId, ...settings }, update: settings })
     return tx.practice.findUniqueOrThrow({
-      where: { id: practiceId }, select: { slug: true, publicBookingStateSlug: true, publicBookingSlug: true },
+      where: { id: practiceId }, select: { slug: true, primaryBookingSlug: true, publicBookingStateSlug: true, publicBookingSlug: true },
     })
   })
 

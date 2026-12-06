@@ -27,7 +27,7 @@ import { recordBookingCreditCancellation } from "@/lib/practice-payments/booking
 import { bookingCreditReceipt, bookingCreditReceiptSelect, finishGiftCreditReservation } from "@/lib/practice-payments/booking-credits"
 
 const bookingInclude = {
-  practice: { select: { id: true, slug: true, name: true, publicBookingSlug: true, publicBookingStateSlug: true,
+  practice: { select: { id: true, slug: true, name: true, primaryBookingSlug: true, publicBookingSlug: true, publicBookingStateSlug: true,
     bookingPaymentMode: true, bookingPolicy: { select: { enabled: true, approvalMode: true, confirmationDelayMinutes: true, reminderLeadMinutes: true } } } },
   practiceClient: { select: { userId: true, practiceId: true, email: true } },
   serviceType: { select: { name: true } },
