@@ -356,12 +356,14 @@ function loadBookingCreateAction({
           select: {
             slug: true,
             publicBookingStateSlug: true,
+            primaryBookingSlug: true,
             publicBookingSlug: true,
           },
         })
         return {
           slug: "practice-slug",
           publicBookingStateSlug: null,
+          primaryBookingSlug: null,
           publicBookingSlug: null,
         }
       },
