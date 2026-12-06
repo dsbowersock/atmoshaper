@@ -1047,22 +1047,24 @@ Load the following inputs through your private operator environment.
 
 - `VERCEL_TOKEN`, `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID` for the Production
   project that owns `www.atmoshaper.com`.
-- `NEON_API_KEY`, `ATMO_PRODUCTION_NEON_PROJECT_ID` and
-  `ATMO_PRODUCTION_NEON_BRANCH_ID` for the approved branch in the
-  Vercel-managed Neon organization. Personal or legacy MassageLab projects
+- `NEON_API_KEY`, `ATMO_PRODUCTION_NEON_ORG_ID`,
+  `ATMO_PRODUCTION_NEON_PROJECT_ID` and `ATMO_PRODUCTION_NEON_BRANCH_ID`
+  for the approved branch in the Vercel-managed Neon organization. Personal or legacy MassageLab projects
   serve different databases.
 - `DATABASE_URL` and either `DIRECT_URL` or `DATABASE_URL_UNPOOLED` from the
   approved Production connection configuration for this release. The pooled
   and direct URLs must select the same database. Use a direct credential with
   only the read access needed for the catalog query.
 
-The check resolves the live Vercel alias, confirms the Neon endpoint's project
-and branch, and reads the booking and handoff catalog in a read-only SQL
-transaction. It prints a verification result without connection details.
-The database inputs come from the operator's approved release configuration.
-This check cannot recover environment values captured by an older Vercel build.
-If it fails, resolve the indicated mismatch before any writes. Keep the
-migration gate and fixture write approval separate.
+The check resolves the live Vercel alias and compares its build-recorded
+database fingerprint to the supplied URLs. It confirms the Neon organization's
+project and branch, then reads the booking and handoff catalog in a read-only
+SQL transaction. Output contains no credentials or connection details.
+
+The Production migration gate records the fingerprint after Prisma confirms
+migration status. Builds predating this step lack that evidence and cannot
+pass the preflight. Use an approved deployment with the record before
+attempting fixture writes.
 
 ## Production Migrations
 

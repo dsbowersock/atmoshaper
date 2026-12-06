@@ -101,6 +101,15 @@ test("the summary distinguishes unfinished Codex, a missing range, and an eviden
   const deltaMissing = verify([codexComment(), rabbitComment({ to: skipped })])
   const summary = formatReviewSummary({ head, mergeBase: base, result: deltaMissing })
   assert.match(summary, new RegExp(`${base} → ${skipped}`))
-  assert.match(summary, /Review the missing commit ranges/)
+  assert.match(summary, /@coderabbitai full review/)
   assert.match(formatReviewSummary({ head, evidenceError: true }), /evidence could not be checked/)
+})
+
+test("a receipt with no usable shipping-path transitions contributes no accepted range", () => {
+  const result = verify([codexComment(), rabbitComment({
+    from: skipped,
+    note: '<details><summary>Files not fully reviewed (1)</summary>\n* `' + path + '`\n</details>',
+  })])
+  assert.deepEqual(result.reviewedRanges, [])
+  assert.deepEqual(result.uncovered, [path])
 })

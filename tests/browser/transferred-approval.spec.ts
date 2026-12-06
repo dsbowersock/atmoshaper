@@ -113,14 +113,17 @@ test("transferred approval checks prep and cleanup and allows an adjacent reserv
 
       const saved = await prisma.practiceAppointmentDeparture.findUniqueOrThrow({
         where: { id },
-        select: { state: true, revision: true, _count: { select: { notices: true } }, appointment: {
+        select: { state: true, revision: true,
+          notices: { orderBy: { revision: "asc" }, select: { revision: true, state: true } },
+          appointment: {
           select: { status: true, event: { select: { status: true } } },
         } },
       })
       const status = approved ? "CONFIRMED" : "REQUESTED"
       const revision = approved ? 2 : 1
       expect(saved).toEqual({
-        state: "TRANSFERRED", revision, _count: { notices: revision },
+        state: "TRANSFERRED", revision,
+        notices: Array.from({ length: revision }, (_, index) => ({ revision: index + 1, state: "TRANSFERRED" })),
         appointment: { status, event: { status } },
       })
     }

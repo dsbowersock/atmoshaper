@@ -2,7 +2,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { neon } from "@neondatabase/serverless"
 import { requireDirectProductionMigrationUrl } from "./assert-production-migrations-current.mjs"
-import { parsePostgresTargetIdentity } from "./postgres-target-identity.mjs"
+import { parseProductionDatabaseTarget, productionDatabaseTargetPrefix } from "./production-database-target.mjs"
 
 const productionHost = "www.atmoshaper.com"
 
@@ -36,6 +36,11 @@ async function checkHandoffSchema(directUrl) {
         AND to_regclass('public."BookingWaitlistTimedReservation"') IS NOT NULL
         AND to_regclass('public."PractitionerBookingAddress"') IS NOT NULL
         AND EXISTS (
+          SELECT 1 FROM pg_catalog.pg_attribute
+          WHERE attrelid = to_regclass('public."PracticeFixedLocation"')
+            AND attname = 'bookingSlug' AND NOT attisdropped
+        )
+        AND EXISTS (
           SELECT 1 FROM pg_catalog.pg_constraint
           WHERE conrelid = to_regclass('public."CalendarEvent"')
             AND conname = 'CalendarEvent_no_active_owner_overlap' AND contype = 'x'
@@ -58,20 +63,22 @@ export async function assertProductionTarget({
   const projectId = required(env, "VERCEL_PROJECT_ID")
   const teamId = required(env, "VERCEL_TEAM_ID")
   const vercelToken = required(env, "VERCEL_TOKEN")
+  const neonOrganization = required(env, "ATMO_PRODUCTION_NEON_ORG_ID")
   const neonProject = required(env, "ATMO_PRODUCTION_NEON_PROJECT_ID")
   const neonBranch = required(env, "ATMO_PRODUCTION_NEON_BRANCH_ID")
   const neonKey = required(env, "NEON_API_KEY")
   const directUrl = requireDirectProductionMigrationUrl(env)
-  const direct = parsePostgresTargetIdentity(directUrl, { label: "Production maintenance database", requireDirectNeon: true })
-  const runtime = parsePostgresTargetIdentity(env.DATABASE_URL, { label: "Production runtime database" })
-  const endpointId = direct.host.match(/^(ep-[a-z0-9-]+)\./)?.[1]
-  const pooledHost = direct.host.replace(/^([^.]+)\./, "$1-pooler.")
-  if (!endpointId || runtime.host !== pooledHost || runtime.database !== direct.database
-    || runtime.port !== "5432" || direct.port !== "5432") {
-    throw new Error("Production runtime and maintenance URLs must select the same Neon database using pooled and direct hosts.")
-  }
+  const target = parseProductionDatabaseTarget(env.DATABASE_URL, directUrl)
 
-  const deploymentUrl = new URL(`https://api.vercel.com/v13/deployments/${productionHost}`)
+  const aliasUrl = new URL(`https://api.vercel.com/v4/aliases/${productionHost}`)
+  aliasUrl.search = new URLSearchParams({ teamId, projectId }).toString()
+  const readAlias = () => readProvider(aliasUrl, vercelToken, "Vercel alias", fetchImpl)
+  const alias = (await readAlias()).data
+  if (alias?.alias !== productionHost || alias.projectId !== projectId || alias.redirect
+    || !/^dpl_[a-zA-Z0-9]+$/.test(alias.deploymentId ?? "")) {
+    throw new Error("Could not resolve the live AtmoShaper alias to a deployment in the approved Vercel project.")
+  }
+  const deploymentUrl = new URL(`https://api.vercel.com/v13/deployments/${alias.deploymentId}`)
   deploymentUrl.search = new URLSearchParams({ teamId, withGitRepoInfo: "true" }).toString()
   const deploymentResponse = await readProvider(deploymentUrl, vercelToken, "Vercel", fetchImpl)
   if (!deploymentResponse.data) throw new Error(`Vercel deployment lookup failed (HTTP ${deploymentResponse.status}).`)
@@ -79,17 +86,38 @@ export async function assertProductionTarget({
   const sha = deployment.gitSource?.sha ?? deployment.meta?.githubCommitSha
   const ref = deployment.gitSource?.ref ?? deployment.meta?.githubCommitRef
   if ((deployment.projectId ?? deployment.project?.id) !== projectId || deployment.target !== "production"
-    || deployment.readyState !== "READY" || sha !== expectedCommit || ref !== "main") {
+    || deployment.readyState !== "READY" || sha !== expectedCommit || ref !== "main"
+    || deployment.id !== alias.deploymentId) {
     throw new Error("The live AtmoShaper alias does not select the intended ready Production commit from main.")
   }
 
-  const endpointUrl = new URL(`https://console.neon.tech/api/v2/projects/${encodeURIComponent(neonProject)}/endpoints/${endpointId}`)
-  const endpointResponse = await readProvider(endpointUrl, neonKey, "Neon", fetchImpl)
-  if (!endpointResponse.data) throw new Error(`Neon endpoint lookup failed (HTTP ${endpointResponse.status}). Check access to the Vercel-managed Neon project.`)
-  const endpoint = endpointResponse.data.endpoint
-  if (endpoint?.id !== endpointId || endpoint.host !== direct.host || endpoint.project_id !== neonProject
+  const eventsUrl = new URL(`https://api.vercel.com/v3/deployments/${deployment.id}/events`)
+  eventsUrl.search = new URLSearchParams({ teamId, builds: "1", direction: "forward", limit: "1000" }).toString()
+  const eventsResponse = await readProvider(eventsUrl, vercelToken, "Vercel build", fetchImpl)
+  if (!Array.isArray(eventsResponse.data)) throw new Error("Could not read database target evidence for the live Vercel deployment.")
+  const records = eventsResponse.data.flatMap((event) => {
+    const text = event?.text ?? event?.payload?.text
+    return typeof text === "string" && text.trim().startsWith(productionDatabaseTargetPrefix) ? [text.trim()] : []
+  })
+  if (records.length === 0) {
+    throw new Error("The live Vercel build has no database target evidence. Verify a build that records its database target.")
+  }
+  if (records.some((line) => line !== productionDatabaseTargetPrefix + target.fingerprint)) {
+    throw new Error("The supplied database does not match the live Vercel build's database target.")
+  }
+
+  const projectUrl = new URL(`https://console.neon.tech/api/v2/projects/${encodeURIComponent(neonProject)}`)
+  const projectResponse = await readProvider(projectUrl, neonKey, "Neon project", fetchImpl)
+  const project = projectResponse.data?.project
+  if (project?.id !== neonProject || project.org_id !== neonOrganization) {
+    throw new Error("Could not confirm the Neon project in the approved Vercel-managed organization.")
+  }
+  const endpointUrl = new URL(`${projectUrl.href}/endpoints/${target.endpointId}`)
+  const endpointResponse = await readProvider(endpointUrl, neonKey, "Neon endpoint", fetchImpl)
+  const endpoint = endpointResponse.data?.endpoint
+  if (endpoint?.id !== target.endpointId || endpoint.host !== target.host || endpoint.project_id !== neonProject
     || endpoint.branch_id !== neonBranch || endpoint.type !== "read_write") {
-    throw new Error("The Neon endpoint does not match the approved Production project and branch.")
+    throw new Error("Could not confirm the Neon endpoint on the approved Production project and branch.")
   }
 
   let schema
@@ -98,8 +126,12 @@ export async function assertProductionTarget({
   } catch {
     throw new Error("Production schema could not be checked. Verify the direct read-only database access.")
   }
-  if (schema?.database !== direct.database || schema.ready !== true) {
+  if (schema?.database !== target.database || schema.ready !== true) {
     throw new Error("The connected database does not have the expected booking and handoff schema.")
+  }
+  const currentAlias = (await readAlias()).data
+  if (currentAlias?.deploymentId !== deployment.id || currentAlias.projectId !== projectId || currentAlias.redirect) {
+    throw new Error("The live AtmoShaper alias changed during the check. Verify the new target before writing.")
   }
   return { deployment: "verified", databaseBranch: "verified", schema: "verified" }
 }

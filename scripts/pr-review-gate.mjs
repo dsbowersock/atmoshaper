@@ -59,6 +59,7 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
     pr.number, reviews.filter((item) => isBot(item, rabbit)),
     comments.filter((item) => isBot(item, rabbit)),
   )
+  const shippingPaths = new Set(sourcePaths)
   const transitions = new Map()
   const reviewedRanges = new Set()
   for (const receipt of receipts) {
@@ -67,11 +68,15 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
     const after = tree(receipt.head)
     if (!before || !after || !git.isAncestor(receipt.base, receipt.head)
       || !git.isAncestor(receipt.head, head)) continue
-    reviewedRanges.add(`${receipt.base} → ${receipt.head}`)
     for (const path of receipt.paths) {
+      if (!shippingPaths.has(path)) continue
+      const from = before.get(path) ?? null
+      const to = after.get(path) ?? null
+      if (from === to) continue
       const edges = transitions.get(path) ?? []
-      edges.push({ from: before.get(path) ?? null, to: after.get(path) ?? null })
+      edges.push({ from, to })
       transitions.set(path, edges)
+      reviewedRanges.add(`${receipt.base} → ${receipt.head}`)
     }
   }
   const uncovered = sourcePaths.filter((path) =>
@@ -124,10 +129,12 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
       if (uncovered.length > 40 || reviewedRanges.length > 20) {
         lines.push("", "The step log contains the complete path and range lists.")
       }
-      const nextAction = reviewedRanges.length
-        ? "Review the missing commit ranges through this head. Request a full PR review if the earlier source is also missing coverage."
-        : "Request \`@coderabbitai full review\` in the pull request and wait for it to finish."
-      lines.push("", nextAction, "Rerun the coverage workflow if the finished receipt does not trigger a check.")
+      lines.push(
+        "",
+        "Request \`@coderabbitai full review\` for the displayed merge base through this head and wait for it to finish.",
+        "If earlier coverage is complete and only a correction remains, review that correction range.",
+        "Rerun the coverage workflow if the finished receipt does not trigger a check.",
+      )
     }
   }
   return lines.concat("").join("\n")

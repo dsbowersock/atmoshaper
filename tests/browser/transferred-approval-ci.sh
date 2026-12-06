@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Derive the focused step from the same project/spec assignments as Browser QA.
+if [[ -n "${PLAYWRIGHT_CI_LANE:-}" ]]; then
+  assigned=$(node --input-type=module -e '
+    import { resolveCiBrowserQaLaneProjects } from "./tests/browser/ci-lanes.mjs"
+    const projects = resolveCiBrowserQaLaneProjects(process.env.PLAYWRIGHT_CI_LANE)
+    console.log(projects.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")))
+  ')
+  if [[ "$assigned" != true ]]; then exit 0; fi
+fi
+
 db_container=
 proxy_pid=
 fixture_dir=$(mktemp -d)
@@ -34,7 +44,7 @@ export VERCEL_ENV=development
 export MASSAGELAB_BROWSER_QA_DATABASE=1
 export MASSAGELAB_BROWSER_QA_DATABASE_URL="$DATABASE_URL"
 export MASSAGELAB_BROWSER_QA_DIRECT_URL="$DIRECT_URL"
-MASSAGELAB_BROWSER_QA_DATABASE_FINGERPRINT=$(node scripts/assert-browser-qa-database-target.mjs --print-fingerprint)
+MASSAGELAB_BROWSER_QA_DATABASE_FINGERPRINT=$(npm run --silent browser-qa:db:target -- --print-fingerprint)
 export MASSAGELAB_BROWSER_QA_DATABASE_FINGERPRINT
 export NEXT_PUBLIC_ATMOSHAPER_BROWSER_QA=1
 export ATMO_TRANSFERRED_APPROVAL_LOOPBACK=1
@@ -53,4 +63,4 @@ for attempt in {1..30}; do
   sleep 1
 done
 
-npm run test:browser -- transferred-approval.spec.ts "$@"
+npm run test:browser -- transferred-approval.spec.ts --output=test-results/transferred-approval "$@"

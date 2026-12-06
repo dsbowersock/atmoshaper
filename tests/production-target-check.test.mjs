@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { assertProductionTarget } from "../scripts/assert-production-target.mjs"
+import { parseProductionDatabaseTarget, productionDatabaseTargetPrefix } from "../scripts/production-database-target.mjs"
 
 const expectedCommit = "a".repeat(40)
 const host = "ep-test.region.example.neon.tech"
@@ -8,6 +9,7 @@ const baseEnv = {
   VERCEL_PROJECT_ID: "prj_test",
   VERCEL_TEAM_ID: "team_test",
   VERCEL_TOKEN: "vercel-fixture-token",
+  ATMO_PRODUCTION_NEON_ORG_ID: "org-test",
   ATMO_PRODUCTION_NEON_PROJECT_ID: "project-test",
   ATMO_PRODUCTION_NEON_BRANCH_ID: "br-test",
   NEON_API_KEY: "neon-fixture-token",
@@ -15,7 +17,10 @@ const baseEnv = {
   DATABASE_URL_UNPOOLED: `postgresql://owner:fixture@${host}/neondb?sslmode=require`,
 }
 
-function fixture({ env = {}, deployment = {}, endpoint = {}, schema } = {}) {
+const { fingerprint } = parseProductionDatabaseTarget(baseEnv.DATABASE_URL, baseEnv.DATABASE_URL_UNPOOLED)
+const defaultEvents = [{ text: productionDatabaseTargetPrefix + fingerprint }]
+
+function fixture({ env = {}, deployment = {}, endpoint = {}, project = {}, events = defaultEvents, nextAlias = {}, schema } = {}) {
   const activity = []
   const options = {
     expectedCommit,
@@ -24,19 +29,33 @@ function fixture({ env = {}, deployment = {}, endpoint = {}, schema } = {}) {
       assert.equal(init.method, undefined)
       assert.equal(init.redirect, "error")
       if (url.hostname === "api.vercel.com") {
-        assert.equal(url.pathname, "/v13/deployments/www.atmoshaper.com")
         assert.equal(url.searchParams.get("teamId"), "team_test")
         assert.equal(init.headers.Authorization, "Bearer vercel-fixture-token")
-        activity.push("Vercel")
+        if (url.pathname === "/v4/aliases/www.atmoshaper.com") {
+          assert.equal(url.searchParams.get("projectId"), "prj_test")
+          const replacement = activity.includes("alias") ? nextAlias : {}
+          activity.push("alias")
+          return Response.json({ alias: "www.atmoshaper.com", projectId: "prj_test", deploymentId: "dpl_Test", ...replacement })
+        }
+        if (url.pathname === "/v3/deployments/dpl_Test/events") {
+          activity.push("build evidence")
+          return Response.json(events)
+        }
+        assert.equal(url.pathname, "/v13/deployments/dpl_Test")
+        activity.push("deployment")
         return Response.json({
-          projectId: "prj_test", readyState: "READY", target: "production",
+          id: "dpl_Test", projectId: "prj_test", readyState: "READY", target: "production",
           gitSource: { sha: expectedCommit, ref: "main" }, ...deployment,
         })
       }
       assert.equal(url.origin, "https://console.neon.tech")
-      assert.equal(url.pathname, "/api/v2/projects/project-test/endpoints/ep-test")
       assert.equal(init.headers.Authorization, "Bearer neon-fixture-token")
-      activity.push("Neon")
+      if (url.pathname === "/api/v2/projects/project-test") {
+        activity.push("Neon project")
+        return Response.json({ project: { id: "project-test", org_id: "org-test", ...project } })
+      }
+      assert.equal(url.pathname, "/api/v2/projects/project-test/endpoints/ep-test")
+      activity.push("Neon endpoint")
       return Response.json({
         endpoint: { host, id: "ep-test", branch_id: "br-test", project_id: "project-test", type: "read_write", ...endpoint },
       })
@@ -55,13 +74,15 @@ test("checks the public alias and approved branch before reading the schema", as
   assert.deepEqual(await assertProductionTarget(options), {
     deployment: "verified", databaseBranch: "verified", schema: "verified",
   })
-  assert.deepEqual(activity, ["Vercel", "Neon", "schema"])
+  assert.deepEqual(activity, ["alias", "deployment", "build evidence", "Neon project", "Neon endpoint", "schema", "alias"])
 })
 
 test("refuses mismatched URLs before any network access", async () => {
   for (const url of [
     baseEnv.DATABASE_URL_UNPOOLED,
     baseEnv.DATABASE_URL.replace("ep-test-pooler", "ep-other-pooler"),
+    baseEnv.DATABASE_URL.replace("/neondb", "//neondb"),
+    baseEnv.DATABASE_URL.replace("neondb", "neondb/"),
     baseEnv.DATABASE_URL.replace("neondb", "otherdb"),
   ]) {
     const { activity, options } = fixture({ env: { DATABASE_URL: url } })
@@ -78,7 +99,7 @@ test("refuses an unexpected live commit, project, or deployment environment", as
   ]) {
     const { activity, options } = fixture({ deployment })
     await assert.rejects(assertProductionTarget(options), /intended ready Production commit/)
-    assert.deepEqual(activity, ["Vercel"])
+    assert.deepEqual(activity, ["alias", "deployment"])
   }
 })
 
@@ -86,7 +107,7 @@ test("refuses the wrong Neon target before querying PostgreSQL", async () => {
   for (const endpoint of [{ branch_id: "br-other" }, { project_id: "other" }, { type: "read_only" }]) {
     const { activity, options } = fixture({ endpoint })
     await assert.rejects(assertProductionTarget(options), /approved Production project and branch/)
-    assert.deepEqual(activity, ["Vercel", "Neon"])
+    assert.deepEqual(activity, ["alias", "deployment", "build evidence", "Neon project", "Neon endpoint"])
   }
 })
 
@@ -105,5 +126,23 @@ test("refuses an unexpected database or missing schema and sanitizes lookup fail
   await assert.rejects(assertProductionTarget({
     ...options,
     fetchImpl: async () => { throw new Error("unexpected Authorization value") },
-  }), { message: "Vercel target lookup failed. Check service access and try again." })
+  }), { message: "Vercel alias target lookup failed. Check service access and try again." })
+})
+
+test("requires the exact live deployment's database evidence", async () => {
+  const olderBuild = fixture({ events: [] })
+  await assert.rejects(assertProductionTarget(olderBuild.options), /no database target evidence/)
+  const differentDatabase = fixture({ events: [{ text: productionDatabaseTargetPrefix + "a".repeat(64) }] })
+  await assert.rejects(assertProductionTarget(differentDatabase.options), /does not match the live Vercel build/)
+  for (const { activity } of [olderBuild, differentDatabase]) {
+    assert.deepEqual(activity, ["alias", "deployment", "build evidence"])
+  }
+})
+
+test("requires the approved organization and rechecks the live alias at completion", async () => {
+  const personalTarget = fixture({ project: { org_id: "org-personal" } })
+  await assert.rejects(assertProductionTarget(personalTarget.options), /approved Vercel-managed organization/)
+  assert.deepEqual(personalTarget.activity, ["alias", "deployment", "build evidence", "Neon project"])
+  const changed = fixture({ nextAlias: { deploymentId: "dpl_Replaced" } })
+  await assert.rejects(assertProductionTarget(changed.options), /alias changed during the check/)
 })

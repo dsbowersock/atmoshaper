@@ -1335,8 +1335,10 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
   assertWorkflowStepBefore(browserQaJob, "id: download_browser_runtime", "npm run build:browser-qa")
   assertWorkflowStepBefore(browserQaJob, "npm run build:browser-qa", "npm run test:browser")
   assertWorkflowStepBefore(browserQaJob, "npm run test:browser", "npm run test:browser:transferred-approval")
-  assert.ok(browserQaJob.includes(`if: \${{ matrix.lane == '1' || matrix.lane == '2' }}
-        run: npm run test:browser:transferred-approval`))
+  assert.match(browserQaJob, /Transferred approval with disposable PostgreSQL\r?\n        run: npm run test:browser:transferred-approval/)
+  const approvalRunner = await readFile(new URL("./browser/transferred-approval-ci.sh", import.meta.url), "utf8")
+  assert.match(approvalRunner, /resolveCiBrowserQaLaneProjects/)
+  assert.match(approvalRunner, /--output=test-results\/transferred-approval/)
   assert.match(
     ciWorkflow,
     /if: \$\{\{ always\(\) \}\}\r?\n        uses: actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\r?\n        with:\r?\n          name: browser-diagnostics-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}-lane-\$\{\{ matrix\.lane \}\}\r?\n          path: test-results\r?\n          if-no-files-found: ignore\r?\n          retention-days: 7\r?\n          include-hidden-files: true/,
