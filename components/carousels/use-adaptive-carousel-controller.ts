@@ -144,7 +144,7 @@ export function useAdaptiveCarouselController(
       pointerDown = true
       markMoving()
     }
-    const handlePointerUp = () => {
+    const endPress = () => {
       pointerDown = false
       markMoving()
     }
@@ -154,19 +154,21 @@ export function useAdaptiveCarouselController(
       setSettled(true)
     }
     api.on("pointerDown", handlePointerDown)
-    api.on("pointerUp", handlePointerUp)
+    api.on("pointerUp", endPress)
     api.on("select", markMoving)
     api.on("scroll", markMoving)
-    api.on("reInit", markMoving)
+    // Reinitializing destroys the active drag without emitting pointerUp.
+    // Its replacement may settle after reaching the selected snap.
+    api.on("reInit", endPress)
     api.on("settle", handleSettle)
     markMoving()
     return () => {
       window.clearTimeout(timer)
       api.off("pointerDown", handlePointerDown)
-      api.off("pointerUp", handlePointerUp)
+      api.off("pointerUp", endPress)
       api.off("select", markMoving)
       api.off("scroll", markMoving)
-      api.off("reInit", markMoving)
+      api.off("reInit", endPress)
       api.off("settle", handleSettle)
     }
   }, [api, options.trackSettlement])

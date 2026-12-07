@@ -761,6 +761,35 @@ test("Clock can compare one settled live card with recorded previews without sel
   await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
 })
 
+test("the Clock picker resumes the centered preview after resizing during a press", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const carousel = panel.getByRole("region", { name: "Background carousel" })
+  const current = carousel.locator('[data-centered="true"]')
+  const live = current.locator('[data-clock-picker-preview="live"]')
+
+  await expect(carousel).toHaveAttribute("data-carousel-responsive-profile", "short-landscape")
+  await expect(live).toBeVisible()
+  const artwork = await current.locator("[data-carousel-artwork]").boundingBox()
+  if (!artwork) throw new Error("Centered Clock artwork is unavailable for the press")
+  await page.mouse.move(artwork.x + artwork.width / 2, artwork.y + artwork.height / 2)
+  await page.mouse.down()
+  try {
+    await expect(live).toHaveCount(0)
+    await page.setViewportSize({ width: 720, height: 800 })
+    await expect(carousel).not.toHaveAttribute("data-carousel-responsive-profile", "short-landscape")
+    // Keep the press active while the browser delivers the observed size change.
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(current).toHaveAttribute("data-carousel-item-id", "massage-lab-bubble")
+  await expect(live).toBeVisible()
+})
+
 test("the centered Canvas preview stops for picker motion settings and tab visibility", async ({ page }) => {
   await installPreviewRuntimeProbe(page)
   await useClockPickerBackground(page, "massage-lab-dot-grid")
@@ -837,14 +866,17 @@ test("a centered preview with no Canvas context times out to the poster", async 
   await page.addInitScript(() => {
     const originalGetContext = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof originalGetContext>) {
-      if (this.closest('[data-testid="clock-picker-live-background"]')) return null
+      if (args[0] === "2d" && this.closest('[data-testid="clock-picker-live-background"]')) {
+        Reflect.set(window, "__clockPickerNullCanvasContext", true)
+        return null
+      }
       return Reflect.apply(originalGetContext, this, args)
     } as typeof originalGetContext
   })
   const panel = await openProductionBackgroundCarousel(page, livePickerPath)
   const current = panel.locator('[data-centered="true"]')
-  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
-  await expect(current.locator('[data-clock-picker-preview="poster"]')).toBeAttached()
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__clockPickerNullCanvasContext"))).toBe(true)
   await expect(panel.getByTestId("clock-picker-live-background")).toHaveCount(0)
+  await expect(current.locator('[data-clock-picker-preview="poster"]')).toBeAttached()
   await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
 })
