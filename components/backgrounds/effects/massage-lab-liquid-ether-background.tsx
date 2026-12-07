@@ -469,6 +469,10 @@ export default function MassageLabLiquidEtherBackground({
     }
 
     const drawFrame = (timestamp: number, animate: boolean) => {
+      // A GL2 copy can synchronize work submitted after its fence. Allow
+      // the startup fence to settle before queuing another simulation frame.
+      if (trialFrame?.isPending()) return
+
       updateAutoDriver(timestamp, auto, mouse, options, lastUserInteraction)
       updateMouseState(timestamp, mouse)
 
@@ -488,20 +492,34 @@ export default function MassageLabLiquidEtherBackground({
       }
     }
 
-    const resizeCanvas = () => {
+    const resizeCanvas = (preserveCurrentTrialFrame = false) => {
       const bounds = container.getBoundingClientRect()
       const width = Math.floor(bounds.width)
       const height = Math.floor(bounds.height)
 
       if (width <= 0 || height <= 0) {
+        trialFrame?.dispose()
+        trialFrame = null
         return false
       }
 
+      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      const pixelWidth = Math.max(1, Math.floor(width * dpr))
+      const pixelHeight = Math.max(1, Math.floor(height * dpr))
+      if (preserveCurrentTrialFrame && trialFrame
+        && width === viewportWidth && height === viewportHeight
+        && pixelWidth === canvas.width && pixelHeight === canvas.height) {
+        return true
+      }
+
+      // An old-size sample cannot certify the replacement drawing buffer.
+      // Withdraw both pending and reported readiness before reallocating it.
+      trialFrame?.dispose()
+      trialFrame = null
       viewportWidth = width
       viewportHeight = height
-      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
+      canvas.width = pixelWidth
+      canvas.height = pixelHeight
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       try {
@@ -517,13 +535,11 @@ export default function MassageLabLiquidEtherBackground({
         // A driver can advertise a float format yet reject an actual target.
         // Lose this isolated trial context to release partially built resources.
         shouldRun = false
-        trialFrame?.dispose()
         resources = null
         trialContext.getExtension("WEBGL_lose_context")?.loseContext()
         return false
       }
       if (trialContext && onRenderReadyChange) {
-        trialFrame?.dispose()
         hasAppliedDrivingForce = false
         trialFrame = observeWebGLTrialFrame(trialContext, (pixels) => hasVisibleWebGLTrialPixels(pixels, {
           minimumAlpha: 21,
@@ -584,8 +600,12 @@ export default function MassageLabLiquidEtherBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas() && shouldRun) {
-          requestResizeRetry()
+        if (!resizeCanvas(Boolean(trialContext))) {
+          if (shouldRun) requestResizeRetry()
+          return
+        }
+        if (trialContext && shouldRun && !animationFrame) {
+          animationFrame = window.requestAnimationFrame(draw)
         }
       })
     }
@@ -599,7 +619,7 @@ export default function MassageLabLiquidEtherBackground({
       animationFrame = window.requestAnimationFrame(draw)
     }
 
-    const stopAnimation = () => {
+    const stopAnimation = (drawStill = true) => {
       shouldRun = false
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -609,7 +629,7 @@ export default function MassageLabLiquidEtherBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
+      if (drawStill) drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -640,9 +660,22 @@ export default function MassageLabLiquidEtherBackground({
       }
     }
 
-    const resizeObserver = new ResizeObserver(updateAnimationState)
+    const updateCanvasSize = () => {
+      if (!trialContext || !shouldRun) {
+        updateAnimationState()
+        return
+      }
+      if (!resizeCanvas(true) && shouldRun) {
+        // No drawable trial surface yet. Resume from the first valid size.
+        window.cancelAnimationFrame(animationFrame)
+        animationFrame = 0
+        requestResizeRetry()
+      }
+    }
+
+    const resizeObserver = new ResizeObserver(updateCanvasSize)
     resizeObserver.observe(container)
-    window.addEventListener("resize", updateAnimationState)
+    window.addEventListener("resize", updateCanvasSize)
     if (options.mouseInteraction) {
       window.addEventListener("pointermove", handlePointerMove, { passive: true })
       document.addEventListener("mouseleave", handlePointerLeave)
@@ -653,10 +686,10 @@ export default function MassageLabLiquidEtherBackground({
     updateAnimationState()
 
     return () => {
+      stopAnimation(!trialContext)
       trialFrame?.dispose()
-      stopAnimation()
       resizeObserver.disconnect()
-      window.removeEventListener("resize", updateAnimationState)
+      window.removeEventListener("resize", updateCanvasSize)
       if (options.mouseInteraction) {
         window.removeEventListener("pointermove", handlePointerMove)
         document.removeEventListener("mouseleave", handlePointerLeave)

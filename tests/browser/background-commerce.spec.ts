@@ -810,6 +810,106 @@ for (const denyFloatTarget of [false, true]) {
   })
 }
 
+type FluidResizeProbe = {
+  hold: boolean
+  heldPolls: number
+  drawsDuringSample: number
+  startedWidths: number[]
+  canceledWidths: number[]
+  copiedWidths: number[]
+}
+
+test("Fluid Infusion Clock trial discards pending samples when fullscreen resizes", async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 760, height: 500 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    const probe: FluidResizeProbe = { hold: true, heldPolls: 0, drawsDuringSample: 0,
+      startedWidths: [], canceledWidths: [], copiedWidths: [] }
+    Object.assign(window, { fluidResizeProbe: probe })
+    const isTrial = (canvas: HTMLCanvasElement | OffscreenCanvas) => canvas instanceof HTMLCanvasElement
+      && Boolean(canvas.closest('[data-testid="clock-trial-background"]'))
+    const active = new WeakMap<WebGL2RenderingContext, WebGLSync>()
+    const fences = new WeakMap<WebGLSync, { width: number; copied: boolean }>()
+    const prototype = WebGL2RenderingContext.prototype
+    const { fenceSync, clientWaitSync, deleteSync, drawArrays, getBufferSubData } = prototype
+
+    prototype.fenceSync = function (this: WebGL2RenderingContext, condition, flags) {
+      const sync = Reflect.apply(fenceSync, this, [condition, flags])
+      if (sync && isTrial(this.canvas)) {
+        const width = this.drawingBufferWidth
+        active.set(this, sync)
+        fences.set(sync, { width, copied: false })
+        probe.startedWidths.push(width)
+      }
+      return sync
+    }
+    prototype.clientWaitSync = function (this: WebGL2RenderingContext, sync, flags, timeout) {
+      if (sync && fences.has(sync) && probe.hold) {
+        probe.heldPolls += 1
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(clientWaitSync, this, [sync, flags, timeout])
+    }
+    prototype.deleteSync = function (this: WebGL2RenderingContext, sync) {
+      const sample = sync ? fences.get(sync) : undefined
+      if (sample && !sample.copied) probe.canceledWidths.push(sample.width)
+      if (active.get(this) === sync) active.delete(this)
+      return Reflect.apply(deleteSync, this, [sync])
+    }
+    prototype.drawArrays = function (this: WebGL2RenderingContext, mode, first, count) {
+      if (active.has(this)) probe.drawsDuringSample += 1
+      return Reflect.apply(drawArrays, this, [mode, first, count])
+    }
+    prototype.getBufferSubData = function (this: WebGL2RenderingContext, ...args) {
+      const sync = active.get(this)
+      const sample = sync && fences.get(sync)
+      if (sample && args[0] === this.PIXEL_PACK_BUFFER) {
+        sample.copied = true
+        probe.copiedWidths.push(sample.width)
+      }
+      return Reflect.apply(getBufferSubData, this, args)
+    }
+  })
+
+  await openClockBackground(page, "/clock?panel=background")
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-liquid-ether")
+  await panel.getByRole("button", { name: "Unlock Fluid Infusion background" }).click()
+  await page.getByRole("dialog", { name: "Unlock Fluid Infusion" })
+    .getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Fluid Infusion" })
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Loading preview…")
+  const proof = () => page.evaluate(() => (window as typeof window & { fluidResizeProbe: FluidResizeProbe }).fluidResizeProbe)
+  await expect.poll(async () => (await proof()).heldPolls, { timeout: 12_000 }).toBeGreaterThan(2)
+  const before = await proof()
+  const oldWidth = before.startedWidths[0]
+  expect(oldWidth).toBeGreaterThan(0)
+  expect(before.drawsDuringSample).toBe(0)
+  expect(before.copiedWidths).toHaveLength(0)
+
+  const host = preview.getByTestId("clock-trial-background")
+  await host.evaluate((surface) => { surface.style.width = `${surface.getBoundingClientRect().width - 64}px` })
+  const canvas = host.locator("canvas")
+  await expect.poll(() => canvas.evaluate((surface: HTMLCanvasElement) => surface.width)).not.toBe(oldWidth)
+  const newWidth = await canvas.evaluate((surface: HTMLCanvasElement) => surface.width)
+  await expect.poll(async () => (await proof()).canceledWidths).toContain(oldWidth)
+  await expect.poll(async () => (await proof()).startedWidths).toContain(newWidth)
+  await expect(status).toHaveText("Loading preview…")
+
+  await page.evaluate(() => { (window as typeof window & { fluidResizeProbe: FluidResizeProbe }).fluidResizeProbe.hold = false })
+  await expect(status).toHaveText("Preview playing", { timeout: 14_000 })
+  const after = await proof()
+  expect(after.copiedWidths).toContain(newWidth)
+  expect(after.copiedWidths).not.toContain(oldWidth)
+  expect(after.drawsDuringSample).toBe(0)
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
+
 const EARTH_TEXTURE = "**/earth-blue-marble.jpg"
 const EARTH_BUMP_TEXTURE = "**/earth-topology.png"
 const SYNTHETIC_GLOBE_TEXTURE = Buffer.from(
