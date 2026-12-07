@@ -576,11 +576,12 @@ test("Clock keeps acquisition available when a WebGL background lacks trial read
   await openClockBackground(page)
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   await centerPremium(page, "massage-lab-grainient")
-  await panel.getByRole("button", { name: "Unlock Grainient background" }).click()
-  const acquisition = page.getByRole("dialog", { name: "Unlock Grainient" })
+  await panel.getByRole("button", { name: "Unlock Velvet Grain background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Velvet Grain" })
   await expect(acquisition).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Try fullscreen preview" })).toHaveCount(0)
-  await expect(acquisition.getByText(/Sign in to use account credits/)).toBeVisible()
+  await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
+  await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
 })
 
 const EARTH_TEXTURE = "**/earth-blue-marble.jpg"
