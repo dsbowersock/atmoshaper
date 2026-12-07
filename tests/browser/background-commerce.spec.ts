@@ -603,7 +603,7 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
 })
 
 test("reduced-motion Ripple Grid trial stays unavailable without starting its deadline", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.clock.install()
   await installGuestFixture(page)
   await page.addInitScript(() => {
@@ -656,6 +656,41 @@ const SYNTHETIC_GLOBE_TEXTURE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQT9vWt8qcQTrpQMVEQwAjWAUa0xE5MQAAAABJRU5ErkJggg==",
   "base64",
 )
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`idle Clock Pale Blue Dot trial honors system motion: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion })
+    await installGuestFixture(page)
+    await page.route(/\/(?:earth-blue-marble\.jpg|earth-topology\.png)$/, (route) => route.fulfill({
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+      body: SYNTHETIC_GLOBE_TEXTURE,
+    }))
+    await openClockBackground(page)
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    await centerPremium(page, "massage-lab-3d-globe")
+    await panel.getByRole("button", { name: "Unlock Pale Blue Dot background" }).click()
+
+    // Keep the real acquisition flow while exercising the idle motion policy.
+    await page.locator("body").evaluate((body) => {
+      body.classList.remove("chimer-running", "chimer-alerting", "chimer-preview-capture")
+    })
+    const acquisition = page.getByRole("dialog", { name: "Unlock Pale Blue Dot" })
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+    await expect(page.locator("body")).not.toHaveClass(/\bchimer-(?:running|alerting|preview-capture)\b/)
+    const preview = page.getByRole("dialog", { name: "Preview Pale Blue Dot" })
+    const renderer = preview.getByTestId("clock-trial-background")
+    if (reducedMotion === "reduce") {
+      await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+      await expect(renderer).toHaveCount(0)
+    } else {
+      await expect(preview.getByRole("status")).toHaveText("Preview playing")
+      await expect(renderer.locator("canvas").first()).toBeVisible()
+    }
+    await preview.getByRole("button", { name: "End preview" }).click()
+    await expect(preview).toHaveCount(0)
+  })
+}
 
 for (const bumpFails of [false, true]) {
   test(`Pale Blue Dot trial ${bumpFails ? "falls back after a failed texture" : "starts its 30 seconds after the textures arrive"}`, async ({ page }) => {
