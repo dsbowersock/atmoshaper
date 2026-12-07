@@ -16,6 +16,7 @@ Change status only with implementation evidence recorded in current authority.
 | [0003: Origin-bound data and PWA recovery](0003-origin-bound-local-data-and-pwa-recovery.md) | Proposed | Preserve old-origin encrypted records, valid imports, credentials and installation recovery. | Phase 8 recovery implementation, any host/worker change or proposed old-origin retirement. |
 | [0004: Parallel providers and cutover](0004-parallel-provider-staging-and-cutover.md) | Proposed | Keep provider identities, reconciliation and production traffic stable until exact separate authorization. | Phase 7 staging or Phase 9/10 provider/traffic preparation with fresh readbacks and rollback proof. |
 | [0005: Shared scheduling availability](0005-shared-scheduling-availability.md) | Proposed | Preserve client terms and historical bookings while sharing staff and resource occupancy checks. | Verify concurrent booking and resource claims across appointments, classes, and waitlists. |
+| [0006: Clock background compatibility and purchase preview](0006-clock-background-compatibility-and-live-test.md) | Proposed | Verify supported Android tiers and keep the live trial temporary. | Complete the catalog review, commercial acceptance, and physical hardware verification. |
 
 ## Immutable source
 
