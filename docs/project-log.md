@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-07 — Web Clock below Android 9
+
+Verified the APK minimum and the pinned Next.js browser targets for #255. Prepared the regular Clock acceptance run for startup, controls, fullscreen, and sustained CSS/DOM, Canvas, and WebGL rendering. The Moto X Pure Edition was unavailable and its physical acceptance is pending. [Web Clock acceptance record](audits/2026-12-07-clock-web-below-android-9.md)
+
 ## 2026-12-06 — Clock background integration checkpoint
 
 Opened draft PR #262 from verified main `57a76d35`. The catalog baseline contains all 84 IDs, with historical Note 8 and desktop readings. The first integrated tickets add an Interstellar fullscreen trial, two development renderer comparisons, and the Descent elapsed-time correction. Six guest, signed-in, and membership browser cases passed. The Android debug build and eight installed Clock tests passed on a dedicated Android 16 emulator in airplane mode.
