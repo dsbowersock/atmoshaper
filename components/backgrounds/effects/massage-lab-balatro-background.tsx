@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
@@ -138,6 +139,7 @@ void main() {
 // This port keeps the same uniforms in raw WebGL for internal app backgrounds.
 export default function MassageLabBalatroBackground({
   className,
+  onRenderReadyChange,
   massageLabBalatro,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -213,6 +215,9 @@ export default function MassageLabBalatroBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
     let frame = 0
     let disposed = false
     let width = 1
@@ -281,6 +286,7 @@ export default function MassageLabBalatroBackground({
       gl.uniform1i(resources.uniforms.isRotate, options.isRotate ? 1 : 0)
       gl.uniform2f(resources.uniforms.mouse, mouseRef.current[0], mouseRef.current[1])
       gl.drawArrays(gl.TRIANGLES, 0, 6)
+      readiness?.drawn()
 
       if (animate && !disposed) {
         frame = window.requestAnimationFrame(draw)
@@ -305,6 +311,7 @@ export default function MassageLabBalatroBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -317,7 +324,7 @@ export default function MassageLabBalatroBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

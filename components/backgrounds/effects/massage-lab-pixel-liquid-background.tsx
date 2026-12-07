@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, PixelLiquidOptions } from "./css-backgrounds"
 
 type PixelDetail = NonNullable<PixelLiquidOptions["detail"]>
@@ -44,7 +45,7 @@ const bayer4 = [
   15, 7, 13, 5,
 ] as const
 
-export default function MassageLabPixelLiquidBackground({ className, pixelLiquid }: BackgroundEffectProps) {
+export default function MassageLabPixelLiquidBackground({ className, pixelLiquid, onRenderReadyChange }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const backgroundColor = pixelLiquid?.backgroundColor
   const baseColor = pixelLiquid?.baseColor
@@ -79,6 +80,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let disposed = false
     let frame = 0
     let animationFrame: number | null = null
@@ -269,6 +271,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       glow.addColorStop(1, "rgba(0, 0, 0, 0.38)")
       context.fillStyle = glow
       context.fillRect(0, 0, width, height)
+      firstFrame?.painted()
     }
 
     const schedule = () => {
@@ -328,6 +331,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
 
     return () => {
       disposed = true
+      firstFrame?.reset()
       if (animationFrame !== null) {
         window.cancelAnimationFrame(animationFrame)
       }
@@ -336,7 +340,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       motionQuery.removeEventListener("change", handleMotionChange)
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div className={cn(styles.massageLabPixelLiquid, className)}>

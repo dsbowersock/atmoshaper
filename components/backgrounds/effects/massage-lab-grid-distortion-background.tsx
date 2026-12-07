@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -92,6 +93,7 @@ void main() {
 // data texture. This port keeps that shader/data-texture model in raw WebGL.
 export default function MassageLabGridDistortionBackground({
   className,
+  onRenderReadyChange,
   massageLabGridDistortion,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -138,6 +140,9 @@ export default function MassageLabGridDistortionBackground({
       active: false,
       lastManualMove: Number.NEGATIVE_INFINITY,
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
     let animationFrame = 0
     let resizeFrame = 0
     let disposed = false
@@ -311,6 +316,7 @@ export default function MassageLabGridDistortionBackground({
       gl.enableVertexAttribArray(resources.attributes.uv)
       gl.vertexAttribPointer(resources.attributes.uv, 2, gl.FLOAT, false, 0, 0)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
+      readiness?.drawn()
 
       if (animate && !disposed) {
         animationFrame = window.requestAnimationFrame(renderFrame)
@@ -336,6 +342,7 @@ export default function MassageLabGridDistortionBackground({
     renderFrame(0)
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(animationFrame)
       window.cancelAnimationFrame(resizeFrame)
@@ -358,7 +365,7 @@ export default function MassageLabGridDistortionBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabGridDistortion, className)} ref={containerRef}>

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -100,6 +101,7 @@ const fragmentShaderSource = `
 // source shader math and replaces only the rendering shell with native WebGL.
 export default function MassageLabSilkBackground({
   className,
+  onRenderReadyChange,
   massageLabSilk,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -151,6 +153,9 @@ export default function MassageLabSilkBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
 
@@ -180,6 +185,7 @@ export default function MassageLabSilkBackground({
       context.vertexAttribPointer(resources.attributes.position, 2, context.FLOAT, false, 0, 0)
       context.uniform1f(resources.uniforms.time, sourceTime)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && options.speed >= 1e-6
     }
@@ -264,6 +270,7 @@ export default function MassageLabSilkBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -281,7 +288,7 @@ export default function MassageLabSilkBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, rgbColor])
+  }, [onRenderReadyChange, options, rgbColor])
 
   return (
     <div

@@ -1,12 +1,13 @@
 "use client"
 
-import { useCallback, useId, useMemo, useState } from "react"
-import Particles, { ParticlesProvider } from "@tsparticles/react"
-import type { Container, Engine, ISourceOptions } from "@tsparticles/engine"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import Particles, { ParticlesProvider, useParticlesProvider } from "@tsparticles/react"
+import { tsParticles, type Container, type Engine, type ISourceOptions } from "@tsparticles/engine"
 import { loadSlim } from "@tsparticles/slim"
 import { cn } from "@/lib/utils"
 import type { BackgroundEffectProps, SparklesBackgroundOptions } from "./css-backgrounds"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeFirefliesTrialFrame } from "./observe-fireflies-trial-frame"
 
 const DEFAULT_SPARKLES: Required<SparklesBackgroundOptions> = {
   maxSize: 2.8,
@@ -23,6 +24,7 @@ const initSparklesParticles = async (engine: Engine) => {
 // AtmoShaper Sparkles by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
 export default function MassageLabSparklesBackground({
   className,
+  onRenderReadyChange,
   sparkles,
 }: BackgroundEffectProps) {
   const generatedId = useId()
@@ -149,15 +151,72 @@ export default function MassageLabSparklesBackground({
       aria-hidden="true"
     >
       <ParticlesProvider init={initSparklesParticles}>
-        <Particles
-          id={particleId}
-          className={styles.massageLabSparklesCanvas}
-          options={options}
-          particlesLoaded={handleParticlesLoaded}
-        />
+        {onRenderReadyChange ? (
+          <TrialParticles
+            id={particleId}
+            options={options}
+            onLoaded={handleParticlesLoaded}
+            onReady={onRenderReadyChange}
+          />
+        ) : (
+          <Particles
+            id={particleId}
+            className={styles.massageLabSparklesCanvas}
+            options={options}
+            particlesLoaded={handleParticlesLoaded}
+          />
+        )}
       </ParticlesProvider>
     </div>
   )
+}
+
+let trialAttempt = 0
+
+/** Use the same loaded engine and options while owning the trial's startup and
+ * cleanup independently of the ordinary Particles component. */
+function TrialParticles({ id, options, onLoaded, onReady }: {
+  id: string
+  options: ISourceOptions
+  onLoaded: (container: Container) => void
+  onReady: (ready: boolean) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const { loaded } = useParticlesProvider()
+
+  useEffect(() => {
+    const element = host.current
+    const layer = element?.parentElement
+    if (!loaded || !element || !layer) return
+
+    const attemptId = `${id}-trial-${++trialAttempt}`
+    let removed = false
+    let current: Container | undefined
+    let stopObserving: (() => void) | undefined
+
+    void tsParticles.load({ id: attemptId, element, options }).then((container) => {
+      if (!container) return
+      if (removed || !element.isConnected) {
+        container.destroy()
+        return
+      }
+
+      current = container
+      onLoaded(container)
+      stopObserving = observeFirefliesTrialFrame(container, layer, onReady)
+    }).catch(() => {
+      // A rejected transfer can leave its just-created container in the engine.
+      tsParticles.items.find((item) => item.id.description === attemptId)?.destroy()
+    })
+
+    return () => {
+      removed = true
+      stopObserving?.()
+      current?.destroy()
+    }
+  }, [id, loaded, onLoaded, onReady, options])
+
+  return <div ref={host} className={styles.massageLabSparklesCanvas} />
 }
 
 function resolveSparklesOptions(

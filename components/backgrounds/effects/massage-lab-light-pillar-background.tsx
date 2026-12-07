@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { type CSSProperties, useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -110,6 +111,7 @@ const vertexShaderSource = `
 // shell with native WebGL so no new heavy dependency is added.
 export default function MassageLabLightPillarBackground({
   className,
+  onRenderReadyChange,
   massageLabLightPillar,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -199,6 +201,9 @@ export default function MassageLabLightPillarBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -256,6 +261,7 @@ export default function MassageLabLightPillarBackground({
       context.uniform1f(resources.uniforms.rotationCos, rotationCos)
       context.uniform1f(resources.uniforms.rotationSin, rotationSin)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && (options.rotationSpeed > 1e-6 || options.interactive)
     }
@@ -396,6 +402,7 @@ export default function MassageLabLightPillarBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -414,7 +421,7 @@ export default function MassageLabLightPillarBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [bottomRgb, options, topRgb])
+  }, [onRenderReadyChange, bottomRgb, options, topRgb])
 
   return (
     <div

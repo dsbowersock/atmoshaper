@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -99,6 +100,7 @@ void main() {
 // same ripple, frequency, amplitude, and pointer uniforms into raw WebGL.
 export default function MassageLabLiquidChromeBackground({
   className,
+  onRenderReadyChange,
   massageLabLiquidChrome,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -130,6 +132,9 @@ export default function MassageLabLiquidChromeBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
     let frame = 0
     let disposed = false
     let width = 1
@@ -189,6 +194,7 @@ export default function MassageLabLiquidChromeBackground({
       gl.uniform1f(resources.uniforms.frequencyY, options.frequencyY)
       gl.uniform2f(resources.uniforms.mouse, mouseRef.current[0], mouseRef.current[1])
       gl.drawArrays(gl.TRIANGLES, 0, 6)
+      readiness?.drawn()
 
       if (animate && !disposed) {
         frame = window.requestAnimationFrame(draw)
@@ -213,6 +219,7 @@ export default function MassageLabLiquidChromeBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -225,7 +232,7 @@ export default function MassageLabLiquidChromeBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

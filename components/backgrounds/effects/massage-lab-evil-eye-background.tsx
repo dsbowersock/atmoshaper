@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -140,6 +141,7 @@ const fragmentShaderSource = `
 // source noise texture and fragment math while using explicit WebGL resources.
 export default function MassageLabEvilEyeBackground({
   className,
+  onRenderReadyChange,
   massageLabEvilEye,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -218,6 +220,9 @@ export default function MassageLabEvilEyeBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -267,6 +272,7 @@ export default function MassageLabEvilEyeBackground({
       context.uniform2f(resources.uniforms.mouse, mouse.x, mouse.y)
       context.uniform1f(resources.uniforms.time, elapsedSeconds)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && options.flameSpeed >= 1e-6
     }
@@ -401,6 +407,7 @@ export default function MassageLabEvilEyeBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -419,7 +426,7 @@ export default function MassageLabEvilEyeBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div

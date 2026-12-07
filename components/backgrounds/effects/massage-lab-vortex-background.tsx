@@ -5,6 +5,7 @@ import { createNoise3D } from "simplex-noise"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, VortexBackgroundOptions } from "./css-backgrounds"
 
 const DEFAULT_VORTEX: Required<VortexBackgroundOptions> = {
@@ -29,7 +30,7 @@ const Z_OFFSET = 0.0005
 const TAU = Math.PI * 2
 
 // AtmoShaper Vortex by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export default function MassageLabVortexBackground({ className, vortex }: BackgroundEffectProps) {
+export default function MassageLabVortexBackground({ className, vortex, onRenderReadyChange }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const vortexParticleCount = vortex?.particleCount
   const vortexRangeY = vortex?.rangeY
@@ -72,6 +73,7 @@ export default function MassageLabVortexBackground({ className, vortex }: Backgr
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const noise = createNoise3D()
     const particlePropsLength = resolved.particleCount * PARTICLE_PROP_COUNT
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -235,6 +237,8 @@ export default function MassageLabVortexBackground({ className, vortex }: Backgr
       context.fillRect(0, 0, canvasWidth, canvasHeight)
       drawParticles()
       renderGlow()
+      // The first pass ages the newly seeded particles from zero opacity.
+      if (tick > 1) firstFrame?.painted()
       animationFrame = window.requestAnimationFrame(render)
     }
 
@@ -251,6 +255,7 @@ export default function MassageLabVortexBackground({ className, vortex }: Backgr
         resizeFrame = 0
       }
 
+      firstFrame?.reset()
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -309,6 +314,7 @@ export default function MassageLabVortexBackground({ className, vortex }: Backgr
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
   }, [
+    onRenderReadyChange,
     resolved.backgroundColor,
     resolved.baseHue,
     resolved.baseRadius,

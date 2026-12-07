@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -172,6 +173,7 @@ const fragmentShaderSource = `
 // same shader uniforms and tilted plane behavior in native WebGL.
 export default function MassageLabWaveCurrentBackground({
   className,
+  onRenderReadyChange,
   massageLabWaveCurrent,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -226,6 +228,9 @@ export default function MassageLabWaveCurrentBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
 
     let animationFrame = 0
     let resizeRetryFrame = 0
@@ -262,6 +267,7 @@ export default function MassageLabWaveCurrentBackground({
       context.uniform1f(resources.uniforms.amplitude, (options.waveAmpX / 32.0) * 1.5)
       context.uniform1f(resources.uniforms.noiseFrequency, 0.25)
       context.drawElements(context.TRIANGLES, resources.indexCount, context.UNSIGNED_SHORT, 0)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -363,6 +369,7 @@ export default function MassageLabWaveCurrentBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -377,7 +384,7 @@ export default function MassageLabWaveCurrentBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [onRenderReadyChange, options, palette])
 
   return (
     <div

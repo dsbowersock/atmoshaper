@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 
 export interface StaticGradientOptions {
   type?: "linear" | "radial"
@@ -3373,6 +3374,7 @@ export function MassageLabHoleBackground({
 export function MassageLabCanvasRevealDotsBackground({
   className,
   canvasRevealDots,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -3403,6 +3405,7 @@ export function MassageLabCanvasRevealDotsBackground({
       return
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px), (max-height: 480px)")
     const dotRgb = parseHexColorToRgb(dotColor)
@@ -3482,6 +3485,7 @@ export function MassageLabCanvasRevealDotsBackground({
       }
 
       context.globalAlpha = 1
+      if (animate) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -3591,13 +3595,14 @@ export function MassageLabCanvasRevealDotsBackground({
 
     return () => {
       stopAnimation()
+      firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, opacity])
+  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, onRenderReadyChange, opacity])
 
   return (
     <div

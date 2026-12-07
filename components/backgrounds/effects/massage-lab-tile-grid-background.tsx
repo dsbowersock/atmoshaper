@@ -9,6 +9,7 @@ import {
 } from "@/lib/tile-grid-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, TileGridOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
@@ -40,7 +41,7 @@ const DEFAULT_TILE_GRID_COLORS = [
 const DEFAULT_PRIMARY_COLOR = "#FF7A1A"
 const DEFAULT_BACKGROUND = "#15191D"
 
-export default function MassageLabTileGridBackground({ className, tileGrid }: BackgroundEffectProps) {
+export default function MassageLabTileGridBackground({ className, tileGrid, onRenderReadyChange }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const tileGridPaletteMode = tileGrid?.paletteMode
@@ -104,6 +105,7 @@ export default function MassageLabTileGridBackground({ className, tileGrid }: Ba
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let disposed = false
     let animationFrame: number | null = null
     let width = 0
@@ -197,6 +199,7 @@ export default function MassageLabTileGridBackground({ className, tileGrid }: Ba
         context.stroke()
       }
 
+      firstFrame?.painted()
     }
 
     const loop = (timestamp: number) => {
@@ -269,6 +272,7 @@ export default function MassageLabTileGridBackground({ className, tileGrid }: Ba
 
     return () => {
       disposed = true
+      firstFrame?.reset()
       stop()
       resizeObserver.disconnect()
       window.removeEventListener("resize", resize)
@@ -276,7 +280,7 @@ export default function MassageLabTileGridBackground({ className, tileGrid }: Ba
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [resolved])
+  }, [onRenderReadyChange, resolved])
 
   return (
     <div ref={containerRef} className={cn(styles.effectLayer, styles.massageLabTileGrid, className)} aria-hidden="true">

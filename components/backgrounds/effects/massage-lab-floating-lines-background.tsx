@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import type { CSSProperties } from "react"
@@ -296,6 +297,7 @@ const fragmentShaderSource = `
 // keeps the shader model and interaction math while owning the WebGL shell.
 export default function MassageLabFloatingLinesBackground({
   className,
+  onRenderReadyChange,
   massageLabFloatingLines,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -373,6 +375,9 @@ export default function MassageLabFloatingLinesBackground({
     let targetInfluence = 0
     let currentInfluence = 0
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
 
@@ -446,6 +451,7 @@ export default function MassageLabFloatingLinesBackground({
       context.uniform3f(resources.uniforms.resolution, canvas.width, canvas.height, 1)
       updateMotionUniforms(animate)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && (options.animationSpeed >= 1e-6 || options.interactive || options.parallax)
     }
@@ -569,6 +575,7 @@ export default function MassageLabFloatingLinesBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -588,7 +595,7 @@ export default function MassageLabFloatingLinesBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div

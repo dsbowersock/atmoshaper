@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -191,6 +192,7 @@ void main() {
 // AtmoShaper keeps that two-pass shape while owning the WebGL framebuffer cleanup.
 export default function MassageLabDitherBackground({
   className,
+  onRenderReadyChange,
   massageLabDither,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -220,6 +222,7 @@ export default function MassageLabDitherBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange ? observeWebGlFirstDraw(gl, onRenderReadyChange) : undefined
 
     let animationFrame = 0
     let disposed = false
@@ -260,6 +263,8 @@ export default function MassageLabDitherBackground({
 
       const elapsedSeconds = animate ? (timestamp - startTime) / 1000 : 0
       renderDither(gl, resources, elapsedSeconds, mouseRef.current, options)
+      // The second pass draws into the canvas after the offscreen wave pass.
+      readiness?.drawn()
 
       if (animate) {
         animationFrame = window.requestAnimationFrame(render)
@@ -321,6 +326,7 @@ export default function MassageLabDitherBackground({
     render(startTime)
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(animationFrame)
       resizeObserver?.disconnect()
@@ -333,7 +339,7 @@ export default function MassageLabDitherBackground({
       canvas.width = 0
       canvas.height = 0
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

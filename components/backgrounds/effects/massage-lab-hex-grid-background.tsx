@@ -9,6 +9,7 @@ import {
 } from "@/lib/tile-grid-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, ColorHarmony, HexGridOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
@@ -48,7 +49,7 @@ const HARMONIES = new Set<ColorHarmony>([
   "monochromatic",
 ])
 
-export default function MassageLabHexGridBackground({ className, hexGrid }: BackgroundEffectProps) {
+export default function MassageLabHexGridBackground({ className, hexGrid, onRenderReadyChange }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hexGridPrimaryColor = hexGrid?.primaryColor
@@ -94,6 +95,7 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let disposed = false
     let animationFrame: number | null = null
     let width = 0
@@ -182,6 +184,7 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
         context.strokeStyle = "rgba(205, 205, 205, 0.16)"
         context.stroke()
       }
+      firstFrame?.painted()
     }
 
     const loop = (timestamp: number) => {
@@ -254,6 +257,7 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
 
     return () => {
       disposed = true
+      firstFrame?.reset()
       stop()
       resizeObserver.disconnect()
       window.removeEventListener("resize", resize)
@@ -261,7 +265,7 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [resolved])
+  }, [onRenderReadyChange, resolved])
 
   return (
     <div ref={containerRef} className={cn(styles.effectLayer, styles.massageLabHexGrid, className)} aria-hidden="true">

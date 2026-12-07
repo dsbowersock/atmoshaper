@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -209,6 +210,7 @@ const fragmentShaderSource = `#version 300 es
 // keeps that shader model in WebGL2 and removes the source Three/R3F wrapper.
 export default function MassageLabPixelSnowBackground({
   className,
+  onRenderReadyChange,
   massageLabPixelSnow,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -238,6 +240,9 @@ export default function MassageLabPixelSnowBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.CULL_FACE)
@@ -287,6 +292,7 @@ export default function MassageLabPixelSnowBackground({
         ? PIXEL_SNOW_SCENE_TIME_OFFSET + (timestamp - startTime) * 0.001
         : PIXEL_SNOW_SCENE_TIME_OFFSET
       renderPixelSnow(gl, resources, options, color, width, height, time)
+      readiness?.drawn()
 
       if (animate && options.speed > 1e-6) {
         frame = window.requestAnimationFrame(draw)
@@ -310,6 +316,7 @@ export default function MassageLabPixelSnowBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -321,7 +328,7 @@ export default function MassageLabPixelSnowBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [color, options])
+  }, [onRenderReadyChange, color, options])
 
   return (
     <canvas

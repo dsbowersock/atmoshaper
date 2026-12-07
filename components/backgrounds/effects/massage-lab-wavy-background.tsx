@@ -5,6 +5,7 @@ import { createNoise3D } from "simplex-noise"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, WavyBackgroundOptions } from "./css-backgrounds"
 
 const DEFAULT_WAVY: Required<WavyBackgroundOptions> = {
@@ -20,7 +21,7 @@ const WAVE_COUNT = 5
 const NOISE_Y_STEP = 0.3
 
 // AtmoShaper Wavy Background by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export default function MassageLabWavyBackground({ className, wavy }: BackgroundEffectProps) {
+export default function MassageLabWavyBackground({ className, wavy, onRenderReadyChange }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const wavyInputColors = Array.isArray(wavy?.colors) ? wavy.colors : []
   const wavyBackgroundFill = wavy?.backgroundFill
@@ -69,6 +70,7 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const noise = createNoise3D()
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 767px)")
@@ -138,6 +140,7 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       context.fillRect(0, 0, canvasWidth, canvasHeight)
       drawWave()
       context.globalAlpha = 1
+      firstFrame?.painted()
       animationFrame = window.requestAnimationFrame(render)
     }
 
@@ -153,6 +156,7 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
         resizeFrame = 0
       }
 
+      firstFrame?.reset()
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -211,6 +215,7 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
   }, [
+    onRenderReadyChange,
     resolved.backgroundFill,
     resolved.blur,
     resolved.speed,

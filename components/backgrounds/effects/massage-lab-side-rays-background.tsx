@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -128,6 +129,7 @@ const fragmentShaderSource = `
 // the shader and origin math while replacing OGL with a native WebGL shell.
 export default function MassageLabSideRaysBackground({
   className,
+  onRenderReadyChange,
   massageLabSideRays,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -183,6 +185,9 @@ export default function MassageLabSideRaysBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
 
@@ -220,6 +225,7 @@ export default function MassageLabSideRaysBackground({
       context.uniform1f(resources.uniforms.time, elapsedSeconds)
       context.uniform2f(resources.uniforms.resolution, canvas.width, canvas.height)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && options.speed >= 1e-6
     }
@@ -304,6 +310,7 @@ export default function MassageLabSideRaysBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -321,7 +328,7 @@ export default function MassageLabSideRaysBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, rayColor1, rayColor2])
+  }, [onRenderReadyChange, options, rayColor1, rayColor2])
 
   return (
     <div

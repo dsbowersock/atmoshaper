@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -223,6 +224,7 @@ const fragmentShaderSource = `#version 300 es
 // shader math and gradient texture model while owning WebGL lifecycle cleanup.
 export default function MassageLabPrismaticBurstBackground({
   className,
+  onRenderReadyChange,
   massageLabPrismaticBurst,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -253,6 +255,9 @@ export default function MassageLabPrismaticBurstBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
@@ -320,6 +325,7 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       renderPrismaticBurst(gl, resources, width, height, animate ? elapsedTime : 0, smooth, options)
+      readiness?.drawn()
 
       if (animate && (options.speed > 1e-6 || options.animationType === "hover")) {
         frame = window.requestAnimationFrame(draw)
@@ -343,6 +349,7 @@ export default function MassageLabPrismaticBurstBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -355,7 +362,7 @@ export default function MassageLabPrismaticBurstBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   const mixBlendMode = options.mixBlendMode === "none" ? undefined : options.mixBlendMode
 

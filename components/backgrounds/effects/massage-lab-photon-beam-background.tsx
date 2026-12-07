@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabPhotonBeamOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
@@ -57,6 +58,7 @@ const TARGET_FRAME_MS = 1000 / 30
 export default function MassageLabPhotonBeamBackground({
   className,
   massageLabPhotonBeam,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -142,6 +144,7 @@ export default function MassageLabPhotonBeamBackground({
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let animationFrame = 0
     let resizeRetryFrame = 0
     let shouldRun = false
@@ -324,6 +327,7 @@ export default function MassageLabPhotonBeamBackground({
 
       signals.forEach(drawSignal)
       context.restore()
+      if (animate) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -433,6 +437,7 @@ export default function MassageLabPhotonBeamBackground({
 
     return () => {
       stopAnimation()
+      firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
@@ -442,7 +447,7 @@ export default function MassageLabPhotonBeamBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lineRgb, options])
+  }, [lineRgb, onRenderReadyChange, options])
 
   return (
     <div

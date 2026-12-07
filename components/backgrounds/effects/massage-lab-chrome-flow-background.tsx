@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -134,6 +135,7 @@ const fragmentShaderSource = `
 // WebGL port keeps the source uniforms while avoiding that dependency stack.
 export default function MassageLabChromeFlowBackground({
   className,
+  onRenderReadyChange,
   massageLabChromeFlow,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -182,6 +184,9 @@ export default function MassageLabChromeFlowBackground({
     }
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -205,6 +210,7 @@ export default function MassageLabChromeFlowBackground({
       context.uniform3f(resources.uniforms.color, palette[0][0], palette[0][1], palette[0][2])
       context.uniform3f(resources.uniforms.color2, palette[1][0], palette[1][1], palette[1][2])
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -306,6 +312,7 @@ export default function MassageLabChromeFlowBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -319,7 +326,7 @@ export default function MassageLabChromeFlowBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [onRenderReadyChange, options, palette])
 
   return (
     <div

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -226,6 +227,7 @@ const fragmentShaderSource = `
 // hue-shift, twinkle, rotation, and cursor-repulsion uniforms with owned WebGL cleanup.
 export default function MassageLabGalaxyBackground({
   className,
+  onRenderReadyChange,
   massageLabGalaxy,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -309,6 +311,9 @@ export default function MassageLabGalaxyBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     if (options.transparent) {
       gl.enable(gl.BLEND)
@@ -398,6 +403,7 @@ export default function MassageLabGalaxyBackground({
         animate,
         options,
       )
+      readiness?.drawn()
 
       if (animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)) {
         frame = window.requestAnimationFrame(draw)
@@ -421,6 +427,7 @@ export default function MassageLabGalaxyBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       window.clearTimeout(inactiveTimer)
@@ -434,7 +441,7 @@ export default function MassageLabGalaxyBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

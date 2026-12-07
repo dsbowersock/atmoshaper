@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { type CSSProperties, useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -206,6 +207,7 @@ const fragmentShaderSource = `
 
 export default function MassageLabGradientBlindsBackground({
   className,
+  onRenderReadyChange,
   massageLabGradientBlinds,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -239,6 +241,9 @@ export default function MassageLabGradientBlindsBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px)")
@@ -331,6 +336,7 @@ export default function MassageLabGradientBlindsBackground({
         mouseRef.current.x,
         mouseRef.current.y,
       )
+      readiness?.drawn()
 
       if (shouldAnimate) {
         frame = window.requestAnimationFrame(draw)
@@ -388,6 +394,7 @@ export default function MassageLabGradientBlindsBackground({
     start()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -400,7 +407,7 @@ export default function MassageLabGradientBlindsBackground({
       }
       disposeGradientBlindsResources(gl, resources)
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

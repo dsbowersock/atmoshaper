@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -290,6 +291,7 @@ const fragmentShaderSource = `
 // ports the pixel shader, ripple clicks, and liquid touch texture to raw WebGL.
 export default function MassageLabPixelBlastBackground({
   className,
+  onRenderReadyChange,
   massageLabPixelBlast,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -351,6 +353,9 @@ export default function MassageLabPixelBlastBackground({
     clickPositions.fill(-1)
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let clickIndex = 0
@@ -425,6 +430,7 @@ export default function MassageLabPixelBlastBackground({
       context.uniform2fv(resources.uniforms.clickPosition, clickPositions)
       context.uniform1fv(resources.uniforms.clickTimes, clickTimes)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && shouldContinueAnimating(options)
     }
@@ -547,6 +553,7 @@ export default function MassageLabPixelBlastBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -567,7 +574,7 @@ export default function MassageLabPixelBlastBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [color, options])
+  }, [onRenderReadyChange, color, options])
 
   return (
     <div

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -200,6 +201,7 @@ void main() {
 // and background uniforms while using owned raw WebGL setup and cleanup.
 export default function MassageLabOrbBackground({
   className,
+  onRenderReadyChange,
   massageLabOrb,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -234,6 +236,9 @@ export default function MassageLabOrbBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
     let animationFrame = 0
     let disposed = false
     let width = 1
@@ -307,6 +312,7 @@ export default function MassageLabOrbBackground({
       gl.uniform1f(resources.uniforms.hoverIntensity, options.hoverIntensity)
       gl.uniform3f(resources.uniforms.backgroundColor, bg[0], bg[1], bg[2])
       gl.drawArrays(gl.TRIANGLES, 0, 6)
+      readiness?.drawn()
 
       if (animate && !disposed) {
         animationFrame = window.requestAnimationFrame(draw)
@@ -333,6 +339,7 @@ export default function MassageLabOrbBackground({
     render()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(animationFrame)
       resizeObserver.disconnect()
@@ -346,7 +353,7 @@ export default function MassageLabOrbBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas
