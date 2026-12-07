@@ -36,3 +36,21 @@ Each row is a separate roughly 3.6-second sample in fresh headless Chromium 148.
 Use the development fixture at `/dev/clock/background-performance` with `effect=massage-lab-hole` or `effect=massage-lab-light-speed`. Select `variant=baseline` or `variant=candidate`, and `settings=default` or `settings=custom`. Starlight also accepts `variant=shadow-control` for cost isolation.
 
 Repeat the paired captures in comparable thermal and fullscreen conditions on the Galaxy Note 8, the Moto X Pure Edition where its browser can load Clock, and a newer Android reference. Include the normal web Clock and applicable installed and packaged WebView paths. Verify sustained motion at the intended rate, matched appearance in motion and preservation of saved settings. The elapsed-time change alone does not establish the 30 fps floor for Descent. Neither Canvas effect has completed physical acceptance on this source.
+
+## Galaxy Note 8 presentation comparison
+
+Tested Android 9 and Chrome 119 at 846 × 412 CSS pixels, device pixel ratio 3.5, with Battery Saver off and USB power connected. Each result is a short 6.5-second trace of the corresponding development renderer fixture in settled landscape fullscreen. Gaps are between Chrome `Display::FrameDisplayed` events.
+
+| Scene and settings | Variant | Gaps | Median (ms) | p95 (ms) | Longest (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Descent default | Fixed increment | 79 | 83.46 | 116.91 | 250.47 |
+| Descent default | Elapsed time | 82 | 66.83 | 100.20 | 217.07 |
+| Descent custom | Fixed increment | 83 | 66.83 | 116.91 | 233.82 |
+| Descent custom | Elapsed time | 80 | 66.83 | 133.63 | 200.39 |
+| Starlight default | Existing | 26 | 250.40 | 283.80 | 300.48 |
+| Starlight default | Cached backdrop | 25 | 250.41 | 283.78 | 283.81 |
+| Starlight custom | Existing | 21 | 283.90 | 333.95 | 367.32 |
+| Starlight custom | Cached backdrop | 21 | 283.84 | 317.30 | 367.29 |
+| Starlight default | No-ray-shadow control | 210 | 33.40 | 33.45 | 133.60 |
+
+Descent retains its elapsed-time correction to address visible speed under dropped frames. The Note 8 measurements show mixed pacing changes, and the longer gaps remain above the target. Starlight’s cache left median presentation gaps effectively unchanged. Removing the ray shadow confirmed a large cost attributable to the shadow, and the variant changes approved glow. The existing Starlight renderer stays selected in the normal Clock. These runs leave physical matched visuals, longer sessions, and a newer device pending.
