@@ -36,7 +36,7 @@ import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-re
 import { canCustomizeBackgroundColors } from "@/lib/background-palette"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 
-export type ClockTrialPresentation = "playing" | "still" | "unavailable"
+export type ClockTrialPresentation = "playing" | "open" | "still" | "unavailable"
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
@@ -209,7 +209,9 @@ export function BackgroundHost(props: BackgroundHostProps) {
     () => trialEntry ?? resolveAccessibleBackgroundDefinition(selectedId, access, category),
     [access, category, selectedId, trialEntry],
   )
-  const canCustomize = canCustomizeBackgroundColors({
+  // Temporary colors are applied inside this trial host only. Durable Clock
+  // and other host instances still require the selected effect's access.
+  const canCustomize = Boolean(trialEntry) || canCustomizeBackgroundColors({
     hasBackgroundAccess: userCanUseBackground(entry, access),
   })
   // An explicit pause uses the same resolved renderer contract as ambient
@@ -470,6 +472,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     ? loadedEffect.component
     : null
   const requiresRendererReadiness = PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)
+  const canConfirmTrialPresentation = requiresRendererReadiness || backgroundPaletteRegistry[entry.id]?.rendererFamily === "css-dom"
   const activeRendererAttempt = BackgroundComponent && loadedEffect
     ? { backgroundId: entry.id, loadGeneration: loadedEffect.loadGeneration }
     : null
@@ -495,14 +498,16 @@ export function BackgroundHost(props: BackgroundHostProps) {
     let secondFrame = 0
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        onClockTrialPresentation(reduceMotion ? "still" : "playing")
+        onClockTrialPresentation(reduceMotion || entry.motionIntensity === "static"
+          ? "still"
+          : canConfirmTrialPresentation ? "playing" : "open")
       })
     })
     return () => {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, effectReady, loadStatus, onClockTrialPresentation, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
+  }, [BackgroundComponent, canConfirmTrialPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.

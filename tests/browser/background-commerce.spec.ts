@@ -466,6 +466,18 @@ test("guest Clock trial starts on request and restores the previous selection af
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.clock.install()
   await installGuestFixture(page)
+  await page.addInitScript(({ backgroundId }) => {
+    localStorage.setItem("massagelab-chimer-settings", JSON.stringify({
+      massageLabAuroraSpeed: 1.65,
+      backgroundVisualPreferences: {
+        version: 1,
+        visualPresetsByBackground: {
+          [backgroundId]: [{ id: "saved-glow", name: "Saved Night Glow", timestamp: 1_800_000,
+            properties: { massageLabAuroraSpeed: 1.65 }, mapping: {} }],
+        },
+      },
+    }))
+  }, { backgroundId: AURORA_ID })
   await openClockBackground(page)
 
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
@@ -473,6 +485,11 @@ test("guest Clock trial starts on request and restores the previous selection af
   await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
   const clockBackground = page.getByTestId("chimer-premium-background")
   await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  const savedPreferences = await page.evaluate(() => JSON.parse(localStorage.getItem("massagelab-chimer-settings") ?? "null"))
+  expect(savedPreferences).toMatchObject({
+    massageLabAuroraSpeed: 1.65,
+    backgroundVisualPreferences: { visualPresetsByBackground: { [AURORA_ID]: [{ name: "Saved Night Glow" }] } },
+  })
   await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -482,13 +499,32 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(preview).toHaveCount(0)
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   await expect(preview.getByRole("status")).toHaveText("Preview playing")
-  await expect(preview.getByTestId("clock-trial-background")).toHaveAttribute("data-background-id", AURORA_ID)
-  await page.clock.fastForward(29_000)
+  const renderer = preview.getByTestId("clock-trial-background")
+  await expect(renderer).toHaveAttribute("data-background-id", AURORA_ID)
+  await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+  const auroraEffect = renderer.locator('[style*="--ml-aurora-opacity"]')
+  const speed = preview.getByRole("slider", { name: "Motion speed" })
+  const intensity = preview.getByRole("slider", { name: "Intensity" })
+  await expect(speed).toHaveValue("1")
+  await expect(intensity).toHaveValue("0.5")
+  await preview.getByRole("button", { name: "Soft glow" }).click()
+  await expect(speed).toHaveValue("0.5")
+  await expect(intensity).toHaveValue("0.25")
+  await expect(auroraEffect).toHaveCSS("--ml-aurora-opacity", "0.25")
+  await speed.fill("1.5")
+  await expect(speed).toHaveValue("1.5")
+  await expect(auroraEffect).toHaveCSS("--ml-aurora-animation-duration", "40s")
+  await preview.getByRole("button", { name: "Reset to defaults" }).click()
+  await expect(speed).toHaveValue("1")
+  await expect(intensity).toHaveValue("0.5")
+  await page.clock.fastForward(24_000)
   await expect(preview).toBeVisible()
-  await page.clock.fastForward(1_100)
+  await page.clock.fastForward(6_200)
   await expect(preview).toHaveCount(0)
   await expect(panel).toHaveCount(0)
   await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  const restoredPreferences = await page.evaluate(() => JSON.parse(localStorage.getItem("massagelab-chimer-settings") ?? "null"))
+  expect(restoredPreferences).toEqual(savedPreferences)
 })
 
 test("signed-in Clock trial exits native fullscreen without changing access or credits", async ({ context, page }, testInfo) => {
@@ -520,10 +556,7 @@ test("signed-in Clock trial exits native fullscreen without changing access or c
       body: projectDatabaseFreeAccountBootstrap(await response.text(), { user: fixture.sessionIdentity }),
     })
   })
-  await page.goto("/clock", { waitUntil: "domcontentloaded" })
-  await page.getByRole("button", { name: "Reveal clock controls" }).click()
-  await page.locator("[data-immersive-shell]:visible")
-    .getByRole("button", { name: "Background", exact: true }).click()
+  await openClockBackground(page, "/clock?panel=background")
 
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   const owned = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
@@ -539,12 +572,19 @@ test("signed-in Clock trial exits native fullscreen without changing access or c
 
   const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
   await expect(acquisition).toContainText("2 credits available.")
-  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  await acquisition.getByRole("button", { name: "Use free credit" }).click()
+  const credit = page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
+  await credit.getByRole("button", { name: "Try fullscreen preview" }).click()
   const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
   await expect(preview.getByRole("status")).toHaveText("Preview playing")
   await expect.poll(() => preview.evaluate((element) => document.fullscreenElement === element)).toBe(true)
   await page.evaluate(() => document.exitFullscreen())
   await expect(preview).toHaveCount(0)
+  await expect(credit.getByRole("button", { name: "Try fullscreen preview" })).toBeFocused()
+  await expect(credit.getByRole("button", { name: "Use credit", exact: true })).toBeDisabled()
+  await credit.getByRole("button", { name: "Go back" }).click()
+  await acquisition.getByRole("button", { name: "Close", exact: true }).click()
+  await page.keyboard.press("Escape")
   await expect(clockBackground).toHaveAttribute("data-background-id", DOTTED_GLOW_ID)
 
   await backgroundControl.click()
@@ -1304,7 +1344,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   })
   // Change only this document's serialized UI flag. Browser QA keeps all real
   // provider credentials and mutations disabled, including on the return page.
-  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock" && !url.search, async (route) => {
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
     if (route.request().resourceType() !== "document") return route.fallback()
     const response = await route.fetch()
     const document = await response.text()
@@ -1325,7 +1365,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
       headers: { Location: new URL(`/account?backgroundPurchase=success&orderId=${checkoutOrder.id}`, baseURL).href },
     })
   })
-  await openClockBackground(page)
+  await openClockBackground(page, "/clock?panel=background")
   const included = accessCard(await centerPremium(page, AURORA_ID))
   await expect(included.getByText("Included with membership")).toBeVisible()
   await included.getByRole("button", {
@@ -1340,6 +1380,17 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   const review = page.getByRole("dialog", { name: "Review checkout" })
   const continueToCheckout = review.getByRole("button", { name: "Continue to Checkout" })
   await expect(continueToCheckout).toBeDisabled()
+  const tryBackground = review.getByRole("button", { name: `Try ${AURORA_NAME} fullscreen preview` })
+  await tryBackground.click()
+  const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
+  await expect(preview.getByRole("status")).toHaveText("Preview playing")
+  await preview.getByRole("button", { name: "Soft glow" }).click()
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(tryBackground).toBeFocused()
+  expect(fixture.snapshot.cart.items.map((item) => item.productKey)).toEqual([AURORA_ID])
+  expect(fixture.snapshot.creditBalance).toBe(0)
+  expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
+  expect(fixture.checkoutBodies).toEqual([])
   await review.getByRole("checkbox", { name: /accept the current Digital Purchases/i }).check()
   await continueToCheckout.click()
   await expect(page).toHaveURL(/\/account\?backgroundPurchase=success&orderId=order-safe$/)
@@ -1415,7 +1466,7 @@ test("Clock reviews the exact permanent background collection before requesting 
       },
     }),
   })
-  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock" && !url.search, async (route) => {
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
     if (route.request().resourceType() !== "document") return route.fallback()
     const response = await route.fetch()
     const document = await response.text()
@@ -1427,12 +1478,25 @@ test("Clock reviews the exact permanent background collection before requesting 
     })
   })
 
-  await openClockBackground(page)
+  await openClockBackground(page, "/clock?panel=background")
   const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
   await cart.getByRole("button", { name: "Review collection" }).click()
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
-  await expect(review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem"))
-    .toHaveText([AURORA_NAME, DOTTED_GLOW_NAME])
+  const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
+  await expect(included).toHaveCount(2)
+  await expect(included.nth(0)).toContainText(AURORA_NAME)
+  await expect(included.nth(1)).toContainText(DOTTED_GLOW_NAME)
+  await included.nth(1).getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
+  const preview = page.getByRole("dialog", { name: `Preview ${DOTTED_GLOW_NAME}` })
+  const spacing = preview.getByRole("slider", { name: "Dot spacing" })
+  await expect(spacing).toHaveValue("14")
+  await preview.getByRole("button", { name: "Sparse dots" }).click()
+  await expect(spacing).toHaveValue("24")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(review.getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` })).toBeFocused()
+  expect(fixture.snapshot.creditBalance).toBe(2)
+  expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
+  expect(fixture.snapshot.cart.items).toEqual([])
   await expect(review.getByText("$12.50", { exact: true })).toBeVisible()
   await expect(review.getByRole("button", { name: "Continue to Checkout" })).toBeDisabled()
   expect(fixture.checkoutBodies).toHaveLength(0)
