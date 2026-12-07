@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, edited]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       pr:
@@ -25,7 +25,10 @@ jobs:
       github.event_name == 'pull_request_target' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.issue.pull_request &&
-       (github.actor == 'chatgpt-codex-connector[bot]' || github.actor == 'coderabbitai[bot]'))
+       (github.actor == 'chatgpt-codex-connector[bot]' || github.actor == 'coderabbitai[bot]' ||
+        (github.event.issue.number == 262 &&
+         github.event.comment.user.login == github.repository_owner &&
+         github.event.comment.author_association == 'OWNER')))
     concurrency:
       group: review-coverage-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: false

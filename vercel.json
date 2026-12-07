@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "codex/spec-178": false,
+      "codex/clock-snapshot-review-gate": false,
       "codex/clock-background-247": false
     }
   }

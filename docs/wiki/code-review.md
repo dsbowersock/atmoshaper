@@ -83,3 +83,13 @@ CodeRabbit's [command reference](https://docs.coderabbit.ai/reference/review-com
 distinguishes incremental `review` from a fresh `full review` of the PR. See the
 [finite range-proof correction](../superpowers/plans/2026-11-21-coderabbit-range-proof.md)
 for the November 21 audit correction and its fixed 60-path backfill.
+
+## Owner review of the two Clock snapshots
+
+PR #262 includes two picker PNGs that CodeRabbit excludes. After inspecting both
+snapshot diffs and the browser QA evidence, the repository owner can post
+`@atmoshaper-review approve-clock-snapshots FULL_HEAD_SHA` as the entire PR
+comment. The trusted check records the comment for the desktop and mobile
+`background-labels` snapshots at that exact head. A new head needs a fresh
+approval, and deleting the comment withdraws its evidence. Existing Codex and
+CodeRabbit requirements apply to the rest of the PR.
