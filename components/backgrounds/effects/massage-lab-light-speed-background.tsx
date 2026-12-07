@@ -44,6 +44,7 @@ const TWO_PI = Math.PI * 2
 export default function MassageLabLightSpeedBackground({
   className,
   massageLabLightSpeed,
+  onRenderReadyChange,
   comparison,
 }: BackgroundEffectProps & { comparison?: "cached-backdrop" | "no-ray-shadow" }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -83,6 +84,7 @@ export default function MassageLabLightSpeedBackground({
 
     let disposed = false
     let animationFrame: number | null = null
+    let reportedReady = false
     let width = 1
     let height = 1
     let lastFrameTime = performance.now()
@@ -239,6 +241,11 @@ export default function MassageLabLightSpeedBackground({
       lastFrameTime = performance.now()
       drawBackground()
       drawParticles(1 / 60, false)
+      // An unsized surface cannot present its initial ray field.
+      if (onRenderReadyChange && !reportedReady && rect.width > 0 && rect.height > 0) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
     }
 
     const restart = () => {
@@ -260,6 +267,7 @@ export default function MassageLabLightSpeedBackground({
 
     return () => {
       disposed = true
+      if (reportedReady) onRenderReadyChange?.(false)
       if (animationFrame !== null) {
         window.cancelAnimationFrame(animationFrame)
       }
@@ -269,7 +277,7 @@ export default function MassageLabLightSpeedBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [comparison, lightRgb, options])
+  }, [comparison, lightRgb, onRenderReadyChange, options])
 
   return (
     <div

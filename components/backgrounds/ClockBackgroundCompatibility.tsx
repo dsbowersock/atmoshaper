@@ -65,7 +65,7 @@ export function ClockBackgroundPurchaseNotice({
         </section>
       )}
       {canTry && (
-        <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. Try a fullscreen preview on the device you plan to use.</p>
+        <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. When available, try a fullscreen preview on the device you plan to use.</p>
       )}
     </div>
   )

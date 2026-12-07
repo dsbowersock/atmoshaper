@@ -20,6 +20,8 @@ export interface ColorPickerSwatchProps {
   onChange: (value: string) => void
   className?: string
   buttonClassName?: string
+  /** Keeps the popover within the focus scope and top layer of fullscreen dialogs. */
+  portalContainer?: HTMLElement
 }
 
 export interface ColorPickerInputProps extends Omit<ColorPickerSwatchProps, "onChange"> {
@@ -159,7 +161,7 @@ function getEyeDropperConstructor() {
   return (window as Window & { EyeDropper?: EyeDropperConstructor }).EyeDropper
 }
 
-export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOnly, onChange, className, buttonClassName }: ColorPickerSwatchProps) {
+export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOnly, onChange, className, buttonClassName, portalContainer }: ColorPickerSwatchProps) {
   const fallbackId = useId()
   const fieldId = id ?? fallbackId
   const [isOpen, setIsOpen] = useState(false)
@@ -168,6 +170,7 @@ export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOn
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>(undefined)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const swatchRef = useRef<HTMLButtonElement | null>(null)
   const colorAreaRef = useRef<HTMLDivElement | null>(null)
   const fallbackColor = fallback ?? value
   const normalizedColor = normalizeHex(value, fallbackColor)
@@ -314,6 +317,7 @@ export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOn
         </span>
       ) : (
         <button
+          ref={swatchRef}
           id={fieldId}
           type="button"
           className={cn(styles.globalColorSwatchButton, buttonClassName)}
@@ -336,6 +340,14 @@ export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOn
       {!readOnly && isOpen && hasMounted && typeof document !== "undefined"
         ? createPortal(
             <div ref={popoverRef} className={styles.colorPickerPopover} style={popoverStyle} role="dialog" aria-label={`${label} picker`} aria-modal="false" data-chimer-control-portal="true">
+              {portalContainer && (
+                <button type="button" className="ml-auto text-sm underline" onClick={() => {
+                  setIsOpen(false)
+                  swatchRef.current?.focus()
+                }}>
+                  Close color picker
+                </button>
+              )}
               <div
                 ref={colorAreaRef}
                 className={styles.colorPickerArea}
@@ -423,7 +435,7 @@ export function ColorPickerSwatch({ id, label, value, fallback, disabled, readOn
                 />
               </div>
             </div>,
-            document.body,
+            portalContainer ?? document.body,
           )
         : null}
     </div>

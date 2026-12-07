@@ -4,11 +4,11 @@
 
 ## Implementation
 
-- Resolve only enabled premium Clock entries with a renderer. Individual unlock and credit confirmation inherit the selected locked entry from the Clock. The individual cart and collection review pass the exact item by ID and retain the reviewed items, price, consent and existing checkout guards.
+- Resolve enabled premium Clock entries with a renderer that can confirm presentation. Individual unlock and credit confirmation inherit the selected locked entry from the Clock. The individual cart and collection review pass the exact item by ID and retain the reviewed items, price, consent and existing checkout guards.
 - Expand and exit the existing modal for the trial. Escape, the End preview button, the playback deadline and native fullscreen exit use the same teardown. Credit and checkout restore the prior review and focus. The individual picker entry returns to the previous Clock.
 - Start with the source appearance. Use the existing renderer's Harmony palette where supported. Interstellar and Bubbles expose the Clock's motion speed and intensity controls. Shimmer exposes motion speed and dot spacing. Each offers one sample preset using existing in-range values. Reset restores the source color and control defaults. The existing Clock time display supplies the live digits and preference-derived styling when opened from the Clock's own UI.
 - Keep selections, controls, presets and timers local to the mounted trial. The scoped renderer can accept the temporary options while the existing preference editor, account access, credit and purchase paths still require their normal permissions. The trial has no storage and initiates no commerce operation.
-- Report loading and failure visibly and bound startup to 15 seconds. The initial 30-second window begins after CSS presentation or a renderer first-frame signal when available. Elsewhere it begins after mount and uses the neutral “Preview open” status. Those renderers still need instrumentation for first-frame confirmation and silent GPU or 2D initialization failure. Installed native Compose and physical-device compatibility require separate acceptance.
+- Report loading and failure visibly and bound startup to 15 seconds. The initial 30-second window begins after CSS presentation, a renderer first-frame signal, or its reduced-motion still. An effect without a presentation signal keeps its existing purchase and access paths. Extending live trial eligibility requires verifying the first complete frame and the silent GPU or 2D initialization failure paths. Installed native Compose and physical-device compatibility require separate acceptance.
 
 ## Verification
 
@@ -27,3 +27,13 @@ Clock checkout reached through the shared cart now uses the existing Clock’s l
 Pale Blue Dot starts the trial window after the first frame with the Earth and bump textures in its default view. The Graphic view’s readiness check uses its mask-derived dots. If the default assets fail to load, the trial shows its unavailable fallback after the existing 15-second startup limit.
 
 Combined source `d0152457` passed 18 synthetic desktop and mobile Chromium cases, including the shared cart reopened after sign-in, delayed and failed Globe textures, individual checkout, credit, and collection review. The Globe fixtures exercised the default view. The 80 focused Node checks, all 50 Secondary Clock checks, TypeScript, and scoped lint also passed. The local Chromium launcher used the loopback access override for routed fixtures.
+
+
+### Trial renderer inventory
+
+Fullscreen trials cover 26 of 81 enabled premium Clock backgrounds. The remaining 55 retain the usual purchase, credit, membership, and owned-renderer paths. Adding trials for them requires a renderer-specific readiness signal and browser coverage for startup failure.
+
+- CSS and DOM paint: Skybreak, DNA, Hypercube, Mantra Drift, Interstellar, Color Drift, Roaming Sweep, Firework Dust, Signal Comets, Star Lattice, Falling Sky, Wish, Spotlight, Lamp Glow, Equalizer, Bubbles, Colorfield Drift, and Drifting Starfield.
+- Renderer first frame: Starlight, Ripple Grid, Dot Field, Pegboard, Geometric Current, Shimmer, Pale Blue Dot, and Descent. Pale Blue Dot also waits for the selected view's required textures.
+
+Trials use the shared numeric and color controls. The color editor stays inside the active fullscreen dialog so keyboard focus and pointer interaction remain available.

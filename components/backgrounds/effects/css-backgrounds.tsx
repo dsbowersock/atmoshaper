@@ -2016,6 +2016,7 @@ export function MassageLabAuroraBackground({
 export function MassageLabDottedGlowBackground({
   className,
   massageLabDottedGlow,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -2045,6 +2046,7 @@ export function MassageLabDottedGlowBackground({
     let pixelRatio = 1
     let canvasWidth = 0
     let canvasHeight = 0
+    let reportedReady = false
 
     const regenerateDots = (width: number, height: number) => {
       dots = []
@@ -2157,6 +2159,11 @@ export function MassageLabDottedGlowBackground({
       context.globalAlpha = 1
       context.shadowColor = "transparent"
       context.shadowBlur = 0
+      // Wait for a sized canvas and the first complete dot field.
+      if (onRenderReadyChange && !reportedReady) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
       animationFrame = window.requestAnimationFrame(draw)
     }
 
@@ -2172,6 +2179,10 @@ export function MassageLabDottedGlowBackground({
         resizeRetryFrame = 0
       }
 
+      if (reportedReady) {
+        reportedReady = false
+        onRenderReadyChange?.(false)
+      }
       canvas.hidden = true
       context.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio)
     }
@@ -2236,7 +2247,7 @@ export function MassageLabDottedGlowBackground({
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
+  }, [onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
 
   return (
     <div
@@ -2872,6 +2883,7 @@ const DESCENT_REFERENCE_FRAME_MS = 1000 / 60
 export function MassageLabHoleBackground({
   className,
   massageLabHole,
+  onRenderReadyChange,
   legacyTimingForComparison = false,
 }: BackgroundEffectProps & { legacyTimingForComparison?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -2904,6 +2916,7 @@ export function MassageLabHoleBackground({
     let pixelRatio = 1
     let canvasWidth = 0
     let canvasHeight = 0
+    let reportedReady = false
     let shouldRun = false
     let animationFrame = 0
     let lastFrameTime: number | undefined
@@ -3221,6 +3234,11 @@ export function MassageLabHoleBackground({
       lastFrameTime = undefined
       particleFrameFraction = 0
       drawFrame(0)
+      // The ring field depends on the rasterized line layer.
+      if (onRenderReadyChange && !reportedReady && linesCanvas) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
 
       return true
     }
@@ -3314,6 +3332,7 @@ export function MassageLabHoleBackground({
 
     return () => {
       stopAnimation()
+      if (reportedReady) onRenderReadyChange?.(false)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
@@ -3324,6 +3343,7 @@ export function MassageLabHoleBackground({
     }
   }, [
     legacyTimingForComparison,
+    onRenderReadyChange,
     resolved.numberOfDiscs,
     resolved.numberOfLines,
     resolved.particleColor,

@@ -22,6 +22,7 @@ import {
   type BackgroundHostLoadStatus,
 } from "@/components/backgrounds/backgroundHostDiagnostics"
 import {
+  CLOCK_TRIAL_RENDERER_READY_IDS,
   PATTERNED_ACTIVE_RENDERER_IDS,
   reduceBackgroundRendererReadiness,
   shouldRenderBackgroundFallbackUnderlay,
@@ -475,9 +476,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
     ? loadedEffect.component
     : null
   const patternedRendererNeedsReadiness = PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)
-  // Pale Blue Dot can draw a placeholder before its chosen view has the assets
-  // it needs. Only the fullscreen trial waits for its first complete frame.
-  const requiresRendererReadiness = patternedRendererNeedsReadiness || trialEntry?.id === "massage-lab-3d-globe"
+  const requiresRendererReadiness = patternedRendererNeedsReadiness
+    || Boolean(trialEntry && CLOCK_TRIAL_RENDERER_READY_IDS.has(trialEntry.id))
   const canConfirmPresentation = requiresRendererReadiness || backgroundPaletteRegistry[entry.id]?.rendererFamily === "css-dom"
   const activeRendererAttempt = BackgroundComponent && loadedEffect
     ? { backgroundId: entry.id, loadGeneration: loadedEffect.loadGeneration }
@@ -489,16 +489,13 @@ export function BackgroundHost(props: BackgroundHostProps) {
       && readyRendererAttempt?.backgroundId === activeRendererAttempt.backgroundId
       && readyRendererAttempt.loadGeneration === activeRendererAttempt.loadGeneration,
   )
-  const onPreviewPresentation = trialEntry
-    ? onClockTrialPresentation
-    : process.env.NODE_ENV === "development" && category === "clock"
-      ? onDevelopmentPreviewPresentation
-      : undefined
+  const onPreviewPresentation = onClockTrialPresentation
+    ?? (process.env.NODE_ENV === "development" && category === "clock" ? onDevelopmentPreviewPresentation : undefined)
   const previewUsesRequestedRenderer = entry.id === selectedId && shouldLoadEffect
 
   useEffect(() => {
     if (!onPreviewPresentation) return
-    if (!trialEntry && !previewUsesRequestedRenderer) {
+    if ((onClockTrialPresentation && !trialEntry) || (!trialEntry && !previewUsesRequestedRenderer)) {
       onPreviewPresentation("unavailable")
       return
     }
@@ -524,7 +521,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
+  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.

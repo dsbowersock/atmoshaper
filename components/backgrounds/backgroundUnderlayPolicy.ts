@@ -10,6 +10,16 @@ export const PATTERNED_ACTIVE_RENDERER_IDS: ReadonlySet<string> = new Set([
   "massage-lab-shape-grid",
 ])
 
+/** First-frame signals available to Clock trials. The additional renderers
+ * keep their normal underlay, including after the trial receives its signal. */
+export const CLOCK_TRIAL_RENDERER_READY_IDS: ReadonlySet<string> = new Set([
+  ...PATTERNED_ACTIVE_RENDERER_IDS,
+  "massage-lab-3d-globe",
+  "massage-lab-dotted-glow",
+  "massage-lab-hole",
+  "massage-lab-light-speed",
+])
+
 export interface BackgroundRendererAttempt {
   backgroundId: string
   loadGeneration: number
