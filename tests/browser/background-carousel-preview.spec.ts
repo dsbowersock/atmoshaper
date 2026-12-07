@@ -463,6 +463,7 @@ test("hidden documents retain failed-codec history and never retry the failed so
 })
 
 test("production carousel remains poster-only when reduced motion is requested", async ({ page }) => {
+  await installCatalogMediaFixture(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.addInitScript(() => {
     localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "reduced" }))
