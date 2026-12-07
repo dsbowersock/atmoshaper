@@ -37,7 +37,7 @@ import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-re
 import { canCustomizeBackgroundColors } from "@/lib/background-palette"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 
-export type ClockTrialPresentation = "playing" | "open" | "still" | "unavailable"
+export type ClockTrialPresentation = "loading" | "playing" | "open" | "still" | "unavailable"
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
@@ -79,7 +79,7 @@ interface BackgroundHostProps extends Omit<
   testId?: string
   /** Exposes actual lazy-load and post-adapter props on data attributes for guarded QA surfaces. */
   diagnostics?: boolean
-  /** Opts this Clock display instance into the trial allowlist and reports its first presentation. */
+  /** Opts this Clock display instance into the trial allowlist and reports presentation changes. */
   onClockTrialPresentation?: (presentation: ClockTrialPresentation) => void
   /** Development gallery observer. Access still resolves through the ordinary host path. */
   onDevelopmentPreviewPresentation?: (presentation: ClockTrialPresentation) => void
@@ -492,6 +492,22 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const onPreviewPresentation = onClockTrialPresentation
     ?? (process.env.NODE_ENV === "development" && category === "clock" ? onDevelopmentPreviewPresentation : undefined)
   const previewUsesRequestedRenderer = entry.id === selectedId && shouldLoadEffect
+  const hostRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || !trialEntry || !onClockTrialPresentation || !requiresRendererReadiness) return
+
+    // Native context loss is terminal for this trial. A renderer can also
+    // report unready while rebuilding resources after a temporary setting edit.
+    const handleContextLoss = () => onClockTrialPresentation("unavailable")
+    host.addEventListener("webglcontextlost", handleContextLoss, true)
+    host.addEventListener("contextlost", handleContextLoss, true)
+    return () => {
+      host.removeEventListener("webglcontextlost", handleContextLoss, true)
+      host.removeEventListener("contextlost", handleContextLoss, true)
+    }
+  }, [onClockTrialPresentation, requiresRendererReadiness, trialEntry])
 
   useEffect(() => {
     if (!onPreviewPresentation) return
@@ -504,6 +520,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       return
     }
     if (shouldLoadEffect && (!BackgroundComponent || (requiresRendererReadiness && !effectReady))) {
+      if (trialEntry) onClockTrialPresentation?.("loading")
       return
     }
 
@@ -582,6 +599,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
 
   return (
     <div
+      ref={hostRef}
       aria-hidden="true"
       className={cn(styles.host, !className && styles.hostDefault, className)}
       data-background-id={entry.id}

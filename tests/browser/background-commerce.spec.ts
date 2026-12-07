@@ -560,6 +560,48 @@ test("guest Clock trial starts on request and restores the previous selection af
   expect(restoredPreferences).toEqual(savedPreferences)
 })
 
+test("Ripple Grid Clock trial falls back after losing WebGL and keeps its original expiry", async ({ page }) => {
+  test.setTimeout(90_000)
+  const backgroundId = "massage-lab-ripple-grid"
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await openClockBackground(page)
+
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  const solid = await centerPremium(page, "solid-color")
+  await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
+  const clockBackground = page.getByTestId("chimer-premium-background")
+  await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  const backgroundControl = page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true })
+  await backgroundControl.click()
+  await centerPremium(page, backgroundId)
+  await panel.getByRole("button", { name: "Unlock Ripple Grid background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Ripple Grid" })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Ripple Grid" })
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Preview playing")
+  const renderer = preview.getByTestId("clock-trial-background")
+  await page.clock.fastForward(20_000)
+  await renderer.locator("canvas").evaluate((element: HTMLCanvasElement) => {
+    const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
+    if (!extension) throw new Error("Test Chromium does not expose the context loss extension")
+    extension.loseContext()
+  })
+  await expect(status).toHaveText("Live preview unavailable")
+  await expect(renderer).toHaveCount(0)
+  await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+
+  await page.clock.fastForward(10_200)
+  await expect(preview).toHaveCount(0)
+  await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  await backgroundControl.click()
+  await centerPremium(page, backgroundId)
+  await expect(panel.getByRole("button", { name: "Unlock Ripple Grid background" })).toBeEnabled()
+})
+
 test("Clock keeps acquisition available when a WebGL background lacks trial readiness", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await installGuestFixture(page)

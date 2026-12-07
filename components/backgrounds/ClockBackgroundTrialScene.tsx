@@ -42,8 +42,10 @@ export function ClockBackgroundTrialScene({
   background: BackgroundDefinition
   onEnd: () => void
 }) {
-  const [presentation, setPresentation] = useState<ClockTrialPresentation | "loading">("loading")
-  const [deadline, setDeadline] = useState<number | null>(null)
+  const [{ presentation, deadline }, setTrial] = useState<{
+    presentation: ClockTrialPresentation
+    deadline: number | null
+  }>({ presentation: "loading", deadline: null })
   const endButton = useRef<HTMLButtonElement>(null)
   const [colorPickerPortal, setColorPickerPortal] = useState<HTMLDivElement | null>(null)
   const options = clockTrialOptions[background.id]
@@ -69,11 +71,14 @@ export function ClockBackgroundTrialScene({
   }
 
   const handlePresentation = useCallback((next: ClockTrialPresentation) => {
-    setPresentation(next === "open" ? "unavailable" : next)
-    if (next === "playing" || next === "still") {
-      const readyDeadline = Date.now() + TRIAL_DURATION_MS
-      setDeadline((current) => current ?? readyDeadline)
-    }
+    const nextPresentation = next === "open" ? "unavailable" : next
+    const readyDeadline = next === "playing" || next === "still" ? Date.now() + TRIAL_DURATION_MS : null
+    // Once the first frame starts the trial, edits and fallback share that
+    // original deadline. A stale readiness report cannot reopen a failed trial.
+    setTrial((current) => {
+      if (current.presentation === "unavailable" || current.presentation === nextPresentation) return current
+      return { presentation: nextPresentation, deadline: current.deadline ?? readyDeadline }
+    })
   }, [])
 
   useEffect(() => {
@@ -82,9 +87,9 @@ export function ClockBackgroundTrialScene({
 
   useEffect(() => {
     if (presentation !== "loading") return
-    const timeout = window.setTimeout(() => setPresentation("unavailable"), TRIAL_LOAD_TIMEOUT_MS)
+    const timeout = window.setTimeout(() => handlePresentation("unavailable"), TRIAL_LOAD_TIMEOUT_MS)
     return () => window.clearTimeout(timeout)
-  }, [presentation])
+  }, [handlePresentation, presentation])
 
   useEffect(() => {
     if (deadline === null) return
@@ -93,7 +98,7 @@ export function ClockBackgroundTrialScene({
   }, [deadline, onEnd])
 
   const status = {
-    loading: "Loading preview…",
+    loading: deadline === null ? "Loading preview…" : "Recovering preview…",
     playing: "Preview playing",
     open: "Preview open",
     still: "Still preview",
@@ -132,7 +137,7 @@ export function ClockBackgroundTrialScene({
             End preview
           </Button>
         </div>
-        {presentation !== "loading" && presentation !== "unavailable" && (controls.length > 0 || canTryColor) && (
+        {deadline !== null && presentation !== "unavailable" && (controls.length > 0 || canTryColor) && (
           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/25 pt-2">
             <legend className="sr-only">Temporary preview settings</legend>
             {controls.map(({ label, value, min, max, step, setValue }) => (
