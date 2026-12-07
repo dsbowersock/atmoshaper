@@ -10,6 +10,7 @@ import { createDefaultAtmosphereStorage, ATMOSPHERE_STORAGE_KEY } from "../lib/a
 import { PDFDocument } from "pdf-lib"
 import { offlineAudioCatalog } from "../lib/offline-media.js"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
+import approvedPreviews from "../public/chimer/background-preview-catalog/index.json" with { type: "json" }
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const core = path.join(root, "output/offline-acceptance-website/core")
@@ -390,6 +391,56 @@ test("the native timer receives an original deadline and packaged navigation lea
     assert.deepEqual(nativeRequests, [openNativeTimer, openNativeTimer])
     await expect.poll(() => readDatabase(page, shared, "clock", "visualizer-settings")).toMatchObject({ version: 1 })
     assert.deepEqual(await readDatabase(page, shared, "clock", "state"), record)
+    assert.deepEqual(f.errors, [])
+    assert.deepEqual(f.foreign, [])
+  } finally {
+    await f.close()
+  }
+})
+
+test("the offline Clock tools keep all packaged backgrounds browsable with motion paused", { timeout: 120_000 }, async () => {
+  const f = await fixture()
+  const { page } = f
+  const packaged = JSON.parse(await readFile(path.join(core, "clock-backgrounds.json"), "utf8"))
+  const approvedIds = approvedPreviews.entries.map(({ backgroundId }) => backgroundId).sort()
+  assert.deepEqual(packaged.map(({ id }) => id).sort(), approvedIds)
+  assert.ok(packaged.every(({ defaults }) => defaults), "Compose has a saved default for every selectable effect")
+  const guestIds = new Set(packaged.filter(({ guestAccess }) => guestAccess).map(({ id }) => id))
+  assert.deepEqual([...guestIds].sort(), ["massage-lab-moving-gradient", "solid-color", "static-gradient"])
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
+  })
+
+  try {
+    await page.goto(entry)
+    await expect(page.getByTestId("home-launcher")).toBeVisible()
+    await go(page, "/clock?panel=background")
+    const picker = page.getByRole("dialog", { name: "Background", exact: true })
+    const centered = picker.locator('[data-centered="true"]')
+    const controls = picker.getByTestId("background-carousel-controls")
+    const next = controls.getByRole("button", { name: "Next background" })
+    await expect(picker.getByRole("switch", { name: "Animated previews: On" })).toBeChecked()
+    await expect(picker.getByText("Paused by your reduced-motion setting. Your preview preference is still saved.")).toBeVisible()
+    const savedSelection = await picker.locator('[data-background-selected="true"]').first().getAttribute("data-background-id")
+    const visited = new Set()
+    while (visited.size < packaged.length) {
+      const id = await centered.getAttribute("data-carousel-canonical-id")
+      assert.ok(approvedIds.includes(id) && !visited.has(id), `Expected an unvisited catalog background, received ${id}`)
+      visited.add(id)
+      await expect(centered.getByTestId("background-preview-fallback")).toBeVisible()
+      await expect(controls.getByRole("button", { name: guestIds.has(id) ? /^Select(?:ed)? .* background$/ : /^Unlock .* background$/ })).toBeVisible()
+      if (visited.size < packaged.length) {
+        await next.click()
+        await expect(centered).not.toHaveAttribute("data-carousel-canonical-id", id)
+      }
+    }
+
+    await expect(picker.getByTestId("carousel-background-video")).toHaveCount(0)
+    await expect(picker.getByTestId("clock-picker-live-background")).toHaveCount(0)
+    await picker.getByRole("button", { name: "Close Background panel" }).click()
+    await expect(picker).toHaveCount(0)
+    await go(page, "/clock?panel=background")
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", savedSelection)
     assert.deepEqual(f.errors, [])
     assert.deepEqual(f.foreign, [])
   } finally {
