@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { getClockTrialBackground } from "@/components/backgrounds/backgroundRegistry"
 import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
 import {
@@ -111,6 +112,9 @@ export function BackgroundCheckoutReview({
     }
   }
 
+  const reviewedBackgrounds = collectionOffer?.backgrounds
+    ?? cart?.items.map(({ productKey, displayName }) => ({ id: productKey, label: displayName }))
+    ?? []
   const renderTrialButton = (backgroundId: string, label: string) => {
     const background = clockTrialAvailable ? getClockTrialBackground(backgroundId) : undefined
     return background ? (
@@ -144,6 +148,11 @@ export function BackgroundCheckoutReview({
               : "Permanent digital backgrounds. Purchases are U.S. only in this release."}
           </DialogDescription>
         </DialogHeader>
+        <ClockBackgroundPurchaseNotice
+          backgrounds={reviewedBackgrounds}
+          canTry={clockTrialAvailable && reviewedBackgrounds.some(({ id }) => Boolean(getClockTrialBackground(id)))}
+          continuation="You can still buy for another device."
+        />
 
         <ul className="grid gap-2" aria-label="Backgrounds in checkout">
           {collectionOffer ? collectionOffer.backgrounds.map(({ id, label }) => (

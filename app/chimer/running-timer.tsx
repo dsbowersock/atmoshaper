@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { BACKGROUND_VISUAL_FILTERS, matchesBackgroundVisualFilter, readSavedBackgroundIds, writeSavedBackgroundIds } from "@/lib/background-catalog"
 import { DEFAULT_BACKGROUND_ID } from "@/lib/background-options"
 import { BackgroundAcquisitionDialog } from "@/components/backgrounds/BackgroundAcquisitionDialog"
+import { ClockAndroidCompatibilityGuide } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { BackgroundCarousel } from "@/components/backgrounds/background-carousel"
 import { useBackgroundCreditStatus } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { BackgroundHost } from "@/components/backgrounds/BackgroundHost"
@@ -13617,6 +13618,7 @@ export function RunningTimer({
           toolbarButtonActiveClassName={styles.immersiveToolbarControlActive}
           visualHintMessage={visualHintMessage}
           backgroundUnavailableMessage={mode.unavailableBackgroundMessage}
+          backgroundCompatibility={mode.context === "clock" && isClockMode ? <ClockAndroidCompatibilityGuide /> : null}
           backgroundHeaderContent={
             <div className={styles.backgroundCategoryRow} role="group" aria-label="Background visual filters">
               {creditStatus ? (

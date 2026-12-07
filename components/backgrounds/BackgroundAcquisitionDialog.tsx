@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { getClockTrialBackground, type BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
 import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { BackgroundCreditConfirmationDialog } from "@/components/backgrounds/BackgroundCreditConfirmationDialog"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
@@ -104,7 +105,7 @@ export function BackgroundAcquisitionDialog({
           ref={attachDialog}
           reserveMusicRail={!activeTrial}
           overlayClassName="z-[10040]"
-          className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
+          className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"}
         >
           {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : (
             <>
@@ -119,6 +120,11 @@ export function BackgroundAcquisitionDialog({
                     : "Choose how you want to access this premium background."}
                 </DialogDescription>
               </DialogHeader>
+              <ClockBackgroundPurchaseNotice
+                backgrounds={[background]}
+                canTry={Boolean(trialOption)}
+                continuation="You can still unlock this background for another device."
+              />
               <div className="grid gap-3">
                 {trialOption ? (
                   <Button type="button" variant="outline" onClick={(event) => startTrial(trialOption, event)}>Try fullscreen preview</Button>

@@ -8,6 +8,10 @@ const USER_ID = "background-commerce-browser-user"
 const AURORA_ID = "massage-lab-aurora"
 // Commerce keeps the stable ID while accessible-name assertions follow the approved branding catalog.
 const AURORA_NAME = "Interstellar"
+const EQUALIZER_ID = "massage-lab-aurora-bars"
+const EQUALIZER_NAME = "Equalizer"
+const BUBBLES_ID = "massage-lab-bubble"
+const BUBBLES_NAME = "Bubbles"
 const DOTTED_GLOW_ID = "massage-lab-dotted-glow"
 const DOTTED_GLOW_NAME = "Shimmer"
 const RETURN_STORAGE_KEY = "massagelab-background-checkout-return-v1"
@@ -64,6 +68,14 @@ const PRODUCTS: Record<string, CartItem> = {
     productType: "background",
     productKey: AURORA_ID,
     displayName: AURORA_NAME,
+    unitAmount: 100,
+    currency: "usd",
+    availableForPurchase: true,
+  },
+  [EQUALIZER_ID]: {
+    productType: "background",
+    productKey: EQUALIZER_ID,
+    displayName: EQUALIZER_NAME,
     unitAmount: 100,
     currency: "usd",
     availableForPurchase: true,
@@ -491,6 +503,12 @@ test("guest Clock trial starts on request and restores the previous selection af
     backgroundVisualPreferences: { visualPresetsByBackground: { [AURORA_ID]: [{ name: "Saved Night Glow" }] } },
   })
   await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
+  const guide = page.getByText("Android compatibility", { exact: true })
+  await guide.click()
+  await expect(page.getByText("The AtmoShaper Android app requires Android 9 or later.")).toBeVisible()
+  await expect(page.getByText(/Below Android 9, open Clock in your browser/)).toBeVisible()
+  await expect(page.getByText(/Chrome 111 and later/)).toBeVisible()
+  await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
 
@@ -572,6 +590,8 @@ test("signed-in Clock trial exits native fullscreen without changing access or c
 
   const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
   await expect(acquisition).toContainText("2 credits available.")
+  await expect(acquisition.getByText(/Sustained Android performance is unverified/)).toBeVisible()
+  await expect(acquisition.getByText(/repeatedly stalled/)).toHaveCount(0)
   await acquisition.getByRole("button", { name: "Use free credit" }).click()
   const credit = page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
   await credit.getByRole("button", { name: "Try fullscreen preview" }).click()
@@ -795,21 +815,33 @@ test("signed-in cart return marker opens once and is consumed", async ({ context
 
 test("Clock redeems one explicit permanent credit and keeps the nested dialog focus order", async ({ context, page }, testInfo) => {
   const baseURL = String(testInfo.project.use.baseURL)
-  await installCommerceFixture({ context, page, baseURL, projectName: testInfo.project.name })
-  await openClockBackground(page)
+  const fixture = await installCommerceFixture({ context, page, baseURL, projectName: testInfo.project.name })
+  if (!isBrowserQaDatabaseTargetAuthorized(process.env)) {
+    await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback()
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        body: projectDatabaseFreeAccountBootstrap(await response.text(), { user: fixture.sessionIdentity }),
+      })
+    })
+  }
+  await openClockBackground(page, "/clock?panel=background")
   const backgroundPanel = page.getByRole("dialog", { name: "Background" })
-  const aurora = await centerPremium(page, AURORA_ID)
-  await expect(accessCard(aurora)).toHaveAttribute("data-background-access-state", "locked-credit-available")
+  const equalizer = await centerPremium(page, EQUALIZER_ID)
+  await expect(accessCard(equalizer)).toHaveAttribute("data-background-access-state", "locked-credit-available")
 
-  await backgroundPanel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
-  const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
+  await backgroundPanel.getByRole("button", { name: `Unlock ${EQUALIZER_NAME} background` }).click()
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${EQUALIZER_NAME}` })
+  await expect(acquisition.getByText(/Equalizer motion repeatedly stalled/)).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Buy for $1" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
 
   await acquisition.getByRole("button", { name: "Use free credit" }).click()
-  const confirmation = page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
-  await expect(confirmation).toBeVisible()
+  const confirmation = page.getByRole("dialog", { name: `Keep ${EQUALIZER_NAME} permanently` })
+  await expect(confirmation.getByText(/Equalizer motion repeatedly stalled/)).toBeVisible()
+  await expect(confirmation.getByText("You can still use a credit for another device.")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(confirmation).toHaveCount(0)
   await expect(backgroundPanel).toBeVisible()
@@ -823,14 +855,14 @@ test("Clock redeems one explicit permanent credit and keeps the nested dialog fo
   await page.getByRole("button", { name: "Background", exact: true }).click()
   await expect(backgroundPanel).toBeVisible()
   await expect(backgroundPanel.getByRole("status").filter({ hasText: "1 credit" })).toBeVisible()
-  const ownedAurora = await centerPremium(page, AURORA_ID)
-  await expect(accessCard(ownedAurora)).toHaveAttribute("data-background-access-state", "owned-credit")
-  await expect(accessCard(ownedAurora).getByText("Owned")).toBeVisible()
-  await expect(accessCard(ownedAurora).getByRole("img", {
-    name: `${AURORA_NAME} is permanently owned`,
+  const ownedEqualizer = await centerPremium(page, EQUALIZER_ID)
+  await expect(accessCard(ownedEqualizer)).toHaveAttribute("data-background-access-state", "owned-credit")
+  await expect(accessCard(ownedEqualizer).getByText("Owned")).toBeVisible()
+  await expect(accessCard(ownedEqualizer).getByRole("img", {
+    name: `${EQUALIZER_NAME} is permanently owned`,
   })).toBeVisible()
-  await expect(accessCard(ownedAurora).getByRole("button", {
-    name: `Selected ${AURORA_NAME} background`,
+  await expect(accessCard(ownedEqualizer).getByRole("button", {
+    name: `Selected ${EQUALIZER_NAME} background`,
   })).toBeVisible()
 })
 
@@ -1366,28 +1398,30 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
     })
   })
   await openClockBackground(page, "/clock?panel=background")
-  const included = accessCard(await centerPremium(page, AURORA_ID))
+  const included = accessCard(await centerPremium(page, EQUALIZER_ID))
   await expect(included.getByText("Included with membership")).toBeVisible()
   await included.getByRole("button", {
-    name: `Open permanent ownership options for ${AURORA_NAME}`,
+    name: `Open permanent ownership options for ${EQUALIZER_NAME}`,
   }).click()
-  await page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
-    .getByRole("button", { name: "Buy permanently for $1" }).click()
+  const acquisition = page.getByRole("dialog", { name: `Keep ${EQUALIZER_NAME} permanently` })
+  await expect(acquisition.getByText(/Equalizer motion repeatedly stalled/)).toBeVisible()
+  await acquisition.getByRole("button", { name: "Buy permanently for $1" }).click()
   const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
-  await expect(cart).toContainText(AURORA_NAME)
+  await expect(cart).toContainText(EQUALIZER_NAME)
   await expect(cart.getByRole("button", { name: "Review collection" })).toHaveCount(0)
   await cart.getByRole("button", { name: "Review checkout" }).click()
   const review = page.getByRole("dialog", { name: "Review checkout" })
+  await expect(review.getByText(/Equalizer motion repeatedly stalled/)).toBeVisible()
+  await expect(review.getByText("You can still buy for another device.")).toBeVisible()
   const continueToCheckout = review.getByRole("button", { name: "Continue to Checkout" })
   await expect(continueToCheckout).toBeDisabled()
-  const tryBackground = review.getByRole("button", { name: `Try ${AURORA_NAME} fullscreen preview` })
+  const tryBackground = review.getByRole("button", { name: `Try ${EQUALIZER_NAME} fullscreen preview` })
   await tryBackground.click()
-  const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
+  const preview = page.getByRole("dialog", { name: `Preview ${EQUALIZER_NAME}` })
   await expect(preview.getByRole("status")).toHaveText("Preview playing")
-  await preview.getByRole("button", { name: "Soft glow" }).click()
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(tryBackground).toBeFocused()
-  expect(fixture.snapshot.cart.items.map((item) => item.productKey)).toEqual([AURORA_ID])
+  expect(fixture.snapshot.cart.items.map((item) => item.productKey)).toEqual([EQUALIZER_ID])
   expect(fixture.snapshot.creditBalance).toBe(0)
   expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
   expect(fixture.checkoutBodies).toEqual([])
@@ -1413,9 +1447,9 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   await expect(returnDialog).toBeVisible()
   await expect(returnDialog).toContainText("Access appears only after server confirmation.")
   // Advance the synthetic server response only after observing the pending state.
-  fixture.snapshot.ownedBackgroundIds.push(AURORA_ID)
+  fixture.snapshot.ownedBackgroundIds.push(EQUALIZER_ID)
   fixture.snapshot.ownerships.push({
-    backgroundId: AURORA_ID,
+    backgroundId: EQUALIZER_ID,
     source: "purchase",
     status: "active",
     acquiredAt: "2026-07-22T12:00:00.000Z",
@@ -1428,7 +1462,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   await expect(page).toHaveURL(/\/clock\?panel=background&backgroundPurchase=success&orderId=order-safe$/, { timeout: 15_000 })
   expect(page.url()).not.toMatch(/session_id|payment_intent|charge|dispute/i)
   await openClockBackground(page, "/clock?panel=background")
-  const ownedWhileSubscribed = accessCard(await centerPremium(page, AURORA_ID))
+  const ownedWhileSubscribed = accessCard(await centerPremium(page, EQUALIZER_ID))
   await expect(ownedWhileSubscribed).toHaveAttribute("data-background-access-state", "owned-purchase")
   await expect(ownedWhileSubscribed).toContainText("Purchased")
 
@@ -1436,16 +1470,16 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
   await openClockBackground(page, "/clock?panel=background")
   const nowLocked = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
   await expect(nowLocked.getByText("Locked · no credit", { exact: true })).toBeVisible()
-  const owned = accessCard(await centerPremium(page, AURORA_ID))
-  await expect(owned.getByRole("img", { name: `${AURORA_NAME} is permanently owned` })).toBeVisible()
-  await owned.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
-  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+  const owned = accessCard(await centerPremium(page, EQUALIZER_ID))
+  await expect(owned.getByRole("img", { name: `${EQUALIZER_NAME} is permanently owned` })).toBeVisible()
+  await owned.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${EQUALIZER_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", EQUALIZER_ID)
 
   await openMusicBackground(page)
-  const ownedInMusic = accessCard(await centerPremium(page, AURORA_ID))
+  const ownedInMusic = accessCard(await centerPremium(page, EQUALIZER_ID))
   await expect(ownedInMusic).toHaveAttribute("data-background-access-state", "owned-purchase")
-  await ownedInMusic.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${AURORA_NAME} background$`) }).click()
-  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", AURORA_ID)
+  await ownedInMusic.getByRole("button", { name: new RegExp(`^Select(?:ed)? ${EQUALIZER_NAME} background$`) }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", EQUALIZER_ID)
 })
 
 test("Clock reviews the exact permanent background collection before requesting payment", async ({ context, page }, testInfo) => {
@@ -1462,7 +1496,11 @@ test("Clock reviews the exact permanent background collection before requesting 
         revision,
         unitAmount: 1250,
         currency: "usd",
-        backgrounds: [{ id: AURORA_ID, label: AURORA_NAME }, { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME }],
+        backgrounds: [
+          { id: EQUALIZER_ID, label: EQUALIZER_NAME },
+          { id: BUBBLES_ID, label: BUBBLES_NAME },
+          { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
+        ],
       },
     }),
   })
@@ -1483,10 +1521,16 @@ test("Clock reviews the exact permanent background collection before requesting 
   await cart.getByRole("button", { name: "Review collection" }).click()
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
   const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
-  await expect(included).toHaveCount(2)
-  await expect(included.nth(0)).toContainText(AURORA_NAME)
-  await expect(included.nth(1)).toContainText(DOTTED_GLOW_NAME)
-  await included.nth(1).getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
+  await expect(included).toHaveCount(3)
+  const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
+  await expect(limitations).toContainText("Equalizer motion repeatedly stalled in short fullscreen web Clock tests")
+  await expect(limitations).toContainText("Bubbles motion showed gaps in short fullscreen tests of the effect alone")
+  await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
+  await expect(review.getByText("You can still buy for another device.")).toBeVisible()
+  await expect(included.nth(0)).toContainText(EQUALIZER_NAME)
+  await expect(included.nth(1)).toContainText(BUBBLES_NAME)
+  await expect(included.nth(2)).toContainText(DOTTED_GLOW_NAME)
+  await included.nth(2).getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
   const preview = page.getByRole("dialog", { name: `Preview ${DOTTED_GLOW_NAME}` })
   const spacing = preview.getByRole("slider", { name: "Dot spacing" })
   await expect(spacing).toHaveValue("14")

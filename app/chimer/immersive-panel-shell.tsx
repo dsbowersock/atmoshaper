@@ -40,6 +40,7 @@ interface ImmersivePanelShellProps {
   visualContent: ReactNode
   backgroundContent: ReactNode
   backgroundHeaderContent?: ReactNode
+  backgroundCompatibility?: ReactNode
   clockHeaderAction?: ReactNode
   clockHeaderCenterAction?: ReactNode
   visualHeaderAction?: ReactNode
@@ -170,6 +171,7 @@ export function ImmersivePanelShell({
   visualContent,
   backgroundContent,
   backgroundHeaderContent,
+  backgroundCompatibility,
   clockHeaderAction,
   clockHeaderCenterAction,
   visualHeaderAction,
@@ -719,6 +721,7 @@ export function ImmersivePanelShell({
             {backgroundUnavailableMessage ? (
               <p className={styles.unavailableMessage} role="status">{backgroundUnavailableMessage}</p>
             ) : null}
+            {backgroundCompatibility}
             <BackgroundCommerceCart variant="compact" />
             <div className={styles.backgroundScroller} data-background-scroller>{backgroundContent}</div>
           </DialogPrimitive.Content>
