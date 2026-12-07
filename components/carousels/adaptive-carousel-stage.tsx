@@ -17,6 +17,7 @@ export type AdaptiveCarouselDetailLevel = "full" | "summary" | "shell"
 
 interface AdaptiveCarouselItemRenderState {
   centered: boolean
+  settled: boolean
   nearby: boolean
   detailLevel: AdaptiveCarouselDetailLevel
   loopClone: boolean
@@ -42,6 +43,7 @@ export interface AdaptiveCarouselStageProps<T extends AdaptiveCarouselItem> {
   presentation: "existing" | "cover-flow" | "three-d" | "background-picker"
   tuning: Record<string, number | boolean>
   reducedMotion: boolean
+  trackSettlement?: boolean
   renderItem: (item: T, state: AdaptiveCarouselItemRenderState) => ReactNode
   onCenteredItemChange?: (itemId: string) => void
   onEffectiveLoopChange?: (value: boolean) => void
@@ -84,6 +86,7 @@ export function AdaptiveCarouselStage<T extends AdaptiveCarouselItem>({
   tuning,
   reducedMotion,
   renderItem,
+  trackSettlement,
   onCenteredItemChange,
   onEffectiveLoopChange,
   onNavigate,
@@ -112,6 +115,7 @@ export function AdaptiveCarouselStage<T extends AdaptiveCarouselItem>({
   const {
     viewportRef,
     isCarouselReady,
+    settled,
     centeredId,
     mountedIds,
     effectiveLoop,
@@ -131,6 +135,7 @@ export function AdaptiveCarouselStage<T extends AdaptiveCarouselItem>({
     presentation,
     tuning,
     reducedMotion,
+    trackSettlement,
     onCenteredItemChange,
   })
 
@@ -283,6 +288,7 @@ export function AdaptiveCarouselStage<T extends AdaptiveCarouselItem>({
                     >
                       {renderItem(sourceItem, {
                         centered,
+                        settled,
                         nearby,
                         detailLevel,
                         loopClone: Boolean(item.loopClone),
@@ -292,6 +298,7 @@ export function AdaptiveCarouselStage<T extends AdaptiveCarouselItem>({
                     <div className={styles.summary} aria-hidden="true" inert>
                       {renderItem(sourceItem, {
                         centered,
+                        settled,
                         nearby,
                         detailLevel,
                         loopClone: Boolean(item.loopClone),
