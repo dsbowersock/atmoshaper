@@ -340,7 +340,9 @@ export default function MassageLabFloatingLinesBackground({
     const canvas = canvasRef.current
     const context = canvas?.getContext("webgl", {
       alpha: false,
-      antialias: true,
+      // The full-screen triangle has no edges within the canvas to antialias.
+      // Multisampling can leave the drawing buffer partially blank on older Android GPUs.
+      antialias: false,
       depth: false,
       powerPreference: "high-performance",
       preserveDrawingBuffer: false,
