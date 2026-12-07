@@ -127,7 +127,7 @@ async function installRestrictedCommerceFixture(
   page: Page,
   baseURL: string,
   projectName: string,
-  ownershipStatus?: "refund_pending",
+  refundPendingBackgroundId?: string,
 ) {
   const identity = await installSignedInUserFixture({
     context,
@@ -169,10 +169,10 @@ async function installRestrictedCommerceFixture(
       body: JSON.stringify({
         creditBalance: 0,
         ownedBackgroundIds: [],
-        ownerships: ownershipStatus ? [{
-          backgroundId: "massage-lab-moving-gradient",
+        ownerships: refundPendingBackgroundId ? [{
+          backgroundId: refundPendingBackgroundId,
           source: "purchase",
-          status: ownershipStatus,
+          status: "refund_pending",
           acquiredAt: "2026-08-08T00:00:00.000Z",
         }] : [],
         cart: {
@@ -236,9 +236,9 @@ async function expectCompactActionGeometry(controls: Locator) {
 }
 
 /** Centers the next real restricted option before asserting its compact action layout. */
-async function centerLockedBackground(controls: Locator) {
+async function centerRestrictedBackground(controls: Locator, state: "locked" | "unavailable") {
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const primary = controls.locator('[data-carousel-primary-state="locked"]')
+    const primary = controls.locator(`[data-carousel-primary-state="${state}"]`)
     if (await primary.count()) return primary
 
     const currentLabel = await controls.locator("[data-carousel-primary-action]").getAttribute("aria-label")
@@ -248,7 +248,7 @@ async function centerLockedBackground(controls: Locator) {
     ).not.toBe(currentLabel)
   }
 
-  throw new Error("Expected a locked Background carousel option within eight next actions.")
+  throw new Error(`Expected a Background carousel option in the ${state} state within eight next actions.`)
 }
 
 async function readPreviewRuntimeProbe(page: Page): Promise<PreviewRuntimeProbe> {
@@ -698,7 +698,7 @@ test("short-landscape Background tray keeps locked controls within the compact g
   await page.setViewportSize({ width: 844, height: 390 })
   const panel = await openProductionBackgroundCarousel(page, "/clock?panel=background")
   const controls = panel.getByTestId("background-carousel-controls")
-  const lockedPrimary = await centerLockedBackground(controls)
+  const lockedPrimary = await centerRestrictedBackground(controls, "locked")
 
   await expect(lockedPrimary).toHaveAttribute("data-carousel-primary-state", "locked")
   await expect(lockedPrimary).toBeVisible()
@@ -711,14 +711,17 @@ test("short-landscape Background tray keeps unavailable controls within the comp
     page,
     String(testInfo.project.use.baseURL),
     testInfo.project.name,
-    "refund_pending",
+    "massage-lab-retro-grid",
   )
   await page.setViewportSize({ width: 844, height: 390 })
   const panel = await openProductionBackgroundCarousel(page, "/clock?panel=background")
   await expect(page).toHaveURL((url) => url.pathname === "/clock" && url.searchParams.get("panel") === "background")
   const controls = panel.getByTestId("background-carousel-controls")
-  const unavailablePrimary = controls.getByRole("button", { name: /^Unavailable .* background$/ })
+  // A pending refund blocks an individual premium acquisition. The free
+  // default keeps independent access, so exercise the affected premium card.
+  const unavailablePrimary = await centerRestrictedBackground(controls, "unavailable")
 
+  await expect(unavailablePrimary).toHaveAccessibleName("Unavailable Endless Perspective background")
   await expect(unavailablePrimary).toHaveAttribute("data-carousel-primary-state", "unavailable")
   await expect(unavailablePrimary).toBeDisabled()
   await expectCompactActionGeometry(controls)
