@@ -17,6 +17,8 @@ A local headless Chromium 159 renderer fixture ran at 846 × 412 CSS pixels and 
 
 The first sampled callback after navigation arrived at 122 / 131 ms for current and candidate defaults, and 132 / 127 ms at maximum settings in the final run. An earlier maximum-settings candidate sample started at 219 ms. Browser startup and short sample variance limit that comparison. Measure the first visible frame during actual Clock selection and use the presentation timeline to judge sustained motion on each physical device.
 
+A separate 25-second run used the actual Clock development UI in browser fullscreen at 80 bars and 18 px blur, after a two-second fullscreen settle. Candidate callback p95 improved from 66.7 to 16.8 ms, while the longest callback gap remained 83.3 ms. The current renderer's longest gap was 100.1 ms. Layout count dropped from 577 to 1, and cumulative main-thread task time increased from 7.83 to 18.69 s. The first renderer output marker appeared at 810 ms for current and 915 ms for candidate after navigation. This development-build measurement includes route and bundle startup. The output marker is a browser-script observation before presentation.
+
 ## Visual and settings checks
 
 - Fixed-motion-phase screenshots used identical dimensions and settings. Mean absolute sRGB error per channel was 2.37 / 255 at defaults, 2.32 / 255 for 80 bars and 18 px blur, and 1.45 / 255 for a custom transparent gradient in the Music state. At defaults 3.74% of pixels differed by more than 24 in at least one channel, concentrated near sharp bar edges. The 80-bar and Music samples had no pixels over that threshold. Approve the appearance in motion on physical displays before enabling the candidate.
