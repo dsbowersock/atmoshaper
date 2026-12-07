@@ -302,9 +302,11 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
       request = requestAnimationFrame(animate)
     }
 
-    frame()
     effect.insertBefore(canvas, hidden.nextElementSibling)
     canvas.addEventListener("webglcontextlost", dispose, { once: true })
+    // Paint the attached drawing buffer before replacing the visible CSS.
+    frame()
+    if (gl.getError() !== gl.NO_ERROR) throw Error("Could not draw the initial Bubbles frame")
     hidden.style.opacity = "0"
     request = requestAnimationFrame(animate)
     return dispose
@@ -325,6 +327,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
     }
     for (const item of programs) gl.deleteProgram(item)
     gl.deleteBuffer(buffer)
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext()
     canvas.remove()
   }
 }
