@@ -178,5 +178,10 @@ export function observeWebGLTrialFrame(
 
   gl.canvas.addEventListener("webglcontextlost", dispose)
   document.addEventListener("visibilitychange", cancelHiddenSample)
-  return { sample, dispose }
+  return {
+    sample,
+    dispose,
+    // Heavy trial startup renderers can avoid queuing more GPU work behind the sample fence.
+    isPending: () => pending !== null,
+  }
 }
