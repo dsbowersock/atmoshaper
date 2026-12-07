@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "codex/spec-178": false
+      "codex/spec-178": false,
+      "codex/clock-background-247": false
     }
   }
 }

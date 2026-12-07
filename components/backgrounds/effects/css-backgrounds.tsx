@@ -2314,7 +2314,11 @@ export function MassageLabGradientAnimationBackground({
 export function MassageLabBackgroundBeams({
   className,
   massageLabBackgroundBeams,
-}: BackgroundEffectProps) {
+  groupGlowForComparison = false,
+}: BackgroundEffectProps & {
+  /** Applies glow to the composed arcs for the development performance comparison. */
+  groupGlowForComparison?: boolean
+}) {
   const generatedId = useId()
   const gradientIdPrefix = `ml-background-beams-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBackgroundBeamsOptions(massageLabBackgroundBeams)
@@ -2328,6 +2332,15 @@ export function MassageLabBackgroundBeams({
     "--ml-background-beams-glow-strength": `${resolved.glowStrength}px`,
     "--ml-background-beams-glow-color": hexColorWithAlpha(colorOne, 0.12),
   } as CSSProperties
+
+  const paths = massageLabBeamPaths.map((path, index) => (
+    <path
+      key={`${path}-${index}`}
+      d={path}
+      className={styles.backgroundBeamPath}
+      stroke={`url(#${gradientIdPrefix}-${index})`}
+    />
+  ))
 
   return (
     <div
@@ -2393,14 +2406,9 @@ export function MassageLabBackgroundBeams({
             )
           })}
         </defs>
-        {massageLabBeamPaths.map((path, index) => (
-          <path
-            key={`${path}-${index}`}
-            d={path}
-            className={styles.backgroundBeamPath}
-            stroke={`url(#${gradientIdPrefix}-${index})`}
-          />
-        ))}
+        {groupGlowForComparison
+          ? <g className={styles.backgroundBeamsGroupedGlow}>{paths}</g>
+          : paths}
       </svg>
     </div>
   )
