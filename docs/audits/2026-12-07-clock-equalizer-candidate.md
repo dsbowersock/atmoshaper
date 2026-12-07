@@ -28,4 +28,15 @@ A separate 25-second run used the actual Clock development UI in browser fullscr
 
 ## Physical acceptance
 
-The original web Clock baseline on the Note 8 presented a median frame gap of 183.7 ms and a p95 of 200.4 ms. See the [parent baseline and device conditions](../superpowers/plans/2026-12-06-clock-background-performance.md#verification-checkpoint). Comparable physical measurements on the Note 8 and newer reference determine whether to adopt this candidate and establish any supported device tier. Capture both settings, startup, presented-frame gaps and freezes during sustained use, and matching visual phases on the actual Clock. Keep the development gate while those results and appearance approval are pending.
+The owner’s original web Clock baseline on the Note 8 presented a median frame gap of 183.7 ms and a p95 of 200.4 ms. [Parent baseline and device conditions](../superpowers/plans/2026-12-06-clock-background-performance.md#verification-checkpoint)
+
+A matched follow-up compared the current renderer and Canvas in the actual development Clock UI on a Galaxy Note 8 running Android 9 and Chrome 119. Each presentation trace ran for 6.5 seconds after fullscreen landscape settled at 846 × 412 CSS pixels and 3.5 device pixel ratio. The phone was on USB power with Battery Saver off. Battery temperature was 30.6 °C after testing.
+
+| Configuration | Presented frame gaps | Median / p95 / longest |
+| --- | ---: | ---: |
+| Current, 24 bars and 0 px blur | 34 | 200.35 / 217.19 / 220.00 ms |
+| Canvas, 24 bars and 0 px blur | 295 | 16.70 / 33.40 / 250.71 ms |
+| Current, 80 bars and 18 px blur | 8 | 868.11 / 951.58 / 951.58 ms |
+| Canvas, 80 bars and 18 px blur | 279 | 16.71 / 33.43 / 267.25 ms |
+
+Each Canvas trace included six gaps over 40 ms. The observed gaps support extended physical testing at both workloads. Keep the development gate pending sustained smoothness, physical startup and matched-phase appearance checks, and comparable startup and presentation evidence from a newer reference device.
