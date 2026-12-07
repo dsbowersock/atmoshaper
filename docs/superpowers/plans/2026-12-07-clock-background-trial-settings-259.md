@@ -20,6 +20,10 @@
 
 Source `3f0a3258` passed all eight synthetic desktop and mobile Chromium cases. The four journeys were guest control changes and expiry, signed-in credit preview and native fullscreen exit, individual checkout with a synthetic verified receipt, and collection checkout with the reviewed revision intact. The local launcher applied Chromium's loopback access override for the routed fixtures. The reconciled Clock entry-point suite passed all 243 cases. No provider or physical device was part of this run.
 
-### Renderer readiness follow-up
+### Checkout and Pale Blue Dot corrections
 
-The four existing first-draw hooks cover Ripple Grid, Dot Field, Dot Grid and Shape Grid. Pale Blue Dot (`massage-lab-3d-globe`) has no first-draw hook and uses a fallback sphere while the Earth and bump textures load asynchronously. Its graphic view also decodes a map mask asynchronously. The trial timer currently begins after mount and its status reads “Preview open.” A follow-up should prove that the chosen view's required assets were used in a rendered frame, then use that signal to begin the timer and distinguish a failed or degraded asset load. Include a delayed and failed texture fixture before treating this effect as verified ready from its first visible frame.
+Clock checkout reached through the shared cart now uses the existing Clock’s live digits and appearance. Opening the fullscreen trial suspends the covered Clock renderer. Leaving the trial restores the renderer and checkout focus. The shared cart offers the live Clock trial only while a Clock owns the display.
+
+Pale Blue Dot starts the trial window after the first frame with the Earth and bump textures in its default view. The Graphic view’s readiness check uses its mask-derived dots. If the default assets fail to load, the trial shows its unavailable fallback after the existing 15-second startup limit.
+
+Combined source `d0152457` passed 18 synthetic desktop and mobile Chromium cases, including the shared cart reopened after sign-in, delayed and failed Globe textures, individual checkout, credit, and collection review. The Globe fixtures exercised the default view. The 80 focused Node checks, all 50 Secondary Clock checks, TypeScript, and scoped lint also passed. The local Chromium launcher used the loopback access override for routed fixtures.
