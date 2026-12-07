@@ -109,21 +109,33 @@ describe("preview WebGL draw readiness", () => {
 })
 
 describe("WebGL trial pixel sampling", () => {
-  function captureFirstTrialSample(focus, horizontalRange) {
+  function captureTrialSamples(focus, horizontalRange, { width = 1600, attempts = 1 } = {}) {
     const reads = []
     const allocations = []
     let fences = 0
+    let nextFrame
+    let now = 0
+    const originalPerformance = globalThis.performance
     const document = new EventTarget()
     document.visibilityState = "visible"
     Object.assign(globalThis, {
       document,
-      requestAnimationFrame: () => 1,
+      performance: { now: () => now },
+      requestAnimationFrame: (callback) => {
+        nextFrame = callback
+        return 1
+      },
       cancelAnimationFrame: () => {},
     })
     const gl = {
       canvas: new EventTarget(),
-      drawingBufferWidth: 1600,
+      drawingBufferWidth: width,
       drawingBufferHeight: 800,
+      NO_ERROR: 0,
+      ALREADY_SIGNALED: 0x911A,
+      clientWaitSync: () => 0x911A,
+      getBufferSubData: () => {},
+      getError: () => 0,
       isContextLost: () => false,
       createBuffer: () => ({}),
       getParameter: () => null,
@@ -141,29 +153,42 @@ describe("WebGL trial pixel sampling", () => {
 
     const observer = observeWebGLTrialFrame(gl, () => false, () => {}, horizontalRange)
     try {
-      observer.sample(focus)
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        observer.sample(focus)
+        nextFrame()
+        now += 200
+      }
       return { reads, allocations, fences }
     } finally {
       observer.dispose()
       delete globalThis.document
       delete globalThis.requestAnimationFrame
       delete globalThis.cancelAnimationFrame
+      globalThis.performance = originalPerformance
     }
   }
 
   it("spreads Lightning strips horizontally inside the clipped search range using one pixel buffer and fence", () => {
-    const { reads, allocations, fences } = captureFirstTrialSample(undefined, [-0.1, 0.625])
+    const { reads, allocations, fences } = captureTrialSamples(undefined, [-0.1, 0.625])
     assert.deepEqual(reads, [
-      [404, 214, 192, 5],
-      [154, 397, 192, 5],
-      [654, 580, 192, 5],
+      [452, 214, 192, 5],
+      [226, 397, 192, 5],
+      [678, 580, 192, 5],
     ])
     assert.deepEqual(allocations, [11_520])
     assert.equal(fences, 1)
   })
 
+  it("samples the whole visible width across repeated clipped Lightning attempts", () => {
+    const { reads, allocations, fences } = captureTrialSamples(undefined, [-0.4, 1.2], { width: 960, attempts: 5 })
+    assert.deepEqual([...new Set(reads.map(([x]) => x))].sort((a, b) => a - b), [0, 192, 384, 576, 768])
+    assert.equal(reads.length, 15)
+    assert.deepEqual(allocations, Array(5).fill(11_520))
+    assert.equal(fences, 5)
+  })
+
   it("keeps all Fluid strips centered on its fixed horizontal focus", () => {
-    const { reads } = captureFirstTrialSample({ x: 0.7, y: 0.55 })
+    const { reads } = captureTrialSamples({ x: 0.7, y: 0.55 })
     assert.deepEqual(reads, [
       [1024, 253, 192, 5],
       [1024, 437, 192, 5],

@@ -147,6 +147,9 @@ export function observeWebGLTrialFrame(
     const position = HORIZONTAL_POSITIONS[sampleIndex % HORIZONTAL_POSITIONS.length] ?? 0.5
     const maxX = gl.drawingBufferWidth - width
     const maxY = gl.drawingBufferHeight - height
+    // Span legal strip origins so a clipped range retains coverage at the edges.
+    const left = Math.max(0, Math.min(maxX, rangeStart * gl.drawingBufferWidth - width / 2))
+    const right = Math.max(0, Math.min(maxX, rangeEnd * gl.drawingBufferWidth - width / 2))
     const fixedX = Math.floor(focus
       ? Math.max(0, Math.min(maxX, focus.x * gl.drawingBufferWidth - width / 2))
       : maxX * position)
@@ -161,8 +164,7 @@ export function observeWebGLTrialFrame(
           // Rotate strip positions across attempts to cover different x/y pairs.
           const stripIndex = sampleIndex * STRIP_OFFSETS.length + index
           const fraction = HORIZONTAL_POSITIONS[stripIndex % HORIZONTAL_POSITIONS.length] ?? 0.5
-          const centerX = rangeStart + (rangeEnd - rangeStart) * fraction
-          x = Math.floor(Math.max(0, Math.min(maxX, centerX * gl.drawingBufferWidth - width / 2)))
+          x = Math.round(left + (right - left) * fraction)
         }
         const y = Math.floor(focus
           ? Math.max(0, Math.min(maxY, (focus.y + offset - 0.5) * gl.drawingBufferHeight - height / 2))
