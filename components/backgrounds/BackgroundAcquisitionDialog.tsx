@@ -127,7 +127,14 @@ export function BackgroundAcquisitionDialog({
               />
               <div className="grid gap-3">
                 {trialOption ? (
-                  <Button type="button" variant="outline" onClick={(event) => startTrial(trialOption, event)}>Try fullscreen preview</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={adding}
+                    onClick={(event) => startTrial(trialOption, event)}
+                  >
+                    Try fullscreen preview
+                  </Button>
                 ) : null}
                 <Button
                   type="button"

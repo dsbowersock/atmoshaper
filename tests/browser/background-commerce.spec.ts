@@ -515,9 +515,13 @@ test("guest Clock trial starts on request and restores the previous selection af
   const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
   const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
   await expect(preview).toHaveCount(0)
+  // Control interactions must not spend time from the 30-second window.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000))
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
-  await expect(preview.getByRole("status")).toHaveText("Preview playing")
   const renderer = preview.getByTestId("clock-trial-background")
+  await expect(renderer).toHaveAttribute("data-background-effect-mounted", "true")
+  await page.clock.runFor(100)
+  await expect(preview.getByRole("status")).toHaveText("Preview playing")
   await expect(renderer).toHaveAttribute("data-background-id", AURORA_ID)
   await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
   const auroraEffect = renderer.locator('[style*="--ml-aurora-opacity"]')
@@ -1674,6 +1678,59 @@ test("global account cart appears after explicit cart intent and stays hidden on
   await expect(trigger).toHaveCount(0)
 })
 
+/** Enables the isolated Clock purchase UI while leaving all real providers inert. */
+async function enableFixtureClockPurchases(page: Page, baseURL: string, user: { id: string; email: string }) {
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    const document = await response.text()
+    const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
+      ? document : projectDatabaseFreeAccountBootstrap(document, { user })
+    const readiness = String.raw`\"backgroundPurchasesAvailable\":false`
+    expect(signedInDocument.split(readiness)).toHaveLength(2)
+    await route.fulfill({
+      response, body: signedInDocument.replace(readiness, String.raw`\"backgroundPurchasesAvailable\":true`),
+    })
+  })
+}
+
+test("Clock keeps fullscreen trial unavailable while adding the background to the cart", async ({ context, page }, testInfo) => {
+  const baseURL = String(testInfo.project.use.baseURL)
+  const fixture = await installCommerceFixture({ context, page, baseURL, projectName: testInfo.project.name })
+  await enableFixtureClockPurchases(page, baseURL, fixture.sessionIdentity)
+
+  let releaseCart!: () => void
+  const held = new Promise<void>((resolve) => { releaseCart = resolve })
+  await page.route("**/api/background-commerce/cart", async (route) => {
+    if (route.request().method() === "POST") await held
+    return route.fallback()
+  })
+  await openClockBackground(page, "/clock?panel=background")
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, AURORA_ID)
+  await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
+  const buy = acquisition.getByRole("button", { name: "Buy for $1", exact: true })
+  const tryBackground = acquisition.getByRole("button", { name: "Try fullscreen preview" })
+  await expect(tryBackground).toBeEnabled()
+  const pendingPurchase = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/background-commerce/cart" && request.method() === "POST")
+
+  try {
+    await buy.click()
+    await pendingPurchase
+    await expect(buy).toBeDisabled()
+    await expect(tryBackground).toBeDisabled()
+  } finally {
+    releaseCart()
+  }
+
+  await expect(acquisition).toHaveCount(0)
+  await expect(panel.getByRole("region", { name: "Account cart" })).toContainText(AURORA_NAME)
+  expect(fixture.snapshot.cart.items.map((item) => item.productKey)).toEqual([AURORA_ID])
+  expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
+})
+
 test("Clock waits for verified checkout and keeps the purchase usable after membership ends", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
@@ -1687,20 +1744,7 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
     initialSnapshot: emptySnapshot({ creditBalance: 0 }),
     checkoutOrder,
   })
-  // Change only this document's serialized UI flag. Browser QA keeps all real
-  // provider credentials and mutations disabled, including on the return page.
-  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
-    if (route.request().resourceType() !== "document") return route.fallback()
-    const response = await route.fetch()
-    const document = await response.text()
-    const signedInDocument = isBrowserQaDatabaseTargetAuthorized(process.env)
-      ? document : projectDatabaseFreeAccountBootstrap(document, { user: fixture.sessionIdentity })
-    const readiness = String.raw`\"backgroundPurchasesAvailable\":false`
-    expect(signedInDocument.split(readiness)).toHaveLength(2)
-    await route.fulfill({
-      response, body: signedInDocument.replace(readiness, String.raw`\"backgroundPurchasesAvailable\":true`),
-    })
-  })
+  await enableFixtureClockPurchases(page, baseURL, fixture.sessionIdentity)
   let reachedCheckout = false
   await page.route((url) => url.hostname === "checkout.stripe.com", async (route) => {
     expect(route.request().url()).toBe(FIXTURE_CHECKOUT_URL)
