@@ -92,3 +92,16 @@ Pale Blue Dot also requests `earth-blue-marble.jpg` (1,461,877 bytes) and `earth
 | `massage-lab-gradient` | 1 | 299,897 | 0 |
 | `massage-lab-stars` | 1 | 299,897 | 0 |
 | `massage-lab-hole` | 1 | 299,897 | 0 |
+
+## Same-toolchain Android package comparison
+
+The main source `57a76d35` and candidate source `d0152457` both passed the normal `npm run android:build` checks. Both APKs use the same development signing certificate and bundle the standalone production-mode offline web assets. Size is the exact APK file length, with the unpackaged offline inventory shown separately.
+
+| Debug package source | APK bytes | Raw offline asset bytes | Asset files |
+| --- | ---: | ---: | ---: |
+| Main `57a76d35` | 60,463,260 | 110,719,605 | 203 |
+| Candidate `d0152457` | 60,493,876 | 110,813,817 | 203 |
+
+The candidate adds 30,616 APK bytes (about 0.05%) and 94,212 raw offline asset bytes. Main debug APK SHA-256 begins `8024146a`, and the candidate begins `27a8d82d`.
+
+A dedicated Android 16 emulator installed the two packages in place in airplane mode with Wi-Fi disabled. The original synthetic `clock-appearance.json` file survived the installation byte-for-byte. All eight installed `ClockBackgroundJourneyTest` and `ClockJourneyTest` cases then passed on the candidate. This is installed emulator evidence for the Compose Clock. Physical installed Clock and Previous Tools acceptance remain open.
