@@ -1,0 +1,177 @@
+/** One raster tile per height bucket keeps rounded edges, gradients and both
+ * shadows out of the frame loop once those heights have been used. */
+const TILE_BUDGET_BYTES = 24 * 1024 * 1024
+const OUTER_SHADOW_SIGMA = 14
+const INNER_SHADOW_SIGMA = 7
+const BAR_OPACITY = 0.86
+
+interface EqualizerCanvasOptions {
+  colors: string[]
+  gap: number
+  blur: number
+  minHeightRatio: number
+  maxHeightRatio: number
+}
+
+interface BarTile {
+  canvas: HTMLCanvasElement
+  height: number
+}
+
+/** Creates a Canvas candidate behind a developer-controlled preview. Returning
+ * null leaves the established DOM renderer available on older engines. */
+export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext("2d")
+  const scratch = document.createElement("canvas")
+  const paint = scratch.getContext("2d")
+  if (!context || !paint || !("filter" in paint) || typeof Path2D === "undefined" || !("roundRect" in Path2D.prototype)) return null
+
+  const tiles = new Map<number, BarTile>()
+  let width = 0
+  let height = 0
+  let layoutKey = ""
+
+  return {
+    resize(nextWidth: number, nextHeight: number) {
+      if (nextWidth === width && nextHeight === height) return false
+      width = nextWidth
+      height = nextHeight
+      canvas.width = Math.ceil(width)
+      canvas.height = Math.ceil(height)
+      tiles.clear()
+      return true
+    },
+    draw(heights: Float64Array, { colors, gap, blur, minHeightRatio, maxHeightRatio }: EqualizerCanvasOptions) {
+      if (!width || !height || context.isContextLost?.()) return false
+
+      const padding = Math.min(48, Math.max(16, window.innerWidth * 0.03))
+      const barWidth = Math.max(2, (width - 2 * padding - gap * (heights.length - 1)) / heights.length)
+      const margin = Math.ceil(3 * Math.hypot(OUTER_SHADOW_SIGMA, blur))
+      const tileWidth = Math.ceil(barWidth + margin * 2)
+      const maxTileHeight = Math.ceil(height + margin * 2)
+      const maxTiles = Math.max(1, Math.floor(TILE_BUDGET_BYTES / (4 * tileWidth * maxTileHeight)))
+      const heightStep = Math.max(2, Math.ceil((height * (maxHeightRatio - minHeightRatio)) / Math.max(1, maxTiles - 2)))
+      const nextLayoutKey = JSON.stringify([barWidth, blur, colors, heightStep])
+      if (layoutKey !== nextLayoutKey) {
+        layoutKey = nextLayoutKey
+        tiles.clear()
+      }
+
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.globalAlpha = BAR_OPACITY
+      heights.forEach((ratio, index) => {
+        const barHeight = ratio * height
+        const rasterHeight = Math.max(1, Math.round(barHeight / heightStep) * heightStep)
+        let tile = tiles.get(rasterHeight)
+        if (!tile) {
+          const oldest = tiles.keys().next()
+          if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
+          tile = paintBar(paint, tileWidth, barWidth, rasterHeight, margin, colors, blur)
+          if (!tile) return
+          tiles.set(rasterHeight, tile)
+        }
+
+        // Stretch the cached height by at most half a bucket so the approved
+        // motion stays continuous even when different bars share the same tile.
+        const scale = barHeight / tile.height
+        const x = padding + index * (barWidth + gap) - margin
+        context.drawImage(tile.canvas, x, height - (tile.height + margin) * scale, tileWidth, tile.canvas.height * scale)
+      })
+      return true
+    },
+  }
+}
+
+function paintBar(
+  context: CanvasRenderingContext2D,
+  tileWidth: number,
+  width: number,
+  height: number,
+  margin: number,
+  colors: string[],
+  blur: number,
+): BarTile | undefined {
+  const scratch = context.canvas
+  const tileHeight = height + margin * 2
+  scratch.width = tileWidth
+  scratch.height = tileHeight
+  const cap = Math.min(width / 2, height)
+  const bar = new Path2D()
+  bar.roundRect(margin, margin, width, height, [cap, cap, 0, 0])
+
+  // CSS draws the outer shadow behind the border box, even when a gradient
+  // stop inside the box is transparent.
+  context.filter = `blur(${OUTER_SHADOW_SIGMA}px)`
+  context.fillStyle = "rgba(255, 90, 166, 0.18)"
+  context.fill(bar)
+  context.filter = "none"
+  context.globalCompositeOperation = "destination-out"
+  context.fillStyle = "#000"
+  context.fill(bar)
+  context.globalCompositeOperation = "source-over"
+
+  const gradient = context.createLinearGradient(0, margin + height, 0, margin)
+  addGradientStops(gradient, colors)
+  context.fillStyle = gradient
+  context.fill(bar)
+
+  const outside = new Path2D(bar)
+  outside.rect(-margin, -margin, tileWidth + 2 * margin, tileHeight + 2 * margin)
+  context.save()
+  context.clip(bar)
+  context.filter = `blur(${INNER_SHADOW_SIGMA}px)`
+  context.fillStyle = "rgba(255, 255, 255, 0.1)"
+  context.fill(outside, "evenodd")
+  context.restore()
+
+  // A CSS blur applies to the assembled bar, including its two shadows,
+  // before the final .86 opacity blends it with neighbouring bars.
+  const tile = document.createElement("canvas")
+  tile.width = tileWidth
+  tile.height = tileHeight
+  const tileContext = tile.getContext("2d")
+  if (!tileContext) return undefined
+  tileContext.filter = blur ? `blur(${blur}px)` : "none"
+  tileContext.drawImage(scratch, 0, 0)
+  return { canvas: tile, height }
+}
+
+
+// CSS interpolates these legacy hex colors with premultiplied alpha. Canvas
+// interpolates each color channel independently, so compensate on segments
+// whose endpoints have different alpha to preserve custom transparent fades.
+function addGradientStops(gradient: CanvasGradient, colors: string[]) {
+  const segments = colors.length - 1
+  const alpha = (hex: string) => hex.length === 9 ? Number.parseInt(hex.slice(7), 16) / 255 : 1
+  for (let index = 0; index < segments; index++) {
+    const left = colors[index]
+    const right = colors[index + 1]
+    const leftAlpha = alpha(left)
+    const rightAlpha = alpha(right)
+    if (leftAlpha === rightAlpha) {
+      gradient.addColorStop(index / segments, left)
+      gradient.addColorStop((index + 1) / segments, right)
+      continue
+    }
+    if (!leftAlpha || !rightAlpha) {
+      const visible = leftAlpha ? left : right
+      const transparent = `${visible.slice(0, 7)}00`
+      gradient.addColorStop(index / segments, leftAlpha ? left : transparent)
+      gradient.addColorStop((index + 1) / segments, rightAlpha ? right : transparent)
+      continue
+    }
+
+    const leftChannels = [1, 3, 5].map(offset => Number.parseInt(left.slice(offset, offset + 2), 16))
+    const rightChannels = [1, 3, 5].map(offset => Number.parseInt(right.slice(offset, offset + 2), 16))
+    for (let step = 0; step <= 16; step++) {
+      const amount = step / 16
+      const leftWeight = leftAlpha * (1 - amount)
+      const rightWeight = rightAlpha * amount
+      const opacity = leftWeight + rightWeight
+      const channels = leftChannels.map((channel, channelIndex) =>
+        (channel * leftWeight + rightChannels[channelIndex] * rightWeight) / opacity,
+      )
+      gradient.addColorStop((index + amount) / segments, `rgba(${channels.join(",")},${opacity})`)
+    }
+  }
+}
