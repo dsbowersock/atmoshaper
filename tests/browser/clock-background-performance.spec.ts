@@ -27,3 +27,95 @@ test("Roaming Sweep keeps all fifty staggered arcs in the grouped-glow candidate
     }
   }
 })
+
+test("Descent moves each ring at the approved rate across refresh rates and missed frames", async ({ page }) => {
+  await page.addInitScript(() => {
+    const requestFrame = window.requestAnimationFrame.bind(window)
+    const cancelFrame = window.cancelAnimationFrame.bind(window)
+    const callbacks = new Map<number, FrameRequestCallback>()
+    let controlledTime: number | undefined
+    let ringRadii: number[] = []
+
+    window.requestAnimationFrame = (callback) => {
+      const id = requestFrame((time) => {
+        if (controlledTime === undefined) {
+          callbacks.delete(id)
+          callback(time)
+        }
+      })
+      callbacks.set(id, callback)
+      return id
+    }
+    window.cancelAnimationFrame = (id) => {
+      callbacks.delete(id)
+      cancelFrame(id)
+    }
+
+    const clear = CanvasRenderingContext2D.prototype.clearRect
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      if (this.canvas.isConnected) ringRadii = []
+      return clear.apply(this, args)
+    }
+    const ellipse = CanvasRenderingContext2D.prototype.ellipse
+    CanvasRenderingContext2D.prototype.ellipse = function (...args) {
+      if (this.canvas.isConnected) ringRadii.push(args[2])
+      return ellipse.apply(this, args)
+    }
+
+    Object.assign(window, {
+      stepDescentFrame(delta: number) {
+        controlledTime = (controlledTime ?? performance.now()) + delta
+        const pending = Array.from(callbacks)
+        callbacks.clear()
+        for (const [id, callback] of pending) {
+          cancelFrame(id)
+          callback(controlledTime)
+        }
+        return ringRadii
+      },
+    })
+  })
+
+  await page.goto(`${route}?effect=massage-lab-hole&variant=candidate&settings=custom`)
+  const scene = page.getByRole("region", { name: "Descent candidate" })
+  await expect(scene.locator("canvas")).toBeVisible()
+  const frame = (delta: number) => page.evaluate(
+    (value) => (window as Window & { stepDescentFrame?: (delay: number) => number[] })
+      .stepDescentFrame!(value),
+    delta,
+  )
+
+  await expect.poll(async () => (await frame(1000 / 60)).length).toBeGreaterThan(2)
+  const [outerRadius, startRadius] = await frame(1000 / 60)
+  const [, steadyRadius] = await frame(1000 / 60)
+  const [, fastRadius] = await frame(1000 / 120)
+  const [, resumedRadius] = await frame(1000 / 6)
+
+  expect((startRadius - steadyRadius) / outerRadius).toBeCloseTo(0.001, 6)
+  expect((steadyRadius - fastRadius) / outerRadius).toBeCloseTo(0.0005, 6)
+  expect((fastRadius - resumedRadius) / outerRadius).toBeCloseTo(0.01, 6)
+})
+
+for (const settings of ["default", "custom"]) {
+  test(`Starlight's cached backdrop preserves the ${settings} scene and moving rays`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    let baselineImage = ""
+
+    for (const variant of ["baseline", "candidate"]) {
+      await page.goto(`${route}?effect=massage-lab-light-speed&variant=${variant}&settings=${settings}`)
+      const canvas = page.getByRole("region", { name: `Starlight ${variant}` }).locator("canvas")
+      const readImage = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())
+
+      await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeGreaterThan(300)
+      const staticImage = await readImage()
+
+      if (variant === "baseline") {
+        baselineImage = staticImage
+      } else {
+        expect(staticImage === baselineImage).toBe(true)
+        await page.emulateMedia({ reducedMotion: "no-preference" })
+        await expect.poll(async () => (await readImage()) !== baselineImage).toBe(true)
+      }
+    }
+  })
+}

@@ -4,9 +4,13 @@ import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import {
   MassageLabBackgroundBeams,
   MassageLabBubbleBackground,
+  MassageLabHoleBackground,
   type MassageLabBackgroundBeamsOptions,
   type MassageLabBubbleOptions,
+  type MassageLabHoleOptions,
+  type MassageLabLightSpeedOptions,
 } from "@/components/backgrounds/effects/css-backgrounds"
+import MassageLabLightSpeedBackground from "@/components/backgrounds/effects/massage-lab-light-speed-background"
 import { cn } from "@/lib/utils"
 
 export const metadata = {
@@ -35,6 +39,29 @@ const customizedSweep = {
   speed: 1.8,
 } satisfies MassageLabBackgroundBeamsOptions
 
+const customizedDescent = {
+  strokeColor: "#f083b7",
+  particleColor: "#79e5fa",
+  numberOfLines: 96,
+  numberOfDiscs: 96,
+} satisfies MassageLabHoleOptions
+
+const customizedStarlight = {
+  particleCount: 200,
+  warpSpeed: 8,
+  lightColor: "#42d0ff",
+  intensity: 6,
+  radius: 35,
+  cylinderLength: 220,
+} satisfies MassageLabLightSpeedOptions
+
+const labels = {
+  "massage-lab-bubble": "Bubbles",
+  "massage-lab-background-beams": "Roaming Sweep",
+  "massage-lab-hole": "Descent",
+  "massage-lab-light-speed": "Starlight",
+} as const
+
 /** Isolates the actual renderers for matched captures without involving account or Clock settings. */
 export default async function ClockBackgroundPerformancePage({
   searchParams,
@@ -52,27 +79,48 @@ export default async function ClockBackgroundPerformancePage({
     settings = "default",
     variant = "baseline",
   } = await searchParams
-  const bubbles = effect === "massage-lab-bubble"
-  if (!bubbles && effect !== "massage-lab-background-beams") notFound()
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
-  if (variant !== "baseline" && (variant !== "candidate" || bubbles)) notFound()
+  if (variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control") notFound()
+  if (variant === "shadow-control" && effect !== "massage-lab-light-speed") notFound()
 
-  const bubbleOptions = settings === "custom" ? customizedBubbles : undefined
-  const sweepOptions = settings === "custom" ? customizedSweep : undefined
-  const label = `${bubbles ? "Bubbles" : "Roaming Sweep"} ${variant}`
+  const custom = settings === "custom"
+  const candidate = variant === "candidate"
+  let renderer
+
+  switch (effect) {
+    case "massage-lab-bubble":
+      if (candidate) notFound()
+      renderer = <MassageLabBubbleBackground
+        massageLabBubble={settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined}
+      />
+      break
+    case "massage-lab-background-beams":
+      renderer = <MassageLabBackgroundBeams
+        groupGlowForComparison={candidate}
+        massageLabBackgroundBeams={settings === "zero" ? { glowStrength: 0 } : custom ? customizedSweep : undefined}
+      />
+      break
+    case "massage-lab-hole":
+      if (settings === "zero") notFound()
+      renderer = <MassageLabHoleBackground
+        legacyTimingForComparison={!candidate}
+        massageLabHole={custom ? customizedDescent : undefined}
+      />
+      break
+    case "massage-lab-light-speed":
+      if (settings === "zero") notFound()
+      renderer = <MassageLabLightSpeedBackground
+        comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
+        massageLabLightSpeed={custom ? customizedStarlight : undefined}
+      />
+      break
+    default:
+      notFound()
+  }
 
   return (
-    <section aria-label={label} className={cn(styles.host, "fixed inset-0 z-50")}>
-      {bubbles ? (
-        <MassageLabBubbleBackground
-          massageLabBubble={settings === "zero" ? { blur: 0 } : bubbleOptions}
-        />
-      ) : (
-        <MassageLabBackgroundBeams
-          groupGlowForComparison={variant === "candidate"}
-          massageLabBackgroundBeams={settings === "zero" ? { glowStrength: 0 } : sweepOptions}
-        />
-      )}
+    <section aria-label={`${labels[effect]} ${variant}`} className={cn(styles.host, "fixed inset-0 z-50")}>
+      {renderer}
     </section>
   )
 }

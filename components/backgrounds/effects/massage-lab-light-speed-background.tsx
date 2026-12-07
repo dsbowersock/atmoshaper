@@ -44,7 +44,8 @@ const TWO_PI = Math.PI * 2
 export default function MassageLabLightSpeedBackground({
   className,
   massageLabLightSpeed,
-}: BackgroundEffectProps) {
+  comparison,
+}: BackgroundEffectProps & { comparison?: "cached-backdrop" | "no-ray-shadow" }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particleCount = massageLabLightSpeed?.particleCount
@@ -85,16 +86,18 @@ export default function MassageLabLightSpeedBackground({
     let width = 1
     let height = 1
     let lastFrameTime = performance.now()
+    let backdrop: HTMLCanvasElement | undefined
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const particles = createParticles(options)
+    const skipRayShadow = comparison === "no-ray-shadow"
 
-    const drawBackground = () => {
-      context.globalCompositeOperation = "source-over"
-      context.shadowBlur = 0
-      context.fillStyle = "#000000"
-      context.fillRect(0, 0, width, height)
+    const paintBackdrop = (target: CanvasRenderingContext2D) => {
+      target.globalCompositeOperation = "source-over"
+      target.shadowBlur = 0
+      target.fillStyle = "#000000"
+      target.fillRect(0, 0, width, height)
 
-      const centerGlow = context.createRadialGradient(
+      const centerGlow = target.createRadialGradient(
         width * 0.5,
         height * 0.5,
         0,
@@ -106,8 +109,34 @@ export default function MassageLabLightSpeedBackground({
       centerGlow.addColorStop(0, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${0.16 * glowStrength})`)
       centerGlow.addColorStop(0.34, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${0.06 * glowStrength})`)
       centerGlow.addColorStop(1, "rgba(0, 0, 0, 0)")
-      context.fillStyle = centerGlow
-      context.fillRect(0, 0, width, height)
+      target.fillStyle = centerGlow
+      target.fillRect(0, 0, width, height)
+    }
+
+    const drawBackground = () => {
+      if (backdrop) {
+        context.save()
+        context.setTransform(1, 0, 0, 1, 0, 0)
+        context.drawImage(backdrop, 0, 0)
+        context.restore()
+      } else {
+        paintBackdrop(context)
+      }
+    }
+
+    const createBackdrop = (pixelRatio: number) => {
+      if (comparison !== "cached-backdrop") return undefined
+
+      // Cache the unchanged gradient at the same backing scale as the live canvas.
+      // The extra surface is part of the development-only cost comparison.
+      const cached = document.createElement("canvas")
+      cached.width = canvas.width
+      cached.height = canvas.height
+      const target = cached.getContext("2d", { alpha: false })
+      if (!target) return undefined
+      target.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      paintBackdrop(target)
+      return cached
     }
 
     const drawParticles = (elapsedSeconds: number, shouldMove: boolean) => {
@@ -154,8 +183,11 @@ export default function MassageLabLightSpeedBackground({
         rayGradient.addColorStop(1, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${alpha})`)
 
         context.strokeStyle = rayGradient
-        context.shadowColor = `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
-        context.shadowBlur = glow
+        // The zero-shadow probe isolates blur cost without changing the ray path.
+        context.shadowColor = skipRayShadow
+          ? "transparent"
+          : `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
+        context.shadowBlur = skipRayShadow ? 0 : glow
         context.lineWidth = lineWidth
         context.beginPath()
         context.moveTo(tail.x, tail.y)
@@ -203,6 +235,7 @@ export default function MassageLabLightSpeedBackground({
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      backdrop = createBackdrop(pixelRatio)
       lastFrameTime = performance.now()
       drawBackground()
       drawParticles(1 / 60, false)
@@ -236,7 +269,7 @@ export default function MassageLabLightSpeedBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lightRgb, options])
+  }, [comparison, lightRgb, options])
 
   return (
     <div

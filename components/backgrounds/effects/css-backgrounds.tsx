@@ -2865,12 +2865,15 @@ export function MassageLabStarsBackground({
   )
 }
 
+const DESCENT_REFERENCE_FRAME_MS = 1000 / 60
+
 // AtmoShaper Depth Well adapted as an internal AtmoShaper premium effect.
 // Mirrors the source disc tween, clip path, and square-particle canvas loop while replacing Motion with CSS.
 export function MassageLabHoleBackground({
   className,
   massageLabHole,
-}: BackgroundEffectProps) {
+  legacyTimingForComparison = false,
+}: BackgroundEffectProps & { legacyTimingForComparison?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const resolved = resolveMassageLabHoleOptions(massageLabHole)
@@ -2903,6 +2906,8 @@ export function MassageLabHoleBackground({
     let canvasHeight = 0
     let shouldRun = false
     let animationFrame = 0
+    let lastFrameTime: number | undefined
+    let particleFrameFraction = 0
     let resizeRetryFrame = 0
     let startDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
     let endDisc: MassageLabHoleDisc = { p: 1, x: 0, y: 0, w: 0, h: 0 }
@@ -3120,16 +3125,21 @@ export function MassageLabHoleBackground({
       for (const particle of particles) {
         context.fillStyle = particle.color
         context.beginPath()
-        context.rect(particle.x, particle.y, particle.radius, particle.radius)
+        // Interpolate within the reference tick for high-refresh displays.
+        const fraction = particle.y < particle.vy ? 0 : particleFrameFraction
+        const distance = fraction * particle.vy
+        const nextX = particle.sx + particle.dx * (1 - particle.y / particleArea.h)
+        const x = tweenValue(particle.x, nextX, fraction)
+        context.rect(x, particle.y - distance, particle.radius, particle.radius)
         context.fill()
       }
 
       context.restore()
     }
 
-    const moveDiscs = () => {
+    const moveDiscs = (elapsedFrames: number) => {
       for (const disc of discs) {
-        const nextDisc = tweenDisc((disc.p + 0.001) % 1)
+        const nextDisc = tweenDisc((disc.p + elapsedFrames * 0.001) % 1)
         disc.p = nextDisc.p
         disc.x = nextDisc.x
         disc.y = nextDisc.y
@@ -3156,7 +3166,23 @@ export function MassageLabHoleBackground({
       }
     }
 
-    const drawFrame = (animate: boolean) => {
+    const advanceParticles = (elapsedFrames: number) => {
+      // Keep the approved 60 Hz particle ticks, including respawn order, while
+      // drawing only the final state when presentation missed several ticks.
+      const totalFrames = particleFrameFraction + elapsedFrames
+      const steps = Math.floor(totalFrames + 1e-8)
+      particleFrameFraction = Math.max(0, totalFrames - steps)
+      if (steps > 2 * particleArea.h + 1) {
+        // Even the slowest original particle would have left the scene.
+        setParticles()
+        return
+      }
+      for (let step = 0; step < steps; step += 1) {
+        moveParticles()
+      }
+    }
+
+    const drawFrame = (elapsedFrames: number) => {
       if (canvasWidth <= 0 || canvasHeight <= 0) {
         return
       }
@@ -3166,9 +3192,9 @@ export function MassageLabHoleBackground({
       context.save()
       context.scale(pixelRatio, pixelRatio)
 
-      if (animate) {
-        moveDiscs()
-        moveParticles()
+      if (elapsedFrames > 0) {
+        moveDiscs(elapsedFrames)
+        advanceParticles(elapsedFrames)
       }
 
       drawDiscs()
@@ -3192,7 +3218,9 @@ export function MassageLabHoleBackground({
       canvas.width = Math.ceil(width * pixelRatio)
       canvas.height = Math.ceil(height * pixelRatio)
       rebuildScene()
-      drawFrame(false)
+      lastFrameTime = undefined
+      particleFrameFraction = 0
+      drawFrame(0)
 
       return true
     }
@@ -3204,18 +3232,25 @@ export function MassageLabHoleBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas() && shouldRun) {
+        if (resizeCanvas()) {
+          if (shouldRun && !animationFrame) animationFrame = window.requestAnimationFrame(draw)
+        } else if (shouldRun) {
           requestResizeRetry()
         }
       })
     }
 
-    const draw = () => {
+    const draw = (time: number) => {
       if (!shouldRun) {
         return
       }
 
-      drawFrame(true)
+      // Resize and visibility restarts begin a new display timeline.
+      const elapsedFrames = legacyTimingForComparison || lastFrameTime === undefined
+        ? 1
+        : Math.max(0, (time - lastFrameTime) / DESCENT_REFERENCE_FRAME_MS)
+      lastFrameTime = time
+      drawFrame(elapsedFrames)
       animationFrame = window.requestAnimationFrame(draw)
     }
 
@@ -3231,7 +3266,7 @@ export function MassageLabHoleBackground({
         resizeRetryFrame = 0
       }
 
-      drawFrame(false)
+      drawFrame(0)
     }
 
     const startAnimation = () => {
@@ -3288,6 +3323,7 @@ export function MassageLabHoleBackground({
       canvas.height = 0
     }
   }, [
+    legacyTimingForComparison,
     resolved.numberOfDiscs,
     resolved.numberOfLines,
     resolved.particleColor,
