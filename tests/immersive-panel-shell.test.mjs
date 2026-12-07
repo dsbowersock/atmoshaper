@@ -205,10 +205,10 @@ test("defers Visual dock pointer and Escape dismissal while its owner has a moda
   assert.match(runningTimerSource, /modalInterlockActive=\{Boolean\(pendingVisualIntent\)\}/)
 })
 
-test("Background picker unmounts only the live renderer it fully covers", () => {
+test("Background picker and Clock trial suspend the renderers they cover", () => {
   assert.match(
     runningTimerSource,
-    /const shouldSuspendCoveredLiveBackground = activePanel === "background"/,
+    /const shouldSuspendCoveredLiveBackground = activePanel === "background" \|\| clockTrialVisible\n/,
   )
   assert.match(
     runningTimerSource,
@@ -218,7 +218,7 @@ test("Background picker unmounts only the live renderer it fully covers", () => 
     runningTimerSource,
     /key=\{`\$\{mode\.context\}:\$\{backgroundId\}`\}/,
   )
-  assert.match(runningTimerSource, /active=\{activePanel === "background"\}/)
+  assert.match(runningTimerSource, /active=\{activePanel === "background" && !clockTrialVisible\}/)
 })
 
 test("uses a full-screen Radix modal for Background with default outside dismissal", () => {
