@@ -40,3 +40,14 @@ A matched follow-up compared the current renderer and Canvas in the actual devel
 | Canvas, 80 bars and 18 px blur | 279 | 16.71 / 33.43 / 267.25 ms |
 
 Each Canvas trace included six gaps over 40 ms. The observed gaps support extended physical testing at both workloads. Keep the development gate pending sustained smoothness, physical startup and matched-phase appearance checks, and comparable startup and presentation evidence from a newer reference device.
+
+### Note 8 warmed demanding trial
+
+The same Android 9 and Chrome 119 phone ran the development Canvas candidate continuously in 846 × 412 CSS-pixel landscape fullscreen for eight minutes with 80 bars and 18 px blur. The test held the Clock awake and confirmed its visible fullscreen renderer every 15 seconds. The baseline for comparison is the earlier short demanding presentation trace in this audit. Battery temperature read 33.4 °C before and 31.8 °C after with USB power attached. Each warmed trace sampled about 6.5 seconds of presentation.
+
+| Sampling point | Presentation gaps | Median (ms) | p95 (ms) | Longest (ms) | Gaps over 40 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| After 90 seconds | 310 | 16.71 | 16.74 | 250.57 | 6 |
+| After eight minutes | 309 | 16.71 | 16.73 | 250.59 | 6 |
+
+Cadence stayed similar between the two sampled windows. Intermittent stalls persisted. The candidate remains development-only pending longer observation, matched physical fidelity, and a newer reference. The temporary tab and port were removed and the original Clock was reactivated.
