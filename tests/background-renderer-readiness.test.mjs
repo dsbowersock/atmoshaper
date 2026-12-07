@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import { observeWebGLTrialFrame } from "../components/backgrounds/effects/observe-webgl-trial-frame.ts"
 import { observeWebGlFirstDraw } from "../components/backgrounds/effects/observe-webgl-first-draw.ts"
 
 const rendererPaths = [
@@ -104,5 +105,69 @@ describe("preview WebGL draw readiness", () => {
     released.drawn()
 
     assert.deepEqual(reports, [])
+  })
+})
+
+describe("WebGL trial pixel sampling", () => {
+  function captureFirstTrialSample(focus, horizontalRange) {
+    const reads = []
+    const allocations = []
+    let fences = 0
+    const document = new EventTarget()
+    document.visibilityState = "visible"
+    Object.assign(globalThis, {
+      document,
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+    })
+    const gl = {
+      canvas: new EventTarget(),
+      drawingBufferWidth: 1600,
+      drawingBufferHeight: 800,
+      isContextLost: () => false,
+      createBuffer: () => ({}),
+      getParameter: () => null,
+      bindBuffer: () => {},
+      bufferData: (_target, bytes) => allocations.push(bytes),
+      readPixels: (...args) => reads.push(args.slice(0, 4)),
+      fenceSync: () => {
+        fences++
+        return {}
+      },
+      flush: () => {},
+      deleteSync: () => {},
+      deleteBuffer: () => {},
+    }
+
+    const observer = observeWebGLTrialFrame(gl, () => false, () => {}, horizontalRange)
+    try {
+      observer.sample(focus)
+      return { reads, allocations, fences }
+    } finally {
+      observer.dispose()
+      delete globalThis.document
+      delete globalThis.requestAnimationFrame
+      delete globalThis.cancelAnimationFrame
+    }
+  }
+
+  it("spreads Lightning strips horizontally inside the clipped search range using one pixel buffer and fence", () => {
+    const { reads, allocations, fences } = captureFirstTrialSample(undefined, [-0.1, 0.625])
+    assert.deepEqual(reads, [
+      [404, 214, 192, 5],
+      [154, 397, 192, 5],
+      [654, 580, 192, 5],
+    ])
+    assert.deepEqual(allocations, [11_520])
+    assert.equal(fences, 1)
+  })
+
+  it("keeps all Fluid strips centered on its fixed horizontal focus", () => {
+    const { reads } = captureFirstTrialSample({ x: 0.7, y: 0.55 })
+    assert.deepEqual(reads, [
+      [1024, 253, 192, 5],
+      [1024, 437, 192, 5],
+      [1024, 621, 192, 5],
+    ])
   })
 })

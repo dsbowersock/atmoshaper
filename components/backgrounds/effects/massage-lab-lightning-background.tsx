@@ -227,12 +227,18 @@ export default function MassageLabLightningBackground({
       renderLightning(gl, resources, width, height, time, options)
 
       if (trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
-        // Confirm a visible bolt in the current drawing buffer after each reset.
-        trialObserver ??= observeWebGLTrialFrame(
-          trialGl,
-          pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }),
-          onRenderReadyChange,
-        )
+        if (!trialObserver) {
+          // The shader scales x by the aspect ratio before adding xOffset
+          // and a noise displacement between -1 and 1.
+          const halfRange = height / (2 * width)
+          const centerX = 0.5 - options.xOffset * halfRange
+          trialObserver = observeWebGLTrialFrame(
+            trialGl,
+            pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }),
+            onRenderReadyChange,
+            [centerX - halfRange, centerX + halfRange],
+          )
+        }
         trialObserver.sample()
       }
 

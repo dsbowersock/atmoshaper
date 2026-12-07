@@ -34,12 +34,16 @@ export function hasVisibleWebGLTrialPixels(
  * Call sample after drawing to the default framebuffer. A single pixel pack
  * buffer holds bounded regions until its GPU fence completes. Reading only
  * after a zero-timeout poll succeeds keeps shader work off the main thread.
+ * A normalized horizontal range spreads strips across a renderer's visible area.
  */
 export function observeWebGLTrialFrame(
   gl: WebGL2RenderingContext,
   isVisible: (pixels: Uint8Array) => boolean,
   onReadyChange: (ready: boolean) => void,
+  horizontalRange?: readonly [number, number],
 ) {
+  const rangeStart = Math.max(0, Math.min(1, horizontalRange?.[0] ?? 0))
+  const rangeEnd = Math.max(0, Math.min(1, horizontalRange?.[1] ?? 1))
   let pending: TrialSample | null = null
   let frame = 0
   let attempts = 0
@@ -139,19 +143,27 @@ export function observeWebGLTrialFrame(
     const bytesPerStrip = width * height * 4
     const byteLength = bytesPerStrip * STRIP_OFFSETS.length
     const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null
-    const position = HORIZONTAL_POSITIONS[attempts % HORIZONTAL_POSITIONS.length] ?? 0.5
+    const sampleIndex = attempts++
+    const position = HORIZONTAL_POSITIONS[sampleIndex % HORIZONTAL_POSITIONS.length] ?? 0.5
     const maxX = gl.drawingBufferWidth - width
     const maxY = gl.drawingBufferHeight - height
-    const x = Math.floor(focus
+    const fixedX = Math.floor(focus
       ? Math.max(0, Math.min(maxX, focus.x * gl.drawingBufferWidth - width / 2))
       : maxX * position)
-    attempts++
     nextSampleAt = now + SAMPLE_INTERVAL_MS
     let sync: WebGLSync | null
     try {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
       gl.bufferData(gl.PIXEL_PACK_BUFFER, byteLength, gl.STREAM_READ)
       for (const [index, offset] of STRIP_OFFSETS.entries()) {
+        let x = fixedX
+        if (horizontalRange) {
+          // Rotate strip positions across attempts to cover different x/y pairs.
+          const stripIndex = sampleIndex * STRIP_OFFSETS.length + index
+          const fraction = HORIZONTAL_POSITIONS[stripIndex % HORIZONTAL_POSITIONS.length] ?? 0.5
+          const centerX = rangeStart + (rangeEnd - rangeStart) * fraction
+          x = Math.floor(Math.max(0, Math.min(maxX, centerX * gl.drawingBufferWidth - width / 2)))
+        }
         const y = Math.floor(focus
           ? Math.max(0, Math.min(maxY, (focus.y + offset - 0.5) * gl.drawingBufferHeight - height / 2))
           : maxY * offset)
