@@ -40,3 +40,26 @@ Source `1a200b3d` passed all 10 focused picker tests across desktop and mobile C
 ## Remaining acceptance
 
 Keep the recorded picker as the default for #257. Browser profiling showed that the live candidate can remove video transfer, with slower warm motion startup in several cases and higher main-thread task time for WebGL on the mobile profile. Use older and newer physical Android results and actual presentation traces before making a rollout decision. Track Android Compose and shared WebView separately. Emulation and simulated network conditions establish no Android compatibility tier.
+
+## Galaxy Note 8 picker comparison
+
+Tested the exact development picker source `1a200b3d` in Chrome 119 on Android 9. The landscape picker viewport was 798 × 332 CSS pixels at device pixel ratio 3.5. Each row is one run. Cold runs bypassed the HTTP cache. The warm runs followed a priming navigation with cache enabled.
+
+The recorded result measures the first video-frame callback. The live result measures the layer’s readiness marker. Panel time includes local development Clock startup. The gap column measures page animation callbacks during a separate short interval. Catalog bytes include preview assets fetched by the visible picker and neighboring cards, separate from application JavaScript.
+
+| Scene | Preview | Cache | Picker visible (ms) | Preview after picker (ms) | Callback gap p95 (ms) | Catalog bytes |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Bubbles | video | cold | 8,681 | 2,686 | 50.1 | 341,516 |
+| Bubbles | video | warm | 7,131 | 1,945 | 100.2 | 0 |
+| Bubbles | live | cold | 7,224 | 2,422 | 450.8 | 60,215 |
+| Bubbles | live | warm | 7,015 | 2,373 | 417.5 | 0 |
+| Geometric Current | video | cold | 7,203 | 2,503 | 400.7 | 4,322,102 |
+| Geometric Current | video | warm | 7,208 | 2,215 | 66.8 | 0 |
+| Geometric Current | live | cold | 7,555 | 2,259 | 50.1 | 214,960 |
+| Geometric Current | live | warm | 7,110 | 2,368 | 100.2 | 0 |
+| Ripple Grid | video | cold | 7,120 | 2,327 | 417.4 | 2,232,172 |
+| Ripple Grid | video | warm | 7,975 | 2,180 | 83.5 | 0 |
+| Ripple Grid | live | cold | 7,361 | 2,354 | 66.8 | 213,410 |
+| Ripple Grid | live | warm | 7,186 | 2,375 | 100.2 | 0 |
+
+The warm recorded preview was ready sooner in all three paired runs and had lower callback p95. Cold live browsing transferred fewer catalog bytes. Every warm close restored the prior Clock effect. The synthesized physical swipe did not move the centered item in this harness. The separate desktop and emulated-mobile runs established carousel movement under scripted touch. Newer physical-device and longer picker browsing measurements remain open. The Note 8 original Clock was reactivated after removing the temporary tab and port.

@@ -180,6 +180,7 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
     },
     "@/components/backgrounds/ClockBackgroundTrialFace": { useClockBackgroundTrialFaceAvailable: () => false },
     "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: Div },
+    "@/components/backgrounds/ClockBackgroundCompatibility": { ClockBackgroundPurchaseNotice: Div },
     "@/components/ui/button": { Button: passThroughElement("button") },
     "@/components/ui/dialog": {
       Dialog: Div,
