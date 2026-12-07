@@ -1,0 +1,29 @@
+# Equalizer rendering candidate
+
+Issue [#248](https://github.com/dsbowersock/atmoshaper/issues/248) belongs to [Clock background performance #247](https://github.com/dsbowersock/atmoshaper/issues/247). Equalizer is saved as `massage-lab-aurora-bars`. The website Clock, Chimer, and Music use the same renderer.
+
+The desktop result supports a physical trial. The Canvas candidate removed ongoing layout work and improved callback cadence at 80 bars with 18 px blur. It increased measured main-thread task time, including at 24 bars with blur disabled, and slightly softened the default bar edges at high device pixel ratio. The candidate requires an explicit development-only `equalizerCanvas=1` query parameter. Use `/dev/clock` for the current renderer and `/dev/clock?equalizerCanvas=1` for the candidate in a local development build. The development Clock uses synthetic access and separate local settings. The production fixture rendered the current CSS bars with the query present.
+
+## Rendering comparison
+
+The current renderer writes each bar's percentage height on every animation callback. CSS transitions each bar over 120 ms and applies the gradient, shadows, optional blur, and opacity per bar. The candidate uses a single Canvas at CSS-pixel resolution and draws cached bar images at continuously interpolated heights. It keeps the source wave and Music lift functions, the existing settings, and the same CSS background and vignette. The tile cache uses a nominal 24 MiB pixel budget. Generated tiles use no fetched asset or new package. Canvas support is checked before the development switch takes effect.
+
+A local headless Chromium 159 renderer fixture ran at 846 × 412 CSS pixels and 3.5 device pixel ratio. Each sample ran for seven seconds with no screenshots or recording during measurement. Layout counts and cumulative main-thread task time are from Chrome DevTools Protocol performance counters. The frame intervals are animation callback gaps.
+
+| Configuration | Current median / p95 / longest | Candidate median / p95 / longest | Current / candidate layouts | Current / candidate task time |
+| --- | --- | --- | ---: | ---: |
+| 24 bars, 0 px blur | 16.7 / 16.7 / 16.8 ms | 16.7 / 16.8 / 16.8 ms | 422 / 1 | 1.13 / 3.05 s |
+| 80 bars, 18 px blur | 33.3 / 33.4 / 49.9 ms | 16.7 / 16.7 / 16.8 ms | 236 / 1 | 0.94 / 4.18 s |
+
+The first sampled callback after navigation arrived at 122 / 131 ms for current and candidate defaults, and 132 / 127 ms at maximum settings in the final run. An earlier maximum-settings candidate sample started at 219 ms. Browser startup and short sample variance limit that comparison. Measure the first visible frame during actual Clock selection and use the presentation timeline to judge sustained motion on each physical device.
+
+## Visual and settings checks
+
+- Fixed-motion-phase screenshots used identical dimensions and settings. Mean absolute sRGB error per channel was 2.37 / 255 at defaults, 2.32 / 255 for 80 bars and 18 px blur, and 1.45 / 255 for a custom transparent gradient in the Music state. At defaults 3.74% of pixels differed by more than 24 in at least one channel, concentrated near sharp bar edges. The 80-bar and Music samples had no pixels over that threshold. Approve the appearance in motion on physical displays before enabling the candidate.
+- In the actual Clock development UI, the controls showed 24 bars and 0 px blur, then rendered 80 bars with 18 px blur after keyboard input. Apply saved the values and they reloaded into the Clock and Visual panel. The browser entered fullscreen with the candidate still mounted.
+- The renderer fixture exercised Music's active mode with identical custom colors and audio levels before and after, and confirmed that lowering the audio level changed the candidate frame. The existing shared Music integration tests also passed. Physical playback and extended motion remain part of acceptance.
+- `npm run test:clock-entrypoints` passed 243 checks, `npm run test:offline-core-regression` passed 116, and TypeScript and focused ESLint passed.
+
+## Physical acceptance
+
+The original web Clock baseline on the Note 8 presented a median frame gap of 183.7 ms and a p95 of 200.4 ms. See the [parent baseline and device conditions](../superpowers/plans/2026-12-06-clock-background-performance.md#verification-checkpoint). Comparable physical measurements on the Note 8 and newer reference determine whether to adopt this candidate and establish any supported device tier. Capture both settings, startup, presented-frame gaps and freezes during sustained use, and matching visual phases on the actual Clock. Keep the development gate while those results and appearance approval are pending.
