@@ -461,6 +461,98 @@ async function openMusicBackground(page: Page) {
   await expect(page.getByRole("dialog", { name: "Background" })).toBeVisible()
 }
 
+test("guest Clock trial starts on request and restores the previous selection after expiry", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await openClockBackground(page)
+
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  const solid = await centerPremium(page, "solid-color")
+  await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
+  const clockBackground = page.getByTestId("chimer-premium-background")
+  await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
+  await centerPremium(page, AURORA_ID)
+  await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
+
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
+  const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
+  await expect(preview).toHaveCount(0)
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  await expect(preview.getByRole("status")).toHaveText("Preview playing")
+  await expect(preview.getByTestId("clock-trial-background")).toHaveAttribute("data-background-id", AURORA_ID)
+  await page.clock.fastForward(29_000)
+  await expect(preview).toBeVisible()
+  await page.clock.fastForward(1_100)
+  await expect(preview).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+})
+
+test("signed-in Clock trial exits native fullscreen without changing access or credits", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
+  const baseURL = String(testInfo.project.use.baseURL)
+  const fixture = await installCommerceFixture({
+    context,
+    page,
+    baseURL,
+    projectName: testInfo.project.name,
+    installServerSessionCookie: false,
+    initialSnapshot: emptySnapshot({
+      ownedBackgroundIds: [DOTTED_GLOW_ID],
+      ownerships: [{
+        backgroundId: DOTTED_GLOW_ID,
+        source: "purchase",
+        status: "active",
+        acquiredAt: "2026-07-22T12:00:00.000Z",
+      }],
+    }),
+  })
+  // Project the account owner into the initial shell so this client-surface
+  // journey can exercise owned backgrounds without a connected database.
+  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      body: projectDatabaseFreeAccountBootstrap(await response.text(), { user: fixture.sessionIdentity }),
+    })
+  })
+  await openClockBackground(page, "/clock?panel=background")
+
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  const owned = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
+  await expect(owned).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await owned.getByRole("button", { name: `Select ${DOTTED_GLOW_NAME} background` }).click()
+  const clockBackground = page.getByTestId("chimer-premium-background")
+  await expect(clockBackground).toHaveAttribute("data-background-id", DOTTED_GLOW_ID)
+  const backgroundControl = page.locator("[data-immersive-shell]:visible")
+    .getByRole("button", { name: "Background", exact: true })
+  await backgroundControl.click()
+  await centerPremium(page, AURORA_ID)
+  await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
+
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
+  await expect(acquisition).toContainText("2 credits available.")
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
+  await expect(preview.getByRole("status")).toHaveText("Preview playing")
+  await expect.poll(() => preview.evaluate((element) => document.fullscreenElement === element)).toBe(true)
+  await page.evaluate(() => document.exitFullscreen())
+  await expect(preview).toHaveCount(0)
+  await expect(clockBackground).toHaveAttribute("data-background-id", DOTTED_GLOW_ID)
+
+  await backgroundControl.click()
+  const locked = accessCard(await centerPremium(page, AURORA_ID))
+  await expect(locked).toHaveAttribute("data-background-access-state", "locked-credit-available")
+  expect(fixture.snapshot.creditBalance).toBe(2)
+  expect(fixture.snapshot.ownedBackgroundIds).toEqual([DOTTED_GLOW_ID])
+  expect(fixture.snapshot.cart.items).toEqual([])
+  expect(fixture.checkoutBodies).toEqual([])
+})
+
 test("guest cart persists locally while paid checkout is unavailable", async ({ page }) => {
   await installGuestFixture(page)
   // Seed once per test session so later navigation cannot conceal lost cart data.

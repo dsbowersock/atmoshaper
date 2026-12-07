@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSettings } from "@/components/providers/settings-provider"
 import { cn } from "@/lib/utils"
 import {
+  getClockTrialBackground,
   resolveAccessibleBackgroundDefinition,
   type BackgroundAccessSnapshot,
   type BackgroundCategory,
@@ -34,6 +35,8 @@ import { resolveBackgroundEffectProps, resolveBackgroundFallbackStyle } from "@/
 import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-reduced-motion"
 import { canCustomizeBackgroundColors } from "@/lib/background-palette"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+
+export type ClockTrialPresentation = "playing" | "still" | "unavailable"
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
@@ -75,6 +78,8 @@ interface BackgroundHostProps extends Omit<
   testId?: string
   /** Exposes actual lazy-load and post-adapter props on data attributes for guarded QA surfaces. */
   diagnostics?: boolean
+  /** Opts this Clock display instance into the trial allowlist and reports its first presentation. */
+  onClockTrialPresentation?: (presentation: ClockTrialPresentation) => void
 }
 
 /** Reports compact rendering when either viewport dimension is at most 479px. */
@@ -96,6 +101,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     forceRendererContextFailureForReview = false,
     testId = "background-host",
     diagnostics = false,
+    onClockTrialPresentation,
     ...effectPropsInput
   } = props
   // Running timer ticks recreate the JSX prop objects. Canonicalizing the
@@ -196,9 +202,12 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const { settings } = useSettings()
   const ambientReducedMotion = useAmbientReducedMotion(settings.ambientMotionMode)
   const compactViewport = useCompactBackgroundViewport()
+  const trialEntry = onClockTrialPresentation && category === "clock"
+    ? getClockTrialBackground(selectedId)
+    : undefined
   const entry = useMemo(
-    () => resolveAccessibleBackgroundDefinition(selectedId, access, category),
-    [access, category, selectedId],
+    () => trialEntry ?? resolveAccessibleBackgroundDefinition(selectedId, access, category),
+    [access, category, selectedId, trialEntry],
   )
   const canCustomize = canCustomizeBackgroundColors({
     hasBackgroundAccess: userCanUseBackground(entry, access),
@@ -471,6 +480,30 @@ export function BackgroundHost(props: BackgroundHostProps) {
       && readyRendererAttempt?.backgroundId === activeRendererAttempt.backgroundId
       && readyRendererAttempt.loadGeneration === activeRendererAttempt.loadGeneration,
   )
+  useEffect(() => {
+    if (!trialEntry || !onClockTrialPresentation) return
+    if (loadStatus === "error") {
+      onClockTrialPresentation("unavailable")
+      return
+    }
+    if (shouldLoadEffect && (!BackgroundComponent || (requiresRendererReadiness && !effectReady))) {
+      return
+    }
+
+    // A CSS effect is presented after its mounted styles have had a chance
+    // to paint. Renderers with a first-frame signal also have to report ready.
+    let secondFrame = 0
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        onClockTrialPresentation(reduceMotion ? "still" : "playing")
+      })
+    })
+    return () => {
+      cancelAnimationFrame(firstFrame)
+      cancelAnimationFrame(secondFrame)
+    }
+  }, [BackgroundComponent, effectReady, loadStatus, onClockTrialPresentation, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
+
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.
   const handleRenderReadyChange = useCallback((ready: boolean) => {

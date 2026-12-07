@@ -1641,6 +1641,10 @@ export function RunningTimer({
     background: BackgroundDefinition
     mode: "locked" | "keep-permanently"
   } | null>(null)
+  const endClockTrial = useCallback(() => {
+    setAcquisition(null)
+    setActivePanel(null)
+  }, [setAcquisition, setActivePanel])
   const [visualHintMessage, setVisualHintMessage] = useState<string | null>(null)
   const [backgroundCategoryFilter, setBackgroundCategoryFilter] = useState<BackgroundVisualCategory>("all")
   const [savedBackgroundIds, setSavedBackgroundIds] = useState<BackgroundId[]>([])
@@ -14225,6 +14229,9 @@ export function RunningTimer({
           background={acquisition?.background ?? null}
           mode={acquisition?.mode ?? "locked"}
           open={Boolean(acquisition)}
+          onClockTrialEnd={mode.context === "clock" && isClockMode ? endClockTrial : undefined}
+          clockTrialEligible={mode.context === "clock" && isClockMode && acquisition?.mode === "locked"
+            && !userCanUseBackground(acquisition.background, effectiveBackgroundAccess)}
           onOpenChange={(open) => {
             if (!open) setAcquisition(null)
           }}
