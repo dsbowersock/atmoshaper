@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 6 Clock background performance integration
+
+[Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) addresses the 84-background Clock review, pre-acquisition live trials, picker comparison, and compatibility guidance. The catalog baseline assigns every enabled ID to a renderer review. The guest and signed-in Interstellar trial passes desktop and mobile browser checks. Both paths currently use the 30-second window from readiness. [Clock performance plan](superpowers/plans/2026-12-06-clock-background-performance.md) · [Catalog baseline](audits/2026-12-06-clock-background-baseline.md)
+
+Development candidates improved Equalizer and Roaming Sweep on the Galaxy Note 8. Physical traces still show freezes and sustained motion acceptance remains pending. Temporal correction for Descent preserves the intended speed when rendering misses frames. Starlight and Bubbles require more work to reduce load while preserving their visuals. The Android 16 emulator passed eight installed Clock checks in airplane mode. The Moto X Pure Edition and a newer physical reference have not been measured in this implementation. [Equalizer audit](audits/2026-12-07-clock-equalizer-candidate.md) · [Bubbles and Roaming Sweep audit](audits/2026-12-07-clock-bubbles-roaming-sweep.md) · [Descent and Starlight audit](audits/2026-12-07-clock-descent-starlight.md)
+
 ## PR #237 release scope and review follow-ups
 
 PR #237 includes the accepted Instagram profile-link route for #234. Desktop and mobile verified the copied link, service selection, current availability and terms, and Calendar source attribution. Outlook #231 passed on the approved isolated calendar. Apple #232, Google #233, and outside assisted booking #236 remain open under #178 and can proceed after the PR. Publishing a customer-facing social link uses the separately approved live destination. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237) · [Release scope](superpowers/plans/2026-12-03-spec-178-integration.md#pr-237-release-scope-and-final-review)

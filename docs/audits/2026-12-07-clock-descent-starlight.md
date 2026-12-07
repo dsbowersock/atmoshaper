@@ -4,7 +4,7 @@ Issue [#250](https://github.com/dsbowersock/atmoshaper/issues/250) covers Descen
 
 ## Descent
 
-Descent now advances its rings with elapsed animation time at the original 60 Hz speed. The particles keep their original 60 Hz movement and respawn sequence, with interpolation between ticks when the display presents faster. A delayed callback advances the scene without drawing the missed frames. A pause or resize starts a fresh timing interval. The existing Canvas renderer, color controls, ring and line counts, glow and scanlines remain in use.
+Descent now advances its rings with elapsed animation time at the original 60 Hz speed. The particles keep their original 60 Hz movement and respawn order across ordinary missed frames, with interpolation between ticks on faster displays. A delayed callback advances the scene without drawing the missed frames. When catch-up exceeds twice the particle area height plus one reference tick, the renderer reseeds the particles instead of replaying time past the slowest particle’s scene traversal. This bounds the recovery work after a multi-second stall. Ring phase continues from elapsed time. A pause or resize starts a fresh timing interval. The existing Canvas renderer, color controls, ring and line counts, glow and scanlines remain in use.
 
 The controlled browser test reproduced the original callback-dependent speed on desktop and mobile Chromium. The corrected ring moved 0.1% of its starting radius during a 16.67 ms step, 0.05% during an 8.33 ms step and 1% during a single 166.67 ms gap. Default and demanding Canvas PNGs matched byte for byte at frames 1, 10 and 45 of a controlled 60 Hz sequence with the same particle seed. The demanding scenario sets 96 lines, 96 discs and custom stroke and particle colors.
 
@@ -36,3 +36,21 @@ Each row is a separate roughly 3.6-second sample in fresh headless Chromium 148.
 Use the development fixture at `/dev/clock/background-performance` with `effect=massage-lab-hole` or `effect=massage-lab-light-speed`. Select `variant=baseline` or `variant=candidate`, and `settings=default` or `settings=custom`. Starlight also accepts `variant=shadow-control` for cost isolation.
 
 Repeat the paired captures in comparable thermal and fullscreen conditions on the Galaxy Note 8, the Moto X Pure Edition where its browser can load Clock, and a newer Android reference. Include the normal web Clock and applicable installed and packaged WebView paths. Verify sustained motion at the intended rate, matched appearance in motion and preservation of saved settings. The elapsed-time change alone does not establish the 30 fps floor for Descent. Neither Canvas effect has completed physical acceptance on this source.
+
+## Galaxy Note 8 presentation comparison
+
+Tested Android 9 and Chrome 119 at 846 × 412 CSS pixels, device pixel ratio 3.5, with Battery Saver off and USB power connected. Each result is a short 6.5-second trace of the corresponding development renderer fixture in settled landscape fullscreen. Gaps are between Chrome `Display::FrameDisplayed` events.
+
+| Scene and settings | Variant | Gaps | Median (ms) | p95 (ms) | Longest (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Descent default | Fixed increment | 79 | 83.46 | 116.91 | 250.47 |
+| Descent default | Elapsed time | 82 | 66.83 | 100.20 | 217.07 |
+| Descent custom | Fixed increment | 83 | 66.83 | 116.91 | 233.82 |
+| Descent custom | Elapsed time | 80 | 66.83 | 133.63 | 200.39 |
+| Starlight default | Existing | 26 | 250.40 | 283.80 | 300.48 |
+| Starlight default | Cached backdrop | 25 | 250.41 | 283.78 | 283.81 |
+| Starlight custom | Existing | 21 | 283.90 | 333.95 | 367.32 |
+| Starlight custom | Cached backdrop | 21 | 283.84 | 317.30 | 367.29 |
+| Starlight default | No-ray-shadow control | 210 | 33.40 | 33.45 | 133.60 |
+
+Descent retains its elapsed-time correction to address visible speed under dropped frames. The Note 8 measurements show mixed pacing changes, and the longer gaps remain above the target. Starlight’s cache left median presentation gaps effectively unchanged. Removing the ray shadow confirmed a large cost attributable to the shadow, and the variant changes approved glow. The existing Starlight renderer stays selected in the normal Clock. These runs leave physical matched visuals, longer sessions, and a newer device pending.

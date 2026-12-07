@@ -38,6 +38,7 @@ import { getTwistedCubesBackgroundOptionsFromChimerSettings, toTwistedCubesChime
 import { getStaticGradientBackgroundOptionsFromChimerSettings, toStaticGradientChimerSettingsPatch } from "@/lib/static-gradient-background"
 import { MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_MAX, MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_MIN, MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_STEP, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_MAX, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_MIN, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_STEP, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_MAX, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_MIN, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_STEP, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_MAX, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_MIN, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_STEP, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_MAX, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_MIN, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_STEP, MASSAGE_LAB_WAVES_DISPLAY_SPEED_MAX, MASSAGE_LAB_WAVES_DISPLAY_SPEED_MIN, MASSAGE_LAB_WAVES_DISPLAY_SPEED_STEP, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_MAX, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_MIN, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_STEP, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_MAX, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_MIN, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_STEP, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_MAX, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_MIN, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_STEP, MASSAGE_LAB_HACKER_DISPLAY_SPEED_MAX, MASSAGE_LAB_HACKER_DISPLAY_SPEED_MIN, MASSAGE_LAB_HACKER_DISPLAY_SPEED_STEP, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_MAX, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_MIN, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_STEP, getMassageLabAstralFlowDisplaySpeed, getMassageLabAstralFlowSourceSpeed, getMassageLabDeepSpaceNebulaDisplaySpeed, getMassageLabDeepSpaceNebulaSourceSpeed, getMassageLabGridBloomDisplaySpeed, getMassageLabGridBloomSourceSpeed, getMassageLabChromeFlowDisplayFlowSpeed, getMassageLabChromeFlowDisplayTimeScale, getMassageLabChromeFlowSourceFlowSpeed, getMassageLabChromeFlowSourceTimeScale, getMassageLabCatalogChromeFlowDisplaySpeed, getMassageLabCatalogChromeFlowSourceSpeed, getMassageLabWaveCurrentDisplaySpeed, getMassageLabWaveCurrentSourceSpeed, getMassageLabSynthesisDisplaySpeed, getMassageLabSynthesisSourceSpeed, getMassageLabNovatrixDisplayAmplitude, getMassageLabNovatrixDisplaySpeed, getMassageLabNovatrixSourceAmplitude, getMassageLabNovatrixSourceSpeed, getMassageLabMatrixRainDisplaySpeed, getMassageLabMatrixRainSourceSpeed, getMassageLab3DGlobeScaleDisplayPercent, getMassageLab3DGlobeScaleFromDisplayPercent, getMassageLabShapeGridSpeedDisplayPercent, getMassageLabShapeGridSpeedFromDisplayPercent, getMassageLabPhotonBeamDisplaySpeed, getMassageLabPhotonBeamSourceSpeed, type MassageLabPrismAnimationType, type MassageLabLightPillarBlendMode, type MassageLabFloatingLinesBlendMode, type MassageLabSideRaysOrigin, type MassageLabLightRaysOrigin, type MassageLabPixelBlastVariant, type MassageLabPlasmaDirection, type MassageLabGradientBlindsBlendMode, type MassageLabGradientBlindsShineDirection, type MassageLabGridScanDirection, type MassageLabGridScanLineStyle, type MassageLabPixelSnowVariant, type MassageLabPrismaticBurstAnimationType, type MassageLabPrismaticBurstMixBlendMode, type MassageLabLightPillarQuality, type ChimerSettings } from "./set-timer"
 import styles from "./running-timer.module.css"
+import { ClockBackgroundTrialFaceContext } from "@/components/backgrounds/ClockBackgroundTrialFace"
 import { CurrentTimeDisplay } from "./current-time-display"
 import { GridMotionMantraEditor } from "./grid-motion-mantra-editor"
 import { ImmersivePanelShell, type ImmersivePanelId } from "./immersive-panel-shell"
@@ -1621,7 +1622,8 @@ export function RunningTimer({
   // Background is an opaque full-screen modal, so retain no hidden canvas/WebGL
   // renderer beneath it. The selected ID and all render settings remain in this
   // parent and are passed unchanged when closing remounts the host.
-  const shouldSuspendCoveredLiveBackground = activePanel === "background"
+  const [clockTrialVisible, setClockTrialVisible] = useState(false)
+  const shouldSuspendCoveredLiveBackground = activePanel === "background" || clockTrialVisible
   const astralFlowDisplaySpeed = getMassageLabAstralFlowDisplaySpeed(massageLabAstralFlowSpeed)
   const deepSpaceNebulaDisplaySpeed = getMassageLabDeepSpaceNebulaDisplaySpeed(massageLabDeepSpaceNebulaSpeed)
   const gridBloomDisplaySpeed = getMassageLabGridBloomDisplaySpeed(massageLabGridBloomSpeed)
@@ -12718,7 +12720,19 @@ export function RunningTimer({
   )
   const selectedRoleLabels = useMemo(() => (selectedPaletteAdapter?.status === "supported" ? Object.fromEntries(selectedPaletteAdapter.roles.map((role) => [role.id, role.label])) : {}), [selectedPaletteAdapter])
 
+  const trialFace = isClockMode && mode.context === "clock" ? {
+    currentTime,
+    fontFamily: clockFontFamily,
+    onTrialVisibilityChange: setClockTrialVisible,
+    style: {
+      ...containerStyle,
+      fontFamily: getClockFontStack(clockFontFamily),
+      color: resolvedCurrentTimeDisplayColor,
+    },
+  } : null
+
   return (
+    <ClockBackgroundTrialFaceContext.Provider value={trialFace}>
     <section className={`${styles.container} ${isClockMode ? styles.clockMode : ""} ${isAlerting ? styles.alerting : ""}`} aria-label={mode.context === "musicVisualizer" ? "Music visualizer" : isClockMode ? "Chimer clock" : "Running Chimer timer"} style={containerStyle} data-immersive-stage>
       {shouldRenderLiveBackground && !shouldSuspendCoveredLiveBackground && (
         <BackgroundHost
@@ -14202,7 +14216,7 @@ export function RunningTimer({
                   selectedId={movingBackgroundEnabled ? backgroundId : null}
                   access={effectiveBackgroundAccess}
                   savedIds={savedBackgroundIds}
-                  active={activePanel === "background"}
+                  active={activePanel === "background" && !clockTrialVisible}
                   compareLiveClockPicker={compareLiveClockPicker && mode.context === "clock" && isClockMode}
                   livePreviewCovered={Boolean(acquisition)}
                   onNavigate={() => triggerHapticFeedback(hapticsEnabled)}
@@ -14291,5 +14305,6 @@ export function RunningTimer({
         </div>
       </div>
     </section>
+    </ClockBackgroundTrialFaceContext.Provider>
   )
 }

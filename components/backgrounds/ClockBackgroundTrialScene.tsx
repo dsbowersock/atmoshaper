@@ -1,8 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { BackgroundHost, type ClockTrialPresentation } from "@/components/backgrounds/BackgroundHost"
 import type { BackgroundDefinition, BackgroundAccessSnapshot } from "@/components/backgrounds/backgroundRegistry"
+import { ClockBackgroundTrialFace } from "@/components/backgrounds/ClockBackgroundTrialFace"
+import { clockTrialOptions } from "@/components/backgrounds/clock-background-trial-options"
+import { DEFAULT_BACKGROUND_PALETTE_STATE } from "@/lib/background-palette.js"
 import { Button } from "@/components/ui/button"
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog"
 
@@ -12,7 +15,24 @@ const TRIAL_DURATION_MS = 30_000
 const TRIAL_LOAD_TIMEOUT_MS = 15_000
 const TRIAL_RENDER_ACCESS: BackgroundAccessSnapshot = { featureKeys: [], ownedBackgroundIds: [] }
 
-/** Shows one renderer with its source defaults and expires from its first presentation. */
+class TrialRendererBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onFailure()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+/** Owns all preview settings in this scene. Closing it disposes the transient
+ * renderer and restores source defaults for the next trial. */
 export function ClockBackgroundTrialScene({
   background,
   onEnd,
@@ -23,6 +43,27 @@ export function ClockBackgroundTrialScene({
   const [presentation, setPresentation] = useState<ClockTrialPresentation | "loading">("loading")
   const [deadline, setDeadline] = useState<number | null>(null)
   const endButton = useRef<HTMLButtonElement>(null)
+  const options = clockTrialOptions[background.id]
+  const [first, setFirst] = useState(options?.first.defaultValue ?? 0)
+  const [second, setSecond] = useState(options?.second.defaultValue ?? 0)
+  const [primaryColor, setPrimaryColor] = useState<string | null>(null)
+  const paletteAdapter = background.paletteAdapter
+  const canTryColor = paletteAdapter?.status === "supported" && paletteAdapter.supportsHarmony
+  const backgroundPalette = canTryColor && primaryColor
+    ? { palette: { ...DEFAULT_BACKGROUND_PALETTE_STATE, mode: "harmony", primaryColor }, mapping: {} }
+    : null
+  const controls = options
+    ? [
+        { ...options.first, value: first, setValue: setFirst },
+        { ...options.second, value: second, setValue: setSecond },
+      ]
+    : []
+
+  const reset = () => {
+    setFirst(options?.first.defaultValue ?? 0)
+    setSecond(options?.second.defaultValue ?? 0)
+    setPrimaryColor(null)
+  }
 
   const handlePresentation = useCallback((next: ClockTrialPresentation) => {
     setPresentation(next)
@@ -51,33 +92,71 @@ export function ClockBackgroundTrialScene({
   const status = {
     loading: "Loading preview…",
     playing: "Preview playing",
+    open: "Preview open",
     still: "Still preview",
     unavailable: "Live preview unavailable",
   }[presentation]
 
   return (
     <div className="relative isolate h-full min-h-0 w-full overflow-hidden bg-black text-white">
-      {presentation !== "unavailable" && (
-        <BackgroundHost
-          selectedId={background.id}
-          access={TRIAL_RENDER_ACCESS}
-          category="clock"
-          className="absolute inset-0"
-          testId="clock-trial-background"
-          onClockTrialPresentation={handlePresentation}
-        />
+      {presentation === "unavailable" ? (
+        <div aria-hidden="true" className="absolute inset-0" style={background.fallbackStyle} />
+      ) : (
+        <TrialRendererBoundary onFailure={() => handlePresentation("unavailable")}>
+          <BackgroundHost
+            selectedId={background.id}
+            access={TRIAL_RENDER_ACCESS}
+            category="clock"
+            className="absolute inset-0"
+            testId="clock-trial-background"
+            onClockTrialPresentation={handlePresentation}
+            backgroundPalette={backgroundPalette}
+            {...options?.rendererProps(first, second)}
+          />
+        </TrialRendererBoundary>
       )}
-      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 bg-black/75 p-4">
-        <div>
-          <DialogTitle>Preview {background.label}</DialogTitle>
-          <DialogDescription className="sr-only">
-            Fullscreen Clock background preview. The preview ends after 30 seconds of playback.
-          </DialogDescription>
-          <p role="status" className="mt-1 text-sm">{status}</p>
+      <ClockBackgroundTrialFace />
+      <div className="absolute inset-x-0 bottom-0 grid max-h-[62dvh] gap-3 overflow-y-auto bg-black/80 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <DialogTitle>Preview {background.label}</DialogTitle>
+            <DialogDescription className="sr-only">
+              Fullscreen Clock background preview. Settings are temporary. The trial lasts up to 30 seconds once it opens.
+            </DialogDescription>
+            <p role="status" className="mt-1 text-sm">{status}</p>
+          </div>
+          <Button ref={endButton} type="button" variant="secondary" onClick={onEnd}>
+            End preview
+          </Button>
         </div>
-        <Button ref={endButton} type="button" variant="secondary" onClick={onEnd}>
-          End preview
-        </Button>
+        {presentation !== "loading" && presentation !== "unavailable" && (controls.length > 0 || canTryColor) && (
+          <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/25 pt-2">
+            <legend className="sr-only">Temporary preview settings</legend>
+            {controls.map(({ label, value, min, max, step, setValue }) => (
+              <label key={label} className="grid min-w-28 flex-1 gap-1 text-sm sm:flex-none">
+                <span>{label} <span className="tabular-nums" aria-hidden="true">{value}</span></span>
+                <input type="range" aria-label={label} min={min} max={max} step={step} value={value}
+                  onChange={(event) => setValue(Number(event.currentTarget.value))}
+                />
+              </label>
+            ))}
+            {canTryColor && (
+              <label className="flex items-center gap-2 text-sm">
+                Theme color
+                <input type="color" value={primaryColor ?? DEFAULT_BACKGROUND_PALETTE_STATE.primaryColor}
+                  onChange={(event) => setPrimaryColor(event.currentTarget.value)}
+                />
+              </label>
+            )}
+            {options && (
+              <Button type="button" size="sm" variant="secondary" onClick={() => {
+                setFirst(options.first.exampleValue)
+                setSecond(options.second.exampleValue)
+              }}>{options.example}</Button>
+            )}
+            <Button type="button" size="sm" variant="secondary" onClick={reset}>Reset to defaults</Button>
+          </fieldset>
+        )}
       </div>
     </div>
   )

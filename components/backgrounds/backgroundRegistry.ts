@@ -2204,7 +2204,6 @@ export function findBackgroundDefinition(id: unknown) {
 
 /** A trial can resolve one enabled premium Clock renderer without changing account access. */
 export function getClockTrialBackground(id: unknown) {
-  if (id !== "massage-lab-aurora") return undefined
   const entry = findBackgroundDefinition(id)
   return entry?.enabled && entry.requiresSubscription && entry.category.includes("clock") && entry.component
     ? entry

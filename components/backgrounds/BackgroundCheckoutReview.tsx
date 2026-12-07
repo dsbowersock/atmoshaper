@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
+import { getClockTrialBackground } from "@/components/backgrounds/backgroundRegistry"
+import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -54,6 +57,7 @@ export function BackgroundCheckoutReview({
   const [consentAccepted, setConsentAccepted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(open)
   const documents = useMemo(
     () => requiredLegalDocumentsForEvent("digital-purchase"),
     [],
@@ -63,11 +67,9 @@ export function BackgroundCheckoutReview({
   const canSubmit = collectionOffer
     ? collectionOffer.revision === state.snapshot?.collectionOffer?.revision
     : Boolean(cart?.items.length)
-  const returnPath = currentBackgroundReturnPath(
-    pathname,
-    searchParams.get("source"),
-    searchParams.get("returnTo"),
-  )
+  const source = searchParams.get("source")
+  const returnPath = currentBackgroundReturnPath(pathname, source, searchParams.get("returnTo"))
+  const clockTrialAvailable = pathname === "/clock" && source !== "music"
 
   useEffect(() => {
     if (!open) return
@@ -109,14 +111,31 @@ export function BackgroundCheckoutReview({
     }
   }
 
+  const renderTrialButton = (backgroundId: string, label: string) => {
+    const background = clockTrialAvailable ? getClockTrialBackground(backgroundId) : undefined
+    return background ? (
+      <Button type="button" variant="outline" size="sm" disabled={submitting}
+        aria-label={`Try ${label} fullscreen preview`}
+        data-clock-trial-start={backgroundId}
+        onClick={(event) => startTrial(background, event)}
+      >Try fullscreen preview</Button>
+    ) : null
+  }
+
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => {
-      if (!submitting) onOpenChange(nextOpen)
+      if (activeTrial) endTrial()
+      else if (!submitting) onOpenChange(nextOpen)
     }}>
       <DialogContent
+        ref={attachDialog}
+        reserveMusicRail={!activeTrial}
         overlayClassName="z-[10040]"
-        className="z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"
+        className={activeTrial
+          ? CLOCK_TRIAL_DIALOG_CLASS
+          : "z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"}
       >
+        {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
           <DialogTitle>{collectionOffer ? "Review permanent background collection" : "Review checkout"}</DialogTitle>
           <DialogDescription>
@@ -128,11 +147,17 @@ export function BackgroundCheckoutReview({
 
         <ul className="grid gap-2" aria-label="Backgrounds in checkout">
           {collectionOffer ? collectionOffer.backgrounds.map(({ id, label }) => (
-            <li key={id} className="rounded-md border p-3 text-sm">{label}</li>
+            <li key={id} className={clockTrialAvailable
+              ? "flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm"
+              : "rounded-md border p-3 text-sm"}>
+              <span>{label}</span>
+              {renderTrialButton(id, label)}
+            </li>
           )) : cart?.items.map((item) => (
-            <li key={item.productKey} className="flex justify-between gap-3 rounded-md border p-3 text-sm">
+            <li key={item.productKey} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
               <span>{item.displayName}</span>
               <span>{formatCommerceAmount(item.unitAmount, item.currency)}</span>
+              {renderTrialButton(item.productKey, item.displayName)}
             </li>
           ))}
         </ul>
@@ -200,6 +225,7 @@ export function BackgroundCheckoutReview({
             {submitting ? "Opening secure Checkout..." : "Continue to Checkout"}
           </Button>
         </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
   )

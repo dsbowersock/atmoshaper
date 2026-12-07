@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { getClockTrialBackground, type BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
+import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { BackgroundCreditConfirmationDialog } from "@/components/backgrounds/BackgroundCreditConfirmationDialog"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
@@ -47,9 +48,8 @@ export function BackgroundAcquisitionDialog({
   const { state, addToCart, signedIn, backgroundPurchasesAvailable } = useBackgroundCommerce()
   const [confirmingCredit, setConfirmingCredit] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
-  const [trialActive, setTrialActive] = useState(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const fullscreenAttempt = useRef<{ element: HTMLDivElement; entered: boolean } | null>(null)
+  const acquisitionOpen = open && !confirmingCredit
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(acquisitionOpen, onClockTrialEnd)
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const snapshot = state.snapshot
   const creditBalance = snapshot?.creditBalance
@@ -60,71 +60,23 @@ export function BackgroundAcquisitionDialog({
     item.productKey === background.id
   )))
 
-  const releaseTrialFullscreen = useCallback(() => {
-    const attempt = fullscreenAttempt.current
-    fullscreenAttempt.current = null
-    if (attempt && document.fullscreenElement === attempt.element) {
-      void document.exitFullscreen().catch(() => {})
-    }
-  }, [])
-
-  const endTrial = useCallback(() => {
-    releaseTrialFullscreen()
-    setTrialActive(false)
-    onClockTrialEnd?.()
-  }, [onClockTrialEnd, releaseTrialFullscreen])
-
-  useEffect(() => {
-    if (!onClockTrialEnd) return
-
-    const handleFullscreenChange = () => {
-      const attempt = fullscreenAttempt.current
-      if (!attempt) return
-      if (document.fullscreenElement === attempt.element) {
-        attempt.entered = true
-      } else if (attempt.entered) {
-        endTrial()
-      }
-    }
-    document.addEventListener("fullscreenchange", handleFullscreenChange)
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange)
-  }, [endTrial, onClockTrialEnd])
-
-  useEffect(() => releaseTrialFullscreen, [releaseTrialFullscreen])
-
   useEffect(() => {
     if (open) setErrorMessage("")
   }, [background, open])
 
   useEffect(() => {
-    if (trialActive) return
+    if (activeTrial) return
     if (!open || !owned || !background) return
     setConfirmingCredit(false)
     onOpenChange(false)
     onAcquired(background)
-  }, [background, onAcquired, onOpenChange, open, owned, trialActive])
+  }, [background, onAcquired, onOpenChange, open, owned, activeTrial])
 
   if (!background) return null
   const adding = state.pendingAction?.action === "add-to-cart"
-  const canTry = Boolean(onClockTrialEnd && clockTrialEligible && pathname === "/clock" && mode === "locked" && !owned
-    && getClockTrialBackground(background.id))
-
-  const startTrial = () => {
-    if (!canTry) return
-    setTrialActive(true)
-    const element = dialogRef.current
-    if (!element?.requestFullscreen) return
-
-    // Request fullscreen in this click's activation. The viewport-filling
-    // dialog also works when the browser declines native fullscreen.
-    const attempt = { element, entered: false }
-    fullscreenAttempt.current = attempt
-    void element.requestFullscreen().then(() => {
-      if (fullscreenAttempt.current !== attempt && document.fullscreenElement === element) {
-        void document.exitFullscreen().catch(() => {})
-      }
-    }).catch(() => {})
-  }
+  const trialOption = onClockTrialEnd && clockTrialEligible && pathname === "/clock" && mode === "locked" && !owned
+    ? getClockTrialBackground(background.id)
+    : undefined
 
   const buy = async () => {
     if (!purchasesAvailable) return
@@ -147,16 +99,14 @@ export function BackgroundAcquisitionDialog({
   // credit or fixed $1 purchase; locked mode presents the initial access choices.
   return (
     <>
-      <Dialog open={open && !confirmingCredit} onOpenChange={trialActive ? endTrial : onOpenChange}>
+      <Dialog open={acquisitionOpen} onOpenChange={activeTrial ? endTrial : onOpenChange}>
         <DialogContent
-          ref={dialogRef}
-          reserveMusicRail={!trialActive}
+          ref={attachDialog}
+          reserveMusicRail={!activeTrial}
           overlayClassName="z-[10040]"
-          className={trialActive
-            ? "inset-0 z-[10041] h-dvh max-w-none translate-x-0 translate-y-0 border-0 p-0 sm:rounded-none data-[state=open]:animate-none data-[state=closed]:animate-none [&>button:last-child]:hidden"
-            : "z-[10041]"}
+          className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
         >
-          {trialActive ? <ClockBackgroundTrialScene background={background} onEnd={endTrial} /> : (
+          {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : (
             <>
               <DialogHeader>
                 <DialogTitle>{mode === "keep-permanently" ? `Keep ${background.label} permanently` : `Unlock ${background.label}`}</DialogTitle>
@@ -170,8 +120,8 @@ export function BackgroundAcquisitionDialog({
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-3">
-                {canTry ? (
-                  <Button type="button" variant="outline" onClick={startTrial}>Try fullscreen preview</Button>
+                {trialOption ? (
+                  <Button type="button" variant="outline" onClick={(event) => startTrial(trialOption, event)}>Try fullscreen preview</Button>
                 ) : null}
                 <Button
                   type="button"
@@ -234,6 +184,7 @@ export function BackgroundAcquisitionDialog({
       <BackgroundCreditConfirmationDialog
         background={background}
         open={confirmingCredit}
+        clockTrialBackground={trialOption}
         onOpenChange={setConfirmingCredit}
         onAcquired={onAcquired}
       />

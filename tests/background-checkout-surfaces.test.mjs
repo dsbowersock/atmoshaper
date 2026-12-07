@@ -174,6 +174,11 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
         },
       }),
     },
+    "@/components/backgrounds/backgroundRegistry": { getClockTrialBackground: () => undefined },
+    "@/components/backgrounds/use-clock-background-trial": {
+      useClockBackgroundTrial: () => ({ background: null }),
+    },
+    "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: Div },
     "@/components/ui/button": { Button: passThroughElement("button") },
     "@/components/ui/dialog": {
       Dialog: Div,
