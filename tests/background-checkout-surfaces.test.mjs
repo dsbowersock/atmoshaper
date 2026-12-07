@@ -179,6 +179,7 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
       useClockBackgroundTrial: () => ({ background: null }),
     },
     "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: Div },
+    "@/components/backgrounds/ClockBackgroundCompatibility": { ClockBackgroundPurchaseNotice: Div },
     "@/components/ui/button": { Button: passThroughElement("button") },
     "@/components/ui/dialog": {
       Dialog: Div,

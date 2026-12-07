@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
 import {
@@ -66,7 +67,7 @@ export function BackgroundCreditConfirmationDialog({
         ref={attachDialog}
         reserveMusicRail={!activeTrial}
         overlayClassName="z-[10040]"
-        className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
+        className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"}
       >
         {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
@@ -77,6 +78,11 @@ export function BackgroundCreditConfirmationDialog({
             and this choice cannot be swapped for another background.
           </DialogDescription>
         </DialogHeader>
+        <ClockBackgroundPurchaseNotice
+          backgrounds={[background]}
+          canTry={Boolean(clockTrialBackground)}
+          continuation="You can still use a credit for another device."
+        />
         {clockTrialBackground && (
           <Button type="button" variant="outline" disabled={pending}
             data-clock-trial-start={clockTrialBackground.id}

@@ -1,0 +1,72 @@
+import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
+
+const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
+
+// These four current renderers showed frame gaps in short renderer-only tests.
+// Equalizer was measured separately in the fullscreen Clock itself. See the
+// December 7 Equalizer, Bubbles/Roaming Sweep and Descent/Starlight audits.
+const isolatedNote8Limitations: ReadonlySet<string> = new Set<BackgroundId>([
+  "massage-lab-bubble",
+  "massage-lab-background-beams",
+  "massage-lab-hole",
+  "massage-lab-light-speed",
+])
+
+type ReviewedBackground = { id: string, label: string }
+
+/** Returns a public observation only for the tested renderer and environment. */
+function getObservedLimitation({ id, label }: ReviewedBackground) {
+  if (id === "massage-lab-aurora-bars") {
+    return `${label} motion repeatedly stalled in short fullscreen web Clock tests on the ${NOTE_8_BROWSER}.`
+  }
+  if (isolatedNote8Limitations.has(id)) {
+    return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
+  }
+  return null
+}
+
+/** Explains the installation floor and how to check an unverified browser setup. */
+export function ClockAndroidCompatibilityGuide() {
+  return (
+    <details className="mx-3 text-xs">
+      <summary className="cursor-pointer py-1 font-medium">Android compatibility</summary>
+      <div className="grid max-h-[30dvh] gap-1 overflow-y-auto pb-2 text-white/80">
+        <p>The AtmoShaper Android app requires Android 9 or later.</p>
+        <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. Browser compatibility below Android 9 is unverified. The web app targets Chrome 111 and later.</p>
+        <p>Sustained motion is still being tested on Android. Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
+      </div>
+    </details>
+  )
+}
+
+/** Discloses observations about the items under review without changing access or consent. */
+export function ClockBackgroundPurchaseNotice({
+  backgrounds,
+  canTry,
+  continuation,
+}: {
+  backgrounds: readonly ReviewedBackground[]
+  canTry: boolean
+  continuation: string
+}) {
+  const limitations = backgrounds.flatMap((background) => {
+    const text = getObservedLimitation(background)
+    return text ? [{ id: background.id, text }] : []
+  })
+  if (limitations.length === 0 && !canTry) return null
+
+  return (
+    <div className="grid gap-2 text-sm">
+      {limitations.length > 0 && (
+        <section aria-label="Observed Android browser limitations" className="grid gap-1 rounded-md border border-border p-3">
+          <p className="font-medium">Observed Android browser limitations</p>
+          {limitations.map(({ id, text }) => <p key={id}>{text}</p>)}
+          <p>{continuation}</p>
+        </section>
+      )}
+      {canTry && (
+        <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. Try a fullscreen preview on the device you plan to use.</p>
+      )}
+    </div>
+  )
+}
