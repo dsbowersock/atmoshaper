@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 6 Clock release-candidate verification
+
+The renderer audits account for all enabled Clock backgrounds when the focused investigations and renderer-family reviews are combined. The release-candidate Note 8 replay mounted and sampled all 84 defaults in fullscreen, with context-event monitoring attached in every case. Seventy-one exceeded the 40 ms callback screening threshold. No context-loss or creation-error events were reported in the short replay. The original fullscreen Clock was restored. [Release-candidate Note 8 audit](audits/2026-12-07-note8-clock-release-candidate.md)
+
+Recorded previews remain the Clock picker default. It retains 82 recordings and two stills and honors the OS reduced-motion setting. Before acquisition, the Clock shows relevant Note 8 limitations and leaves purchase available for another device. Fullscreen trials use the shared Clock controls and start their 30-second window after the eligible renderer can present. Both guest and signed-in trials currently share that duration. Canvas and WebGL effects without an established readiness signal keep their recorded or still previews. [Picker rollout](audits/2026-12-07-clock-picker-rollout.md) · [Trial verification](superpowers/plans/2026-12-07-clock-background-trial-settings-259.md)
+
+[PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft. Sustained physical Clock acceptance includes the unresolved Note 8 render stalls, the Moto X Pure Edition below-Android-9 browser test, and a newer physical Android reference. Installed premium WebView coverage and exact-head verification are also open. [Acceptance audit](audits/2026-12-07-clock-release-candidate-261.md) · [Android delivery audit](audits/2026-12-07-clock-catalog-delivery.md)
+
 ## December 6 Clock background performance integration
 
 [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) addresses the 84-background Clock review, pre-acquisition live trials, picker comparison, and compatibility guidance. The catalog baseline assigns every enabled ID to a renderer review. The guest and signed-in Interstellar trial passes desktop and mobile browser checks. Both paths currently use the 30-second window from readiness. [Clock performance plan](superpowers/plans/2026-12-06-clock-background-performance.md) · [Catalog baseline](audits/2026-12-06-clock-background-baseline.md)

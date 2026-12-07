@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-06 — Clock release-candidate replay and reviewed trial corrections
+
+The second matched fullscreen Note 8 run covered 84 defaults on application source `d0152457`. All 84 emitted samples and had the context observer attached. Seventy-one exceeded 40 ms at p95 for callback gaps. The owner’s original Clock was restored in fullscreen. Equalizer’s demanding development candidate ran continuously for eight minutes. Its 90-second and eight-minute presentation samples had similar cadence and six gaps over 40 ms each. [Note 8 release replay](audits/2026-12-07-note8-clock-release-candidate.md) · [Equalizer audit](audits/2026-12-07-clock-equalizer-candidate.md)
+
+The integration retains recorded picker assets, respects system motion settings, and covers individual, credit and collection acquisition with compatibility guidance. Review corrections supply the Clock face to global checkout trials, require real readiness for eligible Canvas and WebGL trials, and use the shared range and color controls. Android, safety and access claims remain tied to the observed device and fixture. [Integration PR](https://github.com/dsbowersock/atmoshaper/pull/262) · [Acceptance audit](audits/2026-12-07-clock-release-candidate-261.md)
+
 ## 2026-12-07 — Web Clock below Android 9
 
 Verified the APK minimum and the pinned Next.js browser targets for #255. Prepared the regular Clock acceptance run for startup, controls, fullscreen, and sustained CSS/DOM, Canvas, and WebGL rendering. The Moto X Pure Edition was unavailable and its physical acceptance is pending. [Web Clock acceptance record](audits/2026-12-07-clock-web-below-android-9.md)
