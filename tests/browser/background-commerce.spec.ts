@@ -645,13 +645,70 @@ test("Clock keeps acquisition available when a WebGL background lacks trial read
 
   await openClockBackground(page)
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, "massage-lab-lightning")
-  await panel.getByRole("button", { name: "Unlock Electric Storm background" }).click()
-  const acquisition = page.getByRole("dialog", { name: "Unlock Electric Storm" })
+  await centerPremium(page, "massage-lab-faulty-terminal")
+  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Scanline" })
   await expect(acquisition).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Try fullscreen preview" })).toHaveCount(0)
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
+})
+
+test("Electric Storm Clock trial invalidates playback after compact and visible resizes", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 560, height: 650 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    // Use the supported dialog fallback so the browser can resize the trial.
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
+    })
+    const probe = { holdFence: false, heldWaits: 0 }
+    Object.assign(window, { electricTrialProbe: probe })
+    const wait = WebGL2RenderingContext.prototype.clientWaitSync
+    WebGL2RenderingContext.prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
+      if (probe.holdFence && this.canvas instanceof HTMLCanvasElement
+        && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+        probe.heldWaits += 1
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(wait, this, args)
+    }
+  })
+
+  await openClockBackground(page)
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-lightning")
+  await panel.getByRole("button", { name: "Unlock Electric Storm background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Electric Storm" })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Electric Storm" })
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await page.clock.fastForward(8_000)
+  await page.setViewportSize({ width: 320, height: 650 })
+  await expect(status).toHaveText("Recovering preview…")
+
+  await page.setViewportSize({ width: 500, height: 650 })
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+
+  const setHoldFence = (holdFence: boolean) => page.evaluate((hold) => {
+    const probe = Reflect.get(window, "electricTrialProbe")
+    probe.holdFence = hold
+  }, holdFence)
+  await setHoldFence(true)
+  await page.setViewportSize({ width: 500, height: 710 })
+  await expect(status).toHaveText("Recovering preview…")
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
+  await setHoldFence(false)
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+
+  await page.clock.fastForward(22_300)
+  await expect(preview).toHaveCount(0)
 })
 
 for (const denyFloatTarget of [false, true]) {

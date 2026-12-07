@@ -172,10 +172,13 @@ export default function MassageLabLightningBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
-    // An elapsed frame still has to contain a visible bolt after alpha blending.
-    const trialObserver = trialGl && onRenderReadyChange
-      ? observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }), onRenderReadyChange)
-      : null
+    let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
+
+    // A blank frame or resized buffer invalidates both pending and reported readiness.
+    const invalidateTrialFrame = () => {
+      trialObserver?.dispose()
+      trialObserver = null
+    }
     const startTime = performance.now()
     let frame = 0
     let disposed = false
@@ -197,17 +200,21 @@ export default function MassageLabLightningBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        invalidateTrialFrame()
         canvas.width = width
         canvas.height = height
       }
 
-      gl.viewport(0, 0, width, height)
+      if (!trialObserver?.isPending()) gl.viewport(0, 0, width, height)
     }
 
     const draw = (timestamp: number) => {
       if (disposed) {
         return
       }
+
+      const animate = shouldAnimate()
+      if (!animate) invalidateTrialFrame()
 
       // Avoid queuing a later shader draw ahead of a trial's CPU buffer copy.
       // The regular renderer and the elapsed animation timeline stay unchanged.
@@ -216,11 +223,18 @@ export default function MassageLabLightningBackground({
         return
       }
 
-      const animate = shouldAnimate()
       const time = animate ? (timestamp - startTime) / 1000 : 0
       renderLightning(gl, resources, width, height, time, options)
 
-      if (time > 0 && options.speed > 0) trialObserver?.sample()
+      if (trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
+        // Confirm a visible bolt in the current drawing buffer after each reset.
+        trialObserver ??= observeWebGLTrialFrame(
+          trialGl,
+          pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }),
+          onRenderReadyChange,
+        )
+        trialObserver.sample()
+      }
 
       if (animate && options.speed > 1e-6) {
         frame = window.requestAnimationFrame(draw)
@@ -229,10 +243,6 @@ export default function MassageLabLightningBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
-      if (trialObserver?.isPending()) {
-        frame = window.requestAnimationFrame(render)
-        return
-      }
       resize()
       draw(performance.now())
     }
@@ -248,7 +258,7 @@ export default function MassageLabLightningBackground({
 
     return () => {
       disposed = true
-      trialObserver?.dispose()
+      invalidateTrialFrame()
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
