@@ -1356,10 +1356,19 @@
   fill: none;
   stroke-width: var(--ml-background-beams-stroke-width, 0.6);
   stroke-opacity: 0.42;
+}
+
+.backgroundBeamPath,
+.backgroundBeamsGroupedGlow {
   filter: drop-shadow(
     0 0 var(--ml-background-beams-glow-strength, 10px)
     var(--ml-background-beams-glow-color, rgba(24, 204, 252, 0.12))
   );
+}
+
+/* Compare one glow pass over the group while preserving each arc's animated gradient. */
+.backgroundBeamsGroupedGlow .backgroundBeamPath {
+  filter: none;
 }
 
 .massageLabBackgroundBeamsCollision {
