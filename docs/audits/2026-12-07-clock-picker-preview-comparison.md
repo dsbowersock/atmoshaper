@@ -1,0 +1,38 @@
+# Clock picker live preview comparison
+
+The development Clock uses the regular Background panel and carousel. Open `/dev/clock?panel=background` for the recorded baseline or add `&pickerPreview=live` for one live centered card. Bubbles (`massage-lab-bubble`) exercises CSS, Pegboard (`massage-lab-dot-grid`) and Geometric Current (`massage-lab-shape-grid`) use Canvas 2D, and Ripple Grid (`massage-lab-ripple-grid`) uses WebGL. Pegboard responds to pointer input, while Geometric Current moves at source defaults without input. The production picker follows its existing recorded-preview policy.
+
+The candidate starts with the approved poster over the registry fallback, keeps nearby cards on posters, and reveals the live renderer after the centered card settles and reports readiness. The preview uses source defaults and the development Clock's existing access. Navigation, the hidden tab, Animated previews off, reduced motion, and a covering acquisition dialog unmount the renderer. A module download already dispatched by the browser can finish, and a stale result has no mounted preview to update. Unsupported or failed starts stay on the poster. The startup budget is 1.6 seconds after the renderer mounts. A Canvas or WebGL context loss returns immediately to the poster and releases the renderer. Closing the picker restores the previous Clock background.
+
+## DAKS browser comparison
+
+Headless Chromium 148.0.7778.96 on Intel Core i5-14500 used a 1280 × 900 desktop profile and Playwright's Pixel 7 mobile profile on the same host. Each row used a fresh context and then reopened the picker twice in the same tab. Each context seeded synthetic local Clock preferences. The video path used real published vertical standard VP9 renditions. A synthetic connection signal held the quality tier fixed. Actual video motion was observed through two video-frame callbacks with increasing media time. Live readiness was observed when the first rendered presentation replaced the poster. Both paths used approved catalog poster URLs. [Media binding](../wiki/media-independence.md)
+
+The initial desktop Bubbles run included a dev compile and was repeated once the route was warm. The samples below use that repeat. The cold measurements run from browser navigation, while warm measurements run from the reopen action. Software rendering, dev overhead, host scheduling and the small number of samples limit the timing comparison. Frame callback gaps describe renderer-thread scheduling in this setup. Physical display presentation, GPU cost and total memory remain unmeasured.
+
+Values are **recorded / live**, in milliseconds. The preview column uses actual video motion and live readiness. The live Pegboard result measures readiness for interaction. The warm columns use the median of two reopen samples. The Next column is the median of three keyboard activations from dispatch to a different centered card.
+
+| Profile and effect | Cold picker | Cold preview | Warm preview | Warm callback gap p95 | Warm main-thread tasks over 2 s | Next |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop Bubbles | 1002 / 1203 | 1303 / 1597 | 748 / 869 | 66.7 / 75.1 | 165 / 149 | 31 / 32 |
+| Desktop Pegboard | 1200 / 973 | 1610 / 1323 | 425 / 461 | 66.7 / 50.0 | 127 / 127 | 28 / 21 |
+| Desktop Geometric Current | 818 / 852 | 1420 / 1158 | 354 / 501 | 66.7 / 50.0 | 103 / 97 | 23 / 22 |
+| Desktop Ripple Grid | 855 / 814 | 1030 / 1144 | 496 / 635 | 66.7 / 58.4 | 110 / 236 | 22 / 24 |
+| Mobile Bubbles | 1212 / 1102 | 1437 / 1447 | 401 / 521 | 33.4 / 49.9 | 171 / 158 | 29 / 25 |
+| Mobile Pegboard | 983 / 1049 | 1215 / 1368 | 471 / 531 | 33.4 / 33.3 | 190 / 201 | 30 / 43 |
+| Mobile Geometric Current | 846 / 863 | 995 / 1125 | 202 / 328 | 33.4 / 16.8 | 168 / 147 | 23 / 22 |
+| Mobile Ripple Grid | 963 / 1042 | 1180 / 1374 | 494 / 599 | 33.4 / 16.8 | 128 / 533 | 22 / 28 |
+
+The approved standard VP9 files are 26,035 bytes for Bubbles, 52,828 bytes for Pegboard, 463,134 bytes for Geometric Current, and 622,716 bytes for Ripple Grid. Each returned HTTP 200. The video baseline also loads nearby animated previews. Chrome's two-second observation after readiness counted 344–4,503 kB of completed WebM transfer for the cold recorded screens. The live candidate transferred no WebM bytes and continued to request nearby posters. Reported JavaScript heap snapshots ranged from 25 to 54 MB across the short samples. These include the application and browser instrumentation. JavaScript renderer payload, sustained device GPU utilization, native memory, and retained heap still need a production-style comparison.
+
+The existing picker is an opaque fullscreen modal. Both treatments suspend the covered Clock background. The Clock text continued to advance during the sample and all reopen cycles restored the selected Clock background on close. This verifies timekeeping and restoration through the picker and leaves simultaneous rendering and sustained physical responsiveness open.
+
+### Emulated touch and offline repeat
+
+A scripted sequence of three Chromium touch swipes on the Pixel 7 profile navigated Pegboard to the same final card (Threads) in both treatments. Online, the complete input sequence took 1,482 ms recorded and 1,193 ms live, including synthetic touch dispatch. The live renderer was absent while dragging. After priming each preview online, forcing the tab offline and reopening produced another video presentation in 314 ms and a new live presentation in 444 ms. The cache supplied the prior media and renderer resources. No WebM bytes crossed the network during either offline reopen. A cold offline navigation was not part of this comparison.
+
+With simulated 150 ms network latency, 3 Mb/s download, and 3× CPU throttling, Pegboard’s cold panel was usable in about 8.6 seconds for both treatments. The first recorded motion arrived in 9,606 ms and live readiness in 9,254 ms. The warm reopen was 1,001 ms recorded and 1,058 ms live. The full synthetic touch sequence took 2,754 ms recorded and 2,680 ms live in the cold run. The CPU and network settings are synthetic. The images and recorded playback used published media.
+
+## Remaining acceptance
+
+Keep the recorded picker as the default for #257. Browser profiling showed that the live candidate can remove video transfer, with slower warm motion startup in several cases and higher main-thread task time for WebGL on the mobile profile. Use older and newer physical Android results and actual presentation traces before making a rollout decision. Track Android Compose and shared WebView separately. Emulation and simulated network conditions establish no Android compatibility tier.
