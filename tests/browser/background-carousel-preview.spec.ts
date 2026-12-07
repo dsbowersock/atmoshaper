@@ -646,7 +646,7 @@ test("the centered Canvas preview stops for picker motion settings and tab visib
 
   await expect(current).toHaveAttribute("data-carousel-item-id", "massage-lab-dot-grid")
   await expect(live.locator("canvas")).toBeVisible()
-  await expect(current.getByTestId("background-preview-poster")).toBeAttached()
+  await expect(current.getByTestId("background-preview-fallback")).toBeAttached()
   const previouslyPlaying = await live.locator("canvas").elementHandle()
 
   await setVisibility("hidden")
@@ -657,19 +657,20 @@ test("the centered Canvas preview stops for picker motion settings and tab visib
 
   await animated.click()
   await expect(live).toHaveCount(0)
-  await expect(current.getByTestId("background-preview-poster")).toBeVisible()
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
   await animated.click()
   await expect(live.locator("canvas")).toBeVisible()
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await expect(animated).toBeChecked()
   await expect(live).toHaveCount(0)
-  await expect(current.getByTestId("background-preview-poster")).toBeVisible()
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await expect(live.locator("canvas")).toBeVisible()
   await panel.getByRole("button", { name: "Close Background panel" }).click()
   await expect(live).toHaveCount(0)
-  await page.getByRole("button", { name: "Background", exact: true }).click()
+  const shell = page.locator("[data-immersive-shell]").filter({ visible: true })
+  await shell.getByRole("button", { name: "Background", exact: true }).click()
   await expect(live.locator("canvas")).toBeVisible()
 })
 
@@ -693,7 +694,7 @@ test("a centered preview with no Canvas context times out to the poster", async 
   await useClockPickerBackground(page, "massage-lab-dot-grid")
   await page.addInitScript(() => {
     const originalGetContext = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (...args: Parameters<typeof originalGetContext>) {
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof originalGetContext>) {
       if (this.closest('[data-testid="clock-picker-live-background"]')) return null
       return Reflect.apply(originalGetContext, this, args)
     } as typeof originalGetContext
