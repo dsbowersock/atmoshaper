@@ -78,7 +78,11 @@ export function useClockBackgroundTrial(open: boolean, onEnd?: () => void) {
     const attempt = { element, entered: false }
     attemptRef.current = attempt
     void element.requestFullscreen().then(() => {
-      if (attemptRef.current === null && document.fullscreenElement === element) {
+      if (document.fullscreenElement !== element) return
+      if (attemptRef.current === attempt) {
+        // The browser can finish the request before the React effect listens.
+        attempt.entered = true
+      } else if (attemptRef.current === null) {
         void document.exitFullscreen().catch(() => {})
       }
     }).catch(() => {})

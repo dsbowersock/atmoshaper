@@ -57,7 +57,7 @@ export function BackgroundCheckoutReview({
   const [consentAccepted, setConsentAccepted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
-  const trial = useClockBackgroundTrial(open)
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(open)
   const documents = useMemo(
     () => requiredLegalDocumentsForEvent("digital-purchase"),
     [],
@@ -117,25 +117,25 @@ export function BackgroundCheckoutReview({
       <Button type="button" variant="outline" size="sm" disabled={submitting}
         aria-label={`Try ${label} fullscreen preview`}
         data-clock-trial-start={backgroundId}
-        onClick={(event) => trial.start(background, event)}
+        onClick={(event) => startTrial(background, event)}
       >Try fullscreen preview</Button>
     ) : null
   }
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => {
-      if (trial.background) trial.end()
+      if (activeTrial) endTrial()
       else if (!submitting) onOpenChange(nextOpen)
     }}>
       <DialogContent
-        ref={trial.attachDialog}
-        reserveMusicRail={!trial.background}
+        ref={attachDialog}
+        reserveMusicRail={!activeTrial}
         overlayClassName="z-[10040]"
-        className={trial.background
+        className={activeTrial
           ? CLOCK_TRIAL_DIALOG_CLASS
           : "z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"}
       >
-        {trial.background ? <ClockBackgroundTrialScene background={trial.background} onEnd={trial.end} /> : <>
+        {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
           <DialogTitle>{collectionOffer ? "Review permanent background collection" : "Review checkout"}</DialogTitle>
           <DialogDescription>

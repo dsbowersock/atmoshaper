@@ -49,7 +49,7 @@ export function BackgroundAcquisitionDialog({
   const [confirmingCredit, setConfirmingCredit] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const acquisitionOpen = open && !confirmingCredit
-  const trial = useClockBackgroundTrial(acquisitionOpen, onClockTrialEnd)
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(acquisitionOpen, onClockTrialEnd)
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const snapshot = state.snapshot
   const creditBalance = snapshot?.creditBalance
@@ -65,12 +65,12 @@ export function BackgroundAcquisitionDialog({
   }, [background, open])
 
   useEffect(() => {
-    if (trial.background) return
+    if (activeTrial) return
     if (!open || !owned || !background) return
     setConfirmingCredit(false)
     onOpenChange(false)
     onAcquired(background)
-  }, [background, onAcquired, onOpenChange, open, owned, trial.background])
+  }, [background, onAcquired, onOpenChange, open, owned, activeTrial])
 
   if (!background) return null
   const adding = state.pendingAction?.action === "add-to-cart"
@@ -99,14 +99,14 @@ export function BackgroundAcquisitionDialog({
   // credit or fixed $1 purchase; locked mode presents the initial access choices.
   return (
     <>
-      <Dialog open={acquisitionOpen} onOpenChange={trial.background ? trial.end : onOpenChange}>
+      <Dialog open={acquisitionOpen} onOpenChange={activeTrial ? endTrial : onOpenChange}>
         <DialogContent
-          ref={trial.attachDialog}
-          reserveMusicRail={!trial.background}
+          ref={attachDialog}
+          reserveMusicRail={!activeTrial}
           overlayClassName="z-[10040]"
-          className={trial.background ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
+          className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
         >
-          {trial.background ? <ClockBackgroundTrialScene background={trial.background} onEnd={trial.end} /> : (
+          {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : (
             <>
               <DialogHeader>
                 <DialogTitle>{mode === "keep-permanently" ? `Keep ${background.label} permanently` : `Unlock ${background.label}`}</DialogTitle>
@@ -121,7 +121,7 @@ export function BackgroundAcquisitionDialog({
               </DialogHeader>
               <div className="grid gap-3">
                 {trialOption ? (
-                  <Button type="button" variant="outline" onClick={(event) => trial.start(trialOption, event)}>Try fullscreen preview</Button>
+                  <Button type="button" variant="outline" onClick={(event) => startTrial(trialOption, event)}>Try fullscreen preview</Button>
                 ) : null}
                 <Button
                   type="button"

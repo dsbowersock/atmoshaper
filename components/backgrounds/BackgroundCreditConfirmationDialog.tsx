@@ -36,7 +36,7 @@ export function BackgroundCreditConfirmationDialog({
   const [confirmed, setConfirmed] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const idempotencyKey = useRef("")
-  const trial = useClockBackgroundTrial(open)
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(open)
 
   useEffect(() => {
     if (!open || !background) return
@@ -61,14 +61,14 @@ export function BackgroundCreditConfirmationDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={trial.background ? trial.end : onOpenChange}>
+    <Dialog open={open} onOpenChange={activeTrial ? endTrial : onOpenChange}>
       <DialogContent
-        ref={trial.attachDialog}
-        reserveMusicRail={!trial.background}
+        ref={attachDialog}
+        reserveMusicRail={!activeTrial}
         overlayClassName="z-[10040]"
-        className={trial.background ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
+        className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041]"}
       >
-        {trial.background ? <ClockBackgroundTrialScene background={trial.background} onEnd={trial.end} /> : <>
+        {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
           <DialogTitle>Keep {background.label} permanently</DialogTitle>
           <DialogDescription>
@@ -80,7 +80,7 @@ export function BackgroundCreditConfirmationDialog({
         {clockTrialBackground && (
           <Button type="button" variant="outline" disabled={pending}
             data-clock-trial-start={clockTrialBackground.id}
-            onClick={(event) => trial.start(clockTrialBackground, event)}
+            onClick={(event) => startTrial(clockTrialBackground, event)}
           >Try fullscreen preview</Button>
         )}
         <label className="flex items-start gap-3 rounded-md border border-border/70 p-3 text-sm">
