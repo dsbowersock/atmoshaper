@@ -654,6 +654,105 @@ test("Clock keeps acquisition available when a WebGL background lacks trial read
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
 })
 
+for (const denyFloatTarget of [false, true]) {
+  test(`Fluid Infusion Clock trial ${denyFloatTarget ? "uses fallback when float targets are unavailable" : "requires GPU pixels and restores Clock at expiry"}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.clock.install()
+    await installGuestFixture(page)
+    await page.addInitScript(({ deny }) => {
+      const isTrial = (canvas: HTMLCanvasElement | OffscreenCanvas) => canvas instanceof HTMLCanvasElement
+        && Boolean(canvas.closest('[data-testid="clock-trial-background"]'))
+      const getExtension = WebGL2RenderingContext.prototype.getExtension
+      const readPixels = WebGL2RenderingContext.prototype.readPixels
+      const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
+      const receipt = { floatRequests: 0, queuedReads: 0, bufferCopies: 0, visiblePixels: 0 }
+      Object.assign(window, { fluidTrialReceipt: receipt })
+      Object.defineProperty(WebGL2RenderingContext.prototype, "getExtension", {
+        value(this: WebGL2RenderingContext, name: string) {
+          if (name === "EXT_color_buffer_float" && isTrial(this.canvas)) {
+            receipt.floatRequests += 1
+            if (deny) return null
+          }
+          return Reflect.apply(getExtension, this, [name])
+        },
+      })
+      Object.defineProperty(WebGL2RenderingContext.prototype, "readPixels", {
+        value(this: WebGL2RenderingContext, ...args: unknown[]) {
+          if (!isTrial(this.canvas) || typeof args[6] !== "number") return Reflect.apply(readPixels, this, args)
+          receipt.queuedReads += 1
+          return Reflect.apply(readPixels, this, args)
+        },
+      })
+      Object.defineProperty(WebGL2RenderingContext.prototype, "getBufferSubData", {
+        value(this: WebGL2RenderingContext, ...args: unknown[]) {
+          const result = Reflect.apply(getBufferSubData, this, args)
+          const pixels = args[2]
+          if (isTrial(this.canvas) && args[0] === this.PIXEL_PACK_BUFFER && pixels instanceof Uint8Array) {
+            receipt.bufferCopies += 1
+            for (let index = 3; index < pixels.length; index += 4) {
+              receipt.visiblePixels += Number(pixels[index] >= 21)
+            }
+          }
+          return result
+        },
+      })
+    }, { deny: denyFloatTarget })
+
+    await openClockBackground(page, "/clock?panel=background")
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    const solid = await centerPremium(page, "solid-color")
+    await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
+    const clockBackground = page.getByTestId("chimer-premium-background")
+    await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+    const before = await page.evaluate(() => localStorage.getItem("massagelab-chimer-settings"))
+    const backgroundControl = page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true })
+    await backgroundControl.click()
+    const id = "massage-lab-liquid-ether"
+    await centerPremium(page, id)
+    await panel.getByRole("button", { name: "Unlock Fluid Infusion background" }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Fluid Infusion" })
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: "Preview Fluid Infusion" })
+    const renderer = preview.getByTestId("clock-trial-background")
+    await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+    const proof = () => page.evaluate(() => (window as typeof window & { fluidTrialReceipt: {
+      floatRequests: number; queuedReads: number; bufferCopies: number; visiblePixels: number
+    } }).fluidTrialReceipt)
+    await expect.poll(async () => (await proof()).floatRequests).toBeGreaterThan(0)
+
+    if (denyFloatTarget) {
+      await page.clock.fastForward(16_000)
+      await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+      await expect(renderer).toHaveCount(0)
+      expect(await proof()).toMatchObject({ queuedReads: 0, bufferCopies: 0, visiblePixels: 0 })
+      await page.clock.fastForward(31_000)
+      await expect(preview).toBeVisible()
+      await preview.getByRole("button", { name: "End preview" }).click()
+    } else {
+      await expect(preview.getByRole("status")).toHaveText("Preview playing", { timeout: 15_000 })
+      await expect(renderer).toHaveAttribute("data-background-id", id)
+      expect((await proof()).visiblePixels).toBeGreaterThanOrEqual(13)
+      expect((await proof()).bufferCopies).toBeLessThanOrEqual(9)
+      await page.clock.fastForward(28_000)
+      await expect(preview).toBeVisible()
+      await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const loseContext = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")
+        if (!loseContext) throw new Error("Expected the existing trial context to expose test context loss")
+        loseContext.loseContext()
+      })
+      await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+      await expect(renderer).toHaveCount(0)
+      await page.clock.fastForward(2_500)
+    }
+
+    await expect(preview).toHaveCount(0)
+    await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+    expect(await page.evaluate(() => localStorage.getItem("massagelab-chimer-settings"))).toEqual(before)
+  })
+}
+
 const EARTH_TEXTURE = "**/earth-blue-marble.jpg"
 const EARTH_BUMP_TEXTURE = "**/earth-topology.png"
 const SYNTHETIC_GLOBE_TEXTURE = Buffer.from(
