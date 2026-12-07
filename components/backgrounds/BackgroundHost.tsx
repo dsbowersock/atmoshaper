@@ -207,12 +207,16 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const trialEntry = onClockTrialPresentation && category === "clock"
     ? getClockTrialBackground(selectedId)
     : undefined
+  const developmentPreviewPresentation = process.env.NODE_ENV === "development" && category === "clock"
+    ? onDevelopmentPreviewPresentation
+    : undefined
+  const waitForPreviewMotion = Boolean(trialEntry || developmentPreviewPresentation)
   const { reducedMotion: ambientReducedMotion, isResolved: motionPreferenceResolved } = useAmbientMotionPreference(
     settings.ambientMotionMode,
-    { waitForSystemPreference: Boolean(trialEntry) },
+    { waitForSystemPreference: waitForPreviewMotion },
   )
   const compactViewport = useCompactBackgroundViewport()
-  const trialMotionPending = Boolean(trialEntry && !motionPreferenceResolved)
+  const previewMotionPending = waitForPreviewMotion && !motionPreferenceResolved
   const entry = useMemo(
     () => trialEntry ?? resolveAccessibleBackgroundDefinition(selectedId, access, category),
     [access, category, selectedId, trialEntry],
@@ -239,7 +243,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const [loadStatus, setLoadStatus] = useState<BackgroundHostLoadStatus>("idle")
   const [loadError, setLoadError] = useState<string | null>(null)
   const shouldLoadEffect = Boolean(
-    !trialMotionPending && entry.component &&
+    !previewMotionPending && entry.component &&
       (!reduceMotion || entry.motionIntensity === "static" || entry.supportsReducedMotionStatic),
   )
   const { baseEffectProps, effectProps } = useMemo(() => {
@@ -493,8 +497,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       && readyRendererAttempt?.backgroundId === activeRendererAttempt.backgroundId
       && readyRendererAttempt.loadGeneration === activeRendererAttempt.loadGeneration,
   )
-  const onPreviewPresentation = onClockTrialPresentation
-    ?? (process.env.NODE_ENV === "development" && category === "clock" ? onDevelopmentPreviewPresentation : undefined)
+  const onPreviewPresentation = onClockTrialPresentation ?? developmentPreviewPresentation
   const previewUsesRequestedRenderer = entry.id === selectedId && shouldLoadEffect
   const hostRef = useRef<HTMLDivElement>(null)
 
@@ -515,7 +518,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
 
   useEffect(() => {
     // Wait for the actual system preference before reporting a terminal outcome.
-    if (!onPreviewPresentation || trialMotionPending) return
+    if (!onPreviewPresentation || previewMotionPending) return
     // Require the selected renderer before reporting a reduced-motion still.
     if ((onClockTrialPresentation && !trialEntry) || !previewUsesRequestedRenderer) {
       onPreviewPresentation("unavailable")
@@ -544,7 +547,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, trialMotionPending])
+  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, previewMotionPending])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.
