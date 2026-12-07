@@ -8,6 +8,7 @@ const LIVE_PREVIEW_TIMEOUT_MS = 1600
 const candidates: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-bubble",
   "massage-lab-dot-grid",
+  "massage-lab-shape-grid",
   "massage-lab-ripple-grid",
 ])
 

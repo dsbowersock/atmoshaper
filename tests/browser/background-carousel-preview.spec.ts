@@ -674,6 +674,19 @@ test("the centered Canvas preview stops for picker motion settings and tab visib
   await expect(live.locator("canvas")).toBeVisible()
 })
 
+test("the moving Canvas grid advances while its card is centered", async ({ page }) => {
+  await useClockPickerBackground(page, "massage-lab-shape-grid")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const canvas = panel.locator('[data-centered="true"] [data-clock-picker-preview="live"] canvas')
+  const pixels = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())
+
+  await expect(canvas).toBeVisible()
+  const firstFrame = await pixels()
+  await expect.poll(pixels).not.toBe(firstFrame)
+  await panel.getByRole("button", { name: "Next background" }).click()
+  await expect(canvas).toHaveCount(0)
+})
+
 test("the centered WebGL preview returns to a poster after losing its context", async ({ page }) => {
   await useClockPickerBackground(page, "massage-lab-ripple-grid")
   const panel = await openProductionBackgroundCarousel(page, livePickerPath)
