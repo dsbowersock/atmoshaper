@@ -1,14 +1,33 @@
 # Web Clock below Android 9
 
-[#255](https://github.com/dsbowersock/atmoshaper/issues/255) under [#247](https://github.com/dsbowersock/atmoshaper/issues/247) evaluates the ordinary browser Clock on the Moto X Pure Edition. **Physical acceptance is pending.** The Moto was unavailable, so its installed Android and browser versions, startup, controls, fullscreen behavior, and sustained rendering have no measured result.
+[#255](https://github.com/dsbowersock/atmoshaper/issues/255) under [#247](https://github.com/dsbowersock/atmoshaper/issues/247) evaluates the ordinary browser Clock on the Moto X Pure Edition. **Basic browser use was observed. Sustained rendering acceptance remains open.** The XT1575 ran Android 7.0/API 24 and Chrome 119.0.6045.193.
 
 ## Verified platform requirements
 
 - The Android APK declares `minSdk 28`. Android 9 is API 28, and Android enforces the minimum when installing the app. [AtmoShaper Android build configuration](../../native/android/app/build.gradle#L13) · [Android SDK levels](https://developer.android.com/tools/releases/platforms#9) · [Minimum SDK behavior](https://developer.android.com/guide/topics/manifest/uses-sdk-element#min)
 - The web build pins Next.js `16.4.6` in the manifest and lockfile. The checked-in project has no Browserslist target override. Next.js defaults to Chrome 111+, Edge 111+, Firefox 111+, and Safari 16.4+. These are framework browser targets. The installed engine and renderer results determine what can be claimed for an individual device. [Package manifest](../../package.json) · [Lockfile](../../package-lock.json) · [Pinned Next.js browser targets](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/shared/lib/modern-browserslist-target.js) · [Next.js browser support](https://nextjs.org/docs/architecture/supported-browsers)
-- The Galaxy Note 8 result was Android 9 with Chrome 119. The Android 16 emulator exercised the installed Clock. The Moto and the newer physical reference remain outstanding. [Note 8 web Clock screen](2026-12-07-note8-clock-catalog.md) · [Android emulator checkpoint](../project-log.md#2026-12-06--clock-background-integration-checkpoint)
+- The Galaxy Note 8 result was Android 9 with Chrome 119. The Android 16 emulator exercised the installed Clock. The Moto X Pure Edition and S22 Ultra completed separate physical browser runs. [Note 8 web Clock screen](2026-12-07-note8-clock-catalog.md) · [Android emulator checkpoint](../project-log.md#2026-12-06--clock-background-integration-checkpoint)
 
 ## Physical acceptance run
+
+The regular Clock at `7667f410` reached a usable view in 3.8 seconds on the
+first load and 2.5 seconds on repeat. The minute advanced in visible
+fullscreen. Time format, the picker, Solid Color, Lava Lamp, the background
+animation preference and saved selection were all exercised. The regular
+Clock used synthetic entitlement access for the premium samples. The phone
+reported 60 Hz and used 732 × 412 landscape and 412 × 732 portrait CSS
+viewports at DPR 3.5. Battery temperature read 27.2 °C before the warmed
+runs and reached 42.0 °C during the later Descent run.
+
+The original Arc Currant scene looked nearly black while reporting a live
+WebGL context. A compiled local correction disables multisampling for its
+single fullscreen triangle. It restored the colored lines in direct Android
+captures and in all 16 regions of the shader drawing buffer. Six fixed-phase
+desktop framebuffer comparisons were byte-identical. The recovered Moto
+scene averaged 10.06 presentations/s at landscape defaults and 8.34 in
+portrait. This corrects rendering while leaving the steady 30 fps gate open.
+
+### Repeat procedure
 
 Use an authorized preview with a production build. Record the tested commit, origin, date, Moto model, Android version and API level, browser name and full installed version, and engine version if exposed. Read Android and browser versions from the phone. Record orientation, effective viewport, device pixel ratio, refresh rate, network, power source, Battery Saver and initial temperature or observed thermal state. Use the installed browser as found and record any second browser as a separate environment.
 
@@ -20,15 +39,15 @@ Use an authorized preview with a production build. Record the tested commit, ori
 
 | Sample | Renderer in web Clock | Moto result |
 | --- | --- | --- |
-| Solid Color (`solid-color`) | Static CSS/DOM control | Pending |
-| Bubbles (`massage-lab-bubble`) | Animated CSS/DOM | Pending |
-| Descent (`massage-lab-hole`) | Canvas | Pending |
-| Arc Currant (`massage-lab-floating-lines`) | WebGL | Pending |
+| Solid Color (`solid-color`) | Static CSS/DOM control | Legible in both orientations |
+| Bubbles (`massage-lab-bubble`) | Animated CSS/DOM | 3.67 presentations/s at defaults after 20 minutes. The browser was interrupted changing demanding orientation. |
+| Descent (`massage-lab-hole`) | Canvas | 11.10 presentations/s at defaults after 20 minutes. Demanding profiles remained below 2/s in both orientations. |
+| Arc Currant (`massage-lab-floating-lines`) | WebGL | The original had a missing scene despite a high compositor count. The compiled correction restored the lines and remained below 30 fps. |
 
 Record the exact result for each orientation, settings set, and cold or warmed-up run with available evidence. Keep startup and controls, browser fullscreen, and each renderer's sustained motion as distinct results. A successful representative sample supports guidance for that device, browser, and tested effects. [Catalog and stable IDs](2026-12-06-clock-background-baseline.md)
 
 ## Browser guidance and legacy decision
 
-The APK requires Android 9 or later. On an older phone, open the regular web Clock in the installed browser to check whether the Clock loads and its controls respond. For Chrome, AtmoShaper's web framework targets version 111 and later. Browser Clock compatibility below Android 9 is unverified, and sustained effect performance depends on the physical device.
+The APK requires Android 9 or later. On an older phone, open the regular web Clock in the installed browser to check whether the Clock loads and its controls respond. For Chrome, AtmoShaper's web framework targets version 111 and later. The tested Moto configuration supports basic Clock use. Sustained animation and compatibility on other Android 7 or 8 configurations remain unverified.
 
-Defer a legacy Clock specification until the Moto run identifies a repeatable limitation that prevents ordinary Clock use. If the limitation applies only to browser fullscreen or individual effects, record that specific condition for compatibility guidance. [Compatibility decision](../decisions/0006-clock-background-compatibility-and-live-test.md)
+The observed failures affected individual renderers. Defer a separate legacy implementation while ordinary Clock controls and static display remain usable on the tested configuration. If the limitation applies only to browser fullscreen or individual effects, record that specific condition for compatibility guidance. [Compatibility decision](../decisions/0006-clock-background-compatibility-and-live-test.md)

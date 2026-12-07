@@ -62,3 +62,38 @@ The Note 8 ran Android 9 and Chrome 119 in landscape fullscreen at 846 × 412 CS
 | Roaming Sweep | Custom | Grouped glow | 91 | 66.79 | 83.50 | 133.56 |
 
 Grouping the glow substantially improved Roaming Sweep in this short physical run. The remaining gaps exceed the steady-motion target, so grouped glow remains a development comparison. Bubbles still needs an improvement that preserves its blend and blur. Warm sessions, paired physical visuals through Clock, and a newer physical reference remain open. The test tab and its temporary port were removed and the original Clock was reactivated.
+
+
+## Bubbles digit and presentation follow-up
+
+On an S22 Ultra running Chrome at 60 Hz, the approved demanding Bubbles
+profile repeatedly lost or clipped the digits while the expected time text
+and five animations remained in the document. A split-filter candidate
+still lost digits in 27 of 42 landscape captures on that phone. Moving the
+digits to the browser top layer also reproduced clipping. Removing the
+requested blur changed the approved appearance.
+
+The smaller filter surface scales both blur stages and fixed-pixel path
+offsets, then covers the original area with an inverse transform. This
+preserves the saved blur, colors, blend and all five animation periods.
+Across two desktop viewports, default and demanding profiles, and three
+fixed phases each, the largest per-capture mean channel difference was
+0.163/255. The largest single channel difference was 6/255.
+
+The source CSS retest on the S22 Ultra had complete digits in all 72
+direct Android captures covering demanding landscape and portrait and
+default landscape. The Note 8 showed one wholly black fullscreen entry
+frame under the browser's fullscreen message and complete digits in the
+next frame. The Moto demanded run lost its page during capture, leaving no
+valid pacing trace for that run.
+
+| Device, demanding landscape | Original mean presentations/s | Scaled cold mean presentations/s | Scaled after 3 minutes |
+| --- | ---: | ---: | ---: |
+| Galaxy S22 Ultra at active 60 Hz | 14.97 | 46.29 | 21.30 |
+| Galaxy Note 8 at active 60 Hz | 3.32 | 5.22 | 6.18 |
+
+Presentation traces and direct screenshots were recorded in separate
+intervals. These measurements support the digit correction on the tested
+S22 profiles. They keep sustained cadence and full fullscreen transition
+coverage open. The grouped-glow Roaming Sweep candidate remains a
+development comparison.
