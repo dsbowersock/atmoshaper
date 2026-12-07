@@ -72,6 +72,7 @@ export const CLOCK_TRIAL_RENDERER_READY_IDS: ReadonlySet<string> = new Set([
   "massage-lab-sparkles",
   "massage-lab-liquid-ether",
   "massage-lab-lightning",
+  "massage-lab-faulty-terminal",
 ])
 
 export interface BackgroundRendererAttempt {

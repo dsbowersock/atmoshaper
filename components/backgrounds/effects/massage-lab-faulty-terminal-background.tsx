@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
 import type { BackgroundEffectProps, MassageLabFaultyTerminalOptions } from "./css-backgrounds"
 
 type ResolvedFaultyTerminalOptions = Required<MassageLabFaultyTerminalOptions>
@@ -270,6 +271,7 @@ void main() {
 export default function MassageLabFaultyTerminalBackground({
   className,
   massageLabFaultyTerminal,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
@@ -282,7 +284,7 @@ export default function MassageLabFaultyTerminalBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const gl = canvas?.getContext("webgl", {
+    const attributes: WebGLContextAttributes = {
       alpha: false,
       antialias: false,
       depth: false,
@@ -290,7 +292,10 @@ export default function MassageLabFaultyTerminalBackground({
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
+    }
+    // Trials require an asynchronous readback path. Ordinary Clock keeps WebGL 1.
+    const trialGl = onRenderReadyChange ? canvas?.getContext("webgl2", attributes) : null
+    const gl = onRenderReadyChange ? trialGl : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -312,6 +317,13 @@ export default function MassageLabFaultyTerminalBackground({
     let disposed = false
     let width = 1
     let height = 1
+    // The shader can add grayscale dither before the reveal shows any glyphs.
+    const maximumDitherChannel = Math.ceil(options.dither * 0.003922 * 255 / 2)
+    const trialObserver = trialGl && onRenderReadyChange
+      ? observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
+          minimumChannel: maximumDitherChannel + 8,
+        }), onRenderReadyChange)
+      : null
     let loadStart = 0
     let frozenTime = 0
 
@@ -341,6 +353,13 @@ export default function MassageLabFaultyTerminalBackground({
 
     const draw = (timestamp: number) => {
       if (disposed) {
+        return
+      }
+
+      // Wait for the startup sample without queuing another shader draw behind it.
+      // Reveal progress still comes from the original elapsed-time clock.
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(draw)
         return
       }
 
@@ -375,6 +394,8 @@ export default function MassageLabFaultyTerminalBackground({
         options,
       )
 
+      if (pageLoadProgress > 0) trialObserver?.sample()
+
       if (animate) {
         frame = window.requestAnimationFrame(draw)
       }
@@ -382,6 +403,10 @@ export default function MassageLabFaultyTerminalBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(render)
+        return
+      }
       resize()
       draw(performance.now())
     }
@@ -411,6 +436,7 @@ export default function MassageLabFaultyTerminalBackground({
 
     return () => {
       disposed = true
+      trialObserver?.dispose()
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
@@ -422,7 +448,7 @@ export default function MassageLabFaultyTerminalBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas
