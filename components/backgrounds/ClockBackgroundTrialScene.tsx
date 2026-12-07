@@ -6,6 +6,8 @@ import type { BackgroundDefinition, BackgroundAccessSnapshot } from "@/component
 import { ClockBackgroundTrialFace } from "@/components/backgrounds/ClockBackgroundTrialFace"
 import { clockTrialOptions } from "@/components/backgrounds/clock-background-trial-options"
 import { DEFAULT_BACKGROUND_PALETTE_STATE } from "@/lib/background-palette.js"
+import { ColorPickerInput } from "@/components/chimer-controls/GlobalColorPicker"
+import { RangeControl } from "@/components/ui/range-control"
 import { Button } from "@/components/ui/button"
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog"
 
@@ -43,6 +45,7 @@ export function ClockBackgroundTrialScene({
   const [presentation, setPresentation] = useState<ClockTrialPresentation | "loading">("loading")
   const [deadline, setDeadline] = useState<number | null>(null)
   const endButton = useRef<HTMLButtonElement>(null)
+  const [colorPickerPortal, setColorPickerPortal] = useState<HTMLDivElement | null>(null)
   const options = clockTrialOptions[background.id]
   const [first, setFirst] = useState(options?.first.defaultValue ?? 0)
   const [second, setSecond] = useState(options?.second.defaultValue ?? 0)
@@ -66,8 +69,8 @@ export function ClockBackgroundTrialScene({
   }
 
   const handlePresentation = useCallback((next: ClockTrialPresentation) => {
-    setPresentation(next)
-    if (next !== "unavailable") {
+    setPresentation(next === "open" ? "unavailable" : next)
+    if (next === "playing" || next === "still") {
       const readyDeadline = Date.now() + TRIAL_DURATION_MS
       setDeadline((current) => current ?? readyDeadline)
     }
@@ -133,20 +136,27 @@ export function ClockBackgroundTrialScene({
           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/25 pt-2">
             <legend className="sr-only">Temporary preview settings</legend>
             {controls.map(({ label, value, min, max, step, setValue }) => (
-              <label key={label} className="grid min-w-28 flex-1 gap-1 text-sm sm:flex-none">
-                <span>{label} <span className="tabular-nums" aria-hidden="true">{value}</span></span>
-                <input type="range" aria-label={label} min={min} max={max} step={step} value={value}
-                  onChange={(event) => setValue(Number(event.currentTarget.value))}
-                />
-              </label>
+              <RangeControl
+                key={label}
+                className="min-w-40 flex-1 sm:max-w-56"
+                label={label}
+                value={value}
+                min={min}
+                max={max}
+                step={step}
+                onValueChange={setValue}
+              />
             ))}
-            {canTryColor && (
-              <label className="flex items-center gap-2 text-sm">
-                Theme color
-                <input type="color" value={primaryColor ?? DEFAULT_BACKGROUND_PALETTE_STATE.primaryColor}
-                  onChange={(event) => setPrimaryColor(event.currentTarget.value)}
+            {canTryColor && colorPickerPortal && (
+              <div className="flex items-center gap-2 text-sm">
+                <span>Theme color</span>
+                <ColorPickerInput
+                  label="Theme color"
+                  value={primaryColor ?? DEFAULT_BACKGROUND_PALETTE_STATE.primaryColor}
+                  onValueChange={setPrimaryColor}
+                  portalContainer={colorPickerPortal}
                 />
-              </label>
+              </div>
             )}
             {options && (
               <Button type="button" size="sm" variant="secondary" onClick={() => {
@@ -158,6 +168,8 @@ export function ClockBackgroundTrialScene({
           </fieldset>
         )}
       </div>
+      {/* Keep the color popover inside the fullscreen dialog and outside the scrolling controls. */}
+      <div ref={setColorPickerPortal} />
     </div>
   )
 }
