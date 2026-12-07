@@ -31,7 +31,7 @@ Combined source `d0152457` passed 18 synthetic desktop and mobile Chromium cases
 
 ### Trial renderer inventory
 
-Fullscreen trials cover 26 of 81 enabled premium Clock backgrounds. The remaining 55 retain the usual purchase, credit, membership, and owned-renderer paths. Adding trials for them requires a renderer-specific readiness signal and browser coverage for startup failure.
+The draft offers timed fullscreen trials for 26 of 81 enabled premium Clock backgrounds. The remaining 55 retain the usual purchase, credit, membership, and owned-renderer paths. Coverage for those backgrounds remains an open acceptance requirement. The unpublished combined candidate offers 78 of 81 and has separate playback, restoration, and startup-failure receipts. Electric Storm, Scanline, and Fluid Infusion stay gated because the tested readiness probes introduced material rendering stalls. The candidate still needs physical and shipping review beyond the verified samples.
 
 - CSS and DOM paint: Skybreak, DNA, Hypercube, Mantra Drift, Interstellar, Color Drift, Roaming Sweep, Firework Dust, Signal Comets, Star Lattice, Falling Sky, Wish, Spotlight, Lamp Glow, Equalizer, Bubbles, Colorfield Drift, and Drifting Starfield.
 - Renderer first frame: Starlight, Ripple Grid, Dot Field, Pegboard, Geometric Current, Shimmer, Pale Blue Dot, and Descent. Pale Blue Dot also waits for the selected view's required textures.

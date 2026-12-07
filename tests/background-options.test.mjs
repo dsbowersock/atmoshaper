@@ -10,6 +10,7 @@ import {
 } from "../lib/background-options.js"
 import { FEATURE_KEYS, hasPremiumBackgroundAccess } from "../lib/membership.js"
 import { PUBLIC_PRODUCT_IDENTITY } from "../lib/public-product-identity.js"
+import { createEqualizerCanvasRenderer } from "../components/backgrounds/effects/equalizer-canvas-renderer.ts"
 import {
   backgroundRegistry,
   canUseBackgroundId,
@@ -6235,4 +6236,58 @@ describe("premium background registry", () => {
       assert.match(runningSource, new RegExp(settingKey))
     }
   })
+})
+
+
+it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be created", (testContext) => {
+  const noOp = () => {}
+  const drawnTiles = []
+  const display = { getContext: () => ({ clearRect: noOp, drawImage: tile => drawnTiles.push(tile) }) }
+  const scratch = {}
+  const paint = {
+    canvas: scratch,
+    filter: "none",
+    fill: noOp,
+    clip: noOp,
+    save: noOp,
+    restore: noOp,
+    createLinearGradient: () => ({ addColorStop: noOp }),
+  }
+  scratch.getContext = () => paint
+  let tileAttempts = 0
+  const document = {
+    createElement() {
+      if (tileAttempts === 0) {
+        tileAttempts++
+        return scratch
+      }
+      return { getContext: () => tileAttempts++ === 1 ? null : { drawImage: noOp } }
+    },
+  }
+  class Path2D {
+    roundRect() {}
+    rect() {}
+  }
+  const globals = { document, window: { innerWidth: 800 }, Path2D }
+  const previousDescriptors = Object.getOwnPropertyDescriptors(globalThis)
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+  }
+  testContext.after(() => {
+    for (const name of Object.keys(globals)) {
+      if (previousDescriptors[name]) Object.defineProperty(globalThis, name, previousDescriptors[name])
+      else delete globalThis[name]
+    }
+  })
+
+  const renderer = createEqualizerCanvasRenderer(display)
+  assert.ok(renderer)
+  renderer.resize(800, 400)
+  const heights = new Float64Array([0.25, 0.5])
+  const options = { colors: ["#000000", "#ffffff"], gap: 2, blur: 0, minHeightRatio: 0.1, maxHeightRatio: 0.75 }
+
+  assert.equal(renderer.draw(heights, options), false)
+  assert.equal(drawnTiles.length, 0)
+  assert.equal(renderer.draw(heights, options), true)
+  assert.equal(drawnTiles.length, 2)
 })

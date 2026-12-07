@@ -59,15 +59,15 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
 
       context.clearRect(0, 0, canvas.width, canvas.height)
       context.globalAlpha = BAR_OPACITY
-      heights.forEach((ratio, index) => {
-        const barHeight = ratio * height
+      for (let index = 0; index < heights.length; index++) {
+        const barHeight = heights[index] * height
         const rasterHeight = Math.max(1, Math.round(barHeight / heightStep) * heightStep)
         let tile = tiles.get(rasterHeight)
         if (!tile) {
           const oldest = tiles.keys().next()
           if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
           tile = paintBar(paint, tileWidth, barWidth, rasterHeight, margin, colors, blur)
-          if (!tile) return
+          if (!tile) return false
           tiles.set(rasterHeight, tile)
         }
 
@@ -76,7 +76,7 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
         const scale = barHeight / tile.height
         const x = padding + index * (barWidth + gap) - margin
         context.drawImage(tile.canvas, x, height - (tile.height + margin) * scale, tileWidth, tile.canvas.height * scale)
-      })
+      }
       return true
     },
   }

@@ -1,5 +1,12 @@
 # AtmoShaper Project Log
 
+## 2026-12-07 — Clock physical rendering and trial follow-up
+
+The compiled Clock correction kept the Bubbles digits visible in 40 S22 Ultra captures and 34 Note 8 captures across default and demanding settings. Arc Currant's single-triangle multisampling correction restored colored lines on the Moto X Pure Edition. The demanding development Equalizer Canvas samples after a 20-minute hold measured 60.00 presentations/s on the S22 Ultra and 59.88 on the Note 8. The older-device pacing gate remains open. [Renderer and physical acceptance evidence](audits/2026-12-07-clock-release-candidate-261.md) · [Equalizer](audits/2026-12-07-clock-equalizer-candidate.md)
+
+Separate synthetic installed fixtures mounted and retained all 81 premium IDs on each Samsung. The installed sweep verifies startup availability. In an unpublished trial candidate, Dithered Smoke, Nomad, and Hex grid opened and expired in fullscreen on the Note 8, then restored its previous selection and synthetic saved state. The draft still offers 26 timed trials. The local expanded candidate offers 78 of 81 premium backgrounds. [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Trial verification](superpowers/plans/2026-12-07-clock-background-trial-settings-259.md)
+
+
 ## 2026-12-06 — Clock release-candidate replay and reviewed trial corrections
 
 The second matched fullscreen Note 8 run covered 84 defaults on application source `d0152457`. All 84 emitted samples and had the context observer attached. Seventy-one exceeded 40 ms at p95 for callback gaps. The owner’s original Clock was restored in fullscreen. Equalizer’s demanding development candidate ran continuously for eight minutes. Its 90-second and eight-minute presentation samples had similar cadence and six gaps over 40 ms each. [Note 8 release replay](audits/2026-12-07-note8-clock-release-candidate.md) · [Equalizer audit](audits/2026-12-07-clock-equalizer-candidate.md)

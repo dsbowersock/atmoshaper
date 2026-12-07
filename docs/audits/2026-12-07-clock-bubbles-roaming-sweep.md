@@ -30,7 +30,7 @@ The demanding Bubbles settings used 80 px blur, 1.8× speed, 1.8× size, 0.6 int
 
 ## Desktop compositor traces
 
-Separate default-setting traces at 846 × 412 CSS pixels and device pixel ratio 2 used one fresh headless Chromium instance per variant. Each trace covered roughly 3.5 seconds of motion. Gaps below come from successive Chromium `Display::FrameDisplayed` timestamps. These traces show the headless compositor's timing. Physical display timing still needs a device trace.
+Separate default-setting traces at 846 × 412 CSS pixels and device pixel ratio 2 used one fresh headless Chromium instance per variant. Each trace covered roughly 3.5 seconds of motion. Gaps below come from successive Chromium `Display::FrameDisplayed` timestamps. These traces show the headless compositor's timing. The later [Note 8 comparison](#repeat-the-physical-comparison) records physical-device presentation and its measured limits.
 
 | Effect and variant | Frames | Median gap | p95 gap | Longest gap |
 | --- | ---: | ---: | ---: | ---: |
