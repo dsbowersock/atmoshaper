@@ -1,0 +1,182 @@
+const SAMPLE_INTERVAL_MS = 180
+const SAMPLE_TIMEOUT_MS = 3_500
+const TRIAL_PROBE_LIFETIME_MS = 11_000
+const MAX_ATTEMPTS = 9
+const STRIP_WIDTH = 192
+const STRIP_HEIGHT = 5
+const STRIP_OFFSETS = [0.27, 0.5, 0.73]
+const HORIZONTAL_POSITIONS = [0.5, 0.25, 0.75, 0, 1]
+
+type SampleFocus = { x: number; y: number }
+
+type TrialSample = {
+  buffer: WebGLBuffer
+  sync: WebGLSync
+  byteLength: number
+  deadline: number
+}
+
+/** Reports visible color on black or meaningful alpha in a sampled final frame. */
+export function hasVisibleWebGLTrialPixels(
+  pixels: Uint8Array,
+  { minimumAlpha = 1, minimumChannel = 0, minimumPixels = 3 } = {},
+) {
+  let visible = 0
+  for (let i = 0; i < pixels.length; i += 4) {
+    const alpha = pixels[i + 3]
+    const peak = Math.max(pixels[i], pixels[i + 1], pixels[i + 2])
+    if (alpha >= minimumAlpha && peak * alpha >= minimumChannel * 255 && ++visible >= minimumPixels) return true
+  }
+  return false
+}
+
+/**
+ * Call sample after drawing to the default framebuffer. A single pixel pack
+ * buffer holds bounded regions until its GPU fence completes. Reading only
+ * after a zero-timeout poll succeeds keeps shader work off the main thread.
+ */
+export function observeWebGLTrialFrame(
+  gl: WebGL2RenderingContext,
+  isVisible: (pixels: Uint8Array) => boolean,
+  onReadyChange: (ready: boolean) => void,
+) {
+  let pending: TrialSample | null = null
+  let frame = 0
+  let attempts = 0
+  let nextSampleAt = 0
+  const deadline = performance.now() + TRIAL_PROBE_LIFETIME_MS
+  let stopped = false
+  let ready = false
+
+  function releaseSample() {
+    if (!pending) return
+    gl.deleteSync(pending.sync)
+    gl.deleteBuffer(pending.buffer)
+    pending = null
+  }
+
+  function stop() {
+    stopped = true
+    cancelAnimationFrame(frame)
+    releaseSample()
+  }
+
+  function cancelHiddenSample() {
+    if (document.visibilityState !== "hidden") return
+    cancelAnimationFrame(frame)
+    releaseSample()
+  }
+
+  function dispose() {
+    stop()
+    gl.canvas.removeEventListener("webglcontextlost", dispose)
+    document.removeEventListener("visibilitychange", cancelHiddenSample)
+    if (ready) {
+      ready = false
+      onReadyChange(false)
+    }
+  }
+
+  function poll() {
+    if (!pending || stopped) return
+    if (performance.now() >= pending.deadline || gl.isContextLost()) {
+      stop()
+      return
+    }
+
+    const status = gl.clientWaitSync(pending.sync, 0, 0)
+    if (status === gl.TIMEOUT_EXPIRED) {
+      frame = requestAnimationFrame(poll)
+      return
+    }
+    if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) {
+      stop()
+      return
+    }
+
+    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null
+    const pixels = new Uint8Array(pending.byteLength)
+    try {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pending.buffer)
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels)
+    } catch {
+      stop()
+      return
+    } finally {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, previous)
+      releaseSample()
+    }
+    if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) {
+      stop()
+      return
+    }
+    if (isVisible(pixels)) {
+      stop()
+      ready = true
+      onReadyChange(true)
+    }
+  }
+
+  /** Optional focus is in normalized bottom-left framebuffer coordinates. */
+  function sample(focus?: SampleFocus) {
+    if (stopped || pending || document.visibilityState === "hidden" || gl.isContextLost()) return
+    const now = performance.now()
+    if (now >= deadline || attempts >= MAX_ATTEMPTS) {
+      stop()
+      return
+    }
+    if (now < nextSampleAt) return
+
+    const width = Math.min(gl.drawingBufferWidth, STRIP_WIDTH)
+    const height = Math.min(gl.drawingBufferHeight, STRIP_HEIGHT)
+    if (width < 2 || height < 2) return
+
+    const buffer = gl.createBuffer()
+    if (!buffer) {
+      stop()
+      return
+    }
+    const bytesPerStrip = width * height * 4
+    const byteLength = bytesPerStrip * STRIP_OFFSETS.length
+    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null
+    const position = HORIZONTAL_POSITIONS[attempts % HORIZONTAL_POSITIONS.length] ?? 0.5
+    const maxX = gl.drawingBufferWidth - width
+    const maxY = gl.drawingBufferHeight - height
+    const x = Math.floor(focus
+      ? Math.max(0, Math.min(maxX, focus.x * gl.drawingBufferWidth - width / 2))
+      : maxX * position)
+    attempts++
+    nextSampleAt = now + SAMPLE_INTERVAL_MS
+    let sync: WebGLSync | null
+    try {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, byteLength, gl.STREAM_READ)
+      for (const [index, offset] of STRIP_OFFSETS.entries()) {
+        const y = Math.floor(focus
+          ? Math.max(0, Math.min(maxY, (focus.y + offset - 0.5) * gl.drawingBufferHeight - height / 2))
+          : maxY * offset)
+        gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, index * bytesPerStrip)
+      }
+      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    } catch {
+      gl.deleteBuffer(buffer)
+      stop()
+      return
+    } finally {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, previous)
+    }
+    if (!sync) {
+      gl.deleteBuffer(buffer)
+      stop()
+      return
+    }
+
+    pending = { buffer, sync, byteLength, deadline: Math.min(deadline, now + SAMPLE_TIMEOUT_MS) }
+    gl.flush()
+    frame = requestAnimationFrame(poll)
+  }
+
+  gl.canvas.addEventListener("webglcontextlost", dispose)
+  document.addEventListener("visibilitychange", cancelHiddenSample)
+  return { sample, dispose }
+}
