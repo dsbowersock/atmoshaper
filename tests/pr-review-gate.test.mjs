@@ -114,3 +114,63 @@ test("a receipt with no usable shipping-path transitions contributes no accepted
   assert.deepEqual(result.reviewedRanges, [])
   assert.deepEqual(result.uncovered, [path])
 })
+
+const clockSnapshotPaths = ["desktop", "mobile"].map((platform) =>
+  `tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-${platform}-chromium-linux.png`,
+)
+const anotherSnapshot = "tests/browser/another.spec.ts-snapshots/other-chromium-linux.png"
+const ownerApproval = {
+  id: 247,
+  author_association: "OWNER",
+  user: { login: "dsbowersock", type: "User" },
+  body: `@atmoshaper-review approve-clock-snapshots ${head}`,
+}
+
+function verifyWithSnapshotApproval({
+  approval = ownerApproval, number = 262, paths = [path, ...clockSnapshotPaths],
+  comments = [codexComment(), rabbitComment()], missingPath,
+} = {}) {
+  const fixtureGit = {
+    ...git,
+    tree: (sha) => new Map([
+      ...git.tree(sha),
+      ...[...clockSnapshotPaths, anotherSnapshot]
+        .filter((file) => sha !== head || file !== missingPath)
+        .map((file) => [file, sha]),
+    ]),
+  }
+  return evaluateReviews({
+    pr: { number, head: { sha: head } },
+    mergeBase: base, paths, comments: [...comments, approval], reviews: [],
+  }, fixtureGit)
+}
+
+test("owner visual approval covers only the two existing Clock snapshots at the approved head", () => {
+  const result = verifyWithSnapshotApproval()
+  assert.equal(result.passed, true)
+  assert.deepEqual(result.visuallyReviewed, clockSnapshotPaths)
+  assert.equal(result.visualReviewCommentId, 247)
+  assert.match(formatReviewSummary({ head, mergeBase: base, result }), /Owner visual review/)
+  assert.deepEqual(verifyWithSnapshotApproval({
+    paths: [path, ...clockSnapshotPaths, anotherSnapshot],
+    comments: [codexComment()],
+  }).uncovered, [path, anotherSnapshot])
+  assert.deepEqual(verifyWithSnapshotApproval({ missingPath: clockSnapshotPaths[0] }).uncovered, [clockSnapshotPaths[0]])
+})
+
+test("snapshot approval cannot cross heads or PRs, impersonate an owner, or override Codex", () => {
+  const invalid = [
+    { approval: { ...ownerApproval, body: ownerApproval.body.replace(head, skipped) } },
+    { number: 263 },
+    { approval: { ...ownerApproval, author_association: "MEMBER" } },
+    { approval: { ...ownerApproval, user: { login: "someone-else", type: "User" } } },
+    { approval: { ...ownerApproval, user: { ...ownerApproval.user, type: "Bot" } } },
+    { approval: { ...ownerApproval, body: `> ${ownerApproval.body}` } },
+  ]
+  for (const input of invalid) {
+    assert.deepEqual(verifyWithSnapshotApproval(input).uncovered, clockSnapshotPaths)
+  }
+  assert.equal(verifyWithSnapshotApproval({
+    comments: [codexComment({ unresolved: true }), rabbitComment()],
+  }).code, "Codex still reports unresolved findings")
+})
