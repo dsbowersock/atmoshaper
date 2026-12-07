@@ -520,7 +520,10 @@ test("signed-in Clock trial exits native fullscreen without changing access or c
       body: projectDatabaseFreeAccountBootstrap(await response.text(), { user: fixture.sessionIdentity }),
     })
   })
-  await openClockBackground(page, "/clock?panel=background")
+  await page.goto("/clock", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Reveal clock controls" }).click()
+  await page.locator("[data-immersive-shell]:visible")
+    .getByRole("button", { name: "Background", exact: true }).click()
 
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   const owned = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
