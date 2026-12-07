@@ -539,7 +539,7 @@ test("DNA and Twisted Cubes share compact options and host-owned responsive moti
   assert.match(mediaQuerySource, /export const BACKGROUND_COMPACT_VIEWPORT_QUERY = "\(max-width: 479px\), \(max-height: 479px\)"/)
   assert.match(mediaQuerySource, /window\.matchMedia\(query\)/)
   assert.match(mediaQuerySource, /removeEventListener\("change", handleChange\)/)
-  assert.match(ambientMotionSource, /useMediaQueryMatch\(AMBIENT_REDUCED_MOTION_QUERY\)/)
+  assert.match(ambientMotionSource, /useMediaQuery\(AMBIENT_REDUCED_MOTION_QUERY, waitForSystemPreference \? null : true\)/)
   assert.match(ambientMotionSource, /prefersReducedMotion: systemReducedMotion \?\? true/)
   assert.match(hostExecutableSource, /entry\.supportsReducedMotionStatic/)
   assert.match(hostExecutableSource, /reduceMotion,[\s\S]*?compactViewport,/)
