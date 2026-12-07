@@ -15,3 +15,11 @@
 - Exercise guest entry, read back actual Interstellar renderer styles, apply a sample preset and a manual change, reset and expire. Compare the selected Clock background and persisted settings and preset with the seeded values.
 - Exercise a signed-in credit confirmation, exit native fullscreen, and check focus, consent, credits, cart and ownership. Exercise individual and collection checkout previews and submit through the synthetic review with the same cart or collection revision. Check desktop and mobile Chromium.
 - Run TypeScript, scoped lint, and the Clock entry-point suite before handing the branch back for integration. Record local Chromium configuration and any unverified behavior in the acceptance receipt.
+
+### Local acceptance
+
+Source `3f0a3258` passed all eight synthetic desktop and mobile Chromium cases. The four journeys were guest control changes and expiry, signed-in credit preview and native fullscreen exit, individual checkout with a synthetic verified receipt, and collection checkout with the reviewed revision intact. The local launcher applied Chromium's loopback access override for the routed fixtures. The reconciled Clock entry-point suite passed all 243 cases. No provider or physical device was part of this run.
+
+### Renderer readiness follow-up
+
+The four existing first-draw hooks cover Ripple Grid, Dot Field, Dot Grid and Shape Grid. Pale Blue Dot (`massage-lab-3d-globe`) has no first-draw hook and uses a fallback sphere while the Earth and bump textures load asynchronously. Its graphic view also decodes a map mask asynchronously. The trial timer currently begins after mount and its status reads “Preview open.” A follow-up should prove that the chosen view's required assets were used in a rendered frame, then use that signal to begin the timer and distinguish a failed or degraded asset load. Include a delayed and failed texture fixture before treating this effect as verified ready from its first visible frame.
