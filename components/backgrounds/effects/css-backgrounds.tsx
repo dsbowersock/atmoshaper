@@ -2702,7 +2702,12 @@ export function MassageLabBubbleBackground({
   const filterId = `ml-bubble-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBubbleOptions(massageLabBubble)
   const [colorOne, colorTwo, colorThree, colorFour, colorFive] = resolved.colors
+  // The compositor magnifies the smaller filtered surface back to its original size.
+  // Scale both blur stages and pixel offsets so the visible scene keeps its geometry.
+  const renderScale = 0.5
   const rootStyle = {
+    "--ml-bubble-render-scale": renderScale,
+    "--ml-bubble-display-scale": 1 / renderScale,
     "--ml-bubble-background": resolved.paletteMode === "source"
       ? MASSAGE_LAB_BUBBLE_SOURCE_BACKGROUND
       : resolved.backgroundColor,
@@ -2717,7 +2722,7 @@ export function MassageLabBubbleBackground({
     "--ml-bubble-float-x-duration": `${40 / resolved.speed}s`,
     "--ml-bubble-intensity": resolved.intensity,
     "--ml-bubble-size": `${80 * resolved.size}%`,
-    "--ml-bubble-filter": `url(#${filterId}) blur(${resolved.blur}px)`,
+    "--ml-bubble-filter": `url(#${filterId}) blur(${resolved.blur * renderScale}px)`,
   } as CSSProperties
 
   return (
@@ -2729,7 +2734,7 @@ export function MassageLabBubbleBackground({
       <svg className={styles.bubbleFilterSvg} xmlns="http://www.w3.org/2000/svg">
         <defs>
           <filter id={filterId}>
-            <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation={16 * renderScale} result="blur" />
             <feColorMatrix
               in="blur"
               mode="matrix"

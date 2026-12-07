@@ -2297,7 +2297,13 @@
 
 .bubbleGooLayer {
   position: absolute;
-  inset: -12%;
+  top: -12%;
+  left: -12%;
+  width: calc(124% * var(--ml-bubble-render-scale, 1));
+  height: calc(124% * var(--ml-bubble-render-scale, 1));
+  transform: scale(var(--ml-bubble-display-scale, 1));
+  transform-origin: left top;
+  will-change: transform;
   pointer-events: none;
   filter: var(--ml-bubble-filter);
   opacity: var(--ml-bubble-intensity, 1);
@@ -2329,16 +2335,16 @@
 
   left: 10%;
   top: 10%;
-  transform-origin: calc(50% - 400px) 50%;
+  transform-origin: calc(50% - 400px * var(--ml-bubble-render-scale, 1)) 50%;
   animation: mlBubbleRotate var(--ml-bubble-rotate-fast-duration, 20s) linear infinite;
 }
 
 .bubbleOrbThree {
   --ml-bubble-color: var(--ml-bubble-color-three, rgba(0, 220, 255, 0.8));
 
-  left: calc(50% - 500px);
-  top: calc(50% + 200px);
-  transform-origin: calc(50% + 400px) 50%;
+  left: calc(50% - 500px * var(--ml-bubble-render-scale, 1));
+  top: calc(50% + 200px * var(--ml-bubble-render-scale, 1));
+  transform-origin: calc(50% + 400px * var(--ml-bubble-render-scale, 1)) 50%;
   animation: mlBubbleRotate var(--ml-bubble-rotate-slow-duration, 40s) linear infinite;
 }
 
@@ -2357,7 +2363,7 @@
   left: calc(50% - var(--ml-bubble-size, 80%));
   top: calc(50% - var(--ml-bubble-size, 80%));
   width: calc(var(--ml-bubble-size, 80%) + var(--ml-bubble-size, 80%));
-  transform-origin: calc(50% - 800px) calc(50% + 200px);
+  transform-origin: calc(50% - 800px * var(--ml-bubble-render-scale, 1)) calc(50% + 200px * var(--ml-bubble-render-scale, 1));
   animation: mlBubbleRotate var(--ml-bubble-rotate-fast-duration, 20s) linear infinite reverse;
 }
 
@@ -2441,22 +2447,22 @@
 @keyframes mlBubbleFloatY {
   0%,
   100% {
-    transform: translate3d(0, -50px, 0);
+    transform: translate3d(0, calc(-50px * var(--ml-bubble-render-scale, 1)), 0);
   }
 
   50% {
-    transform: translate3d(0, 50px, 0);
+    transform: translate3d(0, calc(50px * var(--ml-bubble-render-scale, 1)), 0);
   }
 }
 
 @keyframes mlBubbleFloatX {
   0%,
   100% {
-    transform: translate3d(-50px, 0, 0);
+    transform: translate3d(calc(-50px * var(--ml-bubble-render-scale, 1)), 0, 0);
   }
 
   50% {
-    transform: translate3d(50px, 0, 0);
+    transform: translate3d(calc(50px * var(--ml-bubble-render-scale, 1)), 0, 0);
   }
 }
 
