@@ -67,7 +67,7 @@ The [parent specification](https://github.com/dsbowersock/atmoshaper/issues/247)
 
 | Work | Requires |
 | --- | --- |
-| [Renderer investigations and reviews #248–#254](https://github.com/dsbowersock/atmoshaper/issues/247) | Catalog inventory and existing measurements |
+| [Equalizer #248](https://github.com/dsbowersock/atmoshaper/issues/248) · [Bubbles and Roaming Sweep #249](https://github.com/dsbowersock/atmoshaper/issues/249) · [Descent and Starlight #250](https://github.com/dsbowersock/atmoshaper/issues/250) · [CSS and DOM #251](https://github.com/dsbowersock/atmoshaper/issues/251) · [Canvas and native drawing #252](https://github.com/dsbowersock/atmoshaper/issues/252) · [WebGL first half #253](https://github.com/dsbowersock/atmoshaper/issues/253) · [WebGL second half #254](https://github.com/dsbowersock/atmoshaper/issues/254) | Catalog inventory and existing measurements |
 | [Below-Android-9 web Clock #255](https://github.com/dsbowersock/atmoshaper/issues/255) | Moto X Pure Edition browser and Android version readback |
 | [Centered picker comparison #256](https://github.com/dsbowersock/atmoshaper/issues/256) | Existing video and poster baseline |
 | [Picker rollout #257](https://github.com/dsbowersock/atmoshaper/issues/257) | #256 |

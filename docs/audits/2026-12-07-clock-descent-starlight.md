@@ -4,7 +4,7 @@ Issue [#250](https://github.com/dsbowersock/atmoshaper/issues/250) covers Descen
 
 ## Descent
 
-Descent now advances its rings with elapsed animation time at the original 60 Hz speed. The particles keep their original 60 Hz movement and respawn sequence, with interpolation between ticks when the display presents faster. A delayed callback advances the scene without drawing the missed frames. A pause or resize starts a fresh timing interval. The existing Canvas renderer, color controls, ring and line counts, glow and scanlines remain in use.
+Descent now advances its rings with elapsed animation time at the original 60 Hz speed. The particles keep their original 60 Hz movement and respawn order across ordinary missed frames, with interpolation between ticks on faster displays. A delayed callback advances the scene without drawing the missed frames. When catch-up exceeds twice the particle area height plus one reference tick, the renderer reseeds the particles instead of replaying time past the slowest particle’s scene traversal. This bounds the recovery work after a multi-second stall. Ring phase continues from elapsed time. A pause or resize starts a fresh timing interval. The existing Canvas renderer, color controls, ring and line counts, glow and scanlines remain in use.
 
 The controlled browser test reproduced the original callback-dependent speed on desktop and mobile Chromium. The corrected ring moved 0.1% of its starting radius during a 16.67 ms step, 0.05% during an 8.33 ms step and 1% during a single 166.67 ms gap. Default and demanding Canvas PNGs matched byte for byte at frames 1, 10 and 45 of a controlled 60 Hz sequence with the same particle seed. The demanding scenario sets 96 lines, 96 discs and custom stroke and particle colors.
 
