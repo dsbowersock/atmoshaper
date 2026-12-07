@@ -46,3 +46,19 @@ The development fixture passed four desktop and mobile Chromium checks covering 
 Use the development-only renderer fixture at `/dev/clock/background-performance`. Pass `effect=massage-lab-background-beams` to choose Roaming Sweep and `variant=candidate` to enable grouped glow. Omit the variant for the current baseline. Pass `effect=massage-lab-bubble` for Bubbles. Both effects accept `settings=custom` and `settings=zero` for the demanding and zero-radius cases. With no settings query, the renderer uses its approved defaults. The fixture mounts one renderer with independent settings.
 
 Record separate matched before-and-after presentation traces where a candidate exists. Compare older and newer physical Android browser and applicable packaged WebView hosts at the same display scale, orientation, settings and thermal conditions. Include extended fullscreen motion, matched-phase glow and blend captures, real Clock selection and control responsiveness, and saved preference and preset restoration. This ticket remains open for those checks and for a viable Bubbles improvement.
+
+
+## Galaxy Note 8 comparison
+
+The Note 8 ran Android 9 and Chrome 119 in landscape fullscreen at 846 × 412 CSS pixels and device pixel ratio 3.5. Each presentation column uses a separate 6.5-second Chrome trace and measures successive `Display::FrameDisplayed` events. The comparison used the development renderer fixture and the same viewport across modes. It did not run the complete Clock UI.
+
+| Scene | Settings | Variant | Presentation gaps | Median (ms) | p95 (ms) | Longest (ms) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Bubbles | Default | Existing | 48 | 116.87 | 233.73 | 333.88 |
+| Bubbles | Custom | Existing | 21 | 283.79 | 467.49 | 484.10 |
+| Roaming Sweep | Default | Existing | 9 | 651.11 | 784.72 | 784.72 |
+| Roaming Sweep | Default | Grouped glow | 96 | 66.78 | 83.48 | 116.88 |
+| Roaming Sweep | Custom | Existing | 8 | 734.47 | 884.72 | 884.72 |
+| Roaming Sweep | Custom | Grouped glow | 91 | 66.79 | 83.50 | 133.56 |
+
+Grouping the glow substantially improved Roaming Sweep in this short physical run. The remaining gaps exceed the steady-motion target, so grouped glow remains a development comparison. Bubbles still needs an improvement that preserves its blend and blur. Warm sessions, paired physical visuals through Clock, and a newer physical reference remain open. The test tab and its temporary port were removed and the original Clock was reactivated.

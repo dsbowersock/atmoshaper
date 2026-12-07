@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-06 — Clock background integration checkpoint
+
+Opened draft PR #262 from verified main `57a76d35`. The catalog baseline contains all 84 IDs, with historical Note 8 and desktop readings. The first integrated tickets add an Interstellar fullscreen trial, two development renderer comparisons, and the Descent elapsed-time correction. Six guest, signed-in, and membership browser cases passed. The Android debug build and eight installed Clock tests passed on a dedicated Android 16 emulator in airplane mode.
+
+The Note 8 short Equalizer presentation traces reached p95 33.40 ms at defaults and 33.43 ms at demanding settings with Canvas, with occasional gaps over 250 ms. The Roaming Sweep grouped glow p95 improved from 784.72 ms to 83.48 ms at defaults. Both candidates remain development-only pending evidence that their performance and visual fidelity meet the acceptance criteria. The owner's original Clock was reactivated after both comparisons. [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Performance plan](superpowers/plans/2026-12-06-clock-background-performance.md)
+
 ## PR #237 revised release scope
 
 The owner selected an Instagram profile link for #234 and deferred #232 until Apple restores account access. #233 resumes once five participating Maps listings are available. #236 resumes when a practice selects an outside assisted-booking service. The approved first-party Book, Request, and Call behavior stays in the release. The exact `37d1d9ba` social booking acceptance passed on desktop and mobile. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237)

@@ -1,6 +1,6 @@
 # Clock background catalog baseline
 
-This inventory follows the enabled Clock registry at `57a76d35`. It links each background to its review issue and records two historical default-settings screens from December 6, 2026. The three native drawing paths also appear in the CSS/DOM review for web. Each background occupies one catalog row.
+This inventory follows the enabled Clock registry at `57a76d35`. It links each background to its review issue and records two historical default-settings screens from December 6, 2026. The three native drawing paths also appear in the CSS/DOM review for web. Each background occupies one catalog row. Catalog family comes from the registry’s palette adapter. The per-effect source reviews record the actual drawing path.
 
 - **Galaxy Note 8** ran Chrome 119 on Android 9 at 60 Hz. Its isolated renderer preview ran fullscreen at 846 × 412 CSS pixels and device pixel ratio 3.5. All 84 effects supplied short callback samples. The Note 8 column reports the median and 95th-percentile callback gap in milliseconds. Twenty-five exceeded 40 ms at the 95th percentile.
 - **Desktop Chromium** ran the synthetic offline Clock with a fresh browser per effect at 390 × 844 CSS pixels. Its column reports the 95th-percentile callback gap after entering Focus Clock. Hypercube mounted and its fullscreen action timed out. A static effect's callback gap measures scheduling on the page.
@@ -8,7 +8,7 @@ This inventory follows the enabled Clock registry at `57a76d35`. It links each b
 
 Sustained presentation, visible motion, startup, demanding controls, saved settings, delivery and resource cost, and the installed Android Clock paths still require their own evidence. Each renderer issue records its own disposition. The Moto X Pure Edition and newer physical reference remain outstanding.
 
-| Effect | Stable ID | Renderer | Issue | Note 8 p50 / p95 (ms) | Desktop p95 (ms) |
+| Effect | Stable ID | Catalog family | Issue | Note 8 p50 / p95 (ms) | Desktop p95 (ms) |
 | --- | --- | --- | --- | ---: | ---: |
 | Lava Lamp | `massage-lab-moving-gradient` | css-dom / native Compose | [#251](https://github.com/dsbowersock/atmoshaper/issues/251) / [#252](https://github.com/dsbowersock/atmoshaper/issues/252) | 16.7 / 16.7 | 49.9 |
 | In Transition | `static-gradient` | css-dom / native Compose | [#251](https://github.com/dsbowersock/atmoshaper/issues/251) / [#252](https://github.com/dsbowersock/atmoshaper/issues/252) | 16.7 / 16.7 | 16.7 |
