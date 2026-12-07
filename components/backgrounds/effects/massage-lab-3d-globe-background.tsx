@@ -326,6 +326,7 @@ function resolveGlobeOptions(options: MassageLab3DGlobeOptions | undefined): Res
 export default function MassageLab3DGlobeBackground({
   className,
   massageLab3DGlobe,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const globeCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -460,6 +461,7 @@ export default function MassageLab3DGlobeBackground({
     let rotationDegrees = isGraphicMode ? -102 : 0
     let textureReady = false
     let bumpReady = false
+    let hasReportedReady = false
     let graphicMapPoints: GraphicMapPoint[] = []
     let paintFrame: (timestamp: number, animate: boolean) => void = () => undefined
 
@@ -468,7 +470,7 @@ export default function MassageLab3DGlobeBackground({
     earthTexture.decoding = "async"
     earthTexture.onload = () => {
       renderer.uploadEarthTexture(earthTexture)
-      textureReady = true
+      textureReady = !onRenderReadyChange || gl.getError() === gl.NO_ERROR
       paintFrame(performance.now(), shouldRun)
     }
     earthTexture.src = DEFAULT_EARTH_TEXTURE
@@ -478,7 +480,7 @@ export default function MassageLab3DGlobeBackground({
     bumpTexture.decoding = "async"
     bumpTexture.onload = () => {
       renderer.uploadBumpTexture(bumpTexture)
-      bumpReady = true
+      bumpReady = !onRenderReadyChange || gl.getError() === gl.NO_ERROR
       paintFrame(performance.now(), shouldRun)
     }
     bumpTexture.src = DEFAULT_BUMP_TEXTURE
@@ -598,6 +600,14 @@ export default function MassageLab3DGlobeBackground({
           graphicMarkerRgb,
         })
       }
+
+      // The placeholder sphere can draw immediately. The trial starts after
+      // the textured sphere or the mask-derived Graphic map has drawn.
+      const assetsReady = isGraphicMode ? graphicMapPoints.length > 0 : textureReady && bumpReady
+      if (onRenderReadyChange && !hasReportedReady && assetsReady && !gl.isContextLost() && gl.getError() === gl.NO_ERROR) {
+        hasReportedReady = true
+        onRenderReadyChange(true)
+      }
     }
 
     const resizeCanvas = () => {
@@ -716,9 +726,10 @@ export default function MassageLab3DGlobeBackground({
       document.removeEventListener("visibilitychange", updateAnimationState)
       earthTexture.onload = null
       bumpTexture.onload = null
+      graphicMapMask.onload = null
       renderer.dispose()
     }
-  }, [resolved])
+  }, [onRenderReadyChange, resolved])
 
   return (
     <div

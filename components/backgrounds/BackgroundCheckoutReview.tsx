@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { getClockTrialBackground } from "@/components/backgrounds/backgroundRegistry"
 import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { useClockBackgroundTrialFaceAvailable } from "@/components/backgrounds/ClockBackgroundTrialFace"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
 import {
@@ -57,7 +58,6 @@ export function BackgroundCheckoutReview({
   const [consentAccepted, setConsentAccepted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
-  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(open)
   const documents = useMemo(
     () => requiredLegalDocumentsForEvent("digital-purchase"),
     [],
@@ -69,7 +69,10 @@ export function BackgroundCheckoutReview({
     : Boolean(cart?.items.length)
   const source = searchParams.get("source")
   const returnPath = currentBackgroundReturnPath(pathname, source, searchParams.get("returnTo"))
-  const clockTrialAvailable = pathname === "/clock" && source !== "music"
+  const hasClockFace = useClockBackgroundTrialFaceAvailable(open)
+  const clockTrialAvailable = pathname === "/clock" && source !== "music" && hasClockFace
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } =
+    useClockBackgroundTrial(open && clockTrialAvailable)
 
   useEffect(() => {
     if (!open) return

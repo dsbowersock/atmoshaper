@@ -474,7 +474,10 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const BackgroundComponent = loadedEffect?.id === entry.id
     ? loadedEffect.component
     : null
-  const requiresRendererReadiness = PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)
+  const patternedRendererNeedsReadiness = PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)
+  // Pale Blue Dot can draw a placeholder before its chosen view has the assets
+  // it needs. Only the fullscreen trial waits for its first complete frame.
+  const requiresRendererReadiness = patternedRendererNeedsReadiness || trialEntry?.id === "massage-lab-3d-globe"
   const canConfirmPresentation = requiresRendererReadiness || backgroundPaletteRegistry[entry.id]?.rendererFamily === "css-dom"
   const activeRendererAttempt = BackgroundComponent && loadedEffect
     ? { backgroundId: entry.id, loadGeneration: loadedEffect.loadGeneration }
@@ -542,7 +545,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
   }, [activeRendererBackgroundId, activeRendererLoadGeneration])
   const forceRendererContextFailure = process.env.NODE_ENV !== "production"
     && diagnostics
-    && requiresRendererReadiness
+    && patternedRendererNeedsReadiness
     && forceRendererContextFailureForReview
   const shouldRenderFallbackUnderlay = shouldRenderBackgroundFallbackUnderlay({
     backgroundId: entry.id,

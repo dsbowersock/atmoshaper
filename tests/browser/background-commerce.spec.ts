@@ -527,6 +527,70 @@ test("guest Clock trial starts on request and restores the previous selection af
   expect(restoredPreferences).toEqual(savedPreferences)
 })
 
+const EARTH_TEXTURE = "**/earth-blue-marble.jpg"
+const EARTH_BUMP_TEXTURE = "**/earth-topology.png"
+const SYNTHETIC_GLOBE_TEXTURE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQT9vWt8qcQTrpQMVEQwAjWAUa0xE5MQAAAABJRU5ErkJggg==",
+  "base64",
+)
+
+for (const bumpFails of [false, true]) {
+  test(`Pale Blue Dot trial ${bumpFails ? "falls back after a failed texture" : "starts its 30 seconds after the textures arrive"}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.clock.install()
+    await installGuestFixture(page)
+    await page.route(EARTH_TEXTURE, (route) => route.fulfill({
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+      body: SYNTHETIC_GLOBE_TEXTURE,
+    }))
+    let releaseBumpTexture!: () => void
+    const bumpTextureGate = new Promise<void>((resolve) => { releaseBumpTexture = resolve })
+    await page.route(EARTH_BUMP_TEXTURE, async (route) => {
+      await bumpTextureGate
+      if (bumpFails) await route.abort()
+      else await route.fulfill({
+        contentType: "image/png",
+        headers: { "access-control-allow-origin": "*" },
+        body: SYNTHETIC_GLOBE_TEXTURE,
+      })
+    })
+
+    await openClockBackground(page)
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    await centerPremium(page, "massage-lab-3d-globe")
+    await panel.getByRole("button", { name: "Unlock Pale Blue Dot background" }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Pale Blue Dot" })
+    const preview = page.getByRole("dialog", { name: "Preview Pale Blue Dot" })
+    const status = preview.getByRole("status")
+    const earthResponse = page.waitForResponse(EARTH_TEXTURE)
+    const bumpRequest = page.waitForRequest(EARTH_BUMP_TEXTURE)
+    try {
+      await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+      await Promise.all([earthResponse, bumpRequest])
+      await page.clock.fastForward(10_000)
+      await expect(status).toHaveText("Loading preview…")
+    } finally {
+      releaseBumpTexture()
+    }
+
+    if (bumpFails) {
+      await page.clock.fastForward(5_200)
+      await expect(status).toHaveText("Live preview unavailable")
+      await expect(preview.getByTestId("clock-trial-background")).toHaveCount(0)
+      await preview.getByRole("button", { name: "End preview" }).click()
+    } else {
+      await expect(status).toHaveText("Preview playing")
+      await page.clock.fastForward(23_000)
+      await expect(preview).toBeVisible()
+      await page.clock.fastForward(7_200)
+    }
+    await expect(preview).toHaveCount(0)
+    await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-moving-gradient")
+  })
+}
+
 test("signed-in Clock trial exits native fullscreen without changing access or credits", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
@@ -791,6 +855,70 @@ test("signed-in cart return marker opens once and is consumed", async ({ context
   await expect(accountCart).toHaveCount(0)
   await page.goto("/music", { waitUntil: "domcontentloaded" })
   await expect(accountCart).toHaveCount(0)
+})
+
+test("Clock trial from the global cart auth return covers and restores the owner Clock", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
+  const baseURL = String(testInfo.project.use.baseURL)
+  const fixture = await installCommerceFixture({
+    context,
+    page,
+    baseURL,
+    projectName: testInfo.project.name,
+    initialSnapshot: emptySnapshot({
+      cart: {
+        items: [PRODUCTS[AURORA_ID]],
+        reservedOrder: null,
+        subtotalAmount: 100,
+        currency: "usd",
+        notices: [],
+      },
+    }),
+  })
+  // Project the purchase flag and synthetic account into the intercepted document.
+  await page.route((url) => url.origin === new URL(baseURL).origin
+    && ["/clock", "/music"].includes(url.pathname), async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback()
+    const response = await route.fetch()
+    const responseDocument = await response.text()
+    const document = isBrowserQaDatabaseTargetAuthorized(process.env)
+      ? responseDocument : projectDatabaseFreeAccountBootstrap(responseDocument, { user: fixture.sessionIdentity })
+    const readiness = String.raw`\"backgroundPurchasesAvailable\":false`
+    expect(document.split(readiness)).toHaveLength(2)
+    await route.fulfill({
+      response, body: document.replace(readiness, String.raw`\"backgroundPurchasesAvailable\":true`),
+    })
+  })
+  await page.goto("/clock?commerceCart=open", { waitUntil: "domcontentloaded" })
+  const owner = page.getByTestId("chimer-premium-background")
+  await expect(owner).toHaveAttribute("data-background-id", "massage-lab-moving-gradient")
+  const cart = page.getByRole("dialog", { name: "Account cart" })
+  const review = page.getByRole("dialog", { name: "Review checkout" })
+  const tryBackground = review.getByRole("button", { name: `Try ${AURORA_NAME} fullscreen preview` })
+  // Wait for the account's initial device preference seed before recording restoration.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("massagelab-chimer-settings") !== null)).toBe(true)
+  const savedSettings = await page.evaluate(() => localStorage.getItem("massagelab-chimer-settings"))
+  await cart.getByRole("button", { name: "Review checkout" }).click()
+  await tryBackground.click()
+  const preview = page.getByRole("dialog", { name: `Preview ${AURORA_NAME}` })
+  const digits = preview.getByRole("timer", { name: "Current time" })
+  await expect(digits).toBeVisible()
+  await expect(digits).toContainText(/\d{1,2}:\d{2}/)
+  await expect(owner).toHaveCount(0)
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(tryBackground).toBeFocused()
+  await expect(owner).toHaveAttribute("data-background-id", "massage-lab-moving-gradient")
+  expect(await page.evaluate((beforeTrial) => (
+    localStorage.getItem("massagelab-chimer-settings") === beforeTrial
+  ), savedSettings)).toBe(true)
+  expect(fixture.snapshot.cart.items).toEqual([PRODUCTS[AURORA_ID]])
+  expect(fixture.snapshot.creditBalance).toBe(2)
+  expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
+  expect(fixture.checkoutBodies).toEqual([])
+
+  await page.goto("/music?commerceCart=open", { waitUntil: "domcontentloaded" })
+  await cart.getByRole("button", { name: "Review checkout" }).click()
+  await expect(tryBackground).toHaveCount(0)
 })
 
 test("Clock redeems one explicit permanent credit and keeps the nested dialog focus order", async ({ context, page }, testInfo) => {
