@@ -25,7 +25,7 @@ single fullscreen triangle. It restored the colored lines in direct Android
 captures and in all 16 regions of the shader drawing buffer. Six fixed-phase
 desktop framebuffer comparisons were byte-identical. The recovered Moto
 scene averaged 10.06 presentations/s at landscape defaults and 8.34 in
-portrait. This corrects rendering while leaving the steady 30 fps gate open.
+portrait. The corrected build showed the previously missing lines. Matched physical appearance in motion and the steady 30 fps gate remain open.
 
 ### Repeat procedure
 

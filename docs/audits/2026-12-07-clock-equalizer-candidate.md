@@ -51,3 +51,23 @@ The same Android 9 and Chrome 119 phone ran the development Canvas candidate con
 | After eight minutes | 309 | 16.71 | 16.73 | 250.59 | 6 |
 
 Cadence stayed similar between the two sampled windows. Intermittent stalls persisted. The candidate remains development-only pending longer observation, matched physical fidelity, and a newer reference. The temporary tab and port were removed and the original Clock was reactivated.
+
+### Twenty-minute demanding trial on both Samsung phones
+
+A loopback optimization build activated the existing development-only Canvas
+Equalizer for the demanding 80-bar, 18-pixel blur profile. Each handset held
+the visible landscape Clock for at least 20 minutes. A separate 6.5-second
+browser presentation trace followed the hold. The Galaxy Note 8 and S22
+Ultra were tested at their active 60 Hz display modes.
+
+| Phone | Original short sample, presentations/s | Canvas after 20 minutes, presentations/s | Warm median / p95 / longest |
+| --- | ---: | ---: | ---: |
+| Galaxy Note 8 | 2.22 | 59.88 | 16.70 / 16.73 / 18.63 ms |
+| Galaxy S22 Ultra | 4.18 | 60.00 | 16.67 / 16.67 / 16.68 ms |
+
+The S22 Ultra matched-phase Android screenshots had mean absolute channel
+differences of 1.73/255 at defaults and 2.81/255 at 80 bars and 18 pixels of
+blur. The comparison used the static phase with reduced motion. At defaults
+the bar edges were slightly softer in the Canvas sample. In-motion visual
+approval and installed-host evidence remain open. The ordinary Clock still
+uses the CSS renderer. The original Note 8 browser Clock was restored.
