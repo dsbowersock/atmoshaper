@@ -91,8 +91,11 @@ export function BackgroundCarousel({
     void ensureSnapshot()
   }, [ensureSnapshot])
 
-  // Keep the carousel, preview cards, and host on the shared ambient-motion source of truth.
-  const reducedMotion = useAmbientReducedMotion(settings.ambientMotionMode)
+  // The temporary live renderer pauses for OS reduced motion even when the
+  // immersive Clock owns ambient motion. Preserve the recorded picker policy.
+  const reducedMotion = useAmbientReducedMotion(settings.ambientMotionMode, {
+    respectSystemReducedMotion: liveComparison,
+  })
   const previewPlaybackActive =
     preferenceHydrated && previewPreferenceEnabled && active && !reducedMotion
 
