@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
+import approvedPreviews from "../../public/chimer/background-preview-catalog/index.json" with { type: "json" }
 import { installSignedInUserFixture, removeSignedInUserFixture } from "./signed-in-user-fixture"
 
 const signedInFixtureProjects = new Set<string>()
@@ -84,6 +86,26 @@ async function installPreviewRuntimeProbe(
       return originalCanPlayType.call(this, type)
     }
   }, options)
+}
+
+/** Serves decodable local media at the approved URLs without CDN access. */
+async function installCatalogMediaFixture(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: Object.assign(new EventTarget(), { effectiveType: "3g" }),
+    })
+  })
+  const fixture = new URL("../../public/chimer/background-previews/", import.meta.url)
+  const poster = readFileSync(new URL("massage-lab-dna-vertical.webp", fixture))
+  const recording = readFileSync(new URL("massage-lab-dna-vertical.webm", fixture))
+  await page.route("**/chimer/background-preview-catalog/**", async (route) => {
+    const isPoster = new URL(route.request().url()).pathname.endsWith(".webp")
+    await route.fulfill({
+      body: isPoster ? poster : recording,
+      contentType: isPoster ? "image/webp" : "video/webm",
+    })
+  })
 }
 
 /** Opens a Clock caller with its Background panel active. */
@@ -456,6 +478,110 @@ test("production carousel remains poster-only when reduced motion is requested",
   await expect(panel.getByText("Paused by your reduced-motion setting. Your preview preference is still saved.")).toBeVisible()
   await expect(videos).toHaveCount(0)
   await expect(panel.getByTestId("background-preview-poster").first()).toBeVisible()
+})
+
+test("Clock gallery recordings pause for OS reduced motion while Animated previews stays on", async ({ page }) => {
+  await installCatalogMediaFixture(page)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const panel = await openProductionBackgroundCarousel(page)
+  const current = panel.locator('[data-centered="true"]')
+  const toggle = panel.getByRole("switch", { name: "Animated previews: On" })
+  const recording = current.getByTestId("carousel-background-video")
+  await expect(recording).toBeVisible()
+  await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(toggle).toBeChecked()
+  await expect(panel.getByTestId("carousel-background-video")).toHaveCount(0)
+  await expect(current.getByTestId("background-preview-poster")).toBeVisible()
+
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect(current.getByTestId("carousel-background-video")).toBeVisible()
+})
+
+test("Clock browses each approved recording or static poster without changing the selection", async ({ page }) => {
+  test.slow()
+  await installCatalogMediaFixture(page)
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  const panel = await openProductionBackgroundCarousel(page)
+  const centered = panel.locator('[data-centered="true"]')
+  const next = panel.getByRole("button", { name: "Next background" })
+  const approvedById = new Map(approvedPreviews.entries.map((entry) => [entry.backgroundId, entry]))
+  const visited = new Set<string>()
+
+  while (visited.size < approvedById.size) {
+    const id = (await centered.getAttribute("data-carousel-canonical-id"))!
+    const entry = approvedById.get(id)
+    if (!entry) throw new Error(`Centered background ${id} has no approved media`)
+    expect(visited.has(id), id).toBe(false)
+    visited.add(id)
+
+    const recording = centered.getByTestId("carousel-background-video")
+    const poster = `/chimer/background-preview-catalog/${entry.posters.vertical.url}`
+    if (entry.mediaKind === "poster-only") {
+      await expect(recording).toHaveCount(0)
+      await expect(centered.getByTestId("background-preview-poster")).toHaveAttribute("src", poster)
+    } else {
+      const standard = entry.renditions.find(({ aspect, codec, quality }) => (
+        aspect === "vertical" && codec === "vp9" && quality === "standard"
+      ))!
+      await expect(recording).toHaveAttribute("src", `/chimer/background-preview-catalog/${standard.url}`)
+      await expect(recording).toHaveAttribute("poster", poster)
+      await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+    }
+
+    if (visited.size < approvedById.size) {
+      await next.click()
+      await expect(centered).not.toHaveAttribute("data-carousel-canonical-id", id)
+    }
+  }
+
+  expect(visited).toEqual(new Set(approvedById.keys()))
+  await expect(panel.getByTestId("clock-picker-live-background")).toHaveCount(0)
+  await panel.getByRole("button", { name: "Close Background panel" }).click()
+  await expect(page.getByTestId("carousel-background-video")).toHaveCount(0)
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
+})
+
+test("Clock can browse past a stalled recording and reopen on its poster after failure", async ({ page }) => {
+  await installCatalogMediaFixture(page)
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  let finishStalledRequest!: () => void
+  const stalled = new Promise<void>((resolve) => { finishStalledRequest = resolve })
+  await page.route(/\/massage-lab-bubble\/[^/]+\/vertical\/[^/]+\.(webm|mp4)$/, async (route) => {
+    await stalled
+    await route.abort()
+  })
+
+  try {
+    const panel = await openProductionBackgroundCarousel(page)
+    const centered = panel.locator('[data-centered="true"]')
+    const recording = centered.getByTestId("carousel-background-video")
+    const next = panel.getByRole("button", { name: "Next background" })
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", "massage-lab-bubble")
+    await expect(recording).toHaveAttribute("poster", /massage-lab-bubble\/recipe-1\/vertical\/poster\.webp$/)
+    await expect(recording).toHaveJSProperty("readyState", 0)
+
+    for (let step = 0; step < 4; step++) {
+      const previous = (await centered.getAttribute("data-carousel-canonical-id"))!
+      await next.click()
+      await expect(centered).not.toHaveAttribute("data-carousel-canonical-id", previous)
+    }
+    const nextId = (await centered.getAttribute("data-carousel-canonical-id"))!
+    finishStalledRequest()
+    await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", nextId)
+
+    await panel.getByRole("button", { name: "Close Background panel" }).click()
+    await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
+    const shell = page.locator("[data-immersive-shell]").filter({ visible: true })
+    await shell.getByRole("button", { name: "Background", exact: true }).click()
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", "massage-lab-bubble")
+    await expect(recording).toHaveCount(0)
+    await expect(centered.getByTestId("background-preview-poster")).toBeVisible()
+  } finally {
+    finishStalledRequest()
+  }
 })
 
 test("animated preview intent defaults on and persists on this device", async ({ page }) => {

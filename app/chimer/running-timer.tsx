@@ -14220,6 +14220,7 @@ export function RunningTimer({
                   savedIds={savedBackgroundIds}
                   active={activePanel === "background" && !clockTrialVisible}
                   compareLiveClockPicker={compareLiveClockPicker && mode.context === "clock" && isClockMode}
+                  respectSystemReducedMotion={mode.context === "clock" && isClockMode}
                   livePreviewCovered={Boolean(acquisition)}
                   onNavigate={() => triggerHapticFeedback(hapticsEnabled)}
                   onSelect={(nextBackgroundId) => {

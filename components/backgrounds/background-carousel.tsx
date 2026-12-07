@@ -37,6 +37,7 @@ interface BackgroundCarouselProps {
   savedIds: readonly BackgroundId[]
   active?: boolean
   compareLiveClockPicker?: boolean
+  respectSystemReducedMotion?: boolean
   livePreviewCovered?: boolean
   onSelect: (backgroundId: BackgroundId) => void
   onLockedSelect?: (option: BackgroundDefinition) => void
@@ -59,6 +60,7 @@ export function BackgroundCarousel({
   savedIds,
   active = true,
   compareLiveClockPicker = false,
+  respectSystemReducedMotion = false,
   livePreviewCovered = false,
   onSelect,
   onLockedSelect,
@@ -91,10 +93,10 @@ export function BackgroundCarousel({
     void ensureSnapshot()
   }, [ensureSnapshot])
 
-  // The temporary live renderer pauses for OS reduced motion even when the
-  // immersive Clock owns ambient motion. Preserve the recorded picker policy.
+  // Clock gallery media follows the OS preference independently of the
+  // explicitly enabled ambient artwork behind the picker.
   const reducedMotion = useAmbientReducedMotion(settings.ambientMotionMode, {
-    respectSystemReducedMotion: liveComparison,
+    respectSystemReducedMotion: respectSystemReducedMotion || liveComparison,
   })
   const previewPlaybackActive =
     preferenceHydrated && previewPreferenceEnabled && active && !reducedMotion
