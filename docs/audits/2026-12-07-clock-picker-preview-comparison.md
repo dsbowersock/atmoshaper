@@ -33,6 +33,10 @@ A scripted sequence of three Chromium touch swipes on the Pixel 7 profile naviga
 
 With simulated 150 ms network latency, 3 Mb/s download, and 3× CPU throttling, Pegboard’s cold panel was usable in about 8.6 seconds for both treatments. The first recorded motion arrived in 9,606 ms and live readiness in 9,254 ms. The warm reopen was 1,001 ms recorded and 1,058 ms live. The full synthetic touch sequence took 2,754 ms recorded and 2,680 ms live in the cold run. The CPU and network settings are synthetic. The images and recorded playback used published media.
 
+## Local verification
+
+Source `1a200b3d` passed all 10 focused picker tests across desktop and mobile Chromium, all 243 Clock entrypoint checks, TypeScript, and targeted ESLint. The browser checks exercised the real picker with synthetic inactive-tab and failed-Canvas signals, an actual WebGL context loss, OS reduced motion, Animated previews, close and reopen, movement of Geometric Current, and restoration of the selected Clock background.
+
 ## Remaining acceptance
 
 Keep the recorded picker as the default for #257. Browser profiling showed that the live candidate can remove video transfer, with slower warm motion startup in several cases and higher main-thread task time for WebGL on the mobile profile. Use older and newer physical Android results and actual presentation traces before making a rollout decision. Track Android Compose and shared WebView separately. Emulation and simulated network conditions establish no Android compatibility tier.
