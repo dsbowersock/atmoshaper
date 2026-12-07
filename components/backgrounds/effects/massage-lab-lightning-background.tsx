@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
 import type { BackgroundEffectProps, MassageLabLightningOptions } from "./css-backgrounds"
 
 type ResolvedLightningOptions = Required<MassageLabLightningOptions>
@@ -127,6 +128,7 @@ const fragmentShaderSource = `
 export default function MassageLabLightningBackground({
   className,
   massageLabLightning,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hue = massageLabLightning?.hue
@@ -141,7 +143,7 @@ export default function MassageLabLightningBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const gl = canvas?.getContext("webgl", {
+    const attributes: WebGLContextAttributes = {
       alpha: true,
       antialias: false,
       depth: false,
@@ -149,7 +151,10 @@ export default function MassageLabLightningBackground({
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
+    }
+    // Trials require an asynchronous readback path. Ordinary Clock keeps WebGL 1.
+    const trialGl = onRenderReadyChange ? canvas?.getContext("webgl2", attributes) : null
+    const gl = onRenderReadyChange ? trialGl : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -167,6 +172,10 @@ export default function MassageLabLightningBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    // An elapsed frame still has to contain a visible bolt after alpha blending.
+    const trialObserver = trialGl && onRenderReadyChange
+      ? observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }), onRenderReadyChange)
+      : null
     const startTime = performance.now()
     let frame = 0
     let disposed = false
@@ -200,9 +209,18 @@ export default function MassageLabLightningBackground({
         return
       }
 
+      // Avoid queuing a later shader draw ahead of a trial's CPU buffer copy.
+      // The regular renderer and the elapsed animation timeline stay unchanged.
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(draw)
+        return
+      }
+
       const animate = shouldAnimate()
       const time = animate ? (timestamp - startTime) / 1000 : 0
       renderLightning(gl, resources, width, height, time, options)
+
+      if (time > 0 && options.speed > 0) trialObserver?.sample()
 
       if (animate && options.speed > 1e-6) {
         frame = window.requestAnimationFrame(draw)
@@ -211,6 +229,10 @@ export default function MassageLabLightningBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(render)
+        return
+      }
       resize()
       draw(performance.now())
     }
@@ -226,6 +248,7 @@ export default function MassageLabLightningBackground({
 
     return () => {
       disposed = true
+      trialObserver?.dispose()
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
@@ -236,7 +259,7 @@ export default function MassageLabLightningBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas
