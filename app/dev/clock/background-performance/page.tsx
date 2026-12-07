@@ -13,6 +13,8 @@ import {
 import MassageLabLightSpeedBackground from "@/components/backgrounds/effects/massage-lab-light-speed-background"
 import { cn } from "@/lib/utils"
 
+import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
+
 export const metadata = {
   title: "Clock Background Performance",
   robots: { index: false, follow: false },
@@ -88,12 +90,13 @@ export default async function ClockBackgroundPerformancePage({
   let renderer
 
   switch (effect) {
-    case "massage-lab-bubble":
-      if (candidate) notFound()
-      renderer = <MassageLabBubbleBackground
-        massageLabBubble={settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined}
-      />
+    case "massage-lab-bubble": {
+      const options = settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined
+      renderer = candidate
+        ? <BubblesGpuComparison options={options} />
+        : <MassageLabBubbleBackground massageLabBubble={options} />
       break
+    }
     case "massage-lab-background-beams":
       renderer = <MassageLabBackgroundBeams
         groupGlowForComparison={candidate}
