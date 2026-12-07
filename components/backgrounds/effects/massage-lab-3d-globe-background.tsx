@@ -727,6 +727,8 @@ export default function MassageLab3DGlobeBackground({
       earthTexture.onload = null
       bumpTexture.onload = null
       graphicMapMask.onload = null
+      // A settings edit can replace these resources within the same host attempt.
+      if (hasReportedReady) onRenderReadyChange?.(false)
       renderer.dispose()
     }
   }, [onRenderReadyChange, resolved])

@@ -511,7 +511,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
 
   useEffect(() => {
     if (!onPreviewPresentation) return
-    if ((onClockTrialPresentation && !trialEntry) || (!trialEntry && !previewUsesRequestedRenderer)) {
+    // Require the selected renderer before reporting a reduced-motion still.
+    if ((onClockTrialPresentation && !trialEntry) || !previewUsesRequestedRenderer) {
       onPreviewPresentation("unavailable")
       return
     }
@@ -519,7 +520,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       onPreviewPresentation("unavailable")
       return
     }
-    if (shouldLoadEffect && (!BackgroundComponent || (requiresRendererReadiness && !effectReady))) {
+    if (!BackgroundComponent || (requiresRendererReadiness && !effectReady)) {
       if (trialEntry) onClockTrialPresentation?.("loading")
       return
     }
@@ -538,7 +539,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
+  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.
