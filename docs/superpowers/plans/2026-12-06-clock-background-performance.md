@@ -76,7 +76,7 @@ The [parent specification](https://github.com/dsbowersock/atmoshaper/issues/247)
 | [Compatibility guidance #260](https://github.com/dsbowersock/atmoshaper/issues/260) | #248–#255 and #258 |
 | [Integrated acceptance #261](https://github.com/dsbowersock/atmoshaper/issues/261) | #257, #259, and #260 |
 
-The [catalog baseline](../../audits/2026-12-06-clock-background-baseline.md) ties historical samples to the 84 registry IDs. It assigns WebGL entries 1–23 to #253 and 24–46 to #254 in registry order. The three Compose drawing paths overlap the web CSS/DOM IDs.
+The [catalog baseline](../../audits/2026-12-06-clock-background-baseline.md) ties historical samples to the 84 registry IDs. The [packaged delivery audit](../../audits/2026-12-07-clock-catalog-delivery.md) accounts for their lazy chunk groups and separate textures. It assigns WebGL entries 1–23 to #253 and 24–46 to #254 in registry order. The three Compose drawing paths overlap the web CSS/DOM IDs.
 
 ## Verification checkpoint
 
