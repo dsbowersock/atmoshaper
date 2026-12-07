@@ -4,9 +4,9 @@ The Galaxy Note 8 ran Android 9 and Chrome 119. All 84 enabled registry entries 
 
 Startup records milliseconds from local development navigation to Clock renderer readiness or mount, depending on the renderer’s signal. It includes the development build and local tunnel. Each mounted scene had a brief callback screen after entering fullscreen. Callback gaps show when the page could schedule work. They do not establish presentation pacing, visible smoothness, or compatibility. Static colors and gradients are scheduling controls. See the [renderer launch baseline](2026-12-06-clock-background-baseline.md) for the separate isolated screen and [performance plan](../superpowers/plans/2026-12-06-clock-background-performance.md) for remaining acceptance.
 
-84 effects reported callback gaps. 72 had p95 over 40 ms. Longer presentation traces, demanding settings in actual Clock, the installed Android hosts, and a newer reference remain necessary.
+84 effects reported callback gaps. 72 had p95 over 40 ms. The browser context-event listener did not attach. The screen recorded successful starts and could not count context-loss events. Longer presentation traces, demanding settings in actual Clock, the installed Android hosts, and a newer reference remain necessary.
 
-| Stable ID | Startup (ms) | Callback gaps | p95 (ms) | Longest (ms) | Context or run errors |
+| Stable ID | Startup (ms) | Callback gaps | p95 (ms) | Longest (ms) | Run error |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `massage-lab-moving-gradient` | 7246 | 43 | 183.7 | 217.1 | — |
 | `static-gradient` | 5595 | 95 | 16.7 | 250.5 | — |
