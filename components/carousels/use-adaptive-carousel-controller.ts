@@ -54,6 +54,7 @@ interface UseAdaptiveCarouselControllerOptions {
   presentation: "existing" | "cover-flow" | "three-d" | "background-picker"
   tuning: Record<string, number | boolean>
   reducedMotion: boolean
+  trackSettlement?: boolean
   onCenteredItemChange?: (itemId: string) => void
 }
 
@@ -119,6 +120,56 @@ export function useAdaptiveCarouselController(
   const [canGoNext, setCanGoNext] = useState(false)
   /** True once Embla has initialized its drag and navigation listeners. */
   const isCarouselReady = Boolean(api)
+  const [settled, setSettled] = useState(false)
+
+  // The gallery can stop expensive work on pointer down, before Embla changes
+  // selection. A quiet interval also covers clicks that never produce a scroll.
+  useEffect(() => {
+    if (!api || !options.trackSettlement) return
+    let pointerDown = false
+    let timer: number | undefined
+    const markMoving = () => {
+      window.clearTimeout(timer)
+      setSettled(false)
+      if (!pointerDown) {
+        timer = window.setTimeout(() => {
+          const target = api.scrollSnapList()[api.selectedScrollSnap()]
+          // A stalled animation can leave a long gap between scroll events.
+          // Leave it to Embla's settle event unless we are already at the snap.
+          if (Math.abs(api.scrollProgress() - target) < 0.0001) setSettled(true)
+        }, 160)
+      }
+    }
+    const handlePointerDown = () => {
+      pointerDown = true
+      markMoving()
+    }
+    const handlePointerUp = () => {
+      pointerDown = false
+      markMoving()
+    }
+    const handleSettle = () => {
+      if (pointerDown) return
+      window.clearTimeout(timer)
+      setSettled(true)
+    }
+    api.on("pointerDown", handlePointerDown)
+    api.on("pointerUp", handlePointerUp)
+    api.on("select", markMoving)
+    api.on("scroll", markMoving)
+    api.on("reInit", markMoving)
+    api.on("settle", handleSettle)
+    markMoving()
+    return () => {
+      window.clearTimeout(timer)
+      api.off("pointerDown", handlePointerDown)
+      api.off("pointerUp", handlePointerUp)
+      api.off("select", markMoving)
+      api.off("scroll", markMoving)
+      api.off("reInit", markMoving)
+      api.off("settle", handleSettle)
+    }
+  }, [api, options.trackSettlement])
 
   const centeredIndex = Math.max(0, items.findIndex(({ id }) => id === centeredId))
   const centeredCanonicalId = items[centeredIndex]?.canonicalId ?? centeredId
@@ -296,6 +347,7 @@ export function useAdaptiveCarouselController(
   return {
     viewportRef,
     isCarouselReady,
+    settled,
     centeredId,
     centeredIndex,
     mountedIds,

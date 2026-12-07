@@ -253,6 +253,7 @@ export interface ImmersiveDisplayMode {
 
 interface RunningTimerProps {
   mode: ImmersiveDisplayMode
+  compareLiveClockPicker?: boolean
   nativeBackgroundPanelRequest?: number
   consumeNativeBackgroundPanelRequest?: (request: number) => boolean
   timeDisplay: { hours: string; minutes: string; seconds: string }
@@ -930,6 +931,7 @@ interface RunningTimerProps {
 
 export function RunningTimer({
   mode,
+  compareLiveClockPicker = false,
   nativeBackgroundPanelRequest,
   consumeNativeBackgroundPanelRequest,
   timeDisplay,
@@ -14201,6 +14203,8 @@ export function RunningTimer({
                   access={effectiveBackgroundAccess}
                   savedIds={savedBackgroundIds}
                   active={activePanel === "background"}
+                  compareLiveClockPicker={compareLiveClockPicker && mode.context === "clock" && isClockMode}
+                  livePreviewCovered={Boolean(acquisition)}
                   onNavigate={() => triggerHapticFeedback(hapticsEnabled)}
                   onSelect={(nextBackgroundId) => {
                     triggerHapticFeedback(hapticsEnabled)

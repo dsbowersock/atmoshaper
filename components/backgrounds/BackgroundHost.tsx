@@ -80,6 +80,8 @@ interface BackgroundHostProps extends Omit<
   diagnostics?: boolean
   /** Opts this Clock display instance into the trial allowlist and reports its first presentation. */
   onClockTrialPresentation?: (presentation: ClockTrialPresentation) => void
+  /** Development gallery observer. Access still resolves through the ordinary host path. */
+  onDevelopmentPreviewPresentation?: (presentation: ClockTrialPresentation) => void
 }
 
 /** Reports compact rendering when either viewport dimension is at most 479px. */
@@ -102,6 +104,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     testId = "background-host",
     diagnostics = false,
     onClockTrialPresentation,
+    onDevelopmentPreviewPresentation,
     ...effectPropsInput
   } = props
   // Running timer ticks recreate the JSX prop objects. Canonicalizing the
@@ -480,10 +483,21 @@ export function BackgroundHost(props: BackgroundHostProps) {
       && readyRendererAttempt?.backgroundId === activeRendererAttempt.backgroundId
       && readyRendererAttempt.loadGeneration === activeRendererAttempt.loadGeneration,
   )
+  const onPreviewPresentation = trialEntry
+    ? onClockTrialPresentation
+    : process.env.NODE_ENV === "development" && category === "clock"
+      ? onDevelopmentPreviewPresentation
+      : undefined
+  const previewUsesRequestedRenderer = entry.id === selectedId && shouldLoadEffect
+
   useEffect(() => {
-    if (!trialEntry || !onClockTrialPresentation) return
+    if (!onPreviewPresentation) return
+    if (!trialEntry && !previewUsesRequestedRenderer) {
+      onPreviewPresentation("unavailable")
+      return
+    }
     if (loadStatus === "error") {
-      onClockTrialPresentation("unavailable")
+      onPreviewPresentation("unavailable")
       return
     }
     if (shouldLoadEffect && (!BackgroundComponent || (requiresRendererReadiness && !effectReady))) {
@@ -495,14 +509,14 @@ export function BackgroundHost(props: BackgroundHostProps) {
     let secondFrame = 0
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        onClockTrialPresentation(reduceMotion ? "still" : "playing")
+        onPreviewPresentation(reduceMotion ? "still" : "playing")
       })
     })
     return () => {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, effectReady, loadStatus, onClockTrialPresentation, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
+  }, [BackgroundComponent, effectReady, loadStatus, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, shouldLoadEffect, trialEntry])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.

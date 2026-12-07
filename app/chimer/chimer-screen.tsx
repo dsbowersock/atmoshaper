@@ -1678,6 +1678,9 @@ export default function ChimerPage({
         ) : (
           <RunningTimer
             mode={immersiveMode}
+            compareLiveClockPicker={process.env.NODE_ENV === "development"
+              && developmentSubscriberReview
+              && searchParams.get("pickerPreview") === "live"}
             nativeBackgroundPanelRequest={nativeBackgroundPanelRequest}
             consumeNativeBackgroundPanelRequest={consumeNativeBackgroundPanelRequest}
             timeDisplay={timeDisplay}
