@@ -9,6 +9,22 @@ const repository = "dsbowersock/atmoshaper"
 const context = "AtmoShaper review coverage"
 const codex = "chatgpt-codex-connector[bot]"
 const rabbit = "coderabbitai[bot]"
+const clockSnapshotPaths = new Set([
+  "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-desktop-chromium-linux.png",
+  "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-mobile-chromium-linux.png",
+])
+
+/** The owner can attest to the two visual fixtures for PR #262 at one exact commit. */
+function clockSnapshotApproval(pr, comments) {
+  if (pr.number !== 262) return null
+  const command = `@atmoshaper-review approve-clock-snapshots ${pr.head.sha}`
+  return comments.find((comment) =>
+    comment.author_association === "OWNER"
+    && comment.user?.type === "User"
+    && comment.user.login === repository.split("/")[0]
+    && comment.body?.trim() === command,
+  ) ?? null
+}
 
 function isBot(item, login) {
   return item.user?.type === "Bot" && item.user.login === login
@@ -79,14 +95,24 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
       reviewedRanges.add(`${receipt.base} → ${receipt.head}`)
     }
   }
-  const uncovered = sourcePaths.filter((path) =>
-    !reachableReviewedBlobs(baseline.get(path) ?? null, transitions.get(path) ?? []).has(current.get(path) ?? null),
-  )
+  const approval = clockSnapshotApproval(pr, comments)
+  const visuallyReviewed = []
+  const uncovered = sourcePaths.filter((path) => {
+    if (reachableReviewedBlobs(baseline.get(path) ?? null, transitions.get(path) ?? []).has(current.get(path) ?? null)) {
+      return false
+    }
+    if (approval && clockSnapshotPaths.has(path) && current.has(path)) {
+      visuallyReviewed.push(path)
+      return false
+    }
+    return true
+  })
   return {
     passed: uncovered.length === 0,
     code: uncovered.length ? "CodeRabbit coverage incomplete" : "Review coverage verified",
     uncovered,
     reviewedRanges: [...reviewedRanges].sort(),
+    ...(visuallyReviewed.length ? { visuallyReviewed, visualReviewCommentId: approval.id } : {}),
   }
 }
 
@@ -124,6 +150,9 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
       `Accepted CodeRabbit commit ranges: **${reviewedRanges.length}**.`,
     )
     if (reviewedRanges.length) lines.push("", textBlock(reviewedRanges.slice(0, 20)))
+    if (result.visuallyReviewed?.length) {
+      lines.push("", `Owner visual review on PR #262 (comment ${result.visualReviewCommentId}).`, textBlock(result.visuallyReviewed))
+    }
     if (uncovered.length) {
       lines.push("", textBlock(uncovered.slice(0, 40)))
       if (uncovered.length > 40 || reviewedRanges.length > 20) {
