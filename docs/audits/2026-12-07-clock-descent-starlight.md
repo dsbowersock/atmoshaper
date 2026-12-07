@@ -12,7 +12,7 @@ The controlled browser test reproduced the original callback-dependent speed on 
 
 Canvas draws a radial backdrop and up to 200 individual gradient rays with rounded ends, additive blending and a per-ray shadow. The cache candidate reuses a same-scale bitmap of the unchanged backdrop. The shadow control disables only the ray shadows to isolate their cost. Cached and uncached Canvas images matched under reduced motion for default and demanding scenes in desktop and mobile Chromium. Rays continued to move when motion was restored. The demanding scenario sets 200 particles, 8× warp speed, intensity 6, radius 35, cylinder length 220 and a custom light color.
 
-Retain the existing renderer. The shadow control substantially shortened the interval between animation presentations and altered the glow. Caching the backdrop added an opaque surface of approximately 3 MiB at the sampled scale and did not consistently improve pacing. Both controls remain opt-in on the development fixture. Starlight's existing 50 ms elapsed-time cap can still slow the effect at the measured frame gaps. Sustained device acceptance and a faster renderer that preserves the ray glow remain open.
+Retain the existing renderer. In the desktop trace, the shadow control shortened the intervals between animation presentation events and altered the glow. Caching the backdrop added an opaque surface of approximately 3 MiB at the sampled scale and did not consistently improve pacing. Both controls remain opt-in on the development fixture. Starlight's existing 50 ms elapsed-time cap can still slow the effect at the measured frame gaps. Sustained device acceptance and a faster renderer that preserves the ray glow remain open.
 
 ## Desktop compositor traces
 
@@ -37,9 +37,9 @@ Use the development fixture at `/dev/clock/background-performance` with `effect=
 
 Repeat the paired captures in comparable thermal and fullscreen conditions on the Galaxy Note 8, the Moto X Pure Edition where its browser can load Clock, and a newer Android reference. Include the normal web Clock and applicable installed and packaged WebView paths. Verify sustained motion at the intended rate, matched appearance in motion and preservation of saved settings. The elapsed-time change alone does not establish the 30 fps floor for Descent. Neither Canvas effect has completed physical acceptance on this source.
 
-## Galaxy Note 8 presentation comparison
+## Galaxy Note 8 compositor event comparison
 
-Tested Android 9 and Chrome 119 at 846 × 412 CSS pixels, device pixel ratio 3.5, with Battery Saver off and USB power connected. Each result is a short 6.5-second trace of the corresponding development renderer fixture in settled landscape fullscreen. Gaps are between Chrome `Display::FrameDisplayed` events.
+Tested Android 9 and Chrome 119 at 846 × 412 CSS pixels, device pixel ratio 3.5, with Battery Saver off and USB power connected. Each result is a short 6.5-second trace of the corresponding development renderer fixture in settled landscape fullscreen. Gaps are between Chrome `Display::FrameDisplayed` events. These whole-page compositor events can include recompositions between Canvas updates. The Note 8 traces have no verified one-to-one match with Canvas updates, so the event gaps describe compositor activity.
 
 | Scene and settings | Variant | Gaps | Median (ms) | p95 (ms) | Longest (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -53,4 +53,4 @@ Tested Android 9 and Chrome 119 at 846 × 412 CSS pixels, device pixel ratio 3.5
 | Starlight custom | Cached backdrop | 21 | 283.84 | 317.30 | 367.29 |
 | Starlight default | No-ray-shadow control | 210 | 33.40 | 33.45 | 133.60 |
 
-Descent retains its elapsed-time correction to address visible speed under dropped frames. The Note 8 measurements show mixed pacing changes, and the longer gaps remain above the target. Starlight’s cache left median presentation gaps effectively unchanged. Removing the ray shadow confirmed a large cost attributable to the shadow, and the variant changes approved glow. The existing Starlight renderer stays selected in the normal Clock. These runs leave physical matched visuals, longer sessions, and a newer device pending.
+Descent retains its elapsed-time correction to address visible speed under dropped frames. Its Note 8 compositor event gaps changed in both directions across the tested settings. Starlight’s cache left the median compositor event gaps effectively unchanged. Removing ray shadows coincided with shorter compositor event gaps at defaults and changed the approved glow. Matched Canvas draws and presentations would be needed to quantify the effect on animation cadence. The existing Starlight renderer stays selected in the normal Clock. Physical matched visuals, longer sessions, and a newer device remain pending.

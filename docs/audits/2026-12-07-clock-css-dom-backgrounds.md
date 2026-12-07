@@ -106,4 +106,4 @@ The normal offline-core compiler at `a94bf123` emitted 203 core files totaling 1
 | Mantra Drift | 1 | 96,286 | 96,286 |
 | Wish | 1 | 100,044 | 100,044 |
 
-The counts cover lazy chunks and exclude the initial shared runtime, separately packaged assets, APK compression and browser transfers. Cold and warm production web payload, packaged asset attribution and actual APK size deltas remain open. [Registry loader boundaries](../../components/backgrounds/backgroundRegistry.ts) · [Offline compiler](../../scripts/build-offline-core.mjs)
+The counts cover lazy chunks and exclude the initial shared runtime, separately packaged assets, APK compression and browser transfers. The same-toolchain debug APK for `70f414f7` adds 32,000 bytes over main `57a76d35`. Cold and warm production web payload, further asset attribution, and the release-package size remain open. [Android package comparison](2026-12-07-clock-catalog-delivery.md#same-toolchain-android-package-comparison) · [Registry loader boundaries](../../components/backgrounds/backgroundRegistry.ts) · [Offline compiler](../../scripts/build-offline-core.mjs)

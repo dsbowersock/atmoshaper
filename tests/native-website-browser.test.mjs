@@ -399,19 +399,19 @@ test("the native timer receives an original deadline and packaged navigation lea
 })
 
 test("the offline Clock tools keep all packaged backgrounds browsable with motion paused", { timeout: 120_000 }, async () => {
-  const f = await fixture()
-  const { page } = f
   const packaged = JSON.parse(await readFile(path.join(core, "clock-backgrounds.json"), "utf8"))
   const approvedIds = approvedPreviews.entries.map(({ backgroundId }) => backgroundId).sort()
   assert.deepEqual(packaged.map(({ id }) => id).sort(), approvedIds)
   assert.ok(packaged.every(({ defaults }) => defaults), "Compose has a saved default for every selectable effect")
   const guestIds = new Set(packaged.filter(({ guestAccess }) => guestAccess).map(({ id }) => id))
   assert.deepEqual([...guestIds].sort(), ["massage-lab-moving-gradient", "solid-color", "static-gradient"])
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
-  })
 
+  const f = await fixture()
+  const { page } = f
   try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
+    })
     await page.goto(entry)
     await expect(page.getByTestId("home-launcher")).toBeVisible()
     await go(page, "/clock?panel=background")
