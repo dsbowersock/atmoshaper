@@ -602,6 +602,30 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
   await expect(panel.getByRole("button", { name: "Unlock Ripple Grid background" })).toBeEnabled()
 })
 
+test("reduced-motion Ripple Grid trial stays unavailable without starting its deadline", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "reduced" }))
+  })
+  await openClockBackground(page)
+
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-ripple-grid")
+  await panel.getByRole("button", { name: "Unlock Ripple Grid background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Ripple Grid" })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Ripple Grid" })
+  await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+  await expect(preview.locator("canvas")).toHaveCount(0)
+  await page.clock.fastForward(31_000)
+  await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
+
 test("Clock keeps acquisition available when a WebGL background lacks trial readiness", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await installGuestFixture(page)
@@ -689,6 +713,51 @@ for (const bumpFails of [false, true]) {
     await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-moving-gradient")
   })
 }
+
+test("Pale Blue Dot trial waits for the replacement Globe textures after a theme edit", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await installGuestFixture(page)
+  const textureResponse = {
+    contentType: "image/png",
+    headers: { "access-control-allow-origin": "*", "cache-control": "no-store" },
+    body: SYNTHETIC_GLOBE_TEXTURE,
+  }
+  let holdReplacement = false
+  let releaseReplacement!: () => void
+  const replacementGate = new Promise<void>((resolve) => { releaseReplacement = resolve })
+  await page.route(EARTH_TEXTURE, (route) => route.fulfill(textureResponse))
+  await page.route(EARTH_BUMP_TEXTURE, async (route) => {
+    if (holdReplacement) await replacementGate
+    await route.fulfill(textureResponse)
+  })
+
+  await openClockBackground(page)
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-3d-globe")
+  await panel.getByRole("button", { name: "Unlock Pale Blue Dot background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Pale Blue Dot" })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Pale Blue Dot" })
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Preview playing")
+  await preview.getByRole("button", { name: "Theme color picker" }).click()
+  const hex = preview.getByRole("textbox", { name: "Theme color hex value" })
+  holdReplacement = true
+  const bumpRequest = page.waitForRequest(EARTH_BUMP_TEXTURE)
+  try {
+    await hex.fill("#8844ff")
+    await bumpRequest
+    await expect(status).toHaveText("Recovering preview…")
+    await expect(hex).toBeVisible()
+  } finally {
+    releaseReplacement()
+  }
+  await expect(status).toHaveText("Preview playing")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
 
 test("signed-in Clock trial exits native fullscreen without changing access or credits", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
