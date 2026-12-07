@@ -80,6 +80,11 @@ The [catalog baseline](../../audits/2026-12-06-clock-background-baseline.md) tie
 
 ## Verification checkpoint
 
+The [Note 8 full Clock screen](../../audits/2026-12-07-note8-clock-catalog.md) records the earlier integration source `3b35ab98` through the actual development Clock. All 84 entries mounted and emitted short callback samples in matched fullscreen. Seventy-two exceeded 40 ms at p95. The development screen prioritizes presentation and warm-session follow-up.
+
+Initial exact-head review covered source `3b35ab98`. Codex reported no findings. CodeRabbit reviewed `57a76d35..3b35ab98` and the coverage check passed. The two supported findings were corrected in `7dd018a3`. The documentation now links the individual issues and explains Descent’s particle recovery after a long stall. [Codex review](https://github.com/dsbowersock/atmoshaper/pull/262#issuecomment-7468389880) · [CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/262#pullrequestreview-6214387916) · [Review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/47726677888)
+
+
 - `npm run test:clock-entrypoints` passed 239 checks. The traced synthetic offline catalog run passed 14 mount and visibility checks through Starlight, then Chromium's renderer target crashed before the next selection. The timing and process evidence so far do not establish what caused the crash.
 - A separate desktop headless Chromium screen used a fresh browser per effect, synthetic offline access, a 390 × 844 CSS pixel viewport, and a brief animation-callback sample after entering Focus Clock. All 84 renderers mounted. Eighty-three produced callback samples, with 19 above 25 ms at the 95th percentile. Hypercube mounted and the Focus Clock click timed out twice. The highest measured callback gaps were Arc Currant (317 ms), Starlight (167 ms), Monolight (117 ms), and Scanline (100 ms). Bubbles measured 50 ms at the 95th percentile. This screen ranks follow-up candidates. Android compatibility tiers need sustained presentation evidence from physical devices.
 - Windows ADB reached the Galaxy Note 8 (SM-N950U1) through the private DAKS socket. The reported path was the website Clock in Chrome 119 on Android 9. The display was at 60 Hz and the fullscreen landscape viewport was 846 × 412 CSS pixels at device pixel ratio 3.5. Battery Saver was off and USB power was connected.
