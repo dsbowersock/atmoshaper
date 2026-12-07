@@ -204,11 +204,14 @@ export function BackgroundHost(props: BackgroundHostProps) {
     auroraBars,
   } = stableEffectPropsInput
   const { settings } = useSettings()
-  const { reducedMotion: ambientReducedMotion, isResolved: motionPreferenceResolved } = useAmbientMotionPreference(settings.ambientMotionMode)
-  const compactViewport = useCompactBackgroundViewport()
   const trialEntry = onClockTrialPresentation && category === "clock"
     ? getClockTrialBackground(selectedId)
     : undefined
+  const { reducedMotion: ambientReducedMotion, isResolved: motionPreferenceResolved } = useAmbientMotionPreference(
+    settings.ambientMotionMode,
+    { waitForSystemPreference: Boolean(trialEntry) },
+  )
+  const compactViewport = useCompactBackgroundViewport()
   const trialMotionPending = Boolean(trialEntry && !motionPreferenceResolved)
   const entry = useMemo(
     () => trialEntry ?? resolveAccessibleBackgroundDefinition(selectedId, access, category),

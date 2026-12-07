@@ -5,9 +5,11 @@ import { useEffect, useState } from "react"
 export const BACKGROUND_COMPACT_VIEWPORT_QUERY = "(max-width: 479px), (max-height: 479px)"
 export const AMBIENT_REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 
-/** Tracks one browser media query, starting without a browser measurement. */
-export function useMediaQueryMatch(query: string) {
-  const [matches, setMatches] = useState<boolean | null>(null)
+/** Tracks a browser media query from a boolean fallback or an unresolved null. */
+export function useMediaQuery(query: string, initialMatches?: boolean): boolean
+export function useMediaQuery(query: string, initialMatches: boolean | null): boolean | null
+export function useMediaQuery(query: string, initialMatches: boolean | null = false) {
+  const [matches, setMatches] = useState(initialMatches)
 
   useEffect(() => {
     const mediaQuery = window.matchMedia(query)
@@ -19,9 +21,4 @@ export function useMediaQueryMatch(query: string) {
   }, [query])
 
   return matches
-}
-
-/** Tracks one browser media query from an SSR-safe initial match value. */
-export function useMediaQuery(query: string, initialMatches = false) {
-  return useMediaQueryMatch(query) ?? initialMatches
 }
