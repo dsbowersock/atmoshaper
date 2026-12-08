@@ -75,15 +75,26 @@ describe("preview WebGL draw readiness", () => {
     let resolution
     let now = 100
     let visible = false
+    let holdReplies = false
+    let workerReply
+    let nextTimer = 0
+    const timers = new Map()
     Object.assign(globalThis, {
       document: { visibilityState: "visible" },
-      window: { setTimeout: () => 1, clearTimeout: () => {} },
+      window: {
+        setTimeout(callback, wait) {
+          timers.set(++nextTimer, { callback, at: now + wait })
+          return nextTimer
+        },
+        clearTimeout: timer => timers.delete(timer),
+      },
       performance: { now: () => now },
       Worker: class {
         postMessage(bitmap, transfer) {
           assert.deepEqual(transfer, [bitmap])
           bitmap.close()
-          this.onmessage({ data: visible })
+          if (holdReplies) workerReply = () => this.onmessage({ data: visible })
+          else this.onmessage({ data: visible })
         }
         terminate() {}
       },
@@ -97,7 +108,19 @@ describe("preview WebGL draw readiness", () => {
     return {
       receipts,
       disposed,
-      advance(ms) { now += ms },
+      advance(ms) {
+        now += ms
+        for (const [id, timer] of timers) {
+          if (timer.at > now) continue
+          timers.delete(id)
+          timer.callback()
+        }
+      },
+      holdReplies() { holdReplies = true },
+      releaseReply() {
+        holdReplies = false
+        workerReply()
+      },
       async resolve() {
         resolution({ width: 64, height: 64, close() { disposed.push(true) } })
         await Promise.resolve()
@@ -157,6 +180,37 @@ describe("preview WebGL draw readiness", () => {
     await frame.resolve()
     assert.deepEqual(reports, [])
     assert.deepEqual(frame.disposed, [true, true])
+  })
+
+  it("resamples the final compact frame after a worker result from the opening size", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    const redraw = () => observer.drawn(redraw)
+    frame.context.drawingBufferWidth = 290
+    frame.context.drawingBufferHeight = 650
+    frame.holdReplies()
+    frame.paintVisiblePixels()
+    observer.drawn(redraw)
+    await frame.resolve()
+
+    // The static renderer draws its final size with the first sample pending.
+    frame.context.drawingBufferWidth = 340
+    frame.context.drawingBufferHeight = 700
+    observer.drawn(redraw)
+    assert.equal(frame.receipts.length, 1)
+    frame.releaseReply()
+    assert.deepEqual(reports, [])
+    frame.advance(179)
+    assert.equal(frame.receipts.length, 1)
+    frame.advance(1)
+    assert.equal(frame.receipts.length, 2)
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    observer.release()
+    frame.advance(11_000)
+    assert.deepEqual(reports, [true, false])
+    assert.equal(frame.receipts.length, 2)
   })
 
   it("ignores failed draws and updates from resources that are already gone", t => {

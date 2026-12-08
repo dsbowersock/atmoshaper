@@ -403,7 +403,7 @@ export default function MassageLabGalaxyBackground({
         animate,
         options,
       )
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       if (animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)) {
         frame = window.requestAnimationFrame(draw)

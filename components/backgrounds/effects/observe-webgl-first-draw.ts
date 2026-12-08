@@ -18,6 +18,8 @@ export function observeWebGlFirstDraw(
   let ready = false
   let reader: Worker | undefined
   let timeout: number | undefined
+  let retryTimeout: number | undefined
+  let redrawStill: (() => void) | undefined
 
   function stop() {
     if (stopped) return
@@ -25,11 +27,40 @@ export function observeWebGlFirstDraw(
     reader?.terminate()
     reader = undefined
     if (timeout !== undefined) window.clearTimeout(timeout)
+    if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
+  }
+
+  function sampleMissed() {
+    pending = false
+    if (stopped) return
+    const now = performance.now()
+    if (samples >= MAX_SAMPLES || Math.max(now, nextSampleAt) >= deadline) {
+      stop()
+      return
+    }
+    if (!redrawStill || document.visibilityState !== "visible") return
+
+    // A static renderer may have drawn its final resized frame while the
+    // previous sample was pending. Reproduce the current framebuffer.
+    retryTimeout = window.setTimeout(() => {
+      retryTimeout = undefined
+      if (performance.now() >= deadline || context.isContextLost()) {
+        stop()
+      } else if (document.visibilityState === "visible") {
+        redrawStill?.()
+      }
+    }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
   return {
-    drawn() {
-      if (stopped || pending) return
+    drawn(redraw?: () => void) {
+      if (stopped) return
+      redrawStill = redraw
+      if (retryTimeout !== undefined && !redraw) {
+        window.clearTimeout(retryTimeout)
+        retryTimeout = undefined
+      }
+      if (pending || retryTimeout !== undefined) return
       const now = performance.now()
       if (samples >= MAX_SAMPLES || now >= deadline) {
         stop()
@@ -69,8 +100,8 @@ export function observeWebGlFirstDraw(
             stop()
             ready = true
             onReady(true)
-          } else if (samples >= MAX_SAMPLES) {
-            stop()
+          } else {
+            sampleMissed()
           }
         }
 
@@ -84,8 +115,8 @@ export function observeWebGlFirstDraw(
             } catch {
               stop()
             }
-            pending = false
             bitmap.close()
+            sampleMissed()
           }, stop)
       } catch {
         stop()

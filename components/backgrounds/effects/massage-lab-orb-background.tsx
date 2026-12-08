@@ -312,7 +312,7 @@ export default function MassageLabOrbBackground({
       gl.uniform1f(resources.uniforms.hoverIntensity, options.hoverIntensity)
       gl.uniform3f(resources.uniforms.backgroundColor, bg[0], bg[1], bg[2])
       gl.drawArrays(gl.TRIANGLES, 0, 6)
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       if (animate && !disposed) {
         animationFrame = window.requestAnimationFrame(draw)
