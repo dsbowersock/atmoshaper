@@ -30,7 +30,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback.`
   }
   if (id === "massage-lab-hole") {
-    return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
+    return `${label}’s Canvas fallback showed gaps in fullscreen tests on the ${NOTE_8_BROWSER}.`
   }
   return null
 }

@@ -128,7 +128,7 @@ The baseline catalog has 21 CSS/DOM, 17 Canvas, and 46 WebGL entries, with three
 | Bubbles `massage-lab-bubble` | css-dom | 80 px blur, 1.8× size and speed, intensity 0.6, blend strength 10, custom colors. | 300.0 | Retain. The two filter candidates failed to improve both profiles while preserving fidelity. [#249](2026-12-07-clock-bubbles-roaming-sweep.md) |
 | Colorfield Drift `massage-lab-gradient` | css-dom | Exercise an opaque custom triadic palette, which changes colors while holding geometry and speed fixed. | 50.1 | Retain. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
 | Drifting Starfield `massage-lab-stars` | css-dom | Stress density 1.5, 18 s base drift, 0.12 parallax and pointer sweeps. | 50.1 | Retain. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
-| Descent `massage-lab-hole` | canvas | 96 lines, 96 discs, custom stroke and particle colors. | 167.0 | Elapsed-time fix shipped in this source. Physical cadence remains below the floor. [#250](2026-12-07-clock-descent-starlight.md) |
+| Descent `massage-lab-hole` | canvas | 96 lines, 96 discs, custom stroke and particle colors. | 167.0 | Use instanced geometry on the website Clock and its fullscreen trial, with the authored Canvas fallback and elapsed-time motion. [#250](2026-12-07-clock-descent-starlight.md) |
 
 ## Scope of the final review corrections
 
@@ -358,8 +358,27 @@ in Chrome and 29.45/s on Android. The ending Chrome p95 was 43.30 ms,
 with 27 gaps over 40 ms. A separate 96-line and 96-disc comparison
 reached 26.92/s in Chrome and 27.14/s on Android with the candidate.
 A narrower compositor still reached only 28.85/s in Chrome and
-included a 223.16 ms gap. These remain diagnostics. Descent retains its
-original drawing path and the elapsed-time correction for missed frames.
+included a 223.16 ms gap. Those full-Canvas upload experiments remain
+diagnostics.
+
+The next Descent candidate draws the moving rings and particles in WebGL
+around the cached authored wireframe, without uploading the full Canvas
+each frame. The Moto X ordinary landscape Clock sustained 59.86
+presentations/s at the authored defaults after 20 minutes. Its ending
+p95 was 19.97 ms, with two gaps over 40 ms and a 43.27 ms maximum. The
+independent Android sample reached 60.29/s. The Note 8 sustained 59.54/s
+with 96 lines and 96 discs after 20 minutes. Its ending p95 was 16.74 ms
+with one gap over 40 ms. The independent near-end Android sample was
+59.38/s. Authored controls in the matching local fixture reached 15.42/s
+at Moto defaults and 19.19/s at the demanding Note 8 profile.
+
+Both phone captures retained the wireframe, glow and all Clock digits.
+Across 28 matched frames in both palettes at the original wireframe
+backing, the 99th-percentile RGB channel error was 4–7 out of 255,
+with isolated edge differences up to 25. The website uses the instanced path where
+available and repaints the authored Canvas after recoverable WebGL loss.
+The fullscreen trial keeps its original deadline after recovery. The
+packaged Clock uses its existing Canvas renderer.
 
 The S22 Ultra motion-off captures exposed moving Bubbles and Arc Currant
 artwork with the saved motion setting off. The packaged correction pauses

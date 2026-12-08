@@ -2,7 +2,7 @@
 
 ## 2026-12-08 — Clock renderer integration and installed motion correction
 
-The Note 8 sustained 59.85 presentations/s with demanding Equalizer and 59.41/s with default Bubbles after 20-minute browser holds. The Moto X sustained 40.92/s with demanding Roaming Sweep and 59.85/s with demanding Starlight. The S22 Ultra retested the installed offline WebView after correcting Starlight's framebuffer handling and recovering to Canvas after WebGL loss. An installed follow-up fixed saved motion-off behavior for Arc Currant and Bubbles. Descent's short compositor gains fell below the sustained floor. [Physical and packaged acceptance](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
+The Note 8 sustained 59.85 presentations/s with demanding Equalizer and 59.41/s with default Bubbles after 20-minute browser holds. The Moto X sustained 40.92/s with demanding Roaming Sweep and 59.85/s with demanding Starlight. The S22 Ultra retested the installed offline WebView after correcting Starlight's framebuffer handling and recovering to Canvas after WebGL loss. An installed follow-up fixed saved motion-off behavior for Arc Currant and Bubbles. Earlier Descent upload experiments fell below the sustained floor. The instanced renderer reached 59.86/s at Moto defaults and 59.54/s at 96 lines and discs on the Note 8 after separate 20-minute holds. [Physical and packaged acceptance](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
 
 ## 2026-12-07 — Clock physical rendering and trial follow-up
 
