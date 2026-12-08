@@ -298,6 +298,7 @@ const fragmentShaderSource = `
 export default function MassageLabFloatingLinesBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   massageLabFloatingLines,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -502,7 +503,7 @@ export default function MassageLabFloatingLinesBackground({
     }
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: reducedMotionQuery.matches,
+      prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -596,7 +597,7 @@ export default function MassageLabFloatingLinesBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options])
+  }, [onRenderReadyChange, options, reduceMotion])
 
   return (
     <div

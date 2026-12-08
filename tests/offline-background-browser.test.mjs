@@ -199,6 +199,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     try {
       await effectPage.addInitScript(() => {
         window.clockEffectStatuses = []
+        window.clockWebGlDraws = 0
+        const drawArrays = WebGLRenderingContext.prototype.drawArrays
+        WebGLRenderingContext.prototype.drawArrays = function (...args) {
+          window.clockWebGlDraws += 1
+          drawArrays.apply(this, args)
+        }
         window.AtmoShaperClockEffect = { postMessage: status => {
           const renderer = document.querySelector("[data-active-renderer]")?.dataset.activeRenderer
           window.clockEffectStatuses.push({ status, renderer })
@@ -222,6 +228,34 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         return window.clockEffectStatuses
       })
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
+
+      // Exercise the saved native toggle independently of the OS media query.
+      // CSS keyframes and GPU frame loops use different mechanisms.
+      await effectPage.emulateMedia({ reducedMotion: "no-preference" })
+      for (const id of ["massage-lab-bubble", "massage-lab-floating-lines"]) {
+        for (const motion of [true, false]) {
+          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await effectPage.evaluate(({ id, motion }) => window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion), { id, motion })
+          await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status))).toContain("ready")
+          const surface = effectPage.locator('[data-offline-background="' + id + '"]')
+          if (id === "massage-lab-bubble") {
+            const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
+            assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")
+          } else {
+            await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws)).toBeGreaterThan(0)
+            const laterDraws = await effectPage.evaluate(async () => {
+              const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+              // Wait for initial layout before counting the continuing frames.
+              await nextFrame()
+              await nextFrame()
+              const start = window.clockWebGlDraws
+              for (let frame = 0; frame < 8; frame++) await nextFrame()
+              return window.clockWebGlDraws - start
+            })
+            assert.equal(laterDraws > 0, motion, "Arc Currant paints a still frame when native motion is off")
+          }
+        }
+      }
     } finally {
       await effectPage.close()
     }

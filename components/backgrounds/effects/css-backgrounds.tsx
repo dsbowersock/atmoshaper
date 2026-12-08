@@ -2726,6 +2726,7 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
 export function MassageLabBubbleBackground({
   className,
   massageLabBubble,
+  reduceMotion,
 }: BackgroundEffectProps) {
   const filterId = `ml-bubble-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBubbleOptions(massageLabBubble)
@@ -2756,6 +2757,7 @@ export function MassageLabBubbleBackground({
   return (
     <div
       className={cn(styles.effectLayer, styles.massageLabBubble, className)}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       style={rootStyle}
       aria-hidden="true"
     >

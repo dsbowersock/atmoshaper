@@ -2329,6 +2329,11 @@
   will-change: transform;
 }
 
+/* The packaged Clock mounts the effect without the web BackgroundHost. */
+.massageLabBubble[data-background-motion="paused"] .bubbleOrb {
+  animation-play-state: paused;
+}
+
 .bubbleOrbOne {
   --ml-bubble-color: var(--ml-bubble-color-one, rgba(18, 113, 255, 0.8));
 
