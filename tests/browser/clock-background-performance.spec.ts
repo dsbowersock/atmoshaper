@@ -452,32 +452,34 @@ for (const variant of ["gpu-shadows", "gpu-rays"] as const) {
   })
 }
 
-testWithWebGL("moving Starlight checks GPU errors after startup and restores Canvas", async ({ page }) => {
-  await page.setViewportSize({ width: 480, height: 320 })
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.addInitScript(() => {
-    const getError = WebGLRenderingContext.prototype.getError
-    WebGLRenderingContext.prototype.getError = function () {
-      if (this.canvas instanceof HTMLCanvasElement && this.canvas.hasAttribute("data-starlight-shadows")
-        && document.documentElement.hasAttribute("data-qa-fail-starlight-gl")) {
-        document.documentElement.setAttribute("data-qa-sampled-starlight-error", "")
-        return this.INVALID_OPERATION
+for (const motion of ["reduce", "no-preference"] as const) {
+  testWithWebGL(`Starlight handles a GPU error when motion changes to ${motion}`, async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 })
+    await page.emulateMedia({ reducedMotion: motion === "reduce" ? "no-preference" : "reduce" })
+    await page.addInitScript(() => {
+      const getError = WebGLRenderingContext.prototype.getError
+      WebGLRenderingContext.prototype.getError = function () {
+        if (this.canvas instanceof HTMLCanvasElement && this.canvas.hasAttribute("data-starlight-shadows")
+          && document.documentElement.hasAttribute("data-qa-fail-starlight-gl")) {
+          document.documentElement.setAttribute("data-qa-sampled-starlight-error", "")
+          return this.INVALID_OPERATION
+        }
+        return getError.call(this)
       }
-      return getError.call(this)
-    }
+    })
+    await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-rays`)
+    const scene = page.getByRole("region", { name: "Starlight gpu-rays" })
+    const active = scene.locator("[data-active-renderer]")
+    await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+    await page.evaluate(() => document.documentElement.setAttribute("data-qa-fail-starlight-gl", ""))
+    await page.emulateMedia({ reducedMotion: motion })
+    await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d", { timeout: 15_000 })
+    await expect(page.locator("html")).toHaveAttribute("data-qa-sampled-starlight-error", "")
+    await expect(scene.locator("[data-starlight-shadows]")).toHaveCount(0)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await expect(scene.locator("canvas")).toBeVisible()
   })
-  await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-rays`)
-  const scene = page.getByRole("region", { name: "Starlight gpu-rays" })
-  const active = scene.locator("[data-active-renderer]")
-  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
-  await page.evaluate(() => document.documentElement.setAttribute("data-qa-fail-starlight-gl", ""))
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d", { timeout: 15_000 })
-  await expect(page.locator("html")).toHaveAttribute("data-qa-sampled-starlight-error", "")
-  await expect(scene.locator("[data-starlight-shadows]")).toHaveCount(0)
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await expect(scene.locator("canvas")).toBeVisible()
-})
+}
 
 testWithWebGL("Bubbles and Starlight use the allocated default-framebuffer viewport", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 320 })

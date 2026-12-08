@@ -4,7 +4,7 @@ export type StarlightRayRenderer = {
   drawsCores: boolean
   resize: (width: number, height: number, pixelRatio: number) => void
   addRay: (tailX: number, tailY: number, headX: number, headY: number, width: number, glow: number, alpha: number) => void
-  paint: () => boolean
+  paint: (verifyFrame?: boolean) => boolean
   dispose: () => void
 }
 
@@ -225,7 +225,7 @@ export function createStarlightWebGLRenderer(
         if (drawsCores) vertices[offset++] = alpha
       }
     },
-    paint() {
+    paint(verifyFrame = false) {
       if (!sizeAccepted) return false
       if (coreTarget) {
         coreTarget.beginShadows()
@@ -237,7 +237,7 @@ export function createStarlightWebGLRenderer(
       gl.drawArrays(gl.TRIANGLES, 0, count)
       coreTarget?.paint(count)
       offset = 0
-      if (framesUntilCheck > 0) {
+      if (!verifyFrame && framesUntilCheck > 0) {
         framesUntilCheck -= 1
         return true
       }

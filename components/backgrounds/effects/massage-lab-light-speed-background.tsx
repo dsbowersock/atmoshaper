@@ -224,7 +224,7 @@ export default function MassageLabLightSpeedBackground({
 
       context.shadowBlur = 0
       context.globalCompositeOperation = "source-over"
-      if (rayRenderer && !rayRenderer.paint()) {
+      if (rayRenderer && !rayRenderer.paint(!shouldMove)) {
         fallBackToCanvas()
         return
       }
