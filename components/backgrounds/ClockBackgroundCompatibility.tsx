@@ -1,4 +1,4 @@
-import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
+import { backgroundRegistry, type BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
@@ -27,13 +27,19 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-bubble") {
-    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its CSS renderer also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
+    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-hole") {
     return `${label}’s Canvas fallback showed gaps in fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in sustained tests on the ${MOTO_X_BROWSER}.`
   }
   return null
 }
+
+// Keep the same measured observations visible in the picker after purchase.
+const observedBrowserLimitations = backgroundRegistry.flatMap(background => {
+  const text = getObservedLimitation(background)
+  return text ? [{ id: background.id, text }] : []
+})
 
 /** Explains the installation floor and how to check an unverified browser setup. */
 export function ClockAndroidCompatibilityGuide() {
@@ -44,8 +50,11 @@ export function ClockAndroidCompatibilityGuide() {
         <p>The AtmoShaper Android app requires Android 9 or later.</p>
         <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</p>
         <p>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</p>
-        <p>Selected backgrounds ran smoothly in sustained tests on the Galaxy Note 8 in Chrome and the Galaxy S22 Ultra in the installed app. See individual background notices for tested limitations.</p>
+        <p>Near the end of 20-minute fullscreen tests, default Bubbles using WebGL in Chrome on the Galaxy Note 8 averaged 59 frames per second. Roaming Sweep with alternate colors in the installed app on the Galaxy S22 Ultra averaged 60 frames per second in WebView.</p>
         <p>Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
+        <ul aria-label="Observed Android browser limitations" className="grid list-disc gap-1 pl-4">
+          {observedBrowserLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
+        </ul>
       </div>
     </details>
   )

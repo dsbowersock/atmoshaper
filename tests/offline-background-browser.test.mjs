@@ -246,6 +246,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           await effectPage.evaluate(({ id, motion }) => window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion), { id, motion })
           await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
             message: `The packaged Clock reports ${id} ready with motion ${motion ? "on" : "off"}`,
+            // Match PackagedClockEffect's startup budget on software-rendered CI runners.
+            timeout: 8_000,
           }).toContain("ready")
           const surface = effectPage.locator('[data-offline-background="' + id + '"]')
           if (id === "massage-lab-bubble") {
