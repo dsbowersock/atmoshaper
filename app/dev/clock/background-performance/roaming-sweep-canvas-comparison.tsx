@@ -104,7 +104,7 @@ function mountCanvas(svg: SVGSVGElement, motion: MediaQueryList) {
   canvas.hidden = true
   canvas.setAttribute("data-roaming-sweep-canvas", "")
   canvas.className = svg.getAttribute("class") ?? ""
-  canvas.style.filter = getComputedStyle(glow).filter
+  const glowFilter = getComputedStyle(glow).filter
   canvas.style.pointerEvents = "none"
   svg.after(canvas)
 
@@ -171,6 +171,10 @@ function mountCanvas(svg: SVGSVGElement, motion: MediaQueryList) {
       showSvg()
       return
     }
+    // The grouped SVG shadow's lengths are in viewBox coordinates. Apply the
+    // same uniform slice scale in CSS pixels to the HTML canvas shadow.
+    const glowScale = Math.hypot(ctm.a, ctm.b)
+    canvas.style.filter = glowFilter.replace(/(-?\d*\.?\d+)px\b/g, (_match, length) => `${Number(length) * glowScale}px`)
     const width = Math.round(rect.width * RENDER_SCALE)
     const height = Math.round(rect.height * RENDER_SCALE)
     if (canvas.width !== width || canvas.height !== height) {
