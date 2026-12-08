@@ -4,17 +4,16 @@ import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import {
   MassageLabBackgroundBeams,
   MassageLabBubbleBackground,
-  MassageLabHoleBackground,
   type MassageLabBackgroundBeamsOptions,
   type MassageLabBubbleOptions,
   type MassageLabHoleOptions,
   type MassageLabLightSpeedOptions,
 } from "@/components/backgrounds/effects/css-backgrounds"
-import MassageLabLightSpeedBackground from "@/components/backgrounds/effects/massage-lab-light-speed-background"
 import { cn } from "@/lib/utils"
 
 import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
 import { RoamingSweepCanvasComparison } from "./roaming-sweep-canvas-comparison"
+import { DescentCanvasComparison } from "./descent-canvas-comparison"
 import { StarlightShadowComparison } from "./starlight-shadow-comparison"
 
 export const metadata = {
@@ -94,7 +93,7 @@ export default async function ClockBackgroundPerformancePage({
   const custom = settings === "custom"
   const candidate = variant === "candidate"
   let renderer
-  let activeRenderer: "css" | "svg" | "canvas-2d" | undefined
+  let activeRenderer: "css" | "svg" | undefined
 
   switch (effect) {
     case "massage-lab-bubble": {
@@ -115,21 +114,18 @@ export default async function ClockBackgroundPerformancePage({
     }
     case "massage-lab-hole":
       if (settings === "zero") notFound()
-      activeRenderer = "canvas-2d"
-      renderer = <MassageLabHoleBackground
-        legacyTimingForComparison={!candidate}
-        massageLabHole={custom ? customizedDescent : undefined}
+      renderer = <DescentCanvasComparison
+        legacyTiming={!candidate}
+        options={custom ? customizedDescent : undefined}
       />
       break
     case "massage-lab-light-speed":
       if (settings === "zero") notFound()
-      activeRenderer = variant === "gpu-shadows" ? undefined : "canvas-2d"
-      renderer = variant === "gpu-shadows"
-        ? <StarlightShadowComparison options={custom ? customizedStarlight : undefined} />
-        : <MassageLabLightSpeedBackground
-          comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
-          massageLabLightSpeed={custom ? customizedStarlight : undefined}
-        />
+      renderer = <StarlightShadowComparison
+        comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
+        options={custom ? customizedStarlight : undefined}
+        useGpuShadows={variant === "gpu-shadows"}
+      />
       break
     default:
       notFound()

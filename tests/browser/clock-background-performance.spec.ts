@@ -299,6 +299,32 @@ test("candidate routes report the visible fallback if their drawing context is u
   }
 })
 
+test("the development Canvas comparisons report unavailable until their first draw", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      if (type === "2d" && new URLSearchParams(location.search).has("denyCanvas")) {
+        document.documentElement.dataset.qaBlockedRendererContext = type
+        return null
+      }
+      return Reflect.apply(getContext, this, [type, ...args])
+    } as typeof getContext
+  })
+
+  for (const [effect, variant] of [["massage-lab-hole", "candidate"], ["massage-lab-light-speed", "baseline"], ["massage-lab-light-speed", "gpu-shadows"]]) {
+    const url = `${route}?effect=${effect}&variant=${variant}`
+    const active = page.locator("[data-requested-variant] [data-active-renderer]")
+    await page.goto(`${url}&denyCanvas`)
+    await expect(page.locator("html")).toHaveAttribute("data-qa-blocked-renderer-context", "2d")
+    await expect(active).toHaveAttribute("data-active-renderer", "unavailable")
+    if (variant !== "gpu-shadows") {
+      await page.goto(url)
+      await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+    }
+  }
+})
+
 test("Roaming Sweep Canvas reports loss and recovery separately from its requested variant", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`${route}?effect=massage-lab-background-beams&variant=canvas`)

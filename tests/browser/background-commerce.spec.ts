@@ -428,7 +428,7 @@ const compactStillTrialEffects = [
 async function openCompactTrial(page: Page, effect: { id: string; label: string }) {
   await page.setViewportSize({ width: 760, height: 640 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
     // The supported fullscreen fallback lets the test resize the open scene.
@@ -444,6 +444,7 @@ async function openCompactTrial(page: Page, effect: { id: string; label: string 
   await panel.getByRole("button", { name: `Unlock ${effect.label} background`, exact: true }).click()
   const acquisition = page.getByRole("dialog", { name: `Unlock ${effect.label}`, exact: true })
   await page.setViewportSize({ width: 340, height: 700 })
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   return page.getByRole("dialog", { name: `Preview ${effect.label}`, exact: true })
 }
@@ -465,16 +466,18 @@ for (const effect of compactStillTrialEffects) {
     }
     const preview = await openCompactTrial(page, effect)
     const status = preview.getByRole("status")
-    await expect(status).toHaveText("Still preview")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    const firstStillTime = await page.evaluate(() => Date.now())
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
 
+    await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
-    await expect(status).toHaveText("Preview playing")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
     if (effect.context === "webgl2") {
       const drawCount = () => page.evaluate(() => Reflect.get(window, "clockDitherSubmissions")())
       await page.clock.runFor(150)
       await page.setViewportSize({ width: 600, height: 640 })
-      await expect(status).toHaveText("Still preview")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
       // Drain queued resize and draw work before checking a full interval at
       // the same compact width. The status alone cannot prove Dither is still.
       await page.clock.runFor(200)
@@ -483,16 +486,16 @@ for (const effect of compactStillTrialEffects) {
       expect(await drawCount()).toBe(stillSubmissions)
 
       await page.setViewportSize({ width: 760, height: 640 })
-      await expect(status).toHaveText("Preview playing")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
       // Require more than one two-pass shader frame after widening.
-      await expect.poll(drawCount).toBeGreaterThan(stillSubmissions + 2)
+      await pollTrialWithClock(page, drawCount).toBeGreaterThan(stillSubmissions + 2)
     }
     await page.setViewportSize({ width: effect.landscapeWidth, height: 340 })
-    await expect(status).toHaveText("Still preview")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
 
-    // Keep the real trial deadline available during slow browser resize and
-    // asynchronous sample delivery. Advance to expiry after the motion checks.
-    await page.clock.fastForward(31_000)
+    // Expire at the first still's deadline even after returning to motion.
+    const elapsed = await page.evaluate(() => Date.now()) - firstStillTime
+    await page.clock.fastForward(30_500 - elapsed)
     await expect(preview).toHaveCount(0)
   })
 

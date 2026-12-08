@@ -9,8 +9,20 @@ import MassageLabLightSpeedBackground, {
 } from "@/components/backgrounds/effects/massage-lab-light-speed-background"
 import { createStarlightShadows } from "./starlight-shadows"
 
-export function StarlightShadowComparison({ options }: { options?: MassageLabLightSpeedOptions }) {
+export function StarlightShadowComparison({ options, comparison, useGpuShadows }: {
+  options?: MassageLabLightSpeedOptions
+  comparison?: "cached-backdrop" | "no-ray-shadow"
+  useGpuShadows: boolean
+}) {
   const root = useRef<HTMLDivElement>(null)
+  const canvasReady = useRef(false)
+  const reportCanvasReady = useCallback((ready: boolean) => {
+    canvasReady.current = ready
+    const wrapper = root.current
+    if (wrapper && (!ready || wrapper.dataset.activeRenderer !== "canvas-2d-webgl-shadows")) {
+      wrapper.dataset.activeRenderer = ready ? "canvas-2d" : "unavailable"
+    }
+  }, [])
   const createRayShadows = useCallback<StarlightRayShadowFactory>((source, tint, onFallback) => {
     const wrapper = root.current
     if (!wrapper) return
@@ -30,13 +42,18 @@ export function StarlightShadowComparison({ options }: { options?: MassageLabLig
       },
       dispose() {
         shadows.dispose()
-        wrapper.dataset.activeRenderer = "canvas-2d"
+        wrapper.dataset.activeRenderer = canvasReady.current ? "canvas-2d" : "unavailable"
       },
     }
   }, [])
   return (
-    <div className={styles.effectLayer} data-active-renderer="canvas-2d" ref={root}>
-      <MassageLabLightSpeedBackground massageLabLightSpeed={options} createRayShadows={createRayShadows} />
+    <div className={styles.effectLayer} data-active-renderer="unavailable" ref={root}>
+      <MassageLabLightSpeedBackground
+        comparison={comparison}
+        massageLabLightSpeed={options}
+        onRenderReadyChange={reportCanvasReady}
+        createRayShadows={useGpuShadows ? createRayShadows : undefined}
+      />
     </div>
   )
 }
