@@ -38,7 +38,7 @@ export default function MassageLabAuroraBarsBackground({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const canvasRendererRef = useRef<ReturnType<typeof createEqualizerCanvasRenderer>>(null)
-  const redrawPausedFrameRef = useRef<(() => void) | null>(null)
+  const redrawCurrentFrameRef = useRef<(() => void) | null>(null)
   const discardCanvasRef = useRef<(() => void) | null>(null)
   const canvasMotionRef = useRef<{ current: Float64Array; target: Float64Array; timestamp: number } | null>(null)
   const barRefs = useRef<Array<HTMLSpanElement | null>>([])
@@ -129,7 +129,7 @@ export default function MassageLabAuroraBarsBackground({
       const { width, height } = entry.contentRect
       if (width && height) {
         canvasRendererRef.current = renderer
-        if (renderer.resize(width, height)) redrawPausedFrameRef.current?.()
+        if (renderer.resize(width, height)) redrawCurrentFrameRef.current?.()
       } else {
         renderer.resize(0, 0)
         canvasRendererRef.current = null
@@ -149,7 +149,7 @@ export default function MassageLabAuroraBarsBackground({
     }
     const handleContextLoss = () => {
       release()
-      redrawPausedFrameRef.current?.()
+      redrawCurrentFrameRef.current?.()
     }
     discardCanvasRef.current = release
     canvas.addEventListener("contextlost", handleContextLoss)
@@ -254,9 +254,10 @@ export default function MassageLabAuroraBarsBackground({
       animationFrame = window.requestAnimationFrame(draw)
     }
 
-    // Resizing and context loss can update a paused scene without restarting RAF.
-    redrawPausedFrameRef.current = () => {
-      if (!shouldRun && !document.hidden) setBarHeights(performance.now(), false)
+    // A backing resize clears the visible Canvas. Repaint in the observer's
+    // frame at the current motion phase, including when animation is paused.
+    redrawCurrentFrameRef.current = () => {
+      if (!document.hidden) setBarHeights(performance.now(), shouldRun)
     }
 
     const updateAnimationState = () => {
@@ -287,7 +288,7 @@ export default function MassageLabAuroraBarsBackground({
       } else {
         stopAnimation()
       }
-      redrawPausedFrameRef.current = null
+      redrawCurrentFrameRef.current = null
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
