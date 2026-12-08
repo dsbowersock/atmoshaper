@@ -96,9 +96,15 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
       if (!tile) {
         const oldest = tiles.keys().next()
         if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
-        tile = paintBar(scratchContext, tileWidth, barWidth, rasterHeight, margin, colors, blur)
-        if (!tile) return "failed"
-        tiles.set(rasterHeight, tile)
+        const paintedTile = paintBar(scratchContext, tileWidth, barWidth, rasterHeight, margin, colors, blur)
+        if (!paintedTile) return "failed"
+        // Restoring a context can leave the old bitmap blank before the next draw.
+        // Ignore a late loss event from a tile this cache has already replaced.
+        paintedTile.canvas.addEventListener("contextlost", () => {
+          if (tiles.get(rasterHeight) === paintedTile) tiles.delete(rasterHeight)
+        }, { once: true })
+        tiles.set(rasterHeight, paintedTile)
+        tile = paintedTile
       }
 
       // Stretch the cached height by at most half a bucket so the approved
