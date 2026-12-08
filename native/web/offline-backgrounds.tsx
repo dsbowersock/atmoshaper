@@ -55,7 +55,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     return () => window.cancelAnimationFrame(frame)
   }, [Effect, onReady, requiresFirstDraw])
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
-    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
+    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={clockRenderer && entry.id === "massage-lab-light-speed"} onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
   </div>
 }
 

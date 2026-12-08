@@ -692,6 +692,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
           {...effectProps}
           enableRoamingSweepCanvas={category === "clock" && entry.id === "massage-lab-background-beams"}
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
+          starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
           {...(requiresRendererReadiness
             ? {
                 onRenderReadyChange: handleRenderReadyChange,
