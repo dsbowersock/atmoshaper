@@ -17,28 +17,43 @@ test("Bubbles keeps the customized movement speed and blend in the comparison", 
   await expect(scene.locator("feColorMatrix")).toHaveAttribute("values", / 10 0$/)
 })
 
-testWithWebGL("Bubbles WebGL renders on pause, resize and resume without drawing idle frames", async ({ page }) => {
+type BubblesFrameCounts = { output: number; scheduled: number; ran: number }
+
+testWithWebGL("Bubbles WebGL renders only when visible and paints once when paused", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 320 })
   await page.addInitScript(() => {
-    let draws = 0
+    const counts: BubblesFrameCounts = { output: 0, scheduled: 0, ran: 0 }
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+
     const draw = WebGLRenderingContext.prototype.drawArrays
     WebGLRenderingContext.prototype.drawArrays = function (...args) {
-      if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[aria-label="Bubbles candidate"]')) {
-        draws += 1
+      if (this.canvas instanceof HTMLCanvasElement
+        && this.canvas.closest('[aria-label="Bubbles candidate"]')
+        && this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
+        counts.output += 1
       }
       return draw.apply(this, args)
     }
-    Object.assign(window, { countBubblesDraws: () => draws })
+    const request = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = callback => {
+      if (callback.name !== "renderBubblesFrame") return request(callback)
+      counts.scheduled += 1
+      return request(time => {
+        counts.ran += 1
+        callback(time)
+      })
+    }
+    Object.assign(window, { readBubblesFrames: () => ({ ...counts }) })
   })
 
   await page.goto(`${route}?effect=massage-lab-bubble&variant=candidate&settings=custom`)
   const scene = page.getByRole("region", { name: "Bubbles candidate" })
   const cssLayer = scene.locator('[class*="bubbleGooLayer"]')
   const canvas = scene.locator("canvas")
-  const readDraws = () => page.evaluate(() => (
-    window as Window & { countBubblesDraws?: () => number }
-  ).countBubblesDraws?.() ?? 0)
-  // Step over real browser frames so the assertion catches an active idle loop.
+  const counts = () => page.evaluate(() => (
+    window as Window & { readBubblesFrames?: () => BubblesFrameCounts }
+  ).readBubblesFrames?.())
+  const width = () => canvas.evaluate((element: HTMLCanvasElement) => element.width)
   const waitFrames = () => page.evaluate(() => new Promise<void>(resolve => {
     let remaining = 3
     function step() {
@@ -49,53 +64,65 @@ testWithWebGL("Bubbles WebGL renders on pause, resize and resume without drawing
   }))
   const expectIdle = async () => {
     await waitFrames()
-    const count = await readDraws()
+    const before = await counts()
     await waitFrames()
-    expect(await readDraws()).toBe(count)
-    return count
+    expect(await counts()).toEqual(before)
+    return before!
   }
   const setHidden = (hidden: boolean) => page.evaluate(value => {
     Object.defineProperty(document, "hidden", { configurable: true, value })
     document.dispatchEvent(new Event("visibilitychange"))
   }, hidden)
   const setPaused = (paused: boolean) => scene.evaluate((element, value) => {
+    const before = (window as Window & { readBubblesFrames?: () => BubblesFrameCounts }).readBubblesFrames?.()
     element.dataset.backgroundMotion = value ? "paused" : "playing"
+    return before!
   }, paused)
 
+  await expect(scene).toBeVisible()
+  expect(await expectIdle()).toEqual({ output: 0, scheduled: 0, ran: 0 })
+  await expect(canvas).toHaveCount(0)
+  await expect(cssLayer).toHaveCSS("opacity", "0.6")
+  await setPaused(true)
+  await setHidden(false)
   await expect(canvas).toBeVisible()
   await expect(cssLayer).toHaveCSS("opacity", "0")
-  await expect.poll(readDraws).toBeGreaterThan(7)
-
-  await setPaused(true)
-  await expect(cssLayer.locator("span").first()).toHaveCSS("animation-play-state", "paused")
-  const paused = await expectIdle()
-
-  const initialWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
-  await scene.evaluate(element => { element.style.width = "408px" })
-  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeLessThan(initialWidth)
-  await expect.poll(readDraws).toBeGreaterThan(paused)
-  const resized = await expectIdle()
-  await expect(cssLayer).toHaveCSS("opacity", "0")
+  expect((await expectIdle()).output).toBe(1)
 
   await setPaused(false)
-  await expect.poll(readDraws).toBeGreaterThan(resized + 7)
+  await expect.poll(async () => (await counts())?.ran ?? 0).toBeGreaterThan(1)
+  const beforePause = await setPaused(true)
+  await expect(cssLayer.locator("span").first()).toHaveCSS("animation-play-state", "paused")
+  await expect.poll(async () => (await counts())?.output).toBe(beforePause.output + 1)
+  const paused = await expectIdle()
+  expect(paused.output).toBe(beforePause.output + 1)
+  expect(paused.ran).toBe(beforePause.ran + 1)
+
+  const initialWidth = await width()
   await setHidden(true)
   const hidden = await expectIdle()
+  await scene.evaluate(element => { element.style.width = "408px" })
+  await expect(scene).toHaveCSS("width", "408px")
+  expect(await expectIdle()).toEqual(hidden)
+  expect(await width()).toBe(initialWidth)
   await setHidden(false)
-  await expect.poll(readDraws).toBeGreaterThan(hidden + 7)
+  await expect.poll(width).toBeLessThan(initialWidth)
+  expect((await expectIdle()).output).toBe(hidden.output + 1)
+  await expect(cssLayer).toHaveCSS("opacity", "0")
 
+  const beforeResume = await setPaused(false)
+  await expect.poll(async () => (await counts())?.output ?? 0).toBeGreaterThan(beforeResume.output + 1)
   await setHidden(true)
-  await setPaused(true)
-  const hiddenAndPaused = await expectIdle()
+  const hiddenWhileMoving = await expectIdle()
   await setHidden(false)
-  await expect.poll(readDraws).toBe(hiddenAndPaused + 7)
-  await expectIdle()
+  await expect.poll(async () => (await counts())?.output ?? 0).toBeGreaterThan(hiddenWhileMoving.output + 1)
 
   await canvas.evaluate((element: HTMLCanvasElement) => {
     element.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
   })
   await expect(canvas).toHaveCount(0)
   await expect(cssLayer).toHaveCSS("opacity", "0.6")
+  await expectIdle()
 })
 
 test("Roaming Sweep keeps all fifty staggered arcs in the grouped-glow candidate", async ({ page }) => {

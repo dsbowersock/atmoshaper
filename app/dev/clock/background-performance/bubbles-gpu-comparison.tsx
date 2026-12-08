@@ -24,8 +24,11 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
     let dispose: (() => void) | null = null
     let width = 0
     let height = 0
-    const resize = new ResizeObserver(([entry]) => {
-      const next = entry.contentRect
+    // Hidden changes can wait. Measure the latest size on visibility restore
+    // before the current canvas has a chance to draw at its previous size.
+    const syncSize = () => {
+      if (document.hidden) return
+      const next = wrapper.getBoundingClientRect()
       if (next.width === width && next.height === height) return
       width = next.width
       height = next.height
@@ -36,11 +39,14 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
         blendStrength: options?.blendStrength ?? 18,
         intensity: options?.intensity ?? 1,
       }) : null
-    })
+    }
+    const resize = new ResizeObserver(syncSize)
     resize.observe(wrapper)
+    document.addEventListener("visibilitychange", syncSize)
 
     return () => {
       resize.disconnect()
+      document.removeEventListener("visibilitychange", syncSize)
       dispose?.()
     }
   }, [options])

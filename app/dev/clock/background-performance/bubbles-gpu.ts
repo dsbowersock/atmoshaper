@@ -28,6 +28,7 @@ type Uniform = (name: string) => WebGLUniformLocation | null
  * stay in CSS. Use RGBA8 targets to exercise the older WebGL 1 feature set.
  */
 export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions): (() => void) | null {
+  if (document.hidden) return null
   const layer = effect.querySelector("svg")?.nextElementSibling
   if (!(layer instanceof HTMLElement)) return null
   const hidden = layer
@@ -308,7 +309,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
     const sourceIsMoving = () => motionHost?.dataset.backgroundMotion !== "paused"
       && (animations?.some(animation => animation.playState === "running" && animation.playbackRate !== 0) ?? true)
 
-    function animate() {
+    function renderBubblesFrame() {
       request = 0
       if (!effect.isConnected || gl.isContextLost()) {
         dispose()
@@ -316,7 +317,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
       }
       if (document.hidden) return
       frame()
-      if (sourceIsMoving()) request = requestAnimationFrame(animate)
+      if (sourceIsMoving()) request = requestAnimationFrame(renderBubblesFrame)
     }
 
     // CSS pause/resume changes and visibility can wake a static frame without
@@ -328,7 +329,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
         return
       }
       animations = hidden.getAnimations?.({ subtree: true })
-      if (!request) request = requestAnimationFrame(animate)
+      if (!request) request = requestAnimationFrame(renderBubblesFrame)
     }
 
     const motion = new MutationObserver(refresh)
@@ -342,7 +343,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
     if (motionHost) motion.observe(motionHost, { attributeFilter: ["data-background-motion"] })
     document.addEventListener("visibilitychange", refresh)
     for (const event of animationEvents) hidden.addEventListener(event, refresh)
-    if (!document.hidden && sourceIsMoving()) request = requestAnimationFrame(animate)
+    if (sourceIsMoving()) request = requestAnimationFrame(renderBubblesFrame)
     return dispose
   } catch {
     dispose()
