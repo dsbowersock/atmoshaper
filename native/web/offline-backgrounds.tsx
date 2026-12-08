@@ -31,7 +31,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const [loaded, setLoaded] = useState<{ id: string; component: ComponentType<BackgroundEffectProps> } | null>(null)
   const reduce = useAmbientReducedMotion(motion ? "system" : "reduced")
   const compactViewport = useMediaQuery(BACKGROUND_COMPACT_VIEWPORT_QUERY)
-  const requiresFirstDraw = Boolean(onReady && PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id))
+  const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
+  const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
   }, [onReady])
@@ -55,7 +56,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     return () => window.cancelAnimationFrame(frame)
   }, [Effect, onReady, requiresFirstDraw])
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
-    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={clockRenderer && entry.id === "massage-lab-light-speed"} onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
+    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL} onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
   </div>
 }
 

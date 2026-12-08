@@ -61,6 +61,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await expect(page.getByRole("button", { name: `${premium[0].label} · Verify access online`, exact: true })).toBeDisabled()
     const expiry = Date.now() + 15 * 60 * 1000
     await approve({ premiumUntil: expiry, owned: [] })
+
     const enabled = backgroundRegistry.filter(item => item.enabled)
     for (const background of enabled) {
       try {
@@ -188,6 +189,35 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     assert.deepEqual(foreign, [])
     assert.deepEqual(errors, [])
     console.log(`Loaded all ${enabled.length} enabled renderers offline with signed synthetic access.`)
+
+    // Reuse this test's isolated acceptance output after the legacy checks.
+    // The real Clock bridge reads the same signed record from IndexedDB.
+    await approve({ premiumUntil: Date.now() + 15 * 60 * 1000, owned: [] })
+    await buildOfflineCore({ testPublicKeysPath: publicKeysPath, outputName: "offline-acceptance-backgrounds" })
+    const effectPage = await context.newPage()
+    try {
+      await effectPage.addInitScript(() => {
+        window.clockEffectStatuses = []
+        window.AtmoShaperClockEffect = { postMessage: status => window.clockEffectStatuses.push(status) }
+      })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-light-speed", "#D194C6", "#729EF4", true))
+      const effect = effectPage.locator('[data-offline-background="massage-lab-light-speed"] > *')
+      await expect(effect).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+      await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses)).toContain("ready")
+      await effect.locator("canvas[data-starlight-shadows]").evaluate(canvas => {
+        const loseContext = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
+        loseContext.loseContext()
+      })
+      await expect(effect).toHaveAttribute("data-active-renderer", "canvas-2d")
+      const statuses = await effectPage.evaluate(async () => {
+        await new Promise(resolve => window.setTimeout(resolve, 0))
+        return [...new Set(window.clockEffectStatuses)]
+      })
+      assert.deepEqual(statuses, ["ready"])
+    } finally {
+      await effectPage.close()
+    }
   } catch (error) { console.error(JSON.stringify({ errors, foreign, body: await page.locator("body").innerText() })); throw error }
   finally { await context.close(); await browser.close() }
 })

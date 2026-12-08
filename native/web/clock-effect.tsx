@@ -28,7 +28,18 @@ if (root && channel) {
     else reportFailure()
   }
   window.addEventListener("webglcontextcreationerror", reportFailure, true)
-  window.addEventListener("webglcontextlost", reportFailure, true)
+  window.addEventListener("webglcontextlost", (event) => {
+    const canvas = event.target
+    if (!(canvas instanceof HTMLCanvasElement)) return reportFailure()
+    const fallback = canvas.dataset.webglContextFallback
+    if (!fallback) return reportFailure()
+    const scene = canvas.closest<HTMLElement>("[data-active-renderer]")
+    // The window capture listener runs before the renderer's canvas handler.
+    // Keep the WebView visible only if that handler repaints the promised fallback.
+    window.setTimeout(() => {
+      if (scene?.dataset.activeRenderer !== fallback) reportFailure()
+    }, 0)
+  }, true)
   host.atmoShowClockEffect = async (id, primary, secondary, motion) => {
     if (started) return
     started = true

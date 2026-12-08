@@ -183,6 +183,7 @@ export function createStarlightWebGLRenderer(
   let framesUntilCheck = 0
   let sizeAccepted = true
   canvas.dataset.starlightShadows = ""
+  canvas.dataset.webglContextFallback = "canvas-2d"
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
   if (!coreTarget) canvas.style.mixBlendMode = "plus-lighter"
   canvas.addEventListener("webglcontextlost", onContextLost)
