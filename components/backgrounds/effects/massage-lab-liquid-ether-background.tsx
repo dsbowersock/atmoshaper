@@ -355,19 +355,19 @@ export default function MassageLabLiquidEtherBackground({
       return
     }
 
+    // The viewport-covering strip has no internal scene edges. Skip
+    // MSAA to avoid transparent resolves on the tested older Android.
     const attributes: WebGLContextAttributes = {
       alpha: true,
-      antialias: true,
+      antialias: false,
       depth: false,
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    // The ordinary Clock keeps its WebGL 1 renderer. The WebGL 2 trial
-    // draws a viewport-covering strip without internal scene edges. Skip
-    // MSAA here to avoid transparent resolves on the tested older Android.
+    // The ordinary Clock keeps WebGL 1. Trials use WebGL 2 for async readback.
     const trialContext = onRenderReadyChange
-      ? canvas.getContext("webgl2", { ...attributes, antialias: false }) as WebGL2RenderingContext | null
+      ? canvas.getContext("webgl2", attributes) as WebGL2RenderingContext | null
       : null
     const context = onRenderReadyChange
       ? trialContext
