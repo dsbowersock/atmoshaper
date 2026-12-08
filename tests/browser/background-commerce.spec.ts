@@ -1247,6 +1247,7 @@ for (const profile of [
 ] as const) {
   test(`Fluid Infusion Clock trial ${profile.title}`, async ({ page }) => {
     test.setTimeout(90_000)
+    await page.setViewportSize({ width: 430, height: 520 })
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install()
     await installGuestFixture(page)
@@ -1339,7 +1340,12 @@ for (const profile of [
       await expect(preview).toBeVisible()
       await preview.getByRole("button", { name: "End preview" }).click()
     } else {
-      await expect(preview.getByRole("status")).toHaveText("Preview playing", { timeout: 15_000 })
+      const status = preview.getByRole("status")
+      // Allow real time for initial GPU work. Once playback is visible,
+      // hold the trial clock while delivering context loss and checking expiry.
+      await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+      const playbackTime = await page.evaluate(() => Date.now())
+      await page.clock.pauseAt(playbackTime + 5_000)
       await expect(renderer).toHaveAttribute("data-background-id", id)
       const antialias = await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) =>
         canvas.getContext("webgl2")?.getContextAttributes()?.antialias)
@@ -1354,17 +1360,18 @@ for (const profile of [
         expect(receipt.halfFloatTargets).toBeGreaterThan(0)
         expect(receipt.fullFloatTargets).toBe(0)
       }
-      // Leave enough time for context-loss delivery under a slow browser worker.
-      await page.clock.fastForward(20_000)
       await expect(preview).toBeVisible()
       await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
         const loseContext = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")
         if (!loseContext) throw new Error("Expected the existing trial context to expose test context loss")
         loseContext.loseContext()
       })
-      await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
-      await page.clock.fastForward(11_000)
+      const elapsed = await page.evaluate(() => Date.now()) - playbackTime
+      await page.clock.fastForward(29_000 - elapsed)
+      await expect(preview).toBeVisible()
+      await page.clock.fastForward(1_500)
     }
 
     await expect(preview).toHaveCount(0)
