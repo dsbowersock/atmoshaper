@@ -1229,6 +1229,7 @@ test("browser QA harness is wired for public smoke, PWA, and local-first checks"
     "**/background-carousel-preview.spec.ts",
     "**/background-preview-pilot.spec.ts",
     "**/clock-background-performance.spec.ts",
+    "**/clock-equalizer-lifecycle.spec.ts",
     "**/dna-twisted-cubes-backgrounds.spec.ts",
   ]
   assert.deepEqual(resolveDevelopmentPaletteReviewIgnoreGlobs(["test"]), reviewIgnoreGlobs)
@@ -1246,6 +1247,10 @@ test("browser QA harness is wired for public smoke, PWA, and local-first checks"
   )
   assert.deepEqual(
     resolveDevelopmentPaletteReviewIgnoreGlobs(["test", "tests/browser/clock-background-performance.spec.ts"]),
+    [],
+  )
+  assert.deepEqual(
+    resolveDevelopmentPaletteReviewIgnoreGlobs(["test", "tests/browser/clock-equalizer-lifecycle.spec.ts"]),
     [],
   )
 
