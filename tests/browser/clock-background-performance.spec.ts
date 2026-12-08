@@ -290,6 +290,7 @@ test("candidate routes report the visible fallback if their drawing context is u
     ["massage-lab-bubble", "candidate", "css"],
     ["massage-lab-background-beams", "canvas", "svg"],
     ["massage-lab-light-speed", "gpu-shadows", "canvas-2d"],
+    ["massage-lab-light-speed", "gpu-rays", "canvas-2d"],
   ]) {
     await page.goto(`${route}?effect=${effect}&variant=${variant}`)
     const scene = page.locator(`[data-requested-variant="${variant}"]`)
@@ -419,20 +420,62 @@ test("Roaming Sweep restores elapsed phase after hidden frames and context loss"
   await expect(canvas).toBeVisible()
 })
 
-testWithWebGL("paused Starlight reports its active GPU shadows and falls back on context loss", async ({ page }) => {
+for (const variant of ["gpu-shadows", "gpu-rays"] as const) {
+  testWithWebGL(`paused Starlight reports ${variant} and falls back on context loss`, async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(`${route}?effect=massage-lab-light-speed&variant=${variant}`)
+    const scene = page.getByRole("region", { name: `Starlight ${variant}` })
+    const active = scene.locator("[data-active-renderer]")
+    const shadows = scene.locator("[data-starlight-shadows]")
+    const renderer = variant === "gpu-rays" ? "canvas-2d-webgl-rays" : "canvas-2d-webgl-shadows"
+    await expect(active).toHaveAttribute("data-active-renderer", renderer)
+    await expect(shadows).toBeVisible()
+    if (variant === "gpu-rays") {
+      await page.setViewportSize({ width: 380, height: 515 })
+      const source = scene.locator("canvas").first()
+      await expect.poll(() => source.evaluate((canvas: HTMLCanvasElement) => {
+        const ratio = Math.min(window.devicePixelRatio, 1.5)
+        const gpu = canvas.nextElementSibling
+        return gpu instanceof HTMLCanvasElement
+          && canvas.width === Math.floor(380 * ratio) && canvas.height === Math.floor(515 * ratio)
+          && canvas.width === gpu.width && canvas.height === gpu.height
+      })).toBe(true)
+      await expect(active).toHaveAttribute("data-active-renderer", renderer)
+    }
+    await shadows.evaluate((canvas: HTMLCanvasElement) => {
+      canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
+    })
+    await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(shadows).toHaveCount(0)
+    await expect(scene.locator("canvas")).toBeVisible()
+  })
+}
+
+testWithWebGL("moving Starlight checks GPU errors after startup and restores Canvas", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 320 })
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-shadows`)
-  const scene = page.getByRole("region", { name: "Starlight gpu-shadows" })
-  const active = scene.locator("[data-active-renderer]")
-  const shadows = scene.locator("[data-starlight-shadows]")
-  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-shadows")
-  await expect(shadows).toBeVisible()
-  await shadows.evaluate((canvas: HTMLCanvasElement) => {
-    canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
+  await page.addInitScript(() => {
+    const getError = WebGLRenderingContext.prototype.getError
+    WebGLRenderingContext.prototype.getError = function () {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.hasAttribute("data-starlight-shadows")
+        && document.documentElement.hasAttribute("data-qa-fail-starlight-gl")) {
+        document.documentElement.setAttribute("data-qa-sampled-starlight-error", "")
+        return this.INVALID_OPERATION
+      }
+      return getError.call(this)
+    }
   })
-  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
-  await expect(shadows).toHaveCount(0)
+  await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-rays`)
+  const scene = page.getByRole("region", { name: "Starlight gpu-rays" })
+  const active = scene.locator("[data-active-renderer]")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+  await page.evaluate(() => document.documentElement.setAttribute("data-qa-fail-starlight-gl", ""))
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d", { timeout: 15_000 })
+  await expect(page.locator("html")).toHaveAttribute("data-qa-sampled-starlight-error", "")
+  await expect(scene.locator("[data-starlight-shadows]")).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: "reduce" })
   await expect(scene.locator("canvas")).toBeVisible()
 })
 

@@ -85,10 +85,13 @@ export default async function ClockBackgroundPerformancePage({
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
   if (
     variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control"
-    && variant !== "canvas" && variant !== "gpu-shadows"
+    && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays"
   ) notFound()
   if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
-  if ((variant === "shadow-control" || variant === "gpu-shadows") && effect !== "massage-lab-light-speed") notFound()
+  if (
+    (variant === "shadow-control" || variant === "gpu-shadows" || variant === "gpu-rays")
+    && effect !== "massage-lab-light-speed"
+  ) notFound()
 
   const custom = settings === "custom"
   const candidate = variant === "candidate"
@@ -122,9 +125,10 @@ export default async function ClockBackgroundPerformancePage({
     case "massage-lab-light-speed":
       if (settings === "zero") notFound()
       renderer = <StarlightShadowComparison
-        comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
+        comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow"
+          : variant === "gpu-shadows" ? "gpu-shadows" : undefined}
         options={custom ? customizedStarlight : undefined}
-        useGpuShadows={variant === "gpu-shadows"}
+        useClockRenderer={variant === "gpu-rays"}
       />
       break
     default:
