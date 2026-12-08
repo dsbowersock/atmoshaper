@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { verifyBubblesInnerBlur } from "./bubbles-inner-blur-assertions"
 
 const route = "/dev/clock/background-performance"
 
@@ -177,6 +178,8 @@ async function checkBubblesScheduling(page: Page, variant: "candidate" | "gpu-bu
   await expect(cssLayer).toHaveCSS("opacity", originalOpacity)
   await expectIdle()
 }
+
+testWithWebGL("Bubbles inner Gaussian uses the input density across a wide resize", ({ page }) => verifyBubblesInnerBlur(page))
 
 test("Roaming Sweep keeps all fifty staggered arcs in the grouped-glow candidate", async ({ page }) => {
   const effect = "massage-lab-background-beams"

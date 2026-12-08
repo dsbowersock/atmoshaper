@@ -256,9 +256,19 @@ export function mountBubblesGpu(
     const innerDensity = raster * innerScale
     // Account approximately for the variance added by bilinear resampling.
     const resamplingVariance = innerScale === 1 ? 0 : (1 / raster ** 2 + 1 / innerDensity ** 2) / 6
-    const gooKernel = kernel(Math.sqrt(16 ** 2 - resamplingVariance) * innerDensity)
+    // The horizontal pass reads the full raw texture while reducing the output.
+    // Its paired taps must use raw texels. The vertical pass reads the smaller
+    // horizontal result. Keep the original full-density kernel for the control.
+    const gooSigma = Math.sqrt(16 ** 2 - resamplingVariance)
+    const horizontalGooKernel = kernel(gooSigma * (innerScale === 1 ? raster : raw.width / extent[0]))
+    const verticalGooKernel = innerScale === 1
+      ? horizontalGooKernel
+      : kernel(gooSigma * gooHorizontal.height / extent[1])
     const outerKernel = kernel(options.blur*outerScale)
-    const gooShader = blurPass(gooKernel.weights.length)
+    const horizontalGooShader = blurPass(horizontalGooKernel.weights.length)
+    const verticalGooShader = verticalGooKernel.weights.length === horizontalGooKernel.weights.length
+      ? horizontalGooShader
+      : blurPass(verticalGooKernel.weights.length)
     const outerShader = blurPass(outerKernel.weights.length)
     const colors = new Float32Array(options.colors.flatMap((hex, index) => [
       Number.parseInt(hex.slice(1, 3), 16) / 255,
@@ -301,8 +311,8 @@ export function mountBubblesGpu(
         gl.uniform3fv(u("circles[0]"), gpuOrbs)
         gl.uniform4fv(u("colors[0]"), colors)
       })
-      blur(gooShader, gooKernel, raw, gooHorizontal, true)
-      blur(gooShader, gooKernel, gooHorizontal, gooVertical, false)
+      blur(horizontalGooShader, horizontalGooKernel, raw, gooHorizontal, true)
+      blur(verticalGooShader, verticalGooKernel, gooHorizontal, gooVertical, false)
       draw(goo, merged, u => {
         bindTexture(0, raw, u("raw"))
         bindTexture(1, gooVertical, u("blurred"))
