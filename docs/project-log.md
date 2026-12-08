@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-08 — Clock renderer integration and installed motion correction
+
+The Note 8 sustained 59.85 presentations/s with demanding Equalizer and 59.41/s with default Bubbles after 20-minute browser holds. The Moto X sustained 40.92/s with demanding Roaming Sweep and 59.85/s with demanding Starlight. The S22 Ultra retested the installed offline WebView after correcting Starlight's framebuffer handling and recovering to Canvas after WebGL loss. An installed follow-up fixed saved motion-off behavior for Arc Currant and Bubbles. Descent's short compositor gains fell below the sustained floor. [Physical and packaged acceptance](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
+
 ## 2026-12-07 — Clock physical rendering and trial follow-up
 
 The compiled Clock correction kept the Bubbles digits visible in 40 S22 Ultra captures and 34 Note 8 captures across default and demanding settings. Arc Currant's single-triangle multisampling correction restored colored lines on the Moto X Pure Edition. The demanding development Equalizer Canvas samples after a 20-minute hold measured 60.00 presentations/s on the S22 Ultra and 59.88 on the Note 8. The older-device pacing gate remains open. [Renderer and physical acceptance evidence](audits/2026-12-07-clock-release-candidate-261.md) · [Equalizer](audits/2026-12-07-clock-equalizer-candidate.md)

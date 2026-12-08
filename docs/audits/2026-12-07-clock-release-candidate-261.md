@@ -366,3 +366,10 @@ artwork with the saved motion setting off. The packaged correction pauses
 Bubbles' CSS animations and applies the saved preference to Arc Currant's
 WebGL scheduling. The compiled bridge regression covers both motion
 settings and keeps the selected effect visible when paused.
+
+The rebuilt installed Clock on the S22 Ultra repeated all six paired
+Arc Currant and Bubbles cases on `af866175`. Both alternate palettes
+showed movement with motion enabled. The paused captures were identical
+in both measured background bands, and the selected effects and Clock
+digits remained visible. The fixture was removed and the foreground
+app, radios, and rotation were restored.

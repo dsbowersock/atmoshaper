@@ -1,5 +1,11 @@
 # AtmoShaper Project State
 
+## December 8 Clock physical acceptance follow-up
+
+The Clock candidate uses optimized renderers for Equalizer, Roaming Sweep, Starlight, and exact authored-default Bubbles on the website. The Note 8, Moto X Pure Edition, and S22 Ultra results are recorded by renderer, host, and settings. Descent still misses the older-device motion floor in the tested profiles. The S22 Ultra retest confirmed that installed Bubbles and Arc Currant honor the saved motion setting while the selected scene stays visible. [Clock acceptance audit](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
+
+All 81 eligible fullscreen trials completed synthetic production-browser verification and have separate real-time phone receipts. [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft pending the remaining performance and exact-head review gates.
+
 ## December 6 Clock release-candidate verification
 
 The renderer audits account for all enabled Clock backgrounds when the focused investigations and renderer-family reviews are combined. The release-candidate Note 8 replay mounted and sampled all 84 defaults in fullscreen, with context-event monitoring attached in every case. Seventy-one exceeded the 40 ms callback screening threshold. No context-loss or creation-error events were reported in the short replay. The original fullscreen Clock was restored. [Release-candidate Note 8 audit](audits/2026-12-07-note8-clock-release-candidate.md)
