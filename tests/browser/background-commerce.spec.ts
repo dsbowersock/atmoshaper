@@ -926,9 +926,8 @@ async function openScanlineTrial(page: Page) {
 
 test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {
   test.setTimeout(90_000)
-  // Use Scanline's existing compact backing-scale policy so the GPU test
-  // measures dark-glyph sampling without stressing its full-size raster.
-  await page.setViewportSize({ width: 350, height: 640 })
+  // Keep the real shader while bounding the software raster cost of this fixture.
+  await page.setViewportSize({ width: 560, height: 480 })
   await page.addInitScript(() => {
     const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
     const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync
@@ -977,7 +976,7 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   expect((await readProbe()).samples).toHaveLength(originalSampleCount)
   await holdSamples(false)
   await pollTrialWithClock(page, async () => (
-    (await readProbe()).samples.slice(originalSampleCount).some(peak => peak > 0 && peak < 8)
+    (await readProbe()).samples.slice(originalSampleCount).some(peak => peak >= 2 && peak < 8)
   )).toBe(true)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
 })

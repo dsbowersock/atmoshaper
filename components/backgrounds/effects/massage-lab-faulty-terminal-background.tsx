@@ -318,9 +318,11 @@ export default function MassageLabFaultyTerminalBackground({
     let disposed = false
     let width = 1
     let height = 1
-    const minimumGlyphChannel = trialGl
-      ? scanlineTrialChannelThreshold(Math.max(...hexToRgb(options.tint)) * options.brightness * 255, options.dither)
-      : 0
+    const glyphChannel = trialGl ? Math.max(...hexToRgb(options.tint)) * options.brightness * 255 : 0
+    const minimumGlyphChannel = trialGl ? scanlineTrialChannelThreshold(glyphChannel, options.dither) : 0
+    // The bounded samples can run out before a dim glyph survives the
+    // authored reveal. Let these tints finish revealing before sampling.
+    const requiresFullReveal = glyphChannel < 32
     let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
     let loadStart = 0
     let frozenTime = 0
@@ -395,7 +397,7 @@ export default function MassageLabFaultyTerminalBackground({
         options,
       )
 
-      if (trialGl && onRenderReadyChange && pageLoadProgress > 0) {
+      if (trialGl && onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
         trialObserver ??= observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
           minimumChannel: minimumGlyphChannel,
         }), onRenderReadyChange)
