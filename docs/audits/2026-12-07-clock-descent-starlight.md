@@ -33,7 +33,7 @@ Each row is a separate roughly 3.6-second sample in fresh headless Chromium 148.
 
 ## Repeat on physical devices
 
-Use the development fixture at `/dev/clock/background-performance` with `effect=massage-lab-hole` or `effect=massage-lab-light-speed`. Select `variant=baseline` or `variant=candidate`, and `settings=default` or `settings=custom`. Starlight also accepts `variant=shadow-control` for cost isolation.
+Use the development fixture at `/dev/clock/background-performance` with `effect=massage-lab-hole` or `effect=massage-lab-light-speed`. Select `variant=baseline` or `variant=candidate`, and `settings=default` or `settings=custom`. Starlight also accepts `variant=shadow-control` for cost isolation. Before capturing `variant=gpu-shadows`, verify that its `data-active-renderer` reads `canvas-2d-webgl-shadows`. A `canvas-2d` receipt indicates the original Canvas shadows are active.
 
 Repeat the paired captures in comparable thermal and fullscreen conditions on the Galaxy Note 8, the Moto X Pure Edition where its browser can load Clock, and a newer Android reference. Include the normal web Clock and applicable installed and packaged WebView paths. Verify sustained motion at the intended rate, matched appearance in motion and preservation of saved settings. The elapsed-time change alone does not establish the 30 fps floor for Descent. Neither Canvas effect has completed physical acceptance on this source.
 

@@ -21,6 +21,7 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
     const effect = wrapper?.firstElementChild
     if (!wrapper || !(effect instanceof HTMLElement)) return
 
+    const reportCss = () => { wrapper.dataset.activeRenderer = "css" }
     let dispose: (() => void) | null = null
     let width = 0
     let height = 0
@@ -38,7 +39,8 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
         blur: options?.blur ?? 40,
         blendStrength: options?.blendStrength ?? 18,
         intensity: options?.intensity ?? 1,
-      }) : null
+      }, reportCss) : null
+      wrapper.dataset.activeRenderer = dispose ? "webgl" : "css"
     }
     const resize = new ResizeObserver(syncSize)
     resize.observe(wrapper)
@@ -52,7 +54,7 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
   }, [options])
 
   return (
-    <div className={styles.effectLayer} ref={root}>
+    <div className={styles.effectLayer} data-active-renderer="css" ref={root}>
       <MassageLabBubbleBackground massageLabBubble={options} />
     </div>
   )

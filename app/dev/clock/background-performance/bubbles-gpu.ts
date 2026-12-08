@@ -27,7 +27,11 @@ type Uniform = (name: string) => WebGLUniformLocation | null
  * five colored orbs, goo, and final blur. The source background and vignette
  * stay in CSS. Use RGBA8 targets to exercise the older WebGL 1 feature set.
  */
-export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions): (() => void) | null {
+export function mountBubblesGpu(
+  effect: HTMLElement,
+  options: BubbleGpuOptions,
+  onFallback?: () => void,
+): (() => void) | null {
   if (document.hidden) return null
   const layer = effect.querySelector("svg")?.nextElementSibling
   if (!(layer instanceof HTMLElement)) return null
@@ -239,7 +243,9 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
     const outerHorizontal = target(outerSource.width, outerSource.height)
     canvas.width = outerSource.width
     canvas.height = outerSource.height
-    const screen = {fb:null, width:canvas.width, height:canvas.height}
+    // The browser may allocate a smaller default framebuffer than requested.
+    const screen = { fb: null, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight }
+    if (!screen.width || !screen.height) throw Error("Bubbles drawing buffer has no visible area")
     const gooKernel = kernel(16*raster)
     const outerKernel = kernel(options.blur*outerScale)
     const gooShader = blurPass(gooKernel.weights.length)
@@ -364,5 +370,6 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
     gl.deleteBuffer(buffer)
     if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext()
     canvas.remove()
+    onFallback?.()
   }
 }

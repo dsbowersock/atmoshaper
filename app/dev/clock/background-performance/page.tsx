@@ -94,10 +94,12 @@ export default async function ClockBackgroundPerformancePage({
   const custom = settings === "custom"
   const candidate = variant === "candidate"
   let renderer
+  let activeRenderer: "css" | "svg" | "canvas-2d" | undefined
 
   switch (effect) {
     case "massage-lab-bubble": {
       const options = settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined
+      activeRenderer = candidate ? undefined : "css"
       renderer = candidate
         ? <BubblesGpuComparison options={options} />
         : <MassageLabBubbleBackground massageLabBubble={options} />
@@ -105,6 +107,7 @@ export default async function ClockBackgroundPerformancePage({
     }
     case "massage-lab-background-beams": {
       const options = settings === "zero" ? { glowStrength: 0 } : custom ? customizedSweep : undefined
+      activeRenderer = variant === "canvas" ? undefined : "svg"
       renderer = variant === "canvas"
         ? <RoamingSweepCanvasComparison options={options} />
         : <MassageLabBackgroundBeams groupGlowForComparison={candidate} massageLabBackgroundBeams={options} />
@@ -112,6 +115,7 @@ export default async function ClockBackgroundPerformancePage({
     }
     case "massage-lab-hole":
       if (settings === "zero") notFound()
+      activeRenderer = "canvas-2d"
       renderer = <MassageLabHoleBackground
         legacyTimingForComparison={!candidate}
         massageLabHole={custom ? customizedDescent : undefined}
@@ -119,6 +123,7 @@ export default async function ClockBackgroundPerformancePage({
       break
     case "massage-lab-light-speed":
       if (settings === "zero") notFound()
+      activeRenderer = variant === "gpu-shadows" ? undefined : "canvas-2d"
       renderer = variant === "gpu-shadows"
         ? <StarlightShadowComparison options={custom ? customizedStarlight : undefined} />
         : <MassageLabLightSpeedBackground
@@ -131,7 +136,12 @@ export default async function ClockBackgroundPerformancePage({
   }
 
   return (
-    <section aria-label={`${labels[effect]} ${variant}`} className={cn(styles.host, "fixed inset-0 z-50")}>
+    <section
+      aria-label={`${labels[effect]} ${variant}`}
+      className={cn(styles.host, "fixed inset-0 z-50")}
+      data-requested-variant={variant}
+      data-active-renderer={activeRenderer}
+    >
       {renderer}
     </section>
   )

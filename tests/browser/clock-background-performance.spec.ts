@@ -11,7 +11,7 @@ test("Bubbles keeps the customized movement speed and blend in the comparison", 
   const effect = "massage-lab-bubble"
   await page.goto(`${route}?effect=${effect}&settings=custom`)
   const scene = page.getByRole("region", { name: "Bubbles baseline" })
-  await expect(scene).toBeVisible()
+  await expect(scene).toHaveAttribute("data-active-renderer", "css")
   const orbs = scene.locator('[class*="bubbleOrbOne"]')
   await expect(orbs).toHaveCSS("animation-duration", "16.6667s")
   await expect(scene.locator("feColorMatrix")).toHaveAttribute("values", / 10 0$/)
@@ -23,6 +23,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   await page.setViewportSize({ width: 480, height: 320 })
   await page.addInitScript(() => {
     const counts: BubblesFrameCounts = { output: 0, scheduled: 0, ran: 0 }
+    let firstFrameHasVisiblePixels = false
     Object.defineProperty(document, "hidden", { configurable: true, value: true })
 
     const draw = WebGLRenderingContext.prototype.drawArrays
@@ -31,8 +32,18 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
         && this.canvas.closest('[aria-label="Bubbles candidate"]')
         && this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
         counts.output += 1
+        draw.apply(this, args)
+        if (counts.output === 1) {
+          // Read the actual first output before the browser discards its default framebuffer.
+          const width = this.drawingBufferWidth
+          const height = this.drawingBufferHeight
+          const pixels = new Uint8Array(width * height * 4)
+          this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, pixels)
+          firstFrameHasVisiblePixels = pixels.some((value, index) => index % 4 === 3 && value > 16)
+        }
+        return
       }
-      return draw.apply(this, args)
+      draw.apply(this, args)
     }
     const request = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = callback => {
@@ -43,7 +54,10 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
         callback(time)
       })
     }
-    Object.assign(window, { readBubblesFrames: () => ({ ...counts }) })
+    Object.assign(window, {
+      readBubblesFrames: () => ({ ...counts }),
+      firstBubblesFrameHasVisiblePixels: () => firstFrameHasVisiblePixels,
+    })
   })
 
   await page.goto(`${route}?effect=massage-lab-bubble&variant=candidate&settings=custom`)
@@ -79,7 +93,9 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
     return before!
   }, paused)
 
-  await expect(scene).toBeVisible()
+  const active = scene.locator("[data-active-renderer]")
+  await expect(scene).toHaveAttribute("data-requested-variant", "candidate")
+  await expect(active).toHaveAttribute("data-active-renderer", "css")
   expect(await expectIdle()).toEqual({ output: 0, scheduled: 0, ran: 0 })
   await expect(canvas).toHaveCount(0)
   await expect(cssLayer).toHaveCSS("opacity", "0.6")
@@ -87,7 +103,11 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   await setHidden(false)
   await expect(canvas).toBeVisible()
   await expect(cssLayer).toHaveCSS("opacity", "0")
+  await expect(active).toHaveAttribute("data-active-renderer", "webgl")
   expect((await expectIdle()).output).toBe(1)
+  expect(await page.evaluate(() => (window as Window & {
+    firstBubblesFrameHasVisiblePixels?: () => boolean
+  }).firstBubblesFrameHasVisiblePixels?.())).toBe(true)
 
   await setPaused(false)
   await expect.poll(async () => (await counts())?.ran ?? 0).toBeGreaterThan(1)
@@ -140,6 +160,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
     element.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
   })
   await expect(canvas).toHaveCount(0)
+  await expect(active).toHaveAttribute("data-active-renderer", "css")
   await expect(cssLayer).toHaveCSS("opacity", "0.6")
   await expectIdle()
 })
@@ -251,3 +272,107 @@ for (const settings of ["default", "custom"]) {
     }
   })
 }
+
+test("candidate routes report the visible fallback if their drawing context is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      const roaming = new URLSearchParams(location.search).get("variant") === "canvas"
+      if (type === "webgl" || (roaming && type === "2d")) {
+        document.documentElement.dataset.qaBlockedRendererContext = type
+        return null
+      }
+      return Reflect.apply(getContext, this, [type, ...args])
+    } as typeof getContext
+  })
+
+  for (const [effect, variant, fallback] of [
+    ["massage-lab-bubble", "candidate", "css"],
+    ["massage-lab-background-beams", "canvas", "svg"],
+    ["massage-lab-light-speed", "gpu-shadows", "canvas-2d"],
+  ]) {
+    await page.goto(`${route}?effect=${effect}&variant=${variant}`)
+    const scene = page.locator(`[data-requested-variant="${variant}"]`)
+    await expect(page.locator("html")).toHaveAttribute("data-qa-blocked-renderer-context", variant === "canvas" ? "2d" : "webgl")
+    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", fallback)
+    await expect(scene.locator("canvas")).toHaveCount(fallback === "canvas-2d" ? 1 : 0)
+  }
+})
+
+test("Roaming Sweep Canvas reports loss and recovery separately from its requested variant", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${route}?effect=massage-lab-background-beams&variant=canvas`)
+  const scene = page.getByRole("region", { name: "Roaming Sweep canvas" })
+  const active = scene.locator("[data-active-renderer]")
+  const canvas = scene.locator("[data-roaming-sweep-canvas]")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(scene.locator("svg")).toHaveCSS("opacity", "0")
+  await canvas.dispatchEvent("contextlost")
+  await expect(active).toHaveAttribute("data-active-renderer", "svg")
+  await expect(canvas).toBeHidden()
+  await expect(scene.locator("svg")).toHaveCSS("opacity", "1")
+  await canvas.dispatchEvent("contextrestored")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(canvas).toBeVisible()
+})
+
+testWithWebGL("paused Starlight reports its active GPU shadows and falls back on context loss", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-shadows`)
+  const scene = page.getByRole("region", { name: "Starlight gpu-shadows" })
+  const active = scene.locator("[data-active-renderer]")
+  const shadows = scene.locator("[data-starlight-shadows]")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-shadows")
+  await expect(shadows).toBeVisible()
+  await shadows.evaluate((canvas: HTMLCanvasElement) => {
+    canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
+  })
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(shadows).toHaveCount(0)
+  await expect(scene.locator("canvas")).toBeVisible()
+})
+
+testWithWebGL("Bubbles and Starlight use the allocated default-framebuffer viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    const prototype = WebGLRenderingContext.prototype
+    for (const [property, axis] of [["drawingBufferWidth", "width"], ["drawingBufferHeight", "height"]] as const) {
+      const native = Object.getOwnPropertyDescriptor(prototype, property)!
+      Object.defineProperty(prototype, property, {
+        ...native,
+        get(this: WebGLRenderingContext) {
+          const canvas = this.canvas
+          // Bubbles reads the allocated default buffer while its canvas is still detached.
+          if (canvas instanceof HTMLCanvasElement && location.pathname === "/dev/clock/background-performance") {
+            return Math.max(1, Math.floor(canvas[axis] / 2))
+          }
+          return native.get!.call(this)
+        },
+      })
+    }
+    const viewport = prototype.viewport
+    prototype.viewport = function (x, y, width, height) {
+      const canvas = this.canvas
+      if (canvas instanceof HTMLCanvasElement && canvas.closest("[data-requested-variant]")
+        && this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
+        canvas.dataset.defaultViewport = `${width},${height}`
+      }
+      viewport.call(this, x, y, width, height)
+    }
+  })
+
+  for (const [effect, variant, activeRenderer, selector] of [
+    ["massage-lab-bubble", "candidate", "webgl", "canvas"],
+    ["massage-lab-light-speed", "gpu-shadows", "canvas-2d-webgl-shadows", "[data-starlight-shadows]"],
+  ]) {
+    await page.goto(`${route}?effect=${effect}&variant=${variant}`)
+    const scene = page.locator(`[data-requested-variant="${variant}"]`)
+    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", activeRenderer)
+    const canvas = scene.locator(selector)
+    const allocated = await canvas.evaluate((element: HTMLCanvasElement) =>
+      [Math.floor(element.width / 2), Math.floor(element.height / 2)].join(","))
+    await expect(canvas).toHaveAttribute("data-default-viewport", allocated)
+  }
+})

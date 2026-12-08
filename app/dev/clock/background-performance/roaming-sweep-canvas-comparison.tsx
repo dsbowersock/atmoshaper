@@ -74,7 +74,11 @@ function positionAt(track: GradientTrack, phase: number) {
 }
 
 /** Replays the composed SVG on a bounded bitmap and keeps the live SVG available as fallback. */
-function mountCanvas(svg: SVGSVGElement, motion: MediaQueryList) {
+function mountCanvas(
+  svg: SVGSVGElement,
+  motion: MediaQueryList,
+  reportRenderer: (renderer: "svg" | "canvas-2d") => void,
+) {
   const glow = svg.querySelector("g")
   const paths = Array.from(svg.querySelectorAll("path"))
   const gradients = new Map(Array.from(svg.querySelectorAll("linearGradient"), (node) => [node.id, readGradient(node)]))
@@ -113,6 +117,7 @@ function mountCanvas(svg: SVGSVGElement, motion: MediaQueryList) {
     frame = 0
     svg.style.opacity = savedOpacity
     canvas.hidden = true
+    reportRenderer("svg")
   }
 
   function draw() {
@@ -138,8 +143,11 @@ function mountCanvas(svg: SVGSVGElement, motion: MediaQueryList) {
         ctx.strokeStyle = paint
         ctx.stroke(path)
       }
-      canvas.hidden = false
-      svg.style.opacity = "0"
+      if (canvas.hidden) {
+        canvas.hidden = false
+        svg.style.opacity = "0"
+        reportRenderer("canvas-2d")
+      }
       return true
     } catch {
       showSvg()
@@ -225,10 +233,13 @@ export function RoamingSweepCanvasComparison({ options }: { options?: MassageLab
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const svg = root.current?.querySelector("svg")
-    if (!svg) return
+    const wrapper = root.current
+    const svg = wrapper?.querySelector("svg")
+    if (!wrapper || !svg) return
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const canvas = mountCanvas(svg, motion)
+    const canvas = mountCanvas(svg, motion, renderer => {
+      wrapper.dataset.activeRenderer = renderer
+    })
     let pausedForPreference = false
 
     function syncMotion() {
@@ -253,7 +264,7 @@ export function RoamingSweepCanvasComparison({ options }: { options?: MassageLab
   }, [options])
 
   return (
-    <div className={styles.effectLayer} ref={root}>
+    <div className={styles.effectLayer} data-active-renderer="svg" ref={root}>
       <MassageLabBackgroundBeams groupGlowForComparison massageLabBackgroundBeams={options} />
     </div>
   )

@@ -84,7 +84,7 @@ function attachShader(gl: WebGLRenderingContext, program: WebGLProgram, kind: nu
 }
 
 /** Draws one bounded batch of analytical shadows over the existing Canvas ray gradients. */
-export const createStarlightShadows: StarlightRayShadowFactory = (source, tint, onContextLost) => {
+export const createStarlightShadows = ((source, tint, onContextLost) => {
   if (!CSS.supports("mix-blend-mode", "plus-lighter")) return undefined
 
   const canvas = document.createElement("canvas")
@@ -138,6 +138,7 @@ export const createStarlightShadows: StarlightRayShadowFactory = (source, tint, 
   const vertices = new Float32Array(MAX_RAYS * CORNERS.length * COMPONENTS)
   let offset = 0
   let pixelRatio = 1
+  let needsFirstPaint = true
   canvas.dataset.starlightShadows = ""
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:plus-lighter"
   canvas.addEventListener("webglcontextlost", onContextLost)
@@ -151,7 +152,7 @@ export const createStarlightShadows: StarlightRayShadowFactory = (source, tint, 
       const backingHeight = Math.max(1, Math.round(height * scale))
       if (canvas.width !== backingWidth) canvas.width = backingWidth
       if (canvas.height !== backingHeight) canvas.height = backingHeight
-      gl.viewport(0, 0, backingWidth, backingHeight)
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       gl.uniform2f(display, width, height)
     },
     addRay(tailX, tailY, headX, headY, lineWidth, glow, alpha) {
@@ -176,7 +177,11 @@ export const createStarlightShadows: StarlightRayShadowFactory = (source, tint, 
       gl.bufferData(gl.ARRAY_BUFFER, vertices.subarray(0, offset), gl.DYNAMIC_DRAW)
       gl.drawArrays(gl.TRIANGLES, 0, offset / COMPONENTS)
       offset = 0
+      if (!needsFirstPaint) return true
+      needsFirstPaint = false
+      return gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0
+        && !gl.isContextLost() && gl.getError() === gl.NO_ERROR
     },
     dispose,
   }
-}
+}) satisfies StarlightRayShadowFactory
