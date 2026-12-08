@@ -476,12 +476,16 @@ for (const effect of compactStillTrialEffects) {
       await page.clock.runFor(150)
       await page.setViewportSize({ width: 600, height: 640 })
       await expect(status).toHaveText("Still preview")
-      // Drain the last queued moving frame before widening again. The reported
-      // playing state must be backed by more than one two-pass shader frame.
+      // Drain queued resize and draw work before checking a full interval at
+      // the same compact width. The status alone cannot prove Dither is still.
       await page.clock.runFor(200)
       const stillSubmissions = await drawCount()
+      await page.clock.runFor(200)
+      expect(await drawCount()).toBe(stillSubmissions)
+
       await page.setViewportSize({ width: 760, height: 640 })
       await expect(status).toHaveText("Preview playing")
+      // Require more than one two-pass shader frame after widening.
       await expect.poll(drawCount).toBeGreaterThan(stillSubmissions + 2)
     }
     await page.setViewportSize({ width: effect.landscapeWidth, height: 340 })

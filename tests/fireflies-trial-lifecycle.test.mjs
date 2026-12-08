@@ -152,3 +152,27 @@ it("removes a rejected Fireflies attempt and lets a later palette load start", a
   assert.deepEqual(items, [])
   assert.deepEqual(readiness, [true, false])
 })
+
+it("keeps the replacement Fireflies canvas connected when a cancelled load rejects last", async () => {
+  const { start, readiness, loaded, items } = trialHarness()
+  const cancelled = start("#EAF6FF")
+  cancelled.cleanup()
+  const current = start("#FF6622")
+
+  current.resolve(current.container)
+  await current.promise
+  assert.equal(current.container.canvas.isConnected, true)
+
+  cancelled.reject(new Error("Canvas transfer failed"))
+  await assert.rejects(cancelled.promise, /Canvas transfer failed/)
+  assert.equal(cancelled.container.destroyed, true)
+  assert.equal(cancelled.element.isConnected, false)
+  assert.equal(current.container.canvas.isConnected, true)
+  assert.deepEqual(items, [current.container])
+  assert.deepEqual(loaded, [true])
+  assert.deepEqual(readiness, [true])
+
+  current.cleanup()
+  assert.deepEqual(items, [])
+  assert.deepEqual(readiness, [true, false])
+})
