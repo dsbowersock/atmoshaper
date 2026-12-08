@@ -325,9 +325,10 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       renderPrismaticBurst(gl, resources, width, height, animate ? elapsedTime : 0, smooth, options)
-      readiness?.drawn(animate || document.hidden ? undefined : render)
+      const shouldContinue = animate && (options.speed > 1e-6 || options.animationType === "hover")
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      if (animate && (options.speed > 1e-6 || options.animationType === "hover")) {
+      if (shouldContinue) {
         frame = window.requestAnimationFrame(draw)
       }
     }

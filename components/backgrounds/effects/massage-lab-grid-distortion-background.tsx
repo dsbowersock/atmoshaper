@@ -316,9 +316,10 @@ export default function MassageLabGridDistortionBackground({
       gl.enableVertexAttribArray(resources.attributes.uv)
       gl.vertexAttribPointer(resources.attributes.uv, 2, gl.FLOAT, false, 0, 0)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
-      readiness?.drawn()
+      const shouldContinue = animate && !disposed
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      if (animate && !disposed) {
+      if (shouldContinue) {
         animationFrame = window.requestAnimationFrame(renderFrame)
       }
     }

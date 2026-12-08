@@ -52,10 +52,8 @@ export function observeWebGlFirstDraw(
     if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
   }
 
-  function sampleMissed() {
-    pending = false
+  function scheduleStillRetry(now: number) {
     if (stopped) return
-    const now = performance.now()
     if (samples >= MAX_SAMPLES || Math.max(now, nextSampleAt) >= deadline) {
       stop()
       return
@@ -74,6 +72,11 @@ export function observeWebGlFirstDraw(
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
+  function sampleMissed() {
+    pending = false
+    scheduleStillRetry(performance.now())
+  }
+
   return {
     drawn(redraw?: () => void) {
       if (stopped) return
@@ -89,7 +92,11 @@ export function observeWebGlFirstDraw(
         stop()
         return
       }
-      if (now < nextSampleAt || document.visibilityState !== "visible") return
+      if (document.visibilityState !== "visible") return
+      if (now < nextSampleAt) {
+        if (redraw) scheduleStillRetry(now)
+        return
+      }
 
       const { drawingBufferWidth, drawingBufferHeight } = context
       if (drawingBufferWidth < 2 || drawingBufferHeight < 2) return

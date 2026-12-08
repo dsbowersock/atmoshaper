@@ -185,9 +185,10 @@ export default function MassageLabSilkBackground({
       context.vertexAttribPointer(resources.attributes.position, 2, context.FLOAT, false, 0, 0)
       context.uniform1f(resources.uniforms.time, sourceTime)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn(animate || document.hidden ? undefined : render)
+      const shouldContinue = animate && options.speed >= 1e-6
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      return animate && options.speed >= 1e-6
+      return shouldContinue
     }
 
     const resizeCanvas = () => {

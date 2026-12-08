@@ -292,9 +292,10 @@ export default function MassageLabPixelSnowBackground({
         ? PIXEL_SNOW_SCENE_TIME_OFFSET + (timestamp - startTime) * 0.001
         : PIXEL_SNOW_SCENE_TIME_OFFSET
       renderPixelSnow(gl, resources, options, color, width, height, time)
-      readiness?.drawn()
+      const shouldContinue = animate && options.speed > 1e-6
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      if (animate && options.speed > 1e-6) {
+      if (shouldContinue) {
         frame = window.requestAnimationFrame(draw)
       }
     }

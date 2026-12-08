@@ -323,9 +323,10 @@ export default function MassageLabBeamsBackground({
       bindAttribute(context, resources.uvBuffer, resources.attributes.uv, 2)
       context.bindBuffer(context.ELEMENT_ARRAY_BUFFER, resources.indexBuffer)
       context.drawElements(context.TRIANGLES, resources.indexCount, resources.indexType, 0)
-      readiness?.drawn(animate || document.hidden ? undefined : render)
+      const shouldContinue = animate && options.speed >= 1e-6
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      return animate && options.speed >= 1e-6
+      return shouldContinue
     }
 
     const resizeCanvas = () => {

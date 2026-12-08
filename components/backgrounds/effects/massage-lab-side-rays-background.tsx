@@ -225,9 +225,10 @@ export default function MassageLabSideRaysBackground({
       context.uniform1f(resources.uniforms.time, elapsedSeconds)
       context.uniform2f(resources.uniforms.resolution, canvas.width, canvas.height)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn(animate || document.hidden ? undefined : render)
+      const shouldContinue = animate && options.speed >= 1e-6
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      return animate && options.speed >= 1e-6
+      return shouldContinue
     }
 
     const resizeCanvas = () => {

@@ -254,6 +254,48 @@ describe("preview WebGL draw readiness", () => {
     })
   }
 
+  it("queues a final still drawn during an earlier moving sample's cooldown", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    const redraw = () => observer.drawn(redraw)
+
+    observer.drawn()
+    await frame.resolve()
+    frame.advance(50)
+    observer.drawn(redraw)
+    assert.equal(frame.receipts.length, 1)
+    frame.advance(129)
+    assert.equal(frame.receipts.length, 1)
+    frame.advance(1)
+    assert.equal(frame.receipts.length, 2)
+
+    frame.paintVisiblePixels()
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    observer.release()
+  })
+
+  it("cancels a queued still retry when a moving draw takes over", async t => {
+    const frame = useFrameCapture(t)
+    const observer = observeWebGlFirstDraw(frame.context, () => {})
+    let stillRedraws = 0
+
+    observer.drawn()
+    await frame.resolve()
+    frame.advance(50)
+    observer.drawn(() => { stillRedraws += 1 })
+    observer.drawn()
+    frame.advance(130)
+    assert.equal(stillRedraws, 0)
+    assert.equal(frame.receipts.length, 1)
+
+    observer.drawn()
+    assert.equal(frame.receipts.length, 2)
+    observer.release()
+    await frame.resolve()
+  })
+
   it("keeps a blank static preview unready after the four-sample budget", async t => {
     const frame = useFrameCapture(t)
     const reports = []
