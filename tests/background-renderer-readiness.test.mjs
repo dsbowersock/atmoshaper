@@ -187,6 +187,135 @@ describe("WebGL trial pixel sampling", () => {
     assert.equal(fences, 5)
   })
 
+  function verifyStaticRetry(run) {
+    let now = 0
+    let animationFrame
+    let timer
+    let attempts = 0
+    let visible = false
+    let releasedFences = 0
+    const reports = []
+    const originalPerformance = globalThis.performance
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible" })
+    Object.assign(globalThis, {
+      document,
+      performance: { now: () => now },
+      requestAnimationFrame(callback) {
+        animationFrame = callback
+        return 1
+      },
+      cancelAnimationFrame() { animationFrame = undefined },
+      window: {
+        setTimeout(callback, delay) {
+          assert.equal(timer, undefined)
+          timer = { callback, at: now + delay }
+          return 1
+        },
+        clearTimeout() { timer = undefined },
+      },
+    })
+    const gl = {
+      canvas: new EventTarget(),
+      drawingBufferWidth: 340,
+      drawingBufferHeight: 700,
+      NO_ERROR: 0,
+      ALREADY_SIGNALED: 0x911A,
+      clientWaitSync: () => 0x911A,
+      getBufferSubData: () => {},
+      getError: () => 0,
+      isContextLost: () => false,
+      createBuffer: () => ({}),
+      getParameter: () => null,
+      bindBuffer: () => {},
+      bufferData: () => {},
+      readPixels: () => {},
+      fenceSync: () => { attempts++; return {} },
+      flush: () => {},
+      deleteSync: () => { releasedFences++ },
+      deleteBuffer: () => {},
+    }
+    const observer = observeWebGLTrialFrame(gl, () => visible, (ready) => reports.push(ready),
+      [0, 1], () => observer.sample())
+    function advance(to) {
+      now = to
+      if (timer && to >= timer.at) {
+        const { callback } = timer
+        timer = undefined
+        callback()
+      }
+    }
+    function poll(at) {
+      now = at
+      const callback = animationFrame
+      animationFrame = undefined
+      callback()
+    }
+    try {
+      observer.sample()
+      run({
+        advance, poll, observer, gl, document, reports,
+        showNext: () => { visible = true },
+        inspect: () => ({ attempts, retryAt: timer?.at, releasedFences }),
+      })
+    } finally {
+      observer.dispose()
+      delete globalThis.window
+      delete globalThis.document
+      delete globalThis.requestAnimationFrame
+      delete globalThis.cancelAnimationFrame
+      globalThis.performance = originalPerformance
+    }
+  }
+
+  it("retries a missed still after the existing interval, only after the fence clears", () => {
+    verifyStaticRetry(({ advance, poll, observer, reports, showNext, inspect }) => {
+      advance(100)
+      assert.equal(inspect().attempts, 1)
+      poll(110)
+      assert.deepEqual(inspect(), { attempts: 1, retryAt: 180, releasedFences: 1 })
+      assert.equal(observer.isPending(), true)
+      observer.sample()
+      advance(179)
+      assert.equal(inspect().attempts, 1)
+      advance(180)
+      assert.deepEqual(inspect(), { attempts: 2, retryAt: undefined, releasedFences: 1 })
+      showNext()
+      poll(190)
+      assert.deepEqual(reports, [true])
+      assert.equal(observer.isPending(), false)
+    })
+  })
+
+  it("stops missed still retries on budget expiry or invalidation", () => {
+    verifyStaticRetry(({ advance, poll, inspect }) => {
+      for (let index = 0; index < 9; index++) {
+        advance(index * 180)
+        poll(index * 180 + 10)
+      }
+      assert.deepEqual(inspect(), { attempts: 9, retryAt: undefined, releasedFences: 9 })
+    })
+    verifyStaticRetry(({ advance, poll, inspect }) => {
+      poll(10)
+      advance(11_000)
+      assert.deepEqual(inspect(), { attempts: 1, retryAt: undefined, releasedFences: 1 })
+    })
+    for (const invalidate of [
+      ({ observer }) => observer.dispose(),
+      ({ gl }) => gl.canvas.dispatchEvent(new Event("webglcontextlost")),
+      ({ document }) => {
+        document.visibilityState = "hidden"
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+    ]) {
+      verifyStaticRetry(fixture => {
+        fixture.poll(10)
+        invalidate(fixture)
+        fixture.advance(500)
+        assert.deepEqual(fixture.inspect(), { attempts: 1, retryAt: undefined, releasedFences: 1 })
+      })
+    }
+  })
+
   it("keeps all Fluid strips centered on its fixed horizontal focus", () => {
     const { reads } = captureTrialSamples({ x: 0.7, y: 0.55 })
     assert.deepEqual(reads, [

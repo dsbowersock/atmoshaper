@@ -228,7 +228,7 @@ export default function MassageLabLightningBackground({
       // Avoid queuing a later shader draw ahead of a trial's CPU buffer copy.
       // The regular renderer and the elapsed animation timeline stay unchanged.
       if (trialObserver?.isPending()) {
-        frame = window.requestAnimationFrame(draw)
+        if (animate) frame = window.requestAnimationFrame(draw)
         return
       }
 
@@ -253,6 +253,7 @@ export default function MassageLabLightningBackground({
             pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }),
             onRenderReadyChange,
             [centerX - halfRange, centerX + halfRange],
+            animate ? undefined : () => draw(performance.now()),
           )
         }
         trialObserver.sample()

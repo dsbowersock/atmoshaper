@@ -460,11 +460,29 @@ for (const effect of compactStillTrialEffects) {
           return Reflect.apply(drawArrays, this, args)
         }
       })
+    } else if (effect.id === "massage-lab-lightning") {
+      await page.addInitScript(() => {
+        const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
+        const samples = { completed: 0 }
+        Object.assign(window, { clockElectricStillSamples: samples })
+        WebGL2RenderingContext.prototype.getBufferSubData = function (this: WebGL2RenderingContext, ...args) {
+          Reflect.apply(getBufferSubData, this, args)
+          if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')
+            && args[2] instanceof Uint8Array && ++samples.completed === 1) {
+            // The first sampled strips can miss the bolt even when its full frame is visible.
+            args[2].fill(0)
+          }
+        }
+      })
     }
     const preview = await openCompactTrial(page, effect)
     const status = preview.getByRole("status")
     await expect(status).toHaveText("Still preview")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+    if (effect.id === "massage-lab-lightning") {
+      const samples = await page.evaluate(() => Reflect.get(window, "clockElectricStillSamples").completed)
+      expect(samples).toBeGreaterThanOrEqual(2)
+    }
 
     await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
