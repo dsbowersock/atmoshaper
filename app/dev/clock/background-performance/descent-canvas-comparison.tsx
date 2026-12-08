@@ -24,10 +24,10 @@ export function DescentCanvasComparison({ options, legacyTiming, compositor }: {
     return () => observer.disconnect()
   }, [])
   const reportReady = useCallback((ready: boolean) => {
-    if (root.current) root.current.dataset.activeRenderer = ready ? "canvas-2d" : "unavailable"
+    if (root.current) root.current.dataset.descentCanvasReady = String(ready)
   }, [])
   return (
-    <div className={styles.effectLayer} data-active-renderer="unavailable" ref={root}>
+    <div className={styles.effectLayer} data-descent-canvas-ready="false" ref={root}>
       <MassageLabHoleBackground
         descentClockCompositor={compositor}
         legacyTimingForComparison={legacyTiming}

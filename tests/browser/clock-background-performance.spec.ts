@@ -265,6 +265,66 @@ test("Descent moves each ring at the approved rate across refresh rates and miss
   expect((fastRadius - resumedRadius) / outerRadius).toBeCloseTo(0.01, 6)
 })
 
+testWithWebGL("Descent keeps painting its wire when a same-size resize cannot replace the line canvas", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.addInitScript(() => {
+    const probe = { armed: false, rejectedLineCanvases: 0, compositeFrames: 0, wireHasPixels: false }
+    Object.assign(window, { descentResizeProbe: probe })
+
+    const getContext = HTMLCanvasElement.prototype.getContext
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        // Descent's detached line canvas uses the CSS viewport dimensions,
+        // unlike its attached wire and the smaller glow-atlas canvases.
+        if (probe.armed && type === "2d" && !this.isConnected && this.width === 480 && this.height === 320) {
+          probe.rejectedLineCanvases++
+          return null
+        }
+        return Reflect.apply(getContext, this, [type, ...args])
+      },
+    })
+
+    const drawArrays = WebGLRenderingContext.prototype.drawArrays
+    WebGLRenderingContext.prototype.drawArrays = function (...args) {
+      drawArrays.apply(this, args)
+      if (!probe.rejectedLineCanvases || !(this.canvas instanceof HTMLCanvasElement)
+        || this.canvas.dataset.descentCompositeSurface !== "instanced") return
+      if (this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
+        probe.compositeFrames++
+      } else if (!probe.wireHasPixels) {
+        // Read the wire framebuffer before the glow is composited over it.
+        const pixels = new Uint8Array(this.canvas.width * this.canvas.height * 4)
+        this.readPixels(0, 0, this.canvas.width, this.canvas.height, this.RGBA, this.UNSIGNED_BYTE, pixels)
+        probe.wireHasPixels = pixels.some((value, index) => index % 4 === 3 && value > 0)
+      }
+    }
+  })
+
+  await page.goto(`${route}?effect=massage-lab-hole&variant=gpu-instanced&settings=custom`)
+  const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
+  const activeRenderer = scene.locator("[data-active-renderer]")
+  const surface = scene.locator('[data-descent-composite-surface="instanced"]')
+  await expect(activeRenderer).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+  await expect(scene.locator(":scope > [data-descent-canvas-ready]"))
+    .toHaveAttribute("data-descent-canvas-ready", "true")
+  await surface.evaluate((canvas) => { canvas.dataset.descentResizeProbe = "original" })
+
+  type ResizeProbe = { armed: boolean; rejectedLineCanvases: number; compositeFrames: number; wireHasPixels: boolean }
+  await page.evaluate(() => {
+    const probe = (window as Window & { descentResizeProbe?: ResizeProbe }).descentResizeProbe!
+    probe.armed = true
+    window.dispatchEvent(new Event("resize"))
+  })
+  const readProbe = () => page.evaluate(() => (window as Window & { descentResizeProbe?: ResizeProbe }).descentResizeProbe!)
+  await expect.poll(async () => (await readProbe()).rejectedLineCanvases).toBeGreaterThan(0)
+  await expect.poll(async () => (await readProbe()).compositeFrames).toBeGreaterThan(2)
+  await expect.poll(async () => (await readProbe()).wireHasPixels).toBe(true)
+  await expect(activeRenderer).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+  await expect(surface).toHaveAttribute("data-descent-resize-probe", "original")
+})
+
 for (const settings of ["default", "custom"]) {
   test(`Starlight's cached backdrop preserves the ${settings} scene and moving rays`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -586,10 +646,13 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.goto(`${route}?effect=massage-lab-hole&variant=${variant}&settings=custom`)
     const scene = page.getByRole("region", { name: `Descent ${variant}` })
+    const readiness = scene.locator(":scope > [data-descent-canvas-ready]")
+    const activeRenderer = scene.locator("[data-active-renderer]")
     const surface = scene.locator(`[data-descent-composite-surface="${renderer}"]`)
     const wire = scene.locator('canvas[class*="massageLabHoleCanvas"]')
     const width = () => wire.evaluate((canvas: HTMLCanvasElement) => canvas.width)
-    await expect(scene.locator(":scope > [data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
+    await expect(activeRenderer).toHaveAttribute("data-active-renderer", "canvas-2d")
     const originalWidth = await width()
     expect(originalWidth).toBeGreaterThan(0)
     await expect(wire).toHaveCSS("visibility", "visible")
@@ -598,10 +661,13 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await expect(surface).toHaveCount(1)
     await expect(wire).toHaveCSS("visibility", "hidden")
+    await expect(activeRenderer).toHaveAttribute("data-active-renderer",
+      renderer === "instanced" ? "canvas-2d-webgl-instanced" : "canvas-2d-webgl-composite")
+    await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
     expect(await width()).toBe(originalWidth)
 
     if (renderer === "instanced") {
-      const controls = scene.locator(":scope > [data-active-renderer]")
+      const controls = readiness
       const glow = scene.locator('[class*="holeGlow"]')
       const requestPause = (paused: boolean) => controls.evaluate((element, value) => {
         element.dataset.backgroundMotion = value ? "paused" : "playing"
@@ -647,7 +713,8 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     await expect(surface).toHaveCount(0)
     await expect(wire).toHaveCSS("visibility", "visible")
     expect(await width()).toBe(resizedWidth)
-    await expect(scene.locator(":scope > [data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
+    await expect(activeRenderer).toHaveAttribute("data-active-renderer", "canvas-2d")
     await setHidden(true)
     await setHidden(false)
     await expect(wire).toHaveCSS("visibility", "visible")

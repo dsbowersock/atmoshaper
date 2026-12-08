@@ -3129,7 +3129,11 @@ export function MassageLabHoleBackground({
       const offscreenContext = offscreenCanvas.getContext("2d")
 
       if (!offscreenContext) {
-        linesCanvas = null
+        // Lines only depend on the scene size and options. A same-size resize
+        // can keep the last raster while the compositor advances rings and particles.
+        if (!linesCanvas || linesCanvas.width !== canvasWidth || linesCanvas.height !== canvasHeight) {
+          linesCanvas = null
+        }
         return
       }
 
@@ -3316,7 +3320,8 @@ export function MassageLabHoleBackground({
       context.restore()
       if (context.isContextLost?.()) return false
       // The host can continue a trial only after the same scene draws a Canvas fallback.
-      if (container.dataset.activeRenderer && !compositor?.canvas.isConnected
+      if (linesCanvas && !compositor?.canvas.isConnected
+        && (onRenderReadyChange || compositorEnabled.current || container.dataset.activeRenderer)
         && container.dataset.activeRenderer !== "canvas-2d") {
         container.dataset.activeRenderer = "canvas-2d"
       }
@@ -3333,6 +3338,7 @@ export function MassageLabHoleBackground({
     }
 
     const stopCompositor = () => {
+      if (compositor?.canvas.isConnected) container.dataset.activeRenderer = "unavailable"
       delete container.dataset.descentCompositeActive
       compositorRequest?.abort()
       compositorRequest = null
