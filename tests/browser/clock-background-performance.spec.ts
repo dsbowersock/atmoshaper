@@ -99,14 +99,32 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   expect(paused.ran).toBe(beforePause.ran + 1)
 
   const initialWidth = await width()
+  await scene.evaluate(element => { element.style.width = "440px" })
+  await expect.poll(width).toBeLessThan(initialWidth)
+  const visibleResize = await expectIdle()
+  expect(visibleResize.output).toBe(paused.output + 1)
+
+  const resizedWidth = await width()
+  const pausedCanvas = await canvas.elementHandle()
+  await setHidden(true)
+  expect(await expectIdle()).toEqual(visibleResize)
+  await setHidden(false)
+  await expect.poll(async () => (await counts())?.output).toBe(visibleResize.output + 1)
+  expect(await expectIdle()).toEqual({
+    output: visibleResize.output + 1,
+    scheduled: visibleResize.scheduled + 1,
+    ran: visibleResize.ran + 1,
+  })
+  expect(await canvas.evaluate((current, previous) => current === previous, pausedCanvas)).toBe(true)
+
   await setHidden(true)
   const hidden = await expectIdle()
   await scene.evaluate(element => { element.style.width = "408px" })
   await expect(scene).toHaveCSS("width", "408px")
   expect(await expectIdle()).toEqual(hidden)
-  expect(await width()).toBe(initialWidth)
+  expect(await width()).toBe(resizedWidth)
   await setHidden(false)
-  await expect.poll(width).toBeLessThan(initialWidth)
+  await expect.poll(width).toBeLessThan(resizedWidth)
   expect((await expectIdle()).output).toBe(hidden.output + 1)
   await expect(cssLayer).toHaveCSS("opacity", "0")
 
