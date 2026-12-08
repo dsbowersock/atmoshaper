@@ -800,6 +800,121 @@ test("guest Clock trial starts on request and restores the previous selection af
   expect(restoredPreferences).toEqual(savedPreferences)
 })
 
+const starlightTrial = test.extend({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } })
+
+starlightTrial.describe("Starlight Clock trial context recovery", () => {
+
+  async function openStarlightTrial(page: Page) {
+    await page.setViewportSize({ width: 760, height: 480 })
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    const pauseClock = await installControlledTrialClock(page)
+    await installGuestFixture(page)
+    await page.addInitScript(() => {
+      // Anchor expiry to the first rendered playing state, with browser time paused.
+      const observer = new MutationObserver(() => {
+        const host = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-light-speed"]')
+        if (host?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+          document.documentElement.dataset.starlightFirstPlayingAt = String(Date.now())
+          observer.disconnect()
+        }
+      })
+      observer.observe(document, { subtree: true, childList: true, characterData: true })
+    })
+    await openClockBackground(page)
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    const solid = await centerPremium(page, "solid-color")
+    await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
+    const selected = page.getByTestId("chimer-premium-background")
+    await expect(selected).toHaveAttribute("data-background-id", "solid-color")
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("massagelab-chimer-settings") ?? "null"))
+    const savedBeforeTrial = await saved()
+    const backgroundControl = page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true })
+    await backgroundControl.click()
+    await centerPremium(page, "massage-lab-light-speed")
+    await panel.getByRole("button", { name: "Unlock Starlight background" }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Starlight", exact: true })
+    await pauseClock()
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: "Preview Starlight", exact: true })
+    const status = preview.getByRole("status")
+    const renderer = preview.getByTestId("clock-trial-background")
+    const webgl = renderer.locator("[data-starlight-shadows]")
+    const scene = renderer.locator("[data-active-renderer]")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await expect(scene).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+    await expect(webgl).toBeVisible()
+    return { preview, status, renderer, webgl, scene, panel, selected, saved, savedBeforeTrial, backgroundControl }
+  }
+
+  starlightTrial("keeps Starlight's themed Canvas pixels, selection, controls, and original expiry after WebGL loss", async ({ page }) => {
+    starlightTrial.setTimeout(90_000)
+    const { preview, status, renderer, webgl, scene, panel, selected, saved, savedBeforeTrial, backgroundControl } =
+      await openStarlightTrial(page)
+    const theme = preview.getByRole("button", { name: "Theme color picker" })
+    await theme.click()
+    await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#FF55BB")
+    await preview.getByRole("button", { name: "Close color picker" }).click()
+    await expect(theme).toHaveText("#ff55bb")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await expect(scene).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+
+    await page.clock.fastForward(20_000)
+    await webgl.evaluate((canvas: HTMLCanvasElement) => {
+      const extension = canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")
+      if (!extension) throw new Error("Missing Starlight WebGL context loss extension")
+      extension.loseContext()
+    })
+    await expect(webgl).toHaveCount(0)
+    await page.clock.runFor(100)
+    await expect(status).toHaveText("Preview playing")
+    await expect(renderer).toHaveAttribute("data-background-id", "massage-lab-light-speed")
+    await expect(scene).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(theme).toHaveText("#ff55bb")
+    const hasRayPixels = await scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data
+      return pixels?.some((value, index) => index % 4 === 0 && value > 72 && pixels[index + 2] > 45) ?? false
+    })
+    expect(hasRayPixels).toBe(true)
+
+    const untilBeforeExpiry = await page.evaluate(() =>
+      Number(document.documentElement.dataset.starlightFirstPlayingAt) + 29_000 - Date.now())
+    expect(untilBeforeExpiry).toBeGreaterThan(0)
+    await page.clock.fastForward(untilBeforeExpiry)
+    await expect(status).toHaveText("Preview playing")
+    await page.clock.fastForward(1_250)
+    await expect(preview).toHaveCount(0)
+    await expect(selected).toHaveAttribute("data-background-id", "solid-color")
+    expect(await saved()).toEqual(savedBeforeTrial)
+    await page.clock.resume()
+    await backgroundControl.click()
+    await centerPremium(page, "massage-lab-light-speed")
+    await expect(panel.getByRole("button", { name: "Unlock Starlight background" })).toBeEnabled()
+  })
+
+  for (const unrecoverable of ["unconfirmed WebGL loss", "explicit Canvas loss"]) {
+    starlightTrial(`keeps Starlight trial failure terminal after ${unrecoverable}`, async ({ page }) => {
+      starlightTrial.setTimeout(90_000)
+      const { preview, status, renderer, webgl } = await openStarlightTrial(page)
+      if (unrecoverable === "unconfirmed WebGL loss") {
+        await webgl.evaluate(canvas => {
+          // The host receives the declaration, but this loss never reaches the renderer.
+          canvas.closest('[data-testid="clock-trial-background"]')?.addEventListener(
+            "webglcontextlost", event => event.stopPropagation(), { capture: true, once: true },
+          )
+          canvas.dispatchEvent(new Event("webglcontextlost"))
+        })
+        await page.clock.runFor(100)
+      } else {
+        await renderer.locator("canvas:not([data-starlight-shadows])").dispatchEvent("contextlost")
+      }
+      await expect(status).toHaveText("Live preview unavailable")
+      await expect(renderer).toHaveCount(0)
+      await expect(preview.getByRole("button", { name: "Theme color picker" })).toHaveCount(0)
+    })
+  }
+})
+
 test("Ripple Grid Clock trial falls back after losing WebGL and keeps its original expiry", async ({ page }) => {
   test.setTimeout(90_000)
   const backgroundId = "massage-lab-ripple-grid"

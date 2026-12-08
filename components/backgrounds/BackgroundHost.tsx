@@ -535,14 +535,33 @@ export function BackgroundHost(props: BackgroundHostProps) {
     const host = hostRef.current
     if (!host || !trialEntry || !onClockTrialPresentation || !requiresRendererReadiness) return
 
-    // Native context loss is terminal for this trial. A renderer can also
-    // report unready while rebuilding resources after a temporary setting edit.
-    const handleContextLoss = () => onClockTrialPresentation("unavailable")
+    const fallbackChecks = new Set<number>()
+    const handleContextLoss = (event: Event) => {
+      const canvas = event.target
+      if (event.type === "webglcontextlost" && canvas instanceof HTMLCanvasElement) {
+        const fallback = canvas.dataset.webglContextFallback
+        const scene = fallback ? canvas.closest<HTMLElement>("[data-active-renderer]") : null
+        if (fallback && scene && host.contains(scene)) {
+          // The renderer's target listener runs after this capture listener.
+          // Keep the trial active only when the same scene confirms its fallback draw.
+          const check = window.setTimeout(() => {
+            fallbackChecks.delete(check)
+            if (host.contains(scene) && scene.dataset.activeRenderer !== fallback) {
+              onClockTrialPresentation("unavailable")
+            }
+          }, 0)
+          fallbackChecks.add(check)
+          return
+        }
+      }
+      onClockTrialPresentation("unavailable")
+    }
     host.addEventListener("webglcontextlost", handleContextLoss, true)
     host.addEventListener("contextlost", handleContextLoss, true)
     return () => {
       host.removeEventListener("webglcontextlost", handleContextLoss, true)
       host.removeEventListener("contextlost", handleContextLoss, true)
+      for (const check of fallbackChecks) window.clearTimeout(check)
     }
   }, [onClockTrialPresentation, requiresRendererReadiness, trialEntry])
 
