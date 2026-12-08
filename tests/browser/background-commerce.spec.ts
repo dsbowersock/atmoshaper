@@ -758,6 +758,137 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await expect(preview).toHaveCount(0)
 })
 
+async function openScanlineTrial(page: Page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await openClockBackground(page)
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-faulty-terminal")
+  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Scanline", exact: true })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  return page.getByRole("dialog", { name: "Preview Scanline", exact: true })
+}
+
+test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 760, height: 640 })
+  await page.addInitScript(() => {
+    const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
+    const samples: number[] = []
+    Object.assign(window, { scanlineSamplePeaks: samples })
+    WebGL2RenderingContext.prototype.getBufferSubData = function (
+      this: WebGL2RenderingContext, target: number, offset: number, destination: ArrayBufferView, ...rest: unknown[]
+    ) {
+      Reflect.apply(getBufferSubData, this, [target, offset, destination, ...rest])
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')
+        && destination instanceof Uint8Array) {
+        let peak = 0
+        for (let i = 0; i < destination.length; i += 4) {
+          peak = Math.max(peak, destination[i], destination[i + 1], destination[i + 2])
+        }
+        samples.push(peak)
+      }
+    }
+  })
+  const preview = await openScanlineTrial(page)
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  const samplePeaks = () => page.evaluate(() => Reflect.get(window, "scanlineSamplePeaks") as number[])
+  const originalSampleCount = (await samplePeaks()).length
+  const themeColor = preview.getByRole("button", { name: "Theme color picker" })
+  await themeColor.click()
+  const picker = preview.getByRole("dialog", { name: "Theme color picker" })
+  await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#050505")
+  await expect(themeColor).toHaveText("#050505")
+  await expect.poll(async () => (await samplePeaks()).slice(originalSampleCount).some(peak => peak > 0 && peak < 8)).toBe(true)
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await picker.getByRole("button", { name: "Close color picker" }).click()
+  await expect(preview.getByRole("button", { name: "Reset to defaults" })).toBeVisible()
+})
+
+test("Scanline Clock trial discards old fences after resizing and keeps its deadline", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 760, height: 640 })
+  await page.addInitScript(() => {
+    // The guarded dialog supports viewport changes without closing the trial.
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
+    })
+    const prototype = WebGL2RenderingContext.prototype
+    const fenceSync = prototype.fenceSync
+    const clientWaitSync = prototype.clientWaitSync
+    const deleteSync = prototype.deleteSync
+    const identities = new WeakMap<WebGLSync, number>()
+    const probe = { hold: true, held: 0, nextFence: 0, discarded: [] as number[], copied: [] as number[] }
+    const getBufferSubData = prototype.getBufferSubData
+    const observed = (context: WebGL2RenderingContext) => context.canvas instanceof HTMLCanvasElement
+      && Boolean(context.canvas.closest('[data-testid="clock-trial-background"]'))
+    Object.assign(window, { scanlineResizeProbe: probe })
+    prototype.fenceSync = function (this: WebGL2RenderingContext, ...args) {
+      const fence = Reflect.apply(fenceSync, this, args) as WebGLSync | null
+      if (fence && observed(this)) identities.set(fence, ++probe.nextFence)
+      return fence
+    }
+    prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
+      const id = identities.get(args[0])
+      if (id && probe.hold) {
+        probe.held = id
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(clientWaitSync, this, args)
+    }
+    prototype.deleteSync = function (this: WebGL2RenderingContext, ...args) {
+      const sync = args[0]
+      const id = sync && identities.get(sync)
+      if (id && probe.hold) probe.discarded.push(id)
+      return Reflect.apply(deleteSync, this, args)
+    }
+    prototype.getBufferSubData = function (this: WebGL2RenderingContext, ...args) {
+      if (observed(this)) probe.copied.push(this.drawingBufferWidth)
+      return Reflect.apply(getBufferSubData, this, args)
+    }
+  })
+  const preview = await openScanlineTrial(page)
+  const status = preview.getByRole("status")
+  const readProbe = () => page.evaluate(() => Reflect.get(window, "scanlineResizeProbe") as {
+    held: number; nextFence: number; discarded: number[]; copied: number[]
+  })
+  const holdSamples = (hold: boolean) => page.evaluate((hold) => {
+    Reflect.get(window, "scanlineResizeProbe").hold = hold
+  }, hold)
+  await expect(status).toHaveText("Loading preview…")
+  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(0)
+  const originalFence = (await readProbe()).held
+  await page.setViewportSize({ width: 620, height: 640 })
+  await expect.poll(async () => (await readProbe()).discarded).toContain(originalFence)
+  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(originalFence)
+  await expect(status).toHaveText("Loading preview…")
+  expect((await readProbe()).copied).toEqual([])
+  await holdSamples(false)
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  const firstWidths = (await readProbe()).copied
+  expect(firstWidths.length).toBeGreaterThan(0)
+  expect(new Set(firstWidths).size).toBe(1)
+
+  await page.clock.fastForward(8_000)
+  await holdSamples(true)
+  const beforeRecovery = (await readProbe()).nextFence
+  await page.setViewportSize({ width: 700, height: 640 })
+  await expect(status).toHaveText("Recovering preview…")
+  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(beforeRecovery)
+  expect((await readProbe()).copied).toHaveLength(firstWidths.length)
+  await holdSamples(false)
+  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  const recoveryWidths = (await readProbe()).copied.slice(firstWidths.length)
+  expect(recoveryWidths.length).toBeGreaterThan(0)
+  expect(recoveryWidths.every(width => width > firstWidths[0])).toBe(true)
+  await page.clock.fastForward(22_500)
+  await expect(preview).toHaveCount(0)
+})
+
 test("Electric Storm Clock trial invalidates playback after compact and visible resizes", async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 560, height: 650 })

@@ -6,6 +6,7 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
+import { scanlineTrialChannelThreshold } from "./scanline-trial-threshold"
 import type { BackgroundEffectProps, MassageLabFaultyTerminalOptions } from "./css-backgrounds"
 
 type ResolvedFaultyTerminalOptions = Required<MassageLabFaultyTerminalOptions>
@@ -317,8 +318,9 @@ export default function MassageLabFaultyTerminalBackground({
     let disposed = false
     let width = 1
     let height = 1
-    // The shader can add grayscale dither before the reveal shows any glyphs.
-    const maximumDitherChannel = Math.ceil(options.dither * 0.003922 * 255 / 2)
+    const minimumGlyphChannel = trialGl
+      ? scanlineTrialChannelThreshold(Math.max(...hexToRgb(options.tint)) * options.brightness * 255, options.dither)
+      : 0
     let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
     let loadStart = 0
     let frozenTime = 0
@@ -395,7 +397,7 @@ export default function MassageLabFaultyTerminalBackground({
 
       if (trialGl && onRenderReadyChange && pageLoadProgress > 0) {
         trialObserver ??= observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
-          minimumChannel: maximumDitherChannel + 8,
+          minimumChannel: minimumGlyphChannel,
         }), onRenderReadyChange)
         trialObserver.sample()
       }
