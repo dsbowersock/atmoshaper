@@ -2,12 +2,10 @@ import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 
-// These four current renderers showed frame gaps in short renderer-only tests.
-// Equalizer was measured separately in the fullscreen Clock itself. See the
-// December 7 Equalizer, Bubbles/Roaming Sweep and Descent/Starlight audits.
+// These renderers showed frame gaps in short renderer-only tests. See the
+// December 7 Bubbles and Descent/Starlight audits.
 const isolatedNote8Limitations: ReadonlySet<string> = new Set<BackgroundId>([
   "massage-lab-bubble",
-  "massage-lab-background-beams",
   "massage-lab-hole",
   "massage-lab-light-speed",
 ])
@@ -24,8 +22,13 @@ type ReviewedBackground = { id: string, label: string }
 
 /** Returns a public observation only for the tested renderer and environment. */
 function getObservedLimitation({ id, label }: ReviewedBackground) {
+  // The Clock now tries Canvas first for these effects. The older renderers
+  // remain available as fallbacks, and the original results apply to those.
   if (id === "massage-lab-aurora-bars") {
-    return `${label} motion repeatedly stalled in short fullscreen web Clock tests on the ${NOTE_8_BROWSER}.`
+    return `${label}’s fallback animation repeatedly stalled in short fullscreen web Clock tests on the ${NOTE_8_BROWSER}.`
+  }
+  if (id === "massage-lab-background-beams") {
+    return `${label}’s fallback animation showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
   }
   if (isolatedNote8Limitations.has(id)) {
     return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
@@ -40,7 +43,8 @@ export function ClockAndroidCompatibilityGuide() {
       <summary className="cursor-pointer py-1 font-medium">Android compatibility</summary>
       <div className="grid max-h-[30dvh] gap-1 overflow-y-auto pb-2 text-white/80">
         <p>The AtmoShaper Android app requires Android 9 or later.</p>
-        <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. Browser compatibility below Android 9 is unverified. The web app targets Chrome 111 and later.</p>
+        <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</p>
+        <p>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</p>
         <p>Sustained motion is still being tested on Android. Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
       </div>
     </details>
@@ -76,7 +80,7 @@ export function ClockBackgroundPurchaseNotice({
         </section>
       )}
       {canTry && (
-        <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. When available, try a fullscreen preview on the device you plan to use.</p>
+        <p className="text-xs text-muted-foreground">Sustained motion varies by background, settings, and device. When available, try a fullscreen preview on the device you plan to use.</p>
       )}
       {webGl2PreviewLabels.length > 0 && (
         <p className="text-xs text-muted-foreground">
