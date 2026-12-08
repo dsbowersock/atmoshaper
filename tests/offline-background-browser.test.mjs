@@ -27,15 +27,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" })
   await context.setOffline(true)
   const errors = [], foreign = []
-  await context.route("**/*", async route => {
+  const serveAcceptanceAsset = async route => {
     const url = new URL(route.request().url())
     if (url.origin === "https://www.atmoshaper.com" && url.pathname === "/account/offline-access") return route.fulfill({ contentType: "text/html", body: "Synthetic approval handoff" })
     if (url.origin !== "https://appassets.androidplatform.net" || !url.pathname.startsWith("/assets/core/")) { foreign.push(url.href); return route.abort() }
     const filename = path.resolve(core, decodeURIComponent(url.pathname.slice("/assets/core/".length)))
     assert.ok(filename.startsWith(core + path.sep))
     await route.fulfill({ body: await readFile(filename), contentType: mime[path.extname(filename)] ?? "application/octet-stream" })
-  })
+  }
+  await context.route("**/*", serveAcceptanceAsset)
   const page = await context.newPage()
+  let completedCatalogBody = ""
   page.on("pageerror", error => errors.push(error.message))
   page.on("console", value => { if (value.type() === "error") errors.push(value.text()) })
   async function requestReceipt({ premiumUntil, owned }) {
@@ -193,7 +195,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     // Reuse this test's isolated acceptance output after the legacy checks.
     // The real Clock bridge reads the same signed record from IndexedDB.
     await approve({ premiumUntil: Date.now() + 15 * 60 * 1000, owned: [] })
+    // Both bundles use the isolated acceptance directory. Finish serving the
+    // previous page before the next build replaces its content-hashed chunks.
+    completedCatalogBody = await page.locator("body").innerText()
+    await page.close()
+    await context.unrouteAll({ behavior: "wait" })
     await buildOfflineCore({ testPublicKeysPath: publicKeysPath, outputName: "offline-acceptance-backgrounds" })
+    await context.route("**/*", serveAcceptanceAsset)
     const effectPage = await context.newPage()
     effectPage.on("pageerror", error => errors.push(error.message))
     try {
@@ -236,7 +244,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
           await effectPage.evaluate(({ id, motion }) => window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion), { id, motion })
-          await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status))).toContain("ready")
+          await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
+            message: `The packaged Clock reports ${id} ready with motion ${motion ? "on" : "off"}`,
+          }).toContain("ready")
           const surface = effectPage.locator('[data-offline-background="' + id + '"]')
           if (id === "massage-lab-bubble") {
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
@@ -261,6 +271,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     }
     assert.deepEqual(foreign, [])
     assert.deepEqual(errors, [])
-  } catch (error) { console.error(JSON.stringify({ errors, foreign, body: await page.locator("body").innerText() })); throw error }
-  finally { await context.close(); await browser.close() }
+  } catch (error) {
+    const body = page.isClosed() ? completedCatalogBody : await page.locator("body").innerText()
+    console.error(JSON.stringify({ errors, foreign, body }))
+    throw error
+  } finally {
+    await context.close()
+    await browser.close()
+  }
 })
