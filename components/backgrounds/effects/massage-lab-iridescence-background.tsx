@@ -169,10 +169,9 @@ export default function MassageLabIridescenceBackground({
       context.uniform1f(resources.uniforms.amplitude, options.amplitude)
       context.uniform1f(resources.uniforms.speed, options.speed)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      const willAnimate = animate && (options.speed > 0 || (options.mouseReact && options.amplitude > 0))
-      readiness?.drawn(willAnimate ? undefined : () => drawFrame(performance.now(), false))
+      readiness?.drawn()
 
-      return willAnimate
+      return animate && (options.speed > 0 || (options.mouseReact && options.amplitude > 0))
     }
 
     const resizeCanvas = () => {

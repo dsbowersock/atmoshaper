@@ -261,10 +261,9 @@ export default function MassageLabLightPillarBackground({
       context.uniform1f(resources.uniforms.rotationCos, rotationCos)
       context.uniform1f(resources.uniforms.rotationSin, rotationSin)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      const willAnimate = animate && (options.rotationSpeed > 1e-6 || options.interactive)
-      readiness?.drawn(willAnimate ? undefined : () => drawFrame(performance.now(), false))
+      readiness?.drawn()
 
-      return willAnimate
+      return animate && (options.rotationSpeed > 1e-6 || options.interactive)
     }
 
     const resizeCanvas = () => {

@@ -272,10 +272,9 @@ export default function MassageLabLineWavesBackground({
       context.uniform3fv(resources.uniforms.resolution, resolution)
       context.uniform2f(resources.uniforms.mouse, mouseCurrent.x, mouseCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      const willAnimate = animate && (options.speed >= 1e-6 || options.enableMouseInteraction)
-      readiness?.drawn(willAnimate ? undefined : () => drawFrame(performance.now(), false))
+      readiness?.drawn()
 
-      return willAnimate
+      return animate && (options.speed >= 1e-6 || options.enableMouseInteraction)
     }
 
     const resizeCanvas = () => {

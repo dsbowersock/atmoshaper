@@ -366,7 +366,7 @@ export default function MassageLabLightfallBackground({
       context.uniform1f(resources.uniforms.mouseStrength, options.mouseStrength)
       context.uniform1f(resources.uniforms.mouseRadius, options.mouseRadius)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
-      readiness?.drawn(animate ? undefined : () => drawFrame(performance.now(), false))
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {

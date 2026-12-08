@@ -522,8 +522,8 @@ for (const effect of compactStillTrialEffects) {
   })
 }
 
-test("reduced-motion Soapfilm Clock trial resamples its final fullscreen size", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" })
+test("compact Constellations Clock trial resamples its final fullscreen size", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.setViewportSize({ width: 760, height: 640 })
   await installGuestFixture(page)
   await page.addInitScript(() => {
@@ -535,8 +535,8 @@ test("reduced-motion Soapfilm Clock trial resamples its final fullscreen size", 
     const widths: number[] = []
     let releaseFirst: (() => void) | undefined
     Object.assign(window, {
-      soapfilmTrialSamples: () => widths,
-      releaseSoapfilmTrialSample: () => releaseFirst?.(),
+      constellationsTrialSamples: () => widths,
+      releaseConstellationsTrialSample: () => releaseFirst?.(),
     })
     window.createImageBitmap = (...args: unknown[]) => {
       const [image] = args
@@ -553,25 +553,23 @@ test("reduced-motion Soapfilm Clock trial resamples its final fullscreen size", 
 
   await openClockBackground(page, "/clock?panel=background")
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, "massage-lab-iridescence")
-  await panel.getByRole("button", { name: "Unlock Soapfilm background", exact: true }).click()
-  await page.locator("body").evaluate((body) => {
-    body.classList.remove("chimer-running", "chimer-alerting", "chimer-preview-capture")
-  })
-  await page.getByRole("dialog", { name: "Unlock Soapfilm", exact: true })
+  await centerPremium(page, "massage-lab-galaxy")
+  await panel.getByRole("button", { name: "Unlock Constellations background", exact: true }).click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.getByRole("dialog", { name: "Unlock Constellations", exact: true })
     .getByRole("button", { name: "Try fullscreen preview" }).click()
-  const preview = page.getByRole("dialog", { name: "Preview Soapfilm", exact: true })
+  const preview = page.getByRole("dialog", { name: "Preview Constellations", exact: true })
   const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
   const status = preview.getByRole("status")
-  const widths = () => page.evaluate(() => Reflect.get(window, "soapfilmTrialSamples")() as number[])
+  const widths = () => page.evaluate(() => Reflect.get(window, "constellationsTrialSamples")() as number[])
   await expect.poll(async () => (await widths()).length).toBe(1)
   const [openingWidth] = await widths()
 
-  await page.setViewportSize({ width: 920, height: 720 })
+  await page.setViewportSize({ width: 350, height: 720 })
   await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(openingWidth)
   const finalWidth = await canvas.evaluate(node => (node as HTMLCanvasElement).width)
   await expect(status).toHaveText("Loading preview…")
-  await page.evaluate(() => Reflect.get(window, "releaseSoapfilmTrialSample")())
+  await page.evaluate(() => Reflect.get(window, "releaseConstellationsTrialSample")())
   await expect.poll(widths).toContain(finalWidth)
   await expect(status).toHaveText("Still preview")
   await preview.getByRole("button", { name: "End preview" }).click()
@@ -928,7 +926,9 @@ async function openScanlineTrial(page: Page) {
 
 test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {
   test.setTimeout(90_000)
-  await page.setViewportSize({ width: 760, height: 640 })
+  // Use Scanline's existing compact backing-scale policy so the GPU test
+  // measures dark-glyph sampling without stressing its full-size raster.
+  await page.setViewportSize({ width: 350, height: 640 })
   await page.addInitScript(() => {
     const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
     const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync
