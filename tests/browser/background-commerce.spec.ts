@@ -843,7 +843,19 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
     const clientWaitSync = prototype.clientWaitSync
     const deleteSync = prototype.deleteSync
     const identities = new WeakMap<WebGLSync, number>()
-    const probe = { hold: true, held: 0, nextFence: 0, discarded: [] as number[], copied: [] as number[] }
+    const probe = {
+      hold: true, held: 0, nextFence: 0, discarded: [] as number[], copied: [] as number[], firstPlayingAt: null as number | null,
+    }
+    // Browser assertions can poll late under GPU load. Record the first
+    // rendered playing state in the page before that polling delay.
+    const playbackObserver = new MutationObserver(() => {
+      const trial = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-faulty-terminal"]')
+      if (trial?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+        probe.firstPlayingAt = Date.now()
+        playbackObserver.disconnect()
+      }
+    })
+    playbackObserver.observe(document, { subtree: true, childList: true, characterData: true })
     const getBufferSubData = prototype.getBufferSubData
     const observed = (context: WebGL2RenderingContext) => context.canvas instanceof HTMLCanvasElement
       && Boolean(context.canvas.closest('[data-testid="clock-trial-background"]'))
@@ -875,7 +887,7 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
   const readProbe = () => page.evaluate(() => Reflect.get(window, "scanlineResizeProbe") as {
-    held: number; nextFence: number; discarded: number[]; copied: number[]
+    held: number; nextFence: number; discarded: number[]; copied: number[]; firstPlayingAt: number | null
   })
   const holdSamples = (hold: boolean) => page.evaluate((hold) => {
     Reflect.get(window, "scanlineResizeProbe").hold = hold
@@ -890,8 +902,8 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   expect((await readProbe()).copied).toEqual([])
   await holdSamples(false)
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
-  const firstPlayingAt = await page.evaluate(() => Date.now())
-  const firstWidths = (await readProbe()).copied
+  const { firstPlayingAt, copied: firstWidths } = await readProbe()
+  if (firstPlayingAt === null) throw new Error("Missing first Scanline playback time")
   expect(firstWidths.length).toBeGreaterThan(0)
   expect(new Set(firstWidths).size).toBe(1)
 
