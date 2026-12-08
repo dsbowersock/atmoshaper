@@ -143,3 +143,40 @@ The next correction group handles reduced-motion trials when the effect cannot m
 The following CodeRabbit pass reproduced a startup race when an idle Clock used the system motion setting. The renderer could return unavailable while the browser was still resolving the motion preference. The trial now waits for that preference without changing ordinary Clock motion initialization. Six production Browser QA cases passed on desktop and mobile Chromium. They cover system motion allowed, system motion reduced, and saved reduced motion. [CodeRabbit finding](https://github.com/dsbowersock/atmoshaper/pull/262#discussion_r4820474987)
 
 The [Note 8 replay](2026-12-07-note8-clock-release-candidate.md) covered all 84 defaults on `d0152457` through the development subscriber Clock with synthetic subscriber access. Context-loss monitoring reported zero events. These replay results apply to `d0152457`. The later Bubbles filter-surface and Arc Currant multisampling corrections change normal Clock rendering and have separate device evidence. The temporary trial callbacks apply only to eligible previews. The [context-loss correction APK](2026-12-07-clock-catalog-delivery.md#same-toolchain-android-package-comparison) repeated the byte-preserving emulator update and eight installed Clock tests. Sustained physical presentation and oldest/newer target availability keep release acceptance open.
+
+## Actual Clock and packaged renderer follow-up
+
+The staged trial registry covers all 81 premium backgrounds subject to
+presentation readiness. The shared WebGL path confirms visible pixels
+before starting the deadline. A separately compiled, same-origin worker
+examines a bounded sample. The existing regular Clock renderer does not
+request that trial verification. Compact labels follow each renderer's
+existing motion policy. Electric Storm's ordinary compact frame does not
+contain a visible bolt, so its compact trial reports unavailable rather
+than offering a different rendered scene.
+
+The demanding Bubbles development renderer averaged 23.24 presentations/s
+in a 6.5-second window after 20 minutes inside the actual Note 8
+landscape Clock. The longest interval was 1,119.54 ms. The complete
+digits appeared in all nine ending Android captures. The existing CSS
+renderer measured 4.59/s in a separate short initial window with the same
+settings. The compiled candidate reproduced the CSS comparison's
+phase-specific right-edge color difference. A CSS paint-bounds probe
+did not reduce it. Those measurements leave demanding Note 8 Bubbles
+below acceptance.
+
+A separate S22 Ultra APK comparison rendered default Bubbles at 59.07/s
+after a 20-minute visible portrait hold. Both Samsungs then ran the
+corrected Roaming Sweep and Starlight prototypes through the packaged
+Clock WebView. In short landscape samples the Note 8 measured 43.27/s
+and 51.83/s, and the S22 Ultra measured 60.00/s and 59.24/s. The signed
+fixtures verified rendered digits and used synthetic access without
+external requests. These prototypes still need sustained and matched
+in-motion visual acceptance before replacing the installed renderers.
+
+The Moto X Pure Edition completed 19 real-time fullscreen trial
+lifecycles in the earlier candidate. Roaming Sweep and Starlight showed
+intermittent black Android captures in their rechecks. The Moto later
+became unstable, so this follow-up made no device changes or new Moto
+performance claims. The oldest-device acceptance and compatibility
+classification remain open.
