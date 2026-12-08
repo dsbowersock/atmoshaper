@@ -748,6 +748,7 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Scanline" })
   await expect(acquisition).toBeVisible()
+  await expect(acquisition.getByText(/different graphics requirements from the regular Clock/)).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
