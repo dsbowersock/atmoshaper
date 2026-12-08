@@ -495,7 +495,9 @@ for (const effect of compactStillTrialEffects) {
 
     // Expire at the first still's deadline even after returning to motion.
     const elapsed = await page.evaluate(() => Date.now()) - firstStillTime
-    await page.clock.fastForward(30_500 - elapsed)
+    await page.clock.fastForward(29_000 - elapsed)
+    await expect(preview).toBeVisible()
+    await page.clock.fastForward(1_500)
     await expect(preview).toHaveCount(0)
   })
 

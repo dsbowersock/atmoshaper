@@ -310,6 +310,21 @@ test("the development Canvas comparisons report unavailable until their first dr
       }
       return Reflect.apply(getContext, this, [type, ...args])
     } as typeof getContext
+    const canvas2d = CanvasRenderingContext2D.prototype
+    for (const method of ["fill", "stroke", "drawImage", "fillRect"] as const) {
+      const paint = canvas2d[method]
+      Object.defineProperty(canvas2d, method, {
+        configurable: true,
+        writable: true,
+        value(this: CanvasRenderingContext2D, ...args: unknown[]) {
+          const active = this.canvas.closest<HTMLElement>("[data-requested-variant] [data-active-renderer]")
+          if (active && !active.dataset.statusBeforeCanvasPaint) {
+            active.dataset.statusBeforeCanvasPaint = active.dataset.activeRenderer
+          }
+          return Reflect.apply(paint, this, args)
+        },
+      })
+    }
   })
 
   for (const [effect, variant] of [["massage-lab-hole", "candidate"], ["massage-lab-light-speed", "baseline"], ["massage-lab-light-speed", "gpu-shadows"]]) {
@@ -318,10 +333,9 @@ test("the development Canvas comparisons report unavailable until their first dr
     await page.goto(`${url}&denyCanvas`)
     await expect(page.locator("html")).toHaveAttribute("data-qa-blocked-renderer-context", "2d")
     await expect(active).toHaveAttribute("data-active-renderer", "unavailable")
-    if (variant !== "gpu-shadows") {
-      await page.goto(url)
-      await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
-    }
+    await page.goto(url)
+    await expect(active).toHaveAttribute("data-status-before-canvas-paint", "unavailable")
+    await expect(active).toHaveAttribute("data-active-renderer", /^canvas-2d(?:-webgl-shadows)?$/)
   }
 })
 
