@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-08 — Integrated Clock catalog and physical trial retest
+
+The production Clock on `a71635b1` passed 84 default backgrounds in both orientations and all 81 synthetic guest trials. The ordinary Note 8 and Moto X Descent samples confirmed the selected instanced renderer, complete digits, and about 60 presentations/s in each measured profile. Real Note 8 Bubbles, Descent, and Starlight trials restored the original test selection at expiry. The installed S22 Ultra rendered both Descent palettes and held the image still with motion off. [Integrated candidate acceptance](audits/2026-12-07-clock-release-candidate-261.md#december-8-integrated-candidate-acceptance)
+
 ## 2026-12-08 — Clock renderer integration and installed motion correction
 
 The Note 8 sustained 59.85 presentations/s with demanding Equalizer and 59.41/s with default Bubbles after 20-minute browser holds. The Moto X sustained 40.92/s with demanding Roaming Sweep and 59.85/s with demanding Starlight. The S22 Ultra retested the installed offline WebView after correcting Starlight's framebuffer handling and recovering to Canvas after WebGL loss. An installed follow-up fixed saved motion-off behavior for Arc Currant and Bubbles. Earlier Descent upload experiments fell below the sustained floor. The instanced renderer reached 59.86/s at Moto defaults and 59.54/s at 96 lines and discs on the Note 8 after separate 20-minute holds. [Physical and packaged acceptance](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)

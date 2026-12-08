@@ -1,6 +1,6 @@
 # Clock release-candidate acceptance
 
-[#261](https://github.com/dsbowersock/atmoshaper/issues/261) verifies the integrated picker, configurable trial, and compatibility guidance under [#247](https://github.com/dsbowersock/atmoshaper/issues/247). This sweep uses application and test source `d015245790ab702e55a97d0e71f5f6d0c0a11927`. The acceptance checkout `ebd3210be83a3073432b40ae8f8c2ad27ef29860` adds the #259 documentation receipt to that source. [Integrated performance plan](../superpowers/plans/2026-12-06-clock-background-performance.md)
+[#261](https://github.com/dsbowersock/atmoshaper/issues/261) verifies the integrated picker, configurable trial, and compatibility guidance under [#247](https://github.com/dsbowersock/atmoshaper/issues/247). This sweep uses application and test source `d015245790ab702e55a97d0e71f5f6d0c0a11927`. The acceptance checkout `ebd3210be83a3073432b40ae8f8c2ad27ef29860` adds the #259 documentation receipt to that source. The tables below retain that checkpoint. The December 8 follow-up records the integrated build and the limits of the physical measurements. [Integrated performance plan](../superpowers/plans/2026-12-06-clock-background-performance.md) · [Integrated candidate acceptance](#december-8-integrated-candidate-acceptance)
 
 ## Acceptance gates
 
@@ -392,3 +392,43 @@ showed movement with motion enabled. The paused captures were identical
 in both measured background bands, and the selected effects and Clock
 digits remained visible. The fixture was removed and the foreground
 app, radios, and rotation were restored.
+
+
+## December 8 integrated candidate acceptance
+
+On `a71635b120bfb3beb6bb9674494b80db90172bc5`, the ordinary production
+Clock passed all 84 enabled backgrounds in portrait and landscape. Every
+case mounted visible artwork and kept the time legible in fullscreen
+using synthetic subscriber access. No graphics-context events or outside
+origins were observed. All 81 eligible guest fullscreen trials passed on
+the same build. The cases verified playable fullscreen, an expiry anchored
+to renderer readiness, restoration of Solid Color, and unchanged saved
+settings. The first concurrent run overloaded the test host. Its four
+renderer-readiness misses passed when repeated serially.
+
+On the Galaxy Note 8, the same production Clock used the instanced
+Descent path with 96 lines and 96 discs. The short sample reached 59.55
+presentations/s, with a 16.75 ms p95 and no gaps over 40 ms. The Moto X
+Pure Edition used the same path at defaults and reached 60.02/s, with
+20.92 ms p95 and one gap over 40 ms. Its independent Android layer
+sample reached 59.86/s. These compiled-build samples supplement the
+20-minute before-and-after evidence above. The Note 8 also tested
+Bubbles, Descent, and Starlight in real guest fullscreen. The optimized
+paths were visible and each trial closed about 30 seconds after
+readiness. Each restored the previous selection and saved fixture.
+
+The separately signed installed S22 Ultra build exercised authored and
+alternate Descent colors with motion on and the alternate colors with
+motion off. The moving captures changed in both measured background
+bands. The paused capture pair was pixel-identical in those bands, with
+all digits visible. The fixture observed no outside requests, then
+restored the foreground app, radios, and rotation. Temporary browser tabs
+were closed and the Note 8 original Clock was restored in landscape
+fullscreen.
+
+The sustained results apply to their recorded device, host, and
+settings. Arc Currant on the Moto X Pure Edition, demanding customized
+Bubbles on the Note 8, and Descent's authored Canvas fallback on older
+hardware still have the limitations listed in the compatibility guidance.
+Newer hardware was measured at its active 60 Hz. A broader Android
+performance tier still needs wider physical coverage.

@@ -4,7 +4,7 @@
 
 The Clock candidate uses optimized renderers for Equalizer, Roaming Sweep, Starlight, and website Descent, plus exact authored-default Bubbles on the website. The Note 8, Moto X Pure Edition, and S22 Ultra results are recorded by renderer, host, and settings. The instanced Descent renderer sustained about 59 presentations/s after 20 minutes on both older web configurations. Its authored Canvas fallback remains below the motion floor on the tested older profiles. The S22 Ultra retest confirmed that installed Bubbles and Arc Currant honor the saved motion setting while the selected scene stays visible. [Clock acceptance audit](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
 
-All 81 eligible fullscreen trials completed synthetic production-browser verification and have separate real-time phone receipts. [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft pending the remaining performance and exact-head review gates.
+The integrated production Clock passed all 84 backgrounds in both orientations. All 81 eligible fullscreen trials passed synthetic verification and have separate real-time phone receipts. The Galaxy Note 8 also verified the integrated Bubbles, Descent, and Starlight trial paths through expiry. The installed S22 Ultra confirmed saved Descent motion-off as well as both moving palettes. Known performance limitations remain scoped to the renderer, host, and settings measured. [Integrated candidate acceptance](audits/2026-12-07-clock-release-candidate-261.md#december-8-integrated-candidate-acceptance) · [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262)
 
 ## December 6 Clock release-candidate verification
 
