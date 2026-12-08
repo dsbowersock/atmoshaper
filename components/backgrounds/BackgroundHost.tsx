@@ -47,7 +47,6 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
   "massage-lab-dither": DITHER_STILL_VIEWPORT_QUERY,
   "massage-lab-waves": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
   "massage-lab-letter-glitch": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
-  "massage-lab-lightning": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
 }
 
 interface BackgroundHostProps extends Omit<

@@ -418,7 +418,6 @@ async function centerPremium(page: Page, backgroundId: string) {
 
 const compactStillTrialEffects = [
   { id: "massage-lab-dither", label: "Dithered Smoke", context: "webgl2", landscapeWidth: 640 },
-  { id: "massage-lab-lightning", label: "Electric Storm", context: "webgl2", landscapeWidth: 720 },
   { id: "massage-lab-waves", label: "Currents", context: "2d", landscapeWidth: 720 },
   { id: "massage-lab-letter-glitch", label: "Code Confetti", context: "2d", landscapeWidth: 720 },
 ] as const
@@ -448,7 +447,7 @@ async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffe
 
 for (const effect of compactStillTrialEffects) {
   test(`${effect.label} Clock trial distinguishes compact stills from motion`, async ({ page }) => {
-    if (effect.id === "massage-lab-dither") {
+    if (effect.context === "webgl2") {
       await page.addInitScript(() => {
         const drawArrays = WebGL2RenderingContext.prototype.drawArrays
         let submissions = 0
@@ -460,34 +459,16 @@ for (const effect of compactStillTrialEffects) {
           return Reflect.apply(drawArrays, this, args)
         }
       })
-    } else if (effect.id === "massage-lab-lightning") {
-      await page.addInitScript(() => {
-        const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
-        const samples = { completed: 0 }
-        Object.assign(window, { clockElectricStillSamples: samples })
-        WebGL2RenderingContext.prototype.getBufferSubData = function (this: WebGL2RenderingContext, ...args) {
-          Reflect.apply(getBufferSubData, this, args)
-          if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')
-            && args[2] instanceof Uint8Array && ++samples.completed === 1) {
-            // The first sampled strips can miss the bolt even when its full frame is visible.
-            args[2].fill(0)
-          }
-        }
-      })
     }
     const preview = await openCompactTrial(page, effect)
     const status = preview.getByRole("status")
     await expect(status).toHaveText("Still preview")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
-    if (effect.id === "massage-lab-lightning") {
-      const samples = await page.evaluate(() => Reflect.get(window, "clockElectricStillSamples").completed)
-      expect(samples).toBeGreaterThanOrEqual(2)
-    }
 
     await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
     await expect(status).toHaveText("Preview playing")
-    if (effect.id === "massage-lab-dither") {
+    if (effect.context === "webgl2") {
       const drawCount = () => page.evaluate(() => Reflect.get(window, "clockDitherSubmissions")())
       await page.clock.runFor(150)
       await page.setViewportSize({ width: 600, height: 640 })
@@ -980,27 +961,23 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
 
   const preview = page.getByRole("dialog", { name: "Preview Electric Storm" })
   const status = preview.getByRole("status")
-  const resizeWithHeldFence = async (viewport: { width: number; height: number }) => {
-    await page.evaluate(() => {
-      const probe = Reflect.get(window, "electricTrialProbe")
-      probe.heldWaits = 0
-      probe.holdFence = true
-    })
-    await page.setViewportSize(viewport)
-    await expect(status).toHaveText("Recovering preview…")
-    await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
-    await page.evaluate(() => { Reflect.get(window, "electricTrialProbe").holdFence = false })
-  }
-
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
   await page.clock.fastForward(8_000)
-  await resizeWithHeldFence({ width: 320, height: 650 })
-  await expect(status).toHaveText("Still preview", { timeout: 15_000 })
+  await page.setViewportSize({ width: 320, height: 650 })
+  await expect(status).toHaveText("Recovering preview…")
 
   await page.setViewportSize({ width: 500, height: 650 })
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
 
-  await resizeWithHeldFence({ width: 500, height: 710 })
+  const setHoldFence = (holdFence: boolean) => page.evaluate((hold) => {
+    const probe = Reflect.get(window, "electricTrialProbe")
+    probe.holdFence = hold
+  }, holdFence)
+  await setHoldFence(true)
+  await page.setViewportSize({ width: 500, height: 710 })
+  await expect(status).toHaveText("Recovering preview…")
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
+  await setHoldFence(false)
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
 
   await page.clock.fastForward(22_300)

@@ -35,21 +35,17 @@ export function hasVisibleWebGLTrialPixels(
  * buffer holds bounded regions until its GPU fence completes. Reading only
  * after a zero-timeout poll succeeds keeps shader work off the main thread.
  * A normalized horizontal range spreads strips across a renderer's visible area.
- * Static renderers can supply a redraw callback for a bounded retry after a
- * completed sample misses. Continuous renderers sample on their own cadence.
  */
 export function observeWebGLTrialFrame(
   gl: WebGL2RenderingContext,
   isVisible: (pixels: Uint8Array) => boolean,
   onReadyChange: (ready: boolean) => void,
   horizontalRange?: readonly [number, number],
-  redrawForRetry?: () => void,
 ) {
   const rangeStart = Math.max(0, Math.min(1, horizontalRange?.[0] ?? 0))
   const rangeEnd = Math.max(0, Math.min(1, horizontalRange?.[1] ?? 1))
   let pending: TrialSample | null = null
   let frame = 0
-  let retryTimeout: number | undefined
   let attempts = 0
   let nextSampleAt = 0
   const deadline = performance.now() + TRIAL_PROBE_LIFETIME_MS
@@ -63,20 +59,16 @@ export function observeWebGLTrialFrame(
     pending = null
   }
 
-  function cancelPendingWork() {
+  function stop() {
+    stopped = true
     cancelAnimationFrame(frame)
-    if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
-    retryTimeout = undefined
     releaseSample()
   }
 
-  function stop() {
-    stopped = true
-    cancelPendingWork()
-  }
-
   function cancelHiddenSample() {
-    if (document.visibilityState === "hidden") cancelPendingWork()
+    if (document.visibilityState !== "hidden") return
+    cancelAnimationFrame(frame)
+    releaseSample()
   }
 
   function dispose() {
@@ -87,23 +79,6 @@ export function observeWebGLTrialFrame(
       ready = false
       onReadyChange(false)
     }
-  }
-
-  function scheduleRetry() {
-    if (!redrawForRetry) return
-    const now = performance.now()
-    if (Math.max(now, nextSampleAt) >= deadline || attempts >= MAX_ATTEMPTS) {
-      stop()
-      return
-    }
-    retryTimeout = window.setTimeout(() => {
-      retryTimeout = undefined
-      if (performance.now() >= deadline || gl.isContextLost()) {
-        stop()
-      } else if (!stopped && document.visibilityState === "visible") {
-        redrawForRetry()
-      }
-    }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
   function poll() {
@@ -143,14 +118,12 @@ export function observeWebGLTrialFrame(
       stop()
       ready = true
       onReadyChange(true)
-    } else {
-      scheduleRetry()
     }
   }
 
   /** Optional focus is in normalized bottom-left framebuffer coordinates. */
   function sample(focus?: SampleFocus) {
-    if (stopped || isPending() || document.visibilityState === "hidden" || gl.isContextLost()) return
+    if (stopped || pending || document.visibilityState === "hidden" || gl.isContextLost()) return
     const now = performance.now()
     if (now >= deadline || attempts >= MAX_ATTEMPTS) {
       stop()
@@ -217,16 +190,12 @@ export function observeWebGLTrialFrame(
     frame = requestAnimationFrame(poll)
   }
 
-  // Keep new draws off the GPU until the fence completes or the retry is due.
-  function isPending() {
-    return pending !== null || retryTimeout !== undefined
-  }
-
   gl.canvas.addEventListener("webglcontextlost", dispose)
   document.addEventListener("visibilitychange", cancelHiddenSample)
   return {
     sample,
     dispose,
-    isPending,
+    // Heavy trial startup renderers can avoid queuing more GPU work behind the sample fence.
+    isPending: () => pending !== null,
   }
 }
