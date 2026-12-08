@@ -2701,6 +2701,7 @@ test("Clock reviews the exact permanent background collection before requesting 
           { id: EQUALIZER_ID, label: EQUALIZER_NAME },
           { id: BUBBLES_ID, label: BUBBLES_NAME },
           { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
+          { id: "massage-lab-floating-lines", label: "Arc Currant" },
         ],
       },
     }),
@@ -2722,10 +2723,11 @@ test("Clock reviews the exact permanent background collection before requesting 
   await cart.getByRole("button", { name: "Review collection" }).click()
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
   const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
-  await expect(included).toHaveCount(3)
+  await expect(included).toHaveCount(4)
   const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles motion showed gaps in short fullscreen tests of the effect alone")
+  await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
   await expect(included.nth(0)).toContainText(EQUALIZER_NAME)

@@ -1,6 +1,7 @@
 import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
+const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
 
 // These renderers showed frame gaps in short renderer-only tests. See the
 // December 7 Bubbles and Descent audits.
@@ -28,6 +29,9 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   }
   if (id === "massage-lab-background-beams" || id === "massage-lab-light-speed") {
     return `${label}’s fallback animation showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
+  }
+  if (id === "massage-lab-floating-lines") {
+    return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (isolatedNote8Limitations.has(id)) {
     return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
