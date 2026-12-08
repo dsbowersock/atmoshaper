@@ -89,10 +89,12 @@ export function ClockBackgroundTrialScene({
   }, [])
 
   useEffect(() => {
-    if (presentation !== "loading") return
+    // Once the trial has started, an unverified edit remains resettable until
+    // its existing deadline. Explicit renderer failures are still terminal.
+    if (presentation !== "loading" || deadline !== null) return
     const timeout = window.setTimeout(() => handlePresentation("unavailable"), TRIAL_LOAD_TIMEOUT_MS)
     return () => window.clearTimeout(timeout)
-  }, [handlePresentation, presentation])
+  }, [deadline, handlePresentation, presentation])
 
   useEffect(() => {
     if (deadline === null) return

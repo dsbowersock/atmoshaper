@@ -839,15 +839,30 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await expect(preview).toHaveCount(0)
 })
 
+async function installControlledTrialClock(page: Page) {
+  const start = Date.now()
+  await page.clock.install({ time: start })
+  // Pause before launch, so wall time on the runner cannot move the trial deadline.
+  return () => page.clock.pauseAt(start + 5 * 60_000)
+}
+
+function pollTrialWithClock<T>(page: Page, read: () => Promise<T>) {
+  return expect.poll(async () => {
+    await page.clock.runFor(50)
+    return read()
+  }, { intervals: [100], timeout: 20_000 })
+}
+
 async function openScanlineTrial(page: Page) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await openClockBackground(page)
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   await centerPremium(page, "massage-lab-faulty-terminal")
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Scanline", exact: true })
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   return page.getByRole("dialog", { name: "Preview Scanline", exact: true })
 }
@@ -884,7 +899,7 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   })
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const readProbe = () => page.evaluate(() => Reflect.get(window, "scanlineTintProbe") as {
     heldWaits: number; samples: number[]
   })
@@ -899,13 +914,76 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#050505")
   await expect(themeColor).toHaveText("#050505")
   await expect(status).toHaveText("Recovering preview…")
-  await expect.poll(async () => (await readProbe()).heldWaits).toBeGreaterThan(0)
+  await pollTrialWithClock(page, async () => (await readProbe()).heldWaits).toBeGreaterThan(0)
   expect((await readProbe()).samples).toHaveLength(originalSampleCount)
   await holdSamples(false)
-  await expect.poll(async () => (
+  await pollTrialWithClock(page, async () => (
     (await readProbe()).samples.slice(originalSampleCount).some(peak => peak > 0 && peak < 8)
   )).toBe(true)
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+})
+
+for (const effect of [
+  { id: "massage-lab-faulty-terminal", label: "Scanline" },
+  { id: "massage-lab-dither", label: "Dithered Smoke" },
+  { id: "massage-lab-electric-mist", label: "Electric Glow" },
+]) {
+  test(`${effect.label} Clock trial can reset a black edit until its original expiry`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 900, height: 640 })
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    const pauseClock = await installControlledTrialClock(page)
+    await installGuestFixture(page)
+    await openClockBackground(page, "/clock?panel=background")
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    await centerPremium(page, effect.id)
+    await panel.getByRole("button", { name: `Unlock ${effect.label} background`, exact: true }).click()
+    const acquisition = page.getByRole("dialog", { name: `Unlock ${effect.label}`, exact: true })
+    await page.setViewportSize({ width: 350, height: 700 })
+    await pauseClock()
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+    const preview = page.getByRole("dialog", { name: `Preview ${effect.label}`, exact: true })
+    const status = preview.getByRole("status")
+    const playbackStatus = effect.id === "massage-lab-dither" ? "Still preview" : "Preview playing"
+    const host = preview.getByTestId("clock-trial-background")
+    await pollTrialWithClock(page, () => status.textContent()).toBe(playbackStatus)
+    const themeColor = preview.getByRole("button", { name: "Theme color picker" })
+    await themeColor.click()
+    await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#000000")
+    await expect(themeColor).toHaveText("#000000")
+    await preview.getByRole("button", { name: "Close color picker" }).click()
+    await expect(status).toHaveText("Recovering preview…")
+    await expect(host).toHaveAttribute("data-background-effect-ready", "false")
+
+    await page.clock.fastForward(15_100)
+    await expect(status).toHaveText("Recovering preview…")
+    await expect(host).toHaveAttribute("data-background-effect-ready", "false")
+    await preview.getByRole("button", { name: "Reset to defaults" }).click()
+    await expect(themeColor).not.toHaveText("#000000")
+    await pollTrialWithClock(page, () => status.textContent()).toBe(playbackStatus)
+
+    await page.clock.fastForward(15_100)
+    await expect(preview).toHaveCount(0)
+  })
+}
+
+test("Scanline Clock trial treats context loss during a color edit as terminal", async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 640 })
+  const preview = await openScanlineTrial(page)
+  const status = preview.getByRole("status")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  await preview.getByRole("button", { name: "Theme color picker" }).click()
+  await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#000000")
+  await expect(status).toHaveText("Recovering preview…")
+  await preview.getByTestId("clock-trial-background").locator("canvas").evaluate(canvas => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing Scanline canvas")
+    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")
+    if (!extension) throw new Error("Missing WebGL context loss extension")
+    extension.loseContext()
+  })
+  await expect(status).toHaveText("Live preview unavailable")
+  await expect(preview.getByRole("button", { name: "Reset to defaults" })).toHaveCount(0)
+  await expect(preview.getByTestId("clock-trial-background")).toHaveCount(0)
 })
 
 test("Scanline Clock trial discards old fences after resizing and keeps its deadline", async ({ page }) => {
@@ -972,15 +1050,15 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
     Reflect.get(window, "scanlineResizeProbe").hold = hold
   }, hold)
   await expect(status).toHaveText("Loading preview…")
-  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(0)
+  await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(0)
   const originalFence = (await readProbe()).held
   await page.setViewportSize({ width: 620, height: 640 })
-  await expect.poll(async () => (await readProbe()).discarded).toContain(originalFence)
-  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(originalFence)
+  await pollTrialWithClock(page, async () => (await readProbe()).discarded).toContain(originalFence)
+  await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(originalFence)
   await expect(status).toHaveText("Loading preview…")
   expect((await readProbe()).copied).toEqual([])
   await holdSamples(false)
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const { firstPlayingAt, copied: firstWidths } = await readProbe()
   if (firstPlayingAt === null) throw new Error("Missing first Scanline playback time")
   expect(firstWidths.length).toBeGreaterThan(0)
@@ -990,16 +1068,15 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   await holdSamples(true)
   const beforeRecovery = (await readProbe()).nextFence
   await page.setViewportSize({ width: 700, height: 640 })
-  await expect(status).toHaveText("Recovering preview…")
-  await expect.poll(async () => (await readProbe()).held).toBeGreaterThan(beforeRecovery)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
+  await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(beforeRecovery)
   expect((await readProbe()).copied).toHaveLength(firstWidths.length)
   await holdSamples(false)
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const recoveryWidths = (await readProbe()).copied.slice(firstWidths.length)
   expect(recoveryWidths.length).toBeGreaterThan(0)
   expect(recoveryWidths.every(width => width > firstWidths[0])).toBe(true)
   // Check either side of the first playback deadline with the clock paused.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
   const untilBeforeOriginalExpiry = firstPlayingAt + 29_000 - await page.evaluate(() => Date.now())
   expect(untilBeforeOriginalExpiry).toBeGreaterThan(0)
   await page.clock.fastForward(untilBeforeOriginalExpiry)
@@ -1371,7 +1448,7 @@ for (const bumpFails of [false, true]) {
   test(`Pale Blue Dot trial ${bumpFails ? "falls back after a failed texture" : "starts its 30 seconds after the textures arrive"}`, async ({ page }) => {
     test.setTimeout(90_000)
     await page.emulateMedia({ reducedMotion: "no-preference" })
-    await page.clock.install()
+    const pauseClock = await installControlledTrialClock(page)
     await installGuestFixture(page)
     await page.route(EARTH_TEXTURE, (route) => route.fulfill({
       contentType: "image/png",
@@ -1399,13 +1476,17 @@ for (const bumpFails of [false, true]) {
     const status = preview.getByRole("status")
     const earthResponse = page.waitForResponse(EARTH_TEXTURE)
     const bumpRequest = page.waitForRequest(EARTH_BUMP_TEXTURE)
+    await pauseClock()
     try {
       await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+      // Start the texture loaders with only a small, controlled advance.
+      await page.clock.runFor(100)
       await Promise.all([earthResponse, bumpRequest])
-      await page.clock.fastForward(10_000)
+      await page.clock.fastForward(9_900)
       await expect(status).toHaveText("Loading preview…")
     } finally {
       releaseBumpTexture()
+      await page.clock.resume()
     }
 
     if (bumpFails) {
