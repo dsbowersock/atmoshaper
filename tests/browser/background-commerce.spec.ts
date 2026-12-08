@@ -776,8 +776,17 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   await page.setViewportSize({ width: 760, height: 640 })
   await page.addInitScript(() => {
     const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
-    const samples: number[] = []
-    Object.assign(window, { scanlineSamplePeaks: samples })
+    const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync
+    const probe = { hold: false, heldWaits: 0, samples: [] as number[] }
+    Object.assign(window, { scanlineTintProbe: probe })
+    WebGL2RenderingContext.prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
+      if (probe.hold && this.canvas instanceof HTMLCanvasElement
+        && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+        probe.heldWaits += 1
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(clientWaitSync, this, args)
+    }
     WebGL2RenderingContext.prototype.getBufferSubData = function (
       this: WebGL2RenderingContext, target: number, offset: number, destination: ArrayBufferView, ...rest: unknown[]
     ) {
@@ -788,21 +797,33 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
         for (let i = 0; i < destination.length; i += 4) {
           peak = Math.max(peak, destination[i], destination[i + 1], destination[i + 2])
         }
-        samples.push(peak)
+        probe.samples.push(peak)
       }
     }
   })
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
-  const samplePeaks = () => page.evaluate(() => Reflect.get(window, "scanlineSamplePeaks") as number[])
-  const originalSampleCount = (await samplePeaks()).length
+  const readProbe = () => page.evaluate(() => Reflect.get(window, "scanlineTintProbe") as {
+    heldWaits: number; samples: number[]
+  })
+  const holdSamples = (hold: boolean) => page.evaluate((hold) => {
+    Reflect.get(window, "scanlineTintProbe").hold = hold
+  }, hold)
+  const originalSampleCount = (await readProbe()).samples.length
+  await holdSamples(true)
   const themeColor = preview.getByRole("button", { name: "Theme color picker" })
   await themeColor.click()
   const picker = preview.getByRole("dialog", { name: "Theme color picker" })
   await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#050505")
   await expect(themeColor).toHaveText("#050505")
-  await expect.poll(async () => (await samplePeaks()).slice(originalSampleCount).some(peak => peak > 0 && peak < 8)).toBe(true)
+  await expect(status).toHaveText("Recovering preview…")
+  await expect.poll(async () => (await readProbe()).heldWaits).toBeGreaterThan(0)
+  expect((await readProbe()).samples).toHaveLength(originalSampleCount)
+  await holdSamples(false)
+  await expect.poll(async () => (
+    (await readProbe()).samples.slice(originalSampleCount).some(peak => peak > 0 && peak < 8)
+  )).toBe(true)
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
   await picker.getByRole("button", { name: "Close color picker" }).click()
   await expect(preview.getByRole("button", { name: "Reset to defaults" })).toBeVisible()
@@ -869,6 +890,7 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   expect((await readProbe()).copied).toEqual([])
   await holdSamples(false)
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  const firstPlayingAt = await page.evaluate(() => Date.now())
   const firstWidths = (await readProbe()).copied
   expect(firstWidths.length).toBeGreaterThan(0)
   expect(new Set(firstWidths).size).toBe(1)
@@ -885,9 +907,13 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   const recoveryWidths = (await readProbe()).copied.slice(firstWidths.length)
   expect(recoveryWidths.length).toBeGreaterThan(0)
   expect(recoveryWidths.every(width => width > firstWidths[0])).toBe(true)
-  // Leave time paused so Playwright cannot wait into a wrongly restarted deadline.
+  // Check either side of the first playback deadline with the clock paused.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
-  await page.clock.fastForward(22_500)
+  const untilBeforeOriginalExpiry = firstPlayingAt + 29_000 - await page.evaluate(() => Date.now())
+  expect(untilBeforeOriginalExpiry).toBeGreaterThan(0)
+  await page.clock.fastForward(untilBeforeOriginalExpiry)
+  await expect(status).toHaveText("Preview playing")
+  await page.clock.fastForward(1_250)
   await expect(preview).toHaveCount(0)
 })
 
