@@ -1260,8 +1260,17 @@ for (const profile of [
       const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
       const receipt = {
         floatRequests: 0, hiddenFloatBlend: 0, halfFloatTargets: 0, fullFloatTargets: 0,
-        queuedReads: 0, bufferCopies: 0, visiblePixels: 0,
+        queuedReads: 0, bufferCopies: 0, visiblePixels: 0, firstPlayingAt: null as number | null,
       }
+      // Record the first rendered playback state before the test runner can observe it late.
+      const playbackObserver = new MutationObserver(() => {
+        const trial = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-liquid-ether"]')
+        if (trial?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+          receipt.firstPlayingAt = Date.now()
+          playbackObserver.disconnect()
+        }
+      })
+      playbackObserver.observe(document, { subtree: true, childList: true, characterData: true })
       Object.assign(window, { fluidTrialReceipt: receipt })
       Object.defineProperty(WebGL2RenderingContext.prototype, "getExtension", {
         value(this: WebGL2RenderingContext, name: string) {
@@ -1327,7 +1336,7 @@ for (const profile of [
     await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
     const proof = () => page.evaluate(() => (window as typeof window & { fluidTrialReceipt: {
       floatRequests: number; hiddenFloatBlend: number; halfFloatTargets: number; fullFloatTargets: number
-      queuedReads: number; bufferCopies: number; visiblePixels: number
+      queuedReads: number; bufferCopies: number; visiblePixels: number; firstPlayingAt: number | null
     } }).fluidTrialReceipt)
     await expect.poll(async () => (await proof()).floatRequests).toBeGreaterThan(0)
 
@@ -1344,8 +1353,10 @@ for (const profile of [
       // Allow real time for initial GPU work. Once playback is visible,
       // hold the trial clock while delivering context loss and checking expiry.
       await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
-      const playbackTime = await page.evaluate(() => Date.now())
-      await page.clock.pauseAt(playbackTime + 5_000)
+      const { firstPlayingAt } = await proof()
+      if (firstPlayingAt === null) throw new Error("Missing first Fluid Infusion playback time")
+      const pauseAt = await page.evaluate(() => Date.now()) + 5_000
+      await page.clock.pauseAt(pauseAt)
       await expect(renderer).toHaveAttribute("data-background-id", id)
       const antialias = await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) =>
         canvas.getContext("webgl2")?.getContextAttributes()?.antialias)
@@ -1368,8 +1379,9 @@ for (const profile of [
       })
       await pollTrialWithClock(page, () => status.textContent()).toBe("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
-      const elapsed = await page.evaluate(() => Date.now()) - playbackTime
-      await page.clock.fastForward(29_000 - elapsed)
+      const untilBeforeOriginalExpiry = firstPlayingAt + 29_000 - await page.evaluate(() => Date.now())
+      expect(untilBeforeOriginalExpiry).toBeGreaterThan(0)
+      await page.clock.fastForward(untilBeforeOriginalExpiry)
       await expect(preview).toBeVisible()
       await page.clock.fastForward(1_500)
     }
