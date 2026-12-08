@@ -65,35 +65,104 @@ describe("patterned renderer readiness handshake", () => {
 describe("preview WebGL draw readiness", () => {
   const NO_ERROR = 0
 
-  it("checks a submitted draw once and resets readiness when the resources are released", () => {
-    const reports = []
-    let errorChecks = 0
-    const context = {
-      NO_ERROR,
-      isContextLost: () => false,
-      getError: () => {
-        errorChecks++
-        return NO_ERROR
+  function useFrameCapture(t) {
+    const originals = Object.fromEntries(
+      ["document", "window", "createImageBitmap", "Worker", "OffscreenCanvas", "performance"]
+        .map(key => [key, globalThis[key]]),
+    )
+    const receipts = []
+    const disposed = []
+    let resolution
+    let now = 100
+    let visible = false
+    Object.assign(globalThis, {
+      document: { visibilityState: "visible" },
+      window: { setTimeout: () => 1, clearTimeout: () => {} },
+      performance: { now: () => now },
+      Worker: class {
+        postMessage(bitmap, transfer) {
+          assert.deepEqual(transfer, [bitmap])
+          bitmap.close()
+          this.onmessage({ data: visible })
+        }
+        terminate() {}
+      },
+      OffscreenCanvas: class {},
+      createImageBitmap(source, options) {
+        receipts.push({ source, options })
+        return new Promise(resolve => { resolution = resolve })
+      },
+    })
+    t.after(() => Object.assign(globalThis, originals))
+    return {
+      receipts,
+      disposed,
+      advance(ms) { now += ms },
+      async resolve() {
+        resolution({ width: 64, height: 64, close() { disposed.push(true) } })
+        await Promise.resolve()
+      },
+      paintVisiblePixels() { visible = true },
+      context: {
+        canvas: {},
+        drawingBufferWidth: 900,
+        drawingBufferHeight: 600,
+        NO_ERROR,
+        isContextLost: () => false,
+        getError: () => NO_ERROR,
       },
     }
-    const observer = observeWebGlFirstDraw(context, (ready) => reports.push(ready))
+  }
+
+  it("keeps a successful blank draw unready and verifies visible pixels on a later frame", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
 
     observer.drawn()
+    assert.deepEqual(reports, [])
+    observer.drawn()
+    assert.equal(frame.receipts.length, 1)
+    await frame.resolve()
+    assert.deepEqual(reports, [])
+
+    observer.drawn()
+    assert.equal(frame.receipts.length, 1)
+    frame.advance(180)
+    observer.drawn()
+    frame.paintVisiblePixels()
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    assert.deepEqual(frame.disposed, [true, true])
     observer.drawn()
     observer.release()
     observer.release()
-
-    assert.equal(errorChecks, 1)
     assert.deepEqual(reports, [true, false])
+    assert.equal(frame.receipts.length, 2)
+    assert.equal(frame.receipts[0].options.resizeWidth, 64)
+    assert.equal(frame.receipts[0].options.resizeHeight, 64)
   })
 
-  it("ignores failed draws and updates from resources that are already gone", () => {
+  it("ignores a missed sample and a visible sample delivered after release", async t => {
+    const frame = useFrameCapture(t)
     const reports = []
-    const context = {
-      NO_ERROR,
-      isContextLost: () => false,
-      getError: () => 0x0502,
-    }
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    observer.drawn()
+    await frame.resolve()
+    assert.deepEqual(reports, [])
+    frame.advance(180)
+    observer.drawn()
+    observer.release()
+    frame.paintVisiblePixels()
+    await frame.resolve()
+    assert.deepEqual(reports, [])
+    assert.deepEqual(frame.disposed, [true, true])
+  })
+
+  it("ignores failed draws and updates from resources that are already gone", t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const context = { ...frame.context, getError: () => 0x0502 }
     const failed = observeWebGlFirstDraw(context, (ready) => reports.push(ready))
     failed.drawn()
     context.getError = () => NO_ERROR
@@ -105,6 +174,7 @@ describe("preview WebGL draw readiness", () => {
     released.drawn()
 
     assert.deepEqual(reports, [])
+    assert.equal(frame.receipts.length, 0)
   })
 })
 
