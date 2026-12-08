@@ -18,14 +18,16 @@ interface BarTile {
   height: number
 }
 
-/** Creates a Canvas candidate behind a developer-controlled preview. Returning
- * null leaves the established DOM renderer available on older engines. */
+/** Creates a Clock Canvas renderer if the engine can paint the authored bars.
+ * The host can keep its DOM renderer when initialization or drawing fails. */
 export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
   const context = canvas.getContext("2d")
   const scratch = document.createElement("canvas")
   const paint = scratch.getContext("2d")
   if (!context || !paint || !("filter" in paint) || typeof Path2D === "undefined" || !("roundRect" in Path2D.prototype)) return null
 
+  const display = context
+  const scratchContext = paint
   const tiles = new Map<number, BarTile>()
   let width = 0
   let height = 0
@@ -41,44 +43,60 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
       tiles.clear()
       return true
     },
-    draw(heights: Float64Array, { colors, gap, blur, minHeightRatio, maxHeightRatio }: EqualizerCanvasOptions) {
-      if (!width || !height || context.isContextLost?.()) return false
-
-      const padding = Math.min(48, Math.max(16, window.innerWidth * 0.03))
-      const barWidth = Math.max(2, (width - 2 * padding - gap * (heights.length - 1)) / heights.length)
-      const margin = Math.ceil(3 * Math.hypot(OUTER_SHADOW_SIGMA, blur))
-      const tileWidth = Math.ceil(barWidth + margin * 2)
-      const maxTileHeight = Math.ceil(height + margin * 2)
-      const maxTiles = Math.max(1, Math.floor(TILE_BUDGET_BYTES / (4 * tileWidth * maxTileHeight)))
-      const heightStep = Math.max(2, Math.ceil((height * (maxHeightRatio - minHeightRatio)) / Math.max(1, maxTiles - 2)))
-      const nextLayoutKey = JSON.stringify([barWidth, blur, colors, heightStep])
-      if (layoutKey !== nextLayoutKey) {
-        layoutKey = nextLayoutKey
-        tiles.clear()
-      }
-
-      context.clearRect(0, 0, canvas.width, canvas.height)
-      context.globalAlpha = BAR_OPACITY
-      for (let index = 0; index < heights.length; index++) {
-        const barHeight = heights[index] * height
-        const rasterHeight = Math.max(1, Math.round(barHeight / heightStep) * heightStep)
-        let tile = tiles.get(rasterHeight)
-        if (!tile) {
-          const oldest = tiles.keys().next()
-          if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
-          tile = paintBar(paint, tileWidth, barWidth, rasterHeight, margin, colors, blur)
-          if (!tile) return false
-          tiles.set(rasterHeight, tile)
-        }
-
-        // Stretch the cached height by at most half a bucket so the approved
-        // motion stays continuous even when different bars share the same tile.
-        const scale = barHeight / tile.height
-        const x = padding + index * (barWidth + gap) - margin
-        context.drawImage(tile.canvas, x, height - (tile.height + margin) * scale, tileWidth, tile.canvas.height * scale)
-      }
-      return true
+    release() {
+      tiles.clear()
+      scratch.width = scratch.height = 0
+      canvas.width = canvas.height = 0
+      width = height = 0
     },
+    draw(heights: Float64Array, options: EqualizerCanvasOptions) {
+      // An engine can lose the display, scratch or a tile backing store while painting.
+      // Surface that as a failed frame so Clock can restore the authored DOM bars.
+      try {
+        return drawFrame(heights, options)
+      } catch {
+        return false
+      }
+    },
+  }
+
+  function drawFrame(heights: Float64Array, { colors, gap, blur, minHeightRatio, maxHeightRatio }: EqualizerCanvasOptions) {
+    if (!width || !height || display.isContextLost?.() || scratchContext.isContextLost?.()) return false
+
+    const padding = Math.min(48, Math.max(16, window.innerWidth * 0.03))
+    const barWidth = Math.max(2, (width - 2 * padding - gap * (heights.length - 1)) / heights.length)
+    const margin = Math.ceil(3 * Math.hypot(OUTER_SHADOW_SIGMA, blur))
+    const tileWidth = Math.ceil(barWidth + margin * 2)
+    const maxTileHeight = Math.ceil(height + margin * 2)
+    const maxTiles = Math.max(1, Math.floor(TILE_BUDGET_BYTES / (4 * tileWidth * maxTileHeight)))
+    const heightStep = Math.max(2, Math.ceil((height * (maxHeightRatio - minHeightRatio)) / Math.max(1, maxTiles - 2)))
+    const nextLayoutKey = JSON.stringify([barWidth, blur, colors, heightStep])
+    if (layoutKey !== nextLayoutKey) {
+      layoutKey = nextLayoutKey
+      tiles.clear()
+    }
+
+    display.clearRect(0, 0, canvas.width, canvas.height)
+    display.globalAlpha = BAR_OPACITY
+    for (let index = 0; index < heights.length; index++) {
+      const barHeight = heights[index] * height
+      const rasterHeight = Math.max(1, Math.round(barHeight / heightStep) * heightStep)
+      let tile = tiles.get(rasterHeight)
+      if (!tile) {
+        const oldest = tiles.keys().next()
+        if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
+        tile = paintBar(scratchContext, tileWidth, barWidth, rasterHeight, margin, colors, blur)
+        if (!tile) return false
+        tiles.set(rasterHeight, tile)
+      }
+
+      // Stretch the cached height by at most half a bucket so the approved
+      // motion stays continuous even when different bars share the same tile.
+      const scale = barHeight / tile.height
+      const x = padding + index * (barWidth + gap) - margin
+      display.drawImage(tile.canvas, x, height - (tile.height + margin) * scale, tileWidth, tile.canvas.height * scale)
+    }
+    return !display.isContextLost?.()
   }
 }
 
@@ -133,9 +151,8 @@ function paintBar(
   if (!tileContext) return undefined
   tileContext.filter = blur ? `blur(${blur}px)` : "none"
   tileContext.drawImage(scratch, 0, 0)
-  return { canvas: tile, height }
+  return tileContext.isContextLost?.() || context.isContextLost?.() ? undefined : { canvas: tile, height }
 }
-
 
 // CSS interpolates these legacy hex colors with premultiplied alpha. Canvas
 // interpolates each color channel independently, so compensate on segments

@@ -6242,7 +6242,11 @@ describe("premium background registry", () => {
 it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be created", (testContext) => {
   const noOp = () => {}
   const drawnTiles = []
-  const display = { getContext: () => ({ clearRect: noOp, drawImage: tile => drawnTiles.push(tile) }) }
+  let drawThrows = false
+  const display = { getContext: () => ({ clearRect: noOp, drawImage: tile => {
+    if (drawThrows) throw new Error("Canvas backing store unavailable")
+    drawnTiles.push(tile)
+  } }) }
   const scratch = {}
   const paint = {
     canvas: scratch,
@@ -6290,4 +6294,6 @@ it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be creat
   assert.equal(drawnTiles.length, 0)
   assert.equal(renderer.draw(heights, options), true)
   assert.equal(drawnTiles.length, 2)
+  drawThrows = true
+  assert.equal(renderer.draw(heights, options), false)
 })

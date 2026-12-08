@@ -133,6 +133,8 @@ export interface BackgroundRendererLifecycleProps {
 }
 
 export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps {
+  /** Clock opts into Canvas for Equalizer after resolving the selected effect’s access. */
+  equalizerClockCanvas?: boolean
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */

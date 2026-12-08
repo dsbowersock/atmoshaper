@@ -71,3 +71,35 @@ blur. The comparison used the static phase with reduced motion. At defaults
 the bar edges were slightly softer in the Canvas sample. In-motion visual
 approval and installed-host evidence remain open. The ordinary Clock still
 uses the CSS renderer. The original Note 8 browser Clock was restored.
+
+## Clock integration candidate
+
+Matched animated replay on the Note 8 and S22 Ultra used six timestamps per
+profile. Across both phones the largest bar-height difference was 0.00109
+percentage points. The 22 uncontaminated screenshot pairs had worst mean
+absolute channel errors of 1.62–2.28 / 255 at defaults and 2.27–3.66 / 255
+at 80 bars and 18 px blur. Default differences were concentrated around
+sharp edges. These comparisons describe sampled frames at matching phases.
+
+A separate signed, isolated Compose Clock APK exercised the packaged WebView
+in portrait fullscreen at default settings. Short presentation samples
+improved from 6.84 to 59.51/s on the Note 8 and from 27.89 to 58.52/s on the
+S22 Ultra. The Note 8 p95 fell from 154.15 to 21.08 ms. The probes checked the
+visible effect and startup deadline before removing the fixture. Native
+fullscreen evidence at demanding settings and sustained installed Clock use
+remain open, as do physical startup cost and CPU/GPU memory measurements.
+
+The local renderer now accepts an explicit Clock opt-in after the host resolves
+access. It uses the existing palette, bar count, speed, gap, blur and height
+inputs. Existing ownership and settings records use the same identity and
+fields. The Canvas displays after a successful frame. Initialization denial,
+failed draws and context loss leave the authored DOM bars available. Clock's
+paused WebView can render a stationary frame without an animation loop. The
+normal Music visualizer and Chimer paths continue to use the authored bars.
+
+An isolated production-mode Chromium component fixture verified moving pixels
+at 24 bars and 0 px, output at 80 bars and 18 px, explicit pause, resize,
+zero-size recovery, unmount, context loss, denied 2D context, passive bars and
+response to Music audio level. This component fixture exercises the renderer
+selection input. Signed access, saved controls and fullscreen still require
+verification on the exact integrated Clock build.
