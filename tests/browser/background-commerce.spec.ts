@@ -556,8 +556,11 @@ for (const blankFrame of [false, true]) {
 
     const preview = page.getByRole("dialog", { name: "Preview Electric Glow", exact: true })
     const status = preview.getByRole("status")
-    const probe = () => page.evaluate(() => Reflect.get(window, "electricMistFrameProbe")()
-      as { matched: number; samples: Array<{ url: string; visible: boolean }> })
+    const probe = () => page.evaluate(() => {
+      const read = Reflect.get(window, "electricMistFrameProbe") as
+        () => { matched: number; samples: Array<{ url: string; visible: boolean }> }
+      return read()
+    })
     await expect.poll(async () => (await probe()).matched).toBeGreaterThan(0)
     await expect.poll(async () => (await probe()).samples.some(sample => sample.visible === !blankFrame), {
       timeout: 12_000,
