@@ -5,6 +5,7 @@ import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { DITHER_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabDitherOptions } from "./css-backgrounds"
 
@@ -228,7 +229,7 @@ export default function MassageLabDitherBackground({
     let disposed = false
     let startTime = performance.now()
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 640px)")
+    const compactViewportQuery = window.matchMedia(DITHER_STILL_VIEWPORT_QUERY)
     let resizeObserver: ResizeObserver | null = null
     let animate = shouldAnimateAmbientBackground({
       prefersReducedMotion: motionQuery.matches,

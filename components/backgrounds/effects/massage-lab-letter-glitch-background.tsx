@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabLetterGlitchOptions } from "./css-backgrounds"
@@ -58,7 +59,7 @@ export default function MassageLabLetterGlitchBackground({
 
     const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     const colors = [options.colorOne, options.colorTwo, options.colorThree]
     const characters = Array.from(options.characters)
     let animationFrame = 0
@@ -119,7 +120,7 @@ export default function MassageLabLetterGlitchBackground({
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       initializeLetters(Math.ceil(width / CHAR_WIDTH), Math.ceil(height / CHAR_HEIGHT))
       drawLetters()
-      if (firstFrame && shouldAnimate()) firstFrame.painted()
+      firstFrame?.painted()
     }
 
     const updateLetters = () => {

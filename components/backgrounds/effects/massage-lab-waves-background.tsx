@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabWavesOptions } from "./css-backgrounds"
@@ -224,7 +225,7 @@ export default function MassageLabWavesBackground({
 
     const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     let animationFrame = 0
     let resizeFrame = 0
     let disposed = false
@@ -404,7 +405,7 @@ export default function MassageLabWavesBackground({
 
       movePoints(animate ? time : 0, animate)
       drawLines()
-      if (animate) firstFrame?.painted()
+      firstFrame?.painted()
 
       if (animate && !disposed) {
         animationFrame = window.requestAnimationFrame(renderFrame)

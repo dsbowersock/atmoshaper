@@ -15,6 +15,8 @@ import {
 import { backgroundPaletteRegistry } from "@/components/backgrounds/backgroundPaletteRegistry"
 import {
   BACKGROUND_COMPACT_VIEWPORT_QUERY,
+  DITHER_STILL_VIEWPORT_QUERY,
+  SMALL_CANVAS_STILL_VIEWPORT_QUERY,
   useMediaQuery,
 } from "@/components/backgrounds/use-media-query"
 import {
@@ -38,6 +40,14 @@ import { canCustomizeBackgroundColors } from "@/lib/background-palette"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 
 export type ClockTrialPresentation = "loading" | "playing" | "open" | "still" | "unavailable"
+
+// These renderers draw a complete still when their own viewport policy pauses
+// animation. The trial must confirm that draw before reporting the still.
+const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> = {
+  "massage-lab-dither": DITHER_STILL_VIEWPORT_QUERY,
+  "massage-lab-waves": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-letter-glitch": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+}
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
@@ -216,7 +226,12 @@ export function BackgroundHost(props: BackgroundHostProps) {
     { waitForSystemPreference: waitForPreviewMotion },
   )
   const compactViewport = useCompactBackgroundViewport()
-  const previewMotionPending = waitForPreviewMotion && !motionPreferenceResolved
+  const compactTrialStillQuery = trialEntry ? CLOCK_TRIAL_COMPACT_STILL_QUERIES[trialEntry.id] ?? null : null
+  const compactTrialStill = useMediaQuery(compactTrialStillQuery, null)
+  const previewUsesCompactStill = compactTrialStillQuery !== null && compactTrialStill === true
+  const previewMotionPending = waitForPreviewMotion && (
+    !motionPreferenceResolved || (compactTrialStillQuery !== null && compactTrialStill === null)
+  )
   const entry = useMemo(
     () => trialEntry ?? resolveAccessibleBackgroundDefinition(selectedId, access, category),
     [access, category, selectedId, trialEntry],
@@ -538,7 +553,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     let secondFrame = 0
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        onPreviewPresentation(reduceMotion || entry.motionIntensity === "static"
+        onPreviewPresentation(reduceMotion || previewUsesCompactStill || entry.motionIntensity === "static"
           ? "still"
           : canConfirmPresentation ? "playing" : "open")
       })
@@ -547,7 +562,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, previewMotionPending])
+  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, previewMotionPending, previewUsesCompactStill])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.

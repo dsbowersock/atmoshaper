@@ -416,6 +416,75 @@ async function centerPremium(page: Page, backgroundId: string) {
   return slide
 }
 
+const compactStillTrialEffects = [
+  { id: "massage-lab-dither", label: "Dithered Smoke", context: "webgl2", landscapeWidth: 640 },
+  { id: "massage-lab-waves", label: "Currents", context: "2d", landscapeWidth: 720 },
+  { id: "massage-lab-letter-glitch", label: "Code Confetti", context: "2d", landscapeWidth: 720 },
+] as const
+
+async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffects[number]) {
+  await page.setViewportSize({ width: 760, height: 640 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    // The supported fullscreen fallback lets the test resize the open scene.
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
+    })
+  })
+
+  await openClockBackground(page, "/clock?panel=background")
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, effect.id)
+  await panel.getByRole("button", { name: `Unlock ${effect.label} background`, exact: true }).click()
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${effect.label}`, exact: true })
+  await page.setViewportSize({ width: 340, height: 700 })
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  return page.getByRole("dialog", { name: `Preview ${effect.label}`, exact: true })
+}
+
+for (const effect of compactStillTrialEffects) {
+  test(`${effect.label} Clock trial distinguishes compact stills from motion`, async ({ page }) => {
+    const preview = await openCompactTrial(page, effect)
+    const status = preview.getByRole("status")
+    await expect(status).toHaveText("Still preview")
+    await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+
+    await page.clock.fastForward(8_000)
+    await page.setViewportSize({ width: 760, height: 640 })
+    await expect(status).toHaveText("Preview playing")
+    await page.setViewportSize({ width: effect.landscapeWidth, height: 340 })
+    await expect(status).toHaveText("Still preview")
+
+    await page.clock.fastForward(22_500)
+    await expect(preview).toHaveCount(0)
+  })
+
+  test(`${effect.label} Clock trial requires a real compact draw`, async ({ page }) => {
+    await page.addInitScript((denied) => {
+      const originalGetContext = HTMLCanvasElement.prototype.getContext
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        value(this: HTMLCanvasElement, context: string, ...args: unknown[]) {
+          if (context === denied && this.closest('[data-testid="clock-trial-background"]')) return null
+          return Reflect.apply(originalGetContext, this, [context, ...args])
+        },
+      })
+    }, effect.context)
+
+    const preview = await openCompactTrial(page, effect)
+    const status = preview.getByRole("status")
+    await expect(status).toHaveText("Loading preview…")
+    await page.clock.fastForward(16_000)
+    await expect(status).toHaveText("Live preview unavailable")
+    await page.clock.fastForward(31_000)
+    await expect(status).toHaveText("Live preview unavailable")
+    await preview.getByRole("button", { name: "End preview" }).click()
+    await expect(preview).toHaveCount(0)
+  })
+}
+
 function accessCard(slide: Awaited<ReturnType<typeof centerPremium>>) {
   return slide
     .locator("xpath=ancestor::section[@aria-label='Background carousel']")
