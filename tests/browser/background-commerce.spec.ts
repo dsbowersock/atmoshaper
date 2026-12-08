@@ -725,8 +725,9 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
   await expect(preview).toHaveCount(0)
 })
 
-test("Clock keeps acquisition available when a WebGL background lacks trial readiness", async ({ page }) => {
+test("Scanline Clock trial keeps acquisition available without WebGL", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.clock.install()
   await installGuestFixture(page)
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext
@@ -744,9 +745,17 @@ test("Clock keeps acquisition available when a WebGL background lacks trial read
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Scanline" })
   await expect(acquisition).toBeVisible()
-  await expect(acquisition.getByRole("button", { name: "Try fullscreen preview" })).toHaveCount(0)
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+  const preview = page.getByRole("dialog", { name: "Preview Scanline" })
+  await expect(preview.getByRole("status")).toHaveText("Loading preview…")
+  await page.clock.fastForward(16_000)
+  await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+  await page.clock.fastForward(31_000)
+  await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
 })
 
 test("Electric Storm Clock trial invalidates playback after compact and visible resizes", async ({ page }) => {

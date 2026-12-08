@@ -319,11 +319,7 @@ export default function MassageLabFaultyTerminalBackground({
     let height = 1
     // The shader can add grayscale dither before the reveal shows any glyphs.
     const maximumDitherChannel = Math.ceil(options.dither * 0.003922 * 255 / 2)
-    const trialObserver = trialGl && onRenderReadyChange
-      ? observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
-          minimumChannel: maximumDitherChannel + 8,
-        }), onRenderReadyChange)
-      : null
+    let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
     let loadStart = 0
     let frozenTime = 0
 
@@ -344,11 +340,14 @@ export default function MassageLabFaultyTerminalBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        // The old sample cannot confirm the new drawing buffer.
+        trialObserver?.dispose()
+        trialObserver = null
         canvas.width = width
         canvas.height = height
       }
 
-      gl.viewport(0, 0, width, height)
+      if (!trialObserver?.isPending()) gl.viewport(0, 0, width, height)
     }
 
     const draw = (timestamp: number) => {
@@ -394,7 +393,12 @@ export default function MassageLabFaultyTerminalBackground({
         options,
       )
 
-      if (pageLoadProgress > 0) trialObserver?.sample()
+      if (trialGl && onRenderReadyChange && pageLoadProgress > 0) {
+        trialObserver ??= observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
+          minimumChannel: maximumDitherChannel + 8,
+        }), onRenderReadyChange)
+        trialObserver.sample()
+      }
 
       if (animate) {
         frame = window.requestAnimationFrame(draw)
@@ -403,10 +407,6 @@ export default function MassageLabFaultyTerminalBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
-      if (trialObserver?.isPending()) {
-        frame = window.requestAnimationFrame(render)
-        return
-      }
       resize()
       draw(performance.now())
     }
