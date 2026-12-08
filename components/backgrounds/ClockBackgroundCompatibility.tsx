@@ -3,11 +3,10 @@ import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 
 // These renderers showed frame gaps in short renderer-only tests. See the
-// December 7 Bubbles and Descent/Starlight audits.
+// December 7 Bubbles and Descent audits.
 const isolatedNote8Limitations: ReadonlySet<string> = new Set<BackgroundId>([
   "massage-lab-bubble",
   "massage-lab-hole",
-  "massage-lab-light-speed",
 ])
 
 // Live previews verify samples with WebGL 2 for these effects. The regular
@@ -22,12 +21,12 @@ type ReviewedBackground = { id: string, label: string }
 
 /** Returns a public observation only for the tested renderer and environment. */
 function getObservedLimitation({ id, label }: ReviewedBackground) {
-  // The Clock now tries Canvas first for these effects. The older renderers
-  // remain available as fallbacks, and the original results apply to those.
+  // These observations apply to the original renderers, which Clock retains
+  // as fallbacks for the newer drawing paths.
   if (id === "massage-lab-aurora-bars") {
     return `${label}’s fallback animation repeatedly stalled in short fullscreen web Clock tests on the ${NOTE_8_BROWSER}.`
   }
-  if (id === "massage-lab-background-beams") {
+  if (id === "massage-lab-background-beams" || id === "massage-lab-light-speed") {
     return `${label}’s fallback animation showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
   }
   if (isolatedNote8Limitations.has(id)) {
