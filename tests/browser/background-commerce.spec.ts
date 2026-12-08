@@ -871,11 +871,13 @@ webglTrial.describe("Starlight Clock trial context recovery", () => {
     await expect(renderer).toHaveAttribute("data-background-id", "massage-lab-light-speed")
     await expect(scene).toHaveAttribute("data-active-renderer", "canvas-2d")
     await expect(theme).toHaveText("#ff55bb")
-    const hasRayPixels = await scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const hasThemedRayPixels = await scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
       const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data
-      return pixels?.some((value, index) => index % 4 === 0 && value > 72 && pixels[index + 2] > 45) ?? false
+      // Bright #ff55bb rays have red above blue above green. Source #b026ff has more blue than red.
+      return pixels?.some((red, index) => index % 4 === 0 && red > 72
+        && red - pixels[index + 2] >= 20 && pixels[index + 2] - pixels[index + 1] >= 20) ?? false
     })
-    expect(hasRayPixels).toBe(true)
+    expect(hasThemedRayPixels).toBe(true)
 
     const untilBeforeExpiry = await page.evaluate(() =>
       Number(document.documentElement.dataset.starlightFirstPlayingAt) + 29_000 - Date.now())
@@ -985,9 +987,26 @@ webglTrial.describe("Descent website trial recovery", () => {
     await expect(webgl).toHaveCount(0)
     await expect(status).toHaveText("Preview playing")
     await expect(theme).toHaveText("#ff55bb")
-    expect(await canvas.evaluate((element: HTMLCanvasElement) => element.getContext("2d")
-      ?.getImageData(0, 0, element.width, element.height).data
-      .some((channel, index) => index % 4 === 3 && channel > 0))).toBe(true)
+    const canvasColors = await canvas.evaluate((element: HTMLCanvasElement) => {
+      const pixels = element.getContext("2d")?.getImageData(0, 0, element.width, element.height).data
+      const colors = { hasVisiblePixels: false, hasThemedStrokes: false, hasThemedParticles: false }
+      if (!pixels) return colors
+
+      // Harmony resolves #ff55bb strokes and #ff557d particles. Lower alpha can amplify RGB rounding.
+      for (let index = 0; index < pixels.length; index += 4) {
+        const red = pixels[index]
+        const green = pixels[index + 1]
+        const blue = pixels[index + 2]
+        const alpha = pixels[index + 3]
+        if (alpha > 0) colors.hasVisiblePixels = true
+        if (alpha < 64 || red < 245 || Math.abs(green - 85) > 10) continue
+        if (Math.abs(blue - 187) <= 10) colors.hasThemedStrokes = true
+        if (Math.abs(blue - 125) <= 10) colors.hasThemedParticles = true
+        if (colors.hasThemedStrokes && colors.hasThemedParticles) break
+      }
+      return colors
+    })
+    expect(canvasColors).toEqual({ hasVisiblePixels: true, hasThemedStrokes: true, hasThemedParticles: true })
 
     const remaining = await page.evaluate(() =>
       Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())
