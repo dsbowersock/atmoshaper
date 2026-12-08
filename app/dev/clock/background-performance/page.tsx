@@ -14,6 +14,7 @@ import MassageLabLightSpeedBackground from "@/components/backgrounds/effects/mas
 import { cn } from "@/lib/utils"
 
 import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
+import { RoamingSweepCanvasComparison } from "./roaming-sweep-canvas-comparison"
 
 export const metadata = {
   title: "Clock Background Performance",
@@ -82,8 +83,9 @@ export default async function ClockBackgroundPerformancePage({
     variant = "baseline",
   } = await searchParams
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
-  if (variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control") notFound()
+  if (variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control" && variant !== "canvas") notFound()
   if (variant === "shadow-control" && effect !== "massage-lab-light-speed") notFound()
+  if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
 
   const custom = settings === "custom"
   const candidate = variant === "candidate"
@@ -97,12 +99,13 @@ export default async function ClockBackgroundPerformancePage({
         : <MassageLabBubbleBackground massageLabBubble={options} />
       break
     }
-    case "massage-lab-background-beams":
-      renderer = <MassageLabBackgroundBeams
-        groupGlowForComparison={candidate}
-        massageLabBackgroundBeams={settings === "zero" ? { glowStrength: 0 } : custom ? customizedSweep : undefined}
-      />
+    case "massage-lab-background-beams": {
+      const options = settings === "zero" ? { glowStrength: 0 } : custom ? customizedSweep : undefined
+      renderer = variant === "canvas"
+        ? <RoamingSweepCanvasComparison options={options} />
+        : <MassageLabBackgroundBeams groupGlowForComparison={candidate} massageLabBackgroundBeams={options} />
       break
+    }
     case "massage-lab-hole":
       if (settings === "zero") notFound()
       renderer = <MassageLabHoleBackground
