@@ -44,6 +44,7 @@ const developmentPaletteReviewSpecs = [
   "tests/browser/background-carousel-preview.spec.ts",
   "tests/browser/background-preview-pilot.spec.ts",
   "tests/browser/clock-background-performance.spec.ts",
+  "tests/browser/clock-equalizer-lifecycle.spec.ts",
   "tests/browser/dna-twisted-cubes-backgrounds.spec.ts",
 ]
 const developmentPaletteReviewIgnoreGlobs = developmentPaletteReviewSpecs

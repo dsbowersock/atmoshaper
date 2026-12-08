@@ -9,6 +9,7 @@ import {
   type MassageLabHoleOptions,
   type MassageLabLightSpeedOptions,
 } from "@/components/backgrounds/effects/css-backgrounds"
+import MassageLabAuroraBarsBackground from "@/components/backgrounds/effects/massage-lab-aurora-bars-background"
 import { cn } from "@/lib/utils"
 
 import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
@@ -59,6 +60,7 @@ const customizedStarlight = {
 } satisfies MassageLabLightSpeedOptions
 
 const labels = {
+  "massage-lab-aurora-bars": "Equalizer",
   "massage-lab-bubble": "Bubbles",
   "massage-lab-background-beams": "Roaming Sweep",
   "massage-lab-hole": "Descent",
@@ -99,6 +101,13 @@ export default async function ClockBackgroundPerformancePage({
   let activeRenderer: "css" | "svg" | undefined
 
   switch (effect) {
+    case "massage-lab-aurora-bars":
+      if (settings === "zero") notFound()
+      renderer = <MassageLabAuroraBarsBackground
+        equalizerClockCanvas={candidate}
+        auroraBars={custom ? { barCount: 8, blur: 18 } : undefined}
+      />
+      break
     case "massage-lab-bubble": {
       const options = settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined
       activeRenderer = candidate ? undefined : "css"
