@@ -452,6 +452,7 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
     "class-waitlist.spec.ts",
     "client-booking-reschedule.spec.ts",
     "client-booking-self-service.spec.ts",
+    "clock-bubbles-website.spec.ts",
     "concurrent-packages.spec.ts",
     "control-system-review.spec.ts",
     "couples-booking.spec.ts",
@@ -506,8 +507,8 @@ test("browser QA lanes cover each ordinary project and spec exactly once", async
   const expectedPairs = new Set(
     expectedProjects.flatMap((projectName) => expectedSpecs.map((spec) => `${projectName}:${spec}`)),
   )
-  assert.equal(expectedSpecs.length, 58)
-  assert.equal(expectedPairs.size, 116)
+  assert.equal(expectedSpecs.length, 59)
+  assert.equal(expectedPairs.size, 118)
 
   const actualPairs = []
   for (const lane of Object.values(BROWSER_QA_LANES)) {
@@ -696,6 +697,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
         name: "desktop-chromium",
         testMatch: [
           "**/background-commerce.spec.ts",
+          "**/clock-bubbles-website.spec.ts",
           "**/control-system-review.spec.ts",
           "**/immersive-panel-shell.spec.ts",
           "**/music-visualizer.spec.ts",
@@ -707,6 +709,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
           "**/app-shell.spec.ts",
           "**/admin-user-operations.spec.ts",
           "**/background-commerce.spec.ts",
+          "**/clock-bubbles-website.spec.ts",
           "**/control-system-review.spec.ts",
           "**/immersive-panel-shell.spec.ts",
           "**/music-visualizer.spec.ts",

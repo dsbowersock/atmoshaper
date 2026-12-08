@@ -32,6 +32,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "class-waitlist.spec.ts",
   "client-booking-reschedule.spec.ts",
   "client-booking-self-service.spec.ts",
+  "clock-bubbles-website.spec.ts",
   "concurrent-packages.spec.ts",
   "control-system-review.spec.ts",
   "couples-booking.spec.ts",
@@ -195,6 +196,7 @@ export const BROWSER_QA_LANES = {
   "4": {
     "desktop-chromium": [
       "background-commerce.spec.ts",
+      "clock-bubbles-website.spec.ts",
       "control-system-review.spec.ts",
       "immersive-panel-shell.spec.ts",
       "music-visualizer.spec.ts",
@@ -203,6 +205,7 @@ export const BROWSER_QA_LANES = {
       "app-shell.spec.ts",
       "admin-user-operations.spec.ts",
       "background-commerce.spec.ts",
+      "clock-bubbles-website.spec.ts",
       "control-system-review.spec.ts",
       "immersive-panel-shell.spec.ts",
       "music-visualizer.spec.ts",

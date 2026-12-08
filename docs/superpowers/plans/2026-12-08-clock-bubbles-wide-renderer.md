@@ -56,7 +56,10 @@ custom settings remain on the authored filter pending parity.
 - Verify portrait and landscape on the relevant devices. Check unchanged
   digit legibility, actual motion speed, responsiveness and return to CSS
   on custom settings. Record packaged WebView behavior separately.
-- After the physical and visual gates pass, the normal Clock host can pass
-  `bubblesClockWebGL` for the resolved Bubbles entry. This candidate supplies
-  the optional prop and fixture. The switch requires exact-source review
-  and packaging verification with that bridge.
+- The isolated integration opts the normal website Clock host into the
+  resolved Bubbles entry. Chimer, Music, gallery and packaged Clock keep
+  their existing renderer selection. The browser trial starts with CSS and
+  requests the same optional renderer only after its original playing
+  receipt. The first paint owns the existing deadline, and optional GPU
+  failure leaves CSS playing. The activation remains contingent on the
+  sustained physical result and exact-source review.

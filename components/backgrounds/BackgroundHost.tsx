@@ -120,6 +120,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     access,
     category,
     backgroundPalette,
+    bubblesClockWebGL = false,
     className,
     style,
     motionEnabled = true,
@@ -693,6 +694,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
           enableRoamingSweepCanvas={category === "clock" && entry.id === "massage-lab-background-beams"}
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
           starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
+          bubblesClockWebGL={bubblesClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
           {...(requiresRendererReadiness
             ? {
                 onRenderReadyChange: handleRenderReadyChange,

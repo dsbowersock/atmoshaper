@@ -752,6 +752,8 @@ test("Clock can compare one settled live card with recorded previews without sel
   await expect(current.getByTestId("background-preview-fallback")).toBeAttached()
   await expect(live.locator("..")).toHaveAttribute("data-clock-picker-preview", "live")
   await expect(live).toHaveCount(1)
+  await expect(live.locator('[class*="bubbleGooLayer"]')).toHaveCSS("opacity", "1")
+  await expect(live.locator("canvas")).toHaveCount(0)
   await expect(panel.getByTestId("carousel-background-video")).toHaveCount(0)
 
   const next = panel.getByRole("button", { name: "Next background" })

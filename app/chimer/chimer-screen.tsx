@@ -1678,6 +1678,7 @@ export default function ChimerPage({
         ) : (
           <RunningTimer
             mode={immersiveMode}
+            bubblesClockWebGL={!deviceMode && displayContext === "clock"}
             compareLiveClockPicker={process.env.NODE_ENV === "development"
               && developmentSubscriberReview
               && searchParams.get("pickerPreview") === "live"}
