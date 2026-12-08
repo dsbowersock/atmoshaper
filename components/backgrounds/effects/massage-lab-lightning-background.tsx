@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
 import type { BackgroundEffectProps, MassageLabLightningOptions } from "./css-backgrounds"
 
@@ -171,7 +172,7 @@ export default function MassageLabLightningBackground({
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
 
     // A blank frame or resized buffer invalidates both pending and reported readiness.
