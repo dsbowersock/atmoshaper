@@ -711,27 +711,48 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   await expect(preview).toHaveCount(0)
 })
 
-for (const denyFloatTarget of [false, true]) {
-  test(`Fluid Infusion Clock trial ${denyFloatTarget ? "uses fallback when float targets are unavailable" : "requires GPU pixels and restores Clock at expiry"}`, async ({ page }) => {
+for (const profile of [
+  { mode: "default", title: "requires GPU pixels and restores Clock at expiry" },
+  { mode: "half-float", title: "plays with half-float targets when 32-bit blending is unavailable" },
+  { mode: "denied", title: "uses fallback when float targets are unavailable" },
+] as const) {
+  test(`Fluid Infusion Clock trial ${profile.title}`, async ({ page }) => {
     test.setTimeout(90_000)
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install()
     await installGuestFixture(page)
-    await page.addInitScript(({ deny }) => {
+    await page.addInitScript((mode) => {
       const isTrial = (canvas: HTMLCanvasElement | OffscreenCanvas) => canvas instanceof HTMLCanvasElement
         && Boolean(canvas.closest('[data-testid="clock-trial-background"]'))
       const getExtension = WebGL2RenderingContext.prototype.getExtension
+      const texImage2D = WebGL2RenderingContext.prototype.texImage2D
       const readPixels = WebGL2RenderingContext.prototype.readPixels
       const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
-      const receipt = { floatRequests: 0, queuedReads: 0, bufferCopies: 0, visiblePixels: 0 }
+      const receipt = {
+        floatRequests: 0, hiddenFloatBlend: 0, halfFloatTargets: 0, fullFloatTargets: 0,
+        queuedReads: 0, bufferCopies: 0, visiblePixels: 0,
+      }
       Object.assign(window, { fluidTrialReceipt: receipt })
       Object.defineProperty(WebGL2RenderingContext.prototype, "getExtension", {
         value(this: WebGL2RenderingContext, name: string) {
           if (name === "EXT_color_buffer_float" && isTrial(this.canvas)) {
             receipt.floatRequests += 1
-            if (deny) return null
+            if (mode === "denied") return null
+          }
+          if (name === "EXT_float_blend" && mode === "half-float" && isTrial(this.canvas)) {
+            receipt.hiddenFloatBlend += 1
+            return null
           }
           return Reflect.apply(getExtension, this, [name])
+        },
+      })
+      Object.defineProperty(WebGL2RenderingContext.prototype, "texImage2D", {
+        value(this: WebGL2RenderingContext, ...args: unknown[]) {
+          if (isTrial(this.canvas)) {
+            if (args[2] === this.RGBA16F && args[7] === this.HALF_FLOAT) receipt.halfFloatTargets += 1
+            if (args[2] === this.RGBA32F) receipt.fullFloatTargets += 1
+          }
+          return Reflect.apply(texImage2D, this, args)
         },
       })
       Object.defineProperty(WebGL2RenderingContext.prototype, "readPixels", {
@@ -754,7 +775,7 @@ for (const denyFloatTarget of [false, true]) {
           return result
         },
       })
-    }, { deny: denyFloatTarget })
+    }, profile.mode)
 
     await openClockBackground(page, "/clock?panel=background")
     const panel = page.getByRole("dialog", { name: "Background", exact: true })
@@ -775,11 +796,12 @@ for (const denyFloatTarget of [false, true]) {
     const renderer = preview.getByTestId("clock-trial-background")
     await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
     const proof = () => page.evaluate(() => (window as typeof window & { fluidTrialReceipt: {
-      floatRequests: number; queuedReads: number; bufferCopies: number; visiblePixels: number
+      floatRequests: number; hiddenFloatBlend: number; halfFloatTargets: number; fullFloatTargets: number
+      queuedReads: number; bufferCopies: number; visiblePixels: number
     } }).fluidTrialReceipt)
     await expect.poll(async () => (await proof()).floatRequests).toBeGreaterThan(0)
 
-    if (denyFloatTarget) {
+    if (profile.mode === "denied") {
       await page.clock.fastForward(16_000)
       await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
@@ -792,6 +814,14 @@ for (const denyFloatTarget of [false, true]) {
       await expect(renderer).toHaveAttribute("data-background-id", id)
       expect((await proof()).visiblePixels).toBeGreaterThanOrEqual(13)
       expect((await proof()).bufferCopies).toBeLessThanOrEqual(9)
+      if (profile.mode === "half-float") {
+        // Exercise the capability fallback on Chromium, independently of the iOS preference.
+        expect(await page.evaluate(() => navigator.userAgent)).not.toMatch(/iPad|iPhone|iPod/)
+        const receipt = await proof()
+        expect(receipt.hiddenFloatBlend).toBeGreaterThan(0)
+        expect(receipt.halfFloatTargets).toBeGreaterThan(0)
+        expect(receipt.fullFloatTargets).toBe(0)
+      }
       await page.clock.fastForward(28_000)
       await expect(preview).toBeVisible()
       await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
