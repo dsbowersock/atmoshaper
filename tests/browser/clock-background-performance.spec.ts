@@ -751,7 +751,7 @@ testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable
   const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
   await expect(page.locator("html")).toHaveAttribute("data-descent-instancing-unavailable", "0")
   await expect(scene.locator('[class*="massageLabHoleCanvas"]')).toHaveCSS("visibility", "visible")
-  await expect(scene.locator(':scope > [data-active-renderer="canvas-2d"]')).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
   await expect(scene.locator("[data-descent-composite-surface]")).toHaveCount(0)
 })
 
