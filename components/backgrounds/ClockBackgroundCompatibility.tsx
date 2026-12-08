@@ -3,13 +3,6 @@ import type { BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
 
-// These renderers showed frame gaps in short renderer-only tests. See the
-// December 7 Bubbles and Descent audits.
-const isolatedNote8Limitations: ReadonlySet<string> = new Set<BackgroundId>([
-  "massage-lab-bubble",
-  "massage-lab-hole",
-])
-
 // Live previews verify samples with WebGL 2 for these effects. The regular
 // Clock renders them with WebGL 1, including in the packaged Android app.
 const differentPreviewGraphics: ReadonlySet<string> = new Set<BackgroundId>([
@@ -33,7 +26,10 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-floating-lines") {
     return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
-  if (isolatedNote8Limitations.has(id)) {
+  if (id === "massage-lab-bubble") {
+    return `${label}’s CSS animation showed gaps in fullscreen tests on the ${NOTE_8_BROWSER}. Clock uses CSS for customized settings and as the WebGL fallback.`
+  }
+  if (id === "massage-lab-hole") {
     return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
   }
   return null

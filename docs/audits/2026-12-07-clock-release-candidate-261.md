@@ -58,7 +58,7 @@ The baseline catalog has 21 CSS/DOM, 17 Canvas, and 46 WebGL entries, with three
 | Clouded Cosmos `massage-lab-deep-space-nebula` | webgl | Speed 5 and highlight input `#eaa0cc`. | 33.4 | Retain. [#253](2026-12-07-clock-webgl-first-half.md) |
 | Connective Pulse `massage-lab-grid-bloom` | webgl | Grid scale 32, rotation speed 3 and distortion 0.5. | 66.8 | Retain. [#253](2026-12-07-clock-webgl-first-half.md) |
 | Reflective Currents `massage-lab-chrome-flow` | webgl | Speed 2 and time scale 1. | 167.1 | Retain pending full Clock repeat. [#253](2026-12-07-clock-webgl-first-half.md) |
-| Starlight `massage-lab-light-speed` | canvas | 200 particles, 8× warp speed, intensity 6, radius 35, length 220, alternate color. | 283.9 | Retain ray shadows. Neither experimental variant met both visual and pacing requirements. [#250](2026-12-07-clock-descent-starlight.md) |
+| Starlight `massage-lab-light-speed` | canvas | 200 particles, 8× warp speed, intensity 6, radius 35, length 220, alternate color. | 283.9 | Use Clock WebGL rays and halo with the authored Canvas fallback. See the integrated sustained results. [#250](2026-12-07-clock-descent-starlight.md) |
 | Fluid Filament `massage-lab-ferrofluid` | webgl | Scale 4, turbulence 2, fluidity 0.4, shimmer 4 and glow 5. | 83.5 | Physical trace lead. [#253](2026-12-07-clock-webgl-first-half.md) |
 | Lightfall `massage-lab-lightfall` | webgl | Streak count 16, density 2, glow 3 and cursor interaction. | 167.0 | Physical trace lead. [#253](2026-12-07-clock-webgl-first-half.md) |
 | Fluid Infusion `massage-lab-liquid-ether` | webgl | Use resolution 0.7, viscosity 65, 48 viscosity and 48 pressure iterations, BFECC and pointer forces. | 66.8 | Physical trace and engine-support lead. [#253](2026-12-07-clock-webgl-first-half.md) |
@@ -109,7 +109,7 @@ The baseline catalog has 21 CSS/DOM, 17 Canvas, and 46 WebGL entries, with three
 | Shimmer `massage-lab-dotted-glow` | canvas | Spacing 14 → 8 px, glow strength 6 → 12. | 217.1 | Investigate per-dot blur on the physical Clock. [#252](2026-12-07-clock-canvas-native-review.md) |
 | Fireflies `massage-lab-sparkles` | canvas | Density 84 → 220. | 217.1 | Retain. [#252](2026-12-07-clock-canvas-native-review.md) |
 | Color Drift `massage-lab-gradient-animation` | css-dom | Exercise blob size 120% and speed 2.5. | 1002.1 | Limitation in historical Note 8 screen. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
-| Roaming Sweep `massage-lab-background-beams` | css-dom | 2 px arcs, 20 px glow, speed 1.8×, full intensity, custom colors. | 701.5 | Retain per-path glow while the development grouped-glow candidate awaits physical parity and steadier pacing. [#249](2026-12-07-clock-bubbles-roaming-sweep.md) |
+| Roaming Sweep `massage-lab-background-beams` | css-dom | 2 px arcs, 20 px glow, speed 1.8×, full intensity, custom colors. | 701.5 | Use sharp Canvas paths and a smaller glow surface in Clock with the authored SVG fallback. See the integrated sustained results. [#249](2026-12-07-clock-bubbles-roaming-sweep.md) |
 | Firework Dust `massage-lab-collision-beams` | css-dom | Exercise speed 2, beam width 4 px, burst scale 2 and full intensity. | 250.5 | Retain. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
 | Signal Comets `massage-lab-background-lines` | css-dom | Exercise width 6 px, glow 24 px, sweep duration setting 4 s and full intensity. | 183.7 | Priority limitation in Note 8 default screen. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
 | Star Lattice `massage-lab-glowing-stars` | css-dom | Stress 18 active stars, speed 2, 3 px size, glow strength 2 and full intensity. | 284.3 | Retain. p95 was short at historical defaults. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
@@ -124,7 +124,7 @@ The baseline catalog has 21 CSS/DOM, 17 Canvas, and 46 WebGL entries, with three
 | Simulation `massage-lab-pixel-liquid` | canvas | Pixel size 8 → 4, detail medium → high. | 250.5 | Prioritize after Convergence and Shimmer. [#252](2026-12-07-clock-canvas-native-review.md) |
 | Tile grid `massage-lab-tile-grid` | canvas | Tile 44 → 18 px, joints 3 → 1 px, active 14 → 60%. | 83.5 | Retain. [#252](2026-12-07-clock-canvas-native-review.md) |
 | Hex grid `massage-lab-hex-grid` | canvas | Hex 48 → 18 px, joints 3 → 1 px, active 14 → 60%. | 801.5 | Investigate the cost of rebuilding the bevel and edge paths each draw. [#252](2026-12-07-clock-canvas-native-review.md) |
-| Equalizer `massage-lab-aurora-bars` | css-dom | 24 bars and zero blur → 80 bars, 18 px blur. | 267.3 | Retain CSS pending physical parity and sustained presentation for the development Canvas candidate. [#248](2026-12-07-clock-equalizer-candidate.md) |
+| Equalizer `massage-lab-aurora-bars` | css-dom | 24 bars and zero blur → 80 bars, 18 px blur. | 267.3 | Use the integrated Clock Canvas renderer with the authored CSS fallback. See the integrated sustained results. [#248](2026-12-07-clock-equalizer-candidate.md) |
 | Bubbles `massage-lab-bubble` | css-dom | 80 px blur, 1.8× size and speed, intensity 0.6, blend strength 10, custom colors. | 300.0 | Retain. The two filter candidates failed to improve both profiles while preserving fidelity. [#249](2026-12-07-clock-bubbles-roaming-sweep.md) |
 | Colorfield Drift `massage-lab-gradient` | css-dom | Exercise an opaque custom triadic palette, which changes colors while holding geometry and speed fixed. | 50.1 | Retain. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
 | Drifting Starfield `massage-lab-stars` | css-dom | Stress density 1.5, 18 s base drift, 0.12 parallax and pointer sweeps. | 50.1 | Retain. [#251](2026-12-07-clock-css-dom-backgrounds.md) |
@@ -249,3 +249,120 @@ retention, and delayed texture loading. [CodeRabbit review](https://github.com/d
 The packaged Clock on the Galaxy Note 8 reported a 412 × 846 CSS-pixel viewport and a zero media-query height. On the Note 8 and S22 Ultra, Arc Currant showed a static frame because the compact motion query was active. Chromium can force a zero layout height for WebViews whose layout height is wrap-content. Set the decorative WebView's layout parameters to match its Compose parent in both dimensions. The Clock still controls the screen size, and the effect keeps its existing compact and reduced-motion rules. [Chromium layout source](https://chromium.googlesource.com/chromium/src/%2B/d0ef9df6be5983f6df7e4e050bbad4eb5030e7a2/android_webview/java/src/org/chromium/android_webview/AwLayoutSizer.java)
 
 In installed portrait, the patched S22 Ultra measured 384 × 824 through CSS media queries and restored Arc Currant motion at 49.12 presentations/s in a short sample. The Note 8 used the same packaged web assets as its baseline and measured 412 × 846 through media queries. Arc Currant resumed at 27.34 presentations/s. A separate live renderer probe counted 37 WebGL draws before reduced motion, zero while it was active, and 36 after it was cleared. This verifies the layout correction and the motion preference. Steady older-device cadence remains open.
+
+## Integrated Clock performance follow-up
+
+The integrated Roaming Sweep renderer uses a sharp Canvas surface for its
+paths and a smaller glow surface. The ordinary website Clock on the Moto X
+Pure Edition sustained 40.92 presentations/s after a 20-minute landscape
+hold at 1.8× speed, 2 px arcs, and 20 px glow. The 95th-percentile interval
+was 25.35 ms and the longest interval was 44.95 ms, with three intervals
+over 40 ms in the ending sample. The independent Android presentation
+sample reached 40.23/s near the end of the hold. On the S22 Ultra, the
+installed offline Clock WebView reached 59.87/s in its ending sample
+with an alternate color pair and the authored numeric settings.
+Matched phases on the Moto X preserved the path geometry, glow, and
+custom palette. The SVG implementation remains the fallback.
+
+Equalizer's integrated Canvas renderer sustained 59.85 presentations/s
+on the Note 8 website Clock after a 20-minute landscape hold at 80 bars
+and 18 px blur. Its ending sample measured 16.73 ms at the 95th
+percentile, with an 18.06 ms longest interval. The S22 Ultra installed
+WebView reached 57.62/s with 24 bars, zero blur, and an alternate color
+pair. Its ending sample measured 21.80 ms at the 95th percentile and
+the independent Android sample reached 52.45/s. These measured
+configurations support individual compatibility observations. Equalizer
+can recover to its authored CSS renderer when Canvas is unavailable.
+
+The integrated Starlight renderer draws its ray core and halo together
+in WebGL and recovers to the authored Canvas renderer on failure. The
+ordinary website Clock on the Moto X Pure Edition sustained 59.85
+presentations/s at a 20-minute demanding hold with 200 rays, 8× warp,
+intensity 6, radius 35, and ray length 220. Its ending sample measured
+20.93 ms at the 95th percentile and a 38.15 ms maximum. The
+independent Android sample reached 59.84/s. The Android framebuffer
+attachment correction keeps the halo storage associated with the
+current canvas dimensions through initial mount and resize. The S22 Ultra's
+installed offline Clock held the corrected WebGL renderer for 20 minutes.
+At the active 60 Hz refresh rate, the ending WebView sample reached
+54.71 presentations/s, with a 36.05 ms 95th-percentile gap and a 39.22 ms
+maximum. A separate near-end Android app-layer sample reached 42.61/s
+with a 50.00 ms 95th-percentile gap. The installed result remains below
+full refresh. The packaged bridge regression verifies that it reports
+ready with the first active frame and keeps the Clock visible after the
+same effect repaints in Canvas following WebGL loss.
+
+The production-style guest runner on `d6b06a2e` repeated all 81
+eligible fullscreen previews through the acquisition entry point.
+Each case rendered a Clock face, verified the fullscreen element,
+advanced a virtual clock through the 30-second deadline, restored the
+original background and saved settings, and made no unsolicited
+commerce request. The earlier real-time phone trials remain a separate
+receipt for timer behavior on hardware.
+
+The newer physical picker comparison exercised Bubbles, Geometric Current,
+and Ripple Grid in S22 Ultra Chrome. On warm reopen the first recorded motion
+arrived in 225–360 ms and the centered live renderers reported readiness in
+373–524 ms. Both variants measured about 16.8 ms at the 95th percentile for
+page callbacks in these short samples. Each warm swipe changed the centered
+card and closing restored the Clock. On the Note 8, a separate Bubbles touch
+repeat changed the centered card and restored the Clock in both variants.
+The video had a 66.8 ms callback p95 and the live card measured 434.2 ms
+on that repeat. These physical observations support the recorded approach
+for the production gallery with the existing poster and reduced-motion
+behavior. [Picker comparison](2026-12-07-clock-picker-preview-comparison.md)
+
+The authored-default Bubbles WebGL candidate reached 59.41 presentations/s
+after 20 minutes in the Note 8's ordinary landscape Clock. Its ending
+p95 was 16.74 ms with no gaps over 40 ms. The independent Android sample
+reached 59.86/s. In the short paired comparison, CSS reached 13.55/s
+before the candidate and 13.26/s afterward. Three matched physical
+phases differed by at most three RGB levels in the measured edge strips.
+The website Clock and its live trial use this renderer at exact
+authored defaults. The trial retains its original CSS startup and
+deadline. Customized settings and the WebGL fallback use authored CSS.
+
+The wide-blur Bubbles comparison on the Note 8 reached 33.46
+presentations/s after its 20-minute demanding hold. The ending sample
+included six gaps above 40 ms and one of 1,202.19 ms. Matched custom
+frames also exposed differences in the inner goo composite. The brief
+improvement is insufficient for the demanding profile, which retains
+the authored CSS renderer.
+
+On the Note 8, two installed instrumentation checks timed out during
+recreation with continuously animated artwork. A separate run on
+`d6b06a2e` used Solid Color and disabled seconds updates so the
+automation could observe the Activity lifecycle. Both checks passed
+with a replacement Activity in the opposite orientation. They verified
+Clock reopening, fullscreen controls, and persistence of the saved
+time format. The original app remained outside the test package. The
+fixture and test packages were removed and the rotation and animator
+settings were restored.
+
+The installed S22 Ultra portrait sweep on `9e9d3447` completed 21
+fullscreen checks using the separately signed fixture. It paired the
+authored and alternate colors on Scanline, Filament Waves, Neon Survey,
+Halo, Arc Currant, Bubbles, Roaming Sweep, Equalizer, and Starlight. It
+also exercised the saved motion-off setting on Arc Currant, Bubbles,
+and Starlight. Paired Android captures showed the Clock digits in
+every case. The test observed zero outside requests and restored the
+foreground app, radio state, and rotation after removing the fixture.
+The earlier signed all-catalog runs on both Samsungs mounted all 81
+packaged effects. The newer sweep adds in-motion and alternate-color
+evidence for the representative subset.
+
+On the Moto X, Descent's full-resolution compositor candidate reached
+33.32 presentations/s in a short default-settings sample, up from
+12.31/s on the existing renderer. After 20 minutes it reached 28.38/s
+in Chrome and 29.45/s on Android. The ending Chrome p95 was 43.30 ms,
+with 27 gaps over 40 ms. A separate 96-line and 96-disc comparison
+reached 26.92/s in Chrome and 27.14/s on Android with the candidate.
+A narrower compositor still reached only 28.85/s in Chrome and
+included a 223.16 ms gap. These remain diagnostics. Descent retains its
+original drawing path and the elapsed-time correction for missed frames.
+
+The S22 Ultra motion-off captures exposed moving Bubbles and Arc Currant
+artwork with the saved motion setting off. The packaged correction pauses
+Bubbles' CSS animations and applies the saved preference to Arc Currant's
+WebGL scheduling. The compiled bridge regression covers both motion
+settings and keeps the selected effect visible when paused.

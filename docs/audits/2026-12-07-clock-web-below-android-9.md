@@ -1,6 +1,6 @@
 # Web Clock below Android 9
 
-[#255](https://github.com/dsbowersock/atmoshaper/issues/255) under [#247](https://github.com/dsbowersock/atmoshaper/issues/247) evaluates the ordinary browser Clock on the Moto X Pure Edition. **Basic browser use was observed. Sustained rendering acceptance remains open.** The XT1575 ran Android 7.0/API 24 and Chrome 119.0.6045.193.
+[#255](https://github.com/dsbowersock/atmoshaper/issues/255) under [#247](https://github.com/dsbowersock/atmoshaper/issues/247) evaluates the ordinary browser Clock on the Moto X Pure Edition. **The ordinary browser Clock worked, with sustained motion verified for specific effects.** The XT1575 ran Android 7.0/API 24 and Chrome 119.0.6045.193.
 
 ## Verified platform requirements
 
@@ -48,6 +48,10 @@ Record the exact result for each orientation, settings set, and cold or warmed-u
 
 ## Browser guidance and legacy decision
 
-The APK requires Android 9 or later. On an older phone, open the regular web Clock in the installed browser to check whether the Clock loads and its controls respond. For Chrome, AtmoShaper's web framework targets version 111 and later. The tested Moto configuration supports basic Clock use. Sustained animation and compatibility on other Android 7 or 8 configurations remain unverified.
+The APK requires Android 9 or later. On an older phone, open the regular web Clock in the installed browser to check whether the Clock loads and its controls respond. For Chrome, AtmoShaper's web framework targets version 111 and later. The tested Moto configuration supports basic Clock use. In later 20-minute runs with the integrated renderers, demanding Roaming Sweep
+reached 40.92 presentations/s and demanding Starlight reached 59.85/s in
+the ending Chrome samples. These observations apply to the tested Moto
+configuration and settings. The broader Android 7 and 8 browser tier
+remains unverified. [Integrated Clock results](2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
 
 The observed failures affected individual renderers. Defer a separate legacy implementation while ordinary Clock controls and static display remain usable on the tested configuration. If the limitation applies only to browser fullscreen or individual effects, record that specific condition for compatibility guidance. [Compatibility decision](../decisions/0006-clock-background-compatibility-and-live-test.md)

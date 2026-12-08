@@ -2726,7 +2726,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(included).toHaveCount(4)
   const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
-  await expect(limitations).toContainText("Bubbles motion showed gaps in short fullscreen tests of the effect alone")
+  await expect(limitations).toContainText("Bubbles’s CSS animation showed gaps in fullscreen tests")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
