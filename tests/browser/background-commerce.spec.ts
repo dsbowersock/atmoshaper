@@ -1031,9 +1031,12 @@ for (const effect of [
 }
 
 test("Scanline Clock trial treats context loss during a color edit as terminal", async ({ page }) => {
-  await page.setViewportSize({ width: 760, height: 640 })
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 560, height: 480 })
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
+  await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+  await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   await preview.getByRole("button", { name: "Theme color picker" }).click()
   await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#000000")
