@@ -112,8 +112,16 @@ export function createStarlightWebGLRenderer(
   }
   if (!context) return undefined
   const gl = context
+  // Each instance owns its WebGL context. Release it before another settings
+  // change can consume the device's active-context budget.
+  const releaseContext = () => {
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext()
+  }
   const viewportLimits = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null
-  if (!viewportLimits?.[0] || !viewportLimits[1]) return undefined
+  if (!viewportLimits?.[0] || !viewportLimits[1]) {
+    releaseContext()
+    return undefined
+  }
   const [maxWidth, maxHeight] = viewportLimits
 
   const components = drawsCores ? FULL_RAY_COMPONENTS : SHADOW_COMPONENTS
@@ -126,6 +134,7 @@ export function createStarlightWebGLRenderer(
     gl.deleteBuffer(buffer)
     gl.deleteProgram(program)
     coreTarget?.dispose()
+    releaseContext()
   }
 
   if (!program || !buffer
