@@ -744,6 +744,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText(/Chrome 111 and later/)).toBeVisible()
   await expect(page.getByText(/Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119/)).toBeVisible()
   await expect(page.getByText(/Other setups below Android 9 still need testing/)).toBeVisible()
+  await expect(page.getByText(/Selected backgrounds ran smoothly in sustained tests on the Galaxy Note 8 in Chrome and the Galaxy S22 Ultra in the installed app/)).toBeVisible()
   await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -948,6 +949,7 @@ webglTrial.describe("Descent website trial recovery", () => {
     await centerPremium(page, "massage-lab-hole")
     await panel.getByRole("button", { name: "Unlock Descent background" }).click()
     const acquisition = page.getByRole("dialog", { name: "Unlock Descent", exact: true })
+    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("fell below the smooth-motion target in sustained tests on the Moto X Pure Edition")
     await pauseClock()
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
@@ -2971,6 +2973,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
+  await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its CSS renderer also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()

@@ -27,10 +27,10 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-bubble") {
-    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback.`
+    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its CSS renderer also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-hole") {
-    return `${label}’s Canvas fallback showed gaps in fullscreen tests on the ${NOTE_8_BROWSER}.`
+    return `${label}’s Canvas fallback showed gaps in fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in sustained tests on the ${MOTO_X_BROWSER}.`
   }
   return null
 }
@@ -44,7 +44,8 @@ export function ClockAndroidCompatibilityGuide() {
         <p>The AtmoShaper Android app requires Android 9 or later.</p>
         <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</p>
         <p>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</p>
-        <p>Sustained motion is still being tested on Android. Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
+        <p>Selected backgrounds ran smoothly in sustained tests on the Galaxy Note 8 in Chrome and the Galaxy S22 Ultra in the installed app. See individual background notices for tested limitations.</p>
+        <p>Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
       </div>
     </details>
   )
