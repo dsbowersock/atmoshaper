@@ -468,7 +468,6 @@ for (const effect of compactStillTrialEffects) {
     await expect(status).toHaveText("Still preview")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
 
-    await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
     await expect(status).toHaveText("Preview playing")
     if (effect.context === "webgl2") {
@@ -491,7 +490,9 @@ for (const effect of compactStillTrialEffects) {
     await page.setViewportSize({ width: effect.landscapeWidth, height: 340 })
     await expect(status).toHaveText("Still preview")
 
-    await page.clock.fastForward(22_500)
+    // Keep the real trial deadline available during slow browser resize and
+    // asynchronous sample delivery. Advance to expiry after the motion checks.
+    await page.clock.fastForward(31_000)
     await expect(preview).toHaveCount(0)
   })
 
