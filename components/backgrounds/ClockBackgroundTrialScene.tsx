@@ -48,9 +48,10 @@ export function ClockBackgroundTrialScene({
     deadline: number | null
   }>({ presentation: "loading", deadline: null })
   const nativeAppMode = useNativeAppMode()
-  // Let the authored CSS start the preview and its deadline. The optional
-  // Bubbles canvas can take over afterward without owning trial readiness.
-  const bubblesClockWebGL = !nativeAppMode && background.id === "massage-lab-bubble" && presentation === "playing"
+  // Start the deadline from the authored renderer. An optional website
+  // compositor can take over afterward without owning trial readiness.
+  const websiteClockWebGL = !nativeAppMode && presentation === "playing"
+    && (background.id === "massage-lab-bubble" || background.id === "massage-lab-hole")
   const endButton = useRef<HTMLButtonElement>(null)
   const [colorPickerPortal, setColorPickerPortal] = useState<HTMLDivElement | null>(null)
   const options = clockTrialOptions[background.id]
@@ -125,7 +126,7 @@ export function ClockBackgroundTrialScene({
             selectedId={background.id}
             access={TRIAL_RENDER_ACCESS}
             category="clock"
-            bubblesClockWebGL={bubblesClockWebGL}
+            websiteClockWebGL={websiteClockWebGL}
             className="absolute inset-0"
             testId="clock-trial-background"
             onClockTrialPresentation={handlePresentation}

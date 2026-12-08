@@ -10,7 +10,7 @@ import {
 } from "@/lib/static-gradient-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
-import type { DescentCompositorMode } from "./descent-compositor"
+import type { DescentCompositor, DescentCompositorMode } from "./descent-compositor"
 import type { DescentWireScene } from "./descent-instanced-wire"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
@@ -141,6 +141,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   starlightClockWebGL?: boolean
   /** Clock can opt into the authored-default Bubbles GPU comparison. */
   bubblesClockWebGL?: boolean
+  /** Optional Clock-only Descent composition after normal rendering is available. */
+  descentClockCompositor?: DescentCompositorMode
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */
@@ -2960,14 +2962,22 @@ export function MassageLabHoleBackground({
   legacyTimingForComparison = false,
   descentClockCompositor,
   reduceMotion,
-}: BackgroundEffectProps & { legacyTimingForComparison?: boolean; descentClockCompositor?: DescentCompositorMode }) {
+}: BackgroundEffectProps & { legacyTimingForComparison?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const glowRef = useRef<HTMLSpanElement | null>(null)
   const compositorEnabled = useRef<DescentCompositorMode | undefined>(undefined)
-  // Changing the opt-in does not reset the running Canvas simulation.
+  const compositorFailed = useRef<DescentCompositorMode | undefined>(undefined)
+  const explicitMotionPaused = useRef(false)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+  // Update the scheduler and opt-in without rebuilding the saved simulation.
   useEffect(() => {
-    compositorEnabled.current = reduceMotion ? undefined : descentClockCompositor
+    compositorEnabled.current = descentClockCompositor
+    const paused = Boolean(reduceMotion)
+    if (explicitMotionPaused.current !== paused) {
+      explicitMotionPaused.current = paused
+      reconcileMotion.current?.()
+    }
   }, [descentClockCompositor, reduceMotion])
   const resolved = resolveMassageLabHoleOptions(massageLabHole)
   const particleColorTriplet = hexToRgbTriplet(resolved.particleColor)
@@ -3005,12 +3015,12 @@ export function MassageLabHoleBackground({
     let lastFrameTime: number | undefined
     let particleFrameFraction = 0
     let resizeRetryFrame = 0
-    let compositor: Awaited<ReturnType<typeof import("./descent-compositor").createDescentCompositor>> = null
+    let compositor: DescentCompositor | null = null
     let compositorRequest: AbortController | null = null
     let compositorAnimation: Animation | undefined
     let compositorMode: DescentCompositorMode | undefined
-    let compositorFailed: DescentCompositorMode | undefined
     let compositorGeometry = ""
+    let rejectedGeometry: string | undefined
     let startDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
     let endDisc: MassageLabHoleDisc = { p: 1, x: 0, y: 0, w: 0, h: 0 }
     let clipDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
@@ -3287,14 +3297,14 @@ export function MassageLabHoleBackground({
 
     const drawFrame = (elapsedFrames: number, drawAuthored = true) => {
       if (canvasWidth <= 0 || canvasHeight <= 0) {
-        return
+        return false
       }
 
       if (elapsedFrames > 0) {
         moveDiscs(elapsedFrames)
         advanceParticles(elapsedFrames)
       }
-      if (!drawAuthored) return
+      if (!drawAuthored || context.isContextLost?.()) return false
 
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.clearRect(0, 0, canvas.width, canvas.height)
@@ -3304,6 +3314,13 @@ export function MassageLabHoleBackground({
       drawLines()
       drawParticles()
       context.restore()
+      if (context.isContextLost?.()) return false
+      // The host can continue a trial only after the same scene draws a Canvas fallback.
+      if (container.dataset.activeRenderer && !compositor?.canvas.isConnected
+        && container.dataset.activeRenderer !== "canvas-2d") {
+        container.dataset.activeRenderer = "canvas-2d"
+      }
+      return true
     }
 
     const readWire = (): DescentWireScene => {
@@ -3326,15 +3343,22 @@ export function MassageLabHoleBackground({
     }
 
     const failCompositor = () => {
-      compositorFailed = compositorMode
-      const refreshCanvas = compositorMode === "instanced" && compositor?.canvas.isConnected
+      compositorFailed.current = compositorMode
+      const refreshCanvas = compositor?.canvas.isConnected
       stopCompositor()
-      // GPU frames kept the simulation current, so redraw its latest state without advancing time.
-      if (refreshCanvas) drawFrame(0)
+      // The simulation is current. A failed redraw leaves the previous marker
+      // unconfirmed, so the host can still handle a terminal loss.
+      if (refreshCanvas) {
+        try {
+          drawFrame(0)
+        } catch {
+          // Canvas failed to render the current state.
+        }
+      }
     }
 
     const composeFrame = (mode: DescentCompositorMode | undefined) => {
-      if (!mode || compositorFailed === mode || !linesCanvas) return
+      if (!mode || compositorFailed.current === mode || rejectedGeometry === compositorGeometry || !linesCanvas) return
       if (compositor) {
         const time = compositorAnimation?.currentTime
         if (typeof time !== "number" || !Number.isFinite(time)) return
@@ -3342,7 +3366,9 @@ export function MassageLabHoleBackground({
           compositor.draw(time)
           if (!compositor.canvas.isConnected) {
             compositor.canvas.className = styles.holeComposite
+            compositor.canvas.dataset.webglContextFallback = "canvas-2d"
             container.append(compositor.canvas)
+            container.dataset.activeRenderer = mode === "instanced" ? "canvas-2d-webgl-instanced" : "canvas-2d-webgl-composite"
             container.dataset.descentCompositeActive = ""
           }
         } catch {
@@ -3368,7 +3394,12 @@ export function MassageLabHoleBackground({
         }, mode === "instanced" ? { mode, readWire } : { mode })
       )).then((created) => {
         if (request.signal.aborted) {
-          created?.dispose()
+          if (created && created !== "unsupported-size") created.dispose()
+        } else if (created === "unsupported-size") {
+          // The renderer can retry after a change to the viewport or backing scale.
+          rejectedGeometry = compositorGeometry
+          container.dataset.descentCompositeLimit = "geometry"
+          stopCompositor()
         } else if (created) {
           compositor = created
           compositorAnimation = animation
@@ -3386,8 +3417,12 @@ export function MassageLabHoleBackground({
       const height = Math.floor(bounds.height)
 
       const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
-      if (compositorRequest && nextGeometry !== compositorGeometry) stopCompositor()
-      compositorGeometry = nextGeometry
+      if (nextGeometry !== compositorGeometry) {
+        if (compositorRequest) stopCompositor()
+        rejectedGeometry = undefined
+        delete container.dataset.descentCompositeLimit
+        compositorGeometry = nextGeometry
+      }
       if (width <= 0 || height <= 0) {
         return false
       }
@@ -3400,9 +3435,9 @@ export function MassageLabHoleBackground({
       rebuildScene()
       lastFrameTime = undefined
       particleFrameFraction = 0
-      drawFrame(0)
+      const paintedCanvas = drawFrame(0)
       // The ring field depends on the rasterized line layer.
-      if (onRenderReadyChange && !reportedReady && linesCanvas) {
+      if (onRenderReadyChange && !reportedReady && linesCanvas && paintedCanvas) {
         reportedReady = true
         onRenderReadyChange(true)
       }
@@ -3445,6 +3480,7 @@ export function MassageLabHoleBackground({
 
     const stopAnimation = () => {
       shouldRun = false
+      lastFrameTime = undefined
       stopCompositor()
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -3465,7 +3501,7 @@ export function MassageLabHoleBackground({
       }
 
       shouldRun = true
-      if (!resizeCanvas()) {
+      if ((canvasWidth <= 0 || canvasHeight <= 0) && !resizeCanvas()) {
         requestResizeRetry()
         return
       }
@@ -3475,7 +3511,7 @@ export function MassageLabHoleBackground({
 
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
-        prefersReducedMotion: reducedMotionQuery.matches,
+        prefersReducedMotion: explicitMotionPaused.current || reducedMotionQuery.matches,
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -3500,10 +3536,14 @@ export function MassageLabHoleBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
+      reconcileMotion.current = null
       stopAnimation()
+      delete container.dataset.activeRenderer
+      delete container.dataset.descentCompositeLimit
       if (reportedReady) onRenderReadyChange?.(false)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -3527,6 +3567,7 @@ export function MassageLabHoleBackground({
       ref={containerRef}
       className={cn(styles.effectLayer, styles.massageLabHole, className)}
       style={style}
+      data-descent-motion-paused={reduceMotion ? "" : undefined}
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className={styles.massageLabHoleCanvas} />

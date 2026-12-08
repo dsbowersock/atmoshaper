@@ -589,7 +589,7 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     const surface = scene.locator(`[data-descent-composite-surface="${renderer}"]`)
     const wire = scene.locator('canvas[class*="massageLabHoleCanvas"]')
     const width = () => wire.evaluate((canvas: HTMLCanvasElement) => canvas.width)
-    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(scene.locator(":scope > [data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
     const originalWidth = await width()
     expect(originalWidth).toBeGreaterThan(0)
     await expect(wire).toHaveCSS("visibility", "visible")
@@ -599,6 +599,27 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     await expect(surface).toHaveCount(1)
     await expect(wire).toHaveCSS("visibility", "hidden")
     expect(await width()).toBe(originalWidth)
+
+    if (renderer === "instanced") {
+      const controls = scene.locator(":scope > [data-active-renderer]")
+      const glow = scene.locator('[class*="holeGlow"]')
+      const requestPause = (paused: boolean) => controls.evaluate((element, value) => {
+        element.dataset.backgroundMotion = value ? "paused" : "playing"
+      }, paused)
+      await requestPause(true)
+      await expect(surface).toHaveCount(0)
+      await expect(wire).toHaveCSS("visibility", "visible")
+      await expect(glow).toHaveCSS("animation-play-state", "paused")
+      const paused = await wire.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+      await page.evaluate(() => new Promise<void>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      }))
+      expect(await wire.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())).toBe(paused)
+      await requestPause(false)
+      await expect(glow).toHaveCSS("animation-play-state", "running")
+      await expect(surface).toHaveCount(1)
+      expect(await width()).toBe(originalWidth)
+    }
 
     await page.setViewportSize({ width: 560, height: 320 })
     await expect.poll(width).toBeGreaterThan(originalWidth)
@@ -626,7 +647,7 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     await expect(surface).toHaveCount(0)
     await expect(wire).toHaveCSS("visibility", "visible")
     expect(await width()).toBe(resizedWidth)
-    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await expect(scene.locator(":scope > [data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
     await setHidden(true)
     await setHidden(false)
     await expect(wire).toHaveCSS("visibility", "visible")
@@ -656,4 +677,27 @@ testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable
   await expect(scene.locator('[class*="massageLabHoleCanvas"]')).toHaveCSS("visibility", "visible")
   await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
   await expect(scene.locator("[data-descent-composite-surface]")).toHaveCount(0)
+})
+
+testWithWebGL.describe("Descent output size limit", () => {
+  testWithWebGL.use({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 })
+
+  testWithWebGL("Descent instanced retries a smaller viewport without remounting Canvas", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.goto(`${route}?effect=massage-lab-hole&variant=gpu-instanced`)
+    const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
+    const wire = scene.locator('[class*="massageLabHoleCanvas"]')
+    const surface = scene.locator('[data-descent-composite-surface="instanced"]')
+    await expect(scene.locator("[data-descent-composite-limit]"))
+      .toHaveAttribute("data-descent-composite-limit", "geometry")
+    await expect(surface).toHaveCount(0)
+    await expect(wire).toHaveCSS("visibility", "visible")
+    await wire.evaluate(element => { element.dataset.descentResizeProbe = "original" })
+
+    await page.setViewportSize({ width: 720, height: 480 })
+    await expect(surface).toBeVisible()
+    await expect(scene.locator("[data-descent-composite-limit]")).toHaveCount(0)
+    await expect(wire).toHaveAttribute("data-descent-resize-probe", "original")
+    expect(await surface.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height])).toEqual([1440, 960])
+  })
 })

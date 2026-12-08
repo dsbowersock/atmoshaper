@@ -2289,6 +2289,10 @@
   animation: mlMassageLabHoleGlow 5.6s linear infinite;
 }
 
+.massageLabHole[data-descent-motion-paused] > .holeGlow {
+  animation-play-state: paused;
+}
+
 .holeScanlines {
   position: absolute;
   inset: 0;

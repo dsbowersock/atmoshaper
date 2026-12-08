@@ -16,7 +16,7 @@ const MAX_ATLAS_PIXELS = 2_000_000
 
 type Rgb = readonly [number, number, number]
 
-interface DescentCompositor {
+export interface DescentCompositor {
   canvas: HTMLCanvasElement
   draw: (animationTime: number) => void
   dispose: () => void
@@ -53,7 +53,7 @@ async function buildGlowAtlas(
   particleColor: Rgb,
   maxTextureSize: number,
   signal: AbortSignal,
-): Promise<GlowAtlas | null> {
+): Promise<GlowAtlas | "unsupported-size" | null> {
   const pad = GLOW_BLUR * 3
   const top = glow.top - root.top
   const paddedWidth = glow.width + pad * 2
@@ -68,7 +68,7 @@ async function buildGlowAtlas(
   const atlasHeight = strideY * Math.ceil((GLOW_STEPS + 1) / columns)
 
   if (width <= 0 || height <= 0 || atlasWidth > maxTextureSize || atlasHeight > maxTextureSize
-    || atlasWidth * atlasHeight > MAX_ATLAS_PIXELS) return null
+    || atlasWidth * atlasHeight > MAX_ATLAS_PIXELS) return "unsupported-size"
 
   const scratch = document.createElement("canvas")
   const blurred = document.createElement("canvas")
@@ -210,10 +210,11 @@ export async function createDescentCompositor(
   signal: AbortSignal,
   onContextLost: () => void,
   source: DescentCompositorSource = { mode: "canvas-upload" },
-): Promise<DescentCompositor | null> {
+): Promise<DescentCompositor | "unsupported-size" | null> {
   const width = Math.round(root.width * window.devicePixelRatio)
   const height = Math.round(root.height * window.devicePixelRatio)
-  if (signal.aborted || !width || !height || !glow.width || !glow.height || width * height > MAX_OUTPUT_PIXELS) return null
+  if (signal.aborted) return null
+  if (!width || !height || !glow.width || !glow.height || width * height > MAX_OUTPUT_PIXELS) return "unsupported-size"
 
   const canvas = document.createElement("canvas")
   canvas.width = width
@@ -268,13 +269,14 @@ export async function createDescentCompositor(
     const maxTextureSize: number = gl.getParameter(gl.MAX_TEXTURE_SIZE)
     if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height
       || Math.max(width, height, main.width, main.height) > maxTextureSize) {
+      const lost = gl.isContextLost()
       dispose()
-      return null
+      return lost ? null : "unsupported-size"
     }
     const atlas = await buildGlowAtlas(root, glow, particleColor, maxTextureSize, signal)
-    if (!atlas) {
+    if (!atlas || atlas === "unsupported-size") {
       dispose()
-      return null
+      return atlas
     }
     try {
       if (signal.aborted || gl.isContextLost()) {

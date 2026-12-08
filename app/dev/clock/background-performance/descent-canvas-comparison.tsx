@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { DescentCompositorMode } from "@/components/backgrounds/effects/descent-compositor"
@@ -13,6 +13,16 @@ export function DescentCanvasComparison({ options, legacyTiming, compositor }: {
   compositor?: DescentCompositorMode
 }) {
   const root = useRef<HTMLDivElement>(null)
+  const [motionPaused, setMotionPaused] = useState(false)
+  useEffect(() => {
+    const element = root.current
+    if (!element) return
+    const sync = () => setMotionPaused(element.dataset.backgroundMotion === "paused")
+    const observer = new MutationObserver(sync)
+    observer.observe(element, { attributes: true, attributeFilter: ["data-background-motion"] })
+    sync()
+    return () => observer.disconnect()
+  }, [])
   const reportReady = useCallback((ready: boolean) => {
     if (root.current) root.current.dataset.activeRenderer = ready ? "canvas-2d" : "unavailable"
   }, [])
@@ -23,6 +33,7 @@ export function DescentCanvasComparison({ options, legacyTiming, compositor }: {
         legacyTimingForComparison={legacyTiming}
         massageLabHole={options}
         onRenderReadyChange={reportReady}
+        reduceMotion={motionPaused}
       />
     </div>
   )

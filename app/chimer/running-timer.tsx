@@ -256,7 +256,7 @@ export interface ImmersiveDisplayMode {
 interface RunningTimerProps {
   mode: ImmersiveDisplayMode
   /** Only the website Clock screen opts its main display into the GPU candidate. */
-  bubblesClockWebGL?: boolean
+  websiteClockWebGL?: boolean
   compareLiveClockPicker?: boolean
   nativeBackgroundPanelRequest?: number
   consumeNativeBackgroundPanelRequest?: (request: number) => boolean
@@ -935,7 +935,7 @@ interface RunningTimerProps {
 
 export function RunningTimer({
   mode,
-  bubblesClockWebGL = false,
+  websiteClockWebGL = false,
   compareLiveClockPicker = false,
   nativeBackgroundPanelRequest,
   consumeNativeBackgroundPanelRequest,
@@ -12757,7 +12757,7 @@ export function RunningTimer({
           motionEnabled={movingBackgroundEnabled}
           access={effectiveBackgroundAccess}
           category={backgroundCategory}
-          bubblesClockWebGL={isClockMode && bubblesClockWebGL}
+          websiteClockWebGL={isClockMode && websiteClockWebGL}
           backgroundPalette={effectiveBackgroundPalette}
           staticGradient={effectiveStaticGradientOptions}
           {...effectiveDnaTwistedCubesHostProps}

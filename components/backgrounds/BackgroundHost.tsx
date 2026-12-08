@@ -65,7 +65,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -88,6 +88,8 @@ interface BackgroundHostProps extends Omit<
   motionEnabled?: boolean
   /** Records guarded review intent without bypassing pause or reduced motion. */
   forceEffectMount?: boolean
+  /** Enables eligible website Clock renderer upgrades after the selected background resolves. */
+  websiteClockWebGL?: boolean
   /**
    * Development-only review aid that bypasses ambient reduced-motion settings
    * while preserving an explicit `motionEnabled={false}` pause. Production
@@ -120,7 +122,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     access,
     category,
     backgroundPalette,
-    bubblesClockWebGL = false,
+    websiteClockWebGL = false,
     className,
     style,
     motionEnabled = true,
@@ -713,7 +715,10 @@ export function BackgroundHost(props: BackgroundHostProps) {
           enableRoamingSweepCanvas={category === "clock" && entry.id === "massage-lab-background-beams"}
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
           starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
-          bubblesClockWebGL={bubblesClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
+          bubblesClockWebGL={websiteClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
+          descentClockCompositor={
+            websiteClockWebGL && category === "clock" && entry.id === "massage-lab-hole" ? "instanced" : undefined
+          }
           {...(requiresRendererReadiness
             ? {
                 onRenderReadyChange: handleRenderReadyChange,

@@ -800,9 +800,9 @@ test("guest Clock trial starts on request and restores the previous selection af
   expect(restoredPreferences).toEqual(savedPreferences)
 })
 
-const starlightTrial = test.extend({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } })
+const webglTrial = test.extend({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } })
 
-starlightTrial.describe("Starlight Clock trial context recovery", () => {
+webglTrial.describe("Starlight Clock trial context recovery", () => {
 
   async function openStarlightTrial(page: Page) {
     await page.setViewportSize({ width: 760, height: 480 })
@@ -847,8 +847,8 @@ starlightTrial.describe("Starlight Clock trial context recovery", () => {
     return { preview, status, renderer, webgl, scene, panel, selected, saved, savedBeforeTrial, backgroundControl }
   }
 
-  starlightTrial("keeps Starlight's themed Canvas pixels, selection, controls, and original expiry after WebGL loss", async ({ page }) => {
-    starlightTrial.setTimeout(90_000)
+  webglTrial("keeps Starlight's themed Canvas pixels, selection, controls, and original expiry after WebGL loss", async ({ page }) => {
+    webglTrial.setTimeout(90_000)
     const { preview, status, renderer, webgl, scene, panel, selected, saved, savedBeforeTrial, backgroundControl } =
       await openStarlightTrial(page)
     const theme = preview.getByRole("button", { name: "Theme color picker" })
@@ -893,8 +893,8 @@ starlightTrial.describe("Starlight Clock trial context recovery", () => {
   })
 
   for (const unrecoverable of ["unconfirmed WebGL loss", "explicit Canvas loss"]) {
-    starlightTrial(`keeps Starlight trial failure terminal after ${unrecoverable}`, async ({ page }) => {
-      starlightTrial.setTimeout(90_000)
+    webglTrial(`keeps Starlight trial failure terminal after ${unrecoverable}`, async ({ page }) => {
+      webglTrial.setTimeout(90_000)
       const { preview, status, renderer, webgl } = await openStarlightTrial(page)
       if (unrecoverable === "unconfirmed WebGL loss") {
         await webgl.evaluate(canvas => {
@@ -911,6 +911,116 @@ starlightTrial.describe("Starlight Clock trial context recovery", () => {
       await expect(status).toHaveText("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
       await expect(preview.getByRole("button", { name: "Theme color picker" })).toHaveCount(0)
+    })
+  }
+})
+
+webglTrial.describe("Descent website trial recovery", () => {
+  async function openDescentTrial(page: Page) {
+    await page.setViewportSize({ width: 760, height: 480 })
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    const pauseClock = await installControlledTrialClock(page)
+    await installGuestFixture(page)
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const host = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-hole"]')
+        if (host?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+          document.documentElement.dataset.descentFirstPlayingAt = String(Date.now())
+          document.documentElement.dataset.descentFirstPlayingBackend =
+            host.querySelector("[data-descent-composite-surface]") ? "webgl" : "canvas"
+          observer.disconnect()
+        }
+      })
+      observer.observe(document, { subtree: true, childList: true, characterData: true })
+    })
+    await openClockBackground(page)
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    const solid = await centerPremium(page, "solid-color")
+    await accessCard(solid).getByRole("button", { name: /^(Select|Selected) Solid Color background$/ }).click()
+    const selected = page.getByTestId("chimer-premium-background")
+    await expect(selected).toHaveAttribute("data-background-id", "solid-color")
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("massagelab-chimer-settings") ?? "null"))
+    const savedBeforeTrial = await saved()
+    const backgroundControl = page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true })
+    await backgroundControl.click()
+    await centerPremium(page, "massage-lab-hole")
+    await panel.getByRole("button", { name: "Unlock Descent background" }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Descent", exact: true })
+    await pauseClock()
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: "Preview Descent", exact: true })
+    const status = preview.getByRole("status")
+    const renderer = preview.getByTestId("clock-trial-background")
+    const webgl = renderer.locator('[data-descent-composite-surface="instanced"]')
+    const canvas = renderer.locator('canvas[class*="massageLabHoleCanvas"]')
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await expect(page.locator("html")).toHaveAttribute("data-descent-first-playing-backend", "canvas")
+    await pollTrialWithClock(page, () => webgl.count()).toBe(1)
+    await expect(webgl).toHaveAttribute("data-webgl-context-fallback", "canvas-2d")
+    await expect(canvas).not.toHaveAttribute("data-webgl-context-fallback", /.+/)
+    return { preview, status, renderer, webgl, canvas, panel, selected, saved, savedBeforeTrial, backgroundControl }
+  }
+
+  webglTrial("starts Descent on Canvas and keeps the themed trial and its deadline after WebGL loss", async ({ page }) => {
+    webglTrial.setTimeout(90_000)
+    const { preview, status, renderer, webgl, canvas, panel, selected, saved, savedBeforeTrial, backgroundControl } =
+      await openDescentTrial(page)
+    const currentRenderer = () => renderer.evaluate(element =>
+      element.querySelector("[data-active-renderer]")?.getAttribute("data-active-renderer") ?? null)
+    const theme = preview.getByRole("button", { name: "Theme color picker" })
+    await theme.click()
+    await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#FF55BB")
+    await preview.getByRole("button", { name: "Close color picker" }).click()
+    await expect(theme).toHaveText("#ff55bb")
+    await pollTrialWithClock(page, currentRenderer).toBe("canvas-2d-webgl-instanced")
+
+    await page.clock.fastForward(20_000)
+    await webgl.evaluate((element: HTMLCanvasElement) => {
+      const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
+      if (!extension) throw new Error("Missing Descent WebGL context loss extension")
+      extension.loseContext()
+    })
+    await pollTrialWithClock(page, currentRenderer).toBe("canvas-2d")
+    await expect(webgl).toHaveCount(0)
+    await expect(status).toHaveText("Preview playing")
+    await expect(theme).toHaveText("#ff55bb")
+    expect(await canvas.evaluate((element: HTMLCanvasElement) => element.getContext("2d")
+      ?.getImageData(0, 0, element.width, element.height).data
+      .some((channel, index) => index % 4 === 3 && channel > 0))).toBe(true)
+
+    const remaining = await page.evaluate(() =>
+      Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())
+    expect(remaining).toBeGreaterThan(0)
+    await page.clock.fastForward(remaining)
+    await expect(status).toHaveText("Preview playing")
+    await page.clock.fastForward(1_250)
+    await expect(preview).toHaveCount(0)
+    await expect(selected).toHaveAttribute("data-background-id", "solid-color")
+    expect(await saved()).toEqual(savedBeforeTrial)
+    await page.clock.resume()
+    await backgroundControl.click()
+    await centerPremium(page, "massage-lab-hole")
+    await expect(panel.getByRole("button", { name: "Unlock Descent background" })).toBeEnabled()
+  })
+
+  for (const loss of ["unconfirmed WebGL loss", "explicit Canvas loss"]) {
+    webglTrial(`keeps Descent trial failure terminal after ${loss}`, async ({ page }) => {
+      webglTrial.setTimeout(90_000)
+      const { status, renderer, webgl, canvas } = await openDescentTrial(page)
+      if (loss === "unconfirmed WebGL loss") {
+        await webgl.evaluate(element => {
+          element.closest('[data-testid="clock-trial-background"]')?.addEventListener(
+            "webglcontextlost", event => event.stopPropagation(), { capture: true, once: true },
+          )
+          element.dispatchEvent(new Event("webglcontextlost"))
+        })
+        await page.clock.runFor(100)
+      } else {
+        await canvas.dispatchEvent("contextlost")
+      }
+      await expect(status).toHaveText("Live preview unavailable")
+      await expect(renderer).toHaveCount(0)
     })
   }
 })
