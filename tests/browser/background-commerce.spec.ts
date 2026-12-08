@@ -514,42 +514,74 @@ for (const effect of compactStillTrialEffects) {
   })
 }
 
-test("Electric Mist Clock trial requires visible pixels after a successful submission", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 640 })
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
-  await installGuestFixture(page)
-  await page.addInitScript(() => {
-    const original = WebGLRenderingContext.prototype.drawArrays
-    let matched = 0
-    Object.assign(window, { emptyElectricMistDraws: () => matched })
-    WebGLRenderingContext.prototype.drawArrays = function (this: WebGLRenderingContext, ...args) {
-      if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
-        matched += 1
-        return
+for (const blankFrame of [false, true]) {
+  test(`Electric Mist Clock trial verifies ${blankFrame ? "blank" : "visible"} pixels in the compiled worker`, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 640 })
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.clock.install()
+    await installGuestFixture(page)
+    await page.addInitScript((blank) => {
+      const original = WebGLRenderingContext.prototype.drawArrays
+      const samples: Array<{ url: string; visible: boolean }> = []
+      const NativeWorker = window.Worker
+      let matched = 0
+      Object.assign(window, {
+        electricMistFrameProbe: () => ({ matched, samples }),
+        Worker: class extends NativeWorker {
+          constructor(source: string | URL, options?: WorkerOptions) {
+            super(source, options)
+            this.addEventListener("message", (event: MessageEvent<unknown>) => {
+              if (typeof event.data === "boolean") {
+                samples.push({ url: new URL(source, location.href).href, visible: event.data })
+              }
+            })
+          }
+        },
+      })
+      WebGLRenderingContext.prototype.drawArrays = function (this: WebGLRenderingContext, ...args) {
+        if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+          matched += 1
+          if (blank) return
+        }
+        return Reflect.apply(original, this, args)
       }
-      return Reflect.apply(original, this, args)
+    }, blankFrame)
+
+    await openClockBackground(page, "/clock?panel=background")
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    await centerPremium(page, "massage-lab-electric-mist")
+    await panel.getByRole("button", { name: "Unlock Electric Mist background", exact: true }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Electric Mist", exact: true })
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: "Preview Electric Mist", exact: true })
+    const status = preview.getByRole("status")
+    const probe = () => page.evaluate(() => Reflect.get(window, "electricMistFrameProbe")()
+      as { matched: number; samples: Array<{ url: string; visible: boolean }> })
+    await expect.poll(async () => (await probe()).matched).toBeGreaterThan(0)
+    await expect.poll(async () => (await probe()).samples.some(sample => sample.visible === !blankFrame), {
+      timeout: 12_000,
+    }).toBe(true)
+    const { samples } = await probe()
+    expect(samples.every(({ url }) => {
+      const asset = new URL(url)
+      return asset.origin === new URL(page.url()).origin && asset.pathname.startsWith("/_next/")
+    })).toBe(true)
+
+    if (blankFrame) {
+      await expect(status).toHaveText("Loading preview…")
+      await page.clock.fastForward(16_000)
+      await expect(status).toHaveText("Live preview unavailable")
+      await page.clock.fastForward(31_000)
+      await expect(status).toHaveText("Live preview unavailable")
+      await preview.getByRole("button", { name: "End preview" }).click()
+    } else {
+      await expect(status).toHaveText("Preview playing")
+      await page.clock.fastForward(31_000)
     }
+    await expect(preview).toHaveCount(0)
   })
-
-  await openClockBackground(page, "/clock?panel=background")
-  const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, "massage-lab-electric-mist")
-  await panel.getByRole("button", { name: "Unlock Electric Mist background", exact: true }).click()
-  const acquisition = page.getByRole("dialog", { name: "Unlock Electric Mist", exact: true })
-  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
-
-  const preview = page.getByRole("dialog", { name: "Preview Electric Mist", exact: true })
-  const status = preview.getByRole("status")
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, "emptyElectricMistDraws")())).toBeGreaterThan(0)
-  await expect(status).toHaveText("Loading preview…")
-  await page.clock.fastForward(16_000)
-  await expect(status).toHaveText("Live preview unavailable")
-  await page.clock.fastForward(31_000)
-  await expect(status).toHaveText("Live preview unavailable")
-  await preview.getByRole("button", { name: "End preview" }).click()
-  await expect(preview).toHaveCount(0)
-})
+}
 
 function accessCard(slide: Awaited<ReturnType<typeof centerPremium>>) {
   return slide
