@@ -257,9 +257,10 @@ export default function MassageLabLightRaysBackground({
       context.uniform2f(resources.uniforms.resolution, canvas.width, canvas.height)
       context.uniform2f(resources.uniforms.mousePosition, mouseCurrent.x, mouseCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn()
+      const willAnimate = animate && shouldContinueAnimating(options)
+      readiness?.drawn(willAnimate ? undefined : () => drawFrame(performance.now(), false))
 
-      return animate && shouldContinueAnimating(options)
+      return willAnimate
     }
 
     const resizeCanvas = () => {

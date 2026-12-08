@@ -519,6 +519,59 @@ for (const effect of compactStillTrialEffects) {
   })
 }
 
+test("reduced-motion Soapfilm Clock trial resamples its final fullscreen size", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 760, height: 640 })
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
+    })
+    const createBitmap = window.createImageBitmap
+    const widths: number[] = []
+    let releaseFirst: (() => void) | undefined
+    Object.assign(window, {
+      soapfilmTrialSamples: () => widths,
+      releaseSoapfilmTrialSample: () => releaseFirst?.(),
+    })
+    window.createImageBitmap = (...args: unknown[]) => {
+      const [image] = args
+      const bitmap = Reflect.apply(createBitmap, window, args) as Promise<ImageBitmap>
+      if (!(image instanceof HTMLCanvasElement) || !image.closest('[data-testid="clock-trial-background"]')) {
+        return bitmap
+      }
+      widths.push(image.width)
+      if (widths.length > 1) return bitmap
+      // Keep a real bitmap from the opening backing size pending during resize.
+      return new Promise<void>(resolve => { releaseFirst = resolve }).then(() => bitmap)
+    }
+  })
+
+  await openClockBackground(page, "/clock?panel=background")
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-iridescence")
+  await panel.getByRole("button", { name: "Unlock Soapfilm background", exact: true }).click()
+  await page.getByRole("dialog", { name: "Unlock Soapfilm", exact: true })
+    .getByRole("button", { name: "Try fullscreen preview" }).click()
+  const preview = page.getByRole("dialog", { name: "Preview Soapfilm", exact: true })
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  const status = preview.getByRole("status")
+  const widths = () => page.evaluate(() => Reflect.get(window, "soapfilmTrialSamples")() as number[])
+  await expect.poll(async () => (await widths()).length).toBe(1)
+  const [openingWidth] = await widths()
+
+  await page.setViewportSize({ width: 920, height: 720 })
+  await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(openingWidth)
+  const finalWidth = await canvas.evaluate(node => (node as HTMLCanvasElement).width)
+  await expect(status).toHaveText("Loading preview…")
+  await page.evaluate(() => Reflect.get(window, "releaseSoapfilmTrialSample")())
+  await expect.poll(widths).toContain(finalWidth)
+  await expect(status).toHaveText("Still preview")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
+
 for (const blankFrame of [false, true]) {
   test(`Electric Glow Clock trial verifies ${blankFrame ? "blank" : "visible"} pixels in the compiled worker`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 640 })
