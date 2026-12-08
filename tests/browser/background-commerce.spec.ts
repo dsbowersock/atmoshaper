@@ -885,6 +885,8 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   const recoveryWidths = (await readProbe()).copied.slice(firstWidths.length)
   expect(recoveryWidths.length).toBeGreaterThan(0)
   expect(recoveryWidths.every(width => width > firstWidths[0])).toBe(true)
+  // Leave time paused so Playwright cannot wait into a wrongly restarted deadline.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
   await page.clock.fastForward(22_500)
   await expect(preview).toHaveCount(0)
 })

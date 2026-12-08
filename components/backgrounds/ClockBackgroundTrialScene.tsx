@@ -1,6 +1,6 @@
 "use client"
 
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { BackgroundHost, type ClockTrialPresentation } from "@/components/backgrounds/BackgroundHost"
 import type { BackgroundDefinition, BackgroundAccessSnapshot } from "@/components/backgrounds/backgroundRegistry"
 import { ClockBackgroundTrialFace } from "@/components/backgrounds/ClockBackgroundTrialFace"
@@ -54,9 +54,12 @@ export function ClockBackgroundTrialScene({
   const [primaryColor, setPrimaryColor] = useState<string | null>(null)
   const paletteAdapter = background.paletteAdapter
   const canTryColor = paletteAdapter?.status === "supported" && paletteAdapter.supportsHarmony
-  const backgroundPalette = canTryColor && primaryColor
-    ? { palette: { ...DEFAULT_BACKGROUND_PALETTE_STATE, mode: "harmony", primaryColor }, mapping: {} }
-    : null
+  // Clock ticks and readiness changes must not rebuild a preview whose tint is unchanged.
+  const backgroundPalette = useMemo(() => (
+    canTryColor && primaryColor
+      ? { palette: { ...DEFAULT_BACKGROUND_PALETTE_STATE, mode: "harmony", primaryColor }, mapping: {} }
+      : null
+  ), [canTryColor, primaryColor])
   const controls = options
     ? [
         { ...options.first, value: first, setValue: setFirst },
