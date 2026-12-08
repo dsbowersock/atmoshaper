@@ -1,48 +1,62 @@
-# Contingent Clock Bubbles wide-blur renderer
+# Contingent Clock Bubbles default renderer
 
-Issue #249 under Clock background performance #247. The earlier physical
-compiled Bubbles fixture presented 23.24 frames/s at the end of a demanding
-20-minute Note 8 run. The local half-resolution inner Gaussian reduced the
-median software draw time from 20.71 to 11.65 ms. The short matched Note 8 runs
-were close between the candidate and compiled control, so adoption depends on
-the sustained comparison and the matched visual evidence.
+Issue #249 under Clock background performance #247. The isolated wide-blur
+experiment reduced median software draw time from 20.71 to 11.65 ms.
+The earlier compiled control presented 23.24 frames/s at the end of a
+demanding 20-minute Note 8 run. The wide experiment remains a development
+comparison while custom-profile fidelity is unresolved.
 
-## Candidate scope
+## Optional default path
 
 The shared Bubbles effect accepts the optional `bubblesClockWebGL` prop.
-The development performance page exercises that path through
-`effect=massage-lab-bubble&variant=gpu-bubbles&settings=custom`.
-The existing `variant=candidate` remains available as the unoptimized GPU
-control. Use the authored CSS comparison to establish scene fidelity.
+It can mount WebGL only for Source mode with the canonical five colors,
+speed 1, intensity 1, size 1, blur 40 px and blend strength 18. Existing
+customizations and presets continue to select the authored CSS. The
+candidate evaluates the resolved options, so old saves that resolve to
+the authored defaults follow the same decision as a new selection.
 
-The optional renderer runs above 48 px outer blur. It samples the current
-five live CSS animation transforms, draws the horizontal inner Gaussian
-into a half-resolution destination and completes the vertical pass on the
-same grid. The original raw orb texture feeds the goo composite. CSS still
-owns the underlying backdrop, vignette, animation timing, colors and geometry.
-The GPU shader receives the same resolved colors as the SVG/CSS path.
+The renderer reads the existing five CSS animation transforms. The CSS
+still owns the backdrop, vignette, geometry and animation timing. The
+authored layer stays visible until a successful first draw. The shared
+lifecycle waits while hidden, rebuilds on CSS size changes and stops drawing
+when motion pauses. Resize, fallback and customization preserve the original
+animation objects. Context denial, initial draw failure, context loss,
+unavailable resize observation or an explicit reduced-motion request leave
+or restore CSS. A committed customization restores the original layer before
+the next paint.
 
-The authored layer stays visible while the module loads and gives way only
-after a successful first draw. The shared lifecycle waits while hidden,
-rebuilds on real CSS size changes and stops the frame loop when CSS motion
-pauses. The original animation objects remain attached and retain their phase.
-An explicit reduced-motion request uses CSS. Context denial, initial draw
-failure, context loss and unavailable resize observation leave or restore CSS.
+The development performance page exercises the optional path through
+`effect=massage-lab-bubble&variant=gpu-bubbles&settings=default`. The
+`candidate` variant retains the compiled control and `wide-gaussian`
+selects the separately measured inner Gaussian experiment.
+
+## Visual limits
+
+Seven matched authored-default phases each at DPR 3.5 measured mean absolute
+RGB channel differences of 0.187–0.336 out of 255 in 796 × 384 landscape and
+0.242–0.492 in 390 × 844 portrait. Both maxima were 6/255. All five CSS
+animation times, durations and orbital bounds matched throughout.
+
+With a demanding 80 px blur, 1.8× size and speed and the source palette,
+the wide diagnostic remained inside the compiled control’s visual envelope.
+A separate high-contrast 80 px, minimum-size custom case differed by up to
+23/255 at the Note 8 landscape viewport, concentrated on the left where
+colored orbs intersect. The control and wide experiment agreed within 2/255.
+Both raw-only and outer-blur-only follow-ups reduced the discrepancy to
+under 0.28/255 mean, tracing it to the inner goo composite. High-contrast
+custom settings remain on the authored filter pending parity.
 
 ## Acceptance and handoff
 
-- Compare the original and optional paths on the real Clock, including the
-  highest supported blur and the accepted landscape and portrait profiles.
-  Keep the captured digits, animation identity, phase, palette and durations
-  in the receipt. Check visible motion for 20 minutes, and sample both Chrome
-  and the active Android layer at the end.
-- The two earlier Note 8 right-edge mismatches were greater against its
-  legacy CSS surface than against authored desktop CSS. Match the same
-  pinned phases in the physical candidate and retain an authored reference.
-  Stress palettes already produced larger CSS-to-compiled differences in the
-  experiment. Resolve those before applying the opt-in to all wide-blur
-  custom settings.
-- If the device and visual gates pass, use the existing Clock host path to
-  pass `bubblesClockWebGL` for the resolved Bubbles entry. Repeat local
-  Chromium, native packaging and exact-source review with that bridge.
-  The branch supplies the prop and its fixture while the bridge is pending.
+- The guarded physical runner needs a settled, paired CSS → compiled → CSS
+  comparison on the ordinary Clock using the exact authored defaults,
+  direct digit checks and matched phase captures. A passing short sample
+  permits an extended fullscreen run with both Chrome and active Android
+  presentation samples.
+- Verify portrait and landscape on the relevant devices. Check unchanged
+  digit legibility, actual motion speed, responsiveness and return to CSS
+  on custom settings. Record packaged WebView behavior separately.
+- After the physical and visual gates pass, the normal Clock host can pass
+  `bubblesClockWebGL` for the resolved Bubbles entry. This candidate supplies
+  the optional prop and fixture. The switch requires exact-source review
+  and packaging verification with that bridge.

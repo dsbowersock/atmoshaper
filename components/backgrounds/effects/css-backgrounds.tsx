@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react"
+import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { MovingBackground } from "@/components/moving-background"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import {
@@ -137,7 +137,7 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   equalizerClockCanvas?: boolean
   /** Clock opts into WebGL rays after resolving Starlight access. */
   starlightClockWebGL?: boolean
-  /** Clock can opt into the measured wide-blur Bubbles renderer. */
+  /** Clock can opt into the authored-default Bubbles GPU comparison. */
   bubblesClockWebGL?: boolean
   reduceMotion?: boolean
   compactViewport?: boolean
@@ -2735,11 +2735,14 @@ export function MassageLabBubbleBackground({
   const resolved = resolveMassageLabBubbleOptions(massageLabBubble)
   const [colorOne, colorTwo, colorThree, colorFour, colorFive] = resolved.colors
   const effectRef = useRef<HTMLDivElement>(null)
-  const { blur, blendStrength, intensity, size } = resolved
-  // Orb radii are cached at mount, so size changes rebuild the surface.
-  useEffect(() => {
+  const { blur, blendStrength, intensity } = resolved
+  // Restrict the GPU path to the exact authored scene. Wider custom profiles
+  // can expose blend differences, even with the original Gaussian settings.
+  const acceptsGpu = bubblesClockWebGL && !reduceMotion && isAuthoredBubblesDefault(resolved)
+  // Tear down the GPU frame before the next paint when a customization wins.
+  useLayoutEffect(() => {
     const effect = effectRef.current
-    if (!effect || !bubblesClockWebGL || reduceMotion || blur <= 48) return
+    if (!effect || !acceptsGpu) return
     let current = true
     let stop: (() => void) | undefined
     // Leave the authored layer visible while the optional module loads.
@@ -2750,7 +2753,6 @@ export function MassageLabBubbleBackground({
         blur,
         blendStrength,
         intensity,
-        downsampleWideBlur: true,
       }, renderer => { effect.dataset.activeRenderer = renderer })
     }).catch(() => {
       if (current) effect.dataset.activeRenderer = "css"
@@ -2760,8 +2762,7 @@ export function MassageLabBubbleBackground({
       stop?.()
     }
   }, [
-    bubblesClockWebGL, reduceMotion, blur, blendStrength, intensity, size,
-    colorOne, colorTwo, colorThree, colorFour, colorFive,
+    acceptsGpu, blur, blendStrength, intensity, colorOne, colorTwo, colorThree, colorFour, colorFive,
   ])
   // The compositor magnifies the smaller filtered surface back to its original size.
   // Scale both blur stages and pixel offsets so the visible scene keeps its geometry.
@@ -3987,6 +3988,15 @@ function resolveMassageLabDottedGlowOptions(
     opacity: clampNumber(dottedGlow?.opacity, DEFAULT_MASSAGE_LAB_DOTTED_GLOW.opacity, 0.1, 1),
     glowStrength: clampNumber(dottedGlow?.glowStrength, DEFAULT_MASSAGE_LAB_DOTTED_GLOW.glowStrength, 0, 12),
   }
+}
+
+/** Checks resolved scene values so saved and newly selected defaults behave alike. */
+function isAuthoredBubblesDefault(options: Required<MassageLabBubbleOptions>) {
+  const source = DEFAULT_MASSAGE_LAB_BUBBLE
+  return options.paletteMode === source.paletteMode
+    && options.speed === source.speed && options.intensity === source.intensity && options.size === source.size
+    && options.blur === source.blur && options.blendStrength === source.blendStrength
+    && source.colors.every((color, index) => options.colors[index] === color)
 }
 
 function resolveMassageLabBubbleOptions(

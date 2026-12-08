@@ -87,9 +87,9 @@ export default async function ClockBackgroundPerformancePage({
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
   if (
     variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control"
-    && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays" && variant !== "gpu-bubbles"
+    && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays" && variant !== "gpu-bubbles" && variant !== "wide-gaussian"
   ) notFound()
-  if (variant === "gpu-bubbles" && effect !== "massage-lab-bubble") notFound()
+  if ((variant === "gpu-bubbles" || variant === "wide-gaussian") && effect !== "massage-lab-bubble") notFound()
   if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
   if (
     (variant === "shadow-control" || variant === "gpu-shadows" || variant === "gpu-rays")
@@ -111,9 +111,10 @@ export default async function ClockBackgroundPerformancePage({
       break
     case "massage-lab-bubble": {
       const options = settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined
-      activeRenderer = candidate || variant === "gpu-bubbles" ? undefined : "css"
-      renderer = candidate
-        ? <BubblesGpuComparison options={options} />
+      const wide = variant === "wide-gaussian"
+      activeRenderer = candidate || wide || variant === "gpu-bubbles" ? undefined : "css"
+      renderer = candidate || wide
+        ? <BubblesGpuComparison options={options} downsampleWideBlur={wide} />
         : <MassageLabBubbleBackground
           massageLabBubble={options}
           bubblesClockWebGL={variant === "gpu-bubbles"}

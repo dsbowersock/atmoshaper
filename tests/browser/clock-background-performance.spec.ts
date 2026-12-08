@@ -65,7 +65,9 @@ async function checkBubblesScheduling(page: Page, variant: "candidate" | "gpu-bu
     })
   }, `Bubbles ${variant}`)
 
-  await page.goto(`${route}?effect=massage-lab-bubble&variant=${variant}&settings=custom`)
+  const settings = variant === "gpu-bubbles" ? "default" : "custom"
+  const originalOpacity = settings === "default" ? "1" : "0.6"
+  await page.goto(`${route}?effect=massage-lab-bubble&variant=${variant}&settings=${settings}`)
   const scene = page.getByRole("region", { name: `Bubbles ${variant}` })
   const cssLayer = scene.locator('[class*="bubbleGooLayer"]')
   const canvas = scene.locator("canvas")
@@ -103,7 +105,7 @@ async function checkBubblesScheduling(page: Page, variant: "candidate" | "gpu-bu
   await expect(active).toHaveAttribute("data-active-renderer", "css")
   expect(await expectIdle()).toEqual({ output: 0, scheduled: 0, ran: 0 })
   await expect(canvas).toHaveCount(0)
-  await expect(cssLayer).toHaveCSS("opacity", "0.6")
+  await expect(cssLayer).toHaveCSS("opacity", originalOpacity)
   await setPaused(true)
   await setHidden(false)
   await expect(canvas).toBeVisible()
@@ -172,7 +174,7 @@ async function checkBubblesScheduling(page: Page, variant: "candidate" | "gpu-bu
   })
   await expect(canvas).toHaveCount(0)
   await expect(active).toHaveAttribute("data-active-renderer", "css")
-  await expect(cssLayer).toHaveCSS("opacity", "0.6")
+  await expect(cssLayer).toHaveCSS("opacity", originalOpacity)
   await expectIdle()
 }
 

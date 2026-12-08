@@ -13,7 +13,13 @@ import { observeBubblesGpu } from "@/components/backgrounds/effects/bubbles-gpu"
 const defaultColors = ["#1271FF", "#DD4AFF", "#00DCFF", "#C83232", "#B4B432"]
 
 /** Keeps the live CSS orbs as the motion source and restores them on failure. */
-export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOptions }) {
+export function BubblesGpuComparison({
+  options,
+  downsampleWideBlur = false,
+}: {
+  options?: MassageLabBubbleOptions
+  downsampleWideBlur?: boolean
+}) {
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -26,8 +32,9 @@ export function BubblesGpuComparison({ options }: { options?: MassageLabBubbleOp
       blur: options?.blur ?? 40,
       blendStrength: options?.blendStrength ?? 18,
       intensity: options?.intensity ?? 1,
+      downsampleWideBlur,
     }, renderer => { wrapper.dataset.activeRenderer = renderer })
-  }, [options])
+  }, [options, downsampleWideBlur])
 
   return (
     <div className={styles.effectLayer} data-active-renderer="css" ref={root}>
