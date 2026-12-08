@@ -74,7 +74,9 @@ testWebGL("website Clock runs authored-default Bubbles on GPU and commits custom
   await seedPremiumBubbles(page, baseURL!)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/clock")
+  // The transition underlay can briefly share the selected Clock's test ID.
   const host = page.getByTestId("chimer-premium-background")
+    .and(page.locator('[data-background-fallback-only="false"]'))
   await expect(host).toHaveAttribute("data-background-id", bubblesId)
   const effect = host.locator(bubbleEffect)
   await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
