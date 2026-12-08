@@ -1,5 +1,6 @@
 "use client"
 
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -34,6 +35,9 @@ const DEFAULT_MASSAGELAB_LIGHTNING: ResolvedLightningOptions = {
   intensity: 1,
   size: 1,
 }
+
+// At shader time zero the flicker hash makes the entire bolt transparent.
+const TRIAL_STILL_SHADER_PHASE = 0.5
 
 const vertexShaderSource = `
   attribute vec2 aPosition;
@@ -171,8 +175,9 @@ export default function MassageLabLightningBackground({
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
+    let trialFrameIsAnimated: boolean | undefined
 
     // A blank frame or resized buffer invalidates both pending and reported readiness.
     const invalidateTrialFrame = () => {
@@ -214,7 +219,11 @@ export default function MassageLabLightningBackground({
       }
 
       const animate = shouldAnimate()
-      if (!animate) invalidateTrialFrame()
+      const visible = document.visibilityState === "visible"
+      if (trialGl && (!visible || trialFrameIsAnimated !== animate)) {
+        invalidateTrialFrame()
+        trialFrameIsAnimated = animate
+      }
 
       // Avoid queuing a later shader draw ahead of a trial's CPU buffer copy.
       // The regular renderer and the elapsed animation timeline stay unchanged.
@@ -223,7 +232,14 @@ export default function MassageLabLightningBackground({
         return
       }
 
-      const time = animate ? (timestamp - startTime) / 1000 : 0
+      // Verify one authored shader phase when a compact trial pauses motion. The
+      // speed normalization holds the same still for every active speed.
+      let time = 0
+      if (animate) {
+        time = (timestamp - startTime) / 1000
+      } else if (trialGl && visible && compactViewportQuery.matches && options.speed > 1e-6) {
+        time = TRIAL_STILL_SHADER_PHASE / options.speed
+      }
       renderLightning(gl, resources, width, height, time, options)
 
       if (trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
