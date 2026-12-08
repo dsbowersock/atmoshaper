@@ -202,7 +202,10 @@ cases on `c68db8e5`. The cases in these three batches expired within
 29.77–30.15 seconds of observed readiness. These runs establish trial
 lifecycle coverage across the catalog. Sustained frame pacing, full
 visual acceptance, and packaged WebView coverage remain separate
-physical gates.
+physical gates. Executing the candidate registry returned all 81
+enabled premium Clock IDs as eligible, including Electric Storm,
+Scanline, and Fluid Infusion. The readiness check still controls when
+each eligible trial can start its timer on the active device.
 
 The corrected note for older phones remains in force. No device
 commands were issued to the Moto X during this follow-up after the
@@ -226,11 +229,12 @@ CodeRabbit completed all 78 selected paths in `ae1c6d76..a4d2aafb`.
 GitHub Codex reviewed the same head and flagged the missing compact
 Dither redraw. The subsequent group uses current framebuffer revisions
 and bounded redraws for preview renderers that can continue as stills.
-For the additional Soapfilm, Light Pillar, Light Rays, Lightfall, and
-Line Waves suggestion, the trial registry uses the existing poster
-fallback in app-level or idle reduced motion. Their supported viewport
-policy continues drawing while visible. The correction preserves both
-behaviors.
+Soapfilm, Light Pillar, Light Rays, Lightfall, and Line Waves continue
+drawing at supported viewports while visible and motion is allowed.
+With app-level or idle reduced motion, those trial renderers stay
+unmounted. The fullscreen trial uses its CSS fallback and displays
+“Live preview unavailable.” The separate picker uses a poster when
+motion is disabled.
 
 After a verified trial starts, a tint that cannot produce a visible
 frame leaves Reset available until the original deadline. Initial
