@@ -243,3 +243,9 @@ comparisons use the allocated WebGL drawing buffer and record the
 active renderer through startup and fallback. Browser test fixes cover
 actual sampled pixels, static stops, stale resize frames, deadline
 retention, and delayed texture loading. [CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/262#pullrequestreview-6233616724) · [Codex review](https://github.com/dsbowersock/atmoshaper/pull/262#pullrequestreview-6233502933)
+
+## Installed decorative WebView viewport
+
+The packaged Clock on the Galaxy Note 8 reported a 412 × 846 CSS-pixel viewport and a zero media-query height. On the Note 8 and S22 Ultra, Arc Currant showed a static frame because the compact motion query was active. Chromium can force a zero layout height for WebViews whose layout height is wrap-content. Set the decorative WebView's layout parameters to match its Compose parent in both dimensions. The Clock still controls the screen size, and the effect keeps its existing compact and reduced-motion rules. [Chromium layout source](https://chromium.googlesource.com/chromium/src/%2B/d0ef9df6be5983f6df7e4e050bbad4eb5030e7a2/android_webview/java/src/org/chromium/android_webview/AwLayoutSizer.java)
+
+In installed portrait, the patched S22 Ultra measured 384 × 824 through CSS media queries and restored Arc Currant motion at 49.12 presentations/s in a short sample. The Note 8 used the same packaged web assets as its baseline and measured 412 × 846 through media queries. Arc Currant resumed at 27.34 presentations/s. A separate live renderer probe counted 37 WebGL draws before reduced motion, zero while it was active, and 36 after it was cleared. This verifies the layout correction and the motion preference. Steady older-device cadence remains open.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -94,7 +95,14 @@ private fun newClockEffectView(
     style: ClockBackgroundStyle,
     onStatus: (ClockEffectStatus) -> Unit,
 ): WebView {
-    val view = DecorativeClockWebView(context)
+    val view = DecorativeClockWebView(context).apply {
+        // A wrap-content WebView reports a zero layout viewport height to CSS
+        // media queries, even when Compose gives it a full-size surface.
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+    }
     try {
         configureClockEffectView(view, context, id, style, onStatus)
         return view
