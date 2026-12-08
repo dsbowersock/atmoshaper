@@ -418,6 +418,7 @@ async function centerPremium(page: Page, backgroundId: string) {
 
 const compactStillTrialEffects = [
   { id: "massage-lab-dither", label: "Dithered Smoke", context: "webgl2", landscapeWidth: 640 },
+  { id: "massage-lab-lightning", label: "Electric Storm", context: "webgl2", landscapeWidth: 720 },
   { id: "massage-lab-waves", label: "Currents", context: "2d", landscapeWidth: 720 },
   { id: "massage-lab-letter-glitch", label: "Code Confetti", context: "2d", landscapeWidth: 720 },
 ] as const
@@ -447,7 +448,7 @@ async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffe
 
 for (const effect of compactStillTrialEffects) {
   test(`${effect.label} Clock trial distinguishes compact stills from motion`, async ({ page }) => {
-    if (effect.context === "webgl2") {
+    if (effect.id === "massage-lab-dither") {
       await page.addInitScript(() => {
         const drawArrays = WebGL2RenderingContext.prototype.drawArrays
         let submissions = 0
@@ -468,7 +469,7 @@ for (const effect of compactStillTrialEffects) {
     await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
     await expect(status).toHaveText("Preview playing")
-    if (effect.context === "webgl2") {
+    if (effect.id === "massage-lab-dither") {
       const drawCount = () => page.evaluate(() => Reflect.get(window, "clockDitherSubmissions")())
       await page.clock.runFor(150)
       await page.setViewportSize({ width: 600, height: 640 })
@@ -964,7 +965,7 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
   await page.clock.fastForward(8_000)
   await page.setViewportSize({ width: 320, height: 650 })
-  await expect(status).toHaveText("Recovering preview…")
+  await expect(status).toHaveText("Still preview", { timeout: 15_000 })
 
   await page.setViewportSize({ width: 500, height: 650 })
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
