@@ -189,3 +189,53 @@ gaps leave steady pacing unverified. S22 Ultra Starlight averaged
 59.08/s with a 20.18 ms p95, a 30.16 ms maximum and no gaps above
 40 ms. Both used the same signed scaled-glow fixture with synthetic
 access and no external origins. The fixtures were removed afterward.
+
+## Physical fullscreen trial inventory
+
+The accumulated physical browser receipts cover real wall-clock expiry
+for all 81 premium trials across the Moto X Pure Edition, Note 8, and
+S22 Ultra on the recorded builds. Trials used synthetic access. Each
+observed case verified a fullscreen Clock face, restoration of the
+previous selection, and unchanged saved settings. The latest batches
+added 21 Note 8 and 24 S22 Ultra cases on `f266b40b`, plus 11 S22 Ultra
+cases on `c68db8e5`. The cases in these three batches expired within
+29.77–30.15 seconds of observed readiness. These runs establish trial
+lifecycle coverage across the catalog. Sustained frame pacing, full
+visual acceptance, and packaged WebView coverage remain separate
+physical gates.
+
+The corrected note for older phones remains in force. No device
+commands were issued to the Moto X during this follow-up after the
+reported restart. Temporary Samsung browser tabs and APKs were
+removed. The original Note 8 Clock was verified in landscape
+fullscreen, and the S22 Ultra rotation was restored.
+
+A separate Note 8 Roaming Sweep experiment tested whether the hidden
+source SVG was adding material compositor work. At matching settled
+canvas dimensions and blur, three baseline trials reached
+55.39–55.81 presentations/s. Detaching the 200 source animations with
+the same Canvas clock and suppressing repeated style assignments
+reached 55.79–56.13/s. Both variants had about 33.44 ms p95 intervals.
+The change did not show a material benefit above normal interleaved
+run variation. SVG fallback differed in controlled desktop snapshots,
+so the variant stays diagnostic.
+
+## Correction review
+
+CodeRabbit completed all 78 selected paths in `ae1c6d76..a4d2aafb`.
+GitHub Codex reviewed the same head and flagged the missing compact
+Dither redraw. The subsequent group uses current framebuffer revisions
+and bounded redraws for preview renderers that can continue as stills.
+For the additional Soapfilm, Light Pillar, Light Rays, Lightfall, and
+Line Waves suggestion, the trial registry uses the existing poster
+fallback in app-level or idle reduced motion. Their supported viewport
+policy continues drawing while visible. The correction preserves both
+behaviors.
+
+After a verified trial starts, a tint that cannot produce a visible
+frame leaves Reset available until the original deadline. Initial
+capability failure and context loss remain terminal. The development
+comparisons use the allocated WebGL drawing buffer and record the
+active renderer through startup and fallback. Browser test fixes cover
+actual sampled pixels, static stops, stale resize frames, deadline
+retention, and delayed texture loading. [CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/262#pullrequestreview-6233616724) · [Codex review](https://github.com/dsbowersock/atmoshaper/pull/262#pullrequestreview-6233502933)
