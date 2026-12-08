@@ -1049,6 +1049,9 @@ for (const profile of [
     } else {
       await expect(preview.getByRole("status")).toHaveText("Preview playing", { timeout: 15_000 })
       await expect(renderer).toHaveAttribute("data-background-id", id)
+      const antialias = await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) =>
+        canvas.getContext("webgl2")?.getContextAttributes()?.antialias)
+      expect(antialias).toBe(false)
       expect((await proof()).visiblePixels).toBeGreaterThanOrEqual(13)
       expect((await proof()).bufferCopies).toBeLessThanOrEqual(9)
       if (profile.mode === "half-float") {

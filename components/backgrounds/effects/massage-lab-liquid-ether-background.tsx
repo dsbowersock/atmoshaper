@@ -363,10 +363,11 @@ export default function MassageLabLiquidEtherBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    // The ordinary Clock keeps its WebGL 1 renderer. Only trials require
-    // WebGL 2 so they can prove the final composite without a blocking read.
+    // The ordinary Clock keeps its WebGL 1 renderer. The WebGL 2 trial
+    // draws a viewport-covering strip without internal scene edges. Skip
+    // MSAA here to avoid transparent resolves on the tested older Android.
     const trialContext = onRenderReadyChange
-      ? canvas.getContext("webgl2", attributes) as WebGL2RenderingContext | null
+      ? canvas.getContext("webgl2", { ...attributes, antialias: false }) as WebGL2RenderingContext | null
       : null
     const context = onRenderReadyChange
       ? trialContext
