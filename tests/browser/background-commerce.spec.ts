@@ -420,6 +420,9 @@ const compactStillTrialEffects = [
   { id: "massage-lab-dither", label: "Dithered Smoke", context: "webgl2", landscapeWidth: 640 },
   { id: "massage-lab-waves", label: "Currents", context: "2d", landscapeWidth: 720 },
   { id: "massage-lab-letter-glitch", label: "Code Confetti", context: "2d", landscapeWidth: 720 },
+  { id: "massage-lab-galaxy", label: "Constellations", context: "webgl", landscapeWidth: 720 },
+  { id: "massage-lab-orb", label: "Halo", context: "webgl", landscapeWidth: 720 },
+  { id: "massage-lab-silk", label: "Silk", context: "webgl", landscapeWidth: 720 },
 ] as const
 
 async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffects[number]) {

@@ -12,6 +12,14 @@ const isolatedNote8Limitations: ReadonlySet<string> = new Set<BackgroundId>([
   "massage-lab-light-speed",
 ])
 
+// Live previews verify samples with WebGL 2 for these effects. The regular
+// Clock renders them with WebGL 1, including in the packaged Android app.
+const differentPreviewGraphics: ReadonlySet<string> = new Set<BackgroundId>([
+  "massage-lab-faulty-terminal",
+  "massage-lab-lightning",
+  "massage-lab-liquid-ether",
+])
+
 type ReviewedBackground = { id: string, label: string }
 
 /** Returns a public observation only for the tested renderer and environment. */
@@ -66,6 +74,9 @@ export function ClockBackgroundPurchaseNotice({
       )}
       {canTry && (
         <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. When available, try a fullscreen preview on the device you plan to use.</p>
+      )}
+      {canTry && backgrounds.some(({ id }) => differentPreviewGraphics.has(id)) && (
+        <p className="text-xs text-muted-foreground">The live preview has different graphics requirements from the regular Clock. Preview availability can vary by browser.</p>
       )}
     </div>
   )

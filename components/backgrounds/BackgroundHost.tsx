@@ -45,8 +45,22 @@ export type ClockTrialPresentation = "loading" | "playing" | "open" | "still" | 
 // animation. The trial must confirm that draw before reporting the still.
 const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> = {
   "massage-lab-dither": DITHER_STILL_VIEWPORT_QUERY,
-  "massage-lab-waves": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-balatro": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-beams": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-color-bends": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-dot-field": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-floating-lines": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-galaxy": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
   "massage-lab-letter-glitch": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-liquid-chrome": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-orb": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-pixel-blast": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-prismatic-burst": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-ripple-grid": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-shape-grid": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-side-rays": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-silk": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
+  "massage-lab-waves": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
 }
 
 interface BackgroundHostProps extends Omit<
