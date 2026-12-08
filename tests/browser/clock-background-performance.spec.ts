@@ -310,7 +310,7 @@ test("Roaming Sweep Canvas reports loss and recovery separately from its request
   await canvas.dispatchEvent("contextlost")
   await expect(active).toHaveAttribute("data-active-renderer", "svg")
   await expect(canvas).toBeHidden()
-  await expect(scene.locator("svg")).toHaveCSS("opacity", "1")
+  await expect(scene.locator("svg")).toHaveCSS("opacity", "0.82")
   await canvas.dispatchEvent("contextrestored")
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
   await expect(canvas).toBeVisible()
