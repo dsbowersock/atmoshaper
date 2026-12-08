@@ -309,7 +309,9 @@ describe("WebGL trial pixel sampling", () => {
     ]) {
       verifyStaticRetry(fixture => {
         fixture.poll(10)
+        assert.equal(fixture.inspect().retryAt, 180)
         invalidate(fixture)
+        assert.equal(fixture.inspect().retryAt, undefined)
         fixture.advance(500)
         assert.deepEqual(fixture.inspect(), { attempts: 1, retryAt: undefined, releasedFences: 1 })
       })

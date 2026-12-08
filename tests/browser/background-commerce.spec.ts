@@ -980,23 +980,27 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
 
   const preview = page.getByRole("dialog", { name: "Preview Electric Storm" })
   const status = preview.getByRole("status")
+  const resizeWithHeldFence = async (viewport: { width: number; height: number }) => {
+    await page.evaluate(() => {
+      const probe = Reflect.get(window, "electricTrialProbe")
+      probe.heldWaits = 0
+      probe.holdFence = true
+    })
+    await page.setViewportSize(viewport)
+    await expect(status).toHaveText("Recovering preview…")
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
+    await page.evaluate(() => { Reflect.get(window, "electricTrialProbe").holdFence = false })
+  }
+
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
   await page.clock.fastForward(8_000)
-  await page.setViewportSize({ width: 320, height: 650 })
+  await resizeWithHeldFence({ width: 320, height: 650 })
   await expect(status).toHaveText("Still preview", { timeout: 15_000 })
 
   await page.setViewportSize({ width: 500, height: 650 })
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
 
-  const setHoldFence = (holdFence: boolean) => page.evaluate((hold) => {
-    const probe = Reflect.get(window, "electricTrialProbe")
-    probe.holdFence = hold
-  }, holdFence)
-  await setHoldFence(true)
-  await page.setViewportSize({ width: 500, height: 710 })
-  await expect(status).toHaveText("Recovering preview…")
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
-  await setHoldFence(false)
+  await resizeWithHeldFence({ width: 500, height: 710 })
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
 
   await page.clock.fastForward(22_300)
