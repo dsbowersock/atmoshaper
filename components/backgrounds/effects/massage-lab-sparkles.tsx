@@ -185,17 +185,25 @@ function TrialParticles({ id, options, onLoaded, onReady }: {
   const { loaded } = useParticlesProvider()
 
   useEffect(() => {
-    const element = host.current
-    const layer = element?.parentElement
-    if (!loaded || !element || !layer) return
+    const anchor = host.current
+    const layer = anchor?.parentElement
+    if (!loaded || !anchor || !layer) return
 
+    // A load reuses its host's first canvas. Give each attempt its own host so
+    // a slower, cancelled load cannot remove the current attempt's canvas.
+    const element = anchor.ownerDocument.createElement("div")
+    element.className = styles.massageLabSparklesCanvas
+    anchor.append(element)
     const attemptId = `${id}-trial-${++trialAttempt}`
     let removed = false
     let current: Container | undefined
     let stopObserving: (() => void) | undefined
 
     void tsParticles.load({ id: attemptId, element, options }).then((container) => {
-      if (!container) return
+      if (!container) {
+        element.remove()
+        return
+      }
       if (removed || !element.isConnected) {
         container.destroy()
         return
@@ -207,12 +215,14 @@ function TrialParticles({ id, options, onLoaded, onReady }: {
     }).catch(() => {
       // A rejected transfer can leave its just-created container in the engine.
       tsParticles.items.find((item) => item.id.description === attemptId)?.destroy()
+      element.remove()
     })
 
     return () => {
       removed = true
       stopObserving?.()
       current?.destroy()
+      element.remove()
     }
   }, [id, loaded, onLoaded, onReady, options])
 
