@@ -180,3 +180,12 @@ intermittent black Android captures in their rechecks. The Moto later
 became unstable, so this follow-up made no device changes or new Moto
 performance claims. The oldest-device acceptance and compatibility
 classification remain open.
+
+Two packaged candidate holds then stayed visible for 20 minutes,
+sampled independently. In the ending 6.5-second window, Note 8 Roaming
+Sweep averaged 31.92 presentations/s with 49.10 ms p95, a 77.52 ms
+maximum and 20 gaps above 40 ms. The average clears 30/s while the
+gaps leave steady pacing unverified. S22 Ultra Starlight averaged
+59.08/s with a 20.18 ms p95, a 30.16 ms maximum and no gaps above
+40 ms. Both used the same signed scaled-glow fixture with synthetic
+access and no external origins. The fixtures were removed afterward.
