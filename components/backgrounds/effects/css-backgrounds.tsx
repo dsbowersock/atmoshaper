@@ -2989,6 +2989,8 @@ export function MassageLabHoleBackground({
   useEffect(() => {
     const container = containerRef.current
     const canvas = canvasRef.current
+    // Observed scenes report unavailable until the first Canvas frame is painted.
+    if (container && onRenderReadyChange) container.dataset.activeRenderer = "unavailable"
     const context = canvas?.getContext("2d")
 
     if (!container || !canvas || !context) {
