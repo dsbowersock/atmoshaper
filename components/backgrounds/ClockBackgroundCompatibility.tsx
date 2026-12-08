@@ -61,6 +61,9 @@ export function ClockBackgroundPurchaseNotice({
     const text = getObservedLimitation(background)
     return text ? [{ id: background.id, text }] : []
   })
+  const webGl2PreviewLabels = canTry
+    ? backgrounds.filter(({ id }) => differentPreviewGraphics.has(id)).map(({ label }) => label)
+    : []
   if (limitations.length === 0 && !canTry) return null
 
   return (
@@ -75,8 +78,13 @@ export function ClockBackgroundPurchaseNotice({
       {canTry && (
         <p className="text-xs text-muted-foreground">Sustained Android performance is unverified. When available, try a fullscreen preview on the device you plan to use.</p>
       )}
-      {canTry && backgrounds.some(({ id }) => differentPreviewGraphics.has(id)) && (
-        <p className="text-xs text-muted-foreground">The live preview has different graphics requirements from the regular Clock. Preview availability can vary by browser.</p>
+      {webGl2PreviewLabels.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {webGl2PreviewLabels.length === 1
+            ? `The live preview for ${webGl2PreviewLabels[0]} requires WebGL 2.`
+            : `Live previews for ${webGl2PreviewLabels.join(", ")} require WebGL 2.`}{" "}
+          The regular Clock uses WebGL 1 for {webGl2PreviewLabels.length === 1 ? "this effect" : "these effects"}.
+        </p>
       )}
     </div>
   )

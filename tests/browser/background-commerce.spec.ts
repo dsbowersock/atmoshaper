@@ -425,7 +425,7 @@ const compactStillTrialEffects = [
   { id: "massage-lab-silk", label: "Silk", context: "webgl", landscapeWidth: 720 },
 ] as const
 
-async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffects[number]) {
+async function openCompactTrial(page: Page, effect: { id: string; label: string }) {
   await page.setViewportSize({ width: 760, height: 640 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.clock.install()
@@ -515,7 +515,7 @@ for (const effect of compactStillTrialEffects) {
 }
 
 for (const blankFrame of [false, true]) {
-  test(`Electric Mist Clock trial verifies ${blankFrame ? "blank" : "visible"} pixels in the compiled worker`, async ({ page }) => {
+  test(`Electric Glow Clock trial verifies ${blankFrame ? "blank" : "visible"} pixels in the compiled worker`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 640 })
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install()
@@ -550,11 +550,11 @@ for (const blankFrame of [false, true]) {
     await openClockBackground(page, "/clock?panel=background")
     const panel = page.getByRole("dialog", { name: "Background", exact: true })
     await centerPremium(page, "massage-lab-electric-mist")
-    await panel.getByRole("button", { name: "Unlock Electric Mist background", exact: true }).click()
-    const acquisition = page.getByRole("dialog", { name: "Unlock Electric Mist", exact: true })
+    await panel.getByRole("button", { name: "Unlock Electric Glow background", exact: true }).click()
+    const acquisition = page.getByRole("dialog", { name: "Unlock Electric Glow", exact: true })
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
-    const preview = page.getByRole("dialog", { name: "Preview Electric Mist", exact: true })
+    const preview = page.getByRole("dialog", { name: "Preview Electric Glow", exact: true })
     const status = preview.getByRole("status")
     const probe = () => page.evaluate(() => Reflect.get(window, "electricMistFrameProbe")()
       as { matched: number; samples: Array<{ url: string; visible: boolean }> })
@@ -817,7 +817,7 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Scanline" })
   await expect(acquisition).toBeVisible()
-  await expect(acquisition.getByText(/different graphics requirements from the regular Clock/)).toBeVisible()
+  await expect(acquisition.getByText(/live preview for Scanline requires WebGL 2/)).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
@@ -997,6 +997,33 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   await page.clock.fastForward(untilBeforeOriginalExpiry)
   await expect(status).toHaveText("Preview playing")
   await page.clock.fastForward(1_250)
+  await expect(preview).toHaveCount(0)
+})
+
+test("Electric Storm Clock trial stays unavailable when compact motion renders no bolt", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    let opened = false
+    Object.assign(window, { compactElectricContextOpened: () => opened })
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, context: string, ...args: unknown[]) {
+        const renderingContext = Reflect.apply(original, this, [context, ...args])
+        if (context === "webgl2" && this.closest('[data-testid="clock-trial-background"]')) {
+          opened ||= Boolean(renderingContext)
+        }
+        return renderingContext
+      },
+    })
+  })
+  const preview = await openCompactTrial(page, { id: "massage-lab-lightning", label: "Electric Storm" })
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "compactElectricContextOpened")())).toBe(true)
+  const status = preview.getByRole("status")
+  await expect(status).toHaveText("Loading preview…")
+  await page.clock.fastForward(16_000)
+  await expect(status).toHaveText("Live preview unavailable")
+  await page.clock.fastForward(31_000)
+  await expect(status).toHaveText("Live preview unavailable")
+  await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })
 
