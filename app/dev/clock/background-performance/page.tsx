@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 
 import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
 import { RoamingSweepCanvasComparison } from "./roaming-sweep-canvas-comparison"
+import { StarlightShadowComparison } from "./starlight-shadow-comparison"
 
 export const metadata = {
   title: "Clock Background Performance",
@@ -83,9 +84,12 @@ export default async function ClockBackgroundPerformancePage({
     variant = "baseline",
   } = await searchParams
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
-  if (variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control" && variant !== "canvas") notFound()
-  if (variant === "shadow-control" && effect !== "massage-lab-light-speed") notFound()
+  if (
+    variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control"
+    && variant !== "canvas" && variant !== "gpu-shadows"
+  ) notFound()
   if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
+  if ((variant === "shadow-control" || variant === "gpu-shadows") && effect !== "massage-lab-light-speed") notFound()
 
   const custom = settings === "custom"
   const candidate = variant === "candidate"
@@ -115,10 +119,12 @@ export default async function ClockBackgroundPerformancePage({
       break
     case "massage-lab-light-speed":
       if (settings === "zero") notFound()
-      renderer = <MassageLabLightSpeedBackground
-        comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
-        massageLabLightSpeed={custom ? customizedStarlight : undefined}
-      />
+      renderer = variant === "gpu-shadows"
+        ? <StarlightShadowComparison options={custom ? customizedStarlight : undefined} />
+        : <MassageLabLightSpeedBackground
+          comparison={candidate ? "cached-backdrop" : variant === "shadow-control" ? "no-ray-shadow" : undefined}
+          massageLabLightSpeed={custom ? customizedStarlight : undefined}
+        />
       break
     default:
       notFound()

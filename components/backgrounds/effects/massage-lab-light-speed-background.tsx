@@ -7,6 +7,17 @@ import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabLightSpeedOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
+type StarlightRayShadows = {
+  resize: (width: number, height: number, pixelRatio: number) => void
+  addRay: (tailX: number, tailY: number, headX: number, headY: number, width: number, glow: number, alpha: number) => void
+  paint: () => void
+  dispose: () => void
+}
+export type StarlightRayShadowFactory = (
+  source: HTMLCanvasElement,
+  tint: RgbColor,
+  onContextLost: () => void,
+) => StarlightRayShadows | undefined
 
 type LightSpeedParticle = {
   angle: number
@@ -46,7 +57,11 @@ export default function MassageLabLightSpeedBackground({
   massageLabLightSpeed,
   onRenderReadyChange,
   comparison,
-}: BackgroundEffectProps & { comparison?: "cached-backdrop" | "no-ray-shadow" }) {
+  createRayShadows,
+}: BackgroundEffectProps & {
+  comparison?: "cached-backdrop" | "no-ray-shadow"
+  createRayShadows?: StarlightRayShadowFactory
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particleCount = massageLabLightSpeed?.particleCount
@@ -89,6 +104,7 @@ export default function MassageLabLightSpeedBackground({
     let height = 1
     let lastFrameTime = performance.now()
     let backdrop: HTMLCanvasElement | undefined
+    let rayShadows: StarlightRayShadows | undefined
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const particles = createParticles(options)
     const skipRayShadow = comparison === "no-ray-shadow"
@@ -147,6 +163,7 @@ export default function MassageLabLightSpeedBackground({
       const intensityScale = clampRange(options.intensity / 3, 0.18, 1.85)
       context.globalCompositeOperation = "lighter"
       context.lineCap = "round"
+      const drawCanvasShadows = !skipRayShadow && !rayShadows
 
       for (let index = 0; index < particles.length; index += 1) {
         const particle = particles[index]
@@ -186,10 +203,11 @@ export default function MassageLabLightSpeedBackground({
 
         context.strokeStyle = rayGradient
         // The zero-shadow probe isolates blur cost without changing the ray path.
-        context.shadowColor = skipRayShadow
-          ? "transparent"
-          : `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
-        context.shadowBlur = skipRayShadow ? 0 : glow
+        context.shadowColor = drawCanvasShadows
+          ? `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
+          : "transparent"
+        context.shadowBlur = drawCanvasShadows ? glow : 0
+        rayShadows?.addRay(tail.x, tail.y, head.x, head.y, lineWidth, glow, alpha)
         context.lineWidth = lineWidth
         context.beginPath()
         context.moveTo(tail.x, tail.y)
@@ -199,7 +217,16 @@ export default function MassageLabLightSpeedBackground({
 
       context.shadowBlur = 0
       context.globalCompositeOperation = "source-over"
+      rayShadows?.paint()
     }
+
+    rayShadows = createRayShadows?.(canvas, lightRgb, () => {
+      // Repaint the current particle positions immediately, including when motion is paused.
+      rayShadows?.dispose()
+      rayShadows = undefined
+      drawBackground()
+      drawParticles(0, false)
+    })
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: motionQuery.matches,
@@ -238,6 +265,7 @@ export default function MassageLabLightSpeedBackground({
       canvas.style.height = `${height}px`
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       backdrop = createBackdrop(pixelRatio)
+      rayShadows?.resize(width, height, pixelRatio)
       lastFrameTime = performance.now()
       drawBackground()
       drawParticles(1 / 60, false)
@@ -274,10 +302,11 @@ export default function MassageLabLightSpeedBackground({
       observer.disconnect()
       motionQuery.removeEventListener("change", restart)
       document.removeEventListener("visibilitychange", restart)
+      rayShadows?.dispose()
       canvas.width = 1
       canvas.height = 1
     }
-  }, [comparison, lightRgb, onRenderReadyChange, options])
+  }, [comparison, createRayShadows, lightRgb, onRenderReadyChange, options])
 
   return (
     <div
