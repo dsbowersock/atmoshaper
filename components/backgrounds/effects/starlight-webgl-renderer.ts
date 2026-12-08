@@ -395,9 +395,6 @@ function createCoreTarget(
   setSampling(gl)
   gl.activeTexture(gl.TEXTURE0)
 
-  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadows, 0)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   gl.useProgram(composite)
   gl.uniform1i(gl.getUniformLocation(composite, "backdrop"), 1)
   gl.useProgram(core)
@@ -421,7 +418,10 @@ function createCoreTarget(
       uploadBackdrop = true
       gl.bindTexture(gl.TEXTURE_2D, shadows)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      // Attach the allocated halo storage after the canvas and texture are sized.
+      // Some Android WebViews leave an earlier attachment missing.
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadows, 0)
       const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.useProgram(core)
