@@ -392,7 +392,7 @@ export default function MassageLabColorBendsBackground({
       context.uniform2f(resources.uniforms.rotation, cosRotation, sinRotation)
       context.uniform2f(resources.uniforms.pointer, pointerCurrent.x, pointerCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       return animate && shouldContinueAnimating(options)
     }

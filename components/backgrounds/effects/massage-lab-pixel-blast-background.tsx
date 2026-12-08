@@ -430,7 +430,7 @@ export default function MassageLabPixelBlastBackground({
       context.uniform2fv(resources.uniforms.clickPosition, clickPositions)
       context.uniform1fv(resources.uniforms.clickTimes, clickTimes)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       return animate && shouldContinueAnimating(options)
     }

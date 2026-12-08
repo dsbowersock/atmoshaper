@@ -451,7 +451,7 @@ export default function MassageLabFloatingLinesBackground({
       context.uniform3f(resources.uniforms.resolution, canvas.width, canvas.height, 1)
       updateMotionUniforms(animate)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       return animate && (options.animationSpeed >= 1e-6 || options.interactive || options.parallax)
     }

@@ -267,7 +267,7 @@ export default function MassageLabDitherBackground({
       const elapsedSeconds = animate ? (timestamp - startTime) / 1000 : 0
       renderDither(gl, resources, elapsedSeconds, mouseRef.current, options)
       // The second pass draws into the canvas after the offscreen wave pass.
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : requestRender)
 
       if (animate) {
         animationFrame = window.requestAnimationFrame(render)

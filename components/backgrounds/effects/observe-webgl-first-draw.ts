@@ -20,10 +20,32 @@ export function observeWebGlFirstDraw(
   let timeout: number | undefined
   let retryTimeout: number | undefined
   let redrawStill: (() => void) | undefined
+  let measuredWidth = context.drawingBufferWidth
+  let measuredHeight = context.drawingBufferHeight
+  let framebufferRevision = 0
+  const canvas = context.canvas
+  let canvasAttributes: MutationObserver | undefined
+  if (typeof HTMLCanvasElement !== "undefined" && typeof MutationObserver === "function" && canvas instanceof HTMLCanvasElement) {
+    // Assigning width or height resets the framebuffer, even at the same size.
+    canvasAttributes = new MutationObserver(() => { framebufferRevision += 1 })
+    canvasAttributes.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] })
+  }
+
+  function observeFramebuffer() {
+    const { drawingBufferWidth, drawingBufferHeight } = context
+    const attributesChanged = (canvasAttributes?.takeRecords().length ?? 0) > 0
+    if (attributesChanged || drawingBufferWidth !== measuredWidth || drawingBufferHeight !== measuredHeight) {
+      measuredWidth = drawingBufferWidth
+      measuredHeight = drawingBufferHeight
+      framebufferRevision += 1
+    }
+    return framebufferRevision
+  }
 
   function stop() {
     if (stopped) return
     stopped = true
+    canvasAttributes?.disconnect()
     reader?.terminate()
     reader = undefined
     if (timeout !== undefined) window.clearTimeout(timeout)
@@ -55,6 +77,7 @@ export function observeWebGlFirstDraw(
   return {
     drawn(redraw?: () => void) {
       if (stopped) return
+      const revision = observeFramebuffer()
       redrawStill = redraw
       if (retryTimeout !== undefined && !redraw) {
         window.clearTimeout(retryTimeout)
@@ -79,8 +102,7 @@ export function observeWebGlFirstDraw(
       const width = Math.min(drawingBufferWidth, MAX_SAMPLE_EDGE)
       const height = Math.min(drawingBufferHeight, MAX_SAMPLE_EDGE)
       const isCurrent = () => !stopped && performance.now() < deadline && document.visibilityState === "visible"
-        && !context.isContextLost() && drawingBufferWidth === context.drawingBufferWidth
-        && drawingBufferHeight === context.drawingBufferHeight
+        && !context.isContextLost() && observeFramebuffer() === revision
       nextSampleAt = now + SAMPLE_INTERVAL_MS
       samples += 1
       pending = true

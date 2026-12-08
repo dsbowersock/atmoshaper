@@ -67,7 +67,7 @@ describe("preview WebGL draw readiness", () => {
 
   function useFrameCapture(t) {
     const originals = Object.fromEntries(
-      ["document", "window", "createImageBitmap", "Worker", "OffscreenCanvas", "performance"]
+      ["document", "window", "createImageBitmap", "Worker", "OffscreenCanvas", "performance", "HTMLCanvasElement", "MutationObserver"]
         .map(key => [key, globalThis[key]]),
     )
     const receipts = []
@@ -79,6 +79,8 @@ describe("preview WebGL draw readiness", () => {
     let workerReply
     let nextTimer = 0
     const timers = new Map()
+    const attributeRecords = []
+    class TestCanvas {}
     Object.assign(globalThis, {
       document: { visibilityState: "visible" },
       window: {
@@ -99,6 +101,15 @@ describe("preview WebGL draw readiness", () => {
         terminate() {}
       },
       OffscreenCanvas: class {},
+      HTMLCanvasElement: TestCanvas,
+      MutationObserver: class {
+        observe(target, options) {
+          assert.ok(target instanceof TestCanvas)
+          assert.deepEqual(options.attributeFilter, ["width", "height"])
+        }
+        takeRecords() { return attributeRecords.splice(0) }
+        disconnect() {}
+      },
       createImageBitmap(source, options) {
         receipts.push({ source, options })
         return new Promise(resolve => { resolution = resolve })
@@ -126,8 +137,9 @@ describe("preview WebGL draw readiness", () => {
         await Promise.resolve()
       },
       paintVisiblePixels() { visible = true },
+      recordBackingReset() { attributeRecords.push({ attributeName: "width" }) },
       context: {
-        canvas: {},
+        canvas: new TestCanvas(),
         drawingBufferWidth: 900,
         drawingBufferHeight: 600,
         NO_ERROR,
@@ -211,6 +223,53 @@ describe("preview WebGL draw readiness", () => {
     frame.advance(11_000)
     assert.deepEqual(reports, [true, false])
     assert.equal(frame.receipts.length, 2)
+  })
+
+  for (const geometrySource of ["draw submissions", "canvas attributes"]) {
+    it(`rejects a stale frame after equal-size resize return through ${geometrySource}`, async t => {
+      const frame = useFrameCapture(t)
+      frame.context.drawingBufferWidth = 300
+      frame.holdReplies()
+      frame.paintVisiblePixels()
+      const reports = []
+      const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+      const redraw = () => observer.drawn(redraw)
+      observer.drawn(redraw)
+      await frame.resolve()
+
+      for (const width of [330, 300]) {
+        frame.context.drawingBufferWidth = width
+        if (geometrySource === "draw submissions") observer.drawn(redraw)
+        else frame.recordBackingReset()
+      }
+      assert.equal(frame.receipts.length, 1)
+      frame.releaseReply()
+      assert.deepEqual(reports, [])
+
+      frame.advance(180)
+      assert.equal(frame.receipts.length, 2)
+      await frame.resolve()
+      assert.deepEqual(reports, [true])
+      observer.release()
+    })
+  }
+
+  it("keeps a blank static preview unready after the four-sample budget", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    const redraw = () => observer.drawn(redraw)
+    observer.drawn(redraw)
+    await frame.resolve()
+    for (let attempt = 1; attempt < 4; attempt++) {
+      frame.advance(180)
+      assert.equal(frame.receipts.length, attempt + 1)
+      await frame.resolve()
+    }
+    frame.advance(11_000)
+    assert.equal(frame.receipts.length, 4)
+    assert.deepEqual(reports, [])
+    observer.release()
   })
 
   it("ignores failed draws and updates from resources that are already gone", t => {

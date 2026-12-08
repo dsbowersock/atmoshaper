@@ -286,7 +286,7 @@ export default function MassageLabBalatroBackground({
       gl.uniform1i(resources.uniforms.isRotate, options.isRotate ? 1 : 0)
       gl.uniform2f(resources.uniforms.mouse, mouseRef.current[0], mouseRef.current[1])
       gl.drawArrays(gl.TRIANGLES, 0, 6)
-      readiness?.drawn()
+      readiness?.drawn(animate || document.hidden ? undefined : render)
 
       if (animate && !disposed) {
         frame = window.requestAnimationFrame(draw)
