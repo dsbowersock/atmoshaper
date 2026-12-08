@@ -88,8 +88,10 @@ export default async function ClockBackgroundPerformancePage({
   if (
     variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control"
     && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays" && variant !== "gpu-bubbles" && variant !== "wide-gaussian"
+    && variant !== "gpu-composite" && variant !== "gpu-instanced"
   ) notFound()
   if ((variant === "gpu-bubbles" || variant === "wide-gaussian") && effect !== "massage-lab-bubble") notFound()
+  if ((variant === "gpu-composite" || variant === "gpu-instanced") && effect !== "massage-lab-hole") notFound()
   if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
   if (
     (variant === "shadow-control" || variant === "gpu-shadows" || variant === "gpu-rays")
@@ -132,7 +134,8 @@ export default async function ClockBackgroundPerformancePage({
     case "massage-lab-hole":
       if (settings === "zero") notFound()
       renderer = <DescentCanvasComparison
-        legacyTiming={!candidate}
+        compositor={variant === "gpu-composite" ? "canvas-upload" : variant === "gpu-instanced" ? "instanced" : undefined}
+        legacyTiming={variant === "baseline"}
         options={custom ? customizedDescent : undefined}
       />
       break

@@ -2241,6 +2241,24 @@
   opacity: 0.2;
 }
 
+/* The authored layers remain live under the detached compositor during startup. */
+.massageLabHole[data-descent-composite-active]::before,
+.massageLabHole[data-descent-composite-active]::after,
+.massageLabHole[data-descent-composite-active] > .massageLabHoleCanvas,
+.massageLabHole[data-descent-composite-active] > .holeGlow,
+.massageLabHole[data-descent-composite-active] > .holeScanlines {
+  visibility: hidden;
+}
+
+.holeComposite {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .holeGlow {
   position: absolute;
   top: -71.5%;

@@ -579,3 +579,81 @@ testWithWebGL("Bubbles and Starlight use the allocated default-framebuffer viewp
     await expect(canvas).toHaveAttribute("data-default-viewport", allocated)
   }
 })
+
+for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-instanced", "instanced"]] as const) {
+  testWithWebGL(`Descent ${renderer} keeps Canvas ready across pause, resize and context loss`, async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(`${route}?effect=massage-lab-hole&variant=${variant}&settings=custom`)
+    const scene = page.getByRole("region", { name: `Descent ${variant}` })
+    const surface = scene.locator(`[data-descent-composite-surface="${renderer}"]`)
+    const wire = scene.locator('canvas[class*="massageLabHoleCanvas"]')
+    const width = () => wire.evaluate((canvas: HTMLCanvasElement) => canvas.width)
+    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    const originalWidth = await width()
+    expect(originalWidth).toBeGreaterThan(0)
+    await expect(wire).toHaveCSS("visibility", "visible")
+    await expect(surface).toHaveCount(0)
+
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await expect(surface).toHaveCount(1)
+    await expect(wire).toHaveCSS("visibility", "hidden")
+    expect(await width()).toBe(originalWidth)
+
+    await page.setViewportSize({ width: 560, height: 320 })
+    await expect.poll(width).toBeGreaterThan(originalWidth)
+    await expect(surface).toHaveCount(1)
+    await expect.poll(() => surface.evaluate((canvas: HTMLCanvasElement) => canvas.width))
+      .toBe(await page.evaluate(() => Math.round(innerWidth * devicePixelRatio)))
+    const resizedWidth = await width()
+
+    const setHidden = (hidden: boolean) => page.evaluate(value => {
+      Object.defineProperty(document, "hidden", { configurable: true, value })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, hidden)
+    await setHidden(true)
+    await expect(surface).toHaveCount(0)
+    await expect(wire).toHaveCSS("visibility", "visible")
+    expect(await width()).toBe(resizedWidth)
+    await setHidden(false)
+    await expect(surface).toHaveCount(1)
+
+    expect(await surface.evaluate((canvas: HTMLCanvasElement) => {
+      const loseContext = canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")
+      loseContext?.loseContext()
+      return Boolean(loseContext)
+    })).toBe(true)
+    await expect(surface).toHaveCount(0)
+    await expect(wire).toHaveCSS("visibility", "visible")
+    expect(await width()).toBe(resizedWidth)
+    await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+    await setHidden(true)
+    await setHidden(false)
+    await expect(wire).toHaveCSS("visibility", "visible")
+    await expect(surface).toHaveCount(0)
+  })
+}
+
+testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.addInitScript(() => {
+    const getExtension = WebGLRenderingContext.prototype.getExtension
+    Object.defineProperty(WebGLRenderingContext.prototype, "getExtension", {
+      configurable: true,
+      value(name: string) {
+        if (name === "ANGLE_instanced_arrays" && this.canvas.dataset.descentCompositeSurface === "instanced") {
+          document.documentElement.dataset.descentInstancingUnavailable = ""
+          return null
+        }
+        return Reflect.apply(getExtension, this, [name])
+      },
+    })
+  })
+  await page.goto(`${route}?effect=massage-lab-hole&variant=gpu-instanced&settings=custom`)
+  const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
+  await expect(page.locator("html")).toHaveAttribute("data-descent-instancing-unavailable", "")
+  await expect(scene.locator('[class*="massageLabHoleCanvas"]')).toHaveCSS("visibility", "visible")
+  await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(scene.locator("[data-descent-composite-surface]")).toHaveCount(0)
+})
