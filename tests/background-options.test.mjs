@@ -6286,14 +6286,22 @@ it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be creat
 
   const renderer = createEqualizerCanvasRenderer(display)
   assert.ok(renderer)
-  renderer.resize(800, 400)
+  renderer.resize(400, 200)
   const heights = new Float64Array([0.25, 0.5])
   const options = { colors: ["#000000", "#ffffff"], gap: 2, blur: 0, minHeightRatio: 0.1, maxHeightRatio: 0.75 }
 
-  assert.equal(renderer.draw(heights, options), false)
+  assert.equal(renderer.draw(heights, options), "failed")
   assert.equal(drawnTiles.length, 0)
-  assert.equal(renderer.draw(heights, options), true)
+  assert.equal(renderer.draw(heights, options), "painted")
   assert.equal(drawnTiles.length, 2)
+
+  renderer.resize(3840, 2160)
+  const shortBars = new Float64Array(8).fill(0.18)
+  const wideLayout = { ...options, gap: 3, blur: 18, minHeightRatio: 0.18, maxHeightRatio: 0.92 }
+  assert.equal(renderer.draw(shortBars, wideLayout), "use-dom")
+  assert.equal(drawnTiles.length, 2)
+
+  renderer.resize(400, 200)
   drawThrows = true
-  assert.equal(renderer.draw(heights, options), false)
+  assert.equal(renderer.draw(heights, options), "failed")
 })

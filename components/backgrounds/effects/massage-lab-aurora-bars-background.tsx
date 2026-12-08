@@ -212,12 +212,14 @@ export default function MassageLabAuroraBarsBackground({
         }
       }
       if (motion) {
-        if (canvasRenderer?.draw(motion.current, resolved)) {
+        const result = canvasRenderer?.draw(motion.current, resolved)
+        if (result === "painted") {
           if (!container.hasAttribute("data-equalizer-canvas")) container.setAttribute("data-equalizer-canvas", "")
         } else {
-          // Keep a failed Canvas off for this mount. Repeatedly allocating tiles
-          // after a backing-store failure adds work to the fallback path.
-          discardCanvasRef.current?.()
+          // A coarse layout can recover on resize or a settings edit. Only
+          // backing-store failure releases the renderer for this mount.
+          if (result === "failed") discardCanvasRef.current?.()
+          container.removeAttribute("data-equalizer-canvas")
           barRefs.current.forEach((bar, index) => {
             if (bar) bar.style.height = `${motion.target[index] * 100}%`
           })

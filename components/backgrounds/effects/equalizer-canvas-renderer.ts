@@ -13,6 +13,8 @@ interface EqualizerCanvasOptions {
   maxHeightRatio: number
 }
 
+type EqualizerFrameResult = "painted" | "use-dom" | "failed"
+
 interface BarTile {
   canvas: HTMLCanvasElement
   height: number
@@ -49,19 +51,19 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
       canvas.width = canvas.height = 0
       width = height = 0
     },
-    draw(heights: Float64Array, options: EqualizerCanvasOptions) {
+    draw(heights: Float64Array, options: EqualizerCanvasOptions): EqualizerFrameResult {
       // An engine can lose the display, scratch or a tile backing store while painting.
       // Surface that as a failed frame so Clock can restore the authored DOM bars.
       try {
         return drawFrame(heights, options)
       } catch {
-        return false
+        return "failed"
       }
     },
   }
 
-  function drawFrame(heights: Float64Array, { colors, gap, blur, minHeightRatio, maxHeightRatio }: EqualizerCanvasOptions) {
-    if (!width || !height || display.isContextLost?.() || scratchContext.isContextLost?.()) return false
+  function drawFrame(heights: Float64Array, { colors, gap, blur, minHeightRatio, maxHeightRatio }: EqualizerCanvasOptions): EqualizerFrameResult {
+    if (!width || !height || display.isContextLost?.() || scratchContext.isContextLost?.()) return "failed"
 
     const padding = Math.min(48, Math.max(16, window.innerWidth * 0.03))
     const barWidth = Math.max(2, (width - 2 * padding - gap * (heights.length - 1)) / heights.length)
@@ -70,6 +72,9 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
     const maxTileHeight = Math.ceil(height + margin * 2)
     const maxTiles = Math.max(1, Math.floor(TILE_BUDGET_BYTES / (4 * tileWidth * maxTileHeight)))
     const heightStep = Math.max(2, Math.ceil((height * (maxHeightRatio - minHeightRatio)) / Math.max(1, maxTiles - 2)))
+    // Very wide bars can leave too few cache buckets to preserve short bars'
+    // cap and glow dimensions. Keep the authored DOM when that budget is coarse.
+    if (heightStep > Math.max(2, height * minHeightRatio / 5)) return "use-dom"
     const nextLayoutKey = JSON.stringify([barWidth, blur, colors, heightStep])
     if (layoutKey !== nextLayoutKey) {
       layoutKey = nextLayoutKey
@@ -86,7 +91,7 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
         const oldest = tiles.keys().next()
         if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
         tile = paintBar(scratchContext, tileWidth, barWidth, rasterHeight, margin, colors, blur)
-        if (!tile) return false
+        if (!tile) return "failed"
         tiles.set(rasterHeight, tile)
       }
 
@@ -96,7 +101,7 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
       const x = padding + index * (barWidth + gap) - margin
       display.drawImage(tile.canvas, x, height - (tile.height + margin) * scale, tileWidth, tile.canvas.height * scale)
     }
-    return !display.isContextLost?.()
+    return display.isContextLost?.() ? "failed" : "painted"
   }
 }
 
