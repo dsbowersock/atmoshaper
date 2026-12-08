@@ -722,6 +722,31 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
   })
 }
 
+testWithWebGL("Descent keeps route-owned motion when the system cancels its glow animation", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 400 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.goto(`${route}?effect=massage-lab-hole&variant=gpu-instanced`)
+  const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
+  const glow = scene.locator('[class*="holeGlow"]')
+  const wire = scene.locator('[class*="massageLabHoleCanvas"]')
+  const active = scene.locator("[data-active-renderer]")
+  const surface = scene.locator('[data-descent-composite-surface="instanced"]')
+  await expect(surface).toBeVisible()
+
+  await page.evaluate(() => document.body.classList.add("chimer-running"))
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(glow).toHaveCSS("animation-name", "none")
+  await expect(surface).toHaveCount(0)
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(wire).toHaveCSS("visibility", "visible")
+  const firstFrame = await wire.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  await expect.poll(() => wire.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())).not.toBe(firstFrame)
+
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect(surface).toBeVisible()
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+})
+
 testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 320 })
   await page.emulateMedia({ reducedMotion: "no-preference" })

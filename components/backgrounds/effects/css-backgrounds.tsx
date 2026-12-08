@@ -3350,8 +3350,7 @@ export function MassageLabHoleBackground({
       compositorMode = undefined
     }
 
-    const failCompositor = () => {
-      compositorFailed.current = compositorMode
+    const restoreAuthoredCanvas = () => {
       const refreshCanvas = compositor?.canvas.isConnected
       stopCompositor()
       // The simulation is current. A failed redraw leaves the previous marker
@@ -3365,11 +3364,21 @@ export function MassageLabHoleBackground({
       }
     }
 
+    const failCompositor = () => {
+      compositorFailed.current = compositorMode
+      restoreAuthoredCanvas()
+    }
+
     const composeFrame = (mode: DescentCompositorMode | undefined) => {
       if (!mode || compositorFailed.current === mode || rejectedGeometry === compositorGeometry || !linesCanvas) return
       if (compositor) {
         const time = compositorAnimation?.currentTime
-        if (typeof time !== "number" || !Number.isFinite(time)) return
+        if (typeof time !== "number" || !Number.isFinite(time)) {
+          // A CSS motion preference can remove the current glow timeline while
+          // route-owned motion continues. Resume Canvas without blacklisting WebGL.
+          restoreAuthoredCanvas()
+          return
+        }
         try {
           compositor.draw(time)
           if (!compositor.canvas.isConnected) {
@@ -3388,6 +3397,8 @@ export function MassageLabHoleBackground({
       const glow = glowRef.current
       const animation = glow?.getAnimations?.()[0]
       if (!glow || !animation) return
+      const time = animation.currentTime
+      if (typeof time !== "number" || !Number.isFinite(time)) return
 
       // Keep Canvas on screen while the atlas is built. A canceled request
       // can never replace the surface after a resize, pause, or unmount.
