@@ -339,6 +339,29 @@ test("the development Canvas comparisons report unavailable until their first dr
   }
 })
 
+test("Roaming Sweep preserves the authored glow when Canvas filtering is unavailable", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    Object.defineProperty(CanvasRenderingContext2D.prototype, "filter", {
+      configurable: true,
+      get: () => "none",
+      set: () => {},
+    })
+  })
+  const url = `${route}?effect=massage-lab-background-beams&variant=canvas`
+  const scene = page.getByRole("region", { name: "Roaming Sweep canvas" })
+  const active = scene.locator("[data-active-renderer]")
+  await page.goto(`${url}&settings=custom`)
+  await expect(active).toHaveAttribute("data-active-renderer", "svg")
+  await expect(scene.locator("svg")).toHaveCSS("opacity", "1")
+  await expect(scene.locator("path").first()).toHaveCSS("filter", /drop-shadow.*20px/)
+
+  await page.goto(`${url}&settings=zero`)
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(scene.locator("[data-roaming-sweep-canvas]")).toBeVisible()
+  await expect(scene.locator("canvas")).toHaveCount(1)
+})
+
 test("Roaming Sweep Canvas reports loss and recovery separately from its requested variant", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`${route}?effect=massage-lab-background-beams&variant=canvas`)
@@ -353,6 +376,46 @@ test("Roaming Sweep Canvas reports loss and recovery separately from its request
   await expect(scene.locator("svg")).toHaveCSS("opacity", "0.82")
   await canvas.dispatchEvent("contextrestored")
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(canvas).toBeVisible()
+})
+
+test("Roaming Sweep restores elapsed phase after hidden frames and context loss", async ({ page }) => {
+  await page.setViewportSize({ width: 846, height: 412 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.goto(`${route}?effect=massage-lab-background-beams&variant=canvas`)
+  const scene = page.getByRole("region", { name: "Roaming Sweep canvas" })
+  const svg = scene.locator("svg")
+  const canvas = scene.locator("[data-roaming-sweep-canvas]")
+  const active = scene.locator("[data-active-renderer]")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await svg.evaluate((element: SVGSVGElement) => {
+    element.setCurrentTime(12)
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+    element.setAttribute("data-hidden-at", String(performance.now()))
+  })
+  await expect.poll(() => svg.evaluate(element =>
+    performance.now() - Number(element.getAttribute("data-hidden-at")),
+  )).toBeGreaterThan(250)
+  const { elapsed, phase } = await canvas.evaluate(element => {
+    element.dispatchEvent(new Event("contextlost"))
+    const timeline = element.closest("[data-active-renderer]")!.querySelector("svg")!
+    return {
+      elapsed: (performance.now() - Number(timeline.getAttribute("data-hidden-at"))) / 1000,
+      phase: timeline.getCurrentTime(),
+    }
+  })
+  expect(phase).toBeGreaterThanOrEqual(12 + elapsed - 0.05)
+  await expect(active).toHaveAttribute("data-active-renderer", "svg")
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: false })
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await canvas.dispatchEvent("contextrestored")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
+  const widthBefore = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
+  await page.setViewportSize({ width: 480, height: 320 })
+  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeLessThan(widthBefore)
   await expect(canvas).toBeVisible()
 })
 

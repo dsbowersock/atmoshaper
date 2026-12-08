@@ -12,6 +12,14 @@ import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
+import {
+  ROAMING_SWEEP_BASE_ATTRIBUTES,
+  ROAMING_SWEEP_STOPS,
+  ROAMING_SWEEP_STROKE_OPACITY,
+  ROAMING_SWEEP_TRACKS,
+  getRoamingSweepTiming,
+  mountRoamingSweepCanvas,
+} from "./roaming-sweep-canvas"
 
 export interface StaticGradientOptions {
   type?: "linear" | "radial"
@@ -120,6 +128,8 @@ export interface BackgroundRendererLifecycleProps {
   onRenderReadyChange?: (ready: boolean) => void
   /** Narrow development-only failure seam supplied by guarded review fixtures. */
   forceContextFailureForReview?: boolean
+  /** Clock hosts opt the shared Roaming Sweep effect into the measured Canvas renderer. */
+  enableRoamingSweepCanvas?: boolean
 }
 
 export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps {
@@ -2326,15 +2336,42 @@ export function MassageLabGradientAnimationBackground({
 export function MassageLabBackgroundBeams({
   className,
   massageLabBackgroundBeams,
+  enableRoamingSweepCanvas = false,
+  reduceMotion = false,
   groupGlowForComparison = false,
 }: BackgroundEffectProps & {
   /** Applies glow to the composed arcs for the development performance comparison. */
   groupGlowForComparison?: boolean
 }) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const generatedId = useId()
   const gradientIdPrefix = `ml-background-beams-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBackgroundBeamsOptions(massageLabBackgroundBeams)
   const [colorOne, colorTwo, colorThree] = resolved.colors
+  const { beamWidth, glowStrength, speed } = resolved
+  const glowColor = hexColorWithAlpha(colorOne, 0.12)
+  const stopColorValues = [colorOne, colorOne, colorTwo, colorThree]
+
+  useEffect(() => {
+    const host = hostRef.current
+    const svg = svgRef.current
+    if (!enableRoamingSweepCanvas || !host || !svg) return
+    const pauseForMotion = reduceMotion && !svg.animationsPaused()
+    if (pauseForMotion) svg.pauseAnimations()
+    const stopColors = [colorOne, colorOne, colorTwo, colorThree].map(
+      (color, index) => hexColorWithAlpha(color, ROAMING_SWEEP_STOPS[index][1]),
+    )
+    const dispose = mountRoamingSweepCanvas(svg, host, {
+      paths: massageLabBeamPaths, speed, strokeWidth: beamWidth,
+      stopColors, glowRadius: glowStrength, glowColor,
+    })
+    return () => {
+      dispose?.()
+      if (pauseForMotion) svg.unpauseAnimations()
+    }
+  }, [beamWidth, colorOne, colorTwo, colorThree, enableRoamingSweepCanvas, glowColor, glowStrength, reduceMotion, speed])
+
   const style = {
     "--ml-background-beams-background": resolved.paletteMode === "source"
       ? MASSAGE_LAB_BACKGROUND_BEAMS_SOURCE_BACKGROUND
@@ -2342,7 +2379,7 @@ export function MassageLabBackgroundBeams({
     "--ml-background-beams-opacity": resolved.intensity,
     "--ml-background-beams-stroke-width": resolved.beamWidth,
     "--ml-background-beams-glow-strength": `${resolved.glowStrength}px`,
-    "--ml-background-beams-glow-color": hexColorWithAlpha(colorOne, 0.12),
+    "--ml-background-beams-glow-color": glowColor,
   } as CSSProperties
 
   const paths = massageLabBeamPaths.map((path, index) => (
@@ -2350,6 +2387,7 @@ export function MassageLabBackgroundBeams({
       key={`${path}-${index}`}
       d={path}
       className={styles.backgroundBeamPath}
+      strokeOpacity={ROAMING_SWEEP_STROKE_OPACITY}
       stroke={`url(#${gradientIdPrefix}-${index})`}
     />
   ))
@@ -2359,61 +2397,46 @@ export function MassageLabBackgroundBeams({
       className={cn(styles.effectLayer, styles.massageLabBackgroundBeams, className)}
       style={style}
       aria-hidden="true"
+      ref={hostRef}
+      data-active-renderer={enableRoamingSweepCanvas ? "svg" : undefined}
     >
       <svg
         className={styles.backgroundBeamsSvg}
         viewBox="0 0 696 316"
         preserveAspectRatio="xMidYMid slice"
         focusable="false"
+        ref={svgRef}
       >
         <defs>
           {massageLabBeamPaths.map((_, index) => {
-            const duration = 11 + (index % 8)
-            const delay = (index % 10) * 0.45
+            const { period, delay } = getRoamingSweepTiming(index, speed)
             const gradientId = `${gradientIdPrefix}-${index}`
 
             return (
               <linearGradient
                 key={gradientId}
                 id={gradientId}
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="100%"
+                {...ROAMING_SWEEP_BASE_ATTRIBUTES}
                 gradientUnits="userSpaceOnUse"
               >
-                <stop stopColor={colorOne} stopOpacity="0" />
-                <stop offset="14%" stopColor={colorOne} stopOpacity="0.78" />
-                <stop offset="32.5%" stopColor={colorTwo} stopOpacity="0.72" />
-                <stop offset="100%" stopColor={colorThree} stopOpacity="0" />
-                <animate
-                  attributeName="x1"
-                  values="-20%;100%;-20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="y1"
-                  values="0%;100%;0%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="x2"
-                  values="20%;120%;20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="y2"
-                  values="20%;120%;20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
+                {ROAMING_SWEEP_STOPS.map(([offset, opacity], stopIndex) => (
+                  <stop
+                    key={offset}
+                    offset={`${offset}%`}
+                    stopColor={stopColorValues[stopIndex]}
+                    stopOpacity={opacity}
+                  />
+                ))}
+                {ROAMING_SWEEP_TRACKS.map(([name, , start, middle]) => (
+                  <animate
+                    key={name}
+                    attributeName={name}
+                    values={`${start}%;${middle}%;${start}%`}
+                    dur={`${period}s`}
+                    begin={`${delay}s`}
+                    repeatCount="indefinite"
+                  />
+                ))}
               </linearGradient>
             )
           })}

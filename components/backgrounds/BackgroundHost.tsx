@@ -690,6 +690,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       {BackgroundComponent ? (
         <BackgroundComponent
           {...effectProps}
+          enableRoamingSweepCanvas={category === "clock" && entry.id === "massage-lab-background-beams"}
           {...(requiresRendererReadiness
             ? {
                 onRenderReadyChange: handleRenderReadyChange,

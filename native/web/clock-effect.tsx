@@ -45,6 +45,6 @@ if (root && channel) {
     }
     if (!userCanUseBackground(selected, access)) return reportFailure()
     createRoot(root).render(<OfflineBackgroundSurface selectedId={id} access={access}
-      mainColor={primary} orbColor={secondary} motion={motion} onFailed={reportFailure} onReady={reportReady} />)
+      mainColor={primary} orbColor={secondary} motion={motion} clockRenderer onFailed={reportFailure} onReady={reportReady} />)
   }
 }
