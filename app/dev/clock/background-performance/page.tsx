@@ -12,8 +12,8 @@ import {
 import { cn } from "@/lib/utils"
 
 import { BubblesGpuComparison } from "./bubbles-gpu-comparison"
-import { RoamingSweepCanvasComparison } from "./roaming-sweep-canvas-comparison"
 import { DescentCanvasComparison } from "./descent-canvas-comparison"
+import { RoamingSweepCanvasComparison } from "./roaming-sweep-canvas-comparison"
 import { StarlightShadowComparison } from "./starlight-shadow-comparison"
 
 export const metadata = {

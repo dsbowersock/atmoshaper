@@ -555,6 +555,9 @@ test("reduced-motion Soapfilm Clock trial resamples its final fullscreen size", 
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   await centerPremium(page, "massage-lab-iridescence")
   await panel.getByRole("button", { name: "Unlock Soapfilm background", exact: true }).click()
+  await page.locator("body").evaluate((body) => {
+    body.classList.remove("chimer-running", "chimer-alerting", "chimer-preview-capture")
+  })
   await page.getByRole("dialog", { name: "Unlock Soapfilm", exact: true })
     .getByRole("button", { name: "Try fullscreen preview" }).click()
   const preview = page.getByRole("dialog", { name: "Preview Soapfilm", exact: true })
