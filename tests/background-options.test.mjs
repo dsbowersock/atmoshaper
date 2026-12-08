@@ -6266,9 +6266,8 @@ it("recovers an Equalizer tile or preserves the authored bars when rendering fai
         tileAttempts++
         return scratch
       }
-      const tile = {
-        getContext: () => tileAttempts++ === 1 ? null : { drawImage: noOp, isContextLost: () => tile === lostTile },
-      }
+      const tile = new EventTarget()
+      tile.getContext = () => tileAttempts++ === 1 ? null : { drawImage: noOp, isContextLost: () => tile === lostTile }
       return tile
     },
   }
