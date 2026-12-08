@@ -928,8 +928,8 @@ async function openScanlineTrial(page: Page) {
 
 test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {
   test.setTimeout(90_000)
-  // Keep the real shader while bounding the software raster cost of this fixture.
-  await page.setViewportSize({ width: 560, height: 480 })
+  // Use the normal compact backing scale for this software-WebGL probe.
+  await page.setViewportSize({ width: 350, height: 420 })
   await page.addInitScript(() => {
     const getBufferSubData = WebGL2RenderingContext.prototype.getBufferSubData
     const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync
@@ -959,6 +959,8 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   })
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
+  await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+  await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const readProbe = () => page.evaluate(() => Reflect.get(window, "scanlineTintProbe") as {
     heldWaits: number; samples: number[]
@@ -1054,7 +1056,7 @@ test("Scanline Clock trial treats context loss during a color edit as terminal",
 
 test("Scanline Clock trial discards old fences after resizing and keeps its deadline", async ({ page }) => {
   test.setTimeout(90_000)
-  await page.setViewportSize({ width: 760, height: 640 })
+  await page.setViewportSize({ width: 320, height: 430 })
   await page.addInitScript(() => {
     // The guarded dialog supports viewport changes without closing the trial.
     Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
@@ -1118,12 +1120,15 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   await expect(status).toHaveText("Loading preview…")
   await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(0)
   const originalFence = (await readProbe()).held
-  await page.setViewportSize({ width: 620, height: 640 })
+  await page.setViewportSize({ width: 290, height: 430 })
   await pollTrialWithClock(page, async () => (await readProbe()).discarded).toContain(originalFence)
   await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(originalFence)
   await expect(status).toHaveText("Loading preview…")
   expect((await readProbe()).copied).toEqual([])
   await holdSamples(false)
+  // Move the fake clock through the reveal while keeping the sampled GPU
+  // fence real. Slow software rendering can otherwise advance too few frames.
+  await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const { firstPlayingAt, copied: firstWidths } = await readProbe()
   if (firstPlayingAt === null) throw new Error("Missing first Scanline playback time")
@@ -1133,7 +1138,7 @@ test("Scanline Clock trial discards old fences after resizing and keeps its dead
   await page.clock.fastForward(8_000)
   await holdSamples(true)
   const beforeRecovery = (await readProbe()).nextFence
-  await page.setViewportSize({ width: 700, height: 640 })
+  await page.setViewportSize({ width: 350, height: 430 })
   await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
   await pollTrialWithClock(page, async () => (await readProbe()).held).toBeGreaterThan(beforeRecovery)
   expect((await readProbe()).copied).toHaveLength(firstWidths.length)
