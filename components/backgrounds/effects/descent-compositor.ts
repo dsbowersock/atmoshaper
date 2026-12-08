@@ -273,6 +273,12 @@ export async function createDescentCompositor(
       dispose()
       return lost ? null : "unsupported-size"
     }
+    const instancing = source.mode === "instanced" ? gl.getExtension("ANGLE_instanced_arrays") : null
+    // Skip the atlas allocation when this context cannot draw instanced wire geometry.
+    if (source.mode === "instanced" && (!instancing || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 3)) {
+      dispose()
+      return null
+    }
     const atlas = await buildGlowAtlas(root, glow, particleColor, maxTextureSize, signal)
     if (!atlas || atlas === "unsupported-size") {
       dispose()
@@ -316,13 +322,13 @@ export async function createDescentCompositor(
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas.bitmap)
       const wire = bindTexture(0)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, main.width, main.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-      if (source.mode === "instanced") {
+      if (source.mode === "instanced" && instancing) {
         const { createDescentGpuWire } = await import("./descent-instanced-wire")
         if (signal.aborted || gl.isContextLost()) {
           dispose()
           return null
         }
-        geometry = createDescentGpuWire(gl, wire, main.width, main.height, source.readWire())
+        geometry = createDescentGpuWire(gl, instancing, wire, main.width, main.height, source.readWire())
       }
       gl.viewport(0, 0, width, height)
 

@@ -659,12 +659,21 @@ testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable
   await page.setViewportSize({ width: 480, height: 320 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.addInitScript(() => {
+    let atlasBuilds = 0
+    const createBitmap = window.createImageBitmap
+    Object.defineProperty(window, "createImageBitmap", {
+      configurable: true,
+      value(...args: unknown[]) {
+        if (args[0] instanceof HTMLCanvasElement) atlasBuilds++
+        return Reflect.apply(createBitmap, window, args)
+      },
+    })
     const getExtension = WebGLRenderingContext.prototype.getExtension
     Object.defineProperty(WebGLRenderingContext.prototype, "getExtension", {
       configurable: true,
       value(name: string) {
         if (name === "ANGLE_instanced_arrays" && this.canvas.dataset.descentCompositeSurface === "instanced") {
-          document.documentElement.dataset.descentInstancingUnavailable = ""
+          document.documentElement.dataset.descentInstancingUnavailable = String(atlasBuilds)
           return null
         }
         return Reflect.apply(getExtension, this, [name])
@@ -673,9 +682,9 @@ testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable
   })
   await page.goto(`${route}?effect=massage-lab-hole&variant=gpu-instanced&settings=custom`)
   const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
-  await expect(page.locator("html")).toHaveAttribute("data-descent-instancing-unavailable", "")
+  await expect(page.locator("html")).toHaveAttribute("data-descent-instancing-unavailable", "0")
   await expect(scene.locator('[class*="massageLabHoleCanvas"]')).toHaveCSS("visibility", "visible")
-  await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
+  await expect(scene.locator(':scope > [data-active-renderer="canvas-2d"]')).toHaveAttribute("data-active-renderer", "canvas-2d")
   await expect(scene.locator("[data-descent-composite-surface]")).toHaveCount(0)
 })
 

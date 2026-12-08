@@ -6297,16 +6297,24 @@ it("recovers an Equalizer tile or preserves the authored bars when rendering fai
   assert.equal(drawnTiles.length, 0)
   assert.equal(renderer.draw(heights, options), "painted")
   assert.equal(drawnTiles.length, 2)
-  lostTile = drawnTiles[0]
+  const transientlyLostTile = drawnTiles[0]
+  lostTile = transientlyLostTile
+  transientlyLostTile.dispatchEvent(new Event("contextlost"))
+  lostTile = null
   assert.equal(renderer.draw(heights, options), "painted")
-  assert.notEqual(drawnTiles[2], lostTile)
+  assert.notEqual(drawnTiles[2], transientlyLostTile)
   assert.equal(drawnTiles[3], drawnTiles[1])
+
+  lostTile = drawnTiles[2]
+  assert.equal(renderer.draw(heights, options), "painted")
+  assert.notEqual(drawnTiles[4], lostTile)
+  assert.equal(drawnTiles[5], drawnTiles[1])
 
   renderer.resize(3840, 2160)
   const shortBars = new Float64Array(8).fill(0.18)
   const wideLayout = { ...options, gap: 3, blur: 18, minHeightRatio: 0.18, maxHeightRatio: 0.92 }
   assert.equal(renderer.draw(shortBars, wideLayout), "use-dom")
-  assert.equal(drawnTiles.length, 4)
+  assert.equal(drawnTiles.length, 6)
 
   renderer.resize(400, 200)
   drawThrows = true

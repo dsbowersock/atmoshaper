@@ -30,14 +30,12 @@ interface DescentWireRenderer {
 /** Owns the transparent wire target, preserving Canvas paint order around the cached lines. */
 export function createDescentGpuWire(
   gl: WebGLRenderingContext,
+  instancing: ANGLE_instanced_arrays,
   wireTexture: WebGLTexture,
   width: number,
   height: number,
   scene: DescentWireScene,
 ): DescentWireRenderer {
-  const instanced = gl.getExtension("ANGLE_instanced_arrays")
-  if (!instanced || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 3) throw Error("Descent instancing unavailable")
-  const instancing = instanced
   const ratio = scene.canvasRatio
   const targetWidth = width / ratio
   const targetHeight = height / ratio
