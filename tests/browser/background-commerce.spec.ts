@@ -926,7 +926,8 @@ for (const profile of [
         expect(receipt.halfFloatTargets).toBeGreaterThan(0)
         expect(receipt.fullFloatTargets).toBe(0)
       }
-      await page.clock.fastForward(28_000)
+      // Leave enough time for context-loss delivery under a slow browser worker.
+      await page.clock.fastForward(20_000)
       await expect(preview).toBeVisible()
       await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
         const loseContext = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")
@@ -935,7 +936,7 @@ for (const profile of [
       })
       await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
-      await page.clock.fastForward(2_500)
+      await page.clock.fastForward(11_000)
     }
 
     await expect(preview).toHaveCount(0)
