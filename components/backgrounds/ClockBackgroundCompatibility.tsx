@@ -27,7 +27,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-bubble") {
-    return `${label}’s CSS animation showed gaps in fullscreen tests on the ${NOTE_8_BROWSER}. Clock uses CSS for customized settings and as the WebGL fallback.`
+    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback.`
   }
   if (id === "massage-lab-hole") {
     return `${label} motion showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
