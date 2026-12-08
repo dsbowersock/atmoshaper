@@ -1,6 +1,7 @@
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 
 type BubbleGpuOptions = {
+  readonly downsampleWideBlur?: boolean
   readonly colors: readonly string[]
   readonly blur: number
   readonly blendStrength: number
@@ -23,7 +24,7 @@ type Kernel = {
 type Uniform = (name: string) => WebGLUniformLocation | null
 
 /**
- * Diagnostic renderer for Bubbles. The transparent canvas holds only the
+ * WebGL renderer for the authored Bubbles layers. The transparent canvas holds only the
  * five colored orbs, goo, and final blur. The source background and vignette
  * stay in CSS. Use RGBA8 targets to exercise the older WebGL 1 feature set.
  */
@@ -66,7 +67,10 @@ export function mountBubblesGpu(
   const oldOpacity = hidden.style.opacity
   const uniformCache = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
   const buffer = gl.createBuffer()
-  if (!buffer) return null
+  if (!buffer) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext()
+    return null
+  }
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
   gl.enableVertexAttribArray(0)
@@ -236,8 +240,11 @@ export function mountBubblesGpu(
     const outerScale = options.blur > 48 ? raster / 2 : raster
     const resolution = (scale: number, dimension: number) => Math.ceil(scale * dimension)
     const raw = target(resolution(raster, extent[0]), resolution(raster, extent[1]))
-    const gooHorizontal = target(raw.width, raw.height)
-    const gooVertical = target(raw.width, raw.height)
+    // The wide outer blur masks subpixel differences from a smaller goo buffer.
+    // The sharp orb source and final composite keep their original sample grid.
+    const innerScale = options.downsampleWideBlur && options.blur > 48 ? 0.5 : 1
+    const gooHorizontal = target(resolution(innerScale, raw.width), resolution(innerScale, raw.height))
+    const gooVertical = target(gooHorizontal.width, gooHorizontal.height)
     const merged = target(raw.width, raw.height)
     const outerSource = target(resolution(outerScale, extent[0]), resolution(outerScale, extent[1]))
     const outerHorizontal = target(outerSource.width, outerSource.height)
@@ -246,7 +253,10 @@ export function mountBubblesGpu(
     // The browser may allocate a smaller default framebuffer than requested.
     const screen = { fb: null, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight }
     if (!screen.width || !screen.height) throw Error("Bubbles drawing buffer has no visible area")
-    const gooKernel = kernel(16*raster)
+    const innerDensity = raster * innerScale
+    // Account approximately for the variance added by bilinear resampling.
+    const resamplingVariance = innerScale === 1 ? 0 : (1 / raster ** 2 + 1 / innerDensity ** 2) / 6
+    const gooKernel = kernel(Math.sqrt(16 ** 2 - resamplingVariance) * innerDensity)
     const outerKernel = kernel(options.blur*outerScale)
     const gooShader = blurPass(gooKernel.weights.length)
     const outerShader = blurPass(outerKernel.weights.length)
@@ -274,11 +284,14 @@ export function mountBubblesGpu(
     // gradient center before issuing the GPU work.
     function frame() {
       if (gl.isContextLost()) return
+      // The Clock can move without resizing. Keep the sampled centers in the
+      // effect's current coordinate system while leaving WAAPI in charge of phase.
+      const currentLayout = effect.getBoundingClientRect()
       for (const [index, orb] of orbs.entries()) {
         const rect = orb.getBoundingClientRect()
         gpuOrbs.set([
-          rect.x - layout.left + rect.width / 2,
-          rect.y - layout.top + rect.height / 2,
+          rect.x - currentLayout.left + rect.width / 2,
+          rect.y - currentLayout.top + rect.height / 2,
           sizes[index],
         ], index * 3)
       }
@@ -371,5 +384,39 @@ export function mountBubblesGpu(
     if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext()
     canvas.remove()
     onFallback?.()
+  }
+}
+
+
+/** Keeps the GPU surface in sync with the visible effect's CSS dimensions. */
+export function observeBubblesGpu(
+  effect: HTMLElement,
+  options: BubbleGpuOptions,
+  report: (renderer: "css" | "webgl") => void,
+): () => void {
+  if (typeof ResizeObserver !== "function") return () => {}
+  let dispose: (() => void) | null = null
+  let width = 0
+  let height = 0
+  // On visibility restore, resize before the old surface wakes its draw loop.
+  const syncSize = () => {
+    if (document.hidden || !effect.isConnected) return
+    const size = effect.getBoundingClientRect()
+    if (size.width === width && size.height === height) return
+    width = size.width
+    height = size.height
+    dispose?.()
+    dispose = width && height ? mountBubblesGpu(effect, options, () => report("css")) : null
+    report(dispose ? "webgl" : "css")
+  }
+
+  const resize = new ResizeObserver(syncSize)
+  resize.observe(effect)
+  document.addEventListener("visibilitychange", syncSize)
+  syncSize()
+  return () => {
+    resize.disconnect()
+    document.removeEventListener("visibilitychange", syncSize)
+    dispose?.()
   }
 }

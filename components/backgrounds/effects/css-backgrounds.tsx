@@ -137,6 +137,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   equalizerClockCanvas?: boolean
   /** Clock opts into WebGL rays after resolving Starlight access. */
   starlightClockWebGL?: boolean
+  /** Clock can opt into the measured wide-blur Bubbles renderer. */
+  bubblesClockWebGL?: boolean
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */
@@ -2726,11 +2728,41 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
 export function MassageLabBubbleBackground({
   className,
   massageLabBubble,
-  reduceMotion,
+  bubblesClockWebGL = false,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const filterId = `ml-bubble-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBubbleOptions(massageLabBubble)
   const [colorOne, colorTwo, colorThree, colorFour, colorFive] = resolved.colors
+  const effectRef = useRef<HTMLDivElement>(null)
+  const { blur, blendStrength, intensity, size } = resolved
+  // Orb radii are cached at mount, so size changes rebuild the surface.
+  useEffect(() => {
+    const effect = effectRef.current
+    if (!effect || !bubblesClockWebGL || reduceMotion || blur <= 48) return
+    let current = true
+    let stop: (() => void) | undefined
+    // Leave the authored layer visible while the optional module loads.
+    void import("./bubbles-gpu").then(({ observeBubblesGpu }) => {
+      if (!current || !effect.isConnected) return
+      stop = observeBubblesGpu(effect, {
+        colors: [colorOne, colorTwo, colorThree, colorFour, colorFive],
+        blur,
+        blendStrength,
+        intensity,
+        downsampleWideBlur: true,
+      }, renderer => { effect.dataset.activeRenderer = renderer })
+    }).catch(() => {
+      if (current) effect.dataset.activeRenderer = "css"
+    })
+    return () => {
+      current = false
+      stop?.()
+    }
+  }, [
+    bubblesClockWebGL, reduceMotion, blur, blendStrength, intensity, size,
+    colorOne, colorTwo, colorThree, colorFour, colorFive,
+  ])
   // The compositor magnifies the smaller filtered surface back to its original size.
   // Scale both blur stages and pixel offsets so the visible scene keeps its geometry.
   const renderScale = 0.5
@@ -2756,8 +2788,10 @@ export function MassageLabBubbleBackground({
 
   return (
     <div
+      ref={effectRef}
       className={cn(styles.effectLayer, styles.massageLabBubble, className)}
       data-background-motion={reduceMotion ? "paused" : undefined}
+      data-active-renderer={bubblesClockWebGL ? "css" : undefined}
       style={rootStyle}
       aria-hidden="true"
     >

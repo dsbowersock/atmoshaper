@@ -87,8 +87,9 @@ export default async function ClockBackgroundPerformancePage({
   if (settings !== "default" && settings !== "custom" && settings !== "zero") notFound()
   if (
     variant !== "baseline" && variant !== "candidate" && variant !== "shadow-control"
-    && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays"
+    && variant !== "canvas" && variant !== "gpu-shadows" && variant !== "gpu-rays" && variant !== "gpu-bubbles"
   ) notFound()
+  if (variant === "gpu-bubbles" && effect !== "massage-lab-bubble") notFound()
   if (variant === "canvas" && effect !== "massage-lab-background-beams") notFound()
   if (
     (variant === "shadow-control" || variant === "gpu-shadows" || variant === "gpu-rays")
@@ -110,10 +111,13 @@ export default async function ClockBackgroundPerformancePage({
       break
     case "massage-lab-bubble": {
       const options = settings === "zero" ? { blur: 0 } : custom ? customizedBubbles : undefined
-      activeRenderer = candidate ? undefined : "css"
+      activeRenderer = candidate || variant === "gpu-bubbles" ? undefined : "css"
       renderer = candidate
         ? <BubblesGpuComparison options={options} />
-        : <MassageLabBubbleBackground massageLabBubble={options} />
+        : <MassageLabBubbleBackground
+          massageLabBubble={options}
+          bubblesClockWebGL={variant === "gpu-bubbles"}
+        />
       break
     }
     case "massage-lab-background-beams": {

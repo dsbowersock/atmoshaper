@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 
 const route = "/dev/clock/background-performance"
 
@@ -19,9 +19,14 @@ test("Bubbles keeps the customized movement speed and blend in the comparison", 
 
 type BubblesFrameCounts = { output: number; scheduled: number; ran: number }
 
-testWithWebGL("Bubbles WebGL renders only when visible and paints once when paused", async ({ page }) => {
+for (const variant of ["candidate", "gpu-bubbles"] as const) {
+  testWithWebGL(`Bubbles WebGL renders only when visible and paints once when paused in ${variant}`,
+    ({ page }) => checkBubblesScheduling(page, variant))
+}
+
+async function checkBubblesScheduling(page: Page, variant: "candidate" | "gpu-bubbles") {
   await page.setViewportSize({ width: 480, height: 320 })
-  await page.addInitScript(() => {
+  await page.addInitScript(sceneLabel => {
     const counts: BubblesFrameCounts = { output: 0, scheduled: 0, ran: 0 }
     let firstFrameHasVisiblePixels = false
     Object.defineProperty(document, "hidden", { configurable: true, value: true })
@@ -29,7 +34,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
     const draw = WebGLRenderingContext.prototype.drawArrays
     WebGLRenderingContext.prototype.drawArrays = function (...args) {
       if (this.canvas instanceof HTMLCanvasElement
-        && this.canvas.closest('[aria-label="Bubbles candidate"]')
+        && this.canvas.closest(`[aria-label="${sceneLabel}"]`)
         && this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
         counts.output += 1
         draw.apply(this, args)
@@ -58,10 +63,10 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
       readBubblesFrames: () => ({ ...counts }),
       firstBubblesFrameHasVisiblePixels: () => firstFrameHasVisiblePixels,
     })
-  })
+  }, `Bubbles ${variant}`)
 
-  await page.goto(`${route}?effect=massage-lab-bubble&variant=candidate&settings=custom`)
-  const scene = page.getByRole("region", { name: "Bubbles candidate" })
+  await page.goto(`${route}?effect=massage-lab-bubble&variant=${variant}&settings=custom`)
+  const scene = page.getByRole("region", { name: `Bubbles ${variant}` })
   const cssLayer = scene.locator('[class*="bubbleGooLayer"]')
   const canvas = scene.locator("canvas")
   const counts = () => page.evaluate(() => (
@@ -94,7 +99,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   }, paused)
 
   const active = scene.locator("[data-active-renderer]")
-  await expect(scene).toHaveAttribute("data-requested-variant", "candidate")
+  await expect(scene).toHaveAttribute("data-requested-variant", variant)
   await expect(active).toHaveAttribute("data-active-renderer", "css")
   expect(await expectIdle()).toEqual({ output: 0, scheduled: 0, ran: 0 })
   await expect(canvas).toHaveCount(0)
@@ -119,8 +124,14 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   expect(paused.ran).toBe(beforePause.ran + 1)
 
   const initialWidth = await width()
+  const animations = await cssLayer.evaluateHandle(element => element.getAnimations({ subtree: true }))
   await scene.evaluate(element => { element.style.width = "440px" })
   await expect.poll(width).toBeLessThan(initialWidth)
+  expect(await cssLayer.evaluate((element, original) => {
+    const current = element.getAnimations({ subtree: true })
+    return original.length === 5 && current.length === 5 && original.every(animation => current.includes(animation))
+  }, animations)).toBe(true)
+  await animations.dispose()
   const visibleResize = await expectIdle()
   expect(visibleResize.output).toBe(paused.output + 1)
 
@@ -163,7 +174,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   await expect(active).toHaveAttribute("data-active-renderer", "css")
   await expect(cssLayer).toHaveCSS("opacity", "0.6")
   await expectIdle()
-})
+}
 
 test("Roaming Sweep keeps all fifty staggered arcs in the grouped-glow candidate", async ({ page }) => {
   const effect = "massage-lab-background-beams"
