@@ -258,6 +258,8 @@ export default function MassageLabDitherBackground({
     }
 
     const render = (timestamp: number) => {
+      // Compact mode can consume the last moving frame without scheduling another.
+      animationFrame = 0
       if (disposed) {
         return
       }
@@ -274,10 +276,7 @@ export default function MassageLabDitherBackground({
 
     const requestRender = () => {
       if (animationFrame === 0) {
-        animationFrame = window.requestAnimationFrame((timestamp) => {
-          animationFrame = 0
-          render(timestamp)
-        })
+        animationFrame = window.requestAnimationFrame(render)
       }
     }
 

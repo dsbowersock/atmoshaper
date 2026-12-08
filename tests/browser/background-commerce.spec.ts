@@ -447,6 +447,19 @@ async function openCompactTrial(page: Page, effect: typeof compactStillTrialEffe
 
 for (const effect of compactStillTrialEffects) {
   test(`${effect.label} Clock trial distinguishes compact stills from motion`, async ({ page }) => {
+    if (effect.context === "webgl2") {
+      await page.addInitScript(() => {
+        const drawArrays = WebGL2RenderingContext.prototype.drawArrays
+        let submissions = 0
+        Object.assign(window, { clockDitherSubmissions: () => submissions })
+        WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...args) {
+          if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+            submissions += 1
+          }
+          return Reflect.apply(drawArrays, this, args)
+        }
+      })
+    }
     const preview = await openCompactTrial(page, effect)
     const status = preview.getByRole("status")
     await expect(status).toHaveText("Still preview")
@@ -455,6 +468,19 @@ for (const effect of compactStillTrialEffects) {
     await page.clock.fastForward(8_000)
     await page.setViewportSize({ width: 760, height: 640 })
     await expect(status).toHaveText("Preview playing")
+    if (effect.context === "webgl2") {
+      const drawCount = () => page.evaluate(() => Reflect.get(window, "clockDitherSubmissions")())
+      await page.clock.runFor(150)
+      await page.setViewportSize({ width: 600, height: 640 })
+      await expect(status).toHaveText("Still preview")
+      // Drain the last queued moving frame before widening again. The reported
+      // playing state must be backed by more than one two-pass shader frame.
+      await page.clock.runFor(200)
+      const stillSubmissions = await drawCount()
+      await page.setViewportSize({ width: 760, height: 640 })
+      await expect(status).toHaveText("Preview playing")
+      await expect.poll(drawCount).toBeGreaterThan(stillSubmissions + 2)
+    }
     await page.setViewportSize({ width: effect.landscapeWidth, height: 340 })
     await expect(status).toHaveText("Still preview")
 
