@@ -105,6 +105,7 @@ testWithWebGL("Bubbles WebGL renders only when visible and paints once when paus
   expect(visibleResize.output).toBe(paused.output + 1)
 
   const resizedWidth = await width()
+  // Keep the element identity so a paused visibility restore cannot pass by remounting.
   const pausedCanvas = await canvas.elementHandle()
   await setHidden(true)
   expect(await expectIdle()).toEqual(visibleResize)
