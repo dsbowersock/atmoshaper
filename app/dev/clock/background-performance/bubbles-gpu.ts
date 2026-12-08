@@ -1,3 +1,5 @@
+import styles from "@/components/backgrounds/BackgroundHost.module.css"
+
 type BubbleGpuOptions = {
   readonly colors: readonly string[]
   readonly blur: number
@@ -54,7 +56,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
   canvas.style.height = `${extent[1]}px`
   const programs: WebGLProgram[] = []
   const targets: TextureSurface[] = []
-  let request = 0
+  let stopScheduling: (() => void) | undefined
   let disposed = false
   const oldOpacity = hidden.style.opacity
   const uniformCache = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
@@ -293,22 +295,54 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
       blur(outerShader, outerKernel, outerSource, outerHorizontal, true)
       blur(outerShader, outerKernel, outerHorizontal, screen, false)
     }
-    function animate() {
-      if (!effect.isConnected) {
-        dispose()
-        return
-      }
-      frame()
-      request = requestAnimationFrame(animate)
-    }
-
     effect.insertBefore(canvas, hidden.nextElementSibling)
     canvas.addEventListener("webglcontextlost", dispose, { once: true })
     // Paint the attached drawing buffer before replacing the visible CSS.
     frame()
     if (gl.getError() !== gl.NO_ERROR) throw Error("Could not draw the initial Bubbles frame")
     hidden.style.opacity = "0"
-    request = requestAnimationFrame(animate)
+
+    const motionHost = effect.closest<HTMLElement>(`.${styles.host}`)
+    let request = 0
+    let animations = hidden.getAnimations?.({ subtree: true })
+    const sourceIsMoving = () => motionHost?.dataset.backgroundMotion !== "paused"
+      && (animations?.some(animation => animation.playState === "running" && animation.playbackRate !== 0) ?? true)
+
+    function animate() {
+      request = 0
+      if (!effect.isConnected || gl.isContextLost()) {
+        dispose()
+        return
+      }
+      if (document.hidden) return
+      frame()
+      if (sourceIsMoving()) request = requestAnimationFrame(animate)
+    }
+
+    // CSS pause/resume changes and visibility can wake a static frame without
+    // an idle RAF loop. Keep listening for CSS animations starting or ending.
+    function refresh() {
+      if (document.hidden) {
+        cancelAnimationFrame(request)
+        request = 0
+        return
+      }
+      animations = hidden.getAnimations?.({ subtree: true })
+      if (!request) request = requestAnimationFrame(animate)
+    }
+
+    const motion = new MutationObserver(refresh)
+    const animationEvents = ["animationstart", "animationend", "animationcancel"] as const
+    stopScheduling = () => {
+      cancelAnimationFrame(request)
+      motion.disconnect()
+      document.removeEventListener("visibilitychange", refresh)
+      for (const event of animationEvents) hidden.removeEventListener(event, refresh)
+    }
+    if (motionHost) motion.observe(motionHost, { attributeFilter: ["data-background-motion"] })
+    document.addEventListener("visibilitychange", refresh)
+    for (const event of animationEvents) hidden.addEventListener(event, refresh)
+    if (!document.hidden && sourceIsMoving()) request = requestAnimationFrame(animate)
     return dispose
   } catch {
     dispose()
@@ -318,7 +352,7 @@ export function mountBubblesGpu(effect: HTMLElement, options: BubbleGpuOptions):
   function dispose() {
     if (disposed) return
     disposed = true
-    cancelAnimationFrame(request)
+    stopScheduling?.()
     hidden.style.opacity = oldOpacity
     canvas.removeEventListener("webglcontextlost", dispose)
     for (const item of targets) {
