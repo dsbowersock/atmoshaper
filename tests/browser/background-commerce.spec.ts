@@ -974,6 +974,9 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#050505")
   await expect(themeColor).toHaveText("#050505")
   await expect(status).toHaveText("Recovering preview…")
+  // Reach the end of the authored reveal even if software WebGL takes
+  // longer than the poll interval to draw each simulated frame.
+  await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, async () => (await readProbe()).heldWaits).toBeGreaterThan(0)
   expect((await readProbe()).samples).toHaveLength(originalSampleCount)
   await holdSamples(false)
