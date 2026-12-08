@@ -6239,10 +6239,11 @@ describe("premium background registry", () => {
 })
 
 
-it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be created", (testContext) => {
+it("recovers an Equalizer tile or preserves the authored bars when rendering fails", (testContext) => {
   const noOp = () => {}
   const drawnTiles = []
   let drawThrows = false
+  let lostTile = null
   const display = { getContext: () => ({ clearRect: noOp, drawImage: tile => {
     if (drawThrows) throw new Error("Canvas backing store unavailable")
     drawnTiles.push(tile)
@@ -6265,7 +6266,10 @@ it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be creat
         tileAttempts++
         return scratch
       }
-      return { getContext: () => tileAttempts++ === 1 ? null : { drawImage: noOp } }
+      const tile = {
+        getContext: () => tileAttempts++ === 1 ? null : { drawImage: noOp, isContextLost: () => tile === lostTile },
+      }
+      return tile
     },
   }
   class Path2D {
@@ -6294,12 +6298,16 @@ it("keeps Equalizer's CSS fallback active when a Canvas bar tile cannot be creat
   assert.equal(drawnTiles.length, 0)
   assert.equal(renderer.draw(heights, options), "painted")
   assert.equal(drawnTiles.length, 2)
+  lostTile = drawnTiles[0]
+  assert.equal(renderer.draw(heights, options), "painted")
+  assert.notEqual(drawnTiles[2], lostTile)
+  assert.equal(drawnTiles[3], drawnTiles[1])
 
   renderer.resize(3840, 2160)
   const shortBars = new Float64Array(8).fill(0.18)
   const wideLayout = { ...options, gap: 3, blur: 18, minHeightRatio: 0.18, maxHeightRatio: 0.92 }
   assert.equal(renderer.draw(shortBars, wideLayout), "use-dom")
-  assert.equal(drawnTiles.length, 2)
+  assert.equal(drawnTiles.length, 4)
 
   renderer.resize(400, 200)
   drawThrows = true

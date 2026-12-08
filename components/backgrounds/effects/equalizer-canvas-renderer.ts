@@ -17,6 +17,7 @@ type EqualizerFrameResult = "painted" | "use-dom" | "failed"
 
 interface BarTile {
   canvas: HTMLCanvasElement
+  context: CanvasRenderingContext2D
   height: number
 }
 
@@ -87,6 +88,11 @@ export function createEqualizerCanvasRenderer(canvas: HTMLCanvasElement) {
       const barHeight = heights[index] * height
       const rasterHeight = Math.max(1, Math.round(barHeight / heightStep) * heightStep)
       let tile = tiles.get(rasterHeight)
+      // The display context can remain healthy when a cached tile loses its backing store.
+      if (tile?.context.isContextLost?.()) {
+        tiles.delete(rasterHeight)
+        tile = undefined
+      }
       if (!tile) {
         const oldest = tiles.keys().next()
         if (tiles.size >= maxTiles && !oldest.done) tiles.delete(oldest.value)
@@ -156,7 +162,7 @@ function paintBar(
   if (!tileContext) return undefined
   tileContext.filter = blur ? `blur(${blur}px)` : "none"
   tileContext.drawImage(scratch, 0, 0)
-  return tileContext.isContextLost?.() || context.isContextLost?.() ? undefined : { canvas: tile, height }
+  return tileContext.isContextLost?.() || context.isContextLost?.() ? undefined : { canvas: tile, context: tileContext, height }
 }
 
 // CSS interpolates these legacy hex colors with premultiplied alpha. Canvas
