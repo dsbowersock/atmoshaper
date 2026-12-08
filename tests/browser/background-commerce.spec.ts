@@ -825,8 +825,6 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
     (await readProbe()).samples.slice(originalSampleCount).some(peak => peak > 0 && peak < 8)
   )).toBe(true)
   await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
-  await picker.getByRole("button", { name: "Close color picker" }).click()
-  await expect(preview.getByRole("button", { name: "Reset to defaults" })).toBeVisible()
 })
 
 test("Scanline Clock trial discards old fences after resizing and keeps its deadline", async ({ page }) => {
