@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { DescentCanvasGlow, DescentCompositor, DescentCompositorMode } from "./descent-compositor"
 import type { DescentWireScene } from "./descent-instanced-wire"
+import type { DottedGlowClockBatch } from "./dotted-glow-clock-batch"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import {
@@ -139,6 +140,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   equalizerClockCanvas?: boolean
   /** Clock opts into WebGL rays after resolving Starlight access. */
   starlightClockWebGL?: boolean
+  /** Allows installed Home Clock to batch Shimmer at the measured stock landscape profile. */
+  dottedGlowClockWebGL?: boolean
   /** Clock can opt into the authored-default Bubbles GPU comparison. */
   bubblesClockWebGL?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
@@ -2044,6 +2047,7 @@ export function MassageLabDottedGlowBackground({
   massageLabDottedGlow,
   onRenderReadyChange,
   reduceMotion = false,
+  dottedGlowClockWebGL = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -2084,6 +2088,80 @@ export function MassageLabDottedGlowBackground({
     let reportedReady = false
     let hasFrame = false
     let lastPaintTime: number | undefined
+
+    let disposed = false
+    let attemptedClockBatch = false
+    let clockBatch: DottedGlowClockBatch | undefined
+    let batchSurface: HTMLCanvasElement | undefined
+    const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
+      && opacity === 0.58 && resolved.glowStrength === 6 && resolved.speed === 1
+    const canUseClockBatch = () => clockBatchControls && canvasWidth === 846 && canvasHeight === 412
+      && window.devicePixelRatio === 3.5 && pixelRatio === 2
+
+    const detachBatchSurface = () => {
+      if (!batchSurface?.isConnected) return
+      batchSurface.remove()
+      canvas.style.removeProperty("display")
+    }
+
+    const releaseClockBatch = () => {
+      detachBatchSurface()
+      batchSurface?.removeEventListener("webglcontextlost", handleBatchContextLoss)
+      clockBatch?.dispose()
+      clockBatch = undefined
+      batchSurface = undefined
+    }
+
+    const handleBatchContextLoss = () => {
+      releaseClockBatch()
+      // Native checks the promised Canvas fallback after this event propagates.
+      if (!canvas.hidden && !document.hidden) paintFrame(lastPaintTime ?? performance.now())
+    }
+
+    const prepareClockBatch = () => {
+      if (attemptedClockBatch || !canUseClockBatch()) return
+      attemptedClockBatch = true
+      const batchDots = dots
+      void import("./dotted-glow-clock-batch").then(async ({ createDottedGlowClockBatch }) => {
+        if (disposed || dots !== batchDots || !canUseClockBatch()) return
+        const surface = document.createElement("canvas")
+        surface.className = canvas.className
+        surface.dataset.dottedGlowClockWebgl = ""
+        surface.dataset.webglContextFallback = "canvas-2d"
+        surface.width = canvas.width
+        surface.height = canvas.height
+        const batch = await createDottedGlowClockBatch(surface, batchDots, {
+          ratio: pixelRatio, radius, baseColor, glowColor, glowStrength: resolved.glowStrength, opacity, speed: resolved.speed,
+        })
+        if (!batch) return
+        // A resize or unmount can win while the optional bitmap is being prepared.
+        if (disposed || dots !== batchDots || !canUseClockBatch()) {
+          batch.dispose()
+          return
+        }
+        batchSurface = surface
+        clockBatch = batch
+        surface.addEventListener("webglcontextlost", handleBatchContextLoss)
+        if (motionPaused.current && !canvas.hidden && !document.hidden) paintFrame(lastPaintTime ?? performance.now())
+      }).catch(() => undefined)
+    }
+
+    const paintClockBatch = (now: number) => {
+      if (!clockBatch || !batchSurface) return false
+      let painted = false
+      if (canUseClockBatch()) {
+        try { painted = clockBatch.paint(now) } catch { /* Canvas remains available if the optional pass throws. */ }
+      }
+      if (!painted) {
+        releaseClockBatch()
+        return false
+      }
+      if (!batchSurface.isConnected) {
+        canvas.style.display = "none"
+        canvas.after(batchSurface)
+      }
+      return true
+    }
 
     const regenerateDots = (width: number, height: number) => {
       dots = []
@@ -2126,9 +2204,17 @@ export function MassageLabDottedGlowBackground({
 
       const nextPixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2)
       if (canvasWidth === width && canvasHeight === height && pixelRatio === nextPixelRatio) {
+        if (clockBatch && !canUseClockBatch()) {
+          releaseClockBatch()
+          hasFrame = false
+        }
+        prepareClockBatch()
         return true
       }
 
+      releaseClockBatch()
+      // Let a qualifying landscape return retry without retrying a failed frame.
+      attemptedClockBatch = false
       canvasWidth = width
       canvasHeight = height
       pixelRatio = nextPixelRatio
@@ -2137,6 +2223,7 @@ export function MassageLabDottedGlowBackground({
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       regenerateDots(width, height)
       hasFrame = false
+      prepareClockBatch()
 
       return true
     }
@@ -2163,7 +2250,7 @@ export function MassageLabDottedGlowBackground({
       })
     }
 
-    const paintFrame = (now: number) => {
+    const paintAuthoredFrame = (now: number) => {
       const width = canvasWidth || canvas.width / pixelRatio
       const height = canvasHeight || canvas.height / pixelRatio
       context.clearRect(0, 0, width, height)
@@ -2193,6 +2280,12 @@ export function MassageLabDottedGlowBackground({
       context.globalAlpha = 1
       context.shadowColor = "transparent"
       context.shadowBlur = 0
+    }
+
+    const paintFrame = (now: number) => {
+      const paintedOnGpu = paintClockBatch(now)
+      if (!paintedOnGpu) paintAuthoredFrame(now)
+      if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
       hasFrame = true
       lastPaintTime = now
       // Wait for a sized canvas and the first complete dot field.
@@ -2229,6 +2322,7 @@ export function MassageLabDottedGlowBackground({
 
     const hideCanvas = () => {
       cancelAnimation()
+      detachBatchSurface()
       hasFrame = false
       if (reportedReady) {
         reportedReady = false
@@ -2296,15 +2390,18 @@ export function MassageLabDottedGlowBackground({
     updateAnimationState()
 
     return () => {
+      disposed = true
+      releaseClockBatch()
       reconcileMotion.current = null
       hideCanvas()
+      if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
+  }, [dottedGlowClockWebGL, onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
 
   return (
     <div

@@ -176,3 +176,12 @@ On Galaxy Note 8 Android 9 with WebView 119, the alternate palette ran in the in
 ### Saved Motion Off and Simulation recovery
 
 The signed browser fixture reproduced seven installed Home Clock effects continuing to draw after Motion Off. Orbits and Shimmer now keep the painted Canvas frame. Convergence, Tidal Glass, Prismatic Ribbons, Lightfall, and Pale Blue Dot use their own static rendering paths and can redraw at a new size. The signed browser test rendered all 84 effects and exercised both settings for the seven affected renderers. Simulation also repaints its frozen field after Canvas context restoration. The regression test clears the backing store and confirms that restoration produces the same frozen pixels. The fullscreen trial reports a still when the operating system stops Simulation's independent animation loop during a running timer.
+
+
+### Installed Note 8 Shimmer with matched Source shadows
+
+The Galaxy Note 8 used installed Home Clock, WebView 119.0.6045.67, and an 846 × 412 CSS pixel landscape viewport at DPR 3.5 with a 1692 × 824 backing surface. The batch uses the normal Canvas context when preparing dot sprites. The separately tested software-backed atlas made some dim-to-glowing Source dots brighter. The normal context restored the authored coverage while retaining the one-draw animation.
+
+Source measured 59.42 compositor presentations per second in its opening sample. The alternate palette held 1,213.14 seconds, with 45.79 presentations per second in its ending sample, a 24.10 ms p95 gap, and a 39.45 ms maximum gap. The six alternate checkpoints had no sampled gaps over 40 ms. Matched background bands on Source, alternate and paused frames had a p99 channel difference of zero. Saved Motion Off recorded zero continuing draws and identical repeat pixels. Actual WebGL context loss recovered to the same authored Canvas phase. Controls and digits remained visible, and cleanup restored the original foreground, display and rotation without changing radios.
+
+These results cover the stock dot settings and the two measured palettes in installed landscape Home Clock. Portrait, higher dot density and different effects still need their applicable evidence.

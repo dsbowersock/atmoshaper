@@ -127,6 +127,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
     {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
+      dottedGlowClockWebGL={clockRenderer && entry.id === "massage-lab-dotted-glow"}
       onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
   </div>
 }
