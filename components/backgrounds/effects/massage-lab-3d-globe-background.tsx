@@ -327,6 +327,7 @@ export default function MassageLab3DGlobeBackground({
   className,
   massageLab3DGlobe,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const globeCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -668,7 +669,6 @@ export default function MassageLab3DGlobeBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      paintFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -690,6 +690,7 @@ export default function MassageLab3DGlobeBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -700,6 +701,14 @@ export default function MassageLab3DGlobeBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (canvasWidth <= 1 || canvasHeight <= 1) {
+            handleResize()
+          } else {
+            paintFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -731,7 +740,7 @@ export default function MassageLab3DGlobeBackground({
       if (hasReportedReady) onRenderReadyChange?.(false)
       renderer.dispose()
     }
-  }, [onRenderReadyChange, resolved])
+  }, [onRenderReadyChange, resolved, reduceMotion])
 
   return (
     <div

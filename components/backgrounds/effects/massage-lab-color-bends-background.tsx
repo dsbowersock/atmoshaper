@@ -186,6 +186,7 @@ const fragmentShaderSource = `
 export default function MassageLabColorBendsBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   massageLabColorBends,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -400,6 +401,7 @@ export default function MassageLabColorBendsBackground({
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -500,7 +502,7 @@ export default function MassageLabColorBendsBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, colors, options])
+  }, [onRenderReadyChange, colors, options, reduceMotion])
 
   return (
     <div

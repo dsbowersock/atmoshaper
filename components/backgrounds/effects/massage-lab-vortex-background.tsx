@@ -30,8 +30,16 @@ const Z_OFFSET = 0.0005
 const TAU = Math.PI * 2
 
 // AtmoShaper Vortex by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export default function MassageLabVortexBackground({ className, vortex, onRenderReadyChange }: BackgroundEffectProps) {
+export default function MassageLabVortexBackground({ className, vortex, onRenderReadyChange, reduceMotion = false }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const motionPaused = useRef(reduceMotion)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    motionPaused.current = reduceMotion
+    reconcileMotion.current?.()
+  }, [reduceMotion])
   const vortexParticleCount = vortex?.particleCount
   const vortexRangeY = vortex?.rangeY
   const vortexBaseHue = vortex?.baseHue
@@ -86,6 +94,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     let centerY = 0
     let tick = 0
     let shouldRun = false
+    let hasFrame = false
     let particleProps = new Float32Array(particlePropsLength)
 
     const rand = (value: number) => value * Math.random()
@@ -143,6 +152,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       centerY = canvasHeight * 0.5
       canvas.width = canvasWidth
       canvas.height = canvasHeight
+      hasFrame = false
       initParticles()
     }
 
@@ -170,7 +180,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       context.restore()
     }
 
-    const updateParticle = (index: number) => {
+    const updateParticle = (index: number, paint: boolean) => {
       const yIndex = index + 1
       const vxIndex = index + 2
       const vyIndex = index + 3
@@ -192,7 +202,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       const radius = particleProps[radiusIndex]
       const hue = particleProps[hueIndex]
 
-      drawParticle(x, y, x2, y2, life, ttl, radius, hue)
+      if (paint) drawParticle(x, y, x2, y2, life, ttl, radius, hue)
 
       particleProps[index] = x2
       particleProps[yIndex] = y2
@@ -205,9 +215,9 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       }
     }
 
-    const drawParticles = () => {
+    const advanceParticles = (paint = true) => {
       for (let index = 0; index < particlePropsLength; index += PARTICLE_PROP_COUNT) {
-        updateParticle(index)
+        updateParticle(index, paint)
       }
     }
 
@@ -225,24 +235,41 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       context.restore()
     }
 
-    const render = () => {
-      if (!shouldRun) {
-        return
-      }
-
-      tick += 1
-      resizeCanvas()
+    const paintFrame = () => {
       context.clearRect(0, 0, canvasWidth, canvasHeight)
       context.fillStyle = resolved.backgroundColor
       context.fillRect(0, 0, canvasWidth, canvasHeight)
-      drawParticles()
+      advanceParticles()
       renderGlow()
       // The first pass ages the newly seeded particles from zero opacity.
-      if (tick > 1) firstFrame?.painted()
+      if (tick > 1) {
+        hasFrame = true
+        firstFrame?.painted()
+      }
+    }
+
+    const paintPausedFrame = () => {
+      if (hasFrame) return
+      // Run the transparent starting tick without painting it. The still
+      // frame uses the same visible particles as the next authored frame.
+      if (tick === 0) {
+        tick += 1
+        advanceParticles(false)
+      }
+      tick += 1
+      paintFrame()
+    }
+
+    const render = () => {
+      if (!shouldRun) return
+
+      tick += 1
+      resizeCanvas()
+      paintFrame()
       animationFrame = window.requestAnimationFrame(render)
     }
 
-    const stopAnimation = () => {
+    const cancelAnimation = () => {
       shouldRun = false
 
       if (animationFrame) {
@@ -254,8 +281,12 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
         window.cancelAnimationFrame(resizeFrame)
         resizeFrame = 0
       }
+    }
 
+    const hideCanvas = () => {
+      cancelAnimation()
       firstFrame?.reset()
+      hasFrame = false
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -279,21 +310,27 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
-        startAnimation()
+      if (!shouldAnimate) {
+        hideCanvas()
+      } else if (motionPaused.current) {
+        cancelAnimation()
+        canvas.hidden = false
+        resizeCanvas()
+        paintPausedFrame()
       } else {
-        stopAnimation()
+        startAnimation()
       }
     }
 
     const handleResize = () => {
-      if (!shouldRun || resizeFrame) {
+      if (canvas.hidden || resizeFrame) {
         return
       }
 
       resizeFrame = window.requestAnimationFrame(() => {
         resizeFrame = 0
         resizeCanvas()
+        if (motionPaused.current) paintPausedFrame()
       })
     }
 
@@ -303,10 +340,12 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      reconcileMotion.current = null
+      hideCanvas()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)

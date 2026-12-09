@@ -59,6 +59,7 @@ export default function MassageLabPhotonBeamBackground({
   className,
   massageLabPhotonBeam,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -267,7 +268,7 @@ export default function MassageLabPhotonBeamBackground({
         return
       }
 
-      const elapsedSeconds = Math.max(0, (timestamp - startTimestamp) / 1000)
+      const elapsedSeconds = animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : 0
 
       context.save()
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -327,7 +328,7 @@ export default function MassageLabPhotonBeamBackground({
 
       signals.forEach(drawSignal)
       context.restore()
-      if (animate) firstFrame?.painted()
+      if (animate || reduceMotion) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -390,7 +391,6 @@ export default function MassageLabPhotonBeamBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -409,6 +409,7 @@ export default function MassageLabPhotonBeamBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -418,6 +419,14 @@ export default function MassageLabPhotonBeamBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (viewportWidth <= 1 || viewportHeight <= 1) {
+            handleResize()
+          } else {
+            drawFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -447,7 +456,7 @@ export default function MassageLabPhotonBeamBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lineRgb, onRenderReadyChange, options])
+  }, [lineRgb, onRenderReadyChange, options, reduceMotion])
 
   return (
     <div

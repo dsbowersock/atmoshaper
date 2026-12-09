@@ -174,6 +174,7 @@ const fragmentShaderSource = `
 export default function MassageLabWaveCurrentBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   massageLabWaveCurrent,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -267,8 +268,10 @@ export default function MassageLabWaveCurrentBackground({
       context.uniform1f(resources.uniforms.amplitude, (options.waveAmpX / 32.0) * 1.5)
       context.uniform1f(resources.uniforms.noiseFrequency, 0.25)
       context.drawElements(context.TRIANGLES, resources.indexCount, context.UNSIGNED_SHORT, 0)
-      readiness?.drawn()
+      readiness?.drawn(animate ? undefined : redrawStill)
     }
+
+    const redrawStill = () => drawFrame(performance.now(), false)
 
     const resizeCanvas = () => {
       const bounds = container.getBoundingClientRect()
@@ -323,7 +326,6 @@ export default function MassageLabWaveCurrentBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -342,6 +344,7 @@ export default function MassageLabWaveCurrentBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -351,6 +354,14 @@ export default function MassageLabWaveCurrentBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (viewportWidth <= 1 || viewportHeight <= 1) {
+            handleResize()
+          } else {
+            drawFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -384,7 +395,7 @@ export default function MassageLabWaveCurrentBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, palette])
+  }, [onRenderReadyChange, options, palette, reduceMotion])
 
   return (
     <div

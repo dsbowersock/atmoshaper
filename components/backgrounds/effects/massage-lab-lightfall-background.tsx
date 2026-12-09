@@ -219,6 +219,7 @@ const fragmentShaderSource = `
 export default function MassageLabLightfallBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   massageLabLightfall,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -366,8 +367,10 @@ export default function MassageLabLightfallBackground({
       context.uniform1f(resources.uniforms.mouseStrength, options.mouseStrength)
       context.uniform1f(resources.uniforms.mouseRadius, options.mouseRadius)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
-      readiness?.drawn()
+      readiness?.drawn(animate ? undefined : redrawStill)
     }
+
+    const redrawStill = () => drawFrame(performance.now(), false)
 
     const resizeCanvas = () => {
       const bounds = container.getBoundingClientRect()
@@ -441,7 +444,6 @@ export default function MassageLabLightfallBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -460,6 +462,7 @@ export default function MassageLabLightfallBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -469,6 +472,14 @@ export default function MassageLabLightfallBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (viewportWidth <= 1 || viewportHeight <= 1) {
+            handleResize()
+          } else {
+            drawFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -507,7 +518,7 @@ export default function MassageLabLightfallBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, backgroundRgb, options, palette])
+  }, [onRenderReadyChange, backgroundRgb, options, palette, reduceMotion])
 
   return (
     <div

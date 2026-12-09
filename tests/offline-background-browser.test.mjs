@@ -228,6 +228,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }
         const fillRect = CanvasRenderingContext2D.prototype.fillRect
         CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
+          recordClockDraw(this)
           if (x === 0 && y === 0 && width >= 320 && height >= 320 && typeof this.fillStyle === "string") {
             const host = this.canvas.closest('[data-offline-background]')
             const id = host?.dataset.offlineBackground
@@ -237,8 +238,30 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
           return fillRect.call(this, x, y, width, height)
         }
+        function recordClockDraw(context) {
+          const id = context.canvas.closest("[data-offline-background]")?.dataset.offlineBackground
+          if (id && id === window.clockDrawTarget) window.clockTargetDraws += 1
+        }
+        const clearRect = CanvasRenderingContext2D.prototype.clearRect
+        CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+          recordClockDraw(this)
+          return clearRect.apply(this, args)
+        }
+        for (const type of [WebGLRenderingContext, WebGL2RenderingContext]) {
+          const drawElements = type.prototype.drawElements
+          type.prototype.drawElements = function (...args) {
+            recordClockDraw(this)
+            return drawElements.apply(this, args)
+          }
+        }
+        const drawArrays2 = WebGL2RenderingContext.prototype.drawArrays
+        WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+          recordClockDraw(this)
+          return drawArrays2.apply(this, args)
+        }
         const drawArrays = WebGLRenderingContext.prototype.drawArrays
         WebGLRenderingContext.prototype.drawArrays = function (...args) {
+          recordClockDraw(this)
           window.clockWebGlDraws += 1
           drawArrays.apply(this, args)
           const stillId = window.clockCheckStillId
@@ -381,6 +404,37 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect.poll(() => effectPage.evaluate(() => window.clockPaintedBackdrops["massage-lab-vortex"])).toBe(color.toLowerCase())
       }
 
+      // A ready WebView is only the first frame. Check continuing draws in a
+      // wide viewport where each of these backgrounds has an active On control.
+      const originalViewport = effectPage.viewportSize()
+      await effectPage.setViewportSize({ width: 846, height: 412 })
+      for (const id of [
+        "massage-lab-vortex", "massage-lab-dotted-glow", "massage-lab-photon-beam",
+        "massage-lab-wave-current", "massage-lab-color-bends", "massage-lab-lightfall",
+        "massage-lab-3d-globe",
+      ]) {
+        for (const motion of [true, false]) {
+          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await effectPage.evaluate(({ id, motion }) => {
+            window.clockDrawTarget = id
+            window.clockTargetDraws = 0
+            return window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", motion)
+          }, { id, motion })
+          await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
+            message: id + " reaches native Clock readiness",
+            timeout: 8_000,
+          }).toContain("ready")
+          await expect(effectPage.locator('[data-offline-background="' + id + '"] canvas').first()).toBeVisible()
+          await expect.poll(() => effectPage.evaluate(() => window.clockTargetDraws)).toBeGreaterThan(0)
+          await expect.poll(() => effectPage.evaluate(async () => {
+            const initial = window.clockTargetDraws
+            await new Promise(resolve => setTimeout(resolve, 180))
+            return window.clockTargetDraws > initial
+          }), { message: id + " continuing draws follow the saved Motion setting" }).toBe(motion)
+        }
+      }
+      await effectPage.setViewportSize(originalViewport)
+
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
@@ -427,6 +481,18 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 return before === element.toDataURL()
               })
               assert.equal(unchanged, true, "A same-size resize preserves Simulation's paused frame")
+              const restored = await canvas.evaluate(async element => {
+                const before = element.toDataURL()
+                element.dispatchEvent(new Event("contextlost"))
+                // Setting the backing size clears pixels and drawing state,
+                // as a browser context restoration does.
+                element.width = element.width
+                const cleared = element.toDataURL()
+                element.dispatchEvent(new Event("contextrestored"))
+                await new Promise(resolve => requestAnimationFrame(resolve))
+                return before !== cleared && before === element.toDataURL()
+              })
+              assert.equal(restored, true, "Context restoration redraws the same frozen Simulation frame")
             }
           } else {
             await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {

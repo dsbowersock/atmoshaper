@@ -2043,9 +2043,18 @@ export function MassageLabDottedGlowBackground({
   className,
   massageLabDottedGlow,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const motionPaused = useRef(reduceMotion)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    motionPaused.current = reduceMotion
+    reconcileMotion.current?.()
+  }, [reduceMotion])
   const resolved = resolveMassageLabDottedGlowOptions(massageLabDottedGlow)
 
   useEffect(() => {
@@ -2073,6 +2082,8 @@ export function MassageLabDottedGlowBackground({
     let canvasWidth = 0
     let canvasHeight = 0
     let reportedReady = false
+    let hasFrame = false
+    let lastPaintTime: number | undefined
 
     const regenerateDots = (width: number, height: number) => {
       dots = []
@@ -2125,6 +2136,7 @@ export function MassageLabDottedGlowBackground({
       canvas.height = Math.floor(height * pixelRatio)
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       regenerateDots(width, height)
+      hasFrame = false
 
       return true
     }
@@ -2151,11 +2163,7 @@ export function MassageLabDottedGlowBackground({
       })
     }
 
-    const draw = (now: number) => {
-      if (!shouldRun) {
-        return
-      }
-
+    const paintFrame = (now: number) => {
       const width = canvasWidth || canvas.width / pixelRatio
       const height = canvasHeight || canvas.height / pixelRatio
       context.clearRect(0, 0, width, height)
@@ -2185,15 +2193,28 @@ export function MassageLabDottedGlowBackground({
       context.globalAlpha = 1
       context.shadowColor = "transparent"
       context.shadowBlur = 0
+      hasFrame = true
+      lastPaintTime = now
       // Wait for a sized canvas and the first complete dot field.
       if (onRenderReadyChange && !reportedReady) {
         reportedReady = true
         onRenderReadyChange(true)
       }
+    }
+
+    const draw = (now: number) => {
+      if (!shouldRun) return
+      paintFrame(now)
       animationFrame = window.requestAnimationFrame(draw)
     }
 
-    const stopAnimation = () => {
+    const paintPausedFrame = () => {
+      // Preserve the last visible phase, including when a new backing is
+      // needed after a real resize. Duplicate size observations do no work.
+      if (!hasFrame) paintFrame(lastPaintTime ?? performance.now())
+    }
+
+    const cancelAnimation = () => {
       shouldRun = false
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -2204,7 +2225,11 @@ export function MassageLabDottedGlowBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
+    }
 
+    const hideCanvas = () => {
+      cancelAnimation()
+      hasFrame = false
       if (reportedReady) {
         reportedReady = false
         onRenderReadyChange?.(false)
@@ -2237,19 +2262,23 @@ export function MassageLabDottedGlowBackground({
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
-        startAnimation()
+      if (!shouldAnimate) {
+        hideCanvas()
+      } else if (motionPaused.current) {
+        cancelAnimation()
+        canvas.hidden = false
+        if (resizeCanvas()) paintPausedFrame()
       } else {
-        stopAnimation()
+        startAnimation()
       }
     }
 
     const handleResize = () => {
-      if (!shouldRun || canvas.hidden) {
-        return
-      }
+      if (canvas.hidden) return
 
-      if (!resizeCanvas()) {
+      if (resizeCanvas()) {
+        if (motionPaused.current) paintPausedFrame()
+      } else if (shouldRun) {
         requestResizeRetry()
       }
     }
@@ -2263,10 +2292,12 @@ export function MassageLabDottedGlowBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      reconcileMotion.current = null
+      hideCanvas()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)

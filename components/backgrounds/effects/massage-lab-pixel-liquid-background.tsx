@@ -136,6 +136,7 @@ export default function MassageLabPixelLiquidBackground({
     let nextVelocityX = new Float32Array(0)
     let nextVelocityY = new Float32Array(0)
     let lastFrameTime = performance.now()
+    let lastPaintTime = lastFrameTime
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
     const resetField = () => {
@@ -418,6 +419,7 @@ export default function MassageLabPixelLiquidBackground({
       glow.addColorStop(1, "rgba(0, 0, 0, 0.38)")
       context.fillStyle = glow
       context.fillRect(0, 0, width, height)
+      lastPaintTime = time
       firstFrame?.painted()
       return true
     }
@@ -481,10 +483,17 @@ export default function MassageLabPixelLiquidBackground({
       schedule()
     }
 
-    if (optedIntoCellPass) {
-      canvas.addEventListener("contextlost", resetCellPass)
-      canvas.addEventListener("contextrestored", resetCellPass)
+    const repaintRestoredCanvas = () => {
+      resetCellPass()
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      context.imageSmoothingEnabled = false
+      // The raster was cleared. Recreate the last field and shimmer phase
+      // without stepping the simulation or restarting a paused scheduler.
+      paint(lastPaintTime)
     }
+
+    canvas.addEventListener("contextlost", resetCellPass)
+    canvas.addEventListener("contextrestored", repaintRestoredCanvas)
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
     window.addEventListener("resize", resize)
@@ -501,7 +510,7 @@ export default function MassageLabPixelLiquidBackground({
       cancelFrame()
       resizeObserver.disconnect()
       canvas.removeEventListener("contextlost", resetCellPass)
-      canvas.removeEventListener("contextrestored", resetCellPass)
+      canvas.removeEventListener("contextrestored", repaintRestoredCanvas)
       window.removeEventListener("resize", resize)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       motionQuery.removeEventListener("change", handleMotionChange)
