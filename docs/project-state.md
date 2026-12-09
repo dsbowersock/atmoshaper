@@ -2,6 +2,8 @@
 
 ## December 9 Clock renderer acceptance
 
+The installed Skybreak cache at `7ea92531` passed the exact Note 8 Android 9 and WebView 119 fullscreen landscape profile with its saved purple backdrop and cyan rays. It ended a 20-minute hold at 42.75 compositor presentations per second with a 29.47 ms p95 gap. All seven tracks advanced at the intended speed, three matched phases preserved the visible background, and the Clock stayed readable. GitHub web and Android CI passed on this head. PR #262 remains draft for remaining physical profiles and the final owner snapshot acknowledgment. [Skybreak evidence](audits/2026-12-08-clock-release-gate-audit.md#note-8-skybreak-blur-experiments)
+
 [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft. The updated Descent Canvas fallback sustained 59.85 Chrome compositor presentations per second on the Galaxy Note 8 and 41.06 on the Moto X Pure Edition near the end of separate 20-minute landscape tests with 96 lines and 96 discs. Both ending samples had zero gaps over 40 ms.
 
 Updated stock Arc Currant sustained 59.82 native presentations per second near the end of a 20-minute fullscreen browser test on the Moto X Pure Edition. The S22 Ultra's corresponding browser test measured 60.00 compositor presentations per second, and a separate stock fullscreen trial expired at 30.10 seconds with readable digits and retained settings. The atlas also serves the measured Arc Currant preset with 12, 16, and 12 lines at 1.6× speed. Settings outside the atlas guard use the original renderer. The compatibility guide separates app installation from browser use below Android 9 and names the measured profiles.

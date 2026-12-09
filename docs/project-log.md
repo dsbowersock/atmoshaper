@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-09 — Installed Skybreak and current Clock review
+
+The exact Note 8 Skybreak package at `7ea92531` passed the measured fullscreen landscape profile with the saved purple backdrop and light blue rays. It ended a 20-minute hold at 42.75 compositor presentations per second, with matching phases, intended motion speed, and legible digits. Browser and Android CI passed, all 84 signed offline catalog checks passed, and all 81 eligible fullscreen guest trials restored the original selection at expiry. The trusted workflow verified the Codex and CodeRabbit source review chain. PR #262 remains draft for remaining physical profiles and the exact final PNG acknowledgment. [Release gate audit](audits/2026-12-08-clock-release-gate-audit.md) · [Trusted review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/48424246796)
+
+The physical installed Descent Canvas check on the Note 8 reached 19.52 and 23.55 presentations per second at two minutes for the two tested palettes. Those results apply to the packaged WebView. The separate Chrome Canvas fallback held above the target. [Installed Descent baseline](audits/2026-12-08-clock-release-gate-audit.md#installed-note-8-descent-baseline)
+
 ## 2026-12-09 — Signal Comets integration and Clock review corrections
 
 The Moto X stock browser Signal Comets profile held 50.34 presentations per second near the end of a 20-minute test. The registered S22 Ultra installed alternate profile increased from 23.05 to 56.79 in a matching hold. The selected strokes, glow and animation speed passed matched checks. The native fullscreen bridge recovered the authored motion after graphics context loss. Review corrections keep visible paused strokes and require an actual Shimmer frame before confirming Canvas fallback. The corrected build passed the signed offline catalog suite, and targeted desktop and mobile tests verified Scanline, Color Drift, Electric Storm, and the updated purchase notices.
