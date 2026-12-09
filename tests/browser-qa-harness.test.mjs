@@ -554,6 +554,7 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
       {
         name: "desktop-chromium",
         testMatch: [
+          "**/background-commerce.spec.ts",
           "**/public-routes.spec.ts",
           "**/local-first.spec.ts",
           "**/identity-method-safety.spec.ts",
@@ -696,7 +697,6 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
       {
         name: "desktop-chromium",
         testMatch: [
-          "**/background-commerce.spec.ts",
           "**/clock-bubbles-website.spec.ts",
           "**/control-system-review.spec.ts",
           "**/immersive-panel-shell.spec.ts",
