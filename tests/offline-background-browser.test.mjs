@@ -342,11 +342,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         },
         {
           id: "massage-lab-background-lines", source: ["#050505", "#46A5CA"], backdrop: "--ml-background-lines-background",
-          color: "--ml-background-line-color", backdropSource: /^radial-gradient/, line: true,
+          color: "--ml-background-line-color", backdropSource: /^radial-gradient/, line: true, foregroundOnly: true,
         },
         {
           id: "massage-lab-collision-beams", source: ["#050505", "#6366F1"], backdrop: "--ml-collision-background",
           color: "--ml-collision-beam-color", backdropSource: /^radial-gradient/, accent: "--ml-collision-accent-color",
+          foregroundOnly: true,
+        },
+        {
+          id: "massage-lab-glowing-stars", source: ["#050505", "#666666"], backdrop: "--ml-glowing-stars-background",
+          color: "--ml-glowing-stars-star-color", backdropSource: /gradient/, foregroundOnly: true,
         },
       ]
       for (const row of roleCases) {
@@ -365,6 +370,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           const colors = await host.locator("path").evaluateAll(paths => paths.map(path =>
             getComputedStyle(path).getPropertyValue("--ml-background-line-color").trim()))
           assert.ok(new Set(colors).size > 6, "Signal Comets retains its authored color cycle")
+        }
+
+        if (row.foregroundOnly) {
+          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await effectPage.evaluate(({ id, source }) => window.atmoShowClockEffect(id, source[0], "#79E5FA", true), row)
+          await expect(host).toBeVisible()
+          assert.equal(await readColor(host, row.backdrop), backdrop)
+          assert.equal(await readColor(colorNode, row.color), "#79e5fa")
         }
 
         await effectPage.goto(new URL("clock-effect.html", entry).href)

@@ -232,7 +232,7 @@ export default function MassageLabWaveCurrentBackground({
     let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
     let hasReportedReady = false
     let attemptedReadback = false
-    const useBitmap = onRenderReadyChange !== undefined && canObserveWebGlBitmap()
+    let useBitmap = onRenderReadyChange !== undefined && canObserveWebGlBitmap()
     const reportReadiness = (ready: boolean) => {
       if (hasReportedReady === ready) return
       hasReportedReady = ready
@@ -242,6 +242,7 @@ export default function MassageLabWaveCurrentBackground({
 
     let animationFrame = 0
     let resizeRetryFrame = 0
+    let readinessRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
     let viewportHeight = 1
@@ -278,7 +279,7 @@ export default function MassageLabWaveCurrentBackground({
       if (!onRenderReadyChange || hasReportedReady || document.visibilityState !== "visible") return
 
       if (useBitmap) {
-        readiness ??= observeWebGlFirstDraw(context, reportReadiness)
+        readiness ??= observeWebGlFirstDraw(context, reportReadiness, { onBitmapFailure: switchToPixelProbe })
         readiness.drawn(animate ? undefined : redrawStill)
       } else if (!attemptedReadback) {
         attemptedReadback = true
@@ -287,6 +288,20 @@ export default function MassageLabWaveCurrentBackground({
     }
 
     const redrawStill = () => drawFrame(performance.now(), false)
+
+    const switchToPixelProbe = () => {
+      useBitmap = false
+      readiness?.release()
+      readiness = undefined
+      // The live loop gets a fresh framebuffer on its next frame. A still
+      // preview needs one new draw because the prior framebuffer may be gone.
+      if (!shouldRun && document.visibilityState === "visible") {
+        readinessRetryFrame = window.requestAnimationFrame(() => {
+          readinessRetryFrame = 0
+          if (!shouldRun && !attemptedReadback && document.visibilityState === "visible") redrawStill()
+        })
+      }
+    }
 
     const resizeCanvas = () => {
       const bounds = container.getBoundingClientRect()
@@ -401,10 +416,11 @@ export default function MassageLabWaveCurrentBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", handleVisibilityChange)
-    if (onRenderReadyChange && !useBitmap) canvas.addEventListener("webglcontextlost", clearReadiness)
+    if (onRenderReadyChange) canvas.addEventListener("webglcontextlost", clearReadiness)
     updateAnimationState()
 
     return () => {
+      if (readinessRetryFrame) window.cancelAnimationFrame(readinessRetryFrame)
       readiness?.release()
       clearReadiness()
       canvas.removeEventListener("webglcontextlost", clearReadiness)

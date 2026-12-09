@@ -754,11 +754,12 @@ test("guest Clock trial starts on request and restores the previous selection af
   await page.keyboard.press("Tab")
   const guideDetails = panel.getByRole("region", { name: "Android compatibility details" })
   await expect(guideDetails).toBeFocused()
-  const guideLimitations = guideDetails.getByRole("list", { name: "Observed Android browser limitations" })
+  const guideLimitations = guideDetails.getByRole("list", { name: "Observed Android limitations" })
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toBeVisible()
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
   await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -1224,6 +1225,31 @@ webglTrial.describe("Descent website trial recovery", () => {
     await expect(panel.getByRole("button", { name: "Unlock Descent background" })).toBeEnabled()
   })
 
+  webglTrial("withdraws Descent readiness when reduced motion exposes a lost authored Canvas", async ({ page }) => {
+    webglTrial.setTimeout(90_000)
+    const { preview, status, webgl, canvas } = await openDescentTrial(page)
+    await canvas.evaluate((element: HTMLCanvasElement) => {
+      const context = element.getContext("2d")
+      if (!context) throw new Error("Missing authored Descent Canvas")
+      Object.defineProperty(context, "isContextLost", { value: () => true })
+      element.dispatchEvent(new Event("contextlost"))
+    })
+    await page.clock.runFor(100)
+    await expect(status).toHaveText("Preview playing")
+    await expect(webgl).toHaveCount(1)
+
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
+    await expect(webgl).toHaveCount(0)
+    const remaining = await page.evaluate(() =>
+      Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())
+    expect(remaining).toBeGreaterThan(0)
+    await page.clock.fastForward(remaining)
+    await expect(preview).toBeVisible()
+    await page.clock.fastForward(1_250)
+    await expect(preview).toHaveCount(0)
+  })
+
   for (const loss of ["unconfirmed WebGL loss", "authored Canvas and WebGL loss"]) {
     webglTrial(`keeps Descent trial failure terminal after ${loss}`, async ({ page }) => {
       webglTrial.setTimeout(90_000)
@@ -1330,6 +1356,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 })
 
 for (const { id, label } of [
+  { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1355,7 +1382,14 @@ for (const { id, label } of [
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
-    if (id === "massage-lab-meteors") {
+    if (id === AURORA_ID) {
+      const field = renderer.locator('[class*="massageLabAuroraField"]')
+      await expect(field).toBeVisible()
+      await expect(field).toHaveCSS("animation-name", "none")
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+      await expect(field).not.toHaveCSS("animation-name", "none")
+    } else if (id === "massage-lab-meteors") {
       await expect(renderer.locator('[style*="--ml-meteors-background"]')).toBeVisible()
       await expect(renderer.locator('[style*="--ml-meteor-left"]').first()).toHaveCSS("opacity", "0")
     } else {
@@ -1367,7 +1401,7 @@ for (const { id, label } of [
 
 test("Scanline Clock trial keeps acquisition available without WebGL", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext
@@ -1387,6 +1421,7 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await expect(acquisition).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   const preview = page.getByRole("dialog", { name: "Preview Scanline" })
   await expect(preview.getByRole("status")).toHaveText("Loading preview…")
@@ -1399,6 +1434,7 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   // End preview returns to Clock. Reopen acquisition in the same session to
   // verify the failed renderer did not disable either purchase entry point.
   await expect(panel).toHaveCount(0)
+  await page.clock.resume()
   await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
   await centerPremium(page, "massage-lab-faulty-terminal")
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
@@ -3229,13 +3265,14 @@ test("Clock reviews the exact permanent background collection before requesting 
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
   const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
   await expect(included).toHaveCount(6)
-  const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
+  const limitations = review.getByRole("region", { name: "Observed Android limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
+  await expect(limitations).toContainText("23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
   await expect(included.nth(0)).toContainText(EQUALIZER_NAME)

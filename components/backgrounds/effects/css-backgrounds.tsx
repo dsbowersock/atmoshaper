@@ -1117,8 +1117,10 @@ export type ColorHarmony =
 export type MassageLabGradientHarmony = ColorHarmony
 
 export interface BackgroundLinesOptions {
-  /** Source retains the authored compound backdrop; resolved uses the saved background swatch. */
+  /** Source retains the authored compound backdrop and all authored line colors. */
   paletteMode?: "source" | "resolved"
+  /** Allows native foreground edits to retain the selected authored backdrop. */
+  sourceBackdrop?: boolean
   backgroundColor?: string
   /** Six colors repeated across the SVG path field in Custom and Harmony modes. */
   colors?: readonly string[]
@@ -2685,7 +2687,7 @@ export function MassageLabBackgroundLines({
     ? massageLabBackgroundLineColors
     : resolved.colors
   const rootStyle = {
-    "--ml-background-lines-background": resolved.paletteMode === "source"
+    "--ml-background-lines-background": resolved.paletteMode === "source" || resolved.sourceBackdrop
       ? MASSAGE_LAB_BACKGROUND_LINES_SOURCE_BACKGROUND
       : resolved.backgroundColor,
     "--ml-background-lines-intensity": resolved.intensity,
@@ -3675,18 +3677,18 @@ export function MassageLabHoleBackground({
       compositorMode = undefined
     }
 
-    const restoreAuthoredCanvas = () => {
-      const refreshCanvas = compositor?.canvas.isConnected
+    const restoreAuthoredCanvas = (paintStill = false) => {
+      const replacingCompositor = compositor?.canvas.isConnected
       stopCompositor()
-      // The simulation is current. A failed redraw leaves the previous marker
-      // unconfirmed, so the host can still handle a terminal loss.
-      if (refreshCanvas) {
-        try {
-          drawFrame(0)
-        } catch {
-          // Canvas failed to render the current state.
-        }
+      if (!replacingCompositor && !paintStill) return
+
+      let painted = false
+      try {
+        painted = drawFrame(0)
+      } catch {
+        // The previous complete frame no longer covers the authored surface.
       }
+      if (replacingCompositor) reportCanvasReady(painted)
     }
 
     const failCompositor = () => {
@@ -3860,7 +3862,8 @@ export function MassageLabHoleBackground({
       const mode = compositorEnabled.current
       if (compositorRequest && mode !== compositorMode) stopCompositor()
       const gpuOwnsWire = compositorMode === "instanced" && compositor?.canvas.isConnected
-      drawFrame(elapsedFrames, !gpuOwnsWire)
+      const paintedCanvas = drawFrame(elapsedFrames, !gpuOwnsWire)
+      if (!hasCompleteCanvasFrame && paintedCanvas && linesCanvas) reportCanvasReady(paintedCanvas)
       composeFrame(mode)
       composeFallbackGlow(mode)
       animationFrame = window.requestAnimationFrame(draw)
@@ -3870,7 +3873,6 @@ export function MassageLabHoleBackground({
       shouldRun = false
       cancelLineRetry()
       lastFrameTime = undefined
-      stopCompositor()
       stopFallbackGlow()
       disposeParticleLayer()
       if (animationFrame) {
@@ -3883,7 +3885,7 @@ export function MassageLabHoleBackground({
         resizeRetryFrame = 0
       }
 
-      drawFrame(0)
+      restoreAuthoredCanvas(true)
     }
 
     const startAnimation = () => {
@@ -4456,6 +4458,7 @@ function resolveBackgroundLinesOptions(
 
   return {
     paletteMode: backgroundLines?.paletteMode === "resolved" ? "resolved" : "source",
+    sourceBackdrop: backgroundLines?.sourceBackdrop === true,
     backgroundColor: normalizeHexColor(backgroundLines?.backgroundColor, DEFAULT_BACKGROUND_LINES.backgroundColor),
     colors,
     duration: clampNumber(backgroundLines?.duration, DEFAULT_BACKGROUND_LINES.duration, 4, 18),

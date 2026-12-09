@@ -66,6 +66,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 // The route may keep ambient motion on while its timer runs. These renderers
 // still consult the OS preference independently when they draw the trial.
 const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
+  "massage-lab-aurora",
   "massage-lab-faulty-terminal",
   "massage-lab-gradient-blinds",
   "massage-lab-grid-distortion",

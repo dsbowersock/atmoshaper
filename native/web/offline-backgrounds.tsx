@@ -114,6 +114,12 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
         return { ...resolved, massageLabBubble: { ...resolved.massageLabBubble, paletteMode } }
       case "massage-lab-background-beams":
         return { ...resolved, massageLabBackgroundBeams: { ...resolved.massageLabBackgroundBeams, paletteMode } }
+      case "massage-lab-background-lines":
+        return { ...resolved, backgroundLines: { ...resolved.backgroundLines, sourceBackdrop: true } }
+      case "massage-lab-collision-beams":
+        return { ...resolved, massageLabCollisionBeams: { ...resolved.massageLabCollisionBeams, paletteMode } }
+      case "massage-lab-glowing-stars":
+        return { ...resolved, massageLabGlowingStars: { ...resolved.massageLabGlowingStars, paletteMode } }
       default:
         return resolved
     }

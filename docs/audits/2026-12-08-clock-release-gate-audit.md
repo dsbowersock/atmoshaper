@@ -185,3 +185,11 @@ The Galaxy Note 8 used installed Home Clock, WebView 119.0.6045.67, and an 846 �
 Source measured 59.42 compositor presentations per second in its opening sample. The alternate palette held 1,213.14 seconds, with 45.79 presentations per second in its ending sample, a 24.10 ms p95 gap, and a 39.45 ms maximum gap. The six alternate checkpoints had no sampled gaps over 40 ms. Matched background bands on Source, alternate and paused frames had a p99 channel difference of zero. Saved Motion Off recorded zero continuing draws and identical repeat pixels. Actual WebGL context loss recovered to the same authored Canvas phase. Controls and digits remained visible, and cleanup restored the original foreground, display and rotation without changing radios.
 
 These results cover the stock dot settings and the two measured palettes in installed landscape Home Clock. Portrait, higher dot density and different effects still need their applicable evidence.
+
+### S22 Ultra installed palette and Signal Comets pacing
+
+The isolated package from `154e326b` passed 20 fullscreen portrait checks on the Galaxy S22 Ultra. The set covered authored and alternate colors for Skybreak, Signal Comets, Firework Dust, Pale Blue Dot, Simulation, Bubbles, Equalizer, Roaming Sweep, and Orbits, plus saved Motion Off for Simulation and Bubbles. The captured native digits remained legible.
+
+Signal Comets with alternate colors used WebView 158.0.8127.92 at 384 × 823 CSS pixels, DPR 3.75, and 60 Hz. The authored path measured 26.65 presentations per second at startup. After 1,202.80 seconds it measured 23.05 presentations per second with a 129.22 ms p95 gap. Its 26 tracks advanced at the intended 1× timeline speed. The profile failed the steady 30 fps requirement, and its measured limit appears in the picker and purchase guidance.
+
+A separate short diagnostic compared authored, WebGL, and restored authored rendering at 26.64, 44.52, and 27.17 presentations per second. Its WebGL p95 gap was 38.71 ms. A real context loss restored all 26 authored tracks at their original rate. Physical appearance matching and a sustained WebGL run are still open for this diagnostic. Each fixture restored the original app, rotation, and radios.

@@ -2,6 +2,7 @@ import { backgroundRegistry, type BackgroundId } from "@/components/backgrounds/
 
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
+const S22_ULTRA_INSTALLED = "Galaxy S22 Ultra (Android 16, installed Clock)"
 
 const webGl2PreviewFallbacks: ReadonlySet<string> = new Set<BackgroundId>([
   "massage-lab-faulty-terminal",
@@ -13,8 +14,7 @@ type ReviewedBackground = { id: string, label: string }
 
 /** Returns a public observation only for the tested renderer and environment. */
 function getObservedLimitation({ id, label }: ReviewedBackground) {
-  // These observations apply to the original renderers, which Clock retains
-  // as fallbacks for the newer drawing paths.
+  // Match each observation to the measured renderer, host, and settings.
   if (id === "massage-lab-aurora-bars") {
     return `${label}’s fallback animation repeatedly stalled in short fullscreen web Clock tests on the ${NOTE_8_BROWSER}.`
   }
@@ -31,7 +31,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-background-lines") {
-    return `${label} moved unevenly with long gaps at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
+    return `${label} moved unevenly with long gaps at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}. On the ${S22_ULTRA_INSTALLED}, it averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors.`
   }
   if (id === "massage-lab-hole") {
     return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones in fullscreen landscape on Chrome 119 with WebGL disabled, the supplied colors, 96 lines, and 96 discs.`
@@ -79,7 +79,7 @@ export function ClockAndroidCompatibilityGuide() {
           </div>
         </dl>
         <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview when available.</p>
-        <ul aria-label="Observed Android browser limitations" className="grid list-disc gap-1 pl-4">
+        <ul aria-label="Observed Android limitations" className="grid list-disc gap-1 pl-4">
           {observedBrowserLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
         </ul>
       </div>
@@ -109,8 +109,8 @@ export function ClockBackgroundPurchaseNotice({
   return (
     <div className="grid gap-2 text-sm">
       {limitations.length > 0 && (
-        <section aria-label="Observed Android browser limitations" className="grid gap-1 rounded-md border border-border p-3">
-          <p className="font-medium">Observed Android browser limitations</p>
+        <section aria-label="Observed Android limitations" className="grid gap-1 rounded-md border border-border p-3">
+          <p className="font-medium">Observed Android limitations</p>
           {limitations.map(({ id, text }) => <p key={id}>{text}</p>)}
           <p>{continuation}</p>
         </section>
