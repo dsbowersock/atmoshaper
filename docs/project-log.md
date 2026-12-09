@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-09 — Clock release-gate audit and trial renderer correction
+
+Audited #247 and #248–#261 against the saved catalog, trial, physical-device, and Android WebView evidence. Corrected the purchase disclosures for measured older-browser limitations and verified the installed Note 8 Clock after the Electric Storm precision and saved-motion fixes. Switched three fullscreen trials to ordinary WebGL 1 when bitmap workers are available, retaining the previous WebGL 2 path where those APIs are absent. Timed Note 8 trials confirmed visible effects, Clock digits, expiry, and saved-settings restoration. Moto X Arc Currant, Note 8 demanding custom Bubbles, and the Note 8 Descent Canvas fallback still miss the steady-motion floor. [Release-gate audit](audits/2026-12-08-clock-release-gate-audit.md) · [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262)
+
 ## 2026-12-08 — Integrated Clock catalog and physical trial retest
 
 The production Clock on `a71635b1` passed 84 default backgrounds in both orientations and all 81 synthetic guest trials. The ordinary Note 8 and Moto X Descent samples confirmed the selected instanced renderer, complete digits, and about 60 presentations/s in each measured profile. Real Note 8 Bubbles, Descent, and Starlight trials restored the original test selection at expiry. The installed S22 Ultra rendered both Descent palettes and held the image still with motion off. [Integrated candidate acceptance](audits/2026-12-07-clock-release-candidate-261.md#december-8-integrated-candidate-acceptance)
