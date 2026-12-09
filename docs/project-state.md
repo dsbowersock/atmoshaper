@@ -8,6 +8,8 @@ Updated stock Arc Currant sustained 59.82 native presentations per second near t
 
 Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The installed S22 Ultra alternate Bubbles profile passed a separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Installed Bubbles timing](audits/2026-12-08-clock-release-gate-audit.md#installed-s22-ultra-bubbles-with-alternate-colors)
 
+Stock Arc Currant also held about 60 native presentations per second in the Moto X portrait browser after 20 minutes. The matching profile on the S22 Ultra is queued. [Physical portrait retest](audits/2026-12-08-clock-release-gate-audit.md#stock-arc-currant-in-moto-x-portrait)
+
 The installed Galaxy Note 8 Falling Sky fixture passed the authored and alternate palette checks and Motion Off. The offline Clock keeps the authored backdrop with both meteor palettes. [Installed Falling Sky](audits/2026-12-08-clock-release-gate-audit.md#installed-falling-sky-on-galaxy-note-8)
 
 ## December 8 Clock physical acceptance follow-up

@@ -820,15 +820,17 @@ test("guest Clock trial starts on request and restores the previous selection af
 const webglTrial = test.extend({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } })
 
 webglTrial.describe("Arc Currant Clock trial atlas", () => {
-  webglTrial.use({ viewport: { width: 600, height: 370 }, deviceScaleFactor: 3 })
+  webglTrial.use({ viewport: { width: 392, height: 412 }, deviceScaleFactor: 3 })
 
   for (const denyAtlas of [false, true]) {
     webglTrial(denyAtlas ? "keeps rendering when atlas allocation fails" : "uses the stock atlas and renders edited theme colors", async ({ page }) => {
       webglTrial.setTimeout(120_000)
       await page.emulateMedia({ reducedMotion: "no-preference" })
-      const pauseClock = await installControlledTrialClock(page)
+      // Let the actual shader and bitmap worker start on real animation frames.
+      // The virtual clock is only needed to advance the expiry after the checks.
+      await page.clock.install({ time: Date.now() })
       await installGuestFixture(page)
-      await installTrialBitmapProbe(page)
+      if (denyAtlas) await installTrialBitmapProbe(page)
       await page.addInitScript((denied) => {
         if (!denied) return
         const prototype = WebGLRenderingContext.prototype
@@ -848,15 +850,11 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
       await centerPremium(page, "massage-lab-floating-lines")
       await panel.getByRole("button", { name: "Unlock Arc Currant background" }).click()
       const acquisition = page.getByRole("dialog", { name: "Unlock Arc Currant", exact: true })
-      await pauseClock()
       await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
       const preview = page.getByRole("dialog", { name: "Preview Arc Currant", exact: true })
       const status = preview.getByRole("status")
-      await expect.poll(async () => {
-        await page.clock.runFor(32)
-        return status.textContent()
-      }, { intervals: [350], timeout: 45_000 }).toBe("Preview playing")
+      await expect(status).toHaveText("Preview playing", { timeout: 12_000 })
       const renderer = preview.getByTestId("clock-trial-background")
       const canvas = renderer.locator("canvas")
       const atlas = renderer.locator("[data-arc-clock-atlas]")
@@ -872,28 +870,24 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
             draw.call(this, mode, first, count)
             if (this.canvas !== target || this.getParameter(this.FRAMEBUFFER_BINDING)) return
             prototype.drawArrays = draw
-            void createImageBitmap(target as HTMLCanvasElement, {
-              resizeWidth: 64, resizeHeight: 48, resizeQuality: "low",
-            }).then(bitmap => {
-              const context = new OffscreenCanvas(64, 48).getContext("2d")!
-              context.drawImage(bitmap, 0, 0)
-              bitmap.close()
-              const { data: pixels } = context.getImageData(0, 0, 64, 48)
-              const colored = pixels.some((red, index) => {
-                if (index % 4 !== 0) return false
-                const green = pixels[index + 1], blue = pixels[index + 2]
-                // The edited green theme produces pixels the stock blue and purple lines cannot.
-                return themed ? green > Math.max(red, blue) + 20
-                  : Math.max(red, green, blue) - Math.min(red, green, blue) > 15
-              })
-              target.setAttribute(captureAttribute, String(colored))
+            const width = this.drawingBufferWidth
+            const height = this.drawingBufferHeight
+            const pixels = new Uint8Array(width * height * 4)
+            this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, pixels)
+            const colored = pixels.some((red, index) => {
+              if (index % 4 !== 0) return false
+              const green = pixels[index + 1], blue = pixels[index + 2]
+              // The edited green theme produces pixels the stock blue and purple lines cannot.
+              return themed ? green > Math.max(red, blue) + 20
+                : Math.max(red, green, blue) - Math.min(red, green, blue) > 15
             })
+            target.setAttribute(captureAttribute, String(colored))
           }
         }, themed)
-        await pollTrialWithClock(page, () => canvas.getAttribute("data-arc-test-colored-frame")).toBe("true")
+        await expect(canvas).toHaveAttribute("data-arc-test-colored-frame", "true")
       }
       if (denyAtlas) {
-        await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-arc-atlas-allocation-denied")).toBe("true")
+        await expect(page.locator("html")).toHaveAttribute("data-arc-atlas-allocation-denied", "true")
         await expect(atlas).toHaveCount(0)
         await expect(canvas).toBeVisible()
         // The production readiness probe must receive real colored pixels
@@ -901,7 +895,7 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         const { replies } = await trialBitmapProof(page)
         expect(replies.some(sample => sample.visible)).toBe(true)
       } else {
-        await pollTrialWithClock(page, () => atlas.count()).toBe(1)
+        await expect(atlas).toHaveCount(1)
         await expectVisibleLines()
         const theme = preview.getByRole("button", { name: "Theme color picker" })
         await theme.click()
@@ -909,7 +903,7 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#00ff00")
         await expect(theme).toHaveText("#00ff00")
         await picker.getByRole("button", { name: "Close color picker" }).click()
-        await pollTrialWithClock(page, () => atlas.count()).toBe(0)
+        await expect(atlas).toHaveCount(0)
         await expectVisibleLines(true)
       }
       await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()

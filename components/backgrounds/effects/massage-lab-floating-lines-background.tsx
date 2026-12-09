@@ -391,7 +391,7 @@ export default function MassageLabFloatingLinesBackground({
     // The purchase trial fills the viewport in a modal without entering browser fullscreen.
     const atlasGeometrySupported = () => (
       (floatingLinesClockAtlas === "trial" || Boolean(document.fullscreenElement))
-      && canvas.width > canvas.height && window.devicePixelRatio >= 3
+      && window.devicePixelRatio >= 3
     )
     const disposeAtlas = () => {
       atlas?.dispose()
