@@ -46,7 +46,12 @@ export function ClockAndroidCompatibilityGuide() {
   return (
     <details className="mx-3 text-xs">
       <summary className="cursor-pointer py-1 font-medium">Android compatibility</summary>
-      <div className="grid max-h-[30dvh] gap-1 overflow-y-auto pb-2 text-white/80">
+      <div
+        role="region"
+        aria-label="Android compatibility details"
+        tabIndex={0}
+        className="grid max-h-[30dvh] gap-1 overflow-y-auto pb-2 text-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+      >
         <p>The AtmoShaper Android app requires Android 9 or later.</p>
         <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</p>
         <p>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</p>
