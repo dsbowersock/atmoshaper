@@ -1528,8 +1528,13 @@
   will-change: stroke-dashoffset, opacity;
 }
 
-/* The packaged Clock mounts the effect without the web BackgroundHost. */
+/* Freeze the authored sweep while its strokes cross the center. The declarations also provide the
+   same visible pose when the OS stylesheet removes the animation entirely. */
 .massageLabBackgroundLines[data-background-motion="paused"] .backgroundLinePath {
+  opacity: 0.78;
+  stroke-dasharray: 44 800;
+  stroke-dashoffset: 632;
+  animation-delay: calc(var(--ml-background-line-cycle, 12s) * -0.13);
   animation-play-state: paused;
 }
 

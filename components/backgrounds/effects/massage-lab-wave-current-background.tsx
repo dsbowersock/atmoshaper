@@ -282,7 +282,7 @@ export default function MassageLabWaveCurrentBackground({
       if (!onRenderReadyChange || hasReportedReady || document.visibilityState !== "visible") return
 
       if (useBitmap) {
-        readiness ??= observeWebGlFirstDraw(context, reportReadiness, { onBitmapFailure: switchToPixelProbe })
+        readiness ??= observeWebGlFirstDraw(context, reportReadiness, { onBitmapFailure: switchToPixelProbe, fallbackOnResize: true })
         readiness.drawn(animate ? undefined : redrawStill)
       } else {
         // Animation can reveal detail that was outside the first sample.
@@ -323,8 +323,10 @@ export default function MassageLabWaveCurrentBackground({
       viewportWidth = width
       viewportHeight = height
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
+      const backingWidth = Math.max(1, Math.floor(width * dpr))
+      const backingHeight = Math.max(1, Math.floor(height * dpr))
+      if (canvas.width !== backingWidth) canvas.width = backingWidth
+      if (canvas.height !== backingHeight) canvas.height = backingHeight
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       drawFrame(performance.now(), shouldRun)

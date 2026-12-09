@@ -758,6 +758,9 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toBeVisible()
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
+  await expect(guideLimitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
+  await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("57 frames per second in the same installed profile")
@@ -1373,6 +1376,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 for (const { id, label } of [
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
+  { id: "massage-lab-gradient-animation", label: "Animated gradient" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1398,10 +1402,12 @@ for (const { id, label } of [
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
-    if (id === AURORA_ID || id === "massage-lab-background-lines") {
-      const field = id === AURORA_ID
-        ? renderer.locator('[class*="massageLabAuroraField"]')
-        : renderer.locator("svg path").first()
+    if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation") {
+      const field = {
+        [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
+        "massage-lab-background-lines": renderer.locator("svg path").first(),
+        "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
+      }[id]
       await expect(field).toBeVisible()
       await expect(field).toHaveCSS("animation-name", "none")
       await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -1875,7 +1881,8 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
 
-  const untilBeforeExpiry = playingAt + 29_800 - await page.evaluate(() => Date.now())
+  // The status poll can observe playback after its readiness timestamp.
+  const untilBeforeExpiry = playingAt + 28_000 - await page.evaluate(() => Date.now())
   expect(untilBeforeExpiry).toBeGreaterThan(0)
   await page.clock.fastForward(untilBeforeExpiry)
   await expect(status).toHaveText("Preview playing")
@@ -3250,6 +3257,9 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
     { id: "massage-lab-floating-lines", label: "Arc Currant" },
     { id: "massage-lab-twisted-cubes", label: "Hypercube" },
+    { id: "massage-lab-aerial-rays", label: "Skybreak" },
+    { id: "massage-lab-dna", label: "DNA" },
+    { id: "massage-lab-photon-beam", label: "Convergence" },
     { id: "massage-lab-background-lines", label: "Signal Comets" },
   ]
   const fixture = await installCommerceFixture({
@@ -3291,6 +3301,9 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
+  await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
+  await expect(limitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
+  await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
   await expect(limitations).toContainText("23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors")
   await expect(limitations).toContainText("50 frames per second near the end of a 20-minute fullscreen landscape test at default settings")

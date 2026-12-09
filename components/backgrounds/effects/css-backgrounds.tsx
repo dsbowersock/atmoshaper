@@ -2119,9 +2119,8 @@ export function MassageLabDottedGlowBackground({
 
     const handleBatchContextLoss = () => {
       releaseClockBatch()
-      // Acknowledge the fallback to the native bridge. A hidden scene stays
-      // unready until the authored Canvas paints after visibility returns.
-      container.dataset.activeRenderer = "canvas-2d"
+      // The bridge waits for the authored Canvas frame if visibility wins.
+      container.dataset.activeRenderer = "canvas-2d-pending"
       if (canvas.hidden || document.hidden) {
         hideCanvas()
         return
@@ -2295,7 +2294,14 @@ export function MassageLabDottedGlowBackground({
 
     const paintFrame = (now: number) => {
       const paintedOnGpu = paintClockBatch(now)
-      if (!paintedOnGpu) paintAuthoredFrame(now)
+      if (!paintedOnGpu) {
+        if (context.isContextLost?.()) {
+          if (dottedGlowClockWebGL) container.dataset.activeRenderer = "unavailable"
+          cancelAnimation()
+          return
+        }
+        paintAuthoredFrame(now)
+      }
       if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
       hasFrame = true
       lastPaintTime = now
@@ -2309,7 +2315,7 @@ export function MassageLabDottedGlowBackground({
     const draw = (now: number) => {
       if (!shouldRun) return
       paintFrame(now)
-      animationFrame = window.requestAnimationFrame(draw)
+      if (shouldRun) animationFrame = window.requestAnimationFrame(draw)
     }
 
     const paintPausedFrame = () => {

@@ -43,10 +43,39 @@ if (root && channel) {
     const fallback = canvas.dataset.webglContextFallback
     if (!fallback) return reportFailure()
     const scene = canvas.closest<HTMLElement>("[data-active-renderer]")
-    // The window capture listener runs before the renderer's canvas handler.
-    // Keep the WebView visible only if that handler repaints the promised fallback.
+    // The capture listener runs before the renderer's canvas handler. A
+    // hidden Shimmer leaves the marker pending until its next actual paint.
     window.setTimeout(() => {
-      if (scene?.dataset.activeRenderer !== fallback) reportFailure()
+      if (scene?.dataset.activeRenderer === fallback) return
+      if (!scene || scene.dataset.activeRenderer !== "canvas-2d-pending" || fallback !== "canvas-2d") {
+        reportFailure()
+        return
+      }
+      const settle = () => {
+        if (scene.dataset.activeRenderer === "canvas-2d-pending" && document.hidden) return
+        if (scene.dataset.activeRenderer === "canvas-2d-pending") {
+          window.clearTimeout(deadline)
+          deadline = window.setTimeout(checkVisibleFallback, 750)
+          return
+        }
+        cleanup()
+        if (scene.dataset.activeRenderer !== fallback) reportFailure()
+      }
+      const checkVisibleFallback = () => {
+        if (document.hidden) return
+        cleanup()
+        if (scene.dataset.activeRenderer !== fallback) reportFailure()
+      }
+      const cleanup = () => {
+        observer.disconnect()
+        window.clearTimeout(deadline)
+        document.removeEventListener("visibilitychange", settle)
+      }
+      let deadline: number | undefined
+      const observer = new MutationObserver(settle)
+      observer.observe(scene, { attributes: true, attributeFilter: ["data-active-renderer"] })
+      document.addEventListener("visibilitychange", settle)
+      settle()
     }, 0)
   }, true)
   host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen) => {

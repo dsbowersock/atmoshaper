@@ -14,11 +14,12 @@ export function canObserveWebGlBitmap() {
 export function observeWebGlFirstDraw(
   context: WebGLRenderingContext,
   onReady: (ready: boolean) => void,
-  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure }: {
+  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure, fallbackOnResize = false }: {
     minimumChannel?: number
     minimumAlpha?: number
     minimumPixels?: number
     onBitmapFailure?: () => void
+    fallbackOnResize?: boolean
   } = {},
 ) {
   const deadline = performance.now() + SAMPLE_WINDOW_MS
@@ -34,6 +35,7 @@ export function observeWebGlFirstDraw(
   let measuredWidth = context.drawingBufferWidth
   let measuredHeight = context.drawingBufferHeight
   let framebufferRevision = 0
+  let sampleInvalidated = false
   const canvas = context.canvas
   let canvasAttributes: MutationObserver | undefined
   if (typeof HTMLCanvasElement !== "undefined" && typeof MutationObserver === "function" && canvas instanceof HTMLCanvasElement) {
@@ -80,10 +82,17 @@ export function observeWebGlFirstDraw(
 
   canvas.addEventListener("webglcontextlost", release)
 
+  function finishExhaustedSamples() {
+    // A resize can invalidate every sample without proving that the new
+    // framebuffer is blank. Opt-in renderers can verify a fresh draw.
+    if (fallbackOnResize && sampleInvalidated) failBitmap()
+    else stop()
+  }
+
   function scheduleStillRetry(now: number) {
     if (stopped) return
     if (samples >= MAX_SAMPLES || Math.max(now, nextSampleAt) >= deadline) {
-      stop()
+      finishExhaustedSamples()
       return
     }
     if (!redrawStill || document.visibilityState !== "visible") return
@@ -100,7 +109,8 @@ export function observeWebGlFirstDraw(
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
-  function sampleMissed() {
+  function sampleMissed(revision: number) {
+    sampleInvalidated ||= observeFramebuffer() !== revision
     pending = false
     scheduleStillRetry(performance.now())
   }
@@ -117,7 +127,7 @@ export function observeWebGlFirstDraw(
       if (pending || retryTimeout !== undefined) return
       const now = performance.now()
       if (samples >= MAX_SAMPLES || now >= deadline) {
-        stop()
+        finishExhaustedSamples()
         return
       }
       if (document.visibilityState !== "visible") return
@@ -164,7 +174,7 @@ export function observeWebGlFirstDraw(
             ready = true
             onReady(true)
           } else {
-            sampleMissed()
+            sampleMissed(revision)
           }
         }
 
@@ -172,7 +182,7 @@ export function observeWebGlFirstDraw(
           .then(bitmap => {
             if (!reader || !isCurrent()) {
               bitmap.close()
-              sampleMissed()
+              sampleMissed(revision)
               return
             }
             try {

@@ -1,6 +1,7 @@
 import { backgroundRegistry, type BackgroundId } from "@/components/backgrounds/backgroundRegistry"
 
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
+const NOTE_8_INSTALLED = "Galaxy Note 8 (Android 9, WebView 119)"
 const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
 const S22_ULTRA_INSTALLED = "Galaxy S22 Ultra (Android 16, installed Clock)"
 
@@ -30,6 +31,15 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-twisted-cubes") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
   }
+  if (id === "massage-lab-aerial-rays") {
+    return `${label} averaged about 25 frames per second near the end of a 20-minute fullscreen landscape test with alternate colors in the installed Clock on the ${NOTE_8_INSTALLED}.`
+  }
+  if (id === "massage-lab-dna") {
+    return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}.`
+  }
+  if (id === "massage-lab-photon-beam") {
+    return `${label} showed long pauses with alternate colors in fullscreen landscape on the ${NOTE_8_INSTALLED} in the installed Clock.`
+  }
   if (id === "massage-lab-background-lines") {
     return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 frames per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 frames per second in the same installed profile.`
   }
@@ -40,7 +50,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
 }
 
 // Keep the same measured observations visible in the picker after purchase.
-const observedBrowserLimitations = backgroundRegistry.flatMap(background => {
+const observedAndroidLimitations = backgroundRegistry.flatMap(background => {
   const text = getObservedLimitation(background)
   return text ? [{ id: background.id, text }] : []
 })
@@ -80,7 +90,7 @@ export function ClockAndroidCompatibilityGuide() {
         </dl>
         <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview when available.</p>
         <ul aria-label="Observed Android limitations" className="grid list-disc gap-1 pl-4">
-          {observedBrowserLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
+          {observedAndroidLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
         </ul>
       </div>
     </details>

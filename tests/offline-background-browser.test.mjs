@@ -5,6 +5,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium, expect } from "@playwright/test"
+import sharp from "sharp"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
 import { backgroundRegistry } from "../components/backgrounds/backgroundRegistry.ts"
 import { signOfflineBackgroundReceipt } from "../lib/server/offline-background-receipt.ts"
@@ -397,6 +398,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const tracks = svg.getAnimations({ subtree: true })
         return tracks.length === 26 && tracks.every(track => track.playState === "paused")
       })).toBe(true)
+      const frozenComets = await pausedComets.screenshot()
+      await effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      assert.ok(frozenComets.equals(await pausedComets.screenshot()), "Saved Motion Off preserves the painted frame")
+      const cometsSvg = pausedComets.locator("svg")
+      await cometsSvg.evaluate(svg => { svg.style.visibility = "hidden" })
+      const backdropOnly = await pausedComets.screenshot()
+      await cometsSvg.evaluate(svg => { svg.style.removeProperty("visibility") })
+      const rgba = image => sharp(image).removeAlpha().raw().toBuffer()
+      const [withStrokes, backdropPixels] = await Promise.all([rgba(frozenComets), rgba(backdropOnly)])
+      assert.ok(withStrokes.some((channel, index) => Math.abs(channel - backdropPixels[index]) > 10),
+        "Saved Motion Off still paints visible Signal Comets strokes")
 
       for (const edited of [false, true]) {
         const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
@@ -506,18 +518,37 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       await expect(shimmerGpu).toHaveCount(0)
       await expect(shimmer.locator("canvas[hidden]")).toHaveCount(1)
-      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
       await effectPage.evaluate(() => {
         Reflect.deleteProperty(document, "hidden")
         document.dispatchEvent(new Event("visibilitychange"))
       })
       await expect(shimmer.locator("canvas")).toBeVisible()
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
+      assert.equal(await shimmer.locator("canvas").evaluate(canvas => {
+        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+        return pixels.some((value, index) => index % 4 === 3 && value > 0)
+      }), true, "Visibility restores painted dots after WebGL context loss")
       const hiddenRecovery = await effectPage.evaluate(async () => {
         await new Promise(resolve => setTimeout(resolve, 0))
         return window.clockEffectStatuses.map(receipt => receipt.status)
       })
       assert.ok(hiddenRecovery.includes("ready"))
       assert.ok(!hiddenRecovery.includes("failed"))
+
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await shimmerGpu.evaluate(canvas => {
+        const fallback = canvas.previousElementSibling.getContext("2d")
+        Object.defineProperty(fallback, "isContextLost", { value: () => true })
+        canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
+      await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.at(-1)?.status)).toBe("failed")
 
       await effectPage.emulateMedia({ reducedMotion: "reduce" })
       await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -634,6 +665,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
         }
       }
+      assert.deepEqual(foreign, [])
+      assert.deepEqual(errors, [])
     } catch (error) {
       if (evidence) {
         try {
@@ -657,8 +690,6 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     } finally {
       await effectPage.close()
     }
-    assert.deepEqual(foreign, [])
-    assert.deepEqual(errors, [])
   } catch (error) {
     const body = page.isClosed() ? completedCatalogBody : await page.locator("body").innerText()
     console.error(JSON.stringify({ errors, foreign, body }))

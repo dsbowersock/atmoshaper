@@ -376,6 +376,31 @@ describe("preview WebGL draw readiness", () => {
     observer.release()
   })
 
+  it("hands off once when all four bitmap samples are invalidated by resize", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    let fallbacks = 0
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready), {
+      fallbackOnResize: true,
+      onBitmapFailure: () => { fallbacks++ },
+    })
+    const redraw = () => observer.drawn(redraw)
+    frame.paintVisiblePixels()
+    for (let attempt = 0; attempt < 4; attempt++) {
+      frame.holdReplies()
+      if (attempt === 0) redraw()
+      else frame.advance(180)
+      await frame.resolve()
+      frame.context.drawingBufferWidth += 4
+      frame.releaseReply()
+    }
+    frame.advance(11_000)
+    assert.equal(frame.receipts.length, 4)
+    assert.equal(fallbacks, 1)
+    assert.deepEqual(reports, [])
+    observer.release()
+  })
+
   it("reports a bitmap worker failure once and leaves readiness to the replacement canvas", async t => {
     const frame = useFrameCapture(t)
     const reports = []

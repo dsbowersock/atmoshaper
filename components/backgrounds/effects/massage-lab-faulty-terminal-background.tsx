@@ -328,6 +328,7 @@ export default function MassageLabFaultyTerminalBackground({
     const requiresFullReveal = glyphChannel < 32
     let trialObserver: ReturnType<typeof observeClockTrialFrame> | null = null
     let trialFrameReady = false
+    let sampledAfterReveal = false
     let loadStart = 0
     let frozenTime = 0
 
@@ -403,6 +404,15 @@ export default function MassageLabFaultyTerminalBackground({
       )
 
       if (onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
+        // The visible glyphs can arrive after the early worker samples.
+        // Confirm one fully revealed frame within the existing startup limit.
+        if (pageLoadProgress >= 1 && !sampledAfterReveal) {
+          sampledAfterReveal = true
+          if (!trialFrameReady) {
+            trialObserver?.dispose()
+            trialObserver = null
+          }
+        }
         trialObserver ??= observeClockTrialFrame(gl, ready => {
           trialFrameReady = ready
           onRenderReadyChange(ready)
