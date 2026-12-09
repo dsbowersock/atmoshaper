@@ -1,7 +1,7 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
@@ -287,6 +287,7 @@ export default function MassageLabLiquidEtherBackground({
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const colorsKey = (massageLabLiquidEther?.colors ?? []).join("|")
   const mouseInteraction = massageLabLiquidEther?.mouseInteraction
   const mouseForce = massageLabLiquidEther?.mouseForce
@@ -368,14 +369,15 @@ export default function MassageLabLiquidEtherBackground({
       stencil: false,
     }
     const trial = Boolean(onRenderReadyChange)
-    const fallbackContext = trial && !canObserveWebGlBitmap() ? canvas.getContext("webgl2", attributes) : null
-    const context = fallbackContext ?? canvas.getContext("webgl", attributes)
+    const context = trial && (bitmapWorkerFailed || !canObserveWebGlBitmap())
+      ? canvas.getContext("webgl2", attributes)
+      : canvas.getContext("webgl", attributes)
     if (!context) {
       return
     }
 
-    const targetFormat = fallbackContext
-      ? resolveTrialRenderTargetFormat(fallbackContext)
+    const targetFormat = "fenceSync" in context
+      ? resolveTrialRenderTargetFormat(context)
       : resolveRenderTargetFormat(context)
 
     if (!targetFormat) {
@@ -540,7 +542,7 @@ export default function MassageLabLiquidEtherBackground({
       }
       if (trial && onRenderReadyChange) {
         hasAppliedDrivingForce = false
-        trialFrame = observeClockTrialFrame(context, onRenderReadyChange, {
+        trialFrame = observeClockTrialFrame(context, onRenderReadyChange, () => setBitmapWorkerFailed(true), {
           minimumChannel: 4,
           minimumAlpha: 21,
           gpuMinimumChannel: 0,
@@ -716,7 +718,7 @@ export default function MassageLabLiquidEtherBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, palette, reduceMotion])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, palette, reduceMotion])
 
   return (
     <div
@@ -724,7 +726,7 @@ export default function MassageLabLiquidEtherBackground({
       className={cn(styles.effectLayer, styles.massageLabLiquidEther, className)}
       data-background-id="massage-lab-liquid-ether"
     >
-      <canvas key={onRenderReadyChange ? "trial" : "ambient"} ref={canvasRef} className={styles.massageLabLiquidEtherCanvas} />
+      <canvas key={bitmapWorkerFailed ? "trial-gpu" : onRenderReadyChange ? "trial" : "ambient"} ref={canvasRef} className={styles.massageLabLiquidEtherCanvas} />
     </div>
   )
 }

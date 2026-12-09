@@ -1,7 +1,7 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
@@ -140,6 +140,7 @@ export default function MassageLabLightningBackground({
   reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const hue = massageLabLightning?.hue
   const xOffset = massageLabLightning?.xOffset
   const speed = massageLabLightning?.speed
@@ -161,7 +162,7 @@ export default function MassageLabLightningBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    const gl = onRenderReadyChange && !canObserveWebGlBitmap()
+    const gl = onRenderReadyChange && (bitmapWorkerFailed || !canObserveWebGlBitmap())
       ? canvas?.getContext("webgl2", attributes)
       : canvas?.getContext("webgl", attributes)
 
@@ -243,7 +244,7 @@ export default function MassageLabLightningBackground({
         if (!trialObserver) {
           const halfRange = height / (2 * width)
           const centerX = 0.5 - options.xOffset * halfRange
-          trialObserver = observeClockTrialFrame(gl, onRenderReadyChange, {
+          trialObserver = observeClockTrialFrame(gl, onRenderReadyChange, () => setBitmapWorkerFailed(true), {
             minimumChannel: 6,
             gpuMinimumChannel: 12,
             horizontalRange: [centerX - halfRange, centerX + halfRange],
@@ -285,10 +286,11 @@ export default function MassageLabLightningBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, reduceMotion])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas
+      key={bitmapWorkerFailed ? "gpu-verification" : "bitmap-verification"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabLightningCanvas, className)}

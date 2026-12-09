@@ -14,7 +14,12 @@ export function canObserveWebGlBitmap() {
 export function observeWebGlFirstDraw(
   context: WebGLRenderingContext,
   onReady: (ready: boolean) => void,
-  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1 } = {},
+  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure }: {
+    minimumChannel?: number
+    minimumAlpha?: number
+    minimumPixels?: number
+    onBitmapFailure?: () => void
+  } = {},
 ) {
   const deadline = performance.now() + SAMPLE_WINDOW_MS
   let nextSampleAt = 0
@@ -56,6 +61,12 @@ export function observeWebGlFirstDraw(
     reader = undefined
     if (timeout !== undefined) window.clearTimeout(timeout)
     if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
+  }
+
+  function failBitmap() {
+    if (stopped) return
+    stop()
+    if (!context.isContextLost()) onBitmapFailure?.()
   }
 
   function release() {
@@ -117,7 +128,11 @@ export function observeWebGlFirstDraw(
 
       const { drawingBufferWidth, drawingBufferHeight } = context
       if (drawingBufferWidth < 2 || drawingBufferHeight < 2) return
-      if (!canObserveWebGlBitmap() || context.isContextLost() || context.getError() !== context.NO_ERROR) {
+      if (!canObserveWebGlBitmap()) {
+        failBitmap()
+        return
+      }
+      if (context.isContextLost() || context.getError() !== context.NO_ERROR) {
         stop()
         return
       }
@@ -135,9 +150,12 @@ export function observeWebGlFirstDraw(
           reader = new Worker(new URL("./observe-webgl-first-draw.worker.ts", import.meta.url), { type: "module" })
           reader.onerror = event => {
             event.preventDefault()
-            stop()
+            failBitmap()
           }
-          timeout = window.setTimeout(stop, deadline - now)
+          timeout = window.setTimeout(() => {
+            if (pending) failBitmap()
+            else stop()
+          }, deadline - now)
         }
         reader.onmessage = (event: MessageEvent<boolean>) => {
           pending = false
@@ -152,19 +170,24 @@ export function observeWebGlFirstDraw(
 
         void createImageBitmap(context.canvas, { resizeWidth: width, resizeHeight: height, resizeQuality: "low" })
           .then(bitmap => {
+            if (!reader || !isCurrent()) {
+              bitmap.close()
+              sampleMissed()
+              return
+            }
             try {
-              if (reader && isCurrent() && bitmap.width === width && bitmap.height === height) {
+              if (bitmap.width === width && bitmap.height === height) {
                 reader.postMessage({ bitmap, minimumChannel, minimumAlpha, minimumPixels }, [bitmap])
                 return
               }
             } catch {
-              stop()
+              // A blocked transfer cannot provide a sample on this canvas.
             }
             bitmap.close()
-            sampleMissed()
-          }, stop)
+            failBitmap()
+          }, failBitmap)
       } catch {
-        stop()
+        failBitmap()
       }
     },
     isPending() { return pending && !stopped },

@@ -77,6 +77,7 @@ describe("preview WebGL draw readiness", () => {
     let visible = false
     let holdReplies = false
     let workerReply
+    let reader
     let nextTimer = 0
     const timers = new Map()
     const attributeRecords = []
@@ -92,6 +93,7 @@ describe("preview WebGL draw readiness", () => {
       },
       performance: { now: () => now },
       Worker: class {
+        constructor() { reader = this }
         postMessage({ bitmap, minimumChannel, minimumPixels }, transfer) {
           assert.ok(minimumChannel >= 1 && minimumPixels >= 1)
           assert.deepEqual(transfer, [bitmap])
@@ -120,6 +122,7 @@ describe("preview WebGL draw readiness", () => {
     return {
       receipts,
       disposed,
+      failRead() { reader.onerror({ preventDefault() {} }) },
       advance(ms) {
         now += ms
         for (const [id, timer] of timers) {
@@ -313,6 +316,25 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(frame.receipts.length, 4)
     assert.deepEqual(reports, [])
     observer.release()
+  })
+
+  it("reports a bitmap worker failure once and leaves readiness to the replacement canvas", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    let failures = 0
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready), {
+      onBitmapFailure: () => { failures++ },
+    })
+    observer.drawn()
+    frame.failRead()
+    frame.failRead()
+    assert.equal(failures, 1)
+    assert.deepEqual(reports, [])
+    assert.equal(observer.isPending(), false)
+    await frame.resolve()
+    observer.release()
+    frame.failRead()
+    assert.equal(failures, 1)
   })
 
   it("ignores failed draws and updates from resources that are already gone", t => {

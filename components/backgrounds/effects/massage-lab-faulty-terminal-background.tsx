@@ -1,7 +1,7 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
@@ -277,6 +277,7 @@ export default function MassageLabFaultyTerminalBackground({
   reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const timeOffsetRef = useRef(Math.random() * 100)
@@ -296,7 +297,7 @@ export default function MassageLabFaultyTerminalBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    const gl = onRenderReadyChange && !canObserveWebGlBitmap()
+    const gl = onRenderReadyChange && (bitmapWorkerFailed || !canObserveWebGlBitmap())
       ? canvas?.getContext("webgl2", attributes)
       : canvas?.getContext("webgl", attributes)
 
@@ -405,7 +406,7 @@ export default function MassageLabFaultyTerminalBackground({
         trialObserver ??= observeClockTrialFrame(gl, ready => {
           trialFrameReady = ready
           onRenderReadyChange(ready)
-        }, { minimumChannel: minimumGlyphChannel })
+        }, () => setBitmapWorkerFailed(true), { minimumChannel: minimumGlyphChannel })
         trialObserver.sample()
       }
 
@@ -467,10 +468,11 @@ export default function MassageLabFaultyTerminalBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, reduceMotion])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas
+      key={bitmapWorkerFailed ? "gpu-verification" : "bitmap-verification"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabFaultyTerminalCanvas, className)}

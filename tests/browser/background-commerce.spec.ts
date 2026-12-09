@@ -1293,18 +1293,22 @@ function setTrialBitmapHold(page: Page, hold: boolean) {
   }, hold)
 }
 
-async function openScanlineTrial(page: Page) {
+async function openControlledClockTrial(page: Page, id: string, label: string) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await openClockBackground(page)
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, "massage-lab-faulty-terminal")
-  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
-  const acquisition = page.getByRole("dialog", { name: "Unlock Scanline", exact: true })
+  await centerPremium(page, id)
+  await panel.getByRole("button", { name: "Unlock " + label + " background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock " + label, exact: true })
   await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
-  return page.getByRole("dialog", { name: "Preview Scanline", exact: true })
+  return page.getByRole("dialog", { name: "Preview " + label, exact: true })
+}
+
+function openScanlineTrial(page: Page) {
+  return openControlledClockTrial(page, "massage-lab-faulty-terminal", "Scanline")
 }
 
 test("Scanline Clock trial samples a new frame after hidden startup", async ({ page }) => {
@@ -1553,16 +1557,29 @@ for (const profile of [
       const prototype = WebGLRenderingContext.prototype
       const getExtension = prototype.getExtension
       const texImage2D = prototype.texImage2D
-      const result = { halfTargets: 0, floatTargets: 0 }
+      const result = {
+        halfTargets: 0,
+        floatTargets: 0,
+        fullFloatTextures: false,
+        fullFloatRenderable: false,
+        blendQueries: 0,
+      }
       Object.assign(window, { fluidTargetProof: result })
       function isTrial(context: WebGLRenderingContext) {
         return context.canvas instanceof HTMLCanvasElement && context.canvas.closest('[data-testid="clock-trial-background"]')
       }
       prototype.getExtension = function(this: WebGLRenderingContext, name: string) {
-        if (mode === "half-only" && isTrial(this) && name === "EXT_float_blend") return null
-        if (mode === "denied" && isTrial(this) && name === "WEBGL_color_buffer_float") return null
-        if (mode === "denied" && isTrial(this) && name === "EXT_color_buffer_half_float") return null
-        return Reflect.apply(getExtension, this, [name])
+        if (!isTrial(this)) return Reflect.apply(getExtension, this, [name])
+        if (mode === "half-only" && name === "EXT_float_blend") {
+          result.blendQueries++
+          return null
+        }
+        if (mode === "denied" && name === "WEBGL_color_buffer_float") return null
+        if (mode === "denied" && name === "EXT_color_buffer_half_float") return null
+        const extension = Reflect.apply(getExtension, this, [name])
+        if (name === "OES_texture_float") result.fullFloatTextures = Boolean(extension)
+        if (name === "WEBGL_color_buffer_float") result.fullFloatRenderable = Boolean(extension)
+        return extension
       } as typeof getExtension
       prototype.texImage2D = function(this: WebGLRenderingContext, ...args: unknown[]) {
         if (isTrial(this) && args.length === 9) {
@@ -1609,6 +1626,9 @@ for (const profile of [
       expect(antialias).toBe(false)
       if (profile.mode === "half-only") {
         const targets = await page.evaluate(() => Reflect.get(window, "fluidTargetProof"))
+        expect(targets.fullFloatTextures).toBe(true)
+        expect(targets.fullFloatRenderable).toBe(true)
+        expect(targets.blendQueries).toBeGreaterThan(0)
         expect(targets.halfTargets).toBeGreaterThan(0)
         expect(targets.floatTargets).toBe(0)
       }
@@ -1649,15 +1669,23 @@ test("Fluid Infusion Clock trial discards pending samples when fullscreen resize
   const status=preview.getByRole("status")
   const proof=() => trialBitmapProof(page)
   await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(0)
-  const {held} = await proof()
-  await page.setViewportSize({width:696,height:500})
+  const { held, posted } = await proof()
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  const backingWidth = () => canvas.evaluate((element: HTMLCanvasElement) => element.width)
+  const initialWidth = await backingWidth()
+  expect(posted.find(sample => sample.id === held)?.width).toBe(initialWidth)
+  await page.setViewportSize({ width: 696, height: 500 })
   await pollTrialWithClock(page, async () => (await proof()).discarded).toContain(held)
   await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(held)
+  await pollTrialWithClock(page, backingWidth).not.toBe(initialWidth)
+  const resizedWidth = await backingWidth()
   await expect(status).toHaveText("Loading preview…")
   expect((await proof()).replies).toEqual([])
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
-  expect((await proof()).replies.some(sample => sample.id > held && sample.visible)).toBe(true)
+  expect((await proof()).replies.some(sample =>
+    sample.id > held && sample.width === resizedWidth && sample.visible,
+  )).toBe(true)
   await preview.getByRole("button",{name:"End preview"}).click()
   await expect(preview).toHaveCount(0)
 })
@@ -2968,5 +2996,96 @@ test("Scanline Clock trial keeps GPU frame verification when worker bitmap suppo
   await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
   await preview.getByRole("button", {name:"End preview"}).click()
+  await expect(preview).toHaveCount(0)
+})
+
+
+test("Scanline Clock trial retries a failed bitmap worker on a fresh WebGL 2 canvas", async ({ page }) => {
+  await page.setViewportSize({ width: 350, height: 420 })
+  const failedWorkerPath = "/clock-trial-worker-load-error.js"
+  await page.route("**" + failedWorkerPath, route => route.fulfill({ status: 404, body: "Worker unavailable" }))
+  await page.addInitScript(path => {
+    const proof = {
+      webgl1: null as HTMLCanvasElement | null,
+      webgl2: null as HTMLCanvasElement | null,
+      workerErrors: 0,
+    }
+    Object.assign(window, { trialWorkerFailureProof: proof })
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
+      const context = Reflect.apply(getContext, this, [kind, ...args])
+      if (context && this.closest('[data-testid="clock-trial-background"]')) {
+        if (kind === "webgl") proof.webgl1 = this
+        if (kind === "webgl2") proof.webgl2 = this
+      }
+      return context
+    } as typeof getContext
+
+    // Keep the Worker API available and let a real worker script request fail.
+    const NativeWorker = window.Worker
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        const fail = Boolean(proof.webgl1?.isConnected)
+        super(fail ? new URL(path, location.origin) : url, options)
+        if (fail) this.addEventListener("error", () => { proof.workerErrors++ }, { once: true })
+      }
+    }
+  }, failedWorkerPath)
+  const preview = await openScanlineTrial(page)
+  const status = preview.getByRole("status")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  expect(await canvas.evaluate(element => {
+    const { webgl1, webgl2, workerErrors } = Reflect.get(window, "trialWorkerFailureProof")
+    return {
+      workerErrors,
+      freshCanvas: webgl1 instanceof HTMLCanvasElement && !webgl1.isConnected
+        && webgl2 === element && webgl2 !== webgl1,
+    }
+  })).toEqual({ workerErrors: 1, freshCanvas: true })
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
+
+test("Fluid Infusion Clock trial plays on the WebGL 2 fallback with only half-float targets", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 430, height: 520 })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
+    const proof = { fullFloatQueries: 0, halfFloatRenderable: false, halfTargets: 0, floatTargets: 0 }
+    Object.assign(window, { fluidWebGL2TargetProof: proof })
+    const prototype = WebGL2RenderingContext.prototype
+    const getExtension = prototype.getExtension
+    const texImage2D = prototype.texImage2D
+    function isTrial(context: WebGL2RenderingContext) {
+      return context.canvas instanceof HTMLCanvasElement && context.canvas.closest('[data-testid="clock-trial-background"]')
+    }
+    prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      if (!isTrial(this)) return Reflect.apply(getExtension, this, [name])
+      if (name === "EXT_color_buffer_float") {
+        proof.fullFloatQueries++
+        return null
+      }
+      const extension = Reflect.apply(getExtension, this, [name])
+      if (name === "EXT_color_buffer_half_float") proof.halfFloatRenderable = Boolean(extension)
+      return extension
+    } as typeof getExtension
+    prototype.texImage2D = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+      if (isTrial(this) && args.length === 9) {
+        if (args[2] === this.RGBA16F && args[7] === this.HALF_FLOAT) proof.halfTargets++
+        if (args[2] === this.RGBA32F || args[7] === this.FLOAT) proof.floatTargets++
+      }
+      return Reflect.apply(texImage2D, this, args)
+    } as typeof texImage2D
+  })
+
+  const preview = await openControlledClockTrial(page, "massage-lab-liquid-ether", "Fluid Infusion")
+  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+  const proof = await page.evaluate(() => Reflect.get(window, "fluidWebGL2TargetProof"))
+  expect(proof.fullFloatQueries).toBeGreaterThan(0)
+  expect(proof.halfFloatRenderable).toBe(true)
+  expect(proof.halfTargets).toBeGreaterThan(0)
+  expect(proof.floatTargets).toBe(0)
+  await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })

@@ -6,6 +6,7 @@ import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-we
 export function observeClockTrialFrame(
   gl: WebGLRenderingContext | WebGL2RenderingContext,
   onReady: (ready: boolean) => void,
+  onBitmapFailure: () => void,
   { minimumChannel, minimumAlpha = 1, gpuMinimumChannel = minimumChannel, gpuMinimumPixels = 3, horizontalRange }: {
     minimumChannel: number
     minimumAlpha?: number
@@ -20,6 +21,6 @@ export function observeClockTrialFrame(
     }), onReady, horizontalRange)
   }
 
-  const worker = observeWebGlFirstDraw(gl, onReady, { minimumChannel, minimumAlpha, minimumPixels: 3 })
+  const worker = observeWebGlFirstDraw(gl, onReady, { minimumChannel, minimumAlpha, minimumPixels: 3, onBitmapFailure })
   return { sample: () => worker.drawn(), dispose: worker.release, isPending: worker.isPending }
 }

@@ -96,7 +96,7 @@ export function ClockBackgroundPurchaseNotice({
       )}
       {fallbackLabels.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          On browsers without bitmap worker support, WebGL 2 is required to preview {fallbackLabels.join(", ")}.
+          If bitmap verification is unavailable, WebGL 2 is required to preview {fallbackLabels.join(", ")}.
         </p>
       )}
     </div>
