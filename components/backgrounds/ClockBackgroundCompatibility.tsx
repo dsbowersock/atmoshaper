@@ -54,8 +54,15 @@ export function ClockAndroidCompatibilityGuide() {
           <div>
             <dt className="font-medium">Android 9 and later</dt>
             <dd>The AtmoShaper Android app requires Android 9 or later.</dd>
-            <dd>Near the end of 20-minute fullscreen tests, default Bubbles using WebGL in Chrome on the Galaxy Note 8 averaged 59 frames per second. Roaming Sweep with alternate colors in the installed app on the Galaxy S22 Ultra averaged 60 frames per second in WebView.</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Android 9 browser tests</dt>
+            <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second near the end of a 20-minute fullscreen test.</dd>
             <dd>Descent’s updated Canvas fallback averaged 60 frames per second in landscape Chrome on the Galaxy Note 8 with 96 lines and 96 discs.</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Android 16 app tests</dt>
+            <dd>On a Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 frames per second in the installed Clock. Bubbles with alternate colors averaged 58 frames per second near the end of a 20-minute test in the installed Clock.</dd>
           </div>
           <div>
             <dt className="font-medium">Below Android 9</dt>
@@ -65,7 +72,7 @@ export function ClockAndroidCompatibilityGuide() {
             <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape on that Moto X with 96 lines and 96 discs.</dd>
           </div>
         </dl>
-        <p>Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
+        <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview when available.</p>
         <ul aria-label="Observed Android browser limitations" className="grid list-disc gap-1 pl-4">
           {observedBrowserLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
         </ul>
