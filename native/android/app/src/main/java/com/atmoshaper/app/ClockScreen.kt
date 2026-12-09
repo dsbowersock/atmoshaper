@@ -157,7 +157,7 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
         } else null
         val rendererStatus = remember(selected?.id, packagedStyle) { mutableStateOf(ClockEffectStatus.Starting) }
         if (packagedStyle != null && selected != null) {
-            PackagedClockEffect(selected.id, packagedStyle, rendererStatus, onStatus = {
+            PackagedClockEffect(selected.id, packagedStyle, rendererStatus, fullscreen, onStatus = {
                 if (rendererStatus.value != ClockEffectStatus.Failed) rendererStatus.value = it
             })
         } else if (shown != null) ClockBackdrop(shown)

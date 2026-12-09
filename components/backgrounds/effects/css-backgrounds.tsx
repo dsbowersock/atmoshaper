@@ -1,5 +1,6 @@
 "use client"
 
+import type { SignalCometsClockProfile } from "./signal-comets-webgl"
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { MovingBackground } from "@/components/moving-background"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -148,6 +149,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   descentClockCompositor?: DescentCompositorMode
   /** Allows the online Clock to use the measured authored Arc Currant band atlas. */
   floatingLinesClockAtlas?: "fullscreen" | "trial"
+  /** An owned Clock host may opt into one measured Signal Comets profile. */
+  signalCometsClockWebGL?: SignalCometsClockProfile
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */
@@ -2116,8 +2119,14 @@ export function MassageLabDottedGlowBackground({
 
     const handleBatchContextLoss = () => {
       releaseClockBatch()
-      // Native checks the promised Canvas fallback after this event propagates.
-      if (!canvas.hidden && !document.hidden) paintFrame(lastPaintTime ?? performance.now())
+      // Acknowledge the fallback to the native bridge. A hidden scene stays
+      // unready until the authored Canvas paints after visibility returns.
+      container.dataset.activeRenderer = "canvas-2d"
+      if (canvas.hidden || document.hidden) {
+        hideCanvas()
+        return
+      }
+      paintFrame(lastPaintTime ?? performance.now())
     }
 
     const prepareClockBatch = () => {
@@ -2358,14 +2367,14 @@ export function MassageLabDottedGlowBackground({
         documentHidden: document.hidden,
       })
 
-      if (!shouldAnimate) {
-        hideCanvas()
-      } else if (motionPaused.current) {
+      if (!document.hidden && motionPaused.current) {
         cancelAnimation()
         canvas.hidden = false
         if (resizeCanvas()) paintPausedFrame()
-      } else {
+      } else if (shouldAnimate) {
         startAnimation()
+      } else {
+        hideCanvas()
       }
     }
 
@@ -2681,11 +2690,46 @@ export function MassageLabBackgroundBeamsWithCollision({
 export function MassageLabBackgroundLines({
   className,
   backgroundLines,
+  signalCometsClockWebGL,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
   const resolved = resolveBackgroundLinesOptions(backgroundLines)
   const lineColors = resolved.paletteMode === "source"
     ? massageLabBackgroundLineColors
     : resolved.colors
+  const defaultControls = resolved.count === DEFAULT_BACKGROUND_LINES.count
+    && resolved.duration === DEFAULT_BACKGROUND_LINES.duration
+    && resolved.intensity === DEFAULT_BACKGROUND_LINES.intensity
+    && resolved.lineWidth === DEFAULT_BACKGROUND_LINES.lineWidth
+    && resolved.glowStrength === DEFAULT_BACKGROUND_LINES.glowStrength
+  // The packaged role adapter changes the backdrop and first path color on
+  // the measured preset. The other five roles must still use their source colors.
+  const installedPalette = resolved.paletteMode === "resolved" && !resolved.sourceBackdrop
+    && resolved.backgroundColor.toLowerCase() === "#f083b7"
+    && resolved.colors.every((color, index) => color.toLowerCase()
+      === (index === 0 ? "#79e5fa" : BACKGROUND_LINES_SOURCE_COLORS[index]?.toLowerCase()))
+  const eligiblePalette = signalCometsClockWebGL === "fullscreen"
+    ? resolved.paletteMode === "source" : installedPalette
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const svg = svgRef.current
+    if (!signalCometsClockWebGL || !defaultControls || !eligiblePalette || reduceMotion || !root || !svg) return
+    let current = true
+    let stop: (() => void) | undefined
+    void import("./signal-comets-webgl").then(({ observeSignalComets }) => {
+      if (current) stop = observeSignalComets(root, svg, signalCometsClockWebGL)
+    }).catch(() => {
+      // The authored SVG remains visible if the optional renderer cannot load.
+    })
+    return () => {
+      current = false
+      stop?.()
+    }
+  }, [signalCometsClockWebGL, defaultControls, eligiblePalette, reduceMotion])
+
   const rootStyle = {
     "--ml-background-lines-background": resolved.paletteMode === "source" || resolved.sourceBackdrop
       ? MASSAGE_LAB_BACKGROUND_LINES_SOURCE_BACKGROUND
@@ -2720,11 +2764,14 @@ export function MassageLabBackgroundLines({
 
   return (
     <div
+      ref={rootRef}
       className={cn(styles.effectLayer, styles.massageLabBackgroundLines, className)}
       style={rootStyle}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       aria-hidden="true"
     >
       <svg
+        ref={svgRef}
         className={styles.backgroundLinesSvg}
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"

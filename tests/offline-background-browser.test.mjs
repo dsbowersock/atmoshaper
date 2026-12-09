@@ -388,6 +388,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         if (row.accent) assert.equal(await readColor(host, row.accent), "#a855f7")
       }
 
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() =>
+        window.atmoShowClockEffect("massage-lab-background-lines", "#F083B7", "#79E5FA", false))
+      const pausedComets = effectPage.locator('[data-offline-background="massage-lab-background-lines"] > *')
+      await expect(pausedComets).toHaveAttribute("data-background-motion", "paused")
+      await expect.poll(() => pausedComets.locator("svg").evaluate(svg => {
+        const tracks = svg.getAnimations({ subtree: true })
+        return tracks.length === 26 && tracks.every(track => track.playState === "paused")
+      })).toBe(true)
+
       for (const edited of [false, true]) {
         const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
         await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -481,6 +491,45 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
         }
       }
+      const shimmer = effectPage.locator('[data-offline-background="massage-lab-dotted-glow"] > *')
+      const shimmerGpu = shimmer.locator("canvas[data-dotted-glow-clock-webgl]")
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await shimmerGpu.evaluate(canvas => {
+        // Deliver GPU loss before visibilitychange can detach the surface.
+        Object.defineProperty(document, "hidden", { configurable: true, value: true })
+        canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
+      })
+      await expect(shimmerGpu).toHaveCount(0)
+      await expect(shimmer.locator("canvas[hidden]")).toHaveCount(1)
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
+      await effectPage.evaluate(() => {
+        Reflect.deleteProperty(document, "hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      await expect(shimmer.locator("canvas")).toBeVisible()
+      const hiddenRecovery = await effectPage.evaluate(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        return window.clockEffectStatuses.map(receipt => receipt.status)
+      })
+      assert.ok(hiddenRecovery.includes("ready"))
+      assert.ok(!hiddenRecovery.includes("failed"))
+
+      await effectPage.emulateMedia({ reducedMotion: "reduce" })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false))
+      await expect(shimmer.locator("canvas")).toBeVisible()
+      const frozenDots = await shimmer.locator("canvas").evaluate(async canvas => {
+        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+        const before = canvas.toDataURL()
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return { hasDots: pixels.some((value, index) => index % 4 === 3 && value > 0), unchanged: canvas.toDataURL() === before }
+      })
+      assert.deepEqual(frozenDots, { hasDots: true, unchanged: true })
       await effectPage.setViewportSize(originalViewport)
 
       // Exercise the saved native toggle independently of the OS media query.
@@ -589,11 +638,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       if (evidence) {
         try {
           await mkdir(evidence, { recursive: true })
-          const renderer = await effectPage.locator("[data-offline-background]").first().getAttribute("data-offline-background", { timeout: 2000 })
-          await writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
-            renderer, message: error.message, errors, foreign,
-          }, null, 2))
-          await effectPage.screenshot({ path: path.join(evidence, "packaged-renderer-failure.png"), timeout: 3000 })
+          const diagnostics = await Promise.allSettled([
+            effectPage.evaluate(() => document.querySelector("[data-offline-background]")?.getAttribute("data-offline-background") ?? null)
+              .catch(() => null)
+              .then(renderer => writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
+                renderer, message: error.message, errors, foreign,
+              }, null, 2))),
+            effectPage.screenshot({ path: path.join(evidence, "packaged-renderer-failure.png"), timeout: 3000 }),
+          ])
+          for (const result of diagnostics) {
+            if (result.status === "rejected") console.warn("Packaged renderer diagnostics unavailable", result.reason)
+          }
         } catch (diagnosticError) {
           console.warn("Packaged renderer diagnostics unavailable", diagnosticError.message)
         }

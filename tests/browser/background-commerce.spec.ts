@@ -760,6 +760,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
+  await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("57 frames per second in the same installed profile")
   await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -1291,6 +1292,17 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
+  await page.addInitScript(() => {
+    // The recovery poll advances virtual time, so retain the first playing timestamp.
+    const observer = new MutationObserver(() => {
+      const host = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-ripple-grid"]')
+      if (host?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+        document.documentElement.dataset.rippleGridFirstPlayingAt = String(Date.now())
+        observer.disconnect()
+      }
+    })
+    observer.observe(document, { subtree: true, childList: true, characterData: true })
+  })
   await openClockBackground(page)
 
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
@@ -1320,7 +1332,10 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
   await expect(renderer).toHaveCount(0)
   await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
 
-  await page.clock.fastForward(9_000)
+  const untilBeforeExpiry = await page.evaluate(() =>
+    Number(document.documentElement.dataset.rippleGridFirstPlayingAt) + 29_000 - Date.now())
+  expect(untilBeforeExpiry).toBeGreaterThan(0)
+  await page.clock.fastForward(untilBeforeExpiry)
   await expect(preview).toBeVisible()
   await page.clock.fastForward(1_250)
   await expect(preview).toHaveCount(0)
@@ -1357,6 +1372,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 
 for (const { id, label } of [
   { id: AURORA_ID, label: AURORA_NAME },
+  { id: "massage-lab-background-lines", label: "Signal Comets" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1382,8 +1398,10 @@ for (const { id, label } of [
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
-    if (id === AURORA_ID) {
-      const field = renderer.locator('[class*="massageLabAuroraField"]')
+    if (id === AURORA_ID || id === "massage-lab-background-lines") {
+      const field = id === AURORA_ID
+        ? renderer.locator('[class*="massageLabAuroraField"]')
+        : renderer.locator("svg path").first()
       await expect(field).toBeVisible()
       await expect(field).toHaveCSS("animation-name", "none")
       await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -3226,6 +3244,14 @@ test("Clock reviews the exact permanent background collection before requesting 
   test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
   const revision = "a".repeat(64)
+  const offeredBackgrounds = [
+    { id: EQUALIZER_ID, label: EQUALIZER_NAME },
+    { id: BUBBLES_ID, label: BUBBLES_NAME },
+    { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
+    { id: "massage-lab-floating-lines", label: "Arc Currant" },
+    { id: "massage-lab-twisted-cubes", label: "Hypercube" },
+    { id: "massage-lab-background-lines", label: "Signal Comets" },
+  ]
   const fixture = await installCommerceFixture({
     context,
     page,
@@ -3236,14 +3262,7 @@ test("Clock reviews the exact permanent background collection before requesting 
         revision,
         unitAmount: 1250,
         currency: "usd",
-        backgrounds: [
-          { id: EQUALIZER_ID, label: EQUALIZER_NAME },
-          { id: BUBBLES_ID, label: BUBBLES_NAME },
-          { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
-          { id: "massage-lab-floating-lines", label: "Arc Currant" },
-          { id: "massage-lab-twisted-cubes", label: "Hypercube" },
-          { id: "massage-lab-background-lines", label: "Signal Comets" },
-        ],
+        backgrounds: offeredBackgrounds,
       },
     }),
   })
@@ -3264,7 +3283,8 @@ test("Clock reviews the exact permanent background collection before requesting 
   await cart.getByRole("button", { name: "Review collection" }).click()
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
   const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
-  await expect(included).toHaveCount(6)
+  await expect(included).toHaveCount(offeredBackgrounds.length)
+  await expect(included.locator(":scope > span")).toHaveText(offeredBackgrounds.map(({ label }) => label))
   const limitations = review.getByRole("region", { name: "Observed Android limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
@@ -3273,12 +3293,10 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
   await expect(limitations).toContainText("23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors")
+  await expect(limitations).toContainText("50 frames per second near the end of a 20-minute fullscreen landscape test at default settings")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
-  await expect(included.nth(0)).toContainText(EQUALIZER_NAME)
-  await expect(included.nth(1)).toContainText(BUBBLES_NAME)
-  await expect(included.nth(2)).toContainText(DOTTED_GLOW_NAME)
-  await included.nth(2).getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
+  await review.getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
   const preview = page.getByRole("dialog", { name: `Preview ${DOTTED_GLOW_NAME}` })
   const spacing = preview.getByRole("slider", { name: "Dot spacing" })
   await expect(spacing).toHaveAttribute("aria-valuenow", "14")

@@ -51,6 +51,8 @@ const DEFAULT_MASSAGE_LAB_WAVES: ResolvedWavesOptions = {
 }
 
 const WAVES_GRID_SEGMENTS = 128
+const MAX_WAVE_READBACKS = 4
+const WAVE_READBACK_INTERVAL_MS = 180
 
 const noiseGlsl = `
   vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -231,7 +233,8 @@ export default function MassageLabWaveCurrentBackground({
     }
     let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
     let hasReportedReady = false
-    let attemptedReadback = false
+    let readbackAttempts = 0
+    let nextReadbackAt = 0
     let useBitmap = onRenderReadyChange !== undefined && canObserveWebGlBitmap()
     const reportReadiness = (ready: boolean) => {
       if (hasReportedReady === ready) return
@@ -281,8 +284,13 @@ export default function MassageLabWaveCurrentBackground({
       if (useBitmap) {
         readiness ??= observeWebGlFirstDraw(context, reportReadiness, { onBitmapFailure: switchToPixelProbe })
         readiness.drawn(animate ? undefined : redrawStill)
-      } else if (!attemptedReadback) {
-        attemptedReadback = true
+      } else {
+        // Animation can reveal detail that was outside the first sample.
+        // Probe a paused phase once and space out the few live retries.
+        const now = performance.now()
+        if (readbackAttempts >= (animate ? MAX_WAVE_READBACKS : 1) || now < nextReadbackAt) return
+        readbackAttempts += 1
+        nextReadbackAt = now + WAVE_READBACK_INTERVAL_MS
         reportReadiness(hasWavePixels(context))
       }
     }
@@ -298,7 +306,7 @@ export default function MassageLabWaveCurrentBackground({
       if (!shouldRun && document.visibilityState === "visible") {
         readinessRetryFrame = window.requestAnimationFrame(() => {
           readinessRetryFrame = 0
-          if (!shouldRun && !attemptedReadback && document.visibilityState === "visible") redrawStill()
+          if (!shouldRun && readbackAttempts === 0 && document.visibilityState === "visible") redrawStill()
         })
       }
     }
@@ -451,8 +459,8 @@ export default function MassageLabWaveCurrentBackground({
   )
 }
 
-/** Probe only one frame when bitmap workers are unavailable. A uniform clear
- * cannot prove the wave mesh rendered, even with an opaque background color. */
+/** Verify variation in one fresh frame. A uniform clear cannot prove the wave
+ * mesh rendered, even with an opaque background color. */
 function hasWavePixels(gl: WebGLRenderingContext) {
   if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) return false
 

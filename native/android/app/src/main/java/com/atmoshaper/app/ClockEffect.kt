@@ -3,6 +3,7 @@ package com.atmoshaper.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +32,7 @@ private const val effectOrigin = "https://appassets.androidplatform.net"
 private const val effectBase = "$effectOrigin/assets/core/"
 private const val effectPage = "${effectBase}clock-effect.html"
 private const val effectChannel = "AtmoShaperClockEffect"
+private const val signalCometsId = "massage-lab-background-lines"
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -39,6 +41,7 @@ internal fun PackagedClockEffect(
     id: String,
     style: ClockBackgroundStyle,
     status: State<ClockEffectStatus>,
+    fullscreen: Boolean,
     onStatus: (ClockEffectStatus) -> Unit,
 ) {
     LaunchedEffect(id, style) {
@@ -70,7 +73,14 @@ internal fun PackagedClockEffect(
                     }
                 }
             },
-            update = {},
+            update = { view ->
+                if (view is DecorativeClockWebView && id == signalCometsId) {
+                    view.updateSignalCometsFullscreen(
+                        fullscreen && style.motion && Build.MODEL == "SM-S908U1" &&
+                            Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+                    )
+                }
+            },
         )
     }
 }
@@ -78,6 +88,17 @@ internal fun PackagedClockEffect(
 private class DecorativeClockWebView(context: Context) : WebView(context) {
     var released = false
         private set
+    var signalCometsFullscreen = false
+        private set
+
+    /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
+    fun updateSignalCometsFullscreen(enabled: Boolean) {
+        if (released || enabled == signalCometsFullscreen) return
+        signalCometsFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetSignalCometsFullscreen?.($enabled)", null)
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility") // Clock supplies the complete accessible UI.
     override fun onTouchEvent(event: MotionEvent): Boolean = false
@@ -160,7 +181,11 @@ private fun configureClockEffectView(
         override fun onPageFinished(view: WebView, url: String) {
             if (url != effectPage || view.url != effectPage) return
             val arguments = listOf(id, style.firstColor, style.secondColor).joinToString(",") { JSONObject.quote(it) }
-            view.evaluateJavascript("window.atmoShowClockEffect?.($arguments,${style.motion})", null)
+            val signalCometsFullscreen = (view as? DecorativeClockWebView)?.signalCometsFullscreen == true
+            view.evaluateJavascript(
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen)",
+                null,
+            )
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

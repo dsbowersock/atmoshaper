@@ -7,7 +7,8 @@ import { OfflineBackgroundSurface } from "./offline-backgrounds"
 
 type EffectHost = Window & {
   AtmoShaperClockEffect?: { postMessage: (status: string) => void }
-  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean) => Promise<void>
+  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean) => Promise<void>
+  atmoSetSignalCometsFullscreen?: (enabled: boolean) => void
 }
 
 const host = window as EffectHost
@@ -18,6 +19,14 @@ const hexColor = /^#[a-f\d]{6}$/i
 if (root && channel) {
   let started = false
   let failed = false
+  let installedSignalCometsFullscreen = false
+  let renderEffect: (() => void) | undefined
+  // Native fullscreen can change while receipt verification is still pending.
+  host.atmoSetSignalCometsFullscreen = (enabled) => {
+    if (typeof enabled !== "boolean" || enabled === installedSignalCometsFullscreen) return
+    installedSignalCometsFullscreen = enabled
+    renderEffect?.()
+  }
   const reportFailure = () => {
     if (failed) return
     failed = true
@@ -40,9 +49,10 @@ if (root && channel) {
       if (scene?.dataset.activeRenderer !== fallback) reportFailure()
     }, 0)
   }, true)
-  host.atmoShowClockEffect = async (id, primary, secondary, motion) => {
+  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen) => {
     if (started) return
     started = true
+    installedSignalCometsFullscreen = signalCometsFullscreen === true
     if (!/^[a-z0-9-]{1,100}$/.test(id) || !hexColor.test(primary) || !hexColor.test(secondary) || typeof motion !== "boolean") return reportFailure()
     const selected = getBackgroundDefinition(id)
     if (selected.id !== id || !selected.category.includes("clock") || !selected.component) return reportFailure()
@@ -55,7 +65,11 @@ if (root && channel) {
       ownedBackgroundIds: projection.ownedIds,
     }
     if (!userCanUseBackground(selected, access)) return reportFailure()
-    createRoot(root).render(<OfflineBackgroundSurface selectedId={id} access={access}
-      mainColor={primary} orbColor={secondary} motion={motion} clockRenderer onFailed={reportFailure} onReady={reportReady} />)
+    const clockRoot = createRoot(root)
+    renderEffect = () => clockRoot.render(<OfflineBackgroundSurface selectedId={id} access={access}
+      mainColor={primary} orbColor={secondary} motion={motion} clockRenderer
+      installedSignalCometsFullscreen={installedSignalCometsFullscreen}
+      onFailed={reportFailure} onReady={reportReady} />)
+    renderEffect()
   }
 }

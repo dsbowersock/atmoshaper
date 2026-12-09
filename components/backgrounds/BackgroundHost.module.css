@@ -1528,6 +1528,11 @@
   will-change: stroke-dashoffset, opacity;
 }
 
+/* The packaged Clock mounts the effect without the web BackgroundHost. */
+.massageLabBackgroundLines[data-background-motion="paused"] .backgroundLinePath {
+  animation-play-state: paused;
+}
+
 .massageLabGlowingStars {
   overflow: hidden;
   background: var(

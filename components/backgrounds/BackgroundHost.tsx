@@ -67,6 +67,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 // still consult the OS preference independently when they draw the trial.
 const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-aurora",
+  "massage-lab-background-lines",
   "massage-lab-faulty-terminal",
   "massage-lab-gradient-blinds",
   "massage-lab-grid-distortion",
@@ -78,7 +79,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "simulationClockCellPass"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "signalCometsClockWebGL" | "simulationClockCellPass"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -753,6 +754,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
               ? trialEntry ? "trial" : "fullscreen"
               : undefined
           }
+          signalCometsClockWebGL={websiteClockWebGL && category === "clock"
+            && !trialEntry && entry.id === "massage-lab-background-lines" ? "fullscreen" : undefined}
           descentClockCompositor={
             websiteClockWebGL && category === "clock" && entry.id === "massage-lab-hole" ? "instanced" : undefined
           }

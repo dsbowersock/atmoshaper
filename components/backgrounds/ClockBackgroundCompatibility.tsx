@@ -31,7 +31,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-background-lines") {
-    return `${label} moved unevenly with long gaps at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}. On the ${S22_ULTRA_INSTALLED}, it averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors.`
+    return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 frames per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 frames per second in the same installed profile.`
   }
   if (id === "massage-lab-hole") {
     return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones in fullscreen landscape on Chrome 119 with WebGL disabled, the supplied colors, 96 lines, and 96 discs.`
