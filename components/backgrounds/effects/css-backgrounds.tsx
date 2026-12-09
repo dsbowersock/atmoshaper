@@ -2685,7 +2685,7 @@ export function MassageLabGlowingStarsBackground({
 }
 
 // AtmoShaper Meteors by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export function MassageLabMeteorsBackground({ className, massageLabMeteors }: BackgroundEffectProps) {
+export function MassageLabMeteorsBackground({ className, massageLabMeteors, reduceMotion }: BackgroundEffectProps) {
   const resolved = resolveMassageLabMeteorsOptions(massageLabMeteors)
   const meteors = Array.from({ length: resolved.count }, (_, index) => ({
     left: `${((index + 0.5) / resolved.count) * 100}%`,
@@ -2708,6 +2708,7 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
   return (
     <div
       className={cn(styles.effectLayer, styles.massageLabMeteors, className)}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       style={rootStyle}
       aria-hidden="true"
     >
@@ -3453,6 +3454,7 @@ export function MassageLabHoleBackground({
     }
 
     const stopFallbackGlow = () => {
+      delete container.dataset.descentFallbackOverlays
       delete container.dataset.descentFallbackGlow
       fallbackGlowRequest?.abort()
       fallbackGlowRequest = null
@@ -3468,6 +3470,8 @@ export function MassageLabHoleBackground({
         return
       }
       const glow = glowRef.current
+      const parent = container.parentElement
+      const host = parent?.dataset.backgroundId === "massage-lab-hole" ? parent : null
       const time = glow?.getAnimations?.()[0]?.currentTime
       if (!glow || typeof time !== "number" || !Number.isFinite(time)) {
         if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
@@ -3478,8 +3482,21 @@ export function MassageLabHoleBackground({
         try {
           if (!fallbackGlow.draw(time)) throw new Error("Descent fallback glow lost its Canvas context")
           if (!fallbackGlow.canvas.isConnected) {
-            fallbackGlow.canvas.className = styles.holeFallbackGlow
-            glow.after(fallbackGlow.canvas)
+            const surface = fallbackGlow.canvas
+            surface.className = styles.holeFallbackComposite
+            surface.dataset.descentFallbackSurface = ""
+            surface.addEventListener("contextlost", () => {
+              if (fallbackGlow?.canvas !== surface) return
+              // Drop the optional composition. The original wire and glow
+              // stay ready underneath, even when the new surface is lost.
+              failedGlowGeometry = geometry
+              stopFallbackGlow()
+            }, { once: true })
+            // Present the composed Clock frame at the host boundary to
+            // bypass the inner CSS layer's blend passes.
+            const target = host ?? container
+            target.append(surface)
+            if (host) container.dataset.descentFallbackOverlays = ""
             container.dataset.descentFallbackGlow = ""
           }
         } catch {
@@ -3494,7 +3511,7 @@ export function MassageLabHoleBackground({
       const rootBounds = container.getBoundingClientRect()
       const glowBounds = glow.getBoundingClientRect()
       void import("./descent-compositor").then(({ createDescentCanvasGlow }) =>
-        createDescentCanvasGlow(rootBounds, glowBounds, particleColor, request.signal),
+        createDescentCanvasGlow(rootBounds, glowBounds, particleColor, request.signal, canvas, Boolean(host)),
       ).then((created) => {
         if (request.signal.aborted) {
           created?.dispose()

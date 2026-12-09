@@ -255,6 +255,24 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
 
+      // The native Clock saves two foreground colors. The absent background
+      // swatch must preserve Falling Sky's authored backdrop.
+      await effectPage.emulateMedia({ reducedMotion: "no-preference" })
+      for (const motion of [true, false]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(motion => window.atmoShowClockEffect("massage-lab-meteors", "#D194C6", "#729EF4", motion), motion)
+        const fallingSky = effectPage.locator('[data-offline-background="massage-lab-meteors"] > *')
+        await expect(fallingSky).toHaveCSS("background-image", /radial-gradient/)
+        const meteor = fallingSky.locator("span").first()
+        await expect(meteor).toHaveCSS("background-color", "rgb(209, 148, 198)")
+        const actual = await meteor.evaluate(element => ({
+          tail: getComputedStyle(element, "::before").backgroundImage,
+          states: element.getAnimations().map(animation => animation.playState),
+        }))
+        assert.match(actual.tail, /114, 158, 244/)
+        assert.deepEqual(actual.states, [motion ? "running" : "paused"])
+      }
+
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })

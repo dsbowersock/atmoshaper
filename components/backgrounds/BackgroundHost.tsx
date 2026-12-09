@@ -538,21 +538,32 @@ export function BackgroundHost(props: BackgroundHostProps) {
     if (!host || !trialEntry || !onClockTrialPresentation || !requiresRendererReadiness) return
 
     const fallbackChecks = new Set<number>()
+    // The renderer's target listener runs after this host capture listener.
+    const checkAfterFallback = (unavailable: () => boolean) => {
+      const check = window.setTimeout(() => {
+        fallbackChecks.delete(check)
+        if (unavailable()) onClockTrialPresentation("unavailable")
+      }, 0)
+      fallbackChecks.add(check)
+    }
     const handleContextLoss = (event: Event) => {
       const canvas = event.target
+      if (event.type === "contextlost" && trialEntry.id === "massage-lab-hole"
+        && canvas instanceof HTMLCanvasElement && canvas.hasAttribute("data-descent-fallback-surface")) {
+        const scene = host.querySelector<HTMLElement>('[data-active-renderer="canvas-2d"][data-descent-fallback-glow]')
+        if (scene) {
+          // The optional surface must disappear while the original Canvas stays ready.
+          checkAfterFallback(() => host.contains(scene)
+            && (host.contains(canvas) || scene.dataset.activeRenderer !== "canvas-2d"))
+          return
+        }
+      }
       if (event.type === "webglcontextlost" && canvas instanceof HTMLCanvasElement) {
         const fallback = canvas.dataset.webglContextFallback
         const scene = fallback ? canvas.closest<HTMLElement>("[data-active-renderer]") : null
         if (fallback && scene && host.contains(scene)) {
-          // The renderer's target listener runs after this capture listener.
           // Keep the trial active only when the same scene confirms its fallback draw.
-          const check = window.setTimeout(() => {
-            fallbackChecks.delete(check)
-            if (host.contains(scene) && scene.dataset.activeRenderer !== fallback) {
-              onClockTrialPresentation("unavailable")
-            }
-          }, 0)
-          fallbackChecks.add(check)
+          checkAfterFallback(() => host.contains(scene) && scene.dataset.activeRenderer !== fallback)
           return
         }
       }

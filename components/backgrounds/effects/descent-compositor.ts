@@ -163,24 +163,59 @@ export async function createDescentCanvasGlow(
   glow: DOMRect,
   particleColor: Rgb,
   signal: AbortSignal,
+  wire: HTMLCanvasElement,
+  bakeOverlays: boolean,
 ): Promise<DescentCanvasGlow | null> {
   if (signal.aborted || !root.width || !root.height || !glow.width || !glow.height) return null
   const atlas = await buildGlowAtlas(root, glow, particleColor, 4096, signal)
   if (!atlas || atlas === "unsupported-size") return null
 
+  const glowCanvas = document.createElement("canvas")
+  glowCanvas.width = atlas.width
+  glowCanvas.height = atlas.height
+  const context = glowCanvas.getContext("2d")
   const canvas = document.createElement("canvas")
-  canvas.width = atlas.width
-  canvas.height = atlas.height
-  const context = canvas.getContext("2d")
-  if (!context || signal.aborted) {
+  canvas.width = wire.width
+  canvas.height = wire.height
+  const output = canvas.getContext("2d", { alpha: false })
+  if (!context || !output || !canvas.width || !canvas.height || signal.aborted) {
     atlas.bitmap.close()
     return null
   }
 
-  canvas.style.left = `${atlas.x}px`
-  canvas.style.top = `${atlas.y}px`
-  canvas.style.width = `${atlas.width / GLOW_SCALE}px`
-  canvas.style.height = `${atlas.height / GLOW_SCALE}px`
+  // Match the authored one-pixel scanlines and farthest-corner purple
+  // ellipse once per size. Drawing them into the visible fallback avoids
+  // compositor blend passes while the wire and particle atlas animate.
+  let scanlines: HTMLCanvasElement | undefined
+  let tint: HTMLCanvasElement | undefined
+  if (bakeOverlays) {
+    scanlines = document.createElement("canvas")
+    tint = document.createElement("canvas")
+    scanlines.width = tint.width = canvas.width
+    scanlines.height = tint.height = canvas.height
+    const scan = scanlines.getContext("2d")
+    const purple = tint.getContext("2d")
+    if (!scan || !purple) {
+      atlas.bitmap.close()
+      return null
+    }
+    const pixelsPerCssRow = canvas.height / root.height
+    scan.fillStyle = "rgba(255, 255, 255, 0.16)"
+    for (let y = 0; y < canvas.height; y++) {
+      if (((y + 0.5) / pixelsPerCssRow) % 2 >= 1) scan.fillRect(0, y, canvas.width, 1)
+    }
+    purple.translate(canvas.width * 0.5, canvas.height * 0.75)
+    purple.scale(canvas.width * Math.SQRT1_2, canvas.height * 0.75 * Math.SQRT2)
+    const gradient = purple.createRadialGradient(0, 0, 0, 0, 0, 1)
+    gradient.addColorStop(0, "rgba(169, 0, 255, 0.5)")
+    gradient.addColorStop(0.2, "rgba(169, 0, 255, 0.5)")
+    gradient.addColorStop(0.75, "rgba(169, 0, 255, 0)")
+    purple.fillStyle = gradient
+    purple.fillRect(-2, -2, 4, 4)
+  }
+
+  const scaleX = canvas.width / root.width
+  const scaleY = canvas.height / root.height
   const blit = (index: number, weight: number) => {
     const sourceX = index % atlas.columns * atlas.strideX + 1
     const sourceY = Math.floor(index / atlas.columns) * atlas.strideY + 1
@@ -190,7 +225,8 @@ export async function createDescentCanvasGlow(
   return {
     canvas,
     draw(animationTime) {
-      if (context.isContextLost?.()) return false
+      if (context.isContextLost?.() || output.isContextLost?.()
+        || wire.width !== canvas.width || wire.height !== canvas.height) return false
       const time = (animationTime % GLOW_DURATION_MS + GLOW_DURATION_MS) % GLOW_DURATION_MS
       const sample = time * GLOW_STEPS / GLOW_DURATION_MS
       const index = Math.floor(sample)
@@ -204,12 +240,34 @@ export async function createDescentCanvasGlow(
         context.globalCompositeOperation = "lighter"
         blit(Math.min(index + 1, GLOW_STEPS), fraction)
       }
-      return !context.isContextLost?.()
+      if (context.isContextLost?.()) return false
+
+      // Use the same black backdrop, 20% wire opacity, and 75% screen
+      // glow as the CSS layers, followed by the two authored overlays.
+      output.globalAlpha = 1
+      output.globalCompositeOperation = "source-over"
+      output.fillStyle = "#000"
+      output.fillRect(0, 0, canvas.width, canvas.height)
+      output.globalAlpha = 0.2
+      output.drawImage(wire, 0, 0)
+      output.globalCompositeOperation = "screen"
+      output.globalAlpha = 0.75
+      output.drawImage(glowCanvas, atlas.x * scaleX, atlas.y * scaleY,
+        atlas.width / GLOW_SCALE * scaleX, atlas.height / GLOW_SCALE * scaleY)
+      if (scanlines && tint) {
+        output.globalAlpha = 1
+        output.globalCompositeOperation = "overlay"
+        output.drawImage(scanlines, 0, 0)
+        output.drawImage(tint, 0, 0)
+      }
+      return !output.isContextLost?.()
     },
     dispose() {
       canvas.remove()
       atlas.bitmap.close()
-      canvas.width = canvas.height = 0
+      canvas.width = canvas.height = glowCanvas.width = glowCanvas.height = 0
+      if (scanlines) scanlines.width = scanlines.height = 0
+      if (tint) tint.width = tint.height = 0
     },
   }
 }

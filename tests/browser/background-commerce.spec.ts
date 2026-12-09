@@ -749,7 +749,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText(/the updated Arc Currant renderer averaged 60 frames per second/)).toBeVisible()
   await expect(page.getByText(/default Bubbles using WebGL in Chrome on the Galaxy Note 8 averaged 59 frames per second/)).toBeVisible()
   await expect(page.getByText(/Roaming Sweep with alternate colors in the installed app on the Galaxy S22 Ultra averaged 60 frames per second in WebView/)).toBeVisible()
-  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 47 frames per second/)).toContainText("with 96 lines and 96 discs")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 frames per second/)).toContainText("with 96 lines and 96 discs")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 frames per second/)).toContainText("on that Moto X with 96 lines and 96 discs")
   await guide.focus()
   await page.keyboard.press("Tab")
   const guideDetails = panel.getByRole("region", { name: "Android compatibility details" })
@@ -1061,7 +1062,7 @@ webglTrial.describe("Descent website trial recovery", () => {
     await centerPremium(page, "massage-lab-hole")
     await panel.getByRole("button", { name: "Unlock Descent background" }).click()
     const acquisition = page.getByRole("dialog", { name: "Unlock Descent", exact: true })
-    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("fell below the smooth-motion target in sustained tests on the Moto X Pure Edition")
+    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("fell below the smooth-motion target in earlier sustained tests on the Moto X Pure Edition")
     await pauseClock()
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
@@ -1151,6 +1152,15 @@ webglTrial.describe("Descent website trial recovery", () => {
       return colors
     })
     expect(canvasColors).toEqual({ hasVisiblePixels: true, hasThemedStrokes: true, hasThemedParticles: true })
+
+    const surface = renderer.locator("[data-descent-fallback-surface]")
+    await pollTrialWithClock(page, () => surface.count()).toBe(1)
+    await expect(canvas).toHaveCSS("visibility", "hidden")
+    await surface.dispatchEvent("contextlost")
+    await page.clock.runFor(100)
+    await expect(surface).toHaveCount(0)
+    await expect(canvas).toBeVisible()
+    await expect(status).toHaveText("Preview playing")
 
     const remaining = await page.evaluate(() =>
       Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())

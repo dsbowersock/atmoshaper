@@ -2,11 +2,13 @@
 
 ## December 9 Clock renderer acceptance
 
-[PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft. The corrected Descent Canvas fallback measured 47.49 Chrome compositor presentations per second near the end of a 20-minute landscape test on the Galaxy Note 8 with 96 lines and 96 discs. Clock digits, matched glow phases and context-loss recovery passed for that browser profile.
+[PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft. The updated Descent Canvas fallback sustained 59.85 Chrome compositor presentations per second on the Galaxy Note 8 and 41.06 on the Moto X Pure Edition near the end of separate 20-minute landscape tests with 96 lines and 96 discs. Both ending samples had zero gaps over 40 ms.
 
 Updated stock Arc Currant sustained 59.82 native presentations per second near the end of a 20-minute fullscreen browser test on the Moto X Pure Edition. The S22 Ultra's corresponding browser test measured 60.00 compositor presentations per second, and a separate stock fullscreen trial expired at 30.10 seconds with readable digits and retained settings. The original renderer continues to handle custom Arc Currant settings. The compatibility guide separates app installation from browser use below Android 9 and names the measured profiles.
 
-Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The demanding Moto X Descent Canvas fallback also remains below the motion floor. The installed S22 Ultra alternate Bubbles profile passed a separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Installed Bubbles timing](audits/2026-12-08-clock-release-gate-audit.md#installed-s22-ultra-bubbles-with-alternate-colors)
+Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The installed S22 Ultra alternate Bubbles profile passed a separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Installed Bubbles timing](audits/2026-12-08-clock-release-gate-audit.md#installed-s22-ultra-bubbles-with-alternate-colors)
+
+The installed Galaxy Note 8 Falling Sky fixture passed the authored and alternate palette checks and Motion Off. The offline Clock keeps the authored backdrop with both meteor palettes. [Installed Falling Sky](audits/2026-12-08-clock-release-gate-audit.md#installed-falling-sky-on-galaxy-note-8)
 
 ## December 8 Clock physical acceptance follow-up
 

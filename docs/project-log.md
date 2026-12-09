@@ -2,7 +2,9 @@
 
 ## 2026-12-09 — Descent and Arc Currant physical retests
 
-The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. The demanding Note 8 Bubbles profile and Moto X Descent Canvas fallback remain below the motion floor. The release audit lists the remaining physical, installed, and Android guidance requirements. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Requirement audit](audits/2026-12-08-clock-release-gate-audit.md)
+The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. The updated Descent Canvas fallback then sustained 59.85 Chrome compositor presentations per second on the Galaxy Note 8 and 41.06 on the Moto X. The demanding Note 8 Bubbles profile still needs a renderer that meets its cadence and appearance requirements. The release audit lists the remaining physical, installed, and Android guidance requirements. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Requirement audit](audits/2026-12-08-clock-release-gate-audit.md)
+
+The Galaxy Note 8 installed Falling Sky retest confirmed the authored gradient, alternate streak colors, Clock readability, and Motion Off after correcting the native palette adaptation. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#installed-falling-sky-on-galaxy-note-8)
 
 ## 2026-12-09 — Clock release-gate audit and trial renderer correction
 

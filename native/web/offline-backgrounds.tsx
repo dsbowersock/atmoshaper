@@ -43,12 +43,18 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     })
     return () => { current = false }
   }, [entry, onFailed])
-  const effectProps = useMemo(() => resolveBackgroundEffectProps({
-    selectedId: entry.id, canCustomize: true,
-    palette: { mode: "custom", primaryColor: mainColor, swatches: [mainColor, orbColor] },
-    effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
-      staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
-  }), [entry.id, mainColor, orbColor, reduce, compactViewport])
+  const effectProps = useMemo(() => {
+    const resolved = resolveBackgroundEffectProps({
+      selectedId: entry.id, canCustomize: true,
+      palette: { mode: "custom", primaryColor: mainColor, swatches: [mainColor, orbColor] },
+      effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
+        staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
+    })
+    if (!clockRenderer || entry.id !== "massage-lab-meteors") return resolved
+    // Android saves the meteor head and tail colors. Keep their authored
+    // dark backdrop so a missing background swatch cannot hide the trails.
+    return { ...resolved, massageLabMeteors: { ...resolved.massageLabMeteors, paletteMode: "source" as const } }
+  }, [entry.id, mainColor, orbColor, reduce, compactViewport, clockRenderer])
   const Effect = loaded?.id === entry.id ? loaded.component : null
   useEffect(() => {
     if (!Effect || !onReady || requiresFirstDraw) return
