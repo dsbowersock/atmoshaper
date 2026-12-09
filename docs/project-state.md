@@ -6,7 +6,7 @@
 
 Updated stock Arc Currant sustained 59.82 native presentations per second near the end of a 20-minute fullscreen browser test on the Moto X Pure Edition. The S22 Ultra's corresponding browser test measured 60.00 compositor presentations per second, and a separate stock fullscreen trial expired at 30.10 seconds with readable digits and retained settings. The original renderer continues to handle custom Arc Currant settings. The compatibility guide separates app installation from browser use below Android 9 and names the measured profiles.
 
-Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The installed S22 Ultra alternate Bubbles profile passed its separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest)
+Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The demanding Moto X Descent Canvas fallback also remains below the motion floor. The installed S22 Ultra alternate Bubbles profile passed a separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Installed Bubbles timing](audits/2026-12-08-clock-release-gate-audit.md#installed-s22-ultra-bubbles-with-alternate-colors)
 
 ## December 8 Clock physical acceptance follow-up
 

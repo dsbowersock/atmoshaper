@@ -2,7 +2,7 @@
 
 ## 2026-12-09 — Descent and Arc Currant physical retests
 
-The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. Demanding Note 8 custom Bubbles remains the open renderer check. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest)
+The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. The demanding Note 8 Bubbles profile and Moto X Descent Canvas fallback remain below the motion floor. The release audit lists the remaining physical, installed, and Android guidance requirements. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Requirement audit](audits/2026-12-08-clock-release-gate-audit.md)
 
 ## 2026-12-09 — Clock release-gate audit and trial renderer correction
 

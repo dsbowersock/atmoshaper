@@ -815,6 +815,99 @@ test("guest Clock trial starts on request and restores the previous selection af
 
 const webglTrial = test.extend({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } })
 
+webglTrial.describe("Arc Currant Clock trial atlas", () => {
+  webglTrial.use({ viewport: { width: 600, height: 370 }, deviceScaleFactor: 3 })
+
+  for (const denyAtlas of [false, true]) {
+    webglTrial(denyAtlas ? "keeps rendering when atlas allocation fails" : "uses the stock atlas and renders edited theme colors", async ({ page }) => {
+      webglTrial.setTimeout(120_000)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      const pauseClock = await installControlledTrialClock(page)
+      await installGuestFixture(page)
+      await installTrialBitmapProbe(page)
+      await page.addInitScript((denied) => {
+        if (!denied) return
+        const allocate = WebGLRenderingContext.prototype.createFramebuffer
+        WebGLRenderingContext.prototype.createFramebuffer = function () {
+          if ((this.canvas as HTMLCanvasElement).closest?.('[data-testid="clock-trial-background"]')) {
+            document.documentElement.dataset.arcAtlasAllocationDenied = "true"
+            return null
+          }
+          return allocate.call(this)
+        }
+      }, denyAtlas)
+      await openClockBackground(page)
+      const panel = page.getByRole("dialog", { name: "Background", exact: true })
+      await centerPremium(page, "massage-lab-floating-lines")
+      await panel.getByRole("button", { name: "Unlock Arc Currant background" }).click()
+      const acquisition = page.getByRole("dialog", { name: "Unlock Arc Currant", exact: true })
+      await pauseClock()
+      await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+      const preview = page.getByRole("dialog", { name: "Preview Arc Currant", exact: true })
+      const status = preview.getByRole("status")
+      await expect.poll(async () => {
+        await page.clock.runFor(32)
+        return status.textContent()
+      }, { intervals: [350], timeout: 45_000 }).toBe("Preview playing")
+      const renderer = preview.getByTestId("clock-trial-background")
+      const canvas = renderer.locator("canvas")
+      const atlas = renderer.locator("[data-arc-clock-atlas]")
+      async function expectVisibleLines() {
+        await expect(canvas).toBeVisible()
+        await canvas.evaluate((target) => {
+          const captureAttribute = "data-arc-test-colored-frame"
+          target.removeAttribute(captureAttribute)
+          const prototype = WebGLRenderingContext.prototype
+          const draw = prototype.drawArrays
+          // Sample only the next completed scene frame, while its drawing buffer is valid.
+          prototype.drawArrays = function (mode, first, count) {
+            draw.call(this, mode, first, count)
+            if (this.canvas !== target || this.getParameter(this.FRAMEBUFFER_BINDING)) return
+            prototype.drawArrays = draw
+            void createImageBitmap(target as HTMLCanvasElement, {
+              resizeWidth: 64, resizeHeight: 48, resizeQuality: "low",
+            }).then(bitmap => {
+              const context = new OffscreenCanvas(64, 48).getContext("2d")!
+              context.drawImage(bitmap, 0, 0)
+              bitmap.close()
+              const { data: pixels } = context.getImageData(0, 0, 64, 48)
+              const colored = pixels.some((red, index) => index % 4 === 0
+                && Math.max(red, pixels[index + 1], pixels[index + 2])
+                  - Math.min(red, pixels[index + 1], pixels[index + 2]) > 15)
+              target.setAttribute(captureAttribute, String(colored))
+            })
+          }
+        })
+        await pollTrialWithClock(page, () => canvas.getAttribute("data-arc-test-colored-frame")).toBe("true")
+      }
+      if (denyAtlas) {
+        await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-arc-atlas-allocation-denied")).toBe("true")
+        await expect(atlas).toHaveCount(0)
+        await expect(canvas).toBeVisible()
+        // The production readiness probe must receive real colored pixels
+        // from the ordinary renderer after the atlas was denied.
+        const { replies } = await trialBitmapProof(page)
+        expect(replies.some(sample => sample.visible)).toBe(true)
+      } else {
+        await pollTrialWithClock(page, () => atlas.count()).toBe(1)
+        await expectVisibleLines()
+        const theme = preview.getByRole("button", { name: "Theme color picker" })
+        await theme.click()
+        const picker = preview.getByRole("dialog", { name: "Theme color picker" })
+        await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#8844ff")
+        await expect(theme).toHaveText("#8844ff")
+        await picker.getByRole("button", { name: "Close color picker" }).click()
+        await pollTrialWithClock(page, () => atlas.count()).toBe(0)
+        await expectVisibleLines()
+      }
+      await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+      await page.clock.fastForward(31_000)
+      await expect(preview).toHaveCount(0)
+    })
+  }
+})
+
 webglTrial.describe("Starlight Clock trial context recovery", () => {
 
   async function openStarlightTrial(page: Page) {
