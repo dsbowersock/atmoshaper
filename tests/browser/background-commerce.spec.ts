@@ -1376,7 +1376,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 for (const { id, label } of [
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
-  { id: "massage-lab-gradient-animation", label: "Animated gradient" },
+  { id: "massage-lab-gradient-animation", label: "Color Drift" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1886,7 +1886,7 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   expect(untilBeforeExpiry).toBeGreaterThan(0)
   await page.clock.fastForward(untilBeforeExpiry)
   await expect(status).toHaveText("Preview playing")
-  await page.clock.fastForward(400)
+  await page.clock.fastForward(playingAt + 31_000 - await page.evaluate(() => Date.now()))
   await expect(preview).toHaveCount(0)
 })
 
