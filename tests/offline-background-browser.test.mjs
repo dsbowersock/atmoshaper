@@ -208,13 +208,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.addInitScript(() => {
         window.clockEffectStatuses = []
         window.clockWebGlDraws = 0
-        window.clockHasStillBolt = false
+        window.clockHasStillFrame = false
         const drawArrays = WebGLRenderingContext.prototype.drawArrays
         WebGLRenderingContext.prototype.drawArrays = function (...args) {
           window.clockWebGlDraws += 1
           drawArrays.apply(this, args)
-          if (!window.clockCheckStillBolt || window.clockHasStillBolt
-            || !this.canvas.closest('[data-offline-background="massage-lab-lightning"]')) return
+          const stillId = window.clockCheckStillId
+          if (!stillId || window.clockHasStillFrame || this.getParameter(this.FRAMEBUFFER_BINDING)
+            || this.canvas.closest("[data-offline-background]")?.dataset.offlineBackground !== stillId) return
           // Read the WebGL 1 default framebuffer while the initial draw is present.
           const width = this.drawingBufferWidth
           const height = this.drawingBufferHeight
@@ -223,8 +224,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           for (const y of [0.25, 0.5, 0.75]) {
             this.readPixels(0, Math.floor(height * y), width, 1, this.RGBA, this.UNSIGNED_BYTE, row)
             for (let index = 0; index < row.length; index += 4) {
-              if (row[index + 2] > 12 && row[index + 3] > 12) {
-                window.clockHasStillBolt = true
+              if (Math.max(row[index], row[index + 1], row[index + 2]) > 12 && row[index + 3] > 12) {
+                window.clockHasStillFrame = true
                 return
               }
             }
@@ -264,7 +265,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
           await effectPage.evaluate(({ id, motion }) => {
-            window.clockCheckStillBolt = id === "massage-lab-lightning" && !motion
+            if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether", "massage-lab-faulty-terminal"].includes(id)) {
+              document.body.classList.add("chimer-running")
+              if (["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) window.clockCheckStillId = id
+            }
             return window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion)
           }, { id, motion })
           await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
@@ -277,12 +281,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
             assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")
           } else {
-            // Fluid Infusion can retain its static underlay before the first simulation step.
-            if (motion || id !== "massage-lab-liquid-ether") {
-              await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
-                message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
-              }).toBeGreaterThan(0)
-            }
+            await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
+              message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
+            }).toBeGreaterThan(0)
             const laterDraws = await effectPage.evaluate(async () => {
               const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
               // Wait for initial layout before counting the continuing frames.
@@ -293,9 +294,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return window.clockWebGlDraws - start
             })
             assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
-            if (id === "massage-lab-lightning" && !motion) {
-              assert.equal(await effectPage.evaluate(() => window.clockHasStillBolt), true,
-                "Paused Electric Storm keeps a visible bolt")
+            if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) {
+              assert.equal(await effectPage.evaluate(() => window.clockHasStillFrame), true,
+                `Paused ${id} keeps a visible frame`)
             }
           }
         }

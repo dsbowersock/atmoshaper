@@ -329,7 +329,8 @@ export default function MassageLabFaultyTerminalBackground({
     let frozenTime = 0
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
+      prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       allowCompactViewport: true,
       documentHidden: document.visibilityState !== "visible",

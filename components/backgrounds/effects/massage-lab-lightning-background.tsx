@@ -194,7 +194,8 @@ export default function MassageLabLightningBackground({
     let height = 1
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
+      prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })

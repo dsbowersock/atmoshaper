@@ -649,7 +649,8 @@ export default function MassageLabLiquidEtherBackground({
 
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
-        prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
+        prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -657,6 +658,14 @@ export default function MassageLabLiquidEtherBackground({
 
       if (shouldAnimate) {
         startAnimation()
+      } else if (reduceMotion && !trialContext && !document.hidden) {
+        stopAnimation(false)
+        // A new paused surface has no history to display. Render one
+        // authored pointer impulse with the selected settings and palette.
+        if (!resizeCanvas()) return
+        mouse.diff = [0.18, 0.08]
+        renderSimulation()
+        mouse.diff = [0, 0]
       } else {
         stopAnimation()
       }
