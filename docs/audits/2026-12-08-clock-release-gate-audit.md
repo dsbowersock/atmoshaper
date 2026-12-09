@@ -149,3 +149,14 @@ At the S22 Ultra's tested portrait viewport of 384 × 796 CSS pixels and DPR 3.7
 In 24 S22 Ultra portrait cases at the previous packaged build, Skybreak, Signal Comets, and Firework Dust mounted with legible digits. Their saved two-color pairs left the seventh browser palette slot unset. The resulting orange filled the backdrop and obscured those effects. The corrected Home Clock maps its two saved values to the corresponding renderer roles and uses authored colors for the rest. An unchanged pair uses the authored palette and gradients. Local comparisons with the authored renderer matched all nine tested source phases across the three effects.
 
 On the Note 8, the isolated corrected package verified both palettes for all three effects in fullscreen landscape. It retained the saved foreground colors, authored gradients where applicable, and Signal Comets' original line color cycle under Source. Dithered Smoke also changed pixels with both palettes in that wider viewport. Its earlier still portrait capture matches the existing compact viewport policy. These are scoped palette, layout, readability, and motion checks. The original app, display, radios, and rotation were restored.
+
+
+### Descent correction-range retest
+
+The reviewed Canvas fallback repeated the 96-line, 96-disc profile in ordinary Chrome 119 fullscreen landscape on the Galaxy Note 8. The hold lasted 1,214.38 seconds at 846 × 412 CSS pixels and DPR 3.5. The ending compositor sample measured 59.79 presentations per second with a 16.75 ms p95 gap and a 19.44 ms longest gap. No ending gap exceeded 40 ms. The authored phase advanced at playback rate 1. Five reference and candidate captures had p99 channel differences of at most 11 out of 255, with a maximum channel difference of 16. The Clock remained legible and the original tab and rotation were restored.
+
+### Authored palette replay for the installed Home Clock
+
+A replay of the earlier installed package confirmed visible substitutions in 20 effects, including backdrops that fell through to an unrelated swatch. The verified package restores each affected renderer's two saved roles and the remaining authored colors. Local Chromium comparisons of the exact APK matched the canonical Source renderer inputs in all 20 effects at both sampled phases. All mounted successfully. Nineteen effects had zero pixels differ by more than 20 out of 255 in the first comparisons. Pale Blue Dot was pixel-identical on the repeated comparison.
+
+The replay also verified 51 edited role values across 11 effects. It confirmed that Orbits retains its single backdrop role when only the duplicate second value changes. The signed browser continued to mount all 84 backgrounds. These are rendering and stored-color checks. The physical palette and sustained performance checks remain scoped separately.

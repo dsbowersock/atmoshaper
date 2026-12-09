@@ -17,9 +17,26 @@ import { resolveDnaTwistedCubesBackgroundHostProps } from "@/lib/dna-twisted-cub
 const structuredDefaults = resolveDnaTwistedCubesBackgroundHostProps({ settings: {}, category: "clock" })
 
 const clockRolePaletteIds: ReadonlySet<string> = new Set([
+  "massage-lab-3d-globe",
   "massage-lab-aerial-rays",
+  "massage-lab-aurora",
+  "massage-lab-aurora-bars",
+  "massage-lab-background-beams",
   "massage-lab-background-lines",
+  "massage-lab-bubble",
   "massage-lab-collision-beams",
+  "massage-lab-color-bends",
+  "massage-lab-dotted-glow",
+  "massage-lab-glowing-stars",
+  "massage-lab-lamp-effect",
+  "massage-lab-lightfall",
+  "massage-lab-photon-beam",
+  "massage-lab-pixel-liquid",
+  "massage-lab-retro-grid",
+  "massage-lab-reveal-dots",
+  "massage-lab-vortex",
+  "massage-lab-wave-current",
+  "massage-lab-wavy-background",
 ])
 
 /** Home Clock stores the first two renderer roles, in the order used by
@@ -33,7 +50,7 @@ function packagedBackgroundPalette(id: string, firstColor: string, secondColor: 
   const sourcePalette = { mode: "source" }
   const sourceColors = resolveBackgroundRoleColors({ palette: sourcePalette, adapter, mapping: {}, canCustomize: true })
   const roles = adapter.roles.map(role => role.id)
-  if (palette.swatches.every((color, index) => color.toLowerCase() === sourceColors[roles[index]]?.toLowerCase())) {
+  if (roles.slice(0, palette.swatches.length).every((role, index) => palette.swatches[index].toLowerCase() === sourceColors[role]?.toLowerCase())) {
     return { palette: sourcePalette }
   }
 

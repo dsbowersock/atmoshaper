@@ -209,6 +209,34 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         window.clockEffectStatuses = []
         window.clockWebGlDraws = 0
         window.clockHasStillFrame = false
+        window.clockGlobeColors = {}
+        window.clockPaintedBackdrops = {}
+        const uniformNames = new WeakMap()
+        const getUniformLocation = WebGLRenderingContext.prototype.getUniformLocation
+        WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
+          const location = getUniformLocation.call(this, program, name)
+          if (location && /^u_(background|globe|atmosphere)Color$/.test(name)) uniformNames.set(location, name)
+          return location
+        }
+        const uniform3f = WebGLRenderingContext.prototype.uniform3f
+        WebGLRenderingContext.prototype.uniform3f = function (location, ...values) {
+          const name = location && uniformNames.get(location)
+          if (name && this.canvas.closest('[data-offline-background="massage-lab-3d-globe"]')) {
+            window.clockGlobeColors[name] = values.map(value => Math.round(value * 255))
+          }
+          return uniform3f.call(this, location, ...values)
+        }
+        const fillRect = CanvasRenderingContext2D.prototype.fillRect
+        CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
+          if (x === 0 && y === 0 && width >= 320 && height >= 320 && typeof this.fillStyle === "string") {
+            const host = this.canvas.closest('[data-offline-background]')
+            const id = host?.dataset.offlineBackground
+            if (id === "massage-lab-pixel-liquid" || id === "massage-lab-vortex") {
+              window.clockPaintedBackdrops[id] = this.fillStyle.toLowerCase()
+            }
+          }
+          return fillRect.call(this, x, y, width, height)
+        }
         const drawArrays = WebGLRenderingContext.prototype.drawArrays
         WebGLRenderingContext.prototype.drawArrays = function (...args) {
           window.clockWebGlDraws += 1
@@ -313,6 +341,44 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.equal(await readColor(colorNode, row.color), "#79e5fa")
         if (row.line) assert.equal(await readColor(host.locator("path").nth(1), row.color), "#8c2f2f")
         if (row.accent) assert.equal(await readColor(host, row.accent), "#a855f7")
+      }
+
+      for (const edited of [false, true]) {
+        const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(colors => window.atmoShowClockEffect("massage-lab-3d-globe", ...colors, true), colors)
+        await expect.poll(() => effectPage.evaluate(() => window.clockGlobeColors)).toMatchObject({
+          u_backgroundColor: edited ? [240, 131, 183] : [2, 6, 23],
+          u_globeColor: edited ? [121, 229, 250] : [26, 26, 46],
+          u_atmosphereColor: [77, 166, 255],
+        })
+        const simulationColors = edited ? colors : ["#020A0D", "#007C84"]
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(colors => window.atmoShowClockEffect("massage-lab-pixel-liquid", ...colors, false), simulationColors)
+        await expect.poll(() => effectPage.evaluate(() => window.clockPaintedBackdrops["massage-lab-pixel-liquid"])).toBe(simulationColors[0].toLowerCase())
+      }
+
+      const bubbles = effectPage.locator('[data-offline-background="massage-lab-bubble"] > *')
+      for (const edited of [false, true]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(edited => window.atmoShowClockEffect("massage-lab-bubble",
+          edited ? "#F083B7" : "#2E1065", edited ? "#79E5FA" : "#1271FF", false), edited)
+        await expect(bubbles).toBeVisible()
+        const palette = await bubbles.evaluate(element => {
+          const style = getComputedStyle(element)
+          const color = name => style.getPropertyValue(name).toLowerCase().replace(/\s/g, "")
+          return { backdrop: color("--ml-bubble-background"), orbOne: color("--ml-bubble-color-one"), orbTwo: color("--ml-bubble-color-two") }
+        })
+        assert.equal(palette.backdrop, edited ? "#f083b7" : "linear-gradient(135deg,#2e10650%,#1e3a8a100%)")
+        assert.equal(palette.orbOne, edited ? "rgba(121,229,250,0.8)" : "rgba(18,113,255,0.8)")
+        assert.equal(palette.orbTwo, "rgba(221,74,255,0.8)")
+      }
+
+      // Orbits stores one color. The duplicated slot carries no second role.
+      for (const color of ["#000000", "#F083B7"]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(color => window.atmoShowClockEffect("massage-lab-vortex", color, "#79E5FA", true), color)
+        await expect.poll(() => effectPage.evaluate(() => window.clockPaintedBackdrops["massage-lab-vortex"])).toBe(color.toLowerCase())
       }
 
       // Exercise the saved native toggle independently of the OS media query.
