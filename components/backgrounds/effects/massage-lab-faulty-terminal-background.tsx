@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
-import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
 import { scanlineTrialChannelThreshold } from "./scanline-trial-threshold"
 import type { BackgroundEffectProps, MassageLabFaultyTerminalOptions } from "./css-backgrounds"
 
@@ -295,9 +296,9 @@ export default function MassageLabFaultyTerminalBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    // Trials require an asynchronous readback path. Ordinary Clock keeps WebGL 1.
-    const trialGl = onRenderReadyChange ? canvas?.getContext("webgl2", attributes) : null
-    const gl = onRenderReadyChange ? trialGl : canvas?.getContext("webgl", attributes)
+    const gl = onRenderReadyChange && !canObserveWebGlBitmap()
+      ? canvas?.getContext("webgl2", attributes)
+      : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -319,12 +320,12 @@ export default function MassageLabFaultyTerminalBackground({
     let disposed = false
     let width = 1
     let height = 1
-    const glyphChannel = trialGl ? Math.max(...hexToRgb(options.tint)) * options.brightness * 255 : 0
-    const minimumGlyphChannel = trialGl ? scanlineTrialChannelThreshold(glyphChannel, options.dither) : 0
+    const glyphChannel = onRenderReadyChange ? Math.max(...hexToRgb(options.tint)) * options.brightness * 255 : 0
+    const minimumGlyphChannel = onRenderReadyChange ? scanlineTrialChannelThreshold(glyphChannel, options.dither) : 0
     // The bounded samples can run out before a dim glyph survives the
     // authored reveal. Let these tints finish revealing before sampling.
     const requiresFullReveal = glyphChannel < 32
-    let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
+    let trialObserver: ReturnType<typeof observeClockTrialFrame> | null = null
     let trialFrameReady = false
     let loadStart = 0
     let frozenTime = 0
@@ -362,7 +363,7 @@ export default function MassageLabFaultyTerminalBackground({
         return
       }
 
-      // Wait for the startup sample without queuing another shader draw behind it.
+      // Wait for the preview worker before queuing another shader draw.
       // Reveal progress still comes from the original elapsed-time clock.
       if (trialObserver?.isPending()) {
         frame = window.requestAnimationFrame(draw)
@@ -400,13 +401,11 @@ export default function MassageLabFaultyTerminalBackground({
         options,
       )
 
-      if (trialGl && onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
-        trialObserver ??= observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
-          minimumChannel: minimumGlyphChannel,
-        }), ready => {
+      if (onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
+        trialObserver ??= observeClockTrialFrame(gl, ready => {
           trialFrameReady = ready
           onRenderReadyChange(ready)
-        })
+        }, { minimumChannel: minimumGlyphChannel })
         trialObserver.sample()
       }
 

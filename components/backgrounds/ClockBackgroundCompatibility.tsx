@@ -3,9 +3,7 @@ import { backgroundRegistry, type BackgroundId } from "@/components/backgrounds/
 const NOTE_8_BROWSER = "Galaxy Note 8 (Android 9, Chrome 119)"
 const MOTO_X_BROWSER = "Moto X Pure Edition (Android 7, Chrome 119)"
 
-// Live previews verify samples with WebGL 2 for these effects. The regular
-// Clock renders them with WebGL 1, including in the packaged Android app.
-const differentPreviewGraphics: ReadonlySet<string> = new Set<BackgroundId>([
+const webGl2PreviewFallbacks: ReadonlySet<string> = new Set<BackgroundId>([
   "massage-lab-faulty-terminal",
   "massage-lab-lightning",
   "massage-lab-liquid-ether",
@@ -79,8 +77,8 @@ export function ClockBackgroundPurchaseNotice({
     const text = getObservedLimitation(background)
     return text ? [{ id: background.id, text }] : []
   })
-  const webGl2PreviewLabels = canTry
-    ? backgrounds.filter(({ id }) => differentPreviewGraphics.has(id)).map(({ label }) => label)
+  const fallbackLabels = canTry
+    ? backgrounds.filter(({ id }) => webGl2PreviewFallbacks.has(id)).map(({ label }) => label)
     : []
   if (limitations.length === 0 && !canTry) return null
 
@@ -96,12 +94,9 @@ export function ClockBackgroundPurchaseNotice({
       {canTry && (
         <p className="text-xs text-muted-foreground">Sustained motion varies by background, settings, and device. When available, try a fullscreen preview on the device you plan to use.</p>
       )}
-      {webGl2PreviewLabels.length > 0 && (
+      {fallbackLabels.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          {webGl2PreviewLabels.length === 1
-            ? `The live preview for ${webGl2PreviewLabels[0]} requires WebGL 2.`
-            : `Live previews for ${webGl2PreviewLabels.join(", ")} require WebGL 2.`}{" "}
-          The regular Clock uses WebGL 1 for {webGl2PreviewLabels.length === 1 ? "this effect" : "these effects"}.
+          On browsers without bitmap worker support, WebGL 2 is required to preview {fallbackLabels.join(", ")}.
         </p>
       )}
     </div>

@@ -6,7 +6,8 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabLiquidEtherOptions } from "./css-backgrounds"
-import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
 
 type RgbColor = [number, number, number]
 type Vector2 = [number, number]
@@ -366,26 +367,22 @@ export default function MassageLabLiquidEtherBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    // The ordinary Clock keeps WebGL 1. Trials use WebGL 2 for async readback.
-    const trialContext = onRenderReadyChange
-      ? canvas.getContext("webgl2", attributes) as WebGL2RenderingContext | null
-      : null
-    const context = onRenderReadyChange
-      ? trialContext
-      : canvas.getContext("webgl", attributes) as WebGLRenderingContext | null
+    const trial = Boolean(onRenderReadyChange)
+    const fallbackContext = trial && !canObserveWebGlBitmap() ? canvas.getContext("webgl2", attributes) : null
+    const context = fallbackContext ?? canvas.getContext("webgl", attributes)
     if (!context) {
       return
     }
 
-    const targetFormat = trialContext
-      ? resolveTrialRenderTargetFormat(trialContext)
+    const targetFormat = fallbackContext
+      ? resolveTrialRenderTargetFormat(fallbackContext)
       : resolveRenderTargetFormat(context)
 
     if (!targetFormat) {
       return
     }
 
-    let trialFrame: ReturnType<typeof observeWebGLTrialFrame> | null = null
+    let trialFrame: ReturnType<typeof observeClockTrialFrame> | null = null
     let hasAppliedDrivingForce = false
     let resources: FluidResources | null = null
     let animationFrame = 0
@@ -471,8 +468,7 @@ export default function MassageLabLiquidEtherBackground({
     }
 
     const drawFrame = (timestamp: number, animate: boolean) => {
-      // A GL2 copy can synchronize work submitted after its fence. Allow
-      // the startup fence to settle before queuing another simulation frame.
+      // Let the preview worker check the startup frame before advancing the simulation.
       if (trialFrame?.isPending()) return
 
       updateAutoDriver(timestamp, auto, mouse, options, lastUserInteraction)
@@ -508,7 +504,7 @@ export default function MassageLabLiquidEtherBackground({
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       const pixelWidth = Math.max(1, Math.floor(width * dpr))
       const pixelHeight = Math.max(1, Math.floor(height * dpr))
-      const renderPausedFrame = reduceMotion && !trialContext
+      const renderPausedFrame = reduceMotion && !trial
       if (((preserveCurrentTrialFrame && trialFrame) || (renderPausedFrame && resources))
         && width === viewportWidth && height === viewportHeight
         && pixelWidth === canvas.width && pixelHeight === canvas.height) {
@@ -534,20 +530,22 @@ export default function MassageLabLiquidEtherBackground({
           targetFormat,
         })
       } catch (error) {
-        if (!trialContext) throw error
+        if (!trial) throw error
         // A driver can advertise a float format yet reject an actual target.
         // Lose this isolated trial context to release partially built resources.
         shouldRun = false
         resources = null
-        trialContext.getExtension("WEBGL_lose_context")?.loseContext()
+        context.getExtension("WEBGL_lose_context")?.loseContext()
         return false
       }
-      if (trialContext && onRenderReadyChange) {
+      if (trial && onRenderReadyChange) {
         hasAppliedDrivingForce = false
-        trialFrame = observeWebGLTrialFrame(trialContext, (pixels) => hasVisibleWebGLTrialPixels(pixels, {
+        trialFrame = observeClockTrialFrame(context, onRenderReadyChange, {
+          minimumChannel: 4,
           minimumAlpha: 21,
-          minimumPixels: 13,
-        }), onRenderReadyChange)
+          gpuMinimumChannel: 0,
+          gpuMinimumPixels: 13,
+        })
       }
       if (renderPausedFrame) {
         // Seed the first still frame with an authored pointer impulse. Keep
@@ -611,11 +609,11 @@ export default function MassageLabLiquidEtherBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas(Boolean(trialContext))) {
+        if (!resizeCanvas(Boolean(trial))) {
           if (shouldRun) requestResizeRetry()
           return
         }
-        if (trialContext && shouldRun && !animationFrame) {
+        if (trial && shouldRun && !animationFrame) {
           animationFrame = window.requestAnimationFrame(draw)
         }
       })
@@ -667,7 +665,7 @@ export default function MassageLabLiquidEtherBackground({
 
       if (shouldAnimate) {
         startAnimation()
-      } else if (reduceMotion && !trialContext) {
+      } else if (reduceMotion && !trial) {
         stopAnimation(false)
         if (!document.hidden) resizeCanvas()
       } else {
@@ -676,7 +674,7 @@ export default function MassageLabLiquidEtherBackground({
     }
 
     const updateCanvasSize = () => {
-      if (!trialContext || !shouldRun) {
+      if (!trial || !shouldRun) {
         updateAnimationState()
         return
       }
@@ -701,7 +699,7 @@ export default function MassageLabLiquidEtherBackground({
     updateAnimationState()
 
     return () => {
-      stopAnimation(!trialContext && !reduceMotion)
+      stopAnimation(!trial && !reduceMotion)
       trialFrame?.dispose()
       resizeObserver.disconnect()
       window.removeEventListener("resize", updateCanvasSize)
@@ -802,7 +800,9 @@ function resolveRenderTargetFormat(context: FluidContext): FluidTargetFormat | n
   const floatLinear = context.getExtension("OES_texture_float_linear")
   const halfFloatLinear = context.getExtension("OES_texture_half_float_linear")
 
-  if (!prefersHalfFloatTarget() && floatTexture && floatRenderable) {
+  // The force pass blends into velocity targets. Renderable 32-bit textures
+  // alone do not permit that pass on every WebGL implementation.
+  if (!prefersHalfFloatTarget() && floatTexture && floatRenderable && context.getExtension("EXT_float_blend")) {
     return {
       filter: floatLinear ? context.LINEAR : context.NEAREST,
       internalFormat: context.RGBA,

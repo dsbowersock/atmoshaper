@@ -3,12 +3,18 @@ const SAMPLE_INTERVAL_MS = 180
 const MAX_SAMPLES = 4
 const SAMPLE_WINDOW_MS = 11_000
 
+/** Returns whether the browser can inspect an owned bitmap off the UI thread. */
+export function canObserveWebGlBitmap() {
+  return typeof createImageBitmap === "function" && typeof Worker === "function" && typeof OffscreenCanvas === "function"
+}
+
 /** Only previews request readiness. Capture inside the draw while WebGL's
  * framebuffer is valid, then inspect the small bitmap off the UI thread.
  */
 export function observeWebGlFirstDraw(
   context: WebGLRenderingContext,
   onReady: (ready: boolean) => void,
+  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1 } = {},
 ) {
   const deadline = performance.now() + SAMPLE_WINDOW_MS
   let nextSampleAt = 0
@@ -51,6 +57,17 @@ export function observeWebGlFirstDraw(
     if (timeout !== undefined) window.clearTimeout(timeout)
     if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
   }
+
+  function release() {
+    stop()
+    canvas.removeEventListener("webglcontextlost", release)
+    if (ready) {
+      ready = false
+      onReady(false)
+    }
+  }
+
+  canvas.addEventListener("webglcontextlost", release)
 
   function scheduleStillRetry(now: number) {
     if (stopped) return
@@ -100,8 +117,7 @@ export function observeWebGlFirstDraw(
 
       const { drawingBufferWidth, drawingBufferHeight } = context
       if (drawingBufferWidth < 2 || drawingBufferHeight < 2) return
-      if (typeof createImageBitmap !== "function" || typeof Worker !== "function" || typeof OffscreenCanvas !== "function"
-        || context.isContextLost() || context.getError() !== context.NO_ERROR) {
+      if (!canObserveWebGlBitmap() || context.isContextLost() || context.getError() !== context.NO_ERROR) {
         stop()
         return
       }
@@ -138,7 +154,7 @@ export function observeWebGlFirstDraw(
           .then(bitmap => {
             try {
               if (reader && isCurrent() && bitmap.width === width && bitmap.height === height) {
-                reader.postMessage(bitmap, [bitmap])
+                reader.postMessage({ bitmap, minimumChannel, minimumAlpha, minimumPixels }, [bitmap])
                 return
               }
             } catch {
@@ -151,11 +167,7 @@ export function observeWebGlFirstDraw(
         stop()
       }
     },
-    release() {
-      stop()
-      if (!ready) return
-      ready = false
-      onReady(false)
-    },
+    isPending() { return pending && !stopped },
+    release,
   }
 }

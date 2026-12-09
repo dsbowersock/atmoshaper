@@ -6,7 +6,8 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
-import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
 import type { BackgroundEffectProps, MassageLabLightningOptions } from "./css-backgrounds"
 
 type ResolvedLightningOptions = Required<MassageLabLightningOptions>
@@ -160,9 +161,9 @@ export default function MassageLabLightningBackground({
       preserveDrawingBuffer: false,
       stencil: false,
     }
-    // Trials require an asynchronous readback path. Ordinary Clock keeps WebGL 1.
-    const trialGl = onRenderReadyChange ? canvas?.getContext("webgl2", attributes) : null
-    const gl = onRenderReadyChange ? trialGl : canvas?.getContext("webgl", attributes)
+    const gl = onRenderReadyChange && !canObserveWebGlBitmap()
+      ? canvas?.getContext("webgl2", attributes)
+      : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -180,7 +181,7 @@ export default function MassageLabLightningBackground({
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
-    let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
+    let trialObserver: ReturnType<typeof observeClockTrialFrame> | null = null
 
     // A blank frame or resized buffer invalidates both pending and reported readiness.
     const invalidateTrialFrame = () => {
@@ -238,18 +239,15 @@ export default function MassageLabLightningBackground({
       const time = animate ? (timestamp - startTime) / 1000 : stillTime
       renderLightning(gl, resources, width, height, time, options)
 
-      if (animate && trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
+      if (animate && onRenderReadyChange && time > 0 && options.speed > 0) {
         if (!trialObserver) {
-          // The shader scales x by the aspect ratio before adding xOffset
-          // and a noise displacement between -1 and 1.
           const halfRange = height / (2 * width)
           const centerX = 0.5 - options.xOffset * halfRange
-          trialObserver = observeWebGLTrialFrame(
-            trialGl,
-            pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 12 }),
-            onRenderReadyChange,
-            [centerX - halfRange, centerX + halfRange],
-          )
+          trialObserver = observeClockTrialFrame(gl, onRenderReadyChange, {
+            minimumChannel: 6,
+            gpuMinimumChannel: 12,
+            horizontalRange: [centerX - halfRange, centerX + halfRange],
+          })
         }
         trialObserver.sample()
       }

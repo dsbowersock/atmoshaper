@@ -80,7 +80,7 @@ describe("preview WebGL draw readiness", () => {
     let nextTimer = 0
     const timers = new Map()
     const attributeRecords = []
-    class TestCanvas {}
+    class TestCanvas extends EventTarget {}
     Object.assign(globalThis, {
       document: { visibilityState: "visible" },
       window: {
@@ -92,7 +92,8 @@ describe("preview WebGL draw readiness", () => {
       },
       performance: { now: () => now },
       Worker: class {
-        postMessage(bitmap, transfer) {
+        postMessage({ bitmap, minimumChannel, minimumPixels }, transfer) {
+          assert.ok(minimumChannel >= 1 && minimumPixels >= 1)
           assert.deepEqual(transfer, [bitmap])
           bitmap.close()
           if (holdReplies) workerReply = () => this.onmessage({ data: visible })
