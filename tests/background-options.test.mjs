@@ -5391,7 +5391,9 @@ describe("premium background registry", () => {
     assert.match(effectSource, /markerLat/)
     assert.match(effectSource, /markerLng/)
     assert.match(effectSource, /markerIcon: "pin"/)
-    assert.match(effectSource, /if \(resolved\.markerEnabled\)/)
+    // Realistic, marker-free Globe needs only its primary render surface.
+    assert.match(effectSource, /const needsOverlay = resolved\.viewStyle === "graphic" \|\| resolved\.markerEnabled/)
+    assert.match(effectSource, /if \(markerContext && resolved\.markerEnabled\)/)
     assert.match(effectSource, /WEBGL_GLOBE_FRAGMENT_SHADER/)
     assert.match(effectSource, /createGlobeRenderer/)
     assert.match(effectSource, /uploadGlobeTexture/)

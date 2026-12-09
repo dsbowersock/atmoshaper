@@ -3866,7 +3866,7 @@ export function MassageLabHoleBackground({
       data-descent-motion-paused={reduceMotion ? "" : undefined}
       aria-hidden="true"
     >
-      <canvas ref={canvasRef} className={styles.massageLabHoleCanvas} />
+      <canvas ref={canvasRef} className={styles.massageLabHoleCanvas} data-descent-authored-surface />
       <span ref={glowRef} className={styles.holeGlow} />
       <span className={styles.holeScanlines} />
     </div>

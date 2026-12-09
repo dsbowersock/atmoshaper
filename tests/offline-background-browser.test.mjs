@@ -391,19 +391,35 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
 
       const bubbles = effectPage.locator('[data-offline-background="massage-lab-bubble"] > *')
-      for (const edited of [false, true]) {
+      for (const [backdrop, foreground] of [["#2E1065", "#1271FF"], ["#2E1065", "#79E5FA"], ["#F083B7", "#79E5FA"]]) {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
-        await effectPage.evaluate(edited => window.atmoShowClockEffect("massage-lab-bubble",
-          edited ? "#F083B7" : "#2E1065", edited ? "#79E5FA" : "#1271FF", false), edited)
+        await effectPage.evaluate(([backdrop, foreground]) =>
+          window.atmoShowClockEffect("massage-lab-bubble", backdrop, foreground, false), [backdrop, foreground])
         await expect(bubbles).toBeVisible()
         const palette = await bubbles.evaluate(element => {
           const style = getComputedStyle(element)
           const color = name => style.getPropertyValue(name).toLowerCase().replace(/\s/g, "")
           return { backdrop: color("--ml-bubble-background"), orbOne: color("--ml-bubble-color-one"), orbTwo: color("--ml-bubble-color-two") }
         })
-        assert.equal(palette.backdrop, edited ? "#f083b7" : "linear-gradient(135deg,#2e10650%,#1e3a8a100%)")
-        assert.equal(palette.orbOne, edited ? "rgba(121,229,250,0.8)" : "rgba(18,113,255,0.8)")
+        assert.equal(palette.backdrop, backdrop === "#F083B7" ? "#f083b7" : "linear-gradient(135deg,#2e10650%,#1e3a8a100%)")
+        assert.equal(palette.orbOne, foreground === "#79E5FA" ? "rgba(121,229,250,0.8)" : "rgba(18,113,255,0.8)")
         assert.equal(palette.orbTwo, "rgba(221,74,255,0.8)")
+      }
+
+      for (const [backdrop, expected] of [["#050505", /^radial-gradient/], ["#F083B7", /^#f083b7$/]]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        const beams = effectPage.locator('[data-offline-background="massage-lab-background-beams"] > *')
+        await effectPage.evaluate(backdrop =>
+          window.atmoShowClockEffect("massage-lab-background-beams", backdrop, "#79E5FA", false), backdrop)
+        const palette = () => beams.evaluate(element => {
+          const style = getComputedStyle(element)
+          return {
+            backdrop: style.getPropertyValue("--ml-background-beams-background").trim().toLowerCase(),
+            glow: style.getPropertyValue("--ml-background-beams-glow-color").replace(/\s/g, ""),
+          }
+        })
+        await expect.poll(async () => (await palette()).backdrop).toMatch(expected)
+        assert.equal((await palette()).glow, "rgba(121,229,250,0.12)")
       }
 
       // Orbits stores one color. The duplicated slot carries no second role.
@@ -556,6 +572,20 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
         }
       }
+    } catch (error) {
+      if (evidence) {
+        try {
+          await mkdir(evidence, { recursive: true })
+          const renderer = await effectPage.locator("[data-offline-background]").first().getAttribute("data-offline-background", { timeout: 2000 })
+          await writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
+            renderer, message: error.message, errors, foreign,
+          }, null, 2))
+          await effectPage.screenshot({ path: path.join(evidence, "packaged-renderer-failure.png"), timeout: 3000 })
+        } catch (diagnosticError) {
+          console.warn("Packaged renderer diagnostics unavailable", diagnosticError.message)
+        }
+      }
+      throw error
     } finally {
       await effectPage.close()
     }

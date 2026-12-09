@@ -98,15 +98,25 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
         staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
     })
-    if (!clockRenderer || entry.id !== "massage-lab-meteors") return resolved
+    if (!clockRenderer) return resolved
     const adapter = backgroundPaletteRegistry[entry.id]
     const sourceBackdrop = adapter && adapter.status !== "unsupported"
       ? adapter.roles.find(role => role.id === "background")?.sourceColor
       : undefined
-    // Source stores the gradient's representative color. Keep its gradient
-    // when the user edits only the saved head role.
+    // The saved backdrop color represents an authored gradient in these
+    // effects. Preserve that gradient independently of foreground edits.
     if (mainColor.toLowerCase() !== sourceBackdrop?.toLowerCase()) return resolved
-    return { ...resolved, massageLabMeteors: { ...resolved.massageLabMeteors, paletteMode: "source" as const } }
+    const paletteMode = "source" as const
+    switch (entry.id) {
+      case "massage-lab-meteors":
+        return { ...resolved, massageLabMeteors: { ...resolved.massageLabMeteors, paletteMode } }
+      case "massage-lab-bubble":
+        return { ...resolved, massageLabBubble: { ...resolved.massageLabBubble, paletteMode } }
+      case "massage-lab-background-beams":
+        return { ...resolved, massageLabBackgroundBeams: { ...resolved.massageLabBackgroundBeams, paletteMode } }
+      default:
+        return resolved
+    }
   }, [entry.id, mainColor, orbColor, reduce, compactViewport, clockRenderer])
   const Effect = loaded?.id === entry.id ? loaded.component : null
   useEffect(() => {

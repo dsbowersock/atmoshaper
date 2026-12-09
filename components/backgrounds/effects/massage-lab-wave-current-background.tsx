@@ -1,6 +1,6 @@
 "use client"
 
-import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
+import { canObserveWebGlBitmap, observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -230,6 +230,15 @@ export default function MassageLabWaveCurrentBackground({
       return undefined
     }
     let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
+    let hasReportedReady = false
+    let attemptedReadback = false
+    const useBitmap = onRenderReadyChange !== undefined && canObserveWebGlBitmap()
+    const reportReadiness = (ready: boolean) => {
+      if (hasReportedReady === ready) return
+      hasReportedReady = ready
+      onRenderReadyChange?.(ready)
+    }
+    const clearReadiness = () => reportReadiness(false)
 
     let animationFrame = 0
     let resizeRetryFrame = 0
@@ -266,11 +275,15 @@ export default function MassageLabWaveCurrentBackground({
       context.uniform1f(resources.uniforms.amplitude, (options.waveAmpX / 32.0) * 1.5)
       context.uniform1f(resources.uniforms.noiseFrequency, 0.25)
       context.drawElements(context.TRIANGLES, resources.indexCount, context.UNSIGNED_SHORT, 0)
-      // A hidden mount can be sized before the first observable frame.
-      if (!readiness && onRenderReadyChange && document.visibilityState === "visible") {
-        readiness = observeWebGlFirstDraw(context, onRenderReadyChange)
+      if (!onRenderReadyChange || hasReportedReady || document.visibilityState !== "visible") return
+
+      if (useBitmap) {
+        readiness ??= observeWebGlFirstDraw(context, reportReadiness)
+        readiness.drawn(animate ? undefined : redrawStill)
+      } else if (!attemptedReadback) {
+        attemptedReadback = true
+        reportReadiness(hasWavePixels(context))
       }
-      readiness?.drawn(animate ? undefined : redrawStill)
     }
 
     const redrawStill = () => drawFrame(performance.now(), false)
@@ -373,22 +386,34 @@ export default function MassageLabWaveCurrentBackground({
       }
     }
 
+    const handleVisibilityChange = () => {
+      if (document.hidden && !hasReportedReady) {
+        // An unfinished probe's wall-clock window must not expire in a hidden tab.
+        readiness?.release()
+        readiness = undefined
+      }
+      updateAnimationState()
+    }
+
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
-    document.addEventListener("visibilitychange", updateAnimationState)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    if (onRenderReadyChange && !useBitmap) canvas.addEventListener("webglcontextlost", clearReadiness)
     updateAnimationState()
 
     return () => {
       readiness?.release()
+      clearReadiness()
+      canvas.removeEventListener("webglcontextlost", clearReadiness)
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
-      document.removeEventListener("visibilitychange", updateAnimationState)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       context.deleteBuffer(resources.positionBuffer)
       context.deleteBuffer(resources.indexBuffer)
       context.deleteProgram(resources.program)
@@ -408,6 +433,22 @@ export default function MassageLabWaveCurrentBackground({
       <canvas ref={canvasRef} className={styles.massageLabWaveCurrentCanvas} />
     </div>
   )
+}
+
+/** Probe only one frame when bitmap workers are unavailable. A uniform clear
+ * cannot prove the wave mesh rendered, even with an opaque background color. */
+function hasWavePixels(gl: WebGLRenderingContext) {
+  if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) return false
+
+  const { drawingBufferWidth, drawingBufferHeight } = gl
+  const rgb = new Uint8Array(12)
+  const y = Math.floor(drawingBufferHeight / 2)
+  for (let index = 0; index < 3; index += 1) {
+    const x = Math.floor(drawingBufferWidth * (index + 1) / 4)
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgb.subarray(index * 4, index * 4 + 4))
+  }
+  return gl.getError() === gl.NO_ERROR
+    && rgb.some((channel, index) => index % 4 !== 3 && channel !== rgb[index % 4])
 }
 
 function createWavesResources(context: WebGLRenderingContext): WavesWebGlResources | null {

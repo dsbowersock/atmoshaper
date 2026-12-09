@@ -562,6 +562,13 @@ export function BackgroundHost(props: BackgroundHostProps) {
     const handleContextLoss = (event: Event) => {
       const canvas = event.target
       if (event.type === "contextlost" && trialEntry.id === "massage-lab-hole"
+        && canvas instanceof HTMLCanvasElement && canvas.hasAttribute("data-descent-authored-surface")
+        && canvas.closest('[data-active-renderer="canvas-2d-webgl-instanced"]')) {
+        // The instanced draw uses its own wire geometry and line raster. If it
+        // later loses context, the existing fallback check requires a Canvas redraw.
+        return
+      }
+      if (event.type === "contextlost" && trialEntry.id === "massage-lab-hole"
         && canvas instanceof HTMLCanvasElement && canvas.hasAttribute("data-descent-fallback-surface")) {
         const scene = host.querySelector<HTMLElement>('[data-active-renderer="canvas-2d"][data-descent-fallback-glow]')
         if (scene) {

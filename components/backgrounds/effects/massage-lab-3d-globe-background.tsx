@@ -429,6 +429,14 @@ export default function MassageLab3DGlobeBackground({
     "--ml-globe-background": resolved.backgroundColor,
   } as CSSProperties
   const needsOverlay = resolved.viewStyle === "graphic" || resolved.markerEnabled
+  const reducedMotionRef = useRef(reduceMotion)
+  const updateMotionRef = useRef<(() => void) | null>(null)
+
+  // Motion changes reschedule the current scene without losing its phase or textures.
+  useEffect(() => {
+    reducedMotionRef.current = reduceMotion
+    updateMotionRef.current?.()
+  }, [reduceMotion])
 
   useEffect(() => {
     const globeCanvas = globeCanvasRef.current
@@ -680,6 +688,8 @@ export default function MassageLab3DGlobeBackground({
       }
 
       shouldRun = true
+      // Time spent paused must not advance the existing view when it resumes.
+      lastPaint = 0
       if (!resizeCanvas()) {
         requestResizeRetry()
         return
@@ -693,7 +703,7 @@ export default function MassageLab3DGlobeBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
-        ambientMotionMode: reduceMotion ? "reduced" : "system",
+        ambientMotionMode: reducedMotionRef.current ? "reduced" : "system",
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -727,9 +737,11 @@ export default function MassageLab3DGlobeBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    updateMotionRef.current = updateAnimationState
     updateAnimationState()
 
     return () => {
+      updateMotionRef.current = null
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -743,7 +755,7 @@ export default function MassageLab3DGlobeBackground({
       if (hasReportedReady) onRenderReadyChange?.(false)
       renderer.dispose()
     }
-  }, [needsOverlay, onRenderReadyChange, resolved, reduceMotion])
+  }, [needsOverlay, onRenderReadyChange, resolved])
 
   return (
     <div

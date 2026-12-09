@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
@@ -63,6 +63,12 @@ export default function MassageLabPhotonBeamBackground({
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const motionPaused = useRef(reduceMotion)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    motionPaused.current = reduceMotion
+    reconcileMotion.current?.()
+  }, [reduceMotion])
   const {
     colorBg,
     colorLine,
@@ -154,6 +160,7 @@ export default function MassageLabPhotonBeamBackground({
     let pixelRatio = 1
     let lastDrawTimestamp = 0
     let paintedPhase = 0
+    let hasPainted = false
     let startTimestamp = performance.now()
     const random = createSeededRandom(0x9c01f0)
     let signals = buildSignals(options, random)
@@ -331,7 +338,8 @@ export default function MassageLabPhotonBeamBackground({
       signals.forEach(drawSignal)
       context.restore()
       paintedPhase = elapsedSeconds
-      if (animate || reduceMotion) firstFrame?.painted()
+      hasPainted = true
+      if (animate || motionPaused.current) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -343,11 +351,17 @@ export default function MassageLabPhotonBeamBackground({
         return false
       }
 
+      const nextRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      const backingWidth = Math.floor(width * nextRatio)
+      const backingHeight = Math.floor(height * nextRatio)
+      if (hasPainted && viewportWidth === width && viewportHeight === height && pixelRatio === nextRatio
+        && canvas.width === backingWidth && canvas.height === backingHeight) return true
+
       viewportWidth = width
       viewportHeight = height
-      pixelRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      canvas.width = Math.max(1, Math.floor(width * pixelRatio))
-      canvas.height = Math.max(1, Math.floor(height * pixelRatio))
+      pixelRatio = nextRatio
+      canvas.width = backingWidth
+      canvas.height = backingHeight
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       signals = buildSignals(options, random)
@@ -403,17 +417,18 @@ export default function MassageLabPhotonBeamBackground({
       }
 
       shouldRun = true
-      if (!resizeCanvas()) {
-        requestResizeRetry()
-        return
-      }
+      // Resume the painted wave phase without counting time spent paused.
+      const now = performance.now()
+      startTimestamp = now - paintedPhase * 1000
+      lastDrawTimestamp = now
+      if (!resizeCanvas()) requestResizeRetry()
       animationFrame = window.requestAnimationFrame(draw)
     }
 
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
-        ambientMotionMode: reduceMotion ? "reduced" : "system",
+        ambientMotionMode: motionPaused.current ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -423,14 +438,7 @@ export default function MassageLabPhotonBeamBackground({
         startAnimation()
       } else {
         stopAnimation()
-        if (!document.hidden) {
-          // Size a paused scene before its first draw or readiness signal.
-          if (viewportWidth <= 1 || viewportHeight <= 1) {
-            handleResize()
-          } else {
-            drawFrame(performance.now(), false)
-          }
-        }
+        if (!document.hidden && !hasPainted) handleResize()
       }
     }
 
@@ -446,9 +454,11 @@ export default function MassageLabPhotonBeamBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
+      reconcileMotion.current = null
       stopAnimation()
       firstFrame?.reset()
       resizeObserver.disconnect()
@@ -460,7 +470,7 @@ export default function MassageLabPhotonBeamBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lineRgb, onRenderReadyChange, options, reduceMotion])
+  }, [lineRgb, onRenderReadyChange, options])
 
   return (
     <div

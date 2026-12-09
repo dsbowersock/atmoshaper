@@ -260,9 +260,12 @@ test("Descent moves each ring at the approved rate across refresh rates and miss
   const [, fastRadius] = await frame(1000 / 120)
   const [, resumedRadius] = await frame(1000 / 6)
 
-  expect((startRadius - steadyRadius) / outerRadius).toBeCloseTo(0.001, 6)
-  expect((steadyRadius - fastRadius) / outerRadius).toBeCloseTo(0.0005, 6)
-  expect((fastRadius - resumedRadius) / outerRadius).toBeCloseTo(0.01, 6)
+  // The sampled ring can wrap during any of the three controlled intervals.
+  const normalizedAdvance = (prior: number, next: number) =>
+    (((prior - next) / outerRadius) % 1 + 1) % 1
+  expect(normalizedAdvance(startRadius, steadyRadius)).toBeCloseTo(0.001, 6)
+  expect(normalizedAdvance(steadyRadius, fastRadius)).toBeCloseTo(0.0005, 6)
+  expect(normalizedAdvance(fastRadius, resumedRadius)).toBeCloseTo(0.01, 6)
 })
 
 testWithWebGL("Descent keeps painting its wire when a same-size resize cannot replace the line canvas", async ({ page }) => {

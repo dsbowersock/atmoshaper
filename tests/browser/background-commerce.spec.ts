@@ -1164,6 +1164,10 @@ webglTrial.describe("Descent website trial recovery", () => {
     await preview.getByRole("button", { name: "Close color picker" }).click()
     await expect(theme).toHaveText("#ff55bb")
     await pollTrialWithClock(page, currentRenderer).toBe("canvas-2d-webgl-instanced")
+    await canvas.dispatchEvent("contextlost")
+    await page.clock.runFor(100)
+    await expect(status).toHaveText("Preview playing")
+    await expect(theme).toHaveText("#ff55bb")
 
     await page.clock.fastForward(20_000)
     await webgl.evaluate((element: HTMLCanvasElement) => {
@@ -1220,7 +1224,7 @@ webglTrial.describe("Descent website trial recovery", () => {
     await expect(panel.getByRole("button", { name: "Unlock Descent background" })).toBeEnabled()
   })
 
-  for (const loss of ["unconfirmed WebGL loss", "explicit Canvas loss"]) {
+  for (const loss of ["unconfirmed WebGL loss", "authored Canvas and WebGL loss"]) {
     webglTrial(`keeps Descent trial failure terminal after ${loss}`, async ({ page }) => {
       webglTrial.setTimeout(90_000)
       const { status, renderer, webgl, canvas } = await openDescentTrial(page)
@@ -1233,7 +1237,21 @@ webglTrial.describe("Descent website trial recovery", () => {
         })
         await page.clock.runFor(100)
       } else {
-        await canvas.dispatchEvent("contextlost")
+        await canvas.evaluate((element: HTMLCanvasElement) => {
+          const context = element.getContext("2d")
+          if (!context) throw new Error("Missing authored Descent Canvas")
+          Object.defineProperty(context, "isContextLost", { value: () => true })
+          element.dispatchEvent(new Event("contextlost"))
+        })
+        await page.clock.runFor(100)
+        await expect(status).toHaveText("Preview playing")
+        await expect(webgl).toHaveCount(1)
+        await webgl.evaluate((element: HTMLCanvasElement) => {
+          const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
+          if (!extension) throw new Error("Missing Descent WebGL context loss extension")
+          extension.loseContext()
+        })
+        await pollTrialWithClock(page, () => status.textContent()).toBe("Live preview unavailable")
       }
       await expect(status).toHaveText("Live preview unavailable")
       await expect(renderer).toHaveCount(0)
@@ -2078,6 +2096,7 @@ for (const bumpFails of [false, true]) {
 test("Pale Blue Dot trial waits for the replacement Globe textures after a theme edit", async ({ page }) => {
   test.setTimeout(90_000)
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   const textureResponse = {
     contentType: "image/png",
@@ -2085,11 +2104,15 @@ test("Pale Blue Dot trial waits for the replacement Globe textures after a theme
     body: SYNTHETIC_GLOBE_TEXTURE,
   }
   let holdReplacement = false
+  let heldReplacementRequests = 0
   let releaseReplacement!: () => void
   const replacementGate = new Promise<void>((resolve) => { releaseReplacement = resolve })
   await page.route(EARTH_TEXTURE, (route) => route.fulfill(textureResponse))
   await page.route(EARTH_BUMP_TEXTURE, async (route) => {
-    if (holdReplacement) await replacementGate
+    if (holdReplacement) {
+      heldReplacementRequests += 1
+      await replacementGate
+    }
     await route.fulfill(textureResponse)
   })
 
@@ -2098,24 +2121,24 @@ test("Pale Blue Dot trial waits for the replacement Globe textures after a theme
   await centerPremium(page, "massage-lab-3d-globe")
   await panel.getByRole("button", { name: "Unlock Pale Blue Dot background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Pale Blue Dot" })
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const preview = page.getByRole("dialog", { name: "Preview Pale Blue Dot" })
   const status = preview.getByRole("status")
-  await expect(status).toHaveText("Preview playing")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   await preview.getByRole("button", { name: "Theme color picker" }).click()
   const hex = preview.getByRole("textbox", { name: "Theme color hex value" })
   holdReplacement = true
-  const bumpRequest = page.waitForRequest(EARTH_BUMP_TEXTURE)
   try {
     await hex.fill("#8844ff")
-    await bumpRequest
+    await pollTrialWithClock(page, async () => heldReplacementRequests).toBeGreaterThan(0)
     await expect(status).toHaveText("Recovering preview…")
     await expect(hex).toBeVisible()
   } finally {
     releaseReplacement()
   }
-  await expect(status).toHaveText("Preview playing")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })
@@ -2449,6 +2472,8 @@ test("Clock trial from the global cart auth return covers and restores the owner
 
   await page.goto("/music?commerceCart=open", { waitUntil: "domcontentloaded" })
   await cart.getByRole("button", { name: "Review checkout" }).click()
+  await expect(review).toBeVisible()
+  await expect(review.getByRole("list", { name: "Backgrounds in checkout" })).toContainText(AURORA_NAME)
   await expect(tryBackground).toHaveCount(0)
 })
 
@@ -3265,14 +3290,30 @@ test("Scanline Clock trial keeps GPU frame verification when worker bitmap suppo
   await page.setViewportSize({ width: 350, height: 420 })
   await page.addInitScript(() => {
     Object.defineProperty(window, "OffscreenCanvas", {configurable: true, value: undefined})
+    const realWait = WebGL2RenderingContext.prototype.clientWaitSync
+    let held = true
+    const probe = {
+      pendingPolls: 0,
+      release() { held = false },
+    }
+    Object.assign(window, { scanlineFenceProbe: probe })
+    WebGL2RenderingContext.prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
+      if (held && this.canvas instanceof HTMLCanvasElement
+        && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+        probe.pendingPolls += 1
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(realWait, this, args)
+    }
   })
   const preview = await openScanlineTrial(page)
-  const hasFence = await preview.getByTestId("clock-trial-background").locator("canvas").evaluate(
-    (canvas: HTMLCanvasElement) => Boolean(canvas.getContext("webgl2")?.fenceSync),
-  )
-  expect(hasFence).toBe(true)
-  await page.clock.fastForward(2_000)
-  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+  const status = preview.getByRole("status")
+  await pollTrialWithClock(page, () => page.evaluate(() =>
+    Reflect.get(window, "scanlineFenceProbe").pendingPolls,
+  )).toBeGreaterThan(0)
+  await expect(status).toHaveText("Loading preview…")
+  await page.evaluate(() => Reflect.get(window, "scanlineFenceProbe").release())
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   await preview.getByRole("button", {name:"End preview"}).click()
   await expect(preview).toHaveCount(0)
 })
