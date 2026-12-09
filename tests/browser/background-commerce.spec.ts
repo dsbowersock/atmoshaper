@@ -856,9 +856,9 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
       const renderer = preview.getByTestId("clock-trial-background")
       const canvas = renderer.locator("canvas")
       const atlas = renderer.locator("[data-arc-clock-atlas]")
-      async function expectVisibleLines() {
+      async function expectVisibleLines(themed = false) {
         await expect(canvas).toBeVisible()
-        await canvas.evaluate((target) => {
+        await canvas.evaluate((target, themed) => {
           const captureAttribute = "data-arc-test-colored-frame"
           target.removeAttribute(captureAttribute)
           const prototype = WebGLRenderingContext.prototype
@@ -875,13 +875,17 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
               context.drawImage(bitmap, 0, 0)
               bitmap.close()
               const { data: pixels } = context.getImageData(0, 0, 64, 48)
-              const colored = pixels.some((red, index) => index % 4 === 0
-                && Math.max(red, pixels[index + 1], pixels[index + 2])
-                  - Math.min(red, pixels[index + 1], pixels[index + 2]) > 15)
+              const colored = pixels.some((red, index) => {
+                if (index % 4 !== 0) return false
+                const green = pixels[index + 1], blue = pixels[index + 2]
+                // The edited green theme produces pixels the stock blue and purple lines cannot.
+                return themed ? green > Math.max(red, blue) + 20
+                  : Math.max(red, green, blue) - Math.min(red, green, blue) > 15
+              })
               target.setAttribute(captureAttribute, String(colored))
             })
           }
-        })
+        }, themed)
         await pollTrialWithClock(page, () => canvas.getAttribute("data-arc-test-colored-frame")).toBe("true")
       }
       if (denyAtlas) {
@@ -898,11 +902,11 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         const theme = preview.getByRole("button", { name: "Theme color picker" })
         await theme.click()
         const picker = preview.getByRole("dialog", { name: "Theme color picker" })
-        await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#8844ff")
-        await expect(theme).toHaveText("#8844ff")
+        await picker.getByRole("textbox", { name: "Theme color hex value" }).fill("#00ff00")
+        await expect(theme).toHaveText("#00ff00")
         await picker.getByRole("button", { name: "Close color picker" }).click()
         await pollTrialWithClock(page, () => atlas.count()).toBe(0)
-        await expectVisibleLines()
+        await expectVisibleLines(true)
       }
       await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
       await page.clock.fastForward(31_000)
@@ -1188,7 +1192,7 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
   test.setTimeout(90_000)
   const backgroundId = "massage-lab-ripple-grid"
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await openClockBackground(page)
 
@@ -1202,11 +1206,12 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
   await centerPremium(page, backgroundId)
   await panel.getByRole("button", { name: "Unlock Ripple Grid background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Ripple Grid" })
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const preview = page.getByRole("dialog", { name: "Preview Ripple Grid" })
   const status = preview.getByRole("status")
-  await expect(status).toHaveText("Preview playing")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const renderer = preview.getByTestId("clock-trial-background")
   await page.clock.fastForward(20_000)
   await renderer.locator("canvas").evaluate((element: HTMLCanvasElement) => {
@@ -1214,13 +1219,16 @@ test("Ripple Grid Clock trial falls back after losing WebGL and keeps its origin
     if (!extension) throw new Error("Test Chromium does not expose the context loss extension")
     extension.loseContext()
   })
-  await expect(status).toHaveText("Live preview unavailable")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Live preview unavailable")
   await expect(renderer).toHaveCount(0)
   await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
 
-  await page.clock.fastForward(10_200)
+  await page.clock.fastForward(9_000)
+  await expect(preview).toBeVisible()
+  await page.clock.fastForward(1_250)
   await expect(preview).toHaveCount(0)
   await expect(clockBackground).toHaveAttribute("data-background-id", "solid-color")
+  await page.clock.resume()
   await backgroundControl.click()
   await centerPremium(page, backgroundId)
   await expect(panel.getByRole("button", { name: "Unlock Ripple Grid background" })).toBeEnabled()
@@ -1417,21 +1425,33 @@ test("Scanline Clock trial samples a new frame after hidden startup", async ({ p
   await installTrialBitmapProbe(page, true)
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
-  await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).held).toBeGreaterThan(0)
+  const proof = () => trialBitmapProof(page)
+  await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(0)
+  const first = (await proof()).held
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  const originalCanvas = await canvas.elementHandle()
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true })
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
     document.dispatchEvent(new Event("visibilitychange"))
   })
-  await page.clock.fastForward(11_250)
+  // Allow a stale reply to arrive while the document is hidden, well before
+  // the normal probe timeout can switch to a different renderer.
+  await setTrialBitmapHold(page, false)
+  await expect.poll(async () => {
+    const report = await proof()
+    return report.discarded.includes(first) || report.replies.some(sample => sample.id === first)
+  }).toBe(true)
   await expect(status).toHaveText("Loading preview…")
   await page.evaluate(() => {
     Reflect.deleteProperty(document, "hidden")
     Reflect.deleteProperty(document, "visibilityState")
-    Reflect.get(window, "trialBitmapProbe").release()
     document.dispatchEvent(new Event("visibilitychange"))
   })
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  expect((await proof()).replies.some(sample => sample.id > first && sample.visible)).toBe(true)
+  expect(await canvas.evaluate((element, original) =>
+    element === original && Boolean((element as HTMLCanvasElement).getContext("webgl")), originalCanvas)).toBe(true)
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })

@@ -345,6 +345,9 @@ describe("preview WebGL draw readiness", () => {
       assert.equal(frame.receipts.length, attempt + 1)
       await frame.resolve()
     }
+    // The sample budget must stop a retry even while the deadline is open.
+    frame.advance(180)
+    assert.equal(frame.receipts.length, 4)
     frame.advance(11_000)
     assert.equal(frame.receipts.length, 4)
     assert.deepEqual(reports, [])

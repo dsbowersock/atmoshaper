@@ -754,6 +754,21 @@ testWithWebGL("Descent keeps route-owned motion when the system cancels its glow
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await expect(surface).toBeVisible()
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+
+  await scene.locator("[data-descent-canvas-ready]").evaluate(element =>
+    element.setAttribute("data-background-motion", "paused"))
+  await expect(glow).toHaveCSS("animation-play-state", "paused")
+  await expect(surface).toHaveCount(0)
+  await expect(wire).toBeVisible()
+  const pausedFrame = await wire.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const afterFrames = await wire.evaluate(async (canvas: HTMLCanvasElement) => {
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    return canvas.toDataURL()
+  })
+  expect(afterFrames).toBe(pausedFrame)
+
 })
 
 testWithWebGL("Descent keeps its Canvas wire and prefiltered glow when WebGL instancing is unavailable", async ({ page }) => {

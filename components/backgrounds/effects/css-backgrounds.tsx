@@ -3709,7 +3709,8 @@ export function MassageLabHoleBackground({
 
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
-        prefersReducedMotion: explicitMotionPaused.current || reducedMotionQuery.matches,
+        prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: explicitMotionPaused.current ? "reduced" : "system",
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
