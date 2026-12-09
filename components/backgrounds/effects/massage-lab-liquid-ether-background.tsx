@@ -508,7 +508,8 @@ export default function MassageLabLiquidEtherBackground({
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       const pixelWidth = Math.max(1, Math.floor(width * dpr))
       const pixelHeight = Math.max(1, Math.floor(height * dpr))
-      if (preserveCurrentTrialFrame && trialFrame
+      const renderPausedFrame = reduceMotion && !trialContext
+      if (((preserveCurrentTrialFrame && trialFrame) || (renderPausedFrame && resources))
         && width === viewportWidth && height === viewportHeight
         && pixelWidth === canvas.width && pixelHeight === canvas.height) {
         return true
@@ -548,7 +549,15 @@ export default function MassageLabLiquidEtherBackground({
           minimumPixels: 13,
         }), onRenderReadyChange)
       }
-      drawFrame(performance.now(), shouldRun)
+      if (renderPausedFrame) {
+        // Seed the first still frame with an authored pointer impulse. Keep
+        // the selected palette and reuse this frame until the size changes.
+        mouse.diff = [0.18, 0.08]
+        renderSimulation()
+        mouse.diff = [0, 0]
+      } else {
+        drawFrame(performance.now(), shouldRun)
+      }
 
       return true
     }
@@ -660,12 +669,7 @@ export default function MassageLabLiquidEtherBackground({
         startAnimation()
       } else if (reduceMotion && !trialContext && !document.hidden) {
         stopAnimation(false)
-        // A new paused surface has no history to display. Render one
-        // authored pointer impulse with the selected settings and palette.
-        if (!resizeCanvas()) return
-        mouse.diff = [0.18, 0.08]
-        renderSimulation()
-        mouse.diff = [0, 0]
+        resizeCanvas()
       } else {
         stopAnimation()
       }

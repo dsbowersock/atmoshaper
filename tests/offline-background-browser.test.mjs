@@ -298,6 +298,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               assert.equal(await effectPage.evaluate(() => window.clockHasStillFrame), true,
                 `Paused ${id} keeps a visible frame`)
             }
+            if (!motion && id === "massage-lab-liquid-ether") {
+              const repeatedDraws = await effectPage.evaluate(async () => {
+                const before = window.clockWebGlDraws
+                window.dispatchEvent(new Event("resize"))
+                await new Promise(resolve => requestAnimationFrame(resolve))
+                return window.clockWebGlDraws - before
+              })
+              assert.equal(repeatedDraws, 0, "An unchanged paused viewport reuses its frame")
+            }
           }
         }
       }
