@@ -567,12 +567,15 @@ test("compact Constellations Clock trial resamples its final fullscreen size", a
   await expect.poll(async () => (await widths()).length).toBe(1)
   const [openingWidth] = await widths()
 
-  await page.setViewportSize({ width: 350, height: 720 })
-  await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(openingWidth)
-  const finalWidth = await canvas.evaluate(node => (node as HTMLCanvasElement).width)
+  // A queued observer can still draw at the first viewport while the browser
+  // applies the second resize. Wait for the requested compact backing size.
+  const finalWidth = 350
+  expect(openingWidth).toBeLessThan(finalWidth)
+  await page.setViewportSize({ width: finalWidth, height: 720 })
+  await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBe(finalWidth)
   await expect(status).toHaveText("Loading preview…")
   await page.evaluate(() => Reflect.get(window, "releaseConstellationsTrialSample")())
-  await expect.poll(widths).toContain(finalWidth)
+  await expect.poll(async () => (await widths()).slice(1)).toContain(finalWidth)
   await expect(status).toHaveText("Still preview")
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
@@ -826,11 +829,9 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
     webglTrial(denyAtlas ? "keeps rendering when atlas allocation fails" : "uses the stock atlas and renders edited theme colors", async ({ page }) => {
       webglTrial.setTimeout(120_000)
       await page.emulateMedia({ reducedMotion: "no-preference" })
-      // Let the actual shader and bitmap worker start on real animation frames.
-      // The virtual clock is only needed to advance the expiry after the checks.
-      await page.clock.install({ time: Date.now() })
+      const pauseClock = await installControlledTrialClock(page)
       await installGuestFixture(page)
-      if (denyAtlas) await installTrialBitmapProbe(page)
+      await installTrialBitmapProbe(page)
       await page.addInitScript((denied) => {
         if (!denied) return
         const prototype = WebGLRenderingContext.prototype
@@ -846,56 +847,77 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         })
       }, denyAtlas)
       await openClockBackground(page)
+      // Keep the eligibility DPR and moving viewport. Bound only the owned
+      // backing surface so CI's software GL can draw the real trial frames.
+      await page.addStyleTag({ content: `
+        [data-testid="clock-trial-background"][data-background-id="massage-lab-floating-lines"] {
+          width: 196px !important;
+          height: 206px !important;
+        }
+      ` })
       const panel = page.getByRole("dialog", { name: "Background", exact: true })
       await centerPremium(page, "massage-lab-floating-lines")
       await panel.getByRole("button", { name: "Unlock Arc Currant background" }).click()
       const acquisition = page.getByRole("dialog", { name: "Unlock Arc Currant", exact: true })
+      await pauseClock()
       await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
       const preview = page.getByRole("dialog", { name: "Preview Arc Currant", exact: true })
       const status = preview.getByRole("status")
-      await expect(status).toHaveText("Preview playing", { timeout: 12_000 })
+      // Advance one animation frame per poll and let the real bitmap worker
+      // reply between polls. Runner wall time cannot consume the trial.
+      const pollArcFrame = <T,>(read: () => Promise<T>, timeout = 7_500) => expect.poll(async () => {
+        await page.clock.runFor(17)
+        return read()
+      }, { intervals: [100], timeout })
+      await pollArcFrame(() => status.textContent(), 12_000).toBe("Preview playing")
       const renderer = preview.getByTestId("clock-trial-background")
       const canvas = renderer.locator("canvas")
       const atlas = renderer.locator("[data-arc-clock-atlas]")
       async function expectVisibleLines(themed = false) {
         await expect(canvas).toBeVisible()
-        await canvas.evaluate((target, themed) => {
+        await renderer.evaluate((host, themed) => {
           const captureAttribute = "data-arc-test-colored-frame"
-          target.removeAttribute(captureAttribute)
+          host.removeAttribute(captureAttribute)
           const prototype = WebGLRenderingContext.prototype
           const draw = prototype.drawArrays
-          // Sample only the next completed scene frame, while its drawing buffer is valid.
+          // Inspect completed scene draws until the requested palette reaches
+          // the actual framebuffer. A pending React edit can leave one old frame.
           prototype.drawArrays = function (mode, first, count) {
             draw.call(this, mode, first, count)
-            if (this.canvas !== target || this.getParameter(this.FRAMEBUFFER_BINDING)) return
-            prototype.drawArrays = draw
+            if (!(this.canvas instanceof HTMLCanvasElement) || !host.contains(this.canvas)
+              || this.getParameter(this.FRAMEBUFFER_BINDING)) return
             const width = this.drawingBufferWidth
             const height = this.drawingBufferHeight
             const pixels = new Uint8Array(width * height * 4)
             this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, pixels)
-            const colored = pixels.some((red, index) => {
-              if (index % 4 !== 0) return false
-              const green = pixels[index + 1], blue = pixels[index + 2]
-              // The edited green theme produces pixels the stock blue and purple lines cannot.
-              return themed ? green > Math.max(red, blue) + 20
+            for (let index = 0; index < pixels.length; index += 4) {
+              const red = pixels[index]
+              const green = pixels[index + 1]
+              const blue = pixels[index + 2]
+              // The edited green theme produces pixels the stock colors cannot.
+              const colored = themed ? green > Math.max(red, blue) + 20
                 : Math.max(red, green, blue) - Math.min(red, green, blue) > 15
-            })
-            target.setAttribute(captureAttribute, String(colored))
+              if (!colored) continue
+              host.setAttribute(captureAttribute, "true")
+              prototype.drawArrays = draw
+              break
+            }
           }
         }, themed)
-        await expect(canvas).toHaveAttribute("data-arc-test-colored-frame", "true")
+        await pollArcFrame(() => renderer.getAttribute("data-arc-test-colored-frame")).toBe("true")
       }
       if (denyAtlas) {
-        await expect(page.locator("html")).toHaveAttribute("data-arc-atlas-allocation-denied", "true")
+        await pollArcFrame(() => page.locator("html").getAttribute("data-arc-atlas-allocation-denied")).toBe("true")
         await expect(atlas).toHaveCount(0)
         await expect(canvas).toBeVisible()
         // The production readiness probe must receive real colored pixels
         // from the ordinary renderer after the atlas was denied.
         const { replies } = await trialBitmapProof(page)
         expect(replies.some(sample => sample.visible)).toBe(true)
+        await expectVisibleLines()
       } else {
-        await expect(atlas).toHaveCount(1)
+        await pollArcFrame(() => atlas.count()).toBe(1)
         await expectVisibleLines()
         const theme = preview.getByRole("button", { name: "Theme color picker" })
         await theme.click()
@@ -907,7 +929,12 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         await expectVisibleLines(true)
       }
       await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
-      await page.clock.fastForward(31_000)
+      const { firstPlayingAt } = await trialBitmapProof(page)
+      if (firstPlayingAt === null) throw new Error("Arc Currant trial never entered its timed playing state")
+      const elapsed = (await page.evaluate(() => Date.now())) - firstPlayingAt
+      await page.clock.fastForward(29_900 - elapsed)
+      await expect(preview).toBeVisible()
+      await page.clock.fastForward(200)
       await expect(preview).toHaveCount(0)
     })
   }
