@@ -27,6 +27,12 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-bubble") {
     return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
   }
+  if (id === "massage-lab-twisted-cubes") {
+    return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
+  }
+  if (id === "massage-lab-background-lines") {
+    return `${label} moved unevenly with long gaps at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
+  }
   if (id === "massage-lab-hole") {
     return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones with 96 lines and 96 discs.`
   }

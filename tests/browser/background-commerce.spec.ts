@@ -764,6 +764,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   const guideLimitations = guideDetails.getByRole("list", { name: "Observed Android browser limitations" })
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toBeVisible()
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
+  await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -3074,6 +3076,8 @@ test("Clock reviews the exact permanent background collection before requesting 
           { id: BUBBLES_ID, label: BUBBLES_NAME },
           { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
           { id: "massage-lab-floating-lines", label: "Arc Currant" },
+          { id: "massage-lab-twisted-cubes", label: "Hypercube" },
+          { id: "massage-lab-background-lines", label: "Signal Comets" },
         ],
       },
     }),
@@ -3095,12 +3099,14 @@ test("Clock reviews the exact permanent background collection before requesting 
   await cart.getByRole("button", { name: "Review collection" }).click()
   const review = page.getByRole("dialog", { name: "Review permanent background collection" })
   const included = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
-  await expect(included).toHaveCount(4)
+  await expect(included).toHaveCount(6)
   const limitations = review.getByRole("region", { name: "Observed Android browser limitations" })
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
+  await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
+  await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
   await expect(included.nth(0)).toContainText(EQUALIZER_NAME)
