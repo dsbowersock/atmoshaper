@@ -827,14 +827,17 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
       await installTrialBitmapProbe(page)
       await page.addInitScript((denied) => {
         if (!denied) return
-        const allocate = WebGLRenderingContext.prototype.createFramebuffer
-        WebGLRenderingContext.prototype.createFramebuffer = function () {
-          if ((this.canvas as HTMLCanvasElement).closest?.('[data-testid="clock-trial-background"]')) {
-            document.documentElement.dataset.arcAtlasAllocationDenied = "true"
-            return null
-          }
-          return allocate.call(this)
-        }
+        const prototype = WebGLRenderingContext.prototype
+        const allocate = prototype.createFramebuffer
+        Object.defineProperty(prototype, "createFramebuffer", {
+          value(this: WebGLRenderingContext) {
+            if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+              document.documentElement.dataset.arcAtlasAllocationDenied = "true"
+              return null
+            }
+            return allocate.call(this)
+          },
+        })
       }, denyAtlas)
       await openClockBackground(page)
       const panel = page.getByRole("dialog", { name: "Background", exact: true })
