@@ -831,7 +831,7 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" })
       const pauseClock = await installControlledTrialClock(page)
       await installGuestFixture(page)
-      await installTrialBitmapProbe(page)
+      await installTrialBitmapProbe(page, false, false, { measureArcStockColor: denyAtlas })
       await page.addInitScript((denied) => {
         if (!denied) return
         const prototype = WebGLRenderingContext.prototype
@@ -911,11 +911,11 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
         await pollArcFrame(() => page.locator("html").getAttribute("data-arc-atlas-allocation-denied")).toBe("true")
         await expect(atlas).toHaveCount(0)
         await expect(canvas).toBeVisible()
-        // The production readiness probe must receive real colored pixels
-        // from the ordinary renderer after the atlas was denied.
+        // The same bitmap must show the stock blue lines and pass the real
+        // readiness worker, without requesting another software GL readback.
         const { replies } = await trialBitmapProof(page)
-        expect(replies.some(sample => sample.visible)).toBe(true)
-        await expectVisibleLines()
+        expect(replies.some(sample => sample.visible && (sample.stockBluePixels ?? 0) >= 3)).toBe(true)
+        await expect(preview.getByRole("button", { name: "Theme color picker" })).toBeEnabled()
       } else {
         await pollArcFrame(() => atlas.count()).toBe(1)
         await expectVisibleLines()
@@ -1339,9 +1339,14 @@ function pollTrialWithClock<T>(page: Page, read: () => Promise<T>) {
   }, { intervals: [100], timeout: 20_000 })
 }
 
-/** Hold the real trial bitmap until a test releases it or its worker is disposed. */
-async function installTrialBitmapProbe(page: Page, hold = false, fallbackDialog = false) {
-  await page.addInitScript(({hold, fallbackDialog}) => {
+/** Observe the real trial bitmap and optionally hold it until release or worker disposal. */
+async function installTrialBitmapProbe(
+  page: Page,
+  hold = false,
+  fallbackDialog = false,
+  { measureArcStockColor = false } = {},
+) {
+  await page.addInitScript(({hold, fallbackDialog, measureArcStockColor}) => {
     if (fallbackDialog) {
       Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
         configurable: true,
@@ -1351,7 +1356,7 @@ async function installTrialBitmapProbe(page: Page, hold = false, fallbackDialog 
     const state = {
       hold, held: 0, nextId: 0, discarded: [] as number[],
       posted: [] as {id: number; width: number; minimumChannel: number}[],
-      replies: [] as {id: number; width: number; visible: boolean}[],
+      replies: [] as {id: number; width: number; visible: boolean; stockBluePixels?: number}[],
       firstPlayingAt: null as number | null,
       release: () => {},
     }
@@ -1369,27 +1374,44 @@ async function installTrialBitmapProbe(page: Page, hold = false, fallbackDialog 
     const capture = window.createImageBitmap
     const post = Worker.prototype.postMessage
     const terminate = Worker.prototype.terminate
-    const widths = new WeakMap<ImageBitmap, number>()
+    const captures = new WeakMap<ImageBitmap, {width: number; stockBluePixels?: number}>()
     const pending = new Map<Worker, {id: number; bitmap: ImageBitmap; send: () => void}>()
     window.createImageBitmap = function (this: Window, source: ImageBitmapSource, ...args: unknown[]) {
       const result = Reflect.apply(capture, this, [source, ...args]) as Promise<ImageBitmap>
       if (!(source instanceof HTMLCanvasElement) || !source.closest('[data-testid="clock-trial-background"]')) return result
       const width = source.width
+      const measureColor = measureArcStockColor && source.closest('[data-background-id="massage-lab-floating-lines"]')
       return result.then(bitmap => {
-        widths.set(bitmap, width)
+        const proof: {width: number; stockBluePixels?: number} = {width}
+        if (measureColor) {
+          // Read the existing small bitmap before transferring ownership. The
+          // real worker still receives the original bitmap and decides readiness.
+          const reader = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d", { willReadFrequently: true })
+          if (reader) {
+            reader.drawImage(bitmap, 0, 0)
+            const pixels = reader.getImageData(0, 0, bitmap.width, bitmap.height).data
+            proof.stockBluePixels = 0
+            for (let index = 0; index < pixels.length; index += 4) {
+              if (pixels[index + 3] > 0 && pixels[index + 2] > Math.max(pixels[index], pixels[index + 1]) + 15) {
+                proof.stockBluePixels++
+              }
+            }
+          }
+        }
+        captures.set(bitmap, proof)
         return bitmap
       })
     } as typeof capture
     Worker.prototype.postMessage = function (message, transfer) {
       const bitmap = message?.bitmap
-      const width = bitmap instanceof ImageBitmap ? widths.get(bitmap) : undefined
-      if (width === undefined) return Reflect.apply(post, this, [message, transfer])
+      const proof = bitmap instanceof ImageBitmap ? captures.get(bitmap) : undefined
+      if (!proof) return Reflect.apply(post, this, [message, transfer])
       const id = ++state.nextId
-      state.posted.push({id, width, minimumChannel: message.minimumChannel})
+      state.posted.push({id, width: proof.width, minimumChannel: message.minimumChannel})
       const send = () => {
         pending.delete(this)
         this.addEventListener("message", event => {
-          state.replies.push({id, width, visible: event.data === true})
+          state.replies.push({id, ...proof, visible: event.data === true})
         }, {once: true})
         Reflect.apply(post, this, [message, transfer])
       }
@@ -1413,7 +1435,7 @@ async function installTrialBitmapProbe(page: Page, hold = false, fallbackDialog 
       state.hold = false
       for (const sample of pending.values()) sample.send()
     }
-  }, {hold, fallbackDialog})
+  }, {hold, fallbackDialog, measureArcStockColor})
 }
 
 function trialBitmapProof(page: Page) {
@@ -1422,7 +1444,7 @@ function trialBitmapProof(page: Page) {
     return {hold, held, nextId, discarded, posted, replies, firstPlayingAt} as {
       hold: boolean; held: number; nextId: number; discarded: number[]; firstPlayingAt: number | null
       posted: {id: number; width: number; minimumChannel: number}[]
-      replies: {id: number; width: number; visible: boolean}[]
+      replies: {id: number; width: number; visible: boolean; stockBluePixels?: number}[]
     }
   })
 }
