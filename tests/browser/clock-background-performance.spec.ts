@@ -561,13 +561,13 @@ testWithWebGL("Starlight attaches allocated halo storage on startup and resize",
   await page.setViewportSize({ width: 480, height: 320 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.addInitScript(() => {
-    const allocated = new WeakSet<WebGLTexture>()
+    const allocated = new WeakMap<WebGLTexture, string>()
     const texImage2D = WebGLRenderingContext.prototype.texImage2D
     WebGLRenderingContext.prototype.texImage2D = function (this: WebGLRenderingContext, ...args: unknown[]) {
       Reflect.apply(texImage2D, this, args)
       if (args.length === 9 && args[0] === this.TEXTURE_2D && args[8] === null) {
         const texture = this.getParameter(this.TEXTURE_BINDING_2D) as WebGLTexture | null
-        if (texture) allocated.add(texture)
+        if (texture) allocated.set(texture, `${args[3]}x${args[4]}`)
       }
     } as typeof texImage2D
     const attach = WebGLRenderingContext.prototype.framebufferTexture2D
@@ -577,6 +577,7 @@ testWithWebGL("Starlight attaches allocated halo storage on startup and resize",
       attach.call(this, target, attachment, textarget, texture, level)
       if (this.canvas instanceof HTMLCanvasElement && this.canvas.hasAttribute("data-starlight-shadows")) {
         this.canvas.dataset.haloAttachedAt = `${this.canvas.width}x${this.canvas.height}`
+        this.canvas.dataset.haloAllocatedAt = texture ? allocated.get(texture) : undefined
       }
     }
   })
@@ -589,6 +590,7 @@ testWithWebGL("Starlight attaches allocated halo storage on startup and resize",
     const ratio = await page.evaluate(() => Math.min(window.devicePixelRatio, 1.5))
     await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
     await expect(halo).toHaveAttribute("data-halo-attached-at", `${Math.floor(width * ratio)}x${Math.floor(height * ratio)}`)
+    await expect(halo).toHaveAttribute("data-halo-allocated-at", `${Math.round(width * 0.55)}x${Math.round(height * 0.55)}`)
   }
 
   await checkAttachment(480, 320)

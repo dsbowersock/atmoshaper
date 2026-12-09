@@ -3455,10 +3455,12 @@ export function MassageLabHoleBackground({
       lastFrameTime = undefined
       particleFrameFraction = 0
       const paintedCanvas = drawFrame(0)
-      // The ring field depends on the rasterized line layer.
-      if (onRenderReadyChange && !reportedReady && linesCanvas && paintedCanvas) {
-        reportedReady = true
-        onRenderReadyChange(true)
+      // Readiness follows the current geometry. Rings and particles alone
+      // cannot stand in for a missing wire layer after a resize.
+      const ready = Boolean(linesCanvas && paintedCanvas)
+      if (onRenderReadyChange && reportedReady !== ready) {
+        reportedReady = ready
+        onRenderReadyChange(ready)
       }
 
       return true

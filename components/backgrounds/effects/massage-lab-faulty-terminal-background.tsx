@@ -325,6 +325,7 @@ export default function MassageLabFaultyTerminalBackground({
     // authored reveal. Let these tints finish revealing before sampling.
     const requiresFullReveal = glyphChannel < 32
     let trialObserver: ReturnType<typeof observeWebGLTrialFrame> | null = null
+    let trialFrameReady = false
     let loadStart = 0
     let frozenTime = 0
 
@@ -402,7 +403,10 @@ export default function MassageLabFaultyTerminalBackground({
       if (trialGl && onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
         trialObserver ??= observeWebGLTrialFrame(trialGl, pixels => hasVisibleWebGLTrialPixels(pixels, {
           minimumChannel: minimumGlyphChannel,
-        }), onRenderReadyChange)
+        }), ready => {
+          trialFrameReady = ready
+          onRenderReadyChange(ready)
+        })
         trialObserver.sample()
       }
 
@@ -429,10 +433,20 @@ export default function MassageLabFaultyTerminalBackground({
       ]
     }
 
+    const handleVisibilityChange = () => {
+      // A hidden startup can spend the old observer's sample budget. A
+      // running trial retains its confirmed frame and original deadline.
+      if (!document.hidden && !trialFrameReady) {
+        trialObserver?.dispose()
+        trialObserver = null
+      }
+      render()
+    }
+
     const resizeObserver = new ResizeObserver(render)
     resizeObserver.observe(canvas)
     window.addEventListener("resize", render, { passive: true })
-    document.addEventListener("visibilitychange", render)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
     if (options.mouseReact) {
@@ -446,7 +460,7 @@ export default function MassageLabFaultyTerminalBackground({
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
-      document.removeEventListener("visibilitychange", render)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
       window.removeEventListener("pointermove", handlePointerMove)

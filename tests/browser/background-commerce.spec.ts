@@ -974,6 +974,36 @@ webglTrial.describe("Descent website trial recovery", () => {
     return { preview, status, renderer, webgl, canvas, panel, selected, saved, savedBeforeTrial, backgroundControl }
   }
 
+  webglTrial("waits for the Descent wire layer after a trial resize", async ({ page }) => {
+    webglTrial.setTimeout(90_000)
+    await page.addInitScript(() => {
+      Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+        configurable: true,
+        value: () => Promise.reject(new Error("Use the trial's dialog fallback")),
+      })
+      const getContext = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        if (type === "2d" && !this.isConnected && document.documentElement.hasAttribute("data-qa-deny-wire-layer")) return null
+        return Reflect.apply(getContext, this, [type, ...args])
+      } as typeof getContext
+    })
+    const { preview, status } = await openDescentTrial(page)
+    await page.evaluate(() => document.documentElement.setAttribute("data-qa-deny-wire-layer", ""))
+    await page.setViewportSize({ width: 680, height: 460 })
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
+    await page.evaluate(() => document.documentElement.removeAttribute("data-qa-deny-wire-layer"))
+    await page.setViewportSize({ width: 693, height: 465 })
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+
+    const untilBeforeExpiry = await page.evaluate(() =>
+      Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())
+    expect(untilBeforeExpiry).toBeGreaterThan(0)
+    await page.clock.fastForward(untilBeforeExpiry)
+    await expect(preview).toBeVisible()
+    await page.clock.fastForward(1_250)
+    await expect(preview).toHaveCount(0)
+  })
+
   webglTrial("starts Descent on Canvas and keeps the themed trial and its deadline after WebGL loss", async ({ page }) => {
     webglTrial.setTimeout(90_000)
     const { preview, status, renderer, webgl, canvas, panel, selected, saved, savedBeforeTrial, backgroundControl } =
@@ -1181,6 +1211,44 @@ async function openScanlineTrial(page: Page) {
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   return page.getByRole("dialog", { name: "Preview Scanline", exact: true })
 }
+
+test("Scanline Clock trial samples a new frame after hidden startup", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 350, height: 420 })
+  await page.addInitScript(() => {
+    const probe = { holdFence: true, heldWaits: 0 }
+    Object.assign(window, { scanlineVisibilityProbe: probe })
+    const wait = WebGL2RenderingContext.prototype.clientWaitSync
+    WebGL2RenderingContext.prototype.clientWaitSync = function (...args) {
+      if (probe.holdFence && this.canvas instanceof HTMLCanvasElement
+        && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+        probe.heldWaits++
+        return this.TIMEOUT_EXPIRED
+      }
+      return Reflect.apply(wait, this, args)
+    }
+  })
+  const preview = await openScanlineTrial(page)
+  const status = preview.getByRole("status")
+  await pollTrialWithClock(page, () => page.evaluate(() =>
+    Reflect.get(window, "scanlineVisibilityProbe").heldWaits)).toBeGreaterThan(0)
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await page.clock.fastForward(11_250)
+  await expect(status).toHaveText("Loading preview…")
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden")
+    Reflect.deleteProperty(document, "visibilityState")
+    Reflect.get(window, "scanlineVisibilityProbe").holdFence = false
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
 
 test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {
   test.setTimeout(90_000)
@@ -1443,7 +1511,7 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 560, height: 650 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.clock.install()
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
     // Use the supported dialog fallback so the browser can resize the trial.
@@ -1469,17 +1537,19 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   await centerPremium(page, "massage-lab-lightning")
   await panel.getByRole("button", { name: "Unlock Electric Storm background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Electric Storm" })
+  await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const preview = page.getByRole("dialog", { name: "Preview Electric Storm" })
   const status = preview.getByRole("status")
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  const playingAt = await page.evaluate(() => Date.now())
   await page.clock.fastForward(8_000)
   await page.setViewportSize({ width: 320, height: 650 })
-  await expect(status).toHaveText("Recovering preview…")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
 
   await page.setViewportSize({ width: 500, height: 650 })
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
 
   const setHoldFence = (holdFence: boolean) => page.evaluate((hold) => {
     const probe = Reflect.get(window, "electricTrialProbe")
@@ -1487,18 +1557,23 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   }, holdFence)
   await setHoldFence(true)
   await page.setViewportSize({ width: 500, height: 710 })
-  await expect(status).toHaveText("Recovering preview…")
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
+  await pollTrialWithClock(page, () => page.evaluate(() => Reflect.get(window, "electricTrialProbe").heldWaits)).toBeGreaterThan(0)
   await setHoldFence(false)
-  await expect(status).toHaveText("Preview playing", { timeout: 15_000 })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
 
-  await page.clock.fastForward(22_300)
+  const untilBeforeExpiry = playingAt + 29_800 - await page.evaluate(() => Date.now())
+  expect(untilBeforeExpiry).toBeGreaterThan(0)
+  await page.clock.fastForward(untilBeforeExpiry)
+  await expect(status).toHaveText("Preview playing")
+  await page.clock.fastForward(400)
   await expect(preview).toHaveCount(0)
 })
 
 for (const profile of [
   { mode: "default", title: "requires GPU pixels and restores Clock at expiry" },
   { mode: "half-float", title: "plays with half-float targets when 32-bit blending is unavailable" },
+  { mode: "half-only", title: "plays when only half-float color targets are available" },
   { mode: "denied", title: "uses fallback when float targets are unavailable" },
 ] as const) {
   test(`Fluid Infusion Clock trial ${profile.title}`, async ({ page }) => {
@@ -1532,8 +1607,9 @@ for (const profile of [
         value(this: WebGL2RenderingContext, name: string) {
           if (name === "EXT_color_buffer_float" && isTrial(this.canvas)) {
             receipt.floatRequests += 1
-            if (mode === "denied") return null
+            if (mode === "denied" || mode === "half-only") return null
           }
+          if (name === "EXT_color_buffer_half_float" && mode === "denied" && isTrial(this.canvas)) return null
           if (name === "EXT_float_blend" && mode === "half-float" && isTrial(this.canvas)) {
             receipt.hiddenFloatBlend += 1
             return null
@@ -1626,6 +1702,10 @@ for (const profile of [
         expect(receipt.hiddenFloatBlend).toBeGreaterThan(0)
         expect(receipt.halfFloatTargets).toBeGreaterThan(0)
         expect(receipt.fullFloatTargets).toBe(0)
+      }
+      if (profile.mode === "half-only") {
+        expect((await proof()).halfFloatTargets).toBeGreaterThan(0)
+        expect((await proof()).fullFloatTargets).toBe(0)
       }
       await expect(preview).toBeVisible()
       await renderer.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {

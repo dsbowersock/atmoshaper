@@ -824,10 +824,11 @@ function resolveRenderTargetFormat(context: FluidContext): FluidTargetFormat | n
 /** Use sized equivalents of the ordinary simulation targets. Only 32-bit
  * float targets require EXT_float_blend for the additive force pass. */
 function resolveTrialRenderTargetFormat(context: WebGL2RenderingContext): FluidTargetFormat | null {
-  if (!context.getExtension("EXT_color_buffer_float")) {
+  const rendersFullFloat = Boolean(context.getExtension("EXT_color_buffer_float"))
+  if (!rendersFullFloat && !context.getExtension("EXT_color_buffer_half_float")) {
     return null
   }
-  if (prefersHalfFloatTarget() || !context.getExtension("EXT_float_blend")) {
+  if (!rendersFullFloat || prefersHalfFloatTarget() || !context.getExtension("EXT_float_blend")) {
     return { internalFormat: context.RGBA16F, type: context.HALF_FLOAT, filter: context.LINEAR }
   }
   return {
