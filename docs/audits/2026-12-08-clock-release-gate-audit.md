@@ -61,3 +61,7 @@ The Note 8 demanding custom Bubbles hold reached 5.56 presentations/s after 20 m
 In the follow-up, paused Fluid Infusion renders one step of its own simulation with the selected palette. The saved Motion Off checks now also confirm that an active Clock route cannot restart those renderers. The browser fixture reads a colored frame for paused Electric Storm and Fluid Infusion, then verifies that the frame loops stop.
 
 The production Moto X Clock held Arc Currant at authored settings for 20 minutes and reached 12.80 presentations/s in the ending sample, with 80.64 ms p95 and 83 gaps over 40 ms. The selected scene and animation controls remain intact while this older-device performance gate is open.
+
+The isolated APK from `e15052dc` passed nine installed Note 8 Home Clock cases across Electric Storm, Scanline, and Fluid Infusion. The normal and alternate palettes showed motion, the paused captures kept their scenes and showed no background pixel changes in the sampled bands, and the Clock digits remained legible in the inspected captures. The Android debug fixture was removed and foreground, rotation, radio, and display state were restored.
+
+The correction also reuses the paused Fluid Infusion frame at an unchanged size and keeps it frozen through a visibility change. A duplicate resize and a hide/show sequence previously submitted 74 and 37 extra WebGL draws, respectively. The pinned offline fixture now observes zero in each case.

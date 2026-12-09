@@ -306,6 +306,19 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 return window.clockWebGlDraws - before
               })
               assert.equal(repeatedDraws, 0, "An unchanged paused viewport reuses its frame")
+              const visibilityDraws = await effectPage.evaluate(async () => {
+                const before = window.clockWebGlDraws
+                Object.defineProperty(document, "hidden", { configurable: true, value: true })
+                try {
+                  document.dispatchEvent(new Event("visibilitychange"))
+                } finally {
+                  delete document.hidden
+                }
+                document.dispatchEvent(new Event("visibilitychange"))
+                await new Promise(resolve => requestAnimationFrame(resolve))
+                return window.clockWebGlDraws - before
+              })
+              assert.equal(visibilityDraws, 0, "A paused frame stays the same when the Clock becomes visible again")
             }
           }
         }

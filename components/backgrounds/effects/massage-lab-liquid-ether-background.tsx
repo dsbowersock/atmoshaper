@@ -667,9 +667,9 @@ export default function MassageLabLiquidEtherBackground({
 
       if (shouldAnimate) {
         startAnimation()
-      } else if (reduceMotion && !trialContext && !document.hidden) {
+      } else if (reduceMotion && !trialContext) {
         stopAnimation(false)
-        resizeCanvas()
+        if (!document.hidden) resizeCanvas()
       } else {
         stopAnimation()
       }
@@ -701,7 +701,7 @@ export default function MassageLabLiquidEtherBackground({
     updateAnimationState()
 
     return () => {
-      stopAnimation(!trialContext)
+      stopAnimation(!trialContext && !reduceMotion)
       trialFrame?.dispose()
       resizeObserver.disconnect()
       window.removeEventListener("resize", updateCanvasSize)
