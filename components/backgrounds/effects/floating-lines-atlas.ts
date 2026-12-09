@@ -4,7 +4,11 @@ const bandWidth = [144, 352, 112] as const
 const atlasWidth = 352
 const bandHeight = 768
 const atlasHeight = bandHeight * bandWidth.length
-const lineCapacity = 8
+const stockLineCapacity = 8
+const denseMinLineCount = 8
+const demandingLineCapacity = 16
+// A line contributes at most half of (0.0175 / 0.01 + 0.01) per channel.
+const demandingColorRange = 15
 
 type ArcMotion = {
   mouse: { x: number; y: number }
@@ -17,10 +21,10 @@ const atlasVertex = `
   void main(){gl_Position=vec4(aPosition,0.0,1.0);}
 `
 
-const atlasFragment = `
+const atlasFragment = (lineCapacity: number, demanding: boolean) => `
   precision highp float;
-  uniform vec2 heights[8];
-  uniform vec3 colors[8];
+  uniform vec2 heights[${lineCapacity}];
+  uniform vec3 colors[${lineCapacity}];
   uniform float rowStart,xRange,sampleWidth;
   uniform int lineCount;
   void main(){
@@ -30,14 +34,15 @@ const atlasFragment = `
     float x=(gl_FragCoord.x/sampleWidth-.5)*2.*xRange;
     vec2 basis=vec2(sin(x),cos(x));
     vec3 color=vec3(0.);
-    for(int i=0;i<8;i++){
+    for(int i=0;i<${lineCapacity};i++){
       if(i<lineCount)color+=colors[i]*(.0175/(abs(y-dot(basis,heights[i]))+.01)+.01);
     }
-    gl_FragColor=vec4(clamp(color/4.,0.,1.),1.);
+    gl_FragColor=vec4(${demanding ? `sqrt(color/${demandingColorRange.toFixed(1)})` : "clamp(color/4.,0.,1.)"},1.);
   }
 `
 
-const combineFragment = `
+const bandSample = "texture2D(bandTexture,vec2(x,(y+band)/3.)).rgb"
+const combineFragment = (demanding: boolean) => `
   precision highp float;
   uniform sampler2D bandTexture;
   uniform vec2 size, mouse, offset;
@@ -50,7 +55,10 @@ const combineFragment = `
     float vertical=distance<.36 ? distance*(.375/.36) : .375+(distance-.36)*(.125/3.4);
     float x=clamp((point.x/(2.*xRange)+.5)*columns,.5,columns-.5)/352.;
     float y=clamp(.5+sign(point.y)*vertical,.5/768.,1.-.5/768.);
-    return texture2D(bandTexture,vec2(x,(y+band)/3.)).rgb*4.;
+    ${demanding
+      ? `vec3 encoded=${bandSample};
+    return encoded*encoded*${demandingColorRange.toFixed(1)};`
+      : `return ${bandSample}*4.;`}
   }
   void main(){
     vec2 base=(2.*gl_FragCoord.xy-size)/size.y;
@@ -85,17 +93,25 @@ const combineFragment = `
   }
 `
 
-/** The measured stock Clock geometry keeps the approved controls and palettes
- * available through the original renderer whenever the profile changes. */
+function usesDenseLineProfile(options: ResolvedFloatingLinesOptions) {
+  const counts = [options.bottomLineCount, options.middleLineCount, options.topLineCount]
+  return counts.every(count => Number.isInteger(count) && count >= denseMinLineCount && count <= demandingLineCapacity)
+    && options.animationSpeed >= 0 && options.animationSpeed <= 4
+}
+
+/** Keeps stock admission exact and limits the wider atlas to dense line counts
+ * with the same authored colors, geometry and pointer controls. */
 export function canUseFloatingLinesAtlas(options: ResolvedFloatingLinesOptions) {
   const palette = options.linesGradient
-  return options.bottomLineCount === 6 && options.middleLineCount === 6 && options.topLineCount === 6
+  const stock = options.bottomLineCount === 6 && options.middleLineCount === 6 && options.topLineCount === 6
+    && options.animationSpeed === 1
+  return (stock || usesDenseLineProfile(options))
     && options.bottomWaveX === 2 && options.bottomWaveY === -0.7 && options.bottomWaveRotate === -1
     && options.middleWaveX === 5 && options.middleWaveY === 0 && options.middleWaveRotate === 0.2
     && options.topWaveX === 10 && options.topWaveY === 0.5 && options.topWaveRotate === -0.4
     && options.bottomLineDistance === 0.1 && options.middleLineDistance === 0.1 && options.topLineDistance === 5
     && options.enableBottom && options.enableMiddle && options.enableTop
-    && options.animationSpeed === 1 && options.mixBlendMode === "screen"
+    && options.mixBlendMode === "screen"
     && options.interactive && options.bendRadius === 5 && options.bendStrength === -0.5 && options.mouseDamping === 0.05
     && options.parallax && options.parallaxStrength === 0.2
     && palette.length === 3 && palette[0].map(value => Math.round(value * 255)).join(",") === "233,71,245"
@@ -107,14 +123,17 @@ export interface FloatingLinesAtlas {
   dispose(): void
 }
 
-/** Pre-rasterizes the stock line bands in their own coordinates. The final
- * pass applies the authored twist and pointer bend at full Canvas resolution. */
+/** Pre-rasterizes line bands in their own coordinates, then applies the authored
+ * twist and pointer bend at full Canvas resolution. The demanding profile's
+ * square-root encoding preserves dark detail in the wider unclipped range. */
 export function createFloatingLinesAtlas(
   gl: WebGLRenderingContext,
   position: WebGLBuffer,
   options: ResolvedFloatingLinesOptions,
 ): FloatingLinesAtlas | null {
-  if (gl.isContextLost() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < atlasHeight) return null
+  if (gl.isContextLost() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < atlasHeight || !canUseFloatingLinesAtlas(options)) return null
+  const demanding = usesDenseLineProfile(options)
+  const lineCapacity = demanding ? demandingLineCapacity : stockLineCapacity
   const shaders: WebGLShader[] = []
   const programs: WebGLProgram[] = []
   const texture = gl.createTexture()
@@ -153,8 +172,8 @@ export function createFloatingLinesAtlas(
   try {
     if (!texture || !framebuffer) throw Error("Arc Currant texture allocation failed")
     const vertex = shader(gl.VERTEX_SHADER, atlasVertex)
-    const atlasProgram = program(vertex, atlasFragment)
-    const outputProgram = program(vertex, combineFragment)
+    const atlasProgram = program(vertex, atlasFragment(lineCapacity, demanding))
+    const outputProgram = program(vertex, combineFragment(demanding))
     const atlas = locations(atlasProgram, ["heights[0]", "colors[0]", "rowStart", "xRange", "sampleWidth", "lineCount"] as const)
     const output = locations(outputProgram, ["bandTexture", "size", "mouse", "offset", "waveY", "rotation", "xRange",
       "bendRadius", "bendStrength", "bendInfluence", "weights"] as const)
