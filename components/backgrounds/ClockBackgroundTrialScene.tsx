@@ -48,10 +48,13 @@ export function ClockBackgroundTrialScene({
     deadline: number | null
   }>({ presentation: "loading", deadline: null })
   const nativeAppMode = useNativeAppMode()
-  // Start the deadline from the authored renderer. An optional website
-  // compositor can take over afterward without owning trial readiness.
-  const websiteClockWebGL = !nativeAppMode && presentation === "playing"
-    && (background.id === "massage-lab-bubble" || background.id === "massage-lab-hole")
+  // Arc Currant requests its atlas after its own first draw, so switching
+  // renderers does not restart the readiness check or the preview deadline.
+  const websiteClockWebGL = !nativeAppMode && (
+    background.id === "massage-lab-floating-lines"
+    || (presentation === "playing"
+      && (background.id === "massage-lab-bubble" || background.id === "massage-lab-hole"))
+  )
   const endButton = useRef<HTMLButtonElement>(null)
   const [colorPickerPortal, setColorPickerPortal] = useState<HTMLDivElement | null>(null)
   const options = clockTrialOptions[background.id]

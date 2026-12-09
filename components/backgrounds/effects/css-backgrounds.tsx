@@ -143,6 +143,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   bubblesClockWebGL?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
+  /** Allows the online Clock to use the measured authored Arc Currant band atlas. */
+  floatingLinesClockAtlas?: "fullscreen" | "trial"
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */

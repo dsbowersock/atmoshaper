@@ -22,13 +22,13 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label}’s fallback animation showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
   }
   if (id === "massage-lab-floating-lines") {
-    return `${label} averaged about 10 frames per second at its default settings in fullscreen landscape on the ${MOTO_X_BROWSER}.`
+    return `${label} averaged about 10 frames per second at its default settings with the original renderer in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-bubble") {
     return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-hole") {
-    return `${label}’s Canvas fallback showed gaps in fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in sustained tests on the ${MOTO_X_BROWSER}.`
+    return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in sustained tests on the ${MOTO_X_BROWSER}.`
   }
   return null
 }
@@ -50,10 +50,20 @@ export function ClockAndroidCompatibilityGuide() {
         tabIndex={0}
         className="grid max-h-[30dvh] gap-1 overflow-y-auto pb-2 text-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
       >
-        <p>The AtmoShaper Android app requires Android 9 or later.</p>
-        <p>Below Android 9, open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</p>
-        <p>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</p>
-        <p>Near the end of 20-minute fullscreen tests, default Bubbles using WebGL in Chrome on the Galaxy Note 8 averaged 59 frames per second. Roaming Sweep with alternate colors in the installed app on the Galaxy S22 Ultra averaged 60 frames per second in WebView.</p>
+        <dl className="grid gap-2">
+          <div>
+            <dt className="font-medium">Android 9 and later</dt>
+            <dd>The AtmoShaper Android app requires Android 9 or later.</dd>
+            <dd>Near the end of 20-minute fullscreen tests, default Bubbles using WebGL in Chrome on the Galaxy Note 8 averaged 59 frames per second. Roaming Sweep with alternate colors in the installed app on the Galaxy S22 Ultra averaged 60 frames per second in WebView.</dd>
+            <dd>Descent’s updated Canvas fallback averaged 47 frames per second in landscape Chrome on the Galaxy Note 8 with 96 lines and 96 discs.</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Below Android 9</dt>
+            <dd>Open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</dd>
+            <dd>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</dd>
+            <dd>Near the end of a 20-minute fullscreen test on that Moto X, the updated Arc Currant renderer averaged 60 frames per second at default settings.</dd>
+          </div>
+        </dl>
         <p>Background settings, Battery Saver, and heat can affect performance. When available, try a fullscreen preview on the device you plan to use.</p>
         <ul aria-label="Observed Android browser limitations" className="grid list-disc gap-1 pl-4">
           {observedBrowserLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}

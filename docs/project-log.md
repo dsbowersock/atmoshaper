@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-09 — Descent and Arc Currant physical retests
+
+The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. Demanding Note 8 custom Bubbles remains the open renderer check. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest)
+
 ## 2026-12-09 — Clock release-gate audit and trial renderer correction
 
 Audited #247 and #248–#261 against the saved catalog, trial, physical-device, and Android WebView evidence. Corrected the purchase disclosures for measured older-browser limitations and verified the installed Note 8 Clock after the Electric Storm precision and saved-motion fixes. Switched three fullscreen trials to ordinary WebGL 1 when bitmap workers are available, retaining the previous WebGL 2 path where those APIs are absent. Timed Note 8 trials confirmed visible effects, Clock digits, expiry, and saved-settings restoration. Moto X Arc Currant, Note 8 demanding custom Bubbles, and the Note 8 Descent Canvas fallback still miss the steady-motion floor. [Release-gate audit](audits/2026-12-08-clock-release-gate-audit.md) · [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262)

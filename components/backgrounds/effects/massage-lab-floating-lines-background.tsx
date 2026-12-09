@@ -7,10 +7,11 @@ import type { CSSProperties } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import type { FloatingLinesAtlas } from "./floating-lines-atlas"
 import type { BackgroundEffectProps, MassageLabFloatingLinesOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
-type ResolvedFloatingLinesOptions = Required<Omit<MassageLabFloatingLinesOptions, "linesGradient">> & {
+export type ResolvedFloatingLinesOptions = Required<Omit<MassageLabFloatingLinesOptions, "linesGradient">> & {
   linesGradient: RgbColor[]
 }
 
@@ -300,6 +301,7 @@ export default function MassageLabFloatingLinesBackground({
   onRenderReadyChange,
   reduceMotion = false,
   massageLabFloatingLines,
+  floatingLinesClockAtlas,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -382,6 +384,44 @@ export default function MassageLabFloatingLinesBackground({
     let resizeRetryFrame = 0
     let shouldRun = false
 
+    let atlas: FloatingLinesAtlas | null = null
+    let atlasRequested = false
+    let atlasRequest = 0
+    let mounted = true
+    // The purchase trial fills the viewport in a modal without entering browser fullscreen.
+    const atlasGeometrySupported = () => (
+      (floatingLinesClockAtlas === "trial" || Boolean(document.fullscreenElement))
+      && canvas.width > canvas.height && window.devicePixelRatio >= 3
+    )
+    const disposeAtlas = () => {
+      atlas?.dispose()
+      atlas = null
+      delete container.dataset.arcClockAtlas
+    }
+    const releaseIdleAtlas = () => {
+      if (!atlasRequested && !atlas) return
+      atlasRequested = false
+      atlasRequest++
+      disposeAtlas()
+    }
+    // Keep the original renderer visible while creating the stock Clock's optional
+    // atlas. A shader or texture failure leaves the original drawing path active.
+    const requestAtlas = () => {
+      if (!floatingLinesClockAtlas || atlasRequested || !atlasGeometrySupported()) return
+      atlasRequested = true
+      const request = ++atlasRequest
+      void import("./floating-lines-atlas").then(({ canUseFloatingLinesAtlas, createFloatingLinesAtlas }) => {
+        if (!mounted || request !== atlasRequest) return
+        if (!shouldRun || !atlasGeometrySupported()) {
+          atlasRequested = false
+          return
+        }
+        if (canUseFloatingLinesAtlas(options)) {
+          atlas = createFloatingLinesAtlas(context, resources.positionBuffer, options)
+        }
+      }).catch(() => {})
+    }
+
     const bindStaticUniforms = () => {
       const gradient = flattenGradient(options.linesGradient)
       context.useProgram(resources.program)
@@ -416,7 +456,7 @@ export default function MassageLabFloatingLinesBackground({
       context.uniform1i(resources.uniforms.lineGradientCount, options.linesGradient.length)
     }
 
-    const updateMotionUniforms = (animate: boolean) => {
+    const updateMotion = (animate: boolean) => {
       if (animate && options.interactive) {
         currentMouse.x += (targetMouse.x - currentMouse.x) * options.mouseDamping
         currentMouse.y += (targetMouse.y - currentMouse.y) * options.mouseDamping
@@ -430,9 +470,6 @@ export default function MassageLabFloatingLinesBackground({
         currentParallax.y += (targetParallax.y - currentParallax.y) * options.mouseDamping
       }
 
-      context.uniform2f(resources.uniforms.mouse, currentMouse.x, currentMouse.y)
-      context.uniform1f(resources.uniforms.bendInfluence, currentInfluence)
-      context.uniform2f(resources.uniforms.parallaxOffset, currentParallax.x, currentParallax.y)
     }
 
     const drawFrame = (timestamp: number, animate: boolean) => {
@@ -441,17 +478,40 @@ export default function MassageLabFloatingLinesBackground({
       }
 
       const elapsedSeconds = animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : 0
-      context.viewport(0, 0, canvas.width, canvas.height)
-      context.clearColor(0, 0, 0, 1)
-      context.clear(context.COLOR_BUFFER_BIT)
-      context.useProgram(resources.program)
-      context.bindBuffer(context.ARRAY_BUFFER, resources.positionBuffer)
-      context.enableVertexAttribArray(resources.attributes.position)
-      context.vertexAttribPointer(resources.attributes.position, 2, context.FLOAT, false, 0, 0)
-      context.uniform1f(resources.uniforms.time, elapsedSeconds)
-      context.uniform3f(resources.uniforms.resolution, canvas.width, canvas.height, 1)
-      updateMotionUniforms(animate)
-      context.drawArrays(context.TRIANGLES, 0, 3)
+      updateMotion(animate)
+      let atlasPainted = false
+      if (atlas && atlasGeometrySupported() && animate) {
+        try {
+          atlasPainted = atlas.draw(canvas.width, canvas.height, elapsedSeconds, {
+            mouse: currentMouse,
+            parallax: currentParallax,
+            bendInfluence: currentInfluence,
+          })
+        } catch {
+          atlasPainted = false
+        }
+        if (!atlasPainted) {
+          context.bindFramebuffer(context.FRAMEBUFFER, null)
+          disposeAtlas()
+        }
+      }
+      if (atlasPainted) {
+        if (!container.hasAttribute("data-arc-clock-atlas")) container.dataset.arcClockAtlas = ""
+      } else {
+        context.viewport(0, 0, canvas.width, canvas.height)
+        context.clearColor(0, 0, 0, 1)
+        context.clear(context.COLOR_BUFFER_BIT)
+        context.useProgram(resources.program)
+        context.bindBuffer(context.ARRAY_BUFFER, resources.positionBuffer)
+        context.enableVertexAttribArray(resources.attributes.position)
+        context.vertexAttribPointer(resources.attributes.position, 2, context.FLOAT, false, 0, 0)
+        context.uniform1f(resources.uniforms.time, elapsedSeconds)
+        context.uniform3f(resources.uniforms.resolution, canvas.width, canvas.height, 1)
+        context.uniform2f(resources.uniforms.mouse, currentMouse.x, currentMouse.y)
+        context.uniform1f(resources.uniforms.bendInfluence, currentInfluence)
+        context.uniform2f(resources.uniforms.parallaxOffset, currentParallax.x, currentParallax.y)
+        context.drawArrays(context.TRIANGLES, 0, 3)
+      }
       const shouldContinue = animate && (options.animationSpeed >= 1e-6 || options.interactive || options.parallax)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
@@ -514,6 +574,7 @@ export default function MassageLabFloatingLinesBackground({
       const hasSize = resizeCanvas()
 
       if (!hasSize) {
+        releaseIdleAtlas()
         resizeRetryFrame = window.requestAnimationFrame(render)
         return
       }
@@ -521,9 +582,11 @@ export default function MassageLabFloatingLinesBackground({
       bindStaticUniforms()
       const animate = shouldAnimate()
       shouldRun = animate
+      if (!animate || !atlasGeometrySupported()) releaseIdleAtlas()
       const keepAnimating = drawFrame(performance.now(), animate)
 
       if (keepAnimating) {
+        requestAtlas()
         scheduleFrame()
       }
     }
@@ -568,6 +631,7 @@ export default function MassageLabFloatingLinesBackground({
     resizeObserver.observe(container)
     window.addEventListener("resize", render)
     document.addEventListener("visibilitychange", handleVisibilityChange)
+    if (floatingLinesClockAtlas) document.addEventListener("fullscreenchange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
     if (options.interactive || options.parallax) {
@@ -577,13 +641,16 @@ export default function MassageLabFloatingLinesBackground({
     render()
 
     return () => {
+      mounted = false
       readiness?.release()
+      disposeAtlas()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
+      if (floatingLinesClockAtlas) document.removeEventListener("fullscreenchange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
       window.removeEventListener("pointermove", handlePointerMove)
@@ -597,7 +664,7 @@ export default function MassageLabFloatingLinesBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, reduceMotion])
+  }, [floatingLinesClockAtlas, onRenderReadyChange, options, reduceMotion])
 
   return (
     <div

@@ -1,5 +1,13 @@
 # AtmoShaper Project State
 
+## December 9 Clock renderer acceptance
+
+[PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) remains draft. The corrected Descent Canvas fallback measured 47.49 Chrome compositor presentations per second near the end of a 20-minute landscape test on the Galaxy Note 8 with 96 lines and 96 discs. Clock digits, matched glow phases and context-loss recovery passed for that browser profile.
+
+Updated stock Arc Currant sustained 59.82 native presentations per second near the end of a 20-minute fullscreen browser test on the Moto X Pure Edition. The S22 Ultra's corresponding browser test measured 60.00 compositor presentations per second, and a separate stock fullscreen trial expired at 30.10 seconds with readable digits and retained settings. The original renderer continues to handle custom Arc Currant settings. The compatibility guide separates app installation from browser use below Android 9 and names the measured profiles.
+
+Demanding custom Bubbles on the Note 8 remains open. Experiments that improved short cadence changed the filtered glow in matched frames. The installed S22 Ultra alternate Bubbles profile passed its separate 20-minute hold. [Updated release-gate evidence](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest)
+
 ## December 8 Clock physical acceptance follow-up
 
 The Clock candidate uses optimized renderers for Equalizer, Roaming Sweep, Starlight, and website Descent, plus exact authored-default Bubbles on the website. The Note 8, Moto X Pure Edition, and S22 Ultra results are recorded by renderer, host, and settings. The instanced Descent renderer sustained about 59 presentations/s after 20 minutes on both older web configurations. Its authored Canvas fallback remains below the motion floor on the tested older profiles. The S22 Ultra retest confirmed that installed Bubbles and Arc Currant honor the saved motion setting while the selected scene stays visible. [Clock acceptance audit](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)

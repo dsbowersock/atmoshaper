@@ -65,7 +65,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -716,6 +716,11 @@ export function BackgroundHost(props: BackgroundHostProps) {
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
           starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
           bubblesClockWebGL={websiteClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
+          floatingLinesClockAtlas={
+            websiteClockWebGL && category === "clock" && entry.id === "massage-lab-floating-lines"
+              ? trialEntry ? "trial" : "fullscreen"
+              : undefined
+          }
           descentClockCompositor={
             websiteClockWebGL && category === "clock" && entry.id === "massage-lab-hole" ? "instanced" : undefined
           }
