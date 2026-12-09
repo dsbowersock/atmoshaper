@@ -384,22 +384,47 @@ test("Descent re-arms a failed line raster for the new geometry while paused", a
 for (const settings of ["default", "custom"]) {
   test(`Starlight's cached backdrop preserves the ${settings} scene and moving rays`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.addInitScript(() => {
+      const rayStrokes = new WeakMap<HTMLCanvasElement, number>()
+      const stroke = CanvasRenderingContext2D.prototype.stroke
+      CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...args: [] | [Path2D]) {
+        Reflect.apply(stroke, this, args)
+        // The backdrop only fills or copies pixels. The candidate draws its rays as additive gradients.
+        if (this.globalCompositeOperation === "lighter" && this.strokeStyle instanceof CanvasGradient) {
+          rayStrokes.set(this.canvas, (rayStrokes.get(this.canvas) ?? 0) + 1)
+        }
+      }
+      Object.assign(window, { readStarlightRayStrokes: (canvas: HTMLCanvasElement) => rayStrokes.get(canvas) ?? 0 })
+    })
     let baselineImage = ""
 
     for (const variant of ["baseline", "candidate"]) {
       await page.goto(`${route}?effect=massage-lab-light-speed&variant=${variant}&settings=${settings}`)
       const canvas = page.getByRole("region", { name: `Starlight ${variant}` }).locator("canvas")
-      const readImage = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())
+      const readFrame = () => canvas.evaluate((element: HTMLCanvasElement) => ({
+        image: element.toDataURL(),
+        rays: (window as typeof window & {
+          readStarlightRayStrokes: (canvas: HTMLCanvasElement) => number
+        }).readStarlightRayStrokes(element),
+      }))
 
       await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeGreaterThan(300)
-      const staticImage = await readImage()
+      const still = await readFrame()
 
       if (variant === "baseline") {
-        baselineImage = staticImage
+        baselineImage = still.image
       } else {
-        expect(staticImage === baselineImage).toBe(true)
+        expect(still.image === baselineImage).toBe(true)
         await page.emulateMedia({ reducedMotion: "no-preference" })
-        await expect.poll(async () => (await readImage()) !== baselineImage).toBe(true)
+        let first = still
+        await expect.poll(async () => {
+          first = await readFrame()
+          return first.rays > still.rays && first.image !== still.image
+        }).toBe(true)
+        await expect.poll(async () => {
+          const next = await readFrame()
+          return next.rays > first.rays && next.image !== first.image
+        }).toBe(true)
       }
     }
   })
@@ -548,6 +573,12 @@ test("Roaming Sweep restores elapsed phase after hidden frames and context loss"
     Object.defineProperty(document, "hidden", { configurable: true, value: false })
     document.dispatchEvent(new Event("visibilitychange"))
   })
+  await expect(svg).toHaveCSS("opacity", "0.82")
+  await expect.poll(() => svg.evaluate((element: SVGSVGElement) => element.animationsPaused())).toBe(false)
+  const fallbackTime = await svg.evaluate((element: SVGSVGElement) => element.getCurrentTime())
+  await expect.poll(() => svg.evaluate((element: SVGSVGElement) => element.getCurrentTime()))
+    .toBeGreaterThan(fallbackTime + 0.03)
+  await expect(active).toHaveAttribute("data-active-renderer", "svg")
   await canvas.dispatchEvent("contextrestored")
   await page.clock.resume()
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
@@ -593,17 +624,18 @@ for (const motion of ["reduce", "no-preference"] as const) {
   testWithWebGL(`Starlight handles a GPU error when motion changes to ${motion}`, async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 })
     await page.emulateMedia({ reducedMotion: motion === "reduce" ? "no-preference" : "reduce" })
-    await page.addInitScript(() => {
+    await page.addInitScript(targetMotion => {
       const getError = WebGLRenderingContext.prototype.getError
       WebGLRenderingContext.prototype.getError = function () {
         if (this.canvas instanceof HTMLCanvasElement && this.canvas.hasAttribute("data-starlight-shadows")
-          && document.documentElement.hasAttribute("data-qa-fail-starlight-gl")) {
-          document.documentElement.setAttribute("data-qa-sampled-starlight-error", "")
+          && document.documentElement.hasAttribute("data-qa-fail-starlight-gl")
+          && matchMedia("(prefers-reduced-motion: reduce)").matches === (targetMotion === "reduce")) {
+          document.documentElement.setAttribute("data-qa-sampled-starlight-error", targetMotion)
           return this.INVALID_OPERATION
         }
         return getError.call(this)
       }
-    })
+    }, motion)
     await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-rays`)
     const scene = page.getByRole("region", { name: "Starlight gpu-rays" })
     const active = scene.locator("[data-active-renderer]")
@@ -611,7 +643,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
     await page.evaluate(() => document.documentElement.setAttribute("data-qa-fail-starlight-gl", ""))
     await page.emulateMedia({ reducedMotion: motion })
     await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d", { timeout: 15_000 })
-    await expect(page.locator("html")).toHaveAttribute("data-qa-sampled-starlight-error", "")
+    await expect(page.locator("html")).toHaveAttribute("data-qa-sampled-starlight-error", motion)
     await expect(scene.locator("[data-starlight-shadows]")).toHaveCount(0)
     await page.emulateMedia({ reducedMotion: "reduce" })
     await expect(scene.locator("canvas")).toBeVisible()

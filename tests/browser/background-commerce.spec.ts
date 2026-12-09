@@ -525,58 +525,49 @@ for (const effect of compactStillTrialEffects) {
 }
 
 test("compact Constellations Clock trial resamples its final fullscreen size", async ({ page }) => {
+  test.setTimeout(90_000)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.setViewportSize({ width: 760, height: 640 })
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
-  await page.addInitScript(() => {
-    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
-      configurable: true,
-      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
-    })
-    const createBitmap = window.createImageBitmap
-    const widths: number[] = []
-    let releaseFirst: (() => void) | undefined
-    Object.assign(window, {
-      constellationsTrialSamples: () => widths,
-      releaseConstellationsTrialSample: () => releaseFirst?.(),
-    })
-    window.createImageBitmap = (...args: unknown[]) => {
-      const [image] = args
-      const bitmap = Reflect.apply(createBitmap, window, args) as Promise<ImageBitmap>
-      if (!(image instanceof HTMLCanvasElement) || !image.closest('[data-testid="clock-trial-background"]')) {
-        return bitmap
-      }
-      widths.push(image.width)
-      if (widths.length > 1) return bitmap
-      // Keep a real bitmap from the opening backing size pending during resize.
-      return new Promise<void>(resolve => { releaseFirst = resolve }).then(() => bitmap)
-    }
-  })
+  await installTrialBitmapProbe(page, true, true)
 
   await openClockBackground(page, "/clock?panel=background")
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   await centerPremium(page, "massage-lab-galaxy")
   await panel.getByRole("button", { name: "Unlock Constellations background", exact: true }).click()
   await page.setViewportSize({ width: 320, height: 700 })
+  await pauseClock()
   await page.getByRole("dialog", { name: "Unlock Constellations", exact: true })
     .getByRole("button", { name: "Try fullscreen preview" }).click()
   const preview = page.getByRole("dialog", { name: "Preview Constellations", exact: true })
   const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
   const status = preview.getByRole("status")
-  const widths = () => page.evaluate(() => Reflect.get(window, "constellationsTrialSamples")() as number[])
-  await expect.poll(async () => (await widths()).length).toBe(1)
-  const [openingWidth] = await widths()
-
-  // A queued observer can still draw at the first viewport while the browser
-  // applies the second resize. Wait for the requested compact backing size.
+  const proof = () => trialBitmapProof(page)
+  await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(0)
+  const opening = await proof()
   const finalWidth = 350
-  expect(openingWidth).toBeLessThan(finalWidth)
+  const openingSample = opening.posted.find(sample => sample.id === opening.held)
+  expect(openingSample?.width).toBeLessThan(finalWidth)
+
   await page.setViewportSize({ width: finalWidth, height: 720 })
-  await expect.poll(() => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBe(finalWidth)
+  await pollTrialWithClock(page, () => canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBe(finalWidth)
   await expect(status).toHaveText("Loading preview…")
-  await page.evaluate(() => Reflect.get(window, "releaseConstellationsTrialSample")())
-  await expect.poll(async () => (await widths()).slice(1)).toContain(finalWidth)
-  await expect(status).toHaveText("Still preview")
+
+  // Deliver the old sample through the real worker, keeping the next one held.
+  await page.evaluate(() => Reflect.get(window, "trialBitmapProbe").release(true))
+  await pollTrialWithClock(page, async () => (await proof()).replies.find(reply => reply.id === opening.held)?.visible)
+    .toBe(true)
+  await pollTrialWithClock(page, async () => (await proof()).posted.find(sample => sample.width === finalWidth)?.id)
+    .toBeGreaterThan(opening.held)
+  const resized = await proof()
+  expect(resized.posted.find(sample => sample.id === resized.held)?.width).toBe(finalWidth)
+  expect(resized.replies.map(reply => reply.id)).toEqual([opening.held])
+  await expect(status).toHaveText("Loading preview…")
+
+  await setTrialBitmapHold(page, false)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+  expect((await proof()).replies.find(reply => reply.id === resized.held)?.visible).toBe(true)
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })
@@ -1114,17 +1105,41 @@ webglTrial.describe("Descent website trial recovery", () => {
       })
       const getContext = HTMLCanvasElement.prototype.getContext
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-        if (type === "2d" && !this.isConnected && document.documentElement.hasAttribute("data-qa-deny-wire-layer")) return null
+        const state = document.documentElement.dataset
+        // The detached line raster uses the effect's CSS size, not its DPR.
+        if (type === "2d" && !this.isConnected && this.width === 680 && this.height === 460
+          && state.qaDescentResizeArmed && !state.qaDescentWireDenied) {
+          state.qaDescentWireDenied = "true"
+          return null
+        }
         return Reflect.apply(getContext, this, [type, ...args])
       } as typeof getContext
     })
-    const { preview, status } = await openDescentTrial(page)
-    await page.evaluate(() => document.documentElement.setAttribute("data-qa-deny-wire-layer", ""))
-    await page.setViewportSize({ width: 680, height: 460 })
-    await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
-    await page.evaluate(() => document.documentElement.removeAttribute("data-qa-deny-wire-layer"))
-    await page.setViewportSize({ width: 693, height: 465 })
+    const { preview, status, canvas } = await openDescentTrial(page)
+    // Resize the effect once through its ResizeObserver. A viewport change
+    // could also fire window.resize and repair the raster before the retry.
+    await canvas.evaluate(element => {
+      const trialStatus = element.closest('[role="dialog"]')?.querySelector('[role="status"]')
+      const layer = element.parentElement
+      if (!trialStatus || !layer) throw new Error("Missing Descent trial layer")
+      const state = document.documentElement.dataset
+      const observer = new MutationObserver(() => {
+        if (trialStatus.textContent === "Recovering preview…") {
+          state.qaDescentSawRecovery = "true"
+          observer.disconnect()
+        }
+      })
+      observer.observe(trialStatus, { childList: true, subtree: true, characterData: true })
+      state.qaDescentResizeArmed = "true"
+      layer.style.width = "680px"
+      layer.style.height = "460px"
+    })
+    const html = page.locator("html")
+    await pollTrialWithClock(page, () => html.getAttribute("data-qa-descent-wire-denied")).toBe("true")
+    await pollTrialWithClock(page, () => html.getAttribute("data-qa-descent-saw-recovery")).toBe("true")
     await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    expect(await canvas.evaluate((element: HTMLCanvasElement) =>
+      element.width / Math.min(window.devicePixelRatio || 1, 1.5))).toBe(680)
 
     const untilBeforeExpiry = await page.evaluate(() =>
       Number(document.documentElement.dataset.descentFirstPlayingAt) + 29_000 - Date.now())
@@ -1294,29 +1309,34 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
   await expect(preview).toHaveCount(0)
 })
 
-test("Scanline Clock trial reports a still with system reduced motion during a running timer", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  const pauseClock = await installControlledTrialClock(page)
-  await installGuestFixture(page)
-  await page.addInitScript(() => {
-    localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "system" }))
+for (const { id, label } of [
+  { id: "massage-lab-faulty-terminal", label: "Scanline" },
+  { id: "massage-lab-pixel-liquid", label: "Simulation" },
+]) {
+  test(`${label} Clock trial reports a still with system reduced motion during a running timer`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const pauseClock = await installControlledTrialClock(page)
+    await installGuestFixture(page)
+    await page.addInitScript(() => {
+      localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "system" }))
+    })
+    await openClockBackground(page)
+    const panel = page.getByRole("dialog", { name: "Background", exact: true })
+    await centerPremium(page, id)
+    await panel.getByRole("button", { name: `Unlock ${label} background` }).click()
+    const acquisition = page.getByRole("dialog", { name: `Unlock ${label}`, exact: true })
+    await pauseClock()
+
+    // Carry the running-timer body state into Clock, as the timer route does.
+    await page.evaluate(() => document.body.classList.add("chimer-running"))
+    await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
+    await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
+    await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+    await expect(page.locator("body")).toHaveClass(/\bchimer-running\b/)
   })
-  await openClockBackground(page)
-  const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, "massage-lab-faulty-terminal")
-  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
-  const acquisition = page.getByRole("dialog", { name: "Unlock Scanline", exact: true })
-  await pauseClock()
-
-  // Carry the running-timer body state into Clock, as the timer route does.
-  await page.evaluate(() => document.body.classList.add("chimer-running"))
-  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
-
-  const preview = page.getByRole("dialog", { name: "Preview Scanline", exact: true })
-  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
-  await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
-  await expect(page.locator("body")).toHaveClass(/\bchimer-running\b/)
-})
+}
 
 test("Scanline Clock trial keeps acquisition available without WebGL", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -1466,8 +1486,8 @@ async function installTrialBitmapProbe(
       }
       terminate.call(this)
     }
-    state.release = () => {
-      state.hold = false
+    state.release = (holdNext = false) => {
+      state.hold = holdNext
       for (const sample of pending.values()) sample.send()
     }
   }, {hold, fallbackDialog, measureArcStockColor})
@@ -1979,6 +1999,16 @@ for (const bumpFails of [false, true]) {
     await page.emulateMedia({ reducedMotion: "no-preference" })
     const pauseClock = await installControlledTrialClock(page)
     await installGuestFixture(page)
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const host = document.querySelector('[data-testid="clock-trial-background"][data-background-id="massage-lab-3d-globe"]')
+        if (host?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Preview playing") {
+          document.documentElement.dataset.globeFirstPlayingAt = String(Date.now())
+          observer.disconnect()
+        }
+      })
+      observer.observe(document, { subtree: true, childList: true, characterData: true })
+    })
     await page.route(EARTH_TEXTURE, (route) => route.fulfill({
       contentType: "image/png",
       headers: { "access-control-allow-origin": "*" },
@@ -2015,19 +2045,21 @@ for (const bumpFails of [false, true]) {
       await expect(status).toHaveText("Loading preview…")
     } finally {
       releaseBumpTexture()
-      await page.clock.resume()
     }
 
     if (bumpFails) {
       await page.clock.fastForward(5_200)
-      await expect(status).toHaveText("Live preview unavailable")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Live preview unavailable")
       await expect(preview.getByTestId("clock-trial-background")).toHaveCount(0)
       await preview.getByRole("button", { name: "End preview" }).click()
     } else {
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+      const untilBeforeExpiry = await page.evaluate(() =>
+        Number(document.documentElement.dataset.globeFirstPlayingAt) + 29_750 - Date.now())
+      expect(untilBeforeExpiry).toBeGreaterThan(0)
+      await page.clock.fastForward(untilBeforeExpiry)
       await expect(status).toHaveText("Preview playing")
-      await page.clock.fastForward(23_000)
-      await expect(preview).toBeVisible()
-      await page.clock.fastForward(7_200)
+      await page.clock.fastForward(500)
     }
     await expect(preview).toHaveCount(0)
     await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-moving-gradient")
