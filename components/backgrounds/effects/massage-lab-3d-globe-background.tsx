@@ -428,6 +428,7 @@ export default function MassageLab3DGlobeBackground({
   const style = {
     "--ml-globe-background": resolved.backgroundColor,
   } as CSSProperties
+  const needsOverlay = resolved.viewStyle === "graphic" || resolved.markerEnabled
 
   useEffect(() => {
     const globeCanvas = globeCanvasRef.current
@@ -442,7 +443,7 @@ export default function MassageLab3DGlobeBackground({
     })
     const markerContext = markerCanvas?.getContext("2d")
 
-    if (!globeCanvas || !markerCanvas || !container || !gl || !markerContext) {
+    if (!globeCanvas || !container || !gl || (needsOverlay && !markerContext)) {
       return undefined
     }
 
@@ -567,10 +568,10 @@ export default function MassageLab3DGlobeBackground({
         showWireframe: resolved.showWireframe,
       })
 
-      markerContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
-      markerContext.clearRect(0, 0, width, height)
+      markerContext?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      markerContext?.clearRect(0, 0, width, height)
 
-      if (isGraphicMode && graphicMapPoints.length) {
+      if (markerContext && isGraphicMode && graphicMapPoints.length) {
         drawGraphicMapDots(markerContext, {
           points: graphicMapPoints,
           centerX,
@@ -584,7 +585,7 @@ export default function MassageLab3DGlobeBackground({
         })
       }
 
-      if (resolved.markerEnabled) {
+      if (markerContext && resolved.markerEnabled) {
         drawLocationMarker(markerContext, {
           centerX,
           centerY,
@@ -627,8 +628,10 @@ export default function MassageLab3DGlobeBackground({
       const physicalHeight = Math.ceil(height * pixelRatio)
       globeCanvas.width = physicalWidth
       globeCanvas.height = physicalHeight
-      markerCanvas.width = physicalWidth
-      markerCanvas.height = physicalHeight
+      if (markerCanvas) {
+        markerCanvas.width = physicalWidth
+        markerCanvas.height = physicalHeight
+      }
       renderer.resize(width, height, pixelRatio)
       paintFrame(performance.now(), shouldRun)
       return true
@@ -740,7 +743,7 @@ export default function MassageLab3DGlobeBackground({
       if (hasReportedReady) onRenderReadyChange?.(false)
       renderer.dispose()
     }
-  }, [onRenderReadyChange, resolved, reduceMotion])
+  }, [needsOverlay, onRenderReadyChange, resolved, reduceMotion])
 
   return (
     <div
@@ -750,7 +753,8 @@ export default function MassageLab3DGlobeBackground({
       aria-hidden="true"
     >
       <canvas ref={globeCanvasRef} className={styles.massageLab3dGlobeCanvas} />
-      <canvas ref={markerCanvasRef} className={styles.massageLab3dGlobeMarkerCanvas} />
+      {/* Only mount the overlay when it contributes to the rendered scene. */}
+      {needsOverlay && <canvas ref={markerCanvasRef} className={styles.massageLab3dGlobeMarkerCanvas} />}
     </div>
   )
 }

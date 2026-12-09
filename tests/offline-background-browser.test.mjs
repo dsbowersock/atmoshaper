@@ -306,21 +306,30 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
 
-      // The native Clock saves two foreground colors. The absent background
-      // swatch must preserve Falling Sky's authored backdrop.
+      // Use the native catalog's saved backdrop and head roles. The
+      // unsaved tail stays authored for either backdrop choice.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
-      for (const motion of [true, false]) {
+      for (const { backdrop, head, motion } of [
+        { backdrop: "#050505", head: "#64748B", motion: true },
+        { backdrop: "#050505", head: "#729EF4", motion: false },
+        { backdrop: "#D194C6", head: "#729EF4", motion: true },
+      ]) {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
-        await effectPage.evaluate(motion => window.atmoShowClockEffect("massage-lab-meteors", "#D194C6", "#729EF4", motion), motion)
+        await effectPage.evaluate(({ backdrop, head, motion }) =>
+          window.atmoShowClockEffect("massage-lab-meteors", backdrop, head, motion), { backdrop, head, motion })
         const fallingSky = effectPage.locator('[data-offline-background="massage-lab-meteors"] > *')
-        await expect(fallingSky).toHaveCSS("background-image", /radial-gradient/)
+        if (backdrop === "#050505") {
+          await expect(fallingSky).toHaveCSS("background-image", /radial-gradient/)
+        } else {
+          await expect(fallingSky).toHaveCSS("background-color", "rgb(209, 148, 198)")
+        }
         const meteor = fallingSky.locator("span").first()
-        await expect(meteor).toHaveCSS("background-color", "rgb(209, 148, 198)")
+        await expect(meteor).toHaveCSS("background-color", head === "#64748B" ? "rgb(100, 116, 139)" : "rgb(114, 158, 244)")
         const actual = await meteor.evaluate(element => ({
           tail: getComputedStyle(element, "::before").backgroundImage,
           states: element.getAnimations().map(animation => animation.playState),
         }))
-        assert.match(actual.tail, /114, 158, 244/)
+        assert.match(actual.tail, /100, 116, 139/)
         assert.deepEqual(actual.states, [motion ? "running" : "paused"])
       }
 
@@ -426,11 +435,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }).toContain("ready")
           await expect(effectPage.locator('[data-offline-background="' + id + '"] canvas').first()).toBeVisible()
           await expect.poll(() => effectPage.evaluate(() => window.clockTargetDraws)).toBeGreaterThan(0)
-          await expect.poll(() => effectPage.evaluate(async () => {
-            const initial = window.clockTargetDraws
-            await new Promise(resolve => setTimeout(resolve, 180))
-            return window.clockTargetDraws > initial
-          }), { message: id + " continuing draws follow the saved Motion setting" }).toBe(motion)
+          if (motion) {
+            await expect.poll(() => effectPage.evaluate(async () => {
+              const initial = window.clockTargetDraws
+              await new Promise(resolve => setTimeout(resolve, 180))
+              return window.clockTargetDraws > initial
+            }), { message: id + " keeps drawing with Motion On" }).toBe(true)
+          } else {
+            const continuingDraws = await effectPage.evaluate(async () => {
+              await new Promise(resolve => setTimeout(resolve, 150))
+              const initial = window.clockTargetDraws
+              await new Promise(resolve => setTimeout(resolve, 650))
+              return window.clockTargetDraws - initial
+            })
+            assert.equal(continuingDraws, 0, id + " stays quiet through the full Motion Off interval")
+          }
         }
       }
       await effectPage.setViewportSize(originalViewport)

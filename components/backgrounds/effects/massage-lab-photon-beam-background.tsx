@@ -153,6 +153,7 @@ export default function MassageLabPhotonBeamBackground({
     let viewportHeight = 1
     let pixelRatio = 1
     let lastDrawTimestamp = 0
+    let paintedPhase = 0
     let startTimestamp = performance.now()
     const random = createSeededRandom(0x9c01f0)
     let signals = buildSignals(options, random)
@@ -268,7 +269,8 @@ export default function MassageLabPhotonBeamBackground({
         return
       }
 
-      const elapsedSeconds = animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : 0
+      // Keep stationary signal history on the lanes it was painted with.
+      const elapsedSeconds = animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : paintedPhase
 
       context.save()
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -328,6 +330,7 @@ export default function MassageLabPhotonBeamBackground({
 
       signals.forEach(drawSignal)
       context.restore()
+      paintedPhase = elapsedSeconds
       if (animate || reduceMotion) firstFrame?.painted()
     }
 
@@ -350,6 +353,7 @@ export default function MassageLabPhotonBeamBackground({
       signals = buildSignals(options, random)
       startTimestamp = performance.now()
       lastDrawTimestamp = 0
+      paintedPhase = 0
       drawFrame(performance.now(), shouldRun)
 
       return true

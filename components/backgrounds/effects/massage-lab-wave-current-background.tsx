@@ -229,9 +229,7 @@ export default function MassageLabWaveCurrentBackground({
     if (!resources) {
       return undefined
     }
-    const readiness = onRenderReadyChange
-      ? observeWebGlFirstDraw(context, onRenderReadyChange)
-      : undefined
+    let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
 
     let animationFrame = 0
     let resizeRetryFrame = 0
@@ -268,6 +266,10 @@ export default function MassageLabWaveCurrentBackground({
       context.uniform1f(resources.uniforms.amplitude, (options.waveAmpX / 32.0) * 1.5)
       context.uniform1f(resources.uniforms.noiseFrequency, 0.25)
       context.drawElements(context.TRIANGLES, resources.indexCount, context.UNSIGNED_SHORT, 0)
+      // A hidden mount can be sized before the first observable frame.
+      if (!readiness && onRenderReadyChange && document.visibilityState === "visible") {
+        readiness = observeWebGlFirstDraw(context, onRenderReadyChange)
+      }
       readiness?.drawn(animate ? undefined : redrawStill)
     }
 

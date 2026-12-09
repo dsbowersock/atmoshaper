@@ -350,6 +350,15 @@ test("Descent re-arms a failed line raster for the new geometry while paused", a
   const layer = scene.locator("[data-active-renderer]")
   await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
 
+  const pausedCanvas = layer.locator("canvas").first()
+  const original = await pausedCanvas.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")))
+  const afterDuplicate = await pausedCanvas.evaluate(async (canvas: HTMLCanvasElement) => {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    return canvas.toDataURL()
+  })
+  expect(afterDuplicate).toBe(original)
+
   await readiness.evaluate(element => {
     const observer = new MutationObserver(() => {
       if (element.getAttribute("data-descent-canvas-ready") === "false") {

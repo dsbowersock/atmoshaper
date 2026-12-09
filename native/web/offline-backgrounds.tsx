@@ -30,6 +30,7 @@ const clockRolePaletteIds: ReadonlySet<string> = new Set([
   "massage-lab-glowing-stars",
   "massage-lab-lamp-effect",
   "massage-lab-lightfall",
+  "massage-lab-meteors",
   "massage-lab-photon-beam",
   "massage-lab-pixel-liquid",
   "massage-lab-retro-grid",
@@ -98,8 +99,13 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
         staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
     })
     if (!clockRenderer || entry.id !== "massage-lab-meteors") return resolved
-    // Android saves the meteor head and tail colors. Keep their authored
-    // dark backdrop so a missing background swatch cannot hide the trails.
+    const adapter = backgroundPaletteRegistry[entry.id]
+    const sourceBackdrop = adapter && adapter.status !== "unsupported"
+      ? adapter.roles.find(role => role.id === "background")?.sourceColor
+      : undefined
+    // Source stores the gradient's representative color. Keep its gradient
+    // when the user edits only the saved head role.
+    if (mainColor.toLowerCase() !== sourceBackdrop?.toLowerCase()) return resolved
     return { ...resolved, massageLabMeteors: { ...resolved.massageLabMeteors, paletteMode: "source" as const } }
   }, [entry.id, mainColor, orbColor, reduce, compactViewport, clockRenderer])
   const Effect = loaded?.id === entry.id ? loaded.component : null

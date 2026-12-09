@@ -3048,6 +3048,7 @@ export function MassageLabHoleBackground({
     let canvasWidth = 0
     let canvasHeight = 0
     let reportedReady = false
+    let hasCompleteCanvasFrame = false
     let shouldRun = false
     let animationFrame = 0
     let lastFrameTime: number | undefined
@@ -3660,6 +3661,7 @@ export function MassageLabHoleBackground({
     const reportCanvasReady = (paintedCanvas: boolean) => {
       // Rings and particles alone cannot replace a missing wire raster.
       const ready = Boolean(linesCanvas && paintedCanvas)
+      hasCompleteCanvasFrame = ready
       if (onRenderReadyChange && reportedReady !== ready) {
         reportedReady = ready
         onRenderReadyChange(ready)
@@ -3696,6 +3698,12 @@ export function MassageLabHoleBackground({
       const height = Math.floor(bounds.height)
 
       const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
+      // Redundant window and observer notifications must leave a paused
+      // frame's pixels and simulation state intact.
+      if (!shouldRun && hasCompleteCanvasFrame && nextGeometry === compositorGeometry) {
+        requestLineRetry()
+        return true
+      }
       if (nextGeometry !== compositorGeometry) {
         cancelLineRetry()
         pendingLineSets = undefined

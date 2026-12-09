@@ -576,7 +576,7 @@ for (const blankFrame of [false, true]) {
   test(`Electric Glow Clock trial verifies ${blankFrame ? "blank" : "visible"} pixels in the compiled worker`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 640 })
     await page.emulateMedia({ reducedMotion: "no-preference" })
-    await page.clock.install()
+    const pauseClock = await installControlledTrialClock(page)
     await installGuestFixture(page)
     await page.addInitScript((blank) => {
       const original = WebGLRenderingContext.prototype.drawArrays
@@ -610,6 +610,7 @@ for (const blankFrame of [false, true]) {
     await centerPremium(page, "massage-lab-electric-mist")
     await panel.getByRole("button", { name: "Unlock Electric Glow background", exact: true }).click()
     const acquisition = page.getByRole("dialog", { name: "Unlock Electric Glow", exact: true })
+    await pauseClock()
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
     const preview = page.getByRole("dialog", { name: "Preview Electric Glow", exact: true })
@@ -619,9 +620,10 @@ for (const blankFrame of [false, true]) {
         () => { matched: number; samples: Array<{ url: string; visible: boolean }> }
       return read()
     })
-    await expect.poll(async () => (await probe()).matched).toBeGreaterThan(0)
-    await expect.poll(async () => (await probe()).samples.some(sample => sample.visible === !blankFrame), {
-      timeout: 12_000,
+    await pollTrialWithClock(page, async () => (await probe()).matched).toBeGreaterThan(0)
+    await pollTrialWithClock(page, async () => {
+      const { samples } = await probe()
+      return samples.some(sample => sample.visible === !blankFrame)
     }).toBe(true)
     const { samples } = await probe()
     expect(samples.every(({ url }) => {
@@ -637,7 +639,7 @@ for (const blankFrame of [false, true]) {
       await expect(status).toHaveText("Live preview unavailable")
       await preview.getByRole("button", { name: "End preview" }).click()
     } else {
-      await expect(status).toHaveText("Preview playing")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
       await page.clock.fastForward(31_000)
     }
     await expect(preview).toHaveCount(0)
@@ -1312,6 +1314,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 for (const { id, label } of [
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
+  { id: "massage-lab-meteors", label: "Falling Sky" },
 ]) {
   test(`${label} Clock trial reports a still with system reduced motion during a running timer`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -1333,7 +1336,13 @@ for (const { id, label } of [
 
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
-    await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+    const renderer = preview.getByTestId("clock-trial-background")
+    if (id === "massage-lab-meteors") {
+      await expect(renderer.locator('[style*="--ml-meteors-background"]')).toBeVisible()
+      await expect(renderer.locator('[style*="--ml-meteor-left"]').first()).toHaveCSS("opacity", "0")
+    } else {
+      await expect(renderer.locator("canvas")).toBeVisible()
+    }
     await expect(page.locator("body")).toHaveClass(/\bchimer-running\b/)
   })
 }
