@@ -2958,9 +2958,7 @@ for (const {id,label} of [
 ]) {
   test(`Clock trial starts ${label} with WebGL 2 unavailable`, async ({page}) => {
     test.setTimeout(60_000)
-    await page.emulateMedia({reducedMotion:"no-preference"})
     await page.setViewportSize({width:412,height:742})
-    await installGuestFixture(page)
     await page.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext
       HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
@@ -2968,14 +2966,8 @@ for (const {id,label} of [
         return Reflect.apply(original,this,[kind,...args])
       } as typeof original
     })
-    await openClockBackground(page)
-    const background = page.getByRole("dialog",{name:"Background",exact:true})
-    await centerPremium(page,id)
-    await background.getByRole("button",{name:`Unlock ${label} background`,exact:true}).click()
-    await page.getByRole("dialog",{name:`Unlock ${label}`,exact:true})
-      .getByRole("button",{name:"Try fullscreen preview",exact:true}).click()
-    const preview = page.getByRole("dialog",{name:`Preview ${label}`,exact:true})
-    await expect(preview.getByRole("status")).toHaveText("Preview playing",{timeout:16_000})
+    const preview = await openControlledClockTrial(page, id, label)
+    await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
     await preview.getByRole("button",{name:"End preview",exact:true}).click()
     await expect(preview).toHaveCount(0)

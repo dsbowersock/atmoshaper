@@ -5,10 +5,10 @@ globalThis.addEventListener("message", (event: MessageEvent<{ bitmap: ImageBitma
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
     const reader = canvas.getContext("2d", { willReadFrequently: true })
-    if (reader) {
-      reader.drawImage(bitmap, 0, 0)
-      visible = hasVisibleFrame(reader.getImageData(0, 0, bitmap.width, bitmap.height).data, minimumChannel, minimumAlpha, minimumPixels)
-    }
+    // A missing reader must trigger the worker error handler and renderer fallback.
+    if (!reader) throw new Error("Bitmap reader is unavailable")
+    reader.drawImage(bitmap, 0, 0)
+    visible = hasVisibleFrame(reader.getImageData(0, 0, bitmap.width, bitmap.height).data, minimumChannel, minimumAlpha, minimumPixels)
   } finally {
     bitmap.close()
   }

@@ -62,6 +62,39 @@ describe("patterned renderer readiness handshake", () => {
   })
 })
 
+it("distinguishes an unavailable bitmap reader from an empty frame and releases the bitmap", async t => {
+  const handlers = {}
+  const replies = []
+  let closed = false
+  const globals = {
+    addEventListener: (type, handler) => { handlers[type] = handler },
+    postMessage: value => { replies.push(value) },
+    OffscreenCanvas: class {
+      getContext() { return null }
+    },
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else delete globalThis[key]
+    })
+  }
+
+  await import("../components/backgrounds/effects/observe-webgl-first-draw.worker.ts")
+  const data = {
+    bitmap: { width: 2, height: 2, close() { closed = true } },
+    minimumChannel: 1,
+    minimumAlpha: 1,
+    minimumPixels: 1,
+  }
+
+  assert.throws(() => handlers.message({ data }), /Bitmap reader is unavailable/)
+  assert.equal(closed, true)
+  assert.deepEqual(replies, [])
+})
+
 describe("preview WebGL draw readiness", () => {
   const NO_ERROR = 0
 
