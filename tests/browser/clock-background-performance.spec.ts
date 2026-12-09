@@ -325,6 +325,62 @@ testWithWebGL("Descent keeps painting its wire when a same-size resize cannot re
   await expect(surface).toHaveAttribute("data-descent-resize-probe", "original")
 })
 
+test("Descent re-arms a failed line raster for the new geometry while paused", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        if (type === "2d" && !this.isConnected && this.height === 320 &&
+          (this.width === 460 || this.width === 440)) {
+          const state = document.documentElement.dataset
+          const attempts = Number(state.descentResizeLineAttempts || 0) + 1
+          state.descentResizeLineAttempts = String(attempts)
+          if (this.width === 440 || attempts === 1) return null
+        }
+        return Reflect.apply(getContext, this, [type, ...args])
+      },
+    })
+  })
+  await page.goto(route + "?effect=massage-lab-hole&variant=gpu-instanced&settings=custom")
+  const scene = page.getByRole("region", { name: "Descent gpu-instanced" })
+  const readiness = scene.locator(":scope > [data-descent-canvas-ready]")
+  const layer = scene.locator("[data-active-renderer]")
+  await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
+
+  await readiness.evaluate(element => {
+    const observer = new MutationObserver(() => {
+      if (element.getAttribute("data-descent-canvas-ready") === "false") {
+        element.setAttribute("data-descent-observed-not-ready", "")
+      }
+    })
+    observer.observe(element, { attributes: true, attributeFilter: ["data-descent-canvas-ready"] })
+  })
+  // Change element geometry once without a second window resize event.
+  await layer.evaluate(element => { element.style.width = "460px" })
+  await expect(readiness).toHaveAttribute("data-descent-observed-not-ready", "")
+  await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
+  await expect(page.locator("html")).toHaveAttribute("data-descent-resize-line-attempts", "2")
+
+  await layer.evaluate(element => {
+    delete document.documentElement.dataset.descentResizeLineAttempts
+    element.style.width = "440px"
+  })
+  await expect(page.locator("html")).toHaveAttribute("data-descent-resize-line-attempts", "3")
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }
+  })
+  await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "false")
+  await expect(page.locator("html")).toHaveAttribute("data-descent-resize-line-attempts", "3")
+
+  await layer.evaluate(element => { element.style.width = "420px" })
+  await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
+})
+
 for (const settings of ["default", "custom"]) {
   test(`Starlight's cached backdrop preserves the ${settings} scene and moving rays`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -459,36 +515,41 @@ test("Roaming Sweep Canvas reports loss and recovery separately from its request
 test("Roaming Sweep restores elapsed phase after hidden frames and context loss", async ({ page }) => {
   await page.setViewportSize({ width: 846, height: 412 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  // Keep the initial Canvas handoff and seek at the same clock time.
+  const start = Date.now()
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(start + 60_000)
   await page.goto(`${route}?effect=massage-lab-background-beams&variant=canvas`)
   const scene = page.getByRole("region", { name: "Roaming Sweep canvas" })
   const svg = scene.locator("svg")
   const canvas = scene.locator("[data-roaming-sweep-canvas]")
   const active = scene.locator("[data-active-renderer]")
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
-  await svg.evaluate((element: SVGSVGElement) => {
+  const soughtAt = await svg.evaluate((element: SVGSVGElement) => {
     element.setCurrentTime(12)
+    const soughtAt = performance.now()
     Object.defineProperty(document, "hidden", { configurable: true, value: true })
     document.dispatchEvent(new Event("visibilitychange"))
-    element.setAttribute("data-hidden-at", String(performance.now()))
+    return soughtAt
   })
-  await expect.poll(() => svg.evaluate(element =>
-    performance.now() - Number(element.getAttribute("data-hidden-at")),
-  )).toBeGreaterThan(250)
-  const { elapsed, phase } = await canvas.evaluate(element => {
+  await page.clock.fastForward(300)
+  const { elapsed, phase } = await canvas.evaluate((element, soughtAt) => {
     element.dispatchEvent(new Event("contextlost"))
     const timeline = element.closest("[data-active-renderer]")!.querySelector("svg")!
     return {
-      elapsed: (performance.now() - Number(timeline.getAttribute("data-hidden-at"))) / 1000,
+      elapsed: (performance.now() - soughtAt) / 1000,
       phase: timeline.getCurrentTime(),
     }
-  })
-  expect(phase).toBeGreaterThanOrEqual(12 + elapsed - 0.05)
+  }, soughtAt)
+  expect(elapsed).toBeGreaterThan(0.25)
+  expect(Math.abs(phase - (12 + elapsed))).toBeLessThanOrEqual(0.05)
   await expect(active).toHaveAttribute("data-active-renderer", "svg")
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: false })
     document.dispatchEvent(new Event("visibilitychange"))
   })
   await canvas.dispatchEvent("contextrestored")
+  await page.clock.resume()
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d")
   const widthBefore = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
   await page.setViewportSize({ width: 480, height: 320 })

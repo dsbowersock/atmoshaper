@@ -20,6 +20,7 @@ export function useAmbientMotionPreference(
       ambientMotionMode,
       respectSystemReducedMotion,
     }),
+    systemReducedMotion,
     isResolved: ambientMotionMode === "reduced" || systemReducedMotion !== null,
   }
 }

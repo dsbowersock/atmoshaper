@@ -1294,6 +1294,30 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
   await expect(preview).toHaveCount(0)
 })
 
+test("Scanline Clock trial reports a still with system reduced motion during a running timer", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const pauseClock = await installControlledTrialClock(page)
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "system" }))
+  })
+  await openClockBackground(page)
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  await centerPremium(page, "massage-lab-faulty-terminal")
+  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
+  const acquisition = page.getByRole("dialog", { name: "Unlock Scanline", exact: true })
+  await pauseClock()
+
+  // Carry the running-timer body state into Clock, as the timer route does.
+  await page.evaluate(() => document.body.classList.add("chimer-running"))
+  await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: "Preview Scanline", exact: true })
+  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
+  await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
+  await expect(page.locator("body")).toHaveClass(/\bchimer-running\b/)
+})
+
 test("Scanline Clock trial keeps acquisition available without WebGL", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.clock.install()
@@ -1325,6 +1349,15 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
+  // End preview returns to Clock. Reopen acquisition in the same session to
+  // verify the failed renderer did not disable either purchase entry point.
+  await expect(panel).toHaveCount(0)
+  await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
+  await centerPremium(page, "massage-lab-faulty-terminal")
+  await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
+  await expect(acquisition).toBeVisible()
+  await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
+  await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
 })
 
 async function installControlledTrialClock(page: Page) {
@@ -1459,7 +1492,7 @@ function setTrialBitmapHold(page: Page, hold: boolean) {
   }, hold)
 }
 
-async function openControlledClockTrial(page: Page, id: string, label: string) {
+async function openControlledClockTrial(page: Page, id: string, label: string, beforeLaunch?: () => Promise<void>) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
@@ -1469,6 +1502,7 @@ async function openControlledClockTrial(page: Page, id: string, label: string) {
   await panel.getByRole("button", { name: "Unlock " + label + " background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock " + label, exact: true })
   await pauseClock()
+  await beforeLaunch?.()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   return page.getByRole("dialog", { name: "Preview " + label, exact: true })
 }
@@ -1477,7 +1511,20 @@ function openScanlineTrial(page: Page) {
   return openControlledClockTrial(page, "massage-lab-faulty-terminal", "Scanline")
 }
 
-test("Scanline Clock trial samples a new frame after hidden startup", async ({ page }) => {
+function setTrialDocumentHidden(page: Page, hidden: boolean) {
+  return page.evaluate(hidden => {
+    if (hidden) {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true })
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
+    } else {
+      Reflect.deleteProperty(document, "hidden")
+      Reflect.deleteProperty(document, "visibilityState")
+    }
+    document.dispatchEvent(new Event("visibilitychange"))
+  }, hidden)
+}
+
+test("Scanline Clock trial replaces a sample interrupted by hiding the document", async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 350, height: 420 })
   await installTrialBitmapProbe(page, true)
@@ -1488,11 +1535,7 @@ test("Scanline Clock trial samples a new frame after hidden startup", async ({ p
   const first = (await proof()).held
   const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
   const originalCanvas = await canvas.elementHandle()
-  await page.evaluate(() => {
-    Object.defineProperty(document, "hidden", { configurable: true, value: true })
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
-    document.dispatchEvent(new Event("visibilitychange"))
-  })
+  await setTrialDocumentHidden(page, true)
   // Allow a stale reply to arrive while the document is hidden, well before
   // the normal probe timeout can switch to a different renderer.
   await setTrialBitmapHold(page, false)
@@ -1501,17 +1544,37 @@ test("Scanline Clock trial samples a new frame after hidden startup", async ({ p
     return report.discarded.includes(first) || report.replies.some(sample => sample.id === first)
   }).toBe(true)
   await expect(status).toHaveText("Loading preview…")
-  await page.evaluate(() => {
-    Reflect.deleteProperty(document, "hidden")
-    Reflect.deleteProperty(document, "visibilityState")
-    document.dispatchEvent(new Event("visibilitychange"))
-  })
+  await setTrialDocumentHidden(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   expect((await proof()).replies.some(sample => sample.id > first && sample.visible)).toBe(true)
   expect(await canvas.evaluate((element, original) =>
     element === original && Boolean((element as HTMLCanvasElement).getContext("webgl")), originalCanvas)).toBe(true)
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
+})
+
+test("Scanline Clock trial verifies its original WebGL canvas after hidden startup", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 350, height: 420 })
+  await installTrialBitmapProbe(page)
+  const preview = await openControlledClockTrial(page, "massage-lab-faulty-terminal", "Scanline",
+    () => setTrialDocumentHidden(page, true))
+  const status = preview.getByRole("status")
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  await expect(canvas).toBeVisible()
+  const originalCanvas = await canvas.elementHandle()
+  expect(await canvas.evaluate((element: HTMLCanvasElement) => Boolean(element.getContext("webgl")))).toBe(true)
+
+  // Outlast the first-frame observer's deadline while hidden without reaching
+  // the trial's startup timeout. Showing the page must admit a fresh sample.
+  await page.clock.fastForward(11_250)
+  await expect(status).toHaveText("Loading preview…")
+  expect((await trialBitmapProof(page)).posted).toEqual([])
+  await setTrialDocumentHidden(page, false)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  expect((await trialBitmapProof(page)).replies.some(sample => sample.visible)).toBe(true)
+  expect(await canvas.evaluate((element, original) =>
+    element === original && Boolean((element as HTMLCanvasElement).getContext("webgl")), originalCanvas)).toBe(true)
 })
 
 test("Scanline Clock trial accepts visible glyphs in a dark theme color", async ({ page }) => {

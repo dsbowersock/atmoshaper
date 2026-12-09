@@ -111,6 +111,7 @@ describe("preview WebGL draw readiness", () => {
     let holdReplies = false
     let workerReply
     let reportWorkerFailure
+    let reportBackingChanges
     let nextTimer = 0
     const timers = new Map()
     const attributeRecords = []
@@ -139,6 +140,7 @@ describe("preview WebGL draw readiness", () => {
       OffscreenCanvas: class {},
       HTMLCanvasElement: TestCanvas,
       MutationObserver: class {
+        constructor(callback) { reportBackingChanges = callback }
         observe(target, options) {
           assert.ok(target instanceof TestCanvas)
           assert.deepEqual(options.attributeFilter, ["width", "height"])
@@ -175,6 +177,11 @@ describe("preview WebGL draw readiness", () => {
       },
       paintVisiblePixels() { visible = true },
       recordBackingReset() { attributeRecords.push({ attributeName: "width" }) },
+      deliverBackingRecords() {
+        const records = attributeRecords.splice(0)
+        assert.equal(records.length, 2)
+        reportBackingChanges(records)
+      },
       context: {
         canvas: new TestCanvas(),
         drawingBufferWidth: 900,
@@ -215,7 +222,7 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(frame.receipts[0].options.resizeHeight, 64)
   })
 
-  it("ignores a missed sample and a visible sample delivered after release", async t => {
+  it("closes a bitmap that resolves after release", async t => {
     const frame = useFrameCapture(t)
     const reports = []
     const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
@@ -229,6 +236,20 @@ describe("preview WebGL draw readiness", () => {
     await frame.resolve()
     assert.deepEqual(reports, [])
     assert.deepEqual(frame.disposed, [true, true])
+  })
+
+  it("ignores a visible worker result delivered after release", async t => {
+    const frame = useFrameCapture(t)
+    frame.holdReplies()
+    frame.paintVisiblePixels()
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    observer.drawn()
+    await frame.resolve()
+    assert.deepEqual(frame.disposed, [true])
+    observer.release()
+    frame.releaseReply()
+    assert.deepEqual(reports, [])
   })
 
   it("resamples the final compact frame after a worker result from the opening size", async t => {
@@ -262,7 +283,7 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(frame.receipts.length, 2)
   })
 
-  for (const geometrySource of ["draw submissions", "canvas attributes"]) {
+  for (const geometrySource of ["draw submissions", "queued canvas attributes", "delivered canvas attributes"]) {
     it(`rejects a stale frame after equal-size resize return through ${geometrySource}`, async t => {
       const frame = useFrameCapture(t)
       frame.context.drawingBufferWidth = 300
@@ -279,6 +300,7 @@ describe("preview WebGL draw readiness", () => {
         if (geometrySource === "draw submissions") observer.drawn(redraw)
         else frame.recordBackingReset()
       }
+      if (geometrySource === "delivered canvas attributes") frame.deliverBackingRecords()
       assert.equal(frame.receipts.length, 1)
       frame.releaseReply()
       assert.deepEqual(reports, [])

@@ -1,6 +1,8 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react"
 import { backgroundRegistry, getBackgroundDefinition, userCanUseBackground, type BackgroundAccessSnapshot } from "@/components/backgrounds/backgroundRegistry"
 import { resolveBackgroundEffectProps } from "@/components/backgrounds/resolveBackgroundEffectProps"
+import { backgroundPaletteRegistry } from "@/components/backgrounds/backgroundPaletteRegistry"
+import { resolveBackgroundRoleColors } from "@/lib/background-palette"
 import { PATTERNED_ACTIVE_RENDERER_IDS } from "@/components/backgrounds/backgroundUnderlayPolicy"
 import type { BackgroundEffectProps } from "@/components/backgrounds/effects/css-backgrounds"
 import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-reduced-motion"
@@ -13,6 +15,34 @@ import { OfflineReducedMotion } from "./offline-moving-background"
 import { resolveDnaTwistedCubesBackgroundHostProps } from "@/lib/dna-twisted-cubes-background-host"
 
 const structuredDefaults = resolveDnaTwistedCubesBackgroundHostProps({ settings: {}, category: "clock" })
+
+const clockRolePaletteIds: ReadonlySet<string> = new Set([
+  "massage-lab-aerial-rays",
+  "massage-lab-background-lines",
+  "massage-lab-collision-beams",
+])
+
+/** Home Clock stores the first two renderer roles, in the order used by
+ * projectClockAppearance. Restore the remaining roles from Source. */
+function packagedBackgroundPalette(id: string, firstColor: string, secondColor: string, clockRenderer: boolean) {
+  const palette = { mode: "custom", primaryColor: firstColor, swatches: [firstColor, secondColor] }
+  if (!clockRenderer || !clockRolePaletteIds.has(id)) return { palette }
+
+  const adapter = backgroundPaletteRegistry[id]
+  if (!adapter || adapter.status === "unsupported") return { palette }
+  const sourcePalette = { mode: "source" }
+  const sourceColors = resolveBackgroundRoleColors({ palette: sourcePalette, adapter, mapping: {}, canCustomize: true })
+  const roles = adapter.roles.map(role => role.id)
+  if (palette.swatches.every((color, index) => color.toLowerCase() === sourceColors[roles[index]]?.toLowerCase())) {
+    return { palette: sourcePalette }
+  }
+
+  return {
+    palette: { ...palette, swatches: roles.map((role, index) => palette.swatches[index] ?? sourceColors[role]) },
+    mapping: Object.fromEntries(roles.map((role, index) => [role, index])),
+  }
+}
+
 
 /** A failed effect cannot take the clock/timer with it. A new selection retries. */
 class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => void }, { failed: boolean }> {
@@ -46,7 +76,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const effectProps = useMemo(() => {
     const resolved = resolveBackgroundEffectProps({
       selectedId: entry.id, canCustomize: true,
-      palette: { mode: "custom", primaryColor: mainColor, swatches: [mainColor, orbColor] },
+      ...packagedBackgroundPalette(entry.id, mainColor, orbColor, clockRenderer),
       effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
         staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
     })

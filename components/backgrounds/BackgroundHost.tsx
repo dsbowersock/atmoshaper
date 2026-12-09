@@ -63,6 +63,16 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
   "massage-lab-waves": SMALL_CANVAS_STILL_VIEWPORT_QUERY,
 }
 
+// The route may keep ambient motion on while its timer runs. These renderers
+// still consult the OS preference independently when they draw the trial.
+const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
+  "massage-lab-faulty-terminal",
+  "massage-lab-gradient-blinds",
+  "massage-lab-grid-distortion",
+  "massage-lab-grid-motion",
+  "massage-lab-pixel-snow",
+])
+
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
   keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "simulationClockCellPass"
@@ -238,7 +248,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     ? onDevelopmentPreviewPresentation
     : undefined
   const waitForPreviewMotion = Boolean(trialEntry || developmentPreviewPresentation)
-  const { reducedMotion: ambientReducedMotion, isResolved: motionPreferenceResolved } = useAmbientMotionPreference(
+  const { reducedMotion: ambientReducedMotion, systemReducedMotion, isResolved: motionPreferenceResolved } = useAmbientMotionPreference(
     settings.ambientMotionMode,
     { waitForSystemPreference: waitForPreviewMotion },
   )
@@ -246,6 +256,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
   const compactTrialStillQuery = trialEntry ? CLOCK_TRIAL_COMPACT_STILL_QUERIES[trialEntry.id] ?? null : null
   const compactTrialStill = useMediaQuery(compactTrialStillQuery, null)
   const previewUsesCompactStill = compactTrialStillQuery !== null && compactTrialStill === true
+  const previewUsesSystemStill = Boolean(systemReducedMotion && trialEntry && CLOCK_TRIAL_SYSTEM_STILL_IDS.has(trialEntry.id))
   const previewMotionPending = waitForPreviewMotion && (
     !motionPreferenceResolved || (compactTrialStillQuery !== null && compactTrialStill === null)
   )
@@ -600,7 +611,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
     let secondFrame = 0
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        onPreviewPresentation(reduceMotion || previewUsesCompactStill || entry.motionIntensity === "static"
+        onPreviewPresentation(reduceMotion || previewUsesCompactStill || previewUsesSystemStill || entry.motionIntensity === "static"
           ? "still"
           : canConfirmPresentation ? "playing" : "open")
       })
@@ -609,7 +620,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, previewMotionPending, previewUsesCompactStill])
+  }, [BackgroundComponent, canConfirmPresentation, effectReady, entry.motionIntensity, loadStatus, onClockTrialPresentation, onPreviewPresentation, previewUsesRequestedRenderer, reduceMotion, requiresRendererReadiness, trialEntry, previewMotionPending, previewUsesCompactStill, previewUsesSystemStill])
 
   // Capture both identities so a stale lazy renderer cannot mark a newer
   // background or retry generation ready after it has been replaced.

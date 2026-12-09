@@ -173,11 +173,18 @@ export default function MassageLabPixelLiquidBackground({
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
-      width = Math.max(1, Math.floor(rect.width))
-      height = Math.max(1, Math.floor(rect.height))
-      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
-      const backingWidth = Math.max(1, Math.floor(width * pixelRatio))
-      const backingHeight = Math.max(1, Math.floor(height * pixelRatio))
+      const nextWidth = Math.max(1, Math.floor(rect.width))
+      const nextHeight = Math.max(1, Math.floor(rect.height))
+      const nextRatio = Math.min(window.devicePixelRatio || 1, 1.5)
+      const backingWidth = Math.max(1, Math.floor(nextWidth * nextRatio))
+      const backingHeight = Math.max(1, Math.floor(nextHeight * nextRatio))
+      // A repeated size notification must keep the frozen field and its phase.
+      if ((explicitPause.current || motionQuery.matches) && width === nextWidth && height === nextHeight
+        && pixelRatio === nextRatio && canvas.width === backingWidth && canvas.height === backingHeight) return
+
+      width = nextWidth
+      height = nextHeight
+      pixelRatio = nextRatio
       // Assigning either dimension resets the raster backing, even when the
       // value is identical. Retain the backing on React settings re-renders.
       if (!optedIntoCellPass || canvas.width !== backingWidth || canvas.height !== backingHeight) {

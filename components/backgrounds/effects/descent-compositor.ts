@@ -13,6 +13,8 @@ const GLOW_DURATION_MS = 5600
 // Bound allocation to the measured mobile display sizes before creating GPU resources.
 const MAX_OUTPUT_PIXELS = 4_500_000
 const MAX_ATLAS_PIXELS = 2_000_000
+// The optional Canvas composition can retain four full-frame RGBA surfaces.
+const MAX_CANVAS_FALLBACK_PIXELS = 8_000_000
 
 type Rgb = readonly [number, number, number]
 
@@ -167,16 +169,26 @@ export async function createDescentCanvasGlow(
   bakeOverlays: boolean,
 ): Promise<DescentCanvasGlow | null> {
   if (signal.aborted || !root.width || !root.height || !glow.width || !glow.height) return null
+  const { width, height } = wire
+  // Count the existing wire, new output, and both overlays when the host
+  // flattens them. The cropped glow atlas has its own independent limit.
+  const fullFrameSurfaces = bakeOverlays ? 4 : 2
+  if (!width || !height || width * height * fullFrameSurfaces > MAX_CANVAS_FALLBACK_PIXELS) return null
+
   const atlas = await buildGlowAtlas(root, glow, particleColor, 4096, signal)
   if (!atlas || atlas === "unsupported-size") return null
+  if (signal.aborted || wire.width !== width || wire.height !== height) {
+    atlas.bitmap.close()
+    return null
+  }
 
   const glowCanvas = document.createElement("canvas")
   glowCanvas.width = atlas.width
   glowCanvas.height = atlas.height
   const context = glowCanvas.getContext("2d")
   const canvas = document.createElement("canvas")
-  canvas.width = wire.width
-  canvas.height = wire.height
+  canvas.width = width
+  canvas.height = height
   const output = canvas.getContext("2d", { alpha: false })
   if (!context || !output || !canvas.width || !canvas.height || signal.aborted) {
     atlas.bitmap.close()

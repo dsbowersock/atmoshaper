@@ -127,6 +127,7 @@ export function createCellPass(coverage: CellCoverage) {
         if (nextKey === sizeKey) return colors
         surface.width = width
         surface.height = height
+        if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) return
         gl.viewport(0, 0, width, height)
         gl.uniform2f(uniforms.size, width, height)
         gl.uniform2f(uniforms.grid, cols, rows)

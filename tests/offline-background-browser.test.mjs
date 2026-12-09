@@ -273,6 +273,48 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.deepEqual(actual.states, [motion ? "running" : "paused"])
       }
 
+      // Home Clock stores the first two renderer roles. Verify Source gradients
+      // and the remaining authored colors with both default and edited pairs.
+      const roleCases = [
+        {
+          id: "massage-lab-aerial-rays", source: ["#020617", "#A0D2FF"], backdrop: "--ml-light-rays-background",
+          color: "--ml-light-rays-color", backdropSource: "#020617",
+        },
+        {
+          id: "massage-lab-background-lines", source: ["#050505", "#46A5CA"], backdrop: "--ml-background-lines-background",
+          color: "--ml-background-line-color", backdropSource: /^radial-gradient/, line: true,
+        },
+        {
+          id: "massage-lab-collision-beams", source: ["#050505", "#6366F1"], backdrop: "--ml-collision-background",
+          color: "--ml-collision-beam-color", backdropSource: /^radial-gradient/, accent: "--ml-collision-accent-color",
+        },
+      ]
+      for (const row of roleCases) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        const host = effectPage.locator('[data-offline-background="' + row.id + '"] > *')
+        const colorNode = row.line ? host.locator("path").first() : host
+        const readColor = (node, property) => node.evaluate((element, property) =>
+          getComputedStyle(element).getPropertyValue(property).trim().toLowerCase(), property)
+        await effectPage.evaluate(({ id, source }) => window.atmoShowClockEffect(id, ...source, true), row)
+        await expect(host).toBeVisible()
+        const backdrop = await readColor(host, row.backdrop)
+        if (typeof row.backdropSource === "string") assert.equal(backdrop, row.backdropSource)
+        else assert.match(backdrop, row.backdropSource)
+        assert.equal(await readColor(colorNode, row.color), row.source[1].toLowerCase())
+        if (row.line) {
+          const colors = await host.locator("path").evaluateAll(paths => paths.map(path =>
+            getComputedStyle(path).getPropertyValue("--ml-background-line-color").trim()))
+          assert.ok(new Set(colors).size > 6, "Signal Comets retains its authored color cycle")
+        }
+
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(id => window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", true), row.id)
+        await expect.poll(() => readColor(host, row.backdrop)).toBe("#f083b7")
+        assert.equal(await readColor(colorNode, row.color), "#79e5fa")
+        if (row.line) assert.equal(await readColor(host.locator("path").nth(1), row.color), "#8c2f2f")
+        if (row.accent) assert.equal(await readColor(host, row.accent), "#a855f7")
+      }
+
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
@@ -310,6 +352,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return first !== element.toDataURL()
             })
             assert.equal(changed, motion, "Simulation's visible frame follows native Motion Off")
+            if (!motion) {
+              const unchanged = await canvas.evaluate(async element => {
+                const before = element.toDataURL()
+                await new Promise(resolve => setTimeout(resolve, 450))
+                window.dispatchEvent(new Event("resize"))
+                await new Promise(resolve => requestAnimationFrame(resolve))
+                return before === element.toDataURL()
+              })
+              assert.equal(unchanged, true, "A same-size resize preserves Simulation's paused frame")
+            }
           } else {
             await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
               message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
