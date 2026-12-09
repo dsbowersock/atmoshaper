@@ -410,6 +410,34 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.ok(withStrokes.some((channel, index) => Math.abs(channel - backdropPixels[index]) > 10),
         "Saved Motion Off still paints visible Signal Comets strokes")
 
+      // Match the measured WebView backing without changing the production gate.
+      const cometsViewport = effectPage.viewportSize()
+      await effectPage.setViewportSize({ width: 384, height: 823 })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      const cometsDocument = await effectPage.evaluate(async () => {
+        Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
+        Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
+        const root = document.getElementById("root")
+        root.style.height = "823.46875px"
+        root.style.bottom = "auto"
+        await window.atmoShowClockEffect("massage-lab-background-lines", "#F083B7", "#79E5FA", true, false)
+        return performance.timeOrigin
+      })
+      const liveComets = effectPage.locator('[data-offline-background="massage-lab-background-lines"] > *')
+      const liveCometsCanvas = liveComets.locator("canvas")
+      await expect(liveComets.locator("svg path")).toHaveCount(26)
+      await expect(liveCometsCanvas).toHaveCount(0)
+      await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(true))
+      await expect(liveComets).toHaveAttribute("data-active-renderer", "webgl")
+      await expect(liveCometsCanvas).toHaveAttribute("height", "3088")
+      await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(false))
+      await expect(liveComets.locator("svg")).toBeVisible()
+      await expect(liveCometsCanvas).toHaveCount(0)
+      await expect.poll(() => liveComets.locator("svg").evaluate(svg =>
+        svg.getAnimations({ subtree: true }).filter(track => track.playState === "running").length)).toBe(26)
+      assert.equal(await effectPage.evaluate(() => performance.timeOrigin), cometsDocument)
+      await effectPage.setViewportSize(cometsViewport)
+
       for (const edited of [false, true]) {
         const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
         await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -549,6 +577,45 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.at(-1)?.status)).toBe("failed")
+
+      for (const motion of [true, false]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(motion => {
+          Object.defineProperty(window, "devicePixelRatio", { value: 2 })
+          return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", motion)
+        }, motion)
+        const fallback = shimmer.locator("canvas")
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
+        const readDots = () => fallback.evaluate(canvas => {
+          const context = canvas.getContext("2d")
+          return {
+            scaled: context.getTransform().a === 2,
+            visible: context.getImageData(0, 0, canvas.width, canvas.height).data.some(
+              (value, index) => index % 4 === 3 && value > 0),
+          }
+        })
+        await fallback.evaluate(canvas => {
+          const context = canvas.getContext("2d")
+          let lost = true
+          Object.defineProperty(context, "isContextLost", { value: () => lost })
+          canvas.width = canvas.width + 1
+          canvas.width = canvas.width - 1
+          window.restoreShimmerContext = () => {
+            lost = false
+            canvas.dispatchEvent(new Event("contextrestored"))
+          }
+        })
+        await expect(shimmer).toHaveAttribute("data-active-renderer", motion ? "unavailable" : "canvas-2d")
+        assert.deepEqual(await readDots(), { scaled: false, visible: false })
+        await effectPage.evaluate(() => window.restoreShimmerContext())
+        await expect.poll(readDots).toEqual({ scaled: true, visible: true })
+        const drawsAgain = await fallback.evaluate(async canvas => {
+          const before = canvas.toDataURL()
+          await new Promise(resolve => setTimeout(resolve, 200))
+          return canvas.toDataURL() !== before
+        })
+        assert.equal(drawsAgain, motion, "Restoring Shimmer follows the saved motion setting")
+      }
 
       await effectPage.emulateMedia({ reducedMotion: "reduce" })
       await effectPage.goto(new URL("clock-effect.html", entry).href)

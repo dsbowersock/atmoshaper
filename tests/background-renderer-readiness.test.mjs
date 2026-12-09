@@ -442,6 +442,7 @@ describe("preview WebGL draw readiness", () => {
 describe("WebGL trial pixel sampling", () => {
   function captureTrialSamples(focus, horizontalRange, { width = 1600, attempts = 1 } = {}) {
     const reads = []
+    const offsets = []
     const allocations = []
     let fences = 0
     let nextFrame
@@ -472,7 +473,10 @@ describe("WebGL trial pixel sampling", () => {
       getParameter: () => null,
       bindBuffer: () => {},
       bufferData: (_target, bytes) => allocations.push(bytes),
-      readPixels: (...args) => reads.push(args.slice(0, 4)),
+      readPixels: (x, y, width, height, _format, _type, offset) => {
+        reads.push([x, y, width, height])
+        offsets.push(offset)
+      },
       fenceSync: () => {
         fences++
         return {}
@@ -489,7 +493,7 @@ describe("WebGL trial pixel sampling", () => {
         nextFrame()
         now += 200
       }
-      return { reads, allocations, fences }
+      return { reads, offsets, allocations, fences }
     } finally {
       observer.dispose()
       delete globalThis.document
@@ -500,12 +504,13 @@ describe("WebGL trial pixel sampling", () => {
   }
 
   it("spreads Lightning strips horizontally inside the clipped search range using one pixel buffer and fence", () => {
-    const { reads, allocations, fences } = captureTrialSamples(undefined, [-0.1, 0.625])
+    const { reads, offsets, allocations, fences } = captureTrialSamples(undefined, [-0.1, 0.625])
     assert.deepEqual(reads, [
       [452, 214, 192, 5],
       [226, 397, 192, 5],
       [678, 580, 192, 5],
     ])
+    assert.deepEqual(offsets, [0, 3840, 7680])
     assert.deepEqual(allocations, [11_520])
     assert.equal(fences, 1)
   })

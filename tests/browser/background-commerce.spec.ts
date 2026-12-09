@@ -940,6 +940,46 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
   }
 })
 
+webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing changes", async ({ page }) => {
+  await page.setViewportSize({ width: 846, height: 640 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await installGuestFixture(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "createImageBitmap", { value: undefined })
+    let initialWidth: number | undefined
+    let reads = 0
+    Object.assign(window, { getWaveTrialReads: () => reads })
+    const readPixels = WebGLRenderingContext.prototype.readPixels
+    WebGLRenderingContext.prototype.readPixels = function (...args) {
+      if (!(this.canvas instanceof HTMLCanvasElement)
+        || !this.canvas.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-wave-current"]')) {
+        return readPixels.apply(this, args)
+      }
+      initialWidth ??= this.drawingBufferWidth
+      reads++
+      const destination = args[6]
+      if (this.drawingBufferWidth === initialWidth && destination instanceof Uint8Array) destination.fill(0)
+      else readPixels.apply(this, args)
+    }
+  })
+  await openClockBackground(page)
+  await centerPremium(page, "massage-lab-wave-current")
+  await page.getByRole("button", { name: "Unlock Tidal Glass background" }).click()
+  await page.getByRole("dialog", { name: "Unlock Tidal Glass" })
+    .getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const trial = page.getByRole("dialog", { name: "Preview Tidal Glass" })
+  const status = trial.getByRole("status")
+  const reads = () => page.evaluate(() => (window as Window & { getWaveTrialReads: () => number }).getWaveTrialReads())
+  await expect.poll(reads).toBe(12)
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")))
+  await expect(status).not.toHaveText("Preview playing")
+  expect(await reads()).toBe(12)
+  await page.setViewportSize({ width: 900, height: 670 })
+  await expect(status).toHaveText("Preview playing")
+  await expect.poll(reads).toBeGreaterThan(12)
+})
+
 webglTrial.describe("Starlight Clock trial context recovery", () => {
 
   async function openStarlightTrial(page: Page) {
@@ -1377,6 +1417,7 @@ for (const { id, label } of [
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
   { id: "massage-lab-gradient-animation", label: "Color Drift" },
+  { id: "massage-lab-glowing-stars", label: "Star Lattice" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1402,20 +1443,22 @@ for (const { id, label } of [
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
-    if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation") {
+    if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation"
+      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars") {
       const field = {
         [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
         "massage-lab-background-lines": renderer.locator("svg path").first(),
         "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
+        "massage-lab-glowing-stars": renderer.locator('[class*="glowingStarsStarActive"]').first(),
+        "massage-lab-meteors": renderer.locator('[style*="--ml-meteor-left"]').first(),
       }[id]
       await expect(field).toBeVisible()
       await expect(field).toHaveCSS("animation-name", "none")
+      if (id === "massage-lab-background-lines") await expect(field).toHaveCSS("opacity", "0.78")
+      if (id === "massage-lab-meteors") await expect(field).toHaveCSS("opacity", "1")
       await page.emulateMedia({ reducedMotion: "no-preference" })
       await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
       await expect(field).not.toHaveCSS("animation-name", "none")
-    } else if (id === "massage-lab-meteors") {
-      await expect(renderer.locator('[style*="--ml-meteors-background"]')).toBeVisible()
-      await expect(renderer.locator('[style*="--ml-meteor-left"]').first()).toHaveCSS("opacity", "0")
     } else {
       await expect(renderer.locator("canvas")).toBeVisible()
     }

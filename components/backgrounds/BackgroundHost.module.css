@@ -2935,6 +2935,17 @@
     animation: none;
   }
 
+  .backgroundLinePath {
+    opacity: 0.78;
+    stroke-dasharray: 44 800;
+    stroke-dashoffset: 632;
+  }
+
+  .meteor {
+    top: var(--ml-meteor-still-top);
+    opacity: 1;
+  }
+
   .lampBeam,
   .lampLine {
     opacity: 1;

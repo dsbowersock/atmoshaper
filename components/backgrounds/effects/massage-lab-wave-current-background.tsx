@@ -325,6 +325,11 @@ export default function MassageLabWaveCurrentBackground({
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       const backingWidth = Math.max(1, Math.floor(width * dpr))
       const backingHeight = Math.max(1, Math.floor(height * dpr))
+      if (!hasReportedReady && (canvas.width !== backingWidth || canvas.height !== backingHeight)) {
+        // A new backing surface gets its own bounded set of framebuffer samples.
+        readbackAttempts = 0
+        nextReadbackAt = 0
+      }
       if (canvas.width !== backingWidth) canvas.width = backingWidth
       if (canvas.height !== backingHeight) canvas.height = backingHeight
       canvas.style.width = `${width}px`

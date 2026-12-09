@@ -632,6 +632,23 @@ for (const variant of ["gpu-shadows", "gpu-rays"] as const) {
   })
 }
 
+testWithWebGL("Starlight reports unavailable when both the GPU and Canvas fallback are lost", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${route}?effect=massage-lab-light-speed&variant=gpu-rays`)
+  const scene = page.getByRole("region", { name: "Starlight gpu-rays" })
+  const active = scene.locator("[data-active-renderer]")
+  const shadows = scene.locator("canvas[data-starlight-shadows]")
+  await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
+  await shadows.evaluate((canvas: HTMLCanvasElement) => {
+    const fallback = canvas.previousElementSibling as HTMLCanvasElement
+    Object.defineProperty(fallback.getContext("2d")!, "isContextLost", { value: () => true })
+    canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
+  })
+  await expect(shadows).toHaveCount(0)
+  await expect(active).toHaveAttribute("data-active-renderer", "unavailable")
+})
+
 for (const motion of ["reduce", "no-preference"] as const) {
   testWithWebGL(`Starlight handles a GPU error when motion changes to ${motion}`, async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 })

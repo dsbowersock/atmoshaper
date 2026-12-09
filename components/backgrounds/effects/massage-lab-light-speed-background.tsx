@@ -163,6 +163,11 @@ export default function MassageLabLightSpeedBackground({
     }
 
     const drawParticles = (elapsedSeconds: number, shouldMove: boolean) => {
+      if (!rayRenderer && context.isContextLost?.()) {
+        if (reportRenderer) container.dataset.activeRenderer = "unavailable"
+        return
+      }
+
       const startZ = -options.cylinderLength / 2
       const renderWarpSpeed = options.warpSpeed * MASSAGE_LAB_LIGHT_SPEED_RENDER_SCALE
       const intensityScale = clampRange(options.intensity / 3, 0.18, 1.85)

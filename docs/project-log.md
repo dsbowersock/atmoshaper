@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## 2026-12-09 — Signal Comets integration and Clock review corrections
+
+The Moto X stock browser Signal Comets profile held 50.34 presentations per second near the end of a 20-minute test. The registered S22 Ultra installed alternate profile increased from 23.05 to 56.79 in a matching hold. The selected strokes, glow and animation speed passed matched checks. The native fullscreen bridge recovered the authored motion after graphics context loss. Review corrections keep visible paused strokes and require an actual Shimmer frame before confirming Canvas fallback. The corrected build passed the signed offline catalog suite, and targeted desktop and mobile tests verified Scanline, Color Drift, Electric Storm, and the updated purchase notices.
+
+The Note 8 installed alternate Skybreak profile dropped to 24.59 presentations per second when warm. Its measured limitation is included in the Android guide and checkout. The improvement experiment retained the measured blur appearance in short comparisons and still needs uninterrupted warm verification. PR #262 remains draft with older-device performance, physical follow-ups, and exact review coverage open. [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Release-gate audit](audits/2026-12-08-clock-release-gate-audit.md)
+
+The installed S22 Ultra portrait follow-up completed six Skybreak, Signal Comets, and Firework Dust palette checks. A separate signed fixture confirmed visible, stationary Signal Comets strokes and readable Clock digits with Motion Off. The authored Signal Comets CSS case showed uneven timing in a short callback sample. [S22 Ultra installed evidence](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-installed-visual-follow-up)
+
 ## 2026-12-09 — Descent and Arc Currant physical retests
 
 The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. The updated Descent Canvas fallback then sustained 59.85 Chrome compositor presentations per second on the Galaxy Note 8 and 41.06 on the Moto X. The demanding Note 8 Bubbles profile still needs a renderer that meets its cadence and appearance requirements. The release audit lists the remaining physical, installed, and Android guidance requirements. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Requirement audit](audits/2026-12-08-clock-release-gate-audit.md)

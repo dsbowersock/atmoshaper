@@ -69,6 +69,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-aurora",
   "massage-lab-background-lines",
   "massage-lab-faulty-terminal",
+  "massage-lab-glowing-stars",
   "massage-lab-gradient-animation",
   "massage-lab-gradient-blinds",
   "massage-lab-grid-distortion",

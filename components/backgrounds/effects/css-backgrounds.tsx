@@ -2398,7 +2398,15 @@ export function MassageLabDottedGlowBackground({
       handleResize()
     })
 
+    const handleContextRestored = () => {
+      // Restored contexts start with default drawing state and a blank backing.
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
+      updateAnimationState()
+    }
+
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
@@ -2412,6 +2420,7 @@ export function MassageLabDottedGlowBackground({
       reconcileMotion.current = null
       hideCanvas()
       if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
@@ -2905,6 +2914,7 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors, redu
             style={
               {
                 "--ml-meteor-left": meteor.left,
+                "--ml-meteor-still-top": `${20 + (index * 23) % 60}%`,
                 "--ml-meteor-delay": meteor.delay,
                 "--ml-meteor-duration": meteor.duration,
               } as CSSProperties

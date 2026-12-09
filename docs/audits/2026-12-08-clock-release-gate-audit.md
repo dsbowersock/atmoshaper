@@ -60,7 +60,7 @@ The Note 8 demanding custom Bubbles hold reached 5.56 presentations/s after 20 m
 
 In the follow-up, paused Fluid Infusion renders one step of its own simulation with the selected palette. The saved Motion Off checks now also confirm that an active Clock route cannot restart those renderers. The browser fixture reads a colored frame for paused Electric Storm and Fluid Infusion, then verifies that the frame loops stop.
 
-The production Moto X Clock held Arc Currant at authored settings for 20 minutes and reached 12.80 presentations/s in the ending sample, with 80.64 ms p95 and 83 gaps over 40 ms. The selected scene and animation controls remain intact while this older-device performance gate is open.
+The production Moto X Clock held Arc Currant at authored settings for 20 minutes and reached 12.80 presentations/s in the ending sample, with 80.64 ms p95 and 83 gaps over 40 ms. This was the original baseline. The later stock portrait and landscape Moto X retests passed after the renderer correction. Untested Arc Currant profiles are outside those results.
 
 The isolated APK from `e15052dc` passed nine installed Note 8 Home Clock cases across Electric Storm, Scanline, and Fluid Infusion. The normal and alternate palettes showed motion, the paused captures kept their scenes and showed no background pixel changes in the sampled bands, and the Clock digits remained legible in the inspected captures. The Android debug fixture was removed and foreground, rotation, radio, and display state were restored.
 
@@ -201,6 +201,12 @@ The isolated Note 8 Home Clock mounted all 81 packaged defaults from `154e326b` 
 The same correction build verified Signal Comets, Firework Dust, and Star Lattice with their authored colors, with foreground-only edits, and with edited backdrops. On the Note 8, foreground-only Firework Dust retained its authored gradient and ran for 1,285.53 seconds at 846 × 412 CSS pixels in WebView 119. The ending sample reached 49.68 presentations per second. Its p95 gap was 26.26 ms and its longest was 31.71 ms. All recorded windows stayed within 40 ms. The physical result covers the tested palette and installed landscape profile.
 
 The actual native Backgrounds picker on that build presented all 84 catalog entries while scrolling. Selecting Descent and then cancelling discarded the draft and preserved the saved appearance. The fixture restored the original foreground, display, radios, and rotation.
+
+### S22 Ultra installed visual follow-up
+
+The isolated S22 Ultra app repeated six fullscreen portrait cases at 384 × 823 CSS pixels and DPR 3.75 on WebView 158.0.8127.92. Skybreak, Signal Comets, and Firework Dust mounted with their authored and alternate palettes in the fixture associated with `b5023fbb`. The alternate Signal Comets case used the 1440 × 3088 WebGL backing. In the short callback samples, the other five cases stayed near 16.7 ms at p95, while authored Signal Comets reached 66.7 ms p95 and 100 ms maximum on its CSS path. Those callback samples do not measure sustained compositor presentation.
+
+A separate signed fixture from `cf9706ac` verified readable digits and visible alternate-palette Signal Comets strokes with saved Motion Off. Its 26 authored tracks remained paused. Both rechecks removed their isolated fixtures, restored foreground and rotation, and confirmed unchanged radios. No external origins were attempted.
 
 ### Calibrated Signal Comets renderers
 
