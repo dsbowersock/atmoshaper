@@ -240,7 +240,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
-      for (const id of ["massage-lab-bubble", "massage-lab-floating-lines"]) {
+      for (const id of ["massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning"]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
           await effectPage.evaluate(({ id, motion }) => window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion), { id, motion })
@@ -264,7 +264,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               for (let frame = 0; frame < 8; frame++) await nextFrame()
               return window.clockWebGlDraws - start
             })
-            assert.equal(laterDraws > 0, motion, "Arc Currant paints a still frame when native motion is off")
+            assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
           }
         }
       }

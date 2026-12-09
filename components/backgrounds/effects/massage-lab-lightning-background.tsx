@@ -45,7 +45,13 @@ const vertexShaderSource = `
 `
 
 const fragmentShaderSource = `
+  // The flicker and noise hashes lose their fractional values at mediump on
+  // some mobile GPUs, producing transparent frames instead of the bolt.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+#else
   precision mediump float;
+#endif
 
   uniform vec2 iResolution;
   uniform float iTime;
@@ -130,6 +136,7 @@ export default function MassageLabLightningBackground({
   className,
   massageLabLightning,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hue = massageLabLightning?.hue
@@ -187,7 +194,7 @@ export default function MassageLabLightningBackground({
     let height = 1
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: reducedMotionQuery.matches,
+      prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -276,7 +283,7 @@ export default function MassageLabLightningBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options])
+  }, [onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas
