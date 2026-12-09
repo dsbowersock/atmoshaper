@@ -77,7 +77,7 @@ describe("preview WebGL draw readiness", () => {
     let visible = false
     let holdReplies = false
     let workerReply
-    let reader
+    let reportWorkerFailure
     let nextTimer = 0
     const timers = new Map()
     const attributeRecords = []
@@ -93,7 +93,7 @@ describe("preview WebGL draw readiness", () => {
       },
       performance: { now: () => now },
       Worker: class {
-        constructor() { reader = this }
+        constructor() { reportWorkerFailure = () => this.onerror({ preventDefault() {} }) }
         postMessage({ bitmap, minimumChannel, minimumPixels }, transfer) {
           assert.ok(minimumChannel >= 1 && minimumPixels >= 1)
           assert.deepEqual(transfer, [bitmap])
@@ -122,7 +122,7 @@ describe("preview WebGL draw readiness", () => {
     return {
       receipts,
       disposed,
-      failRead() { reader.onerror({ preventDefault() {} }) },
+      failRead() { reportWorkerFailure() },
       advance(ms) {
         now += ms
         for (const [id, timer] of timers) {
