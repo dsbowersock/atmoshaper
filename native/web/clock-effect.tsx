@@ -7,8 +7,9 @@ import { OfflineBackgroundSurface } from "./offline-backgrounds"
 
 type EffectHost = Window & {
   AtmoShaperClockEffect?: { postMessage: (status: string) => void }
-  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean) => Promise<void>
+  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean, skybreakFullscreen?: boolean) => Promise<void>
   atmoSetSignalCometsFullscreen?: (enabled: boolean) => void
+  atmoSetSkybreakFullscreen?: (enabled: boolean) => void
 }
 
 const host = window as EffectHost
@@ -20,11 +21,17 @@ if (root && channel) {
   let started = false
   let failed = false
   let installedSignalCometsFullscreen = false
+  let installedSkybreakFullscreen = false
   let renderEffect: (() => void) | undefined
   // Native fullscreen can change while receipt verification is still pending.
   host.atmoSetSignalCometsFullscreen = (enabled) => {
     if (typeof enabled !== "boolean" || enabled === installedSignalCometsFullscreen) return
     installedSignalCometsFullscreen = enabled
+    renderEffect?.()
+  }
+  host.atmoSetSkybreakFullscreen = (enabled) => {
+    if (typeof enabled !== "boolean" || enabled === installedSkybreakFullscreen) return
+    installedSkybreakFullscreen = enabled
     renderEffect?.()
   }
   const reportFailure = () => {
@@ -78,10 +85,11 @@ if (root && channel) {
       settle()
     }, 0)
   }, true)
-  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen) => {
+  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen) => {
     if (started) return
     started = true
     installedSignalCometsFullscreen = signalCometsFullscreen === true
+    installedSkybreakFullscreen = skybreakFullscreen === true
     if (!/^[a-z0-9-]{1,100}$/.test(id) || !hexColor.test(primary) || !hexColor.test(secondary) || typeof motion !== "boolean") return reportFailure()
     const selected = getBackgroundDefinition(id)
     if (selected.id !== id || !selected.category.includes("clock") || !selected.component) return reportFailure()
@@ -97,7 +105,7 @@ if (root && channel) {
     const clockRoot = createRoot(root)
     renderEffect = () => clockRoot.render(<OfflineBackgroundSurface selectedId={id} access={access}
       mainColor={primary} orbColor={secondary} motion={motion} clockRenderer
-      installedSignalCometsFullscreen={installedSignalCometsFullscreen}
+      installedSignalCometsFullscreen={installedSignalCometsFullscreen} installedSkybreakFullscreen={installedSkybreakFullscreen}
       onFailed={reportFailure} onReady={reportReady} />)
     renderEffect()
   }

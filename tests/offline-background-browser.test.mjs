@@ -336,6 +336,57 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       // Home Clock stores the first two renderer roles. Verify Source gradients
       // and the remaining authored colors with both default and edited pairs.
+      for (const motion of [true, false]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(motion =>
+          window.atmoShowClockEffect("massage-lab-aerial-rays", "#27113E", "#79E5FA", motion), motion)
+        const skybreak = effectPage.locator('[data-offline-background="massage-lab-aerial-rays"] > *')
+        const rays = skybreak.locator('[style*="--ml-light-rays-left"]')
+        await expect(rays).toHaveCount(7)
+        const ray = rays.first()
+        if (motion) {
+          await expect(ray).not.toHaveCSS("animation-name", "none")
+        } else {
+          await expect(ray).toHaveCSS("animation-name", "none")
+          assert.ok(await ray.evaluate(element => Number(getComputedStyle(element).opacity) > 0))
+          const motionTracks = await skybreak.evaluate(async scene => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            return scene.getAnimations({ subtree: true }).length
+          })
+          assert.equal(motionTracks, 0, "Saved Motion Off paints a still without animation tracks")
+        }
+      }
+
+      const rasterViewport = effectPage.viewportSize()
+      await effectPage.setViewportSize({ width: 846, height: 412 })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
+        Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" })
+        return window.atmoShowClockEffect("massage-lab-aerial-rays", "#27113E", "#79E5FA", true)
+      })
+      const rasterSky = effectPage.locator('[data-offline-background="massage-lab-aerial-rays"] > *')
+      await expect(rasterSky.locator('[style*="--ml-light-rays-left"]')).toHaveCount(7)
+      await expect(rasterSky.locator("canvas")).toHaveCount(0)
+      const rootEpoch = await effectPage.evaluate(() => performance.timeOrigin)
+      await effectPage.evaluate(() => window.atmoSetSkybreakFullscreen(true))
+      await expect(rasterSky).toHaveAttribute("data-skybreak-clock-raster", "")
+      await expect(rasterSky.locator("canvas")).toHaveCount(7)
+      await effectPage.evaluate(() => window.atmoSetSkybreakFullscreen(false))
+      await expect(rasterSky.locator("canvas")).toHaveCount(0)
+      await effectPage.evaluate(() => window.atmoSetSkybreakFullscreen(true))
+      await expect(rasterSky.locator("canvas")).toHaveCount(7)
+      await effectPage.setViewportSize({ width: 847, height: 412 })
+      await expect(rasterSky.locator("canvas")).toHaveCount(0)
+      await expect(rasterSky.locator('[style*="--ml-light-rays-left"]').first()).not.toHaveCSS("filter", "none")
+      await effectPage.setViewportSize({ width: 846, height: 412 })
+      await expect(rasterSky.locator("canvas")).toHaveCount(7)
+      assert.equal(await effectPage.evaluate(() => performance.timeOrigin), rootEpoch)
+      await rasterSky.locator("canvas").first().evaluate(canvas => canvas.dispatchEvent(new Event("contextlost")))
+      await expect(rasterSky.locator("canvas")).toHaveCount(0)
+      await expect(rasterSky.locator('[style*="--ml-light-rays-left"]').first()).not.toHaveCSS("animation-name", "none")
+      await effectPage.setViewportSize(rasterViewport)
+
       const roleCases = [
         {
           id: "massage-lab-aerial-rays", source: ["#020617", "#A0D2FF"], backdrop: "--ml-light-rays-background",

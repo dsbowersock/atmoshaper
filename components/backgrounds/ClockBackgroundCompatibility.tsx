@@ -88,7 +88,7 @@ export function ClockAndroidCompatibilityGuide() {
             <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape on that Moto X with 96 lines and 96 discs.</dd>
           </div>
         </dl>
-        <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview when available.</p>
+        <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview in your browser when available. The installed Clock can behave differently.</p>
         <ul aria-label="Observed Android limitations" className="grid list-disc gap-1 pl-4">
           {observedAndroidLimitations.map(({ id, text }) => <li key={id}>{text}</li>)}
         </ul>
@@ -126,7 +126,7 @@ export function ClockBackgroundPurchaseNotice({
         </section>
       )}
       {canTry && (
-        <p className="text-xs text-muted-foreground">Sustained motion varies by background, settings, and device. When available, try a fullscreen preview on the device you plan to use.</p>
+        <p className="text-xs text-muted-foreground">Sustained motion varies by background, settings, and device. When available, try a fullscreen preview in your browser on the device you plan to use. The installed Clock can behave differently.</p>
       )}
       {fallbackLabels.length > 0 && (
         <p className="text-xs text-muted-foreground">

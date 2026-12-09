@@ -66,6 +66,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 // The route may keep ambient motion on while its timer runs. These renderers
 // still consult the OS preference independently when they draw the trial.
 const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
+  "massage-lab-aerial-rays",
   "massage-lab-aurora",
   "massage-lab-background-lines",
   "massage-lab-faulty-terminal",
@@ -81,7 +82,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "signalCometsClockWebGL" | "simulationClockCellPass"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot

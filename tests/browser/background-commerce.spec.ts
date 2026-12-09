@@ -747,7 +747,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText(/Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second/)).toBeVisible()
   await expect(page.getByText("Android 16 app tests", { exact: true })).toBeVisible()
   await expect(page.getByText(/Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 frames per second/)).toContainText("Bubbles with alternate colors averaged 58 frames per second")
-  await expect(page.getByText(/For other devices, Android versions, or settings, try a fullscreen preview/)).toBeVisible()
+  await expect(page.getByText(/For other devices, Android versions, or settings, try a fullscreen preview in your browser/)).toContainText("The installed Clock can behave differently.")
   await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 frames per second/)).toContainText("with 96 lines and 96 discs")
   await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 frames per second/)).toContainText("on that Moto X with 96 lines and 96 discs")
   await guide.focus()
@@ -943,43 +943,65 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
 webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing changes", async ({ page }) => {
   await page.setViewportSize({ width: 846, height: 640 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, "createImageBitmap", { value: undefined })
-    let initialWidth: number | undefined
-    let reads = 0
-    Object.assign(window, { getWaveTrialReads: () => reads })
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Use the trial dialog fallback")),
+    })
+    const readsByBacking: Record<string, number> = {}
+    let backing = ""
+    let blockedBacking: string | undefined
+    Object.assign(window, {
+      getWaveTrialReads: () => ({ backing, reads: readsByBacking[backing] ?? 0 }),
+      allowResizedWaveTrialReads: () => { blockedBacking = backing },
+    })
     const readPixels = WebGLRenderingContext.prototype.readPixels
     WebGLRenderingContext.prototype.readPixels = function (...args) {
       if (!(this.canvas instanceof HTMLCanvasElement)
         || !this.canvas.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-wave-current"]')) {
         return readPixels.apply(this, args)
       }
-      initialWidth ??= this.drawingBufferWidth
-      reads++
+      backing = `${this.drawingBufferWidth}x${this.drawingBufferHeight}`
+      readsByBacking[backing] = (readsByBacking[backing] ?? 0) + 1
       const destination = args[6]
-      if (this.drawingBufferWidth === initialWidth && destination instanceof Uint8Array) destination.fill(0)
+      if ((!blockedBacking || backing === blockedBacking) && destination instanceof Uint8Array) destination.fill(0)
       else readPixels.apply(this, args)
     }
   })
   await openClockBackground(page)
   await centerPremium(page, "massage-lab-wave-current")
   await page.getByRole("button", { name: "Unlock Tidal Glass background" }).click()
+  await pauseClock()
   await page.getByRole("dialog", { name: "Unlock Tidal Glass" })
     .getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const trial = page.getByRole("dialog", { name: "Preview Tidal Glass" })
   const status = trial.getByRole("status")
-  const reads = () => page.evaluate(() => (
-    window as Window & { getWaveTrialReads?: () => number }
-  ).getWaveTrialReads?.() ?? 0)
-  await expect.poll(reads).toBe(12)
+  const probe = () => page.evaluate(() => (
+    window as Window & { getWaveTrialReads?: () => { backing: string; reads: number } }
+  ).getWaveTrialReads?.() ?? { backing: "", reads: 0 })
+  await pollTrialWithClock(page, async () => (await probe()).reads).toBe(12)
+  const initial = await probe()
+  const canvas = await trial.getByTestId("clock-trial-background").locator("canvas").elementHandle()
   await page.evaluate(() => window.dispatchEvent(new Event("resize")))
+  await page.clock.runFor(700)
   await expect(status).not.toHaveText("Preview playing")
-  expect(await reads()).toBe(12)
+  expect(await probe()).toEqual(initial)
+  await page.evaluate(() => {
+    const allow = (window as Window & { allowResizedWaveTrialReads?: () => void }).allowResizedWaveTrialReads
+    if (!allow) throw new Error("The Tidal Glass pixel probe was not installed")
+    allow()
+  })
   await page.setViewportSize({ width: 900, height: 670 })
-  await expect(status).toHaveText("Preview playing")
-  await expect.poll(reads).toBeGreaterThan(12)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  const resized = await probe()
+  expect(resized.backing).not.toBe(initial.backing)
+  expect(resized.reads).toBeGreaterThan(0)
+  if (!canvas) throw new Error("The original Tidal Glass canvas did not mount")
+  expect(await canvas.evaluate(node => node.isConnected)).toBe(true)
 })
 
 webglTrial.describe("Starlight Clock trial context recovery", () => {
@@ -1416,6 +1438,7 @@ test("reduced-motion Ripple Grid trial stays unavailable without starting its de
 })
 
 for (const { id, label } of [
+  { id: "massage-lab-aerial-rays", label: "Skybreak" },
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
   { id: "massage-lab-gradient-animation", label: "Color Drift" },
@@ -1446,8 +1469,9 @@ for (const { id, label } of [
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
     if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation"
-      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars") {
+      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars" || id === "massage-lab-aerial-rays") {
       const field = {
+        "massage-lab-aerial-rays": renderer.locator('[style*="--ml-light-rays-left"]').first(),
         [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
         "massage-lab-background-lines": renderer.locator("svg path").first(),
         "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
@@ -2294,7 +2318,7 @@ test("signed-in Clock trial exits native fullscreen without changing access or c
 
   const acquisition = page.getByRole("dialog", { name: `Unlock ${AURORA_NAME}` })
   await expect(acquisition).toContainText("2 credits available.")
-  await expect(acquisition.getByText(/Sustained motion varies by background, settings, and device/)).toBeVisible()
+  await expect(acquisition.getByText(/Sustained motion varies by background, settings, and device/)).toContainText("try a fullscreen preview in your browser")
   await expect(acquisition.getByText(/repeatedly stalled/)).toHaveCount(0)
   await acquisition.getByRole("button", { name: "Use free credit" }).click()
   const credit = page.getByRole("dialog", { name: `Keep ${AURORA_NAME} permanently` })
@@ -3391,7 +3415,13 @@ for (const {id,label} of [
       } as typeof original
     })
     const preview = await openControlledClockTrial(page, id, label)
-    await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+    const status = preview.getByRole("status")
+    // Let software WebGL paint once per clock step. Replaying every queued
+    // animation callback can exhaust runner time before the authored reveal.
+    await expect.poll(async () => {
+      await page.clock.fastForward(250)
+      return status.textContent()
+    }, { intervals: [100], timeout: 25_000 }).toBe("Preview playing")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
     await preview.getByRole("button",{name:"End preview",exact:true}).click()
     await expect(preview).toHaveCount(0)

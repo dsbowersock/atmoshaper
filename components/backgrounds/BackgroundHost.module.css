@@ -1136,6 +1136,18 @@
   }
 }
 
+/* Retain the live ray parent and its screen blend after its texture is ready. */
+.massageLabAerialRaysBackground[data-skybreak-clock-raster] .massageLabAerialRaysRay {
+  background: none;
+  filter: none;
+}
+
+/* Use the authored still for the packaged Clock's saved Motion Off setting. */
+.massageLabAerialRaysBackground[data-background-motion="paused"] .massageLabAerialRaysRay {
+  animation: none;
+  opacity: var(--ml-light-rays-static-opacity, 0.32);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .massageLabAerialRaysRay {
     animation: none;

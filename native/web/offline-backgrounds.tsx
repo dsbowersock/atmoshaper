@@ -70,9 +70,9 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
-  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean
+  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -133,6 +133,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   }, [Effect, onReady, requiresFirstDraw])
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
     {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL}
+      skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
       dottedGlowClockWebGL={clockRenderer && entry.id === "massage-lab-dotted-glow"}

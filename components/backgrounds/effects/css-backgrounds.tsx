@@ -151,6 +151,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   floatingLinesClockAtlas?: "fullscreen" | "trial"
   /** An owned Clock host may opt into one measured Signal Comets profile. */
   signalCometsClockWebGL?: SignalCometsClockProfile
+  /** Allows the ray cache only in the calibrated installed fullscreen Clock. */
+  skybreakClockRaster?: boolean
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */

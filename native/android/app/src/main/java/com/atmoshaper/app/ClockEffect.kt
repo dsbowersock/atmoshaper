@@ -33,6 +33,7 @@ private const val effectBase = "$effectOrigin/assets/core/"
 private const val effectPage = "${effectBase}clock-effect.html"
 private const val effectChannel = "AtmoShaperClockEffect"
 private const val signalCometsId = "massage-lab-background-lines"
+private const val skybreakId = "massage-lab-aerial-rays"
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -74,11 +75,13 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && id == signalCometsId) {
-                    view.updateSignalCometsFullscreen(
-                        fullscreen && style.motion && Build.MODEL == "SM-S908U1" &&
-                            Build.MANUFACTURER.equals("samsung", ignoreCase = true),
-                    )
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId)) {
+                    val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+                    when (id) {
+                        signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
+                        skybreakId -> view.updateSkybreakFullscreen(enabled && Build.MODEL == "SM-N950U1")
+                        else -> Unit
+                    }
                 }
             },
         )
@@ -90,6 +93,8 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         private set
     var signalCometsFullscreen = false
         private set
+    var skybreakFullscreen = false
+        private set
 
     /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
     fun updateSignalCometsFullscreen(enabled: Boolean) {
@@ -97,6 +102,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         signalCometsFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetSignalCometsFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** The measured Note 8 profile uses the authored renderer outside fullscreen. */
+    fun updateSkybreakFullscreen(enabled: Boolean) {
+        if (released || enabled == skybreakFullscreen) return
+        skybreakFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetSkybreakFullscreen?.($enabled)", null)
         }
     }
 
@@ -181,9 +195,11 @@ private fun configureClockEffectView(
         override fun onPageFinished(view: WebView, url: String) {
             if (url != effectPage || view.url != effectPage) return
             val arguments = listOf(id, style.firstColor, style.secondColor).joinToString(",") { JSONObject.quote(it) }
-            val signalCometsFullscreen = (view as? DecorativeClockWebView)?.signalCometsFullscreen == true
+            val clock = view as? DecorativeClockWebView
+            val signalCometsFullscreen = clock?.signalCometsFullscreen == true
+            val skybreakFullscreen = clock?.skybreakFullscreen == true
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen)",
                 null,
             )
         }
