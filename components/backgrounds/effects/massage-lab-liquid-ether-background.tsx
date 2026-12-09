@@ -282,6 +282,7 @@ export default function MassageLabLiquidEtherBackground({
   className,
   massageLabLiquidEther,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -648,7 +649,7 @@ export default function MassageLabLiquidEtherBackground({
 
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
-        prefersReducedMotion: reducedMotionQuery.matches,
+        prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -704,7 +705,7 @@ export default function MassageLabLiquidEtherBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, palette])
+  }, [onRenderReadyChange, options, palette, reduceMotion])
 
   return (
     <div

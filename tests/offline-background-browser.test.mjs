@@ -208,10 +208,27 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.addInitScript(() => {
         window.clockEffectStatuses = []
         window.clockWebGlDraws = 0
+        window.clockHasStillBolt = false
         const drawArrays = WebGLRenderingContext.prototype.drawArrays
         WebGLRenderingContext.prototype.drawArrays = function (...args) {
           window.clockWebGlDraws += 1
           drawArrays.apply(this, args)
+          if (!window.clockCheckStillBolt || window.clockHasStillBolt
+            || !this.canvas.closest('[data-offline-background="massage-lab-lightning"]')) return
+          // Read the WebGL 1 default framebuffer while the initial draw is present.
+          const width = this.drawingBufferWidth
+          const height = this.drawingBufferHeight
+          if (!width || !height) return
+          const row = new Uint8Array(width * 4)
+          for (const y of [0.25, 0.5, 0.75]) {
+            this.readPixels(0, Math.floor(height * y), width, 1, this.RGBA, this.UNSIGNED_BYTE, row)
+            for (let index = 0; index < row.length; index += 4) {
+              if (row[index + 2] > 12 && row[index + 3] > 12) {
+                window.clockHasStillBolt = true
+                return
+              }
+            }
+          }
         }
         window.AtmoShaperClockEffect = { postMessage: status => {
           const renderer = document.querySelector("[data-active-renderer]")?.dataset.activeRenderer
@@ -240,10 +257,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
-      for (const id of ["massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning"]) {
+      for (const id of [
+        "massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning",
+        "massage-lab-faulty-terminal", "massage-lab-liquid-ether",
+      ]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
-          await effectPage.evaluate(({ id, motion }) => window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion), { id, motion })
+          await effectPage.evaluate(({ id, motion }) => {
+            window.clockCheckStillBolt = id === "massage-lab-lightning" && !motion
+            return window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion)
+          }, { id, motion })
           await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
             message: `The packaged Clock reports ${id} ready with motion ${motion ? "on" : "off"}`,
             // Match PackagedClockEffect's startup budget on software-rendered CI runners.
@@ -254,7 +277,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
             assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")
           } else {
-            await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws)).toBeGreaterThan(0)
+            // Fluid Infusion can retain its static underlay before the first simulation step.
+            if (motion || id !== "massage-lab-liquid-ether") {
+              await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
+                message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
+              }).toBeGreaterThan(0)
+            }
             const laterDraws = await effectPage.evaluate(async () => {
               const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
               // Wait for initial layout before counting the continuing frames.
@@ -265,6 +293,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return window.clockWebGlDraws - start
             })
             assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
+            if (id === "massage-lab-lightning" && !motion) {
+              assert.equal(await effectPage.evaluate(() => window.clockHasStillBolt), true,
+                "Paused Electric Storm keeps a visible bolt")
+            }
           }
         }
       }

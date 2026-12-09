@@ -273,6 +273,7 @@ export default function MassageLabFaultyTerminalBackground({
   className,
   massageLabFaultyTerminal,
   onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
@@ -328,7 +329,7 @@ export default function MassageLabFaultyTerminalBackground({
     let frozenTime = 0
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: reducedMotionQuery.matches,
+      prefersReducedMotion: reduceMotion || reducedMotionQuery.matches,
       compactViewport: compactViewportQuery.matches,
       allowCompactViewport: true,
       documentHidden: document.visibilityState !== "visible",
@@ -452,7 +453,7 @@ export default function MassageLabFaultyTerminalBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options])
+  }, [onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas

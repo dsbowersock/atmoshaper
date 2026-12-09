@@ -231,10 +231,13 @@ export default function MassageLabLightningBackground({
         return
       }
 
-      const time = animate ? (timestamp - startTime) / 1000 : 0
+      // The shader's zero phase is transparent. A saved pause holds a
+      // visible phase at any nonzero speed, without qualifying as a live trial.
+      const stillTime = reduceMotion && options.speed > 1e-6 ? 1 / options.speed : 0
+      const time = animate ? (timestamp - startTime) / 1000 : stillTime
       renderLightning(gl, resources, width, height, time, options)
 
-      if (trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
+      if (animate && trialGl && onRenderReadyChange && time > 0 && options.speed > 0) {
         if (!trialObserver) {
           // The shader scales x by the aspect ratio before adding xOffset
           // and a noise displacement between -1 and 1.
