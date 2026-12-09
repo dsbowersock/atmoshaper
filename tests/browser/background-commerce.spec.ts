@@ -970,7 +970,9 @@ webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing 
 
   const trial = page.getByRole("dialog", { name: "Preview Tidal Glass" })
   const status = trial.getByRole("status")
-  const reads = () => page.evaluate(() => (window as Window & { getWaveTrialReads: () => number }).getWaveTrialReads())
+  const reads = () => page.evaluate(() => (
+    window as Window & { getWaveTrialReads?: () => number }
+  ).getWaveTrialReads?.() ?? 0)
   await expect.poll(reads).toBe(12)
   await page.evaluate(() => window.dispatchEvent(new Event("resize")))
   await expect(status).not.toHaveText("Preview playing")
