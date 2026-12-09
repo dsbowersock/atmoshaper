@@ -278,7 +278,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
       for (const id of [
         "massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning",
-        "massage-lab-faulty-terminal", "massage-lab-liquid-ether",
+        "massage-lab-faulty-terminal", "massage-lab-liquid-ether", "massage-lab-pixel-liquid",
       ]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -298,6 +298,18 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           if (id === "massage-lab-bubble") {
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
             assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")
+          } else if (id === "massage-lab-pixel-liquid") {
+            const canvas = surface.locator("canvas")
+            await expect(canvas).toBeVisible()
+            const changed = await canvas.evaluate(async element => {
+              const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+              await nextFrame()
+              await nextFrame()
+              const first = element.toDataURL()
+              for (let frame = 0; frame < 8; frame++) await nextFrame()
+              return first !== element.toDataURL()
+            })
+            assert.equal(changed, motion, "Simulation's visible frame follows native Motion Off")
           } else {
             await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
               message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,

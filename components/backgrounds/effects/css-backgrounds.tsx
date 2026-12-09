@@ -233,6 +233,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   lamp?: LampSectionOptions
   vortex?: VortexBackgroundOptions
   wavy?: WavyBackgroundOptions
+  /** Allows a packaged Clock profile to test the actual Canvas coverage before optional GPU drawing. */
+  simulationClockCellPass?: boolean
   pixelLiquid?: PixelLiquidOptions
   tileGrid?: TileGridOptions
   hexGrid?: HexGridOptions

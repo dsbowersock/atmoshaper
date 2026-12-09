@@ -65,7 +65,7 @@ const CLOCK_TRIAL_COMPACT_STILL_QUERIES: Partial<Record<BackgroundId, string>> =
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "simulationClockCellPass"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
