@@ -10,7 +10,7 @@ import {
 } from "@/lib/static-gradient-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
-import type { DescentCompositor, DescentCompositorMode } from "./descent-compositor"
+import type { DescentCanvasGlow, DescentCompositor, DescentCompositorMode } from "./descent-compositor"
 import type { DescentWireScene } from "./descent-instanced-wire"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
@@ -3017,6 +3017,9 @@ export function MassageLabHoleBackground({
     let lastFrameTime: number | undefined
     let particleFrameFraction = 0
     let resizeRetryFrame = 0
+    let fallbackGlow: DescentCanvasGlow | null = null
+    let fallbackGlowRequest: AbortController | null = null
+    let failedGlowGeometry: string | undefined
     let compositor: DescentCompositor | null = null
     let compositorRequest: AbortController | null = null
     let compositorAnimation: Animation | undefined
@@ -3237,23 +3240,131 @@ export function MassageLabHoleBackground({
       }
     }
 
-    const drawParticles = () => {
-      context.save()
-      context.clip(clipPath)
+    type ParticleLayer = {
+      canvas: HTMLCanvasElement
+      context: CanvasRenderingContext2D
+      image: ImageData
+      pixels: Uint32Array
+    }
+    let particleLayer: ParticleLayer | undefined
+    let rejectedParticleSize: string | undefined
+    // RGBA bytes are packed as one 32-bit word per pixel on little-endian browsers.
+    const littleEndianPixels = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1
+    const particleRgb = particleColor[0] | (particleColor[1] << 8) | (particleColor[2] << 16)
 
+    const disposeParticleLayer = () => {
+      if (!particleLayer) return
+      particleLayer.canvas.width = particleLayer.canvas.height = 0
+      particleLayer = undefined
+    }
+
+    const getParticleLayer = (width: number, height: number) => {
+      // Bound the backing canvas and its equally sized RGBA upload together.
+      const maxParticlePixels = 1_000_000
+      if (width <= 0 || height <= 0 || width * height > maxParticlePixels) {
+        disposeParticleLayer()
+        return
+      }
+      const size = `${width}:${height}`
+      if (rejectedParticleSize === size) return
+      if (particleLayer?.image.width === width && particleLayer.image.height === height) return particleLayer
+      disposeParticleLayer()
+      rejectedParticleSize = undefined
+      const surface = document.createElement("canvas")
+      try {
+        surface.width = width
+        surface.height = height
+        const painter = surface.getContext("2d")
+        if (!painter) throw new Error("Descent particle layer unavailable")
+        const image = painter.createImageData(width, height)
+        particleLayer = { canvas: surface, context: painter, image, pixels: new Uint32Array(image.data.buffer) }
+        return particleLayer
+      } catch {
+        rejectedParticleSize = size
+        surface.width = surface.height = 0
+      }
+    }
+
+    const paintParticles = (cropLeft: number, layer?: ParticleLayer) => {
       for (const particle of particles) {
-        context.fillStyle = particle.color
-        context.beginPath()
         // Interpolate within the reference tick for high-refresh displays.
         const fraction = particle.y < particle.vy ? 0 : particleFrameFraction
         const distance = fraction * particle.vy
         const nextX = particle.sx + particle.dx * (1 - particle.y / particleArea.h)
         const x = tweenValue(particle.x, nextX, fraction)
-        context.rect(x, particle.y - distance, particle.radius, particle.radius)
-        context.fill()
+        const y = particle.y - distance
+        if (!layer) {
+          context.fillStyle = particle.color
+          context.beginPath()
+          context.rect(x, y, particle.radius, particle.radius)
+          context.fill()
+          continue
+        }
+
+        const x0 = x * pixelRatio - cropLeft
+        const y0 = y * pixelRatio
+        const x1 = x0 + particle.radius * pixelRatio
+        const y1 = y0 + particle.radius * pixelRatio
+        const { width, height } = layer.image
+        const right = Math.min(width, Math.ceil(x1))
+        const bottom = Math.min(height, Math.ceil(y1))
+        // Each rectangle's fractional pixel coverage supplies the antialiasing.
+        // All particles share the same RGB, so overlaps only compose the alpha.
+        for (let row = Math.max(0, Math.floor(y0)); row < bottom; row++) {
+          const yCoverage = Math.min(y1, row + 1) - Math.max(y0, row)
+          for (let col = Math.max(0, Math.floor(x0)); col < right; col++) {
+            const xCoverage = Math.min(x1, col + 1) - Math.max(x0, col)
+            const offset = row * width + col
+            const previousAlpha = layer.pixels[offset] >>> 24
+            const alpha = Math.round(previousAlpha + (255 - previousAlpha) * xCoverage * yCoverage * particle.alpha)
+            layer.pixels[offset] = particleRgb | (alpha << 24)
+          }
+        }
       }
 
-      context.restore()
+    }
+
+    const drawParticles = () => {
+      const mode = compositorEnabled.current
+      const usesCanvasFallback = mode &&
+        (compositorFailed.current === mode || rejectedGeometry === compositorGeometry)
+      let cropLeft = 0
+      let layer: ParticleLayer | undefined
+      if (shouldRun && usesCanvasFallback && littleEndianPixels) {
+        cropLeft = Math.max(0, Math.floor((clipDisc.x - clipDisc.w) * pixelRatio) - 1)
+        const cropRight = Math.min(canvas.width, Math.ceil((clipDisc.x + clipDisc.w) * pixelRatio) + 1)
+        const cropBottom = Math.min(canvas.height, Math.ceil((clipDisc.y + clipDisc.h) * pixelRatio) + 1)
+        layer = getParticleLayer(cropRight - cropLeft, cropBottom)
+      } else {
+        disposeParticleLayer()
+      }
+
+      const paintClipped = (active?: ParticleLayer) => {
+        context.save()
+        try {
+          context.clip(clipPath)
+          active?.pixels.fill(0)
+          paintParticles(cropLeft, active)
+          if (!active) return
+          if (active.context.isContextLost?.()) throw new Error("Descent particle context lost")
+          active.context.putImageData(active.image, 0, 0)
+          if (active.context.isContextLost?.()) throw new Error("Descent particle upload unavailable")
+          context.resetTransform()
+          context.drawImage(active.canvas, cropLeft, 0)
+        } finally {
+          context.restore()
+        }
+      }
+
+      try {
+        paintClipped(layer)
+      } catch (error) {
+        if (!layer) throw error
+        rejectedParticleSize = `${layer.image.width}:${layer.image.height}`
+        disposeParticleLayer()
+        // A lost secondary layer must leave the current frame's particles visible.
+        paintClipped()
+      }
     }
 
     const moveDiscs = (elapsedFrames: number) => {
@@ -3337,6 +3448,63 @@ export function MassageLabHoleBackground({
         particleFraction: particleFrameFraction, particleHeight: particleArea.h,
         stroke: wireStroke, particleColor: wireParticle,
       }
+    }
+
+    const stopFallbackGlow = () => {
+      delete container.dataset.descentFallbackGlow
+      fallbackGlowRequest?.abort()
+      fallbackGlowRequest = null
+      fallbackGlow?.dispose()
+      fallbackGlow = null
+    }
+
+    // Keep the live CSS glow until a 2D atlas frame is ready. The original CSS
+    // animation advances even while hidden so both renderer paths share a phase.
+    const composeFallbackGlow = (mode: DescentCompositorMode | undefined) => {
+      if (!mode || (compositorFailed.current !== mode && rejectedGeometry !== compositorGeometry)) {
+        if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
+        return
+      }
+      const glow = glowRef.current
+      const time = glow?.getAnimations?.()[0]?.currentTime
+      if (!glow || typeof time !== "number" || !Number.isFinite(time)) {
+        if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
+        return
+      }
+      const geometry = compositorGeometry
+      if (fallbackGlow) {
+        try {
+          if (!fallbackGlow.draw(time)) throw new Error("Descent fallback glow lost its Canvas context")
+          if (!fallbackGlow.canvas.isConnected) {
+            fallbackGlow.canvas.className = styles.holeFallbackGlow
+            glow.after(fallbackGlow.canvas)
+            container.dataset.descentFallbackGlow = ""
+          }
+        } catch {
+          failedGlowGeometry = geometry
+          stopFallbackGlow()
+        }
+        return
+      }
+      if (fallbackGlowRequest || failedGlowGeometry === geometry) return
+      const request = new AbortController()
+      fallbackGlowRequest = request
+      const rootBounds = container.getBoundingClientRect()
+      const glowBounds = glow.getBoundingClientRect()
+      void import("./descent-compositor").then(({ createDescentCanvasGlow }) =>
+        createDescentCanvasGlow(rootBounds, glowBounds, particleColor, request.signal),
+      ).then((created) => {
+        if (request.signal.aborted) {
+          created?.dispose()
+          return
+        }
+        if (created) fallbackGlow = created
+        else failedGlowGeometry = geometry
+      }).catch(() => {
+        if (!request.signal.aborted) failedGlowGeometry = geometry
+      }).finally(() => {
+        if (fallbackGlowRequest === request) fallbackGlowRequest = null
+      })
     }
 
     const stopCompositor = () => {
@@ -3437,6 +3605,10 @@ export function MassageLabHoleBackground({
 
       const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
       if (nextGeometry !== compositorGeometry) {
+        stopFallbackGlow()
+        disposeParticleLayer()
+        rejectedParticleSize = undefined
+        failedGlowGeometry = undefined
         if (compositorRequest) stopCompositor()
         rejectedGeometry = undefined
         delete container.dataset.descentCompositeLimit
@@ -3496,6 +3668,7 @@ export function MassageLabHoleBackground({
       const gpuOwnsWire = compositorMode === "instanced" && compositor?.canvas.isConnected
       drawFrame(elapsedFrames, !gpuOwnsWire)
       composeFrame(mode)
+      composeFallbackGlow(mode)
       animationFrame = window.requestAnimationFrame(draw)
     }
 
@@ -3503,6 +3676,8 @@ export function MassageLabHoleBackground({
       shouldRun = false
       lastFrameTime = undefined
       stopCompositor()
+      stopFallbackGlow()
+      disposeParticleLayer()
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0

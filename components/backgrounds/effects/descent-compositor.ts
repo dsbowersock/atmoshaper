@@ -150,6 +150,70 @@ async function buildGlowAtlas(
   }
 }
 
+export interface DescentCanvasGlow {
+  canvas: HTMLCanvasElement
+  draw: (animationTime: number) => boolean
+  dispose: () => void
+}
+
+/** Shares the prefiltered glow atlas with the Canvas fallback. The caller keeps
+ * the CSS glow visible until the first frame, and still owns its animation clock. */
+export async function createDescentCanvasGlow(
+  root: DOMRect,
+  glow: DOMRect,
+  particleColor: Rgb,
+  signal: AbortSignal,
+): Promise<DescentCanvasGlow | null> {
+  if (signal.aborted || !root.width || !root.height || !glow.width || !glow.height) return null
+  const atlas = await buildGlowAtlas(root, glow, particleColor, 4096, signal)
+  if (!atlas || atlas === "unsupported-size") return null
+
+  const canvas = document.createElement("canvas")
+  canvas.width = atlas.width
+  canvas.height = atlas.height
+  const context = canvas.getContext("2d")
+  if (!context || signal.aborted) {
+    atlas.bitmap.close()
+    return null
+  }
+
+  canvas.style.left = `${atlas.x}px`
+  canvas.style.top = `${atlas.y}px`
+  canvas.style.width = `${atlas.width / GLOW_SCALE}px`
+  canvas.style.height = `${atlas.height / GLOW_SCALE}px`
+  const blit = (index: number, weight: number) => {
+    const sourceX = index % atlas.columns * atlas.strideX + 1
+    const sourceY = Math.floor(index / atlas.columns) * atlas.strideY + 1
+    context.globalAlpha = weight
+    context.drawImage(atlas.bitmap, sourceX, sourceY, atlas.width, atlas.height, 0, 0, atlas.width, atlas.height)
+  }
+  return {
+    canvas,
+    draw(animationTime) {
+      if (context.isContextLost?.()) return false
+      const time = (animationTime % GLOW_DURATION_MS + GLOW_DURATION_MS) % GLOW_DURATION_MS
+      const sample = time * GLOW_STEPS / GLOW_DURATION_MS
+      const index = Math.floor(sample)
+      const fraction = sample - index
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.globalCompositeOperation = "source-over"
+      blit(index, 1 - fraction)
+      if (fraction) {
+        // Add premultiplied atlas samples so two overlapping glows interpolate
+        // like the shader's mix, without drawing a second CSS screen layer.
+        context.globalCompositeOperation = "lighter"
+        blit(Math.min(index + 1, GLOW_STEPS), fraction)
+      }
+      return !context.isContextLost?.()
+    },
+    dispose() {
+      canvas.remove()
+      atlas.bitmap.close()
+      canvas.width = canvas.height = 0
+    },
+  }
+}
+
 const vertexSource = `
   attribute vec2 a_position;
   varying vec2 v_uv;

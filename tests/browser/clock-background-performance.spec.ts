@@ -717,10 +717,17 @@ for (const [variant, renderer] of [["gpu-composite", "canvas-upload"], ["gpu-ins
     expect(await width()).toBe(resizedWidth)
     await expect(readiness).toHaveAttribute("data-descent-canvas-ready", "true")
     await expect(activeRenderer).toHaveAttribute("data-active-renderer", "canvas-2d")
+    const fallbackGlow = scene.locator('[data-descent-fallback-glow] canvas[class*="holeFallbackGlow"]')
+    const originalGlow = scene.locator('[class*="holeGlow"]')
+    await expect(fallbackGlow).toBeVisible()
+    await expect(originalGlow).toHaveCSS("visibility", "hidden")
     await setHidden(true)
+    await expect(fallbackGlow).toHaveCount(0)
+    await expect(originalGlow).toHaveCSS("visibility", "visible")
     await setHidden(false)
     await expect(wire).toHaveCSS("visibility", "visible")
     await expect(surface).toHaveCount(0)
+    await expect(fallbackGlow).toBeVisible()
   })
 }
 
@@ -749,7 +756,7 @@ testWithWebGL("Descent keeps route-owned motion when the system cancels its glow
   await expect(active).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
 })
 
-testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable", async ({ page }) => {
+testWithWebGL("Descent keeps its Canvas wire and prefiltered glow when WebGL instancing is unavailable", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 320 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.addInitScript(() => {
@@ -780,6 +787,8 @@ testWithWebGL("Descent uses authored Canvas when WebGL instancing is unavailable
   await expect(scene.locator('[class*="massageLabHoleCanvas"]')).toHaveCSS("visibility", "visible")
   await expect(scene.locator("[data-active-renderer]")).toHaveAttribute("data-active-renderer", "canvas-2d")
   await expect(scene.locator("[data-descent-composite-surface]")).toHaveCount(0)
+  await expect(scene.locator('[data-descent-fallback-glow] canvas[class*="holeFallbackGlow"]')).toBeVisible()
+  await expect(scene.locator('[class*="holeGlow"]')).toHaveCSS("visibility", "hidden")
 })
 
 testWithWebGL.describe("Descent output size limit", () => {

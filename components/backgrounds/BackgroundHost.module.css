@@ -2289,6 +2289,19 @@
   animation: mlMassageLabHoleGlow 5.6s linear infinite;
 }
 
+.massageLabHole[data-descent-fallback-glow] > .holeGlow {
+  visibility: hidden;
+}
+
+.holeFallbackGlow {
+  position: absolute;
+  z-index: 3;
+  display: block;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.75;
+}
+
 .massageLabHole[data-descent-motion-paused] > .holeGlow {
   animation-play-state: paused;
 }
