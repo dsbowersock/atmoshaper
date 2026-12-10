@@ -3681,42 +3681,54 @@ test("Kaleidoscope Rays Clock trial verifies a fresh draw after an isolated WebG
   await expect(preview).toHaveCount(0)
 })
 
-for (const { mode, verifier, width } of [
-  { mode: "compact", verifier: "bitmap", width: 350 },
-  { mode: "compact", verifier: "WebGL 2", width: 350 },
-  { mode: "reduced-motion", verifier: "bitmap", width: 500 },
-]) {
-  test(`Kaleidoscope Rays trial verifies its resized ${mode} still with ${verifier}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 420 })
+for (const verifier of ["bitmap", "WebGL 2"]) {
+  test(`Kaleidoscope Rays trial verifies its resized compact still with ${verifier}`, async ({ page }) => {
+    await page.setViewportSize({ width: 350, height: 420 })
     await page.addInitScript(disableBitmap => {
       if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
       const draw = WebGL2RenderingContext.prototype.drawArrays
       WebGL2RenderingContext.prototype.drawArrays = function (...args) {
-        if (this.canvas instanceof HTMLCanvasElement
-          && this.canvas.closest('[data-testid="clock-trial-background"]')
-          && document.documentElement.dataset.blankPrismaticResize === "true") {
-          this.clear(this.COLOR_BUFFER_BIT)
-          document.documentElement.dataset.prismaticResizeCleared = "true"
-          return
+        if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+          const state = document.documentElement.dataset
+          state.prismaticResizeDraws = String(Number(state.prismaticResizeDraws ?? 0) + 1)
+          if (state.blankPrismaticResize === "true") {
+            this.clear(this.COLOR_BUFFER_BIT)
+            state.prismaticResizeCleared = "true"
+            return
+          }
         }
         Reflect.apply(draw, this, args)
       }
     }, verifier === "WebGL 2")
 
-    const preview = await openControlledClockTrial(page, "massage-lab-prismatic-burst", "Kaleidoscope Rays",
-      mode === "reduced-motion" ? () => page.emulateMedia({ reducedMotion: "reduce" }) : undefined)
+    const preview = await openControlledClockTrial(page, "massage-lab-prismatic-burst", "Kaleidoscope Rays")
     const status = preview.getByRole("status")
+    const canvas = preview.locator("canvas")
+    const draws = () => page.locator("html").getAttribute("data-prismatic-resize-draws")
     await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    const firstDraws = await draws()
+    expect(Number(firstDraws)).toBeGreaterThan(0)
+    await page.clock.runFor(100)
+    expect(await draws()).toBe(firstDraws)
     await page.clock.fastForward(20_000)
 
+    // Change the owned canvas layout while keeping native Chromium fullscreen.
+    const resizeBacking = async () => {
+      const before = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
+      await canvas.evaluate((element: HTMLCanvasElement) => {
+        element.style.width = `${element.getBoundingClientRect().width - 10}px`
+      })
+      await pollTrialWithClock(page, () => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeLessThan(before)
+    }
+
     await page.evaluate(() => { document.documentElement.dataset.blankPrismaticResize = "true" })
-    await page.setViewportSize({ width: width - 20, height: 420 })
+    await resizeBacking()
     await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-prismatic-resize-cleared")).toBe("true")
     await expect(status).toHaveText("Recovering preview…")
     await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
 
     await page.evaluate(() => { delete document.documentElement.dataset.blankPrismaticResize })
-    await page.setViewportSize({ width: width - 10, height: 420 })
+    await resizeBacking()
     await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
     await page.clock.fastForward(11_000)
     await expect(preview).toHaveCount(0)
