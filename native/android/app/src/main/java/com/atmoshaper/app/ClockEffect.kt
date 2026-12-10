@@ -36,8 +36,9 @@ private const val signalCometsId = "massage-lab-background-lines"
 private const val skybreakId = "massage-lab-aerial-rays"
 private const val descentId = "massage-lab-hole"
 private const val prismaticBurstId = "massage-lab-prismatic-burst"
+private const val constellationsId = "massage-lab-galaxy"
 
-private fun isMeasuredPrismaticBurstDevice(): Boolean =
+private fun isMeasuredS22UltraAndroid16(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
         Build.MODEL == "SM-S908U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA
 
@@ -81,7 +82,7 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
@@ -90,7 +91,10 @@ internal fun PackagedClockEffect(
                             enabled && Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
                         )
                         prismaticBurstId -> view.updatePrismaticBurstFullscreen(
-                            enabled && isMeasuredPrismaticBurstDevice(),
+                            enabled && isMeasuredS22UltraAndroid16(),
+                        )
+                        constellationsId -> view.updateConstellationsFullscreen(
+                            enabled && view.supportsConstellationsAtlas,
                         )
                         else -> Unit
                     }
@@ -111,6 +115,12 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         private set
     var prismaticBurstFullscreen = false
         private set
+    var constellationsFullscreen = false
+        private set
+    val supportsConstellationsAtlas by lazy {
+        isMeasuredS22UltraAndroid16() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "158.0.8127.92"
+    }
 
     /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
     fun updateSignalCometsFullscreen(enabled: Boolean) {
@@ -145,6 +155,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         prismaticBurstFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetPrismaticBurstFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Keep the same canvas and renderer clock across native fullscreen transitions. */
+    fun updateConstellationsFullscreen(enabled: Boolean) {
+        if (released || enabled == constellationsFullscreen) return
+        constellationsFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetConstellationsFullscreen?.($enabled)", null)
         }
     }
 
@@ -233,11 +252,14 @@ private fun configureClockEffectView(
             val signalCometsFullscreen = clock?.signalCometsFullscreen == true
             val skybreakFullscreen = clock?.skybreakFullscreen == true
             val descentFullscreen = clock?.descentFullscreen == true
-            val prismaticBurstFullscreen = if (id == prismaticBurstId && isMeasuredPrismaticBurstDevice()) {
+            val prismaticBurstFullscreen = if (id == prismaticBurstId && isMeasuredS22UltraAndroid16()) {
                 clock?.prismaticBurstFullscreen == true
             } else null
+            val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAtlas == true) {
+                clock.constellationsFullscreen
+            } else null
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen)",
                 null,
             )
         }

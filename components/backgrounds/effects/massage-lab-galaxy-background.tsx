@@ -234,6 +234,7 @@ export default function MassageLabGalaxyBackground({
   onRenderReadyChange,
   constellationClockPackedAtlas = false,
   installedConstellationsClock = false,
+  installedConstellationsFullscreen,
   reduceMotion = false,
   massageLabGalaxy,
 }: BackgroundEffectProps) {
@@ -253,11 +254,14 @@ export default function MassageLabGalaxyBackground({
   const inactiveTimer = useRef(0)
   useEffect(() => () => window.clearTimeout(inactiveTimer.current), [])
   const savedMotionOff = useRef(reduceMotion)
-  const refreshInstalledMotion = useRef<(() => void) | null>(null)
+  const installedFullscreen = useRef(installedConstellationsFullscreen)
+  const refreshInstalled = useRef<(() => void) | null>(null)
+  const mayUseInstalled = installedConstellationsFullscreen !== undefined
   useEffect(() => {
     savedMotionOff.current = reduceMotion
-    refreshInstalledMotion.current?.()
-  }, [reduceMotion])
+    installedFullscreen.current = installedConstellationsFullscreen
+    refreshInstalled.current?.()
+  }, [installedConstellationsFullscreen, reduceMotion])
   const focalX = massageLabGalaxy?.focalX
   const focalY = massageLabGalaxy?.focalY
   const rotationDeg = massageLabGalaxy?.rotationDeg
@@ -358,8 +362,10 @@ export default function MassageLabGalaxyBackground({
     }
     if (resources) setBlend()
 
-    const mayPack = constellationClockPackedAtlas && isMeasuredGalaxyOptions(options)
-    const visualViewport = mayPack ? window.visualViewport : null
+    const measuredOptions = isMeasuredGalaxyOptions(options)
+    const mayPackWebsite = constellationClockPackedAtlas && measuredOptions
+    const mayPackInstalled = mayUseInstalled && measuredOptions
+    const visualViewport = mayPackWebsite ? window.visualViewport : null
     let measuredBrowser = false
     let measuredViewport = false
     let atlas: ReturnType<typeof createGalaxyPackedAtlas> | undefined
@@ -394,7 +400,10 @@ export default function MassageLabGalaxyBackground({
       }
 
       gl.viewport(0, 0, width, height)
-      measuredViewport = measuredBrowser && !document.hidden && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height)
+      measuredViewport = !document.hidden && (
+        (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height))
+        || (mayPackInstalled && installedFullscreen.current === true && matchesInstalledConstellationsViewport(bounds, width, height))
+      )
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -516,11 +525,12 @@ export default function MassageLabGalaxyBackground({
     document.addEventListener("visibilitychange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
-    if (mayPack || recovery) {
+    if (mayPackWebsite || mayPackInstalled || recovery) {
       canvas.addEventListener("webglcontextlost", handleContextLoss)
       canvas.addEventListener("webglcontextrestored", render)
     }
-    if (mayPack) {
+    if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = render
+    if (mayPackWebsite) {
       document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
@@ -530,7 +540,6 @@ export default function MassageLabGalaxyBackground({
         render()
       })
     }
-    if (installedConstellationsClock) refreshInstalledMotion.current = render
     // The previous effect may have lost the context before this setup ran.
     if (awaitingRestore) suspendForContextLoss()
     render()
@@ -545,22 +554,22 @@ export default function MassageLabGalaxyBackground({
       document.removeEventListener("visibilitychange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
-      if (mayPack) {
+      if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = null
+      if (mayPackWebsite) {
         document.removeEventListener("fullscreenchange", render)
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
       }
-      if (mayPack || recovery) {
+      if (mayPackWebsite || mayPackInstalled || recovery) {
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
         canvas.removeEventListener("webglcontextrestored", render)
       }
-      if (installedConstellationsClock) refreshInstalledMotion.current = null
       atlas?.dispose()
       if (resources) disposeGalaxyResources(gl, resources)
       canvas.width = 1
       canvas.height = 1
     }
-  }, [constellationClockPackedAtlas, installedConstellationsClock, onRenderReadyChange, options])
+  }, [constellationClockPackedAtlas, installedConstellationsClock, mayUseInstalled, onRenderReadyChange, options])
 
   return (
     <canvas
@@ -569,6 +578,13 @@ export default function MassageLabGalaxyBackground({
       className={cn(styles.massageLabGalaxyCanvas, className)}
     />
   )
+}
+
+/** Match the backing and origin used by the signed installed phase comparison. */
+function matchesInstalledConstellationsViewport(bounds: DOMRectReadOnly, width: number, height: number) {
+  return !document.fullscreenElement && window.innerWidth === 823 && window.innerHeight === 384
+    && window.devicePixelRatio === 3.75 && Math.floor(bounds.width) === 823 && Math.floor(bounds.height) === 384
+    && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1 && width === 1646 && height === 768
 }
 
 function createGalaxyResources(gl: WebGLRenderingContext): GalaxyResources | null {

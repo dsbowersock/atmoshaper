@@ -75,9 +75,10 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, installedConstellationsFullscreen, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
   clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean; installedPrismaticBurstFullscreen?: boolean
+  installedConstellationsFullscreen?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -98,6 +99,12 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && clockRenderer && entry.id === "massage-lab-prismatic-burst" && motion && !reduce
     && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
     && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
+  // Keep false distinct from an unverified device so a fullscreen or motion
+  // change redraws the existing installed canvas rather than restarting it.
+  const constellationsInstalledProfile = installedConstellationsFullscreen !== undefined
+    && clockRenderer && entry.id === "massage-lab-galaxy"
+    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
+    && mainColor.toLowerCase() === "#00ff55" && orbColor.toLowerCase() === "#00ff55"
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
@@ -157,6 +164,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       descentClockCompositorViewport={descentCompositorViewport}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
+      installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
