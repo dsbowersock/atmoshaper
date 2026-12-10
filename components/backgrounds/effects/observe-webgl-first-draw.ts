@@ -14,12 +14,14 @@ export function canObserveWebGlBitmap() {
 export function observeWebGlFirstDraw(
   context: WebGLRenderingContext,
   onReady: (ready: boolean) => void,
-  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure, fallbackOnResize = false }: {
+  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure, fallbackOnResize = false, fallbackOnDrawError = false }: {
     minimumChannel?: number
     minimumAlpha?: number
     minimumPixels?: number
     onBitmapFailure?: () => void
     fallbackOnResize?: boolean
+    /** Allow the renderer to sample a fresh frame after an isolated draw error. */
+    fallbackOnDrawError?: boolean
   } = {},
 ) {
   const start = performance.now()
@@ -186,8 +188,13 @@ export function observeWebGlFirstDraw(
         failBitmap()
         return
       }
-      if (context.isContextLost() || context.getError() !== context.NO_ERROR) {
+      if (context.isContextLost()) {
         stop()
+        return
+      }
+      if (context.getError() !== context.NO_ERROR) {
+        if (fallbackOnDrawError) failBitmap()
+        else stop()
         return
       }
 

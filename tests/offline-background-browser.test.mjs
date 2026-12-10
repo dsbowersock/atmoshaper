@@ -1375,12 +1375,18 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.deepEqual(await readDots(), { scaled: false, visible: false })
         await effectPage.evaluate(() => window.restoreShimmerContext())
         await expect.poll(readDots).toEqual({ scaled: true, visible: true })
-        const drawsAgain = await fallback.evaluate(async canvas => {
-          const before = canvas.toDataURL()
-          await new Promise(resolve => setTimeout(resolve, 200))
-          return canvas.toDataURL() !== before
-        })
-        assert.equal(drawsAgain, motion, "Restoring Shimmer follows the saved motion setting")
+        if (motion) {
+          const readFrame = () => fallback.evaluate(canvas => canvas.toDataURL())
+          const restoredFrame = await readFrame()
+          await expect.poll(readFrame, { timeout: 3_000 }).not.toBe(restoredFrame)
+        } else {
+          const staysStill = await fallback.evaluate(async canvas => {
+            const before = canvas.toDataURL()
+            await new Promise(resolve => setTimeout(resolve, 200))
+            return canvas.toDataURL() === before
+          })
+          assert.equal(staysStill, true, "Restored Shimmer stays still with Motion Off")
+        }
       }
 
       await effectPage.emulateMedia({ reducedMotion: "reduce" })

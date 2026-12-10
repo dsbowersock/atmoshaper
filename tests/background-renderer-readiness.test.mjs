@@ -597,6 +597,32 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(failures, 1)
   })
 
+  it("hands an isolated draw error off without sampling the failed frame or a lost context", t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    let fallbacks = 0
+    frame.paintVisiblePixels()
+    frame.context.getError = () => 0x0502
+    const observe = () => observeWebGlFirstDraw(frame.context, ready => reports.push(ready), {
+      fallbackOnDrawError: true,
+      onBitmapFailure: () => { fallbacks++ },
+    })
+    const failedDraw = observe()
+    failedDraw.drawn()
+    frame.context.getError = () => NO_ERROR
+    failedDraw.drawn()
+    failedDraw.release()
+    assert.equal(fallbacks, 1)
+
+    frame.context.isContextLost = () => true
+    const lostContext = observe()
+    lostContext.drawn()
+    lostContext.release()
+    assert.equal(fallbacks, 1)
+    assert.equal(frame.receipts.length, 0)
+    assert.deepEqual(reports, [])
+  })
+
   it("ignores failed draws and updates from resources that are already gone", t => {
     const frame = useFrameCapture(t)
     const reports = []

@@ -956,13 +956,12 @@ webglTrial.describe("Arc Currant Clock trial atlas", () => {
   }
 })
 
-webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing changes", async ({ page }) => {
+webglTrial("Tidal Glass falls back after a draw error and restores its bounded pixel probe on resize", async ({ page }) => {
   await page.setViewportSize({ width: 846, height: 640 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
-    Object.defineProperty(window, "createImageBitmap", { value: undefined })
     Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
       configurable: true,
       value: () => Promise.reject(new Error("Use the trial dialog fallback")),
@@ -970,16 +969,34 @@ webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing 
     const readsByBacking: Record<string, number> = {}
     let backing = ""
     let blockedBacking: string | undefined
+    let draws = 0
+    let rejectedDraw = 0
+    let firstReadDraw = 0
+    const isTrialCanvas = (gl: WebGLRenderingContext) => gl.canvas instanceof HTMLCanvasElement
+      && Boolean(gl.canvas.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-wave-current"]'))
+    const draw = WebGLRenderingContext.prototype.drawElements
+    WebGLRenderingContext.prototype.drawElements = function (...args) {
+      draw.apply(this, args)
+      if (isTrialCanvas(this)) draws += 1
+    }
+    const getError = WebGLRenderingContext.prototype.getError
+    WebGLRenderingContext.prototype.getError = function () {
+      const error = getError.call(this)
+      if (error === this.NO_ERROR && draws > 0 && rejectedDraw === 0 && isTrialCanvas(this)) {
+        rejectedDraw = draws
+        return this.INVALID_OPERATION
+      }
+      return error
+    }
     Object.assign(window, {
       getWaveTrialReads: () => ({ backing, reads: readsByBacking[backing] ?? 0 }),
+      getWaveTrialFallback: () => ({ rejectedDraw, firstReadDraw }),
       allowResizedWaveTrialReads: () => { blockedBacking = backing },
     })
     const readPixels = WebGLRenderingContext.prototype.readPixels
     WebGLRenderingContext.prototype.readPixels = function (...args) {
-      if (!(this.canvas instanceof HTMLCanvasElement)
-        || !this.canvas.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-wave-current"]')) {
-        return readPixels.apply(this, args)
-      }
+      if (!isTrialCanvas(this)) return readPixels.apply(this, args)
+      if (firstReadDraw === 0) firstReadDraw = draws
       backing = `${this.drawingBufferWidth}x${this.drawingBufferHeight}`
       readsByBacking[backing] = (readsByBacking[backing] ?? 0) + 1
       const destination = args[6]
@@ -988,6 +1005,8 @@ webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing 
     }
   })
   await openClockBackground(page)
+  expect(await page.evaluate(() => typeof createImageBitmap === "function"
+    && typeof Worker === "function" && typeof OffscreenCanvas === "function")).toBe(true)
   await centerPremium(page, "massage-lab-wave-current")
   await page.getByRole("button", { name: "Unlock Tidal Glass background" }).click()
   await pauseClock()
@@ -999,8 +1018,13 @@ webglTrial("Tidal Glass restores its bounded pixel probe when the trial backing 
   const probe = () => page.evaluate(() => (
     window as Window & { getWaveTrialReads?: () => { backing: string; reads: number } }
   ).getWaveTrialReads?.() ?? { backing: "", reads: 0 })
+  const fallbackProbe = () => page.evaluate(() =>
+    Reflect.get(window, "getWaveTrialFallback")() as { rejectedDraw: number; firstReadDraw: number })
+  await pollTrialWithClock(page, async () => (await fallbackProbe()).rejectedDraw).toBeGreaterThan(0)
   await pollTrialWithClock(page, async () => (await probe()).reads).toBe(12)
   const initial = await probe()
+  const { rejectedDraw, firstReadDraw } = await fallbackProbe()
+  expect(firstReadDraw).toBeGreaterThan(rejectedDraw)
   const canvas = await trial.getByTestId("clock-trial-background").locator("canvas").elementHandle()
   await page.evaluate(() => window.dispatchEvent(new Event("resize")))
   await page.clock.runFor(700)
@@ -1201,6 +1225,7 @@ webglTrial.describe("Descent website trial recovery", () => {
     await panel.getByRole("button", { name: "Unlock Descent background" }).click()
     const acquisition = page.getByRole("dialog", { name: "Unlock Descent", exact: true })
     await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("fell below the smooth-motion target in earlier sustained tests on the Moto X Pure Edition")
+    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("WebGL disabled, the original colors, 96 lines, and 96 discs")
     await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
     await pauseClock()
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
@@ -1630,14 +1655,16 @@ function pollTrialWithClock<T>(page: Page, read: () => Promise<T>) {
   }, { intervals: [100], timeout: 20_000 })
 }
 
+type TrialBitmapProof = { width: number; stockBluePixels?: number; litPixels?: number; peakChannel?: number }
+
 /** Observe the real trial bitmap and optionally hold it until release or worker disposal. */
 async function installTrialBitmapProbe(
   page: Page,
   hold = false,
   fallbackDialog = false,
-  { measureArcStockColor = false } = {},
+  { measureArcStockColor = false, measureScanlineColor = false } = {},
 ) {
-  await page.addInitScript(({hold, fallbackDialog, measureArcStockColor}) => {
+  await page.addInitScript(({hold, fallbackDialog, measureArcStockColor, measureScanlineColor}) => {
     if (fallbackDialog) {
       Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
         configurable: true,
@@ -1647,7 +1674,7 @@ async function installTrialBitmapProbe(
     const state = {
       hold, held: 0, nextId: 0, discarded: [] as number[],
       posted: [] as {id: number; width: number; minimumChannel: number}[],
-      replies: [] as {id: number; width: number; visible: boolean; stockBluePixels?: number}[],
+      replies: [] as (TrialBitmapProof & {id: number; visible: boolean})[],
       firstPlayingAt: null as number | null,
       release: () => {},
     }
@@ -1665,26 +1692,38 @@ async function installTrialBitmapProbe(
     const capture = window.createImageBitmap
     const post = Worker.prototype.postMessage
     const terminate = Worker.prototype.terminate
-    const captures = new WeakMap<ImageBitmap, {width: number; stockBluePixels?: number}>()
+    const captures = new WeakMap<ImageBitmap, TrialBitmapProof>()
     const pending = new Map<Worker, {id: number; bitmap: ImageBitmap; send: () => void}>()
     window.createImageBitmap = function (this: Window, source: ImageBitmapSource, ...args: unknown[]) {
       const result = Reflect.apply(capture, this, [source, ...args]) as Promise<ImageBitmap>
       if (!(source instanceof HTMLCanvasElement) || !source.closest('[data-testid="clock-trial-background"]')) return result
       const width = source.width
-      const measureColor = measureArcStockColor && source.closest('[data-background-id="massage-lab-floating-lines"]')
+      const measureArc = measureArcStockColor && source.closest('[data-background-id="massage-lab-floating-lines"]')
+      const measureScanline = measureScanlineColor && source.closest('[data-background-id="massage-lab-faulty-terminal"]')
       return result.then(bitmap => {
-        const proof: {width: number; stockBluePixels?: number} = {width}
-        if (measureColor) {
+        const proof: TrialBitmapProof = {width}
+        if (measureArc || measureScanline) {
           // Read the existing small bitmap before transferring ownership. The
           // real worker still receives the original bitmap and decides readiness.
           const reader = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d", { willReadFrequently: true })
           if (reader) {
             reader.drawImage(bitmap, 0, 0)
             const pixels = reader.getImageData(0, 0, bitmap.width, bitmap.height).data
-            proof.stockBluePixels = 0
-            for (let index = 0; index < pixels.length; index += 4) {
-              if (pixels[index + 3] > 0 && pixels[index + 2] > Math.max(pixels[index], pixels[index + 1]) + 15) {
-                proof.stockBluePixels++
+            if (measureArc) {
+              proof.stockBluePixels = 0
+              for (let index = 0; index < pixels.length; index += 4) {
+                if (pixels[index + 3] > 0 && pixels[index + 2] > Math.max(pixels[index], pixels[index + 1]) + 15) {
+                  proof.stockBluePixels++
+                }
+              }
+            } else {
+              proof.litPixels = 0
+              proof.peakChannel = 0
+              for (let index = 0; index < pixels.length; index += 4) {
+                if (pixels[index + 3] === 0) continue
+                const peak = Math.max(pixels[index], pixels[index + 1], pixels[index + 2])
+                if (peak > 0) proof.litPixels++
+                proof.peakChannel = Math.max(proof.peakChannel, peak)
               }
             }
           }
@@ -1726,7 +1765,7 @@ async function installTrialBitmapProbe(
       state.hold = holdNext
       for (const sample of pending.values()) sample.send()
     }
-  }, {hold, fallbackDialog, measureArcStockColor})
+  }, {hold, fallbackDialog, measureArcStockColor, measureScanlineColor})
 }
 
 function trialBitmapProof(page: Page) {
@@ -1735,7 +1774,7 @@ function trialBitmapProof(page: Page) {
     return {hold, held, nextId, discarded, posted, replies, firstPlayingAt} as {
       hold: boolean; held: number; nextId: number; discarded: number[]; firstPlayingAt: number | null
       posted: {id: number; width: number; minimumChannel: number}[]
-      replies: {id: number; width: number; visible: boolean; stockBluePixels?: number}[]
+      replies: (TrialBitmapProof & {id: number; visible: boolean})[]
     }
   })
 }
@@ -1837,13 +1876,16 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   test.setTimeout(90_000)
   // Use the normal compact backing scale for this software-WebGL probe.
   await page.setViewportSize({ width: 350, height: 420 })
-  await installTrialBitmapProbe(page)
+  await installTrialBitmapProbe(page, false, false, { measureScanlineColor: true })
   const preview = await openScanlineTrial(page)
   const status = preview.getByRole("status")
   await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
   await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const original = await trialBitmapProof(page)
+  const stock = original.replies.find(sample => sample.visible)
+  expect(stock?.litPixels).toBeGreaterThanOrEqual(3)
+  expect(stock?.peakChannel).toBeGreaterThan(7)
   await setTrialBitmapHold(page, true)
   const themeColor = preview.getByRole("button", { name: "Theme color picker" })
   await themeColor.click()
@@ -1858,7 +1900,9 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const after = await trialBitmapProof(page)
   const dark = after.replies.find(sample => sample.id > original.nextId && sample.visible)
-  expect(dark).toBeDefined()
+  expect(dark?.litPixels).toBeGreaterThanOrEqual(3)
+  // The #050505 tint caps even the brightest default glyph at seven levels.
+  expect(dark?.peakChannel).toBeLessThanOrEqual(7)
   expect(after.posted.find(sample => sample.id === dark?.id)?.minimumChannel).toBeLessThan(8)
 })
 
@@ -2029,6 +2073,22 @@ test("Electric Storm Clock trial invalidates playback after compact and visible 
   await page.setViewportSize({ width: 500, height: 710 })
   await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
   await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).held).toBeGreaterThan(before.nextId)
+  const held = await trialBitmapProof(page)
+  await expect(status).toHaveText("Recovering preview…")
+  expect(held.replies).toEqual(before.replies)
+  let releasedId: number | undefined
+  await pollTrialWithClock(page, async () => {
+    const proof = await trialBitmapProof(page)
+    if (proof.replies.some(sample => sample.id === releasedId && sample.visible)) return true
+    if (proof.held <= (releasedId ?? before.nextId)) return false
+
+    // A resized draw can be blank. Hold each retry and wait for the real
+    // worker to accept one of those samples before checking playback.
+    await expect(status).toHaveText("Recovering preview…")
+    releasedId = proof.held
+    await page.evaluate(() => Reflect.get(window, "trialBitmapProbe").release(true))
+    return false
+  }).toBe(true)
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
 

@@ -282,7 +282,11 @@ export default function MassageLabWaveCurrentBackground({
       if (!onRenderReadyChange || hasReportedReady || document.visibilityState !== "visible") return
 
       if (useBitmap) {
-        readiness ??= observeWebGlFirstDraw(context, reportReadiness, { onBitmapFailure: switchToPixelProbe, fallbackOnResize: true })
+        readiness ??= observeWebGlFirstDraw(context, reportReadiness, {
+          onBitmapFailure: switchToPixelProbe,
+          fallbackOnResize: true,
+          fallbackOnDrawError: true,
+        })
         readiness.drawn(animate ? undefined : redrawStill)
       } else {
         // Animation can reveal detail that was outside the first sample.
