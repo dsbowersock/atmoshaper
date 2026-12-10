@@ -15,17 +15,18 @@ const testWebGL = test.extend({
 })
 
 /** Shares provider-free account preferences across navigations in a single browser test. */
-async function seedPremiumBubbles(page: Page, baseURL: string) {
+async function seedPremiumBubbles(page: Page, baseURL: string, preset: Record<string, unknown> = {}) {
   await installSignedInSessionCookie(page.context(), baseURL, user)
   await page.addInitScript(() => {
     if ("serviceWorker" in navigator) {
       Object.defineProperty(navigator.serviceWorker, "register", { value: () => Promise.reject(new Error("Routed QA fixture")) })
     }
   })
-  let chimerSettings: Record<string, unknown> = { backgroundId: bubblesId, movingBackgroundEnabled: true }
-  await page.addInitScript(({ key, backgroundId }) => {
+  const initialSettings = { backgroundId: bubblesId, movingBackgroundEnabled: true, ...preset }
+  let chimerSettings: Record<string, unknown> = initialSettings
+  await page.addInitScript(({ key, backgroundId, settings }) => {
     if (!localStorage.getItem(key)) {
-      localStorage.setItem(key, JSON.stringify({ backgroundId, movingBackgroundEnabled: true }))
+      localStorage.setItem(key, JSON.stringify(settings))
     }
     const audioKey = "massagelab-atmosphere-v2"
     if (!localStorage.getItem(audioKey)) {
@@ -39,7 +40,7 @@ async function seedPremiumBubbles(page: Page, baseURL: string) {
         migrations: { legacyMusicBackground: true },
       }))
     }
-  }, { key: settingsKey, backgroundId: bubblesId })
+  }, { key: settingsKey, backgroundId: bubblesId, settings: initialSettings })
   await page.route("**/api/auth/session", route => route.fulfill({ json: { user, expires: new Date(Date.now() + 3600_000).toISOString() } }))
   await page.route("**/api/account/preferences", route => {
     if (route.request().method() === "PUT") {
@@ -172,4 +173,129 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
   expect(await savedSettings(page)).toEqual(original)
+})
+
+testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
+  testWebGL.use({ viewport: { width: 846, height: 412 }, deviceScaleFactor: 3.5 })
+  const preset = {
+    massageLabBubbleSize: 1.8,
+    massageLabBubbleSpeed: 1.8,
+    massageLabBubbleBlur: 80,
+    massageLabBubbleIntensity: 0.6,
+    massageLabBubbleBlendStrength: 10,
+  }
+  const measuredModel = "SM-N950U1"
+  const measuredVersion = "119.0.6045.67"
+
+  async function seedBrowserHints(page: Page, model: string, version: string) {
+    await page.addInitScript(({ model, version }) => {
+      Object.defineProperty(navigator, "userAgentData", {
+        configurable: true,
+        value: {
+          mobile: true,
+          platform: "Android",
+          async getHighEntropyValues() {
+            document.documentElement.dataset.bubblesBrowserChecked = "true"
+            return { model, fullVersionList: [{ brand: "Google Chrome", version }] }
+          },
+        },
+      })
+    }, { model, version })
+  }
+
+  testWebGL("clips the demanding preset only while fullscreen and restores authored CSS on loss", async ({ page, baseURL }) => {
+    await seedPremiumBubbles(page, baseURL!, preset)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await seedBrowserHints(page, measuredModel, measuredVersion)
+    await page.addInitScript(() => {
+      const locations = new WeakSet<WebGLUniformLocation>()
+      const lookup = WebGLRenderingContext.prototype.getUniformLocation
+      WebGLRenderingContext.prototype.getUniformLocation = function (...args) {
+        const location = lookup.apply(this, args)
+        if (args[1] === "tileX" && location) locations.add(location)
+        return location
+      }
+      const upload = WebGLRenderingContext.prototype.uniform4fv
+      WebGLRenderingContext.prototype.uniform4fv = function (...args) {
+        if (args[0] && locations.has(args[0])) {
+          document.documentElement.dataset.tileWidth = String(Array.from(args[1])[3])
+        }
+        upload.apply(this, args)
+      }
+    })
+    await page.goto("/clock")
+    const host = page.getByTestId("chimer-premium-background")
+      .and(page.locator('[data-background-fallback-only="false"]'))
+    const effect = host.locator(bubbleEffect)
+    const clock = page.getByTestId("running-current-time")
+    const assertCss = async () => {
+      await expect(effect).toHaveAttribute("data-active-renderer", "css")
+      await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
+      await expect(host.locator(bubbleLayer)).toHaveCSS("filter", /blur\(40px\)$/)
+      await expect(host.locator("canvas")).toHaveCount(0)
+      await expect(clock).toBeVisible()
+    }
+    await assertCss()
+    await expect(page.locator("html")).not.toHaveAttribute("data-tile-width", /./)
+
+    const fullscreen = page.getByRole("button", { name: "Toggle fullscreen" })
+    await fullscreen.click()
+    await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
+    await expect(host.locator("canvas")).toBeVisible()
+    await expect.poll(() => page.locator("html").getAttribute("data-tile-width"))
+      .toMatch(/^[1-9][0-9]*(?:\.[0-9]+)?$/)
+    expect(Number(await page.locator("html").getAttribute("data-tile-width"))).toBeLessThanOrEqual(4096)
+    await expect(clock).toBeVisible()
+
+    // A CSS transform can change the origin without emitting a size change.
+    await effect.evaluate(element => element.style.transform = "translateX(12px)")
+    await assertCss()
+    await expect.poll(() => effect.evaluate(element => element.getBoundingClientRect().left)).toBe(12)
+    await effect.evaluate(element => element.style.removeProperty("transform"))
+    await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
+    await expect(host.locator("canvas")).toBeVisible()
+
+    // Fullscreen exit can retain the same CSS dimensions in headless Chrome.
+    await page.evaluate(() => document.exitFullscreen())
+    await assertCss()
+    await fullscreen.click()
+    await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
+    await host.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
+    })
+    await assertCss()
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")))
+    await assertCss()
+    await expect.poll(() => savedSettings(page)).toMatchObject({ backgroundId: bubblesId, ...preset })
+  })
+
+  for (const [label, model, version] of [
+    ["wrong model", "SM-N960U1", measuredVersion],
+    ["wrong version", measuredModel, "119.0.6045.193"],
+  ]) {
+    testWebGL(`keeps the ${label} on CSS with the exact fullscreen geometry`, async ({ page, baseURL }) => {
+      await seedPremiumBubbles(page, baseURL!, preset)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await seedBrowserHints(page, model, version)
+      await page.goto("/clock")
+      const host = page.getByTestId("chimer-premium-background")
+        .and(page.locator('[data-background-fallback-only="false"]'))
+      const effect = host.locator(bubbleEffect)
+      await page.getByRole("button", { name: "Toggle fullscreen" }).click()
+      await expect.poll(() => effect.evaluate(element => {
+        const rect = element.getBoundingClientRect()
+        return {
+          fullscreen: document.fullscreenElement?.contains(element),
+          viewport: [innerWidth, innerHeight, devicePixelRatio],
+          origin: [Math.round(rect.left), Math.round(rect.top)],
+          size: [Math.round(rect.width), Math.round(rect.height)],
+        }
+      })).toEqual({ fullscreen: true, viewport: [846, 412, 3.5], origin: [0, 0], size: [846, 412] })
+      await expect(page.locator("html")).toHaveAttribute("data-bubbles-browser-checked", "true")
+      await expect(effect).toHaveAttribute("data-active-renderer", "css")
+      await expect(host.locator("canvas")).toHaveCount(0)
+      await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
+      await expect(page.getByTestId("running-current-time")).toBeVisible()
+    })
+  }
 })

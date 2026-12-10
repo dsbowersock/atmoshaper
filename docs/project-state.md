@@ -2,11 +2,11 @@
 
 ## December 10 Clock renderer acceptance
 
-Installed Descent on the Note 8 held 51.21 and 51.89 compositor presentations per second near the end of separate 20-minute tests with the measured Source and pink/light blue palettes. The Source profile recovered to moving Canvas after a real WebGL context loss and reached 44.62 presentations per second at two minutes. The scope is Android 9, WebView 119.0.6045.67, fullscreen landscape, and the catalog-default geometry. An alternate recovery and the remaining installed control checks are in progress.
+Installed Descent on the Note 8 held 51.21 and 51.89 compositor presentations per second near the end of separate 20-minute tests with the measured Source and pink/light blue palettes. Both profiles recovered to moving Canvas after real WebGL context loss and reached 44.62 and 41.73 presentations per second at two minutes. The native Motion Off check held a visible still, and applying Motion On and reopening restored animation with the same saved colors. The Note 8 scope is Android 9, WebView 119.0.6045.67, fullscreen landscape, and the catalog-default geometry. The S22 Ultra Source Canvas trace measured 60.04 presentations per second after 20 minutes in installed fullscreen landscape, with a 19.73 ms p95 gap and readable digits.
 
 The S22 Ultra's installed Source Signal Comets correction ended a 20-minute hold at 55.91 presentations per second with a 34.09 ms p95 gap. Earlier Source playback reached 23.23 presentations per second. The correction retained the measured stroke and glow phases and restored the authored animation after fullscreen exit and WebGL context loss.
 
-PR #262 remains draft. Custom Note 8 Bubbles matched the authored glow in three physical phase checks and reached 59 presentations per second in two native short samples. The sustained render check is in progress. Installed Note 8 Convergence and Moto X Hypercube remain below 30 in the tested configurations. [Physical and review evidence](audits/2026-12-08-clock-release-gate-audit.md#december-10-physical-follow-up)
+PR #262 remains draft. The demanding Note 8 Bubbles prototype matched the authored glow and ended a 20-minute hold at 59.38 native presentations per second at the intended motion speed. The ordinary-Clock renderer selection and CSS handoffs still need an exact-build phone check. Installed Note 8 Convergence and Moto X Hypercube remain below 30 in the tested configurations. [Physical and review evidence](audits/2026-12-08-clock-release-gate-audit.md#december-10-physical-follow-up)
 
 ## December 9 Clock renderer acceptance
 

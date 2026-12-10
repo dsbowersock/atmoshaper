@@ -82,7 +82,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "descentClockCompositor" | "floatingLinesClockAtlas" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "bubblesClockViewportTile" | "descentClockCompositor" | "floatingLinesClockAtlas" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -752,6 +752,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
           starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
           bubblesClockWebGL={websiteClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
+          bubblesClockViewportTile={websiteClockWebGL && category === "clock" && !trialEntry
+            && entry.id === "massage-lab-bubble"}
           floatingLinesClockAtlas={
             websiteClockWebGL && category === "clock" && entry.id === "massage-lab-floating-lines"
               ? trialEntry ? "trial" : "fullscreen"

@@ -2,6 +2,7 @@ import styles from "@/components/backgrounds/BackgroundHost.module.css"
 
 type BubbleGpuOptions = {
   readonly downsampleWideBlur?: boolean
+  readonly viewportTile?: boolean
   readonly colors: readonly string[]
   readonly blur: number
   readonly blendStrength: number
@@ -22,6 +23,67 @@ type Kernel = {
 }
 
 type Uniform = (name: string) => WebGLUniformLocation | null
+type BubblesFallback = "failed" | "outside-viewport"
+
+const tileWidth = 846
+const tileHeight = 412
+const tileDpr = 3.5
+const legacyBackingLimit = 4096
+
+type BubblesDeviceHints = {
+  readonly platform: string
+  readonly mobile: boolean
+  getHighEntropyValues(hints: string[]): Promise<{
+    model?: string
+    fullVersionList?: readonly { brand: string; version: string }[]
+  }>
+}
+
+/** The compositor tile registration was measured only on this browser and model. */
+async function hasMeasuredBubblesBrowser() {
+  const hints = (navigator as Navigator & { userAgentData?: BubblesDeviceHints }).userAgentData
+  if (!hints?.mobile || hints.platform !== "Android") return false
+  try {
+    const { model, fullVersionList } = await hints.getHighEntropyValues(["model", "fullVersionList"])
+    return model === "SM-N950U1" && fullVersionList?.some(
+      ({ brand, version }) => brand === "Google Chrome" && version === "119.0.6045.67",
+    ) === true
+  } catch {
+    return false
+  }
+}
+
+/** Check the unzoomed, unshifted website fullscreen viewport used for registration. */
+function matchesBubblesTileViewport(effect: HTMLElement, rect: DOMRectReadOnly) {
+  const viewport = window.visualViewport
+  return document.fullscreenElement?.contains(effect) === true
+    && innerWidth === tileWidth && innerHeight === tileHeight && devicePixelRatio === tileDpr
+    && viewport?.scale === 1 && viewport.offsetLeft === 0 && viewport.offsetTop === 0
+    && Math.abs(rect.width - tileWidth) < 0.1 && Math.abs(rect.height - tileHeight) < 0.1
+    && Math.abs(rect.left) < 0.1 && Math.abs(rect.top) < 0.1
+}
+
+/** Project the viewport's Gaussian input support into one orb backing axis. */
+function writeTileAxis(
+  axis: Float32Array,
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  halfSize: number,
+  pad: number,
+) {
+  const left = x * (-pad - centerX)
+  const right = x * (tileWidth + pad - centerX)
+  const top = y * (-pad - centerY)
+  const bottom = y * (tileHeight + pad - centerY)
+  const min = Math.max(-halfSize, Math.min(left, right) + Math.min(top, bottom))
+  const max = Math.min(halfSize, Math.max(left, right) + Math.max(top, bottom), min + legacyBackingLimit / tileDpr)
+  axis[0] = x * tileDpr
+  axis[1] = y * tileDpr
+  axis[2] = (-x * centerX - y * centerY - min) * tileDpr
+  axis[3] = Math.max(0, (max - min) * tileDpr)
+}
 
 /**
  * WebGL renderer for the authored Bubbles layers. The transparent canvas holds only the
@@ -31,7 +93,7 @@ type Uniform = (name: string) => WebGLUniformLocation | null
 export function mountBubblesGpu(
   effect: HTMLElement,
   options: BubbleGpuOptions,
-  onFallback?: () => void,
+  onFallback?: (reason: BubblesFallback) => void,
 ): (() => void) | null {
   if (document.hidden) return null
   const layer = effect.querySelector("svg")?.nextElementSibling
@@ -47,6 +109,7 @@ export function mountBubblesGpu(
   })
   if (!context) return null
   const gl = context
+  const viewportTile = options.viewportTile === true
   canvas.setAttribute("aria-hidden", "true")
   canvas.style.position = "absolute"
   canvas.style.pointerEvents = "none"
@@ -119,18 +182,25 @@ export function mountBubblesGpu(
       return mix(12.92*c,1.055*pow(c,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c));
     }`
   try {
-    // The SVG primitives use linear RGB. Re-encode their composite before
-    // the outer CSS blur, which uses the display color space.
+    // Keep the stock transfer ordering. The verified legacy filter composition
+    // keeps the narrow viewport-tile profile linear through the outer blur.
     const orbProgram = program(`
       uniform vec2 extent, origin;
       uniform vec3 circles[5];
       uniform vec4 colors[5];
+      ${viewportTile ? "uniform vec4 tileX, tileY;" : ""}
       ${srgb}
       void main(){
         vec2 p=vec2(uv.x,1.0-uv.y)*extent+origin;
         vec4 layer=vec4(0.0);
         for(int i=0;i<5;i++){
           float alpha=max(1.0-distance(p,circles[i].xy)/circles[i].z,0.0)*colors[i].a;
+          ${viewportTile ? `if(i==4){
+            vec3 position=vec3(p,1.0);
+            vec2 q=vec2(dot(position,tileX.xyz),dot(position,tileY.xyz));
+            vec2 inside=step(vec2(0.0),q)*step(q,vec2(tileX.w,tileY.w));
+            alpha*=inside.x*inside.y;
+          }` : ""}
           vec3 s=colors[i].rgb;
           vec3 d=layer.rgb/max(layer.a,0.000001);
           vec3 hardLight=mix(2.0*s*d,1.0-2.0*(1.0-s)*(1.0-d),step(vec3(0.5),s));
@@ -150,7 +220,7 @@ export function mountBubblesGpu(
         float a=clamp(b.a*strength+10.0-strength,0.0,1.0);
         vec3 bRGB=b.a>0.0?b.rgb*a/b.a:vec3(0.0);
         vec4 result=s+vec4(bRGB,a)*(1.0-s.a);
-        if(result.a>0.0)result.rgb=encoded(result.rgb/result.a)*result.a;
+        ${viewportTile ? "" : "if(result.a>0.0)result.rgb=encoded(result.rgb/result.a)*result.a;"}
         gl_FragColor=clamp(result,0.0,1.0);
       }`)
     // Combine adjacent Gaussian weights into one bilinear texture lookup.
@@ -168,8 +238,9 @@ export function mountBubblesGpu(
       const total=2*weights.reduce((sum, w) => sum+w, 0)-weights[0]
       return { weights:weights.map(w=>w/total), offsets }
     }
-    function blurPass(n: number) {
+    function blurPass(n: number, encode = false) {
       return program(`
+        ${encode ? srgb : ""}
         uniform sampler2D source;
         uniform vec2 direction;
         uniform float weights[${n}],offsets[${n}];
@@ -183,6 +254,7 @@ export function mountBubblesGpu(
             vec2 offset=offsets[i]*direction;
             sum+=(sampleAt(uv+offset)+sampleAt(uv-offset))*weights[i];
           }
+          ${encode ? "if(sum.a>0.0)sum.rgb=encoded(sum.rgb/sum.a)*sum.a;" : ""}
           gl_FragColor=sum;
         }`)
     }
@@ -270,6 +342,7 @@ export function mountBubblesGpu(
       ? horizontalGooShader
       : blurPass(verticalGooKernel.weights.length)
     const outerShader = blurPass(outerKernel.weights.length)
+    const outerOutputShader = viewportTile ? blurPass(outerKernel.weights.length, true) : outerShader
     const colors = new Float32Array(options.colors.flatMap((hex, index) => [
       Number.parseInt(hex.slice(1, 3), 16) / 255,
       Number.parseInt(hex.slice(3, 5), 16) / 255,
@@ -279,9 +352,14 @@ export function mountBubblesGpu(
     const gpuOrbs = new Float32Array(15)
     const displayScale = Number.parseFloat(getComputedStyle(effect).getPropertyValue("--ml-bubble-display-scale"))
     // The gradient's transparent stop is halfway to the square's farthest corner.
-    const sizes = orbs.map((orb) => (
-      Number.parseFloat(getComputedStyle(orb).width) * Math.SQRT2 * displayScale / 4
-    ))
+    const orbStyles = orbs.map((orb) => getComputedStyle(orb))
+    const sizes = orbStyles.map((style) => Number.parseFloat(style.width) * Math.SQRT2 * displayScale / 4)
+    // Reuse the existing fifth center read and live style before issuing any draws.
+    const fifthStyle = viewportTile ? orbStyles[4] : undefined
+    const tileX = viewportTile ? new Float32Array(4) : undefined
+    const tileY = viewportTile ? new Float32Array(4) : undefined
+    const inputPad = 3 * (options.blur + 16)
+    const halfFifthSize = sizes[4] * Math.SQRT2
     function blur(shader: WebGLProgram, k: Kernel, source: TextureSurface, dest: Surface, horizontal: boolean) {
       draw(shader, dest, u => {
         bindTexture(0, source, u("source"))
@@ -292,24 +370,46 @@ export function mountBubblesGpu(
     }
     // Use the CSS transforms as the motion source and read each circular
     // gradient center before issuing the GPU work.
-    function frame() {
-      if (gl.isContextLost()) return
+    function frame(): "drawn" | BubblesFallback {
+      if (gl.isContextLost()) return "failed"
       // The Clock can move without resizing. Keep the sampled centers in the
       // effect's current coordinate system while leaving WAAPI in charge of phase.
       const currentLayout = effect.getBoundingClientRect()
+      if (viewportTile && !matchesBubblesTileViewport(effect, currentLayout)) return "outside-viewport"
+      let fifthX = 0
+      let fifthY = 0
       for (const [index, orb] of orbs.entries()) {
         const rect = orb.getBoundingClientRect()
-        gpuOrbs.set([
-          rect.x - currentLayout.left + rect.width / 2,
-          rect.y - currentLayout.top + rect.height / 2,
-          sizes[index],
-        ], index * 3)
+        const centerX = rect.x - currentLayout.left + rect.width / 2
+        const centerY = rect.y - currentLayout.top + rect.height / 2
+        gpuOrbs.set([centerX, centerY, sizes[index]], index * 3)
+        if (index === 4) {
+          fifthX = centerX + currentLayout.left
+          fifthY = centerY + currentLayout.top
+        }
+      }
+      if (fifthStyle && tileX && tileY) {
+        const transform = fifthStyle.transform
+        // This profile uses a 2D rotation, whose inverse rows are the matrix columns.
+        if (!transform.startsWith("matrix(") && !transform.startsWith("matrix3d(")) return "failed"
+        const matrix = new DOMMatrixReadOnly(transform)
+        if (![matrix.a, matrix.b, matrix.c, matrix.d].every(Number.isFinite)) return "failed"
+        writeTileAxis(tileX, matrix.a, matrix.b, fifthX, fifthY, halfFifthSize, inputPad)
+        writeTileAxis(tileY, matrix.c, matrix.d, fifthX, fifthY, halfFifthSize, inputPad)
+        // The shader samples effect-local positions. Adjust its translation on
+        // the same snapshot used for the orbit-center uniforms.
+        tileX[2] += tileX[0] * currentLayout.left + tileX[1] * currentLayout.top
+        tileY[2] += tileY[0] * currentLayout.left + tileY[1] * currentLayout.top
       }
       draw(orbProgram, raw, u => {
         gl.uniform2fv(u("extent"), extent)
         gl.uniform2fv(u("origin"), origin)
         gl.uniform3fv(u("circles[0]"), gpuOrbs)
         gl.uniform4fv(u("colors[0]"), colors)
+        if (tileX && tileY) {
+          gl.uniform4fv(u("tileX"), tileX)
+          gl.uniform4fv(u("tileY"), tileY)
+        }
       })
       blur(horizontalGooShader, horizontalGooKernel, raw, gooHorizontal, true)
       blur(verticalGooShader, verticalGooKernel, gooHorizontal, gooVertical, false)
@@ -323,13 +423,17 @@ export function mountBubblesGpu(
         gl.uniform1f(u("intensity"), options.intensity)
       })
       blur(outerShader, outerKernel, outerSource, outerHorizontal, true)
-      blur(outerShader, outerKernel, outerHorizontal, screen, false)
+      blur(outerOutputShader, outerKernel, outerHorizontal, screen, false)
+      return "drawn"
     }
     effect.insertBefore(canvas, hidden.nextElementSibling)
-    canvas.addEventListener("webglcontextlost", dispose, { once: true })
+    canvas.addEventListener("webglcontextlost", onContextLost, { once: true })
     // Paint the attached drawing buffer before replacing the visible CSS.
-    frame()
-    if (gl.getError() !== gl.NO_ERROR) throw Error("Could not draw the initial Bubbles frame")
+    const initial = frame()
+    if (initial !== "drawn" || gl.getError() !== gl.NO_ERROR) {
+      dispose(initial === "outside-viewport" ? initial : "failed")
+      return null
+    }
     hidden.style.opacity = "0"
 
     const motionHost = effect.closest<HTMLElement>(`.${styles.host}`)
@@ -345,7 +449,11 @@ export function mountBubblesGpu(
         return
       }
       if (document.hidden) return
-      frame()
+      const result = frame()
+      if (result !== "drawn") {
+        dispose(result)
+        return
+      }
       if (sourceIsMoving()) request = requestAnimationFrame(renderBubblesFrame)
     }
 
@@ -379,12 +487,16 @@ export function mountBubblesGpu(
     return null
   }
 
-  function dispose() {
+  function onContextLost() {
+    dispose()
+  }
+
+  function dispose(reason: BubblesFallback = "failed") {
     if (disposed) return
     disposed = true
     stopScheduling?.()
     hidden.style.opacity = oldOpacity
-    canvas.removeEventListener("webglcontextlost", dispose)
+    canvas.removeEventListener("webglcontextlost", onContextLost)
     for (const item of targets) {
       gl.deleteFramebuffer(item.fb)
       gl.deleteTexture(item.texture)
@@ -393,7 +505,7 @@ export function mountBubblesGpu(
     gl.deleteBuffer(buffer)
     if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext()
     canvas.remove()
-    onFallback?.()
+    onFallback?.(reason)
   }
 }
 
@@ -405,6 +517,7 @@ export function observeBubblesGpu(
   report: (renderer: "css" | "webgl") => void,
 ): () => void {
   if (typeof ResizeObserver !== "function") return () => {}
+  if (options.viewportTile) return observeBubblesTileViewport(effect, options, report)
   let dispose: (() => void) | null = null
   let width = 0
   let height = 0
@@ -427,6 +540,97 @@ export function observeBubblesGpu(
   return () => {
     resize.disconnect()
     document.removeEventListener("visibilitychange", syncSize)
+    dispose?.()
+  }
+}
+
+/** Keeps the physically measured mode behind exact browser and fullscreen boundaries. */
+function observeBubblesTileViewport(
+  effect: HTMLElement,
+  options: BubbleGpuOptions,
+  report: (renderer: "css" | "webgl") => void,
+): () => void {
+  let dispose: (() => void) | null = null
+  let active = true
+  let eligible = false
+  let checkingBrowser = false
+  let measuredBrowser: boolean | undefined
+  let originRecovery: MutationObserver | null = null
+
+  function stopOriginRecovery() {
+    if (!originRecovery) return
+    originRecovery.disconnect()
+    originRecovery = null
+    document.removeEventListener("transitionend", reconcile, true)
+    document.removeEventListener("animationend", reconcile, true)
+    document.removeEventListener("scroll", reconcile, true)
+  }
+
+  // Origin-only layout changes leave ResizeObserver silent. Listen for the
+  // next layout signal only while a known fullscreen browser has left the tile.
+  function watchOriginRecovery() {
+    const fullscreen = document.fullscreenElement
+    if (originRecovery || measuredBrowser !== true || !fullscreen?.contains(effect)) return
+    originRecovery = new MutationObserver(reconcile)
+    for (let node: Element | null = effect; node; node = node.parentElement) {
+      originRecovery.observe(node, { attributes: true, attributeFilter: ["class", "style"] })
+    }
+    document.addEventListener("transitionend", reconcile, true)
+    document.addEventListener("animationend", reconcile, true)
+    document.addEventListener("scroll", reconcile, true)
+  }
+
+  function reconcile() {
+    if (!active || document.hidden || !effect.isConnected) return
+    const nextEligible = matchesBubblesTileViewport(effect, effect.getBoundingClientRect())
+    if (!nextEligible) {
+      eligible = false
+      dispose?.()
+      dispose = null
+      if (document.fullscreenElement?.contains(effect)) watchOriginRecovery()
+      else stopOriginRecovery()
+      return
+    }
+    stopOriginRecovery()
+    if (eligible || checkingBrowser || measuredBrowser === false) return
+    if (measuredBrowser === undefined) {
+      checkingBrowser = true
+      void hasMeasuredBubblesBrowser().then((matches) => {
+        measuredBrowser = matches
+        checkingBrowser = false
+        reconcile()
+      })
+      return
+    }
+    eligible = true
+    dispose = mountBubblesGpu(effect, options, reason => {
+      dispose = null
+      report("css")
+      if (reason === "outside-viewport") {
+        eligible = false
+        watchOriginRecovery()
+      }
+    })
+    report(dispose ? "webgl" : "css")
+  }
+  const resize = new ResizeObserver(reconcile)
+  resize.observe(effect)
+  const viewport = window.visualViewport
+  viewport?.addEventListener("resize", reconcile)
+  viewport?.addEventListener("scroll", reconcile)
+  document.addEventListener("fullscreenchange", reconcile)
+  document.addEventListener("visibilitychange", reconcile)
+  window.addEventListener("resize", reconcile)
+  reconcile()
+  return () => {
+    active = false
+    stopOriginRecovery()
+    resize.disconnect()
+    viewport?.removeEventListener("resize", reconcile)
+    viewport?.removeEventListener("scroll", reconcile)
+    document.removeEventListener("fullscreenchange", reconcile)
+    document.removeEventListener("visibilitychange", reconcile)
+    window.removeEventListener("resize", reconcile)
     dispose?.()
   }
 }

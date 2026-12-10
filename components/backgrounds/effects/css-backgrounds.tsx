@@ -145,6 +145,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   dottedGlowClockWebGL?: boolean
   /** Clock can opt into the authored-default Bubbles GPU comparison. */
   bubblesClockWebGL?: boolean
+  /** Allows the calibrated demanding profile in the ordinary website fullscreen Clock. */
+  bubblesClockViewportTile?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
   /** Allows the online Clock to use the measured authored Arc Currant band atlas. */
@@ -2934,6 +2936,7 @@ export function MassageLabBubbleBackground({
   className,
   massageLabBubble,
   bubblesClockWebGL = false,
+  bubblesClockViewportTile = false,
   reduceMotion = false,
 }: BackgroundEffectProps) {
   const filterId = `ml-bubble-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
@@ -2941,9 +2944,8 @@ export function MassageLabBubbleBackground({
   const [colorOne, colorTwo, colorThree, colorFour, colorFive] = resolved.colors
   const effectRef = useRef<HTMLDivElement>(null)
   const { blur, blendStrength, intensity } = resolved
-  // Restrict the GPU path to the exact authored scene. Wider custom profiles
-  // can expose blend differences, even with the original Gaussian settings.
-  const acceptsGpu = bubblesClockWebGL && !reduceMotion && isAuthoredBubblesDefault(resolved)
+  const viewportTile = bubblesClockViewportTile && isBubblesViewportTilePreset(resolved)
+  const acceptsGpu = !reduceMotion && (viewportTile || (bubblesClockWebGL && isAuthoredBubblesDefault(resolved)))
   // Tear down the GPU frame before the next paint when a customization wins.
   useLayoutEffect(() => {
     const effect = effectRef.current
@@ -2958,6 +2960,7 @@ export function MassageLabBubbleBackground({
         blur,
         blendStrength,
         intensity,
+        viewportTile,
       }, renderer => { effect.dataset.activeRenderer = renderer })
     }).catch(() => {
       if (current) effect.dataset.activeRenderer = "css"
@@ -2967,7 +2970,7 @@ export function MassageLabBubbleBackground({
       stop?.()
     }
   }, [
-    acceptsGpu, blur, blendStrength, intensity, colorOne, colorTwo, colorThree, colorFour, colorFive,
+    acceptsGpu, viewportTile, blur, blendStrength, intensity, colorOne, colorTwo, colorThree, colorFour, colorFive,
   ])
   // The compositor magnifies the smaller filtered surface back to its original size.
   // Scale both blur stages and pixel offsets so the visible scene keeps its geometry.
@@ -4601,6 +4604,13 @@ function isAuthoredBubblesDefault(options: Required<MassageLabBubbleOptions>) {
     && options.speed === source.speed && options.intensity === source.intensity && options.size === source.size
     && options.blur === source.blur && options.blendStrength === source.blendStrength
     && source.colors.every((color, index) => options.colors[index] === color)
+}
+
+/** Limits the legacy backing emulation to the physically registered authored preset. */
+function isBubblesViewportTilePreset(options: Required<MassageLabBubbleOptions>) {
+  return options.paletteMode === "source" && options.speed === 1.8 && options.intensity === 0.6
+    && options.size === 1.8 && options.blur === 80 && options.blendStrength === 10
+    && DEFAULT_MASSAGE_LAB_BUBBLE.colors.every((color, index) => options.colors[index] === color)
 }
 
 function resolveMassageLabBubbleOptions(
