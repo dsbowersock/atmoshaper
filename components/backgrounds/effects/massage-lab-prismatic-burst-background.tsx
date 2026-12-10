@@ -1,6 +1,7 @@
 "use client"
 
 import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
+import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -299,8 +300,7 @@ export default function MassageLabPrismaticBurstBackground({
       gl.viewport(0, 0, width, height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
-      if (measuredBrowser && width === 1592 && height === 768
-        && matchesMeasuredFullscreen(canvas, bounds, visualViewport)) {
+      if (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height)) {
         if (stock === undefined) stock = createPrismaticBurstResources(gl, options.colors, true)
         resources = stock ?? authored
       } else {
@@ -368,7 +368,7 @@ export default function MassageLabPrismaticBurstBackground({
       document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
-      void hasMeasuredPrismaticBrowser().then((matches) => {
+      void isMeasuredS22UltraClockBrowser().then((matches) => {
         if (!disposed && matches) {
           measuredBrowser = true
           render()
@@ -419,38 +419,6 @@ function isMeasuredStockOptions(options: ResolvedPrismaticBurstOptions) {
     && options.distort === defaults.distort && options.rayCount === defaults.rayCount
     && options.offsetX === defaults.offsetX && options.offsetY === defaults.offsetY
     && options.mixBlendMode === defaults.mixBlendMode
-}
-
-type PrismaticDeviceHints = {
-  readonly mobile: boolean
-  readonly platform: string
-  getHighEntropyValues(hints: string[]): Promise<{
-    model?: string
-    fullVersionList?: readonly { brand: string; version: string }[]
-  }>
-}
-
-/** The reduced UA string cannot identify this measured Chrome build or model. */
-async function hasMeasuredPrismaticBrowser() {
-  const hints = (navigator as Navigator & { userAgentData?: PrismaticDeviceHints }).userAgentData
-  if (!hints?.mobile || hints.platform !== "Android") return false
-  try {
-    const { model, fullVersionList } = await hints.getHighEntropyValues(["model", "fullVersionList"])
-    return model === "SM-S908U1" && fullVersionList?.some(
-      ({ brand, version }) => brand === "Google Chrome" && version === "158.0.8127.107",
-    ) === true
-  } catch {
-    return false
-  }
-}
-
-/** Require the native backing and unzoomed ordinary Clock landscape viewport. */
-function matchesMeasuredFullscreen(canvas: HTMLCanvasElement, bounds: DOMRectReadOnly, viewport: VisualViewport | null) {
-  return document.fullscreenElement?.contains(canvas) === true
-    && window.innerWidth === 796 && window.innerHeight === 384 && window.devicePixelRatio === 3.75
-    && viewport?.scale === 1 && viewport.offsetLeft === 0 && viewport.offsetTop === 0
-    && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1
-    && Math.floor(bounds.width) === 796 && Math.floor(bounds.height) === 384
 }
 
 function createPrismaticBurstResources(

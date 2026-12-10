@@ -7,6 +7,8 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabGalaxyOptions } from "./css-backgrounds"
+import { createGalaxyPackedAtlas, isMeasuredGalaxyOptions } from "./galaxy-packed-atlas"
+import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
 
 type ResolvedGalaxyOptions = Required<MassageLabGalaxyOptions>
 
@@ -228,6 +230,8 @@ const fragmentShaderSource = `
 export default function MassageLabGalaxyBackground({
   className,
   onRenderReadyChange,
+  constellationClockPackedAtlas = false,
+  reduceMotion = false,
   massageLabGalaxy,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -235,6 +239,8 @@ export default function MassageLabGalaxyBackground({
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const targetActiveRef = useRef(0)
   const smoothActiveRef = useRef(0)
+  const savedMotionOff = useRef(reduceMotion)
+  useEffect(() => { savedMotionOff.current = reduceMotion }, [reduceMotion])
   const focalX = massageLabGalaxy?.focalX
   const focalY = massageLabGalaxy?.focalY
   const rotationDeg = massageLabGalaxy?.rotationDeg
@@ -307,7 +313,7 @@ export default function MassageLabGalaxyBackground({
       return undefined
     }
 
-    const resources = createGalaxyResources(gl)
+    let resources = createGalaxyResources(gl)
     if (!resources) {
       return undefined
     }
@@ -315,14 +321,25 @@ export default function MassageLabGalaxyBackground({
       ? observeWebGlFirstDraw(gl, onRenderReadyChange)
       : undefined
 
-    if (options.transparent) {
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-      gl.clearColor(0, 0, 0, 0)
-    } else {
-      gl.disable(gl.BLEND)
-      gl.clearColor(0, 0, 0, 1)
+    const setBlend = () => {
+      if (options.transparent) {
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        gl.clearColor(0, 0, 0, 0)
+      } else {
+        gl.disable(gl.BLEND)
+        gl.clearColor(0, 0, 0, 1)
+      }
     }
+    setBlend()
+
+    const mayPack = constellationClockPackedAtlas && isMeasuredGalaxyOptions(options)
+    const visualViewport = mayPack ? window.visualViewport : null
+    let measuredBrowser = false
+    let measuredViewport = false
+    let atlas: ReturnType<typeof createGalaxyPackedAtlas> | undefined
+    let managedContext = false
+    let previousVisibility: string | undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
@@ -354,6 +371,7 @@ export default function MassageLabGalaxyBackground({
       }
 
       gl.viewport(0, 0, width, height)
+      measuredViewport = measuredBrowser && !document.hidden && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height)
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -376,7 +394,7 @@ export default function MassageLabGalaxyBackground({
     }
 
     const draw = (timestamp: number) => {
-      if (disposed) {
+      if (disposed || !resources) {
         return
       }
 
@@ -392,17 +410,26 @@ export default function MassageLabGalaxyBackground({
       mouse[1] += (targetMouse[1] - mouse[1]) * lerpFactor
       smoothActiveRef.current += (targetActiveRef.current - smoothActiveRef.current) * lerpFactor
 
-      renderGalaxy(
-        gl,
-        resources,
-        width,
-        height,
-        time,
-        mouse,
-        options.mouseInteraction ? smoothActiveRef.current : 0,
-        animate,
-        options,
-      )
+      const mouseActive = options.mouseInteraction ? smoothActiveRef.current : 0
+      let rendered = false
+      // Respond only to the actual authored pointer state. A fullscreen touch
+      // tap can leave it centered; a pointer move keeps the authored effect.
+      if (measuredViewport && animate && !savedMotionOff.current
+        && mouseActive === 0 && mouse[0] === 0.5 && mouse[1] === 0.5) {
+        if (atlas === undefined) {
+          // Atlas allocation or its first draw can lose the shared context.
+          managedContext = true
+          atlas = createGalaxyPackedAtlas(gl, resources)
+        }
+        if (atlas) {
+          rendered = atlas.draw(width, height, time, (time * options.starSpeed) / 10, options, mouse)
+          if (!rendered) {
+            atlas.dispose()
+            atlas = null
+          }
+        }
+      }
+      if (!rendered) renderGalaxy(gl, resources, width, height, time, mouse, mouseActive, animate, options)
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
@@ -413,9 +440,31 @@ export default function MassageLabGalaxyBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
+      if (!resources) return
       resize()
       lastFrameTime = performance.now()
       draw(lastFrameTime)
+    }
+
+    // A lost shared context invalidates both renderers. Keep the registry
+    // underlay visible, then reconstruct only the authored path after recovery.
+    const handleContextLoss = (event: Event) => {
+      if (!managedContext || disposed) return
+      event.preventDefault()
+      window.cancelAnimationFrame(frame)
+      if (previousVisibility === undefined) previousVisibility = canvas.style.visibility
+      canvas.style.visibility = "hidden"
+      atlas = null
+      resources = null
+    }
+    const handleContextRestore = () => {
+      if (!managedContext || disposed || resources) return
+      resources = createGalaxyResources(gl)
+      if (!resources) return
+      setBlend()
+      render()
+      canvas.style.visibility = previousVisibility ?? ""
+      previousVisibility = undefined
     }
 
     const resizeObserver = new ResizeObserver(render)
@@ -425,6 +474,18 @@ export default function MassageLabGalaxyBackground({
     document.addEventListener("visibilitychange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
+    if (mayPack) {
+      document.addEventListener("fullscreenchange", render)
+      visualViewport?.addEventListener("resize", render)
+      visualViewport?.addEventListener("scroll", render, { passive: true })
+      canvas.addEventListener("webglcontextlost", handleContextLoss)
+      canvas.addEventListener("webglcontextrestored", handleContextRestore)
+      void isMeasuredS22UltraClockBrowser().then(matches => {
+        if (disposed || !matches) return
+        measuredBrowser = true
+        render()
+      })
+    }
     render()
 
     return () => {
@@ -438,11 +499,20 @@ export default function MassageLabGalaxyBackground({
       document.removeEventListener("visibilitychange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
-      disposeGalaxyResources(gl, resources)
+      if (mayPack) {
+        document.removeEventListener("fullscreenchange", render)
+        visualViewport?.removeEventListener("resize", render)
+        visualViewport?.removeEventListener("scroll", render)
+        canvas.removeEventListener("webglcontextlost", handleContextLoss)
+        canvas.removeEventListener("webglcontextrestored", handleContextRestore)
+      }
+      if (previousVisibility !== undefined) canvas.style.visibility = previousVisibility
+      atlas?.dispose()
+      if (resources) disposeGalaxyResources(gl, resources)
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options])
+  }, [constellationClockPackedAtlas, onRenderReadyChange, options])
 
   return (
     <canvas
@@ -455,9 +525,10 @@ export default function MassageLabGalaxyBackground({
 
 function createGalaxyResources(gl: WebGLRenderingContext): GalaxyResources | null {
   const vertexShader = compileShader(gl, gl.VERTEX_SHADER, vertexShaderSource)
+  if (!vertexShader) return null
   const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, fragmentShaderSource)
-
-  if (!vertexShader || !fragmentShader) {
+  if (!fragmentShader) {
+    gl.deleteShader(vertexShader)
     return null
   }
 

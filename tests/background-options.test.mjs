@@ -12,6 +12,10 @@ import { FEATURE_KEYS, hasPremiumBackgroundAccess } from "../lib/membership.js"
 import { PUBLIC_PRODUCT_IDENTITY } from "../lib/public-product-identity.js"
 import { createEqualizerCanvasRenderer } from "../components/backgrounds/effects/equalizer-canvas-renderer.ts"
 import {
+  isMeasuredS22UltraClockBrowser,
+  matchesS22UltraClockFullscreen,
+} from "../components/backgrounds/effects/s22-ultra-clock-profile.ts"
+import {
   backgroundRegistry,
   canUseBackgroundId,
   getBackgroundOptionsForCategory,
@@ -3998,6 +4002,42 @@ describe("premium background registry", () => {
       assert.match(runningSource, new RegExp(settingKey))
       assert.match(pageSource, new RegExp(settingKey))
     }
+  })
+
+  it("limits the S22 Ultra Clock renderer profile to the verified browser and fullscreen backing", async (t) => {
+    const canvas = {}
+    const browserHints = { model: "SM-S908U1", fullVersionList: [{ brand: "Google Chrome", version: "158.0.8127.107" }] }
+    const environment = {
+      navigator: { userAgentData: { mobile: true, platform: "Android", getHighEntropyValues: async () => browserHints } },
+      document: { fullscreenElement: { contains: element => element === canvas } },
+      innerWidth: 796,
+      innerHeight: 384,
+      devicePixelRatio: 3.75,
+    }
+    for (const [name, value] of Object.entries(environment)) {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+      Object.defineProperty(globalThis, name, { configurable: true, value })
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, name, previous)
+        else Reflect.deleteProperty(globalThis, name)
+      })
+    }
+
+    assert.equal(await isMeasuredS22UltraClockBrowser(), true)
+    browserHints.fullVersionList[0].version = "158.0.8127.108"
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+    browserHints.fullVersionList[0].version = "158.0.8127.107"
+    browserHints.model = "SM-N950U1"
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+    environment.navigator.userAgentData.getHighEntropyValues = async () => { throw Error("Hints unavailable") }
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+
+    const measuredRect = { left: 0, top: 0, width: 796.8000488, height: 384.0000305 }
+    const measuredViewport = { scale: 1, offsetLeft: 0, offsetTop: 0 }
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, measuredViewport, 1592, 768), true)
+    assert.equal(matchesS22UltraClockFullscreen({}, measuredRect, measuredViewport, 1592, 768), false)
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, { ...measuredViewport, scale: 1.1 }, 1592, 768), false)
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, measuredViewport, 1594, 768), false)
   })
 
   it("keeps AtmoShaper Galaxy source-shaped, raw WebGL, customizable, and dependency-free", () => {

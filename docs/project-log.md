@@ -8,6 +8,14 @@ The installed Shimmer bridge now receives a terminal failure if graphics loss on
 
 The browser tests now require an actual Bubbles context-loss event, hold Scanline in recovery until its replacement bitmap can be accepted, and check the deferred installed Descent and other packaged recovery statuses. The Android guide states that the measured 96-line and 96-disc Descent Canvas runs used the original colors with WebGL disabled.
 
+## 2026-12-10 — S22 Ultra Constellations atlas
+
+The prototype improved the stock ordinary S22 Ultra Chrome Clock comparison from about 22 to 60 presentations per second. Four physical phases matched within two channel levels, and the 20-minute hold retained the intended speed and clear digits. The integration preserves the original renderer for custom settings, pointer interaction and unsupported configurations. The integrated physical retest remains open. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-constellations-fullscreen-atlas-comparison)
+
+## 2026-12-10 — Clock physical retests and review corrections
+
+The exact 3f20d3d4 S22 Ultra Kaleidoscope Rays hold reached 36.85 compositor presentations per second at 20 minutes. Three separate matched phases reproduced the entire image, including digits. The Note 8 demanding browser Equalizer ended at 59.84 presentations per second with a 16.735 ms p95 gap. The 6263acc3 correction preserves Descent on redundant resize, restores authored fallbacks after graphics failure, keeps unedited Signal Comets strokes, and reports the actual trial motion state. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#exact-s22-ultra-kaleidoscope-rays-browser-retest)
+
 ## 2026-12-10 — S22 Ultra Kaleidoscope Rays
 
 The S22 Ultra ordinary Chrome Clock held default Kaleidoscope Rays above the approved 30 fps floor in all five sampled windows with the specialized shader. It ended at 60.00 compositor presentations per second with the intended motion speed. Three matched captures were pixel-identical. The integration selects that shader only for the measured stock fullscreen browser profile and retains the authored program for other settings and shader setup failures. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-kaleidoscope-rays-shader-comparison)
