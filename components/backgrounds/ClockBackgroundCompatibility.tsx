@@ -31,9 +31,11 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-twisted-cubes") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
   }
-  if (id === "massage-lab-prismatic-burst" || id === "massage-lab-galaxy") {
-    const framesPerSecond = id === "massage-lab-prismatic-burst" ? 3 : 6
-    return `${label} averaged about ${framesPerSecond} frames per second at default settings in short fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}.`
+  if (id === "massage-lab-prismatic-burst") {
+    return `${label} averaged about 3 frames per second at default settings in short fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}. In a separate short fullscreen landscape test on the ${NOTE_8_INSTALLED}, it averaged about 8 frames per second at default settings with Motion On.`
+  }
+  if (id === "massage-lab-galaxy") {
+    return `${label} averaged about 6 frames per second at default settings in short fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-aerial-rays") {
     return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
