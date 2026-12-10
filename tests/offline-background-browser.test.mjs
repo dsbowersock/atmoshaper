@@ -300,6 +300,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         window.AtmoShaperClockEffect = { postMessage: status => {
           const renderer = document.querySelector("[data-active-renderer]")?.dataset.activeRenderer
           window.clockEffectStatuses.push({ status, renderer })
+          if (status === "failed") window.clockEffectFailureAt ??= performance.now()
         } }
       })
       await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -587,6 +588,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           let ownedDraws = 0, packedDraws = 0, packedProgramAttempts = 0
           let timelineRewound = false
           let recoveryPaintArmed = false, recoveryPaint
+          let staleFramePending = false, staleFrameObserved = false
+          const scheduleFrame = window.requestAnimationFrame.bind(window)
+          window.requestAnimationFrame = callback => scheduleFrame(timestamp => {
+            if (!staleFramePending) return callback(timestamp)
+            const previousDraws = ownedDraws
+            // A blocked software renderer can deliver a RAF timestamp from
+            // before the synchronous resize paint. Exercise that ordering.
+            callback(timestamp - 500)
+            if (ownedDraws !== previousDraws) {
+              staleFramePending = false
+              staleFrameObserved = true
+            }
+          })
+          window.armStaleGalaxyFrame = () => { staleFramePending = true }
+          window.staleGalaxyFrameObserved = () => staleFrameObserved
           const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
           prototype.shaderSource = function (shader, source) {
             if (source.includes("uniform highp sampler2D uStarMetadata;")) {
@@ -669,6 +685,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.setViewportSize({ width: 824, height: 384 })
       await expect.poll(galaxyDraw, { timeout: 12_000 })
         .toMatchObject({ packed: false, timelineRewound: false, sameCanvas: true, backing: [1648, 768] })
+      await effectPage.evaluate(() => window.armStaleGalaxyFrame())
+      await expect.poll(() => effectPage.evaluate(() => window.staleGalaxyFrameObserved())).toBe(true)
+      assert.equal((await galaxyDraw()).timelineRewound, false, "A queued RAF must retain the synchronous resize phase")
       const galaxyCanvas = effectPage.locator('[data-offline-background="massage-lab-galaxy"] canvas')
       const galaxyState = () => galaxyCanvas.evaluate(canvas => ({
         renderer: canvas.closest("[data-active-renderer]")?.dataset.activeRenderer,
@@ -761,7 +780,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
       await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
       await expect.poll(readClockStatusesAfterTimers, { timeout: 6_000 }).toEqual(["ready", "failed"])
-      assert.ok(await effectPage.evaluate(eventAt => performance.now() - eventAt, terminal.eventAt) >= 2_950,
+      // Compare the receipt time because a later poll can mask an early failure.
+      const failureAt = await effectPage.evaluate(() => window.clockEffectFailureAt)
+      assert.ok(failureAt - terminal.eventAt >= 2_950,
         "The native bridge must allow the visible Galaxy recovery grace before posting failed")
       await expect.poll(galaxyState).toMatchObject({ lost: true, visibility: "hidden" })
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"])

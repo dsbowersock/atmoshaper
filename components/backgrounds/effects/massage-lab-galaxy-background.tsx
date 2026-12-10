@@ -431,10 +431,13 @@ export default function MassageLabGalaxyBackground({
         return
       }
 
-      const dt = Math.max(0, timestamp - lastFrameTime) / 1000
-      lastFrameTime = timestamp
+      // A synchronous resize or restore can paint after the next RAF's
+      // timestamp. Keep that paint's phase until the animation clock catches up.
+      const frameTime = Math.max(timestamp, lastFrameTime)
+      const dt = (frameTime - lastFrameTime) / 1000
+      lastFrameTime = frameTime
       const animate = shouldAnimate()
-      const time = animate ? (timestamp - startTime) / 1000 : 0
+      const time = animate ? (frameTime - startTime) / 1000 : 0
 
       const mouse = smoothMouseRef.current
       const targetMouse = targetMouseRef.current
