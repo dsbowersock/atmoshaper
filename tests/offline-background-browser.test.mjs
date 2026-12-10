@@ -258,6 +258,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const drawArrays2 = WebGL2RenderingContext.prototype.drawArrays
         WebGL2RenderingContext.prototype.drawArrays = function (...args) {
           recordClockDraw(this)
+          window.clockWebGlDraws += 1
           return drawArrays2.apply(this, args)
         }
         const drawArrays = WebGLRenderingContext.prototype.drawArrays
