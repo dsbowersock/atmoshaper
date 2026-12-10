@@ -1,5 +1,13 @@
 # AtmoShaper Project Log
 
+## 2026-12-10 — Clock trial and installed recovery review
+
+Firework Dust now reports a still preview when system reduced motion stops its beams during a running timer. Starlight marks its trial ready after the renderer completes a draw. A direct Chromium comparison held the old and new Starlight code at the same viewport with the authored context initially lost. The old renderer reported ready without painting. The correction waited for visible Canvas strokes and reported once.
+
+The installed Shimmer bridge now receives a terminal failure if graphics loss on its detached WebGL surface leaves the restored visible Canvas unable to draw. The focused signed browser run held the effect hidden beyond the visible-recovery deadline. Healthy Canvas recovery then posted only ready. The dual loss posted failed on return. The full hosted offline browser suite must still run on the correction head.
+
+The browser tests now require an actual Bubbles context-loss event, hold Scanline in recovery until its replacement bitmap can be accepted, and check the deferred installed Descent and other packaged recovery statuses. The Android guide states that the measured 96-line and 96-disc Descent Canvas runs used the original colors with WebGL disabled.
+
 ## 2026-12-10 — S22 Ultra Kaleidoscope Rays
 
 The S22 Ultra ordinary Chrome Clock held default Kaleidoscope Rays above the approved 30 fps floor in all five sampled windows with the specialized shader. It ended at 60.00 compositor presentations per second with the intended motion speed. Three matched captures were pixel-identical. The integration selects that shader only for the measured stock fullscreen browser profile and retains the authored program for other settings and shader setup failures. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-kaleidoscope-rays-shader-comparison)

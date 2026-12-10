@@ -60,6 +60,18 @@ async function seedPremiumBubbles(page: Page, baseURL: string, preset: Record<st
   }))
 }
 
+async function loseWebGL(canvas: Locator) {
+  await canvas.evaluate((element: HTMLCanvasElement) => {
+    const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
+    if (!extension) throw new Error("Bubbles WebGL context loss is unavailable")
+
+    return new Promise<void>(resolve => {
+      element.addEventListener("webglcontextlost", () => resolve(), { once: true })
+      extension.loseContext()
+    })
+  })
+}
+
 async function expectCss(host: Locator, blur: number) {
   await expect(host).toHaveAttribute("data-background-id", bubblesId)
   await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "1")
@@ -165,9 +177,7 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
   await expect(status).toHaveText("Preview playing")
   await preview.getByRole("button", { name: "Reset to defaults" }).click()
   await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
-  await host.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-    canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
-  })
+  await loseWebGL(host.locator("canvas"))
   await expectCss(host, 40)
   await expect(status).toHaveText("Preview playing")
   await preview.getByRole("button", { name: "End preview" }).click()
@@ -264,9 +274,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     await clock.click()
     await fullscreen.click()
     await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
-    await host.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-      canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext()
-    })
+    await loseWebGL(host.locator("canvas"))
     await assertCss()
     await page.evaluate(() => window.dispatchEvent(new Event("resize")))
     await assertCss()

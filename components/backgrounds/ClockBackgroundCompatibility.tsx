@@ -78,7 +78,7 @@ export function ClockAndroidCompatibilityGuide() {
           <div>
             <dt className="font-medium">Android 9 browser tests</dt>
             <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second near the end of a 20-minute fullscreen test.</dd>
-            <dd>Descent’s updated Canvas fallback averaged 60 frames per second in landscape Chrome on the Galaxy Note 8 with 96 lines and 96 discs.</dd>
+            <dd>Descent’s updated Canvas fallback averaged 60 frames per second in fullscreen landscape Chrome on the Galaxy Note 8 with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
           <div>
             <dt className="font-medium">Android 16 app tests</dt>
@@ -89,7 +89,7 @@ export function ClockAndroidCompatibilityGuide() {
             <dd>Open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</dd>
             <dd>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</dd>
             <dd>Near the end of a 20-minute fullscreen test on that Moto X, the updated Arc Currant renderer averaged 60 frames per second at default settings.</dd>
-            <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape on that Moto X with 96 lines and 96 discs.</dd>
+            <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape Chrome on that Moto X with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
         </dl>
         <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview in your browser when available. The installed Clock can behave differently.</p>

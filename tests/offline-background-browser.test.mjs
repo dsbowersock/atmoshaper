@@ -301,6 +301,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         loseContext.loseContext()
       })
       await expect(effect).toHaveAttribute("data-active-renderer", "canvas-2d")
+      const readClockStatusesAfterTimers = () => effectPage.evaluate(async () => {
+        await new Promise(resolve => window.setTimeout(resolve, 0))
+        return window.clockEffectStatuses.map(({ status }) => status)
+      })
       const statuses = await effectPage.evaluate(async () => {
         await new Promise(resolve => window.setTimeout(resolve, 0))
         return window.clockEffectStatuses
@@ -439,7 +443,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.equal(await effectPage.evaluate(() => performance.timeOrigin), descentEpoch)
         await descentGpu.evaluate(canvas => canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext())
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
-        const descentStatuses = await effectPage.evaluate(() => window.clockEffectStatuses.map(({ status }) => status))
+        const descentStatuses = await readClockStatusesAfterTimers()
         assert.deepEqual(descentStatuses, ["ready"])
 
         await showDescent("#F083B7", "#79E5FA", true, true)
@@ -652,6 +656,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             })
             assert.equal(continuingDraws, 0, id + " stays quiet through the full Motion Off interval")
           }
+          assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")
         }
       }
       const shimmer = effectPage.locator('[data-offline-background="massage-lab-dotted-glow"] > *')
@@ -670,6 +675,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmerGpu).toHaveCount(0)
       await expect(shimmer.locator("canvas[hidden]")).toHaveCount(1)
       await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+      await effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 850)))
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Hidden recovery stays pending past the visible deadline")
       await effectPage.evaluate(() => {
         Reflect.deleteProperty(document, "hidden")
         document.dispatchEvent(new Event("visibilitychange"))
@@ -700,6 +708,32 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.at(-1)?.status)).toBe("failed")
+
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await shimmerGpu.evaluate(async canvas => {
+        const fallback = canvas.previousElementSibling.getContext("2d")
+        Object.defineProperty(fallback, "isContextLost", { value: () => true })
+        const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
+        const lost = new Promise(resolve => canvas.addEventListener("webglcontextlost", resolve, { once: true }))
+        Object.defineProperty(document, "hidden", { configurable: true, value: true })
+        document.dispatchEvent(new Event("visibilitychange"))
+        if (canvas.isConnected) throw new Error("Shimmer must detach before this loss")
+        loss.loseContext()
+        await lost
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Detached loss waits for the visible fallback")
+      await effectPage.evaluate(() => {
+        Reflect.deleteProperty(document, "hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
+      await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
       for (const motion of [true, false]) {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -742,7 +776,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       await effectPage.emulateMedia({ reducedMotion: "reduce" })
       await effectPage.goto(new URL("clock-effect.html", entry).href)
-      await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false))
+      await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true))
       await expect(shimmer.locator("canvas")).toBeVisible()
       const frozenDots = await shimmer.locator("canvas").evaluate(async canvas => {
         const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
@@ -853,6 +887,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               assert.equal(visibilityDraws, 0, "A paused frame stays the same when the Clock becomes visible again")
             }
           }
+          assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")
         }
       }
       assert.deepEqual(foreign, [])

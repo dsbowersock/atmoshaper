@@ -239,6 +239,12 @@ export default function MassageLabLightSpeedBackground({
           : rayRenderer ? "canvas-2d-webgl-shadows" : "canvas-2d"
         if (container.dataset.activeRenderer !== renderer) container.dataset.activeRenderer = renderer
       }
+
+      // A nonzero backing is insufficient when the drawing context is lost.
+      if (onRenderReadyChange && !reportedReady && hasViewport) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
     }
 
     function fallBackToCanvas() {
@@ -298,11 +304,6 @@ export default function MassageLabLightSpeedBackground({
       lastFrameTime = performance.now()
       drawBackground()
       drawParticles(1 / 60, false)
-      // An unsized surface cannot present its initial ray field.
-      if (onRenderReadyChange && !reportedReady && hasViewport) {
-        reportedReady = true
-        onRenderReadyChange(true)
-      }
     }
 
     const restart = () => {

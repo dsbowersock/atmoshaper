@@ -748,8 +748,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText("Android 16 app tests", { exact: true })).toBeVisible()
   await expect(page.getByText(/Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 frames per second/)).toContainText("Bubbles with alternate colors averaged 58 frames per second")
   await expect(page.getByText(/For other devices, Android versions, or settings, try a fullscreen preview in your browser/)).toContainText("The installed Clock can behave differently.")
-  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 frames per second/)).toContainText("with 96 lines and 96 discs")
-  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 frames per second/)).toContainText("on that Moto X with 96 lines and 96 discs")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 frames per second/)).toContainText("with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 frames per second/)).toContainText("with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
   await guide.focus()
   await page.keyboard.press("Tab")
   const guideDetails = panel.getByRole("region", { name: "Android compatibility details" })
@@ -1053,6 +1053,38 @@ webglTrial.describe("Starlight Clock trial context recovery", () => {
     await expect(webgl).toBeVisible()
     return { preview, status, renderer, webgl, scene, panel, selected, saved, savedBeforeTrial, backgroundControl }
   }
+
+  webglTrial("waits for Starlight's first frame when the authored Canvas is already lost", async ({ page }) => {
+    webglTrial.setTimeout(90_000)
+    await page.setViewportSize({ width: 760, height: 480 })
+    const pauseClock = await installControlledTrialClock(page)
+    await installGuestFixture(page)
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        if (type.startsWith("webgl") || type === "experimental-webgl") return null
+        const context = Reflect.apply(getContext, this, [type, ...args])
+        if (type === "2d" && context && this.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-light-speed"]')) {
+          Object.defineProperty(context, "isContextLost", { value: () => true })
+        }
+        return context
+      } as typeof getContext
+    })
+    await openClockBackground(page)
+    await centerPremium(page, "massage-lab-light-speed")
+    await page.getByRole("button", { name: "Unlock Starlight background" }).click()
+    await pauseClock()
+    await page.getByRole("dialog", { name: "Unlock Starlight", exact: true })
+      .getByRole("button", { name: "Try fullscreen preview" }).click()
+
+    const preview = page.getByRole("dialog", { name: "Preview Starlight", exact: true })
+    const scene = preview.getByTestId("clock-trial-background").locator("[data-active-renderer]")
+    const status = preview.getByRole("status")
+    await expect(scene).toHaveAttribute("data-active-renderer", "unavailable")
+    await expect(status).toHaveText("Loading preview…")
+    await page.clock.fastForward(15_100)
+    await expect(status).toHaveText("Live preview unavailable")
+  })
 
   webglTrial("keeps Starlight's themed Canvas pixels, selection, controls, and original expiry after WebGL loss", async ({ page }) => {
     webglTrial.setTimeout(90_000)
@@ -1447,6 +1479,7 @@ for (const { id, label } of [
   { id: "massage-lab-aerial-rays", label: "Skybreak" },
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
+  { id: "massage-lab-collision-beams", label: "Firework Dust" },
   { id: "massage-lab-gradient-animation", label: "Color Drift" },
   { id: "massage-lab-glowing-stars", label: "Star Lattice" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
@@ -1475,16 +1508,25 @@ for (const { id, label } of [
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
     if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation"
-      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars" || id === "massage-lab-aerial-rays") {
+      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars" || id === "massage-lab-aerial-rays"
+      || id === "massage-lab-collision-beams") {
       const field = {
         "massage-lab-aerial-rays": renderer.locator('[style*="--ml-light-rays-left"]').first(),
         [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
         "massage-lab-background-lines": renderer.locator("svg path").first(),
+        "massage-lab-collision-beams": renderer.locator('span[class*="collisionBeam"]').first(),
         "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
         "massage-lab-glowing-stars": renderer.locator('[class*="glowingStarsStarActive"]').first(),
         "massage-lab-meteors": renderer.locator('[style*="--ml-meteor-left"]').first(),
       }[id]
-      await expect(field).toBeVisible()
+      if (id === "massage-lab-collision-beams") {
+        const impact = renderer.locator('[class*="collisionSurface"]')
+        await expect(impact).toBeVisible()
+        await expect(impact).toHaveCSS("opacity", "1")
+        await expect(field).toHaveCSS("opacity", "0")
+      } else {
+        await expect(field).toBeVisible()
+      }
       await expect(field).toHaveCSS("animation-name", "none")
       if (id === "massage-lab-background-lines") await expect(field).toHaveCSS("opacity", "0.78")
       if (id === "massage-lab-meteors") await expect(field).toHaveCSS("opacity", "1")
@@ -1882,6 +1924,7 @@ test("Scanline Clock trial discards old bitmaps after resizing and keeps its dea
   await page.setViewportSize({width:350,height:430})
   await pollTrialWithClock(page, () => status.textContent()).toBe("Recovering preview…")
   await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(first.nextId)
+  await expect(status).toHaveText("Recovering preview…")
   expect((await proof()).replies).toEqual(first.replies)
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")

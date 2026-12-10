@@ -91,6 +91,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
     ? "instanced" : undefined
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
+  const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
@@ -147,7 +148,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
-      dottedGlowClockWebGL={clockRenderer && entry.id === "massage-lab-dotted-glow"}
+      dottedGlowClockWebGL={dottedGlowClockWebGL}
+      onDottedGlowClockFailure={dottedGlowClockWebGL ? onFailed : undefined}
       onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
   </div>
 }

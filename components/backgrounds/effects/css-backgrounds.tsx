@@ -143,6 +143,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   starlightClockWebGL?: boolean
   /** Allows installed Home Clock to batch Shimmer at the measured stock landscape profile. */
   dottedGlowClockWebGL?: boolean
+  /** Reports an installed Shimmer GPU failure when its visible Canvas fallback is also lost. */
+  onDottedGlowClockFailure?: () => void
   /** Clock can opt into the authored-default Bubbles GPU comparison. */
   bubblesClockWebGL?: boolean
   /** Allows the calibrated demanding profile in the ordinary website fullscreen Clock. */
@@ -2059,6 +2061,7 @@ export function MassageLabDottedGlowBackground({
   onRenderReadyChange,
   reduceMotion = false,
   dottedGlowClockWebGL = false,
+  onDottedGlowClockFailure,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -2102,6 +2105,7 @@ export function MassageLabDottedGlowBackground({
 
     let disposed = false
     let attemptedClockBatch = false
+    let clockBatchRecoveryPending = false
     let clockBatch: DottedGlowClockBatch | undefined
     let batchSurface: HTMLCanvasElement | undefined
     const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
@@ -2124,6 +2128,7 @@ export function MassageLabDottedGlowBackground({
     }
 
     const handleBatchContextLoss = () => {
+      clockBatchRecoveryPending = true
       releaseClockBatch()
       // The bridge waits for the authored Canvas frame if visibility wins.
       container.dataset.activeRenderer = "canvas-2d-pending"
@@ -2164,11 +2169,14 @@ export function MassageLabDottedGlowBackground({
 
     const paintClockBatch = (now: number) => {
       if (!clockBatch || !batchSurface) return false
-      let painted = false
-      if (canUseClockBatch()) {
-        try { painted = clockBatch.paint(now) } catch { /* Canvas remains available if the optional pass throws. */ }
+      if (!canUseClockBatch()) {
+        releaseClockBatch()
+        return false
       }
+      let painted = false
+      try { painted = clockBatch.paint(now) } catch { /* Canvas can still recover an optional GPU failure. */ }
       if (!painted) {
+        clockBatchRecoveryPending = true
         releaseClockBatch()
         return false
       }
@@ -2304,10 +2312,15 @@ export function MassageLabDottedGlowBackground({
         if (context.isContextLost?.()) {
           if (dottedGlowClockWebGL) container.dataset.activeRenderer = "unavailable"
           cancelAnimation()
+          if (clockBatchRecoveryPending && !document.hidden && !canvas.hidden) {
+            // A detached surface's loss event cannot reach the native bridge.
+            onDottedGlowClockFailure?.()
+          }
           return
         }
         paintAuthoredFrame(now)
       }
+      clockBatchRecoveryPending = false
       if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
       hasFrame = true
       lastPaintTime = now
@@ -2433,7 +2446,7 @@ export function MassageLabDottedGlowBackground({
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [dottedGlowClockWebGL, onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
+  }, [dottedGlowClockWebGL, onDottedGlowClockFailure, onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
 
   return (
     <div
