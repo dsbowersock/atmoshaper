@@ -583,6 +583,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
         }
         let latest, firstCanvas
+        let timelineRewound = false
         const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
         prototype.shaderSource = function (shader, source) {
           if (source.includes("uniform highp sampler2D uStarMetadata;")) shaders.set(shader, true)
@@ -617,7 +618,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           if (draw && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
               this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
             firstCanvas ??= this.canvas
-            latest = { ...draw, sameCanvas: this.canvas === firstCanvas, backing: [this.canvas.width, this.canvas.height] }
+            // Retain a rewind seen between polls. A brief reset can otherwise
+            // catch up before the assertion observes the requested program.
+            if (latest && draw.time < latest.time - 0.05) timelineRewound = true
+            latest = { ...draw, timelineRewound, sameCanvas: this.canvas === firstCanvas,
+              backing: [this.canvas.width, this.canvas.height] }
           }
           return result
         }
@@ -628,19 +633,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       const galaxyDraw = () => effectPage.evaluate(() => window.readGalaxyAtlasDraw())
       await expect.poll(galaxyDraw, { timeout: 12_000 })
         .toMatchObject({ packed: false, sameCanvas: true, backing: [1646, 768] })
-      await expect.poll(async () => (await galaxyDraw())?.time).toBeGreaterThan(0.1)
-      const authoredTime = (await galaxyDraw()).time
+      await expect.poll(async () => (await galaxyDraw())?.time).toBeGreaterThan(0.25)
       await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
       await expect.poll(galaxyDraw, { timeout: 12_000 })
-        .toMatchObject({ packed: true, sameCanvas: true, backing: [1646, 768] })
-      const packedTime = (await galaxyDraw()).time
-      assert.ok(packedTime >= authoredTime, "Native fullscreen must retain the Galaxy timeline")
+        .toMatchObject({ packed: true, timelineRewound: false, sameCanvas: true, backing: [1646, 768] })
 
       // Native fullscreen is still requested, but this geometry was not admitted.
       await effectPage.setViewportSize({ width: 824, height: 384 })
       await expect.poll(galaxyDraw, { timeout: 12_000 })
-        .toMatchObject({ packed: false, sameCanvas: true, backing: [1648, 768] })
-      assert.ok((await galaxyDraw()).time >= packedTime, "Fallback must retain the Galaxy timeline")
+        .toMatchObject({ packed: false, timelineRewound: false, sameCanvas: true, backing: [1648, 768] })
       await effectPage.setViewportSize(galaxyViewport)
 
       // Descent only enables instancing at the measured installed viewport.
