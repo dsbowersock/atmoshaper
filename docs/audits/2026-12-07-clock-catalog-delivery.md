@@ -109,3 +109,16 @@ A dedicated Android 16 emulator installed the two packages in place in airplane 
 The trial-readiness application source `59e41ba3` adds the scoped trial readiness and shared controls. Its same-toolchain debug APK has 60,494,888 bytes and SHA-256 beginning `5ce331a2`. The 203 offline asset files total 110,814,634 raw bytes. The final APK adds 31,628 bytes over the main revision. The exact main-to-final APK update repeated on the dedicated offline Android 16 emulator with the same debug signer. The existing synthetic Clock appearance file again remained byte-for-byte identical, and all eight installed Clock tests passed.
 
 The context-loss application correction `70f414f7` passed the Android lint and build. Its debug APK has 60,495,260 bytes (32,000 over main), with 203 offline asset files totaling 110,816,917 raw bytes. The APK SHA-256 begins `afdaaaf8`. On the same isolated offline Android 16 emulator, installing this APK over the main debug APK preserved the existing synthetic Clock appearance byte-for-byte. All eight installed Clock tests passed again.
+
+## Integrated Constellations candidate
+
+The exact 588a1bb5 ordinary debug APK was built offline with the developer toolchain and the same debug signing certificate as the archived main package. Every packaged offline asset matched its build manifest. Neither package used a synthetic offline-access authority for this comparison.
+
+| Debug package source | APK bytes | Raw offline asset bytes | Compressed offline asset bytes | Asset files |
+| --- | ---: | ---: | ---: | ---: |
+| Main 57a76d35 | 60,463,260 | 110,719,605 | 28,555,269 | 203 |
+| Candidate 588a1bb5 | 60,845,642 | 113,648,481 | 28,935,727 | 212 |
+
+The ordinary candidate APK adds 382,382 bytes, or about 0.63%. The offline asset ZIP payload accounts for 380,458 of those bytes. These are development APKs. The candidate SHA-256 begins with 436736c3. This size comparison used no device installation.
+
+The compiler accounts for all 84 Clock backgrounds in 67 distinct lazy groups totaling 8,272,215 raw bytes. That is 27,297 raw bytes above the 6263acc3 group inventory. Local DEFLATE estimates for the lazy groups grew by 6,169 bytes. The exact browser artifact lists 31 Clock entry files totaling 3,317,498 raw bytes, a 12,046-byte increase over 6263acc3. This is manifest membership and local file size. It does not measure a network transfer, cache hit, or startup duration. Both Pale Blue Dot texture hashes match the prior measured artifact.

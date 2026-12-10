@@ -15,6 +15,11 @@ import { OfflineReducedMotion } from "./offline-moving-background"
 import { resolveDnaTwistedCubesBackgroundHostProps } from "@/lib/dna-twisted-cubes-background-host"
 
 const structuredDefaults = resolveDnaTwistedCubesBackgroundHostProps({ settings: {}, category: "clock" })
+const installedDescentBounds = { width: 846, height: 412, dpr: 3.5 } as const
+const installedDescentViewport = {
+  ...installedDescentBounds,
+  query: `(width: ${installedDescentBounds.width}px) and (height: ${installedDescentBounds.height}px) and (resolution: ${installedDescentBounds.dpr}dppx)`,
+}
 
 const clockRolePaletteIds: ReadonlySet<string> = new Set([
   "massage-lab-3d-globe",
@@ -82,8 +87,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const compactViewport = useMediaQuery(BACKGROUND_COMPACT_VIEWPORT_QUERY)
   // The Note 8 instanced path is calibrated for this installed landscape
   // viewport and the two measured saved color pairs.
-  const descentViewport = useMediaQuery(entry.id === "massage-lab-hole"
-    ? "(width: 846px) and (height: 412px) and (resolution: 3.5dppx)" : null)
+  const descentCompositorViewport = clockRenderer && entry.id === "massage-lab-hole" ? installedDescentViewport : undefined
+  const descentViewport = useMediaQuery(descentCompositorViewport?.query ?? null)
   const descentColors = `${mainColor.toUpperCase()}:${orbColor.toUpperCase()}`
   const descentClockCompositor = clockRenderer && installedDescentFullscreen && motion && !reduce
     && entry.id === "massage-lab-hole" && descentViewport
@@ -146,6 +151,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL}
       onStarlightClockFailure={starlightClockWebGL ? onFailed : undefined}
       descentClockCompositor={descentClockCompositor}
+      descentClockCompositorViewport={descentCompositorViewport}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}

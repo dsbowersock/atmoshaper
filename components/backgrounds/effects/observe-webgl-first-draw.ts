@@ -22,7 +22,10 @@ export function observeWebGlFirstDraw(
     fallbackOnResize?: boolean
   } = {},
 ) {
-  const deadline = performance.now() + SAMPLE_WINDOW_MS
+  const start = performance.now()
+  let deadline = start + SAMPLE_WINDOW_MS
+  let hiddenSince = document.visibilityState === "visible" ? undefined : start
+  let visibilityRevision = 0
   let nextSampleAt = 0
   let samples = 0
   let pending = false
@@ -58,6 +61,7 @@ export function observeWebGlFirstDraw(
   function stop() {
     if (stopped) return
     stopped = true
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
     canvasAttributes?.disconnect()
     reader?.terminate()
     reader = undefined
@@ -80,7 +84,37 @@ export function observeWebGlFirstDraw(
     }
   }
 
+  function scheduleDeadline() {
+    timeout = window.setTimeout(() => {
+      timeout = undefined
+      if (document.visibilityState !== "visible") return
+      if (pending) failBitmap()
+      else stop()
+    }, Math.max(0, deadline - performance.now()))
+  }
+
+  function handleVisibilityChange() {
+    const now = performance.now()
+    if (document.visibilityState !== "visible") {
+      if (hiddenSince === undefined) {
+        hiddenSince = now
+        visibilityRevision += 1
+      }
+      if (timeout !== undefined) window.clearTimeout(timeout)
+      if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
+      timeout = retryTimeout = undefined
+    } else if (hiddenSince !== undefined) {
+      // The renderer's visibility redraw can spend only the visible budget.
+      const hiddenDuration = now - hiddenSince
+      deadline += hiddenDuration
+      nextSampleAt += hiddenDuration
+      hiddenSince = undefined
+      if (reader) scheduleDeadline()
+    }
+  }
+
   canvas.addEventListener("webglcontextlost", release)
+  document.addEventListener("visibilitychange", handleVisibilityChange)
 
   function finishExhaustedSamples() {
     // A resize can invalidate every sample without proving that the new
@@ -90,22 +124,20 @@ export function observeWebGlFirstDraw(
   }
 
   function scheduleStillRetry(now: number) {
-    if (stopped) return
+    if (stopped || document.visibilityState !== "visible") return
     if (samples >= MAX_SAMPLES || Math.max(now, nextSampleAt) >= deadline) {
       finishExhaustedSamples()
       return
     }
-    if (!redrawStill || document.visibilityState !== "visible") return
+    if (!redrawStill) return
 
     // A static renderer may have drawn its final resized frame while the
     // previous sample was pending. Reproduce the current framebuffer.
     retryTimeout = window.setTimeout(() => {
       retryTimeout = undefined
-      if (performance.now() >= deadline || context.isContextLost()) {
-        stop()
-      } else if (document.visibilityState === "visible") {
-        redrawStill?.()
-      }
+      if (document.visibilityState !== "visible") return
+      if (performance.now() >= deadline || context.isContextLost()) stop()
+      else redrawStill?.()
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
@@ -124,13 +156,12 @@ export function observeWebGlFirstDraw(
         window.clearTimeout(retryTimeout)
         retryTimeout = undefined
       }
-      if (pending || retryTimeout !== undefined) return
+      if (pending || retryTimeout !== undefined || document.visibilityState !== "visible") return
       const now = performance.now()
       if (samples >= MAX_SAMPLES || now >= deadline) {
         finishExhaustedSamples()
         return
       }
-      if (document.visibilityState !== "visible") return
       if (now < nextSampleAt) {
         if (redraw) scheduleStillRetry(now)
         return
@@ -149,8 +180,9 @@ export function observeWebGlFirstDraw(
 
       const width = Math.min(drawingBufferWidth, MAX_SAMPLE_EDGE)
       const height = Math.min(drawingBufferHeight, MAX_SAMPLE_EDGE)
+      const sampleVisibility = visibilityRevision
       const isCurrent = () => !stopped && performance.now() < deadline && document.visibilityState === "visible"
-        && !context.isContextLost() && observeFramebuffer() === revision
+        && sampleVisibility === visibilityRevision && !context.isContextLost() && observeFramebuffer() === revision
       nextSampleAt = now + SAMPLE_INTERVAL_MS
       samples += 1
       pending = true
@@ -162,10 +194,7 @@ export function observeWebGlFirstDraw(
             event.preventDefault()
             failBitmap()
           }
-          timeout = window.setTimeout(() => {
-            if (pending) failBitmap()
-            else stop()
-          }, deadline - now)
+          scheduleDeadline()
         }
         reader.onmessage = (event: MessageEvent<boolean>) => {
           pending = false

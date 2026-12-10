@@ -387,6 +387,10 @@ The stock ordinary browser Clock ran on the S22 Ultra at 796 × 384 fullscreen l
 
 The prototype held 59.998–60.002 presentations per second across five windows through 20 minutes. Measured motion advanced at 1.000 times elapsed time, with no gaps above 40 ms and no fallback draws. A separate trusted touchscreen event entered ordinary Clock fullscreen and selected the same renderer, with a 60.00 presentations-per-second sample and readable digits. Both tests restored the original device state. The integrated browser build needs its own physical retest. The measured Moto X stock profile remains below the floor.
 
+### Exact ordinary browser catalog at 588a1bb5
+
+The exact GitHub CI build displayed all 84 Clock entries with readable digits in both fullscreen orientations at their authored defaults. The first sweep passed 82 in portrait and 83 in landscape. Starlight in portrait had an initial fullscreen interaction timeout. Simulation had one digit-observation timeout in each orientation. Targeted retests with trusted UI gestures passed all three cases. There were no renderer-context events or uncaught page errors in the targeted passes. This sweep verifies browser rendering and readability. Sustained device performance is recorded separately.
+
 ### Installed Note 8 Starlight and Descent review regression
 
 The signed 6263acc3 fixture exercised the exact installed Clock renderer assets on the physical Note 8 with WebView 119.0.6045.67. Starlight detected real WebGL loss in its draw loop before the loss event. A healthy Canvas repainted 199 strokes. When the Canvas also failed, Android removed only the decorative background and kept the Clock controls. In Descent, a same-size resize preserved the playing document, authored backing Canvas and instanced WebGL surface. The test APK was removed, and the original foreground, radios, rotation and screen state were restored.

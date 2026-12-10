@@ -515,6 +515,9 @@ for (const effect of compactStillTrialEffects) {
     const preview = await openCompactTrial(page, effect)
     const status = preview.getByRole("status")
     await expect(status).toHaveText("Loading preview…")
+    // Run the presentation frames so a false readiness signal cannot be hidden by the startup timeout.
+    await page.clock.runFor(100)
+    await expect(status).toHaveText("Loading preview…")
     await page.clock.fastForward(16_000)
     await expect(status).toHaveText("Live preview unavailable")
     await page.clock.fastForward(31_000)

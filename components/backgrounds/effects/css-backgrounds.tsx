@@ -157,6 +157,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   prismaticBurstClockStockShader?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
+  /** Installed Descent must still match these dimensions when it acquires WebGL. */
+  descentClockCompositorViewport?: { width: number; height: number; dpr: number; query: string }
   /** Allows the online Clock to use the measured authored Arc Currant band atlas. */
   floatingLinesClockAtlas?: "fullscreen" | "trial"
   /** An owned Clock host may opt into one measured Signal Comets profile. */
@@ -3187,6 +3189,7 @@ export function MassageLabHoleBackground({
   onRenderReadyChange,
   legacyTimingForComparison = false,
   descentClockCompositor,
+  descentClockCompositorViewport,
   reduceMotion,
 }: BackgroundEffectProps & { legacyTimingForComparison?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -3787,6 +3790,16 @@ export function MassageLabHoleBackground({
       restoreAuthoredCanvas()
     }
 
+    const compositorViewportMatches = (bounds: DOMRect) => {
+      if (!descentClockCompositorViewport) return true
+      const { width, height, dpr, query } = descentClockCompositorViewport
+      // Fractional CSS bounds are allowed only when they produce the measured backing.
+      return window.innerWidth === width && window.innerHeight === height && window.devicePixelRatio === dpr
+        && Math.round(bounds.width * dpr) === Math.round(width * dpr)
+        && Math.round(bounds.height * dpr) === Math.round(height * dpr)
+        && window.matchMedia(query).matches
+    }
+
     const composeFrame = (mode: DescentCompositorMode | undefined) => {
       if (!mode || compositorFailed.current === mode || rejectedGeometry === compositorGeometry || !linesCanvas) return
       if (compositor) {
@@ -3818,18 +3831,25 @@ export function MassageLabHoleBackground({
       const time = animation.currentTime
       if (typeof time !== "number" || !Number.isFinite(time)) return
 
+      const rootBounds = container.getBoundingClientRect()
+      if (!compositorViewportMatches(rootBounds)) return
       // Keep Canvas on screen while the atlas is built. A canceled request
       // can never replace the surface after a resize, pause, or unmount.
       const request = new AbortController()
       compositorRequest = request
       compositorMode = mode
-      const rootBounds = container.getBoundingClientRect()
       const glowBounds = glow.getBoundingClientRect()
-      void import("./descent-compositor").then(({ createDescentCompositor }) => (
-        createDescentCompositor(canvas, rootBounds, glowBounds, particleColor, request.signal, () => {
+      void import("./descent-compositor").then(({ createDescentCompositor }) => {
+        if (request.signal.aborted) return null
+        // Layout can change before React updates the mode or while the module loads.
+        if (descentClockCompositorViewport && !compositorViewportMatches(container.getBoundingClientRect())) {
+          stopCompositor()
+          return null
+        }
+        return createDescentCompositor(canvas, rootBounds, glowBounds, particleColor, request.signal, () => {
           if (!request.signal.aborted) failCompositor()
         }, mode === "instanced" ? { mode, readWire } : { mode })
-      )).then((created) => {
+      }).then((created) => {
         if (request.signal.aborted) {
           if (created && created !== "unsupported-size") created.dispose()
         } else if (created === "unsupported-size") {
@@ -4040,6 +4060,7 @@ export function MassageLabHoleBackground({
       canvas.height = 0
     }
   }, [
+    descentClockCompositorViewport,
     legacyTimingForComparison,
     onRenderReadyChange,
     resolved.numberOfDiscs,

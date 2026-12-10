@@ -433,10 +433,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       const setDescentViewport = width => metrics.send("Emulation.setDeviceMetricsOverride", {
         width, height: 412, deviceScaleFactor: 3.5, mobile: false,
       })
-      const showDescent = async (main, orb, motion, enabled) => {
+      const showDescent = async (main, orb, motion, enabled, holdViewportNotification = false) => {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
-        await effectPage.evaluate(({ main, orb, motion, enabled }) => {
+        await effectPage.evaluate(({ main, orb, motion, enabled, holdViewportNotification }) => {
           Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" })
+          if (holdViewportNotification) {
+            const matchMedia = window.matchMedia.bind(window)
+            window.matchMedia = query => {
+              const media = matchMedia(query)
+              if (query === "(width: 846px) and (height: 412px) and (resolution: 3.5dppx)") {
+                // Leave the installed gate's React state at its initial match through the real resize.
+                media.addEventListener = () => {}
+              }
+              return media
+            }
+          }
           // Count acquisition before the compositor builds its asynchronous atlas.
           window.clockDescentAcquisitions = []
           const getContext = HTMLCanvasElement.prototype.getContext
@@ -447,14 +458,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             return getContext.apply(this, args)
           }
           return window.atmoShowClockEffect("massage-lab-hole", main, orb, motion, false, false, enabled)
-        }, { main, orb, motion, enabled })
+        }, { main, orb, motion, enabled, holdViewportNotification })
       }
       const descent = effectPage.locator('[data-offline-background="massage-lab-hole"] > *')
       const descentGpu = descent.locator('canvas[data-webgl-context-fallback="canvas-2d"]')
+      const authoredDescent = descent.locator("canvas[data-descent-authored-surface]")
       const expectAuthoredDescent = async () => {
-        const authored = descent.locator("canvas[data-descent-authored-surface]")
-        await expect(authored).toBeVisible()
-        await expect.poll(() => authored.evaluate(canvas => canvas.width)).toBeGreaterThan(300)
+        await expect(authoredDescent).toBeVisible()
+        await expect.poll(() => authoredDescent.evaluate(canvas => canvas.width)).toBeGreaterThan(300)
         await expect(descentGpu).toHaveCount(0)
       }
       try {
@@ -508,8 +519,26 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await showDescent("#F083B7", "#79E5FA", false, true)
         await expect(descent).toHaveAttribute("data-descent-motion-paused", "")
         await expectAuthoredDescent()
+        await expect.poll(() => authoredDescent.evaluate(canvas => {
+          const context = canvas.getContext("2d")
+          const pixels = context?.getImageData(0, 0, canvas.width, canvas.height).data
+          return pixels?.some((value, channel) => channel % 4 === 3 && value > 0) ?? false
+        })).toBe(true)
+        assert.deepEqual(await effectPage.evaluate(() => window.clockDescentAcquisitions), [])
 
         await showDescent("#F083B8", "#79E5FA", true, true)
+        await expectAuthoredDescent()
+
+        await showDescent("#737373", "#FFFFFF", true, true, true)
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+        await setDescentViewport(847)
+        await expect.poll(() => descent.evaluate(scene => scene.getBoundingClientRect().width)).toBe(847)
+        const delayedAcquisitions = await effectPage.evaluate(async () => {
+          for (let frame = 0; frame < 8; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+          return window.clockDescentAcquisitions
+        })
+        assert.ok(delayedAcquisitions.includes(846), "The held gate started from an eligible viewport")
+        assert.ok(!delayedAcquisitions.includes(847), "A stale installed gate cannot acquire WebGL at 847 px")
         await expectAuthoredDescent()
       } finally {
         await metrics.send("Emulation.clearDeviceMetricsOverride")
@@ -620,14 +649,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const liveCometsCanvas = liveComets.locator("canvas")
         await expect(liveComets.locator("svg path")).toHaveCount(26)
         await expect(liveCometsCanvas).toHaveCount(0)
+        await expect.poll(readClockStatusesAfterTimers).toContain("ready")
         await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(true))
         await expect(liveComets).toHaveAttribute("data-active-renderer", "webgl")
         await expect(liveCometsCanvas).toHaveAttribute("height", "3088")
+        assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), "Entering fullscreen keeps native Signal Comets alive")
         await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(false))
         await expect(liveComets.locator("svg")).toBeVisible()
         await expect(liveCometsCanvas).toHaveCount(0)
         await expect.poll(() => liveComets.locator("svg").evaluate(svg =>
           svg.getAnimations({ subtree: true }).filter(track => track.playState === "running").length)).toBe(26)
+        assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), "Leaving fullscreen keeps native Signal Comets alive")
         assert.equal(await effectPage.evaluate(() => performance.timeOrigin), cometsDocument)
       }
       await effectPage.setViewportSize(cometsViewport)

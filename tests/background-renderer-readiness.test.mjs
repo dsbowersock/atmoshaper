@@ -116,8 +116,9 @@ describe("preview WebGL draw readiness", () => {
     const timers = new Map()
     const attributeRecords = []
     class TestCanvas extends EventTarget {}
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible" })
     Object.assign(globalThis, {
-      document: { visibilityState: "visible" },
+      document,
       window: {
         setTimeout(callback, wait) {
           timers.set(++nextTimer, { callback, at: now + wait })
@@ -157,6 +158,10 @@ describe("preview WebGL draw readiness", () => {
     return {
       receipts,
       disposed,
+      setVisibility(state) {
+        document.visibilityState = state
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
       failRead() { reportWorkerFailure() },
       advance(ms) {
         now += ms
@@ -192,6 +197,76 @@ describe("preview WebGL draw readiness", () => {
       },
     }
   }
+
+  it("samples the first visible draw even if mounted hidden past the sampling deadline", async t => {
+    const frame = useFrameCapture(t)
+    frame.setVisibility("hidden")
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    observer.drawn()
+    frame.advance(12_000)
+    observer.drawn()
+    assert.equal(frame.receipts.length, 0)
+
+    frame.setVisibility("visible")
+    frame.paintVisiblePixels()
+    observer.drawn()
+    assert.equal(frame.receipts.length, 1)
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    observer.release()
+  })
+
+  it("pauses a pending deadline while hidden and verifies a fresh still after resume", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    let failures = 0
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready), {
+      onBitmapFailure: () => { failures++ },
+    })
+    const redraw = () => observer.drawn(redraw)
+    frame.holdReplies()
+    frame.paintVisiblePixels()
+    redraw()
+    await frame.resolve()
+    frame.advance(300)
+    frame.setVisibility("hidden")
+    observer.drawn()
+    frame.advance(12_000)
+    assert.equal(failures, 0)
+    assert.deepEqual(reports, [])
+
+    frame.setVisibility("visible")
+    redraw()
+    frame.releaseReply()
+    assert.deepEqual(reports, [])
+    frame.advance(0)
+    assert.equal(frame.receipts.length, 2)
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    assert.equal(failures, 0)
+    observer.release()
+  })
+
+  it("enforces the remaining visible deadline after a hidden interval", async t => {
+    const frame = useFrameCapture(t)
+    let failures = 0
+    const observer = observeWebGlFirstDraw(frame.context, () => assert.fail("Unexpected readiness"), {
+      onBitmapFailure: () => { failures++ },
+    })
+    observer.drawn()
+    frame.advance(6_000)
+    frame.setVisibility("hidden")
+    frame.advance(7_000)
+    assert.equal(failures, 0)
+    frame.setVisibility("visible")
+    frame.advance(4_999)
+    assert.equal(failures, 0)
+    frame.advance(1)
+    assert.equal(failures, 1)
+    assert.equal(observer.isPending(), false)
+    observer.release()
+  })
 
   it("keeps a successful blank draw unready and verifies visible pixels on a later frame", async t => {
     const frame = useFrameCapture(t)

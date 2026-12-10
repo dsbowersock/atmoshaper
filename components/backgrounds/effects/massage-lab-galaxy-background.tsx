@@ -412,10 +412,9 @@ export default function MassageLabGalaxyBackground({
 
       const mouseActive = options.mouseInteraction ? smoothActiveRef.current : 0
       let rendered = false
-      // Respond only to the actual authored pointer state. A fullscreen touch
-      // tap can leave it centered; a pointer move keeps the authored effect.
-      if (measuredViewport && animate && !savedMotionOff.current
-        && mouseActive === 0 && mouse[0] === 0.5 && mouse[1] === 0.5) {
+      // The last pointer position has no effect once the shader's float
+      // repulsion factor reaches zero. Retain the authored decay until then.
+      if (measuredViewport && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
         if (atlas === undefined) {
           // Atlas allocation or its first draw can lose the shared context.
           managedContext = true
