@@ -584,12 +584,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
           }
           let latest, firstCanvas
+          let ownedDraws = 0, packedDraws = 0, packedProgramAttempts = 0
           let timelineRewound = false
           let recoveryPaintArmed = false, recoveryPaint
           const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
           prototype.shaderSource = function (shader, source) {
-            if (source.includes("uniform highp sampler2D uStarMetadata;")) shaders.set(shader, true)
-            else if (source.includes("float glossLocal = tri(uStarSpeed")) shaders.set(shader, false)
+            if (source.includes("uniform highp sampler2D uStarMetadata;")) {
+              shaders.set(shader, true)
+              if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) packedProgramAttempts++
+            } else if (source.includes("float glossLocal = tri(uStarSpeed")) shaders.set(shader, false)
             return native.shaderSource.call(this, shader, source)
           }
           prototype.attachShader = function (program, shader) {
@@ -617,15 +620,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           prototype.drawArrays = function (mode, first, count) {
             const result = native.drawArrays.call(this, mode, first, count)
             const draw = active.get(this)
-            if (draw && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
+            if (draw && !this.isContextLost() && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
                 this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
               firstCanvas ??= this.canvas
               // Retain a rewind seen between polls. A brief reset can otherwise
               // catch up before the assertion observes the requested program.
               if (latest && draw.time < latest.time - 0.05) timelineRewound = true
+              ownedDraws++
+              if (draw.packed) packedDraws++
               latest = { ...draw, timelineRewound, sameCanvas: this.canvas === firstCanvas,
-                backing: [this.canvas.width, this.canvas.height] }
-              if (recoveryPaintArmed && !draw.packed && !this.isContextLost()) {
+                ownedDraws, packedDraws, packedProgramAttempts, backing: [this.canvas.width, this.canvas.height] }
+              if (recoveryPaintArmed && !draw.packed) {
                 recoveryPaintArmed = false
                 const { drawingBufferWidth: width, drawingBufferHeight: height } = this
                 const row = new Uint8Array(width * 4)
@@ -642,7 +647,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             return result
           }
           window.readGalaxyAtlasDraw = () => latest
-          window.armGalaxyRecoveryRead = () => { recoveryPaintArmed = true }
+          window.armGalaxyRecoveryRead = () => {
+            recoveryPaint = undefined
+            recoveryPaintArmed = true
+          }
           window.readGalaxyRecoveryPaint = () => recoveryPaint
           return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
             false, false, false, null, false)
@@ -671,7 +679,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
         if (!loss) return reject(new Error("WEBGL_lose_context is unavailable"))
         canvas.addEventListener("webglcontextlost", () => {
-          resolve({ eventAt: performance.now(), lost: canvas.getContext("webgl").isContextLost() })
+          resolve({ eventAt: performance.now(), lost: canvas.getContext("webgl").isContextLost(),
+            lastVisibleDraw: window.readGalaxyAtlasDraw() })
         }, { once: true })
         window.restoreGalaxyContext = () => loss.restoreContext()
         loss.loseContext()
@@ -685,29 +694,62 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       await effectPage.setViewportSize({ width: 823, height: 384 })
       await requirePackedGalaxy()
-      const beforeLoss = await galaxyDraw()
-      const lost = await loseGalaxyContext()
-      assert.equal(lost.lost, true)
-      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A genuine packed loss must not immediately fail native Clock")
-      await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+      const loseAndExpectPendingGalaxy = async () => {
+        const lost = await loseGalaxyContext()
+        assert.equal(lost.lost, true)
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A genuine packed loss must not immediately fail native Clock")
+        await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+        return lost.lastVisibleDraw
+      }
+      const restoreGalaxy = async beforeLoss => {
+        await effectPage.evaluate(() => {
+          window.armGalaxyRecoveryRead()
+          window.restoreGalaxyContext()
+        })
+        await expect.poll(galaxyState, { timeout: 6_000 })
+          .toEqual({ renderer: "webgl", lost: false, visibility: "visible" })
+        await expect(galaxyCanvas).toBeVisible()
+        const recoveredPaint = () => effectPage.evaluate(() => window.readGalaxyRecoveryPaint())
+        await expect.poll(recoveredPaint).toMatchObject({
+          packed: false, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
+        })
+        const painted = await recoveredPaint()
+        assert.ok(painted.visiblePixels > 2, "The original canvas must paint visible authored stars after restoration")
+        assert.ok(painted.time > beforeLoss.time, "Context restoration must keep the original shader clock")
+        assert.equal(painted.packedDraws, beforeLoss.packedDraws, "Authored pixels must precede any further packed draw")
+        assert.equal(painted.packedProgramAttempts, beforeLoss.packedProgramAttempts,
+          "Authored pixels must precede any further packed program attempt")
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+        return painted
+      }
+
+      const firstLoss = await loseAndExpectPendingGalaxy()
+      assert.equal(firstLoss.packed, true)
       await effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 250)))
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Pending loss keeps the already-ready Clock alive")
       await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+      const firstRecovery = await restoreGalaxy(firstLoss)
+      await expect.poll(galaxyDraw, { timeout: 6_000 })
+        .toMatchObject({ packed: true, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
+          packedProgramAttempts: firstRecovery.packedProgramAttempts + 1 })
+      assert.ok((await galaxyDraw()).packedDraws > firstRecovery.packedDraws)
 
-      await effectPage.evaluate(() => {
-        window.armGalaxyRecoveryRead()
-        window.restoreGalaxyContext()
-      })
-      await expect.poll(galaxyState, { timeout: 6_000 })
-        .toEqual({ renderer: "webgl", lost: false, visibility: "visible" })
-      await expect(galaxyCanvas).toBeVisible()
-      const recoveredPaint = () => effectPage.evaluate(() => window.readGalaxyRecoveryPaint())
-      await expect.poll(recoveredPaint).toMatchObject({
+      const secondLoss = await loseAndExpectPendingGalaxy()
+      assert.equal(secondLoss.packed, true)
+      const secondRecovery = await restoreGalaxy(secondLoss)
+      // Keep the same mounted context and re-enter the measured profile.
+      // Continued authored draws prove the exhausted atlas budget stays spent.
+      await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(false))
+      await effectPage.setViewportSize({ width: 824, height: 384 })
+      await expect.poll(galaxyDraw).toMatchObject({ packed: false, sameCanvas: true, backing: [1648, 768] })
+      await effectPage.setViewportSize({ width: 823, height: 384 })
+      await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
+      await expect.poll(async () => (await galaxyDraw()).ownedDraws, { timeout: 6_000 })
+        .toBeGreaterThan(secondRecovery.ownedDraws + 12)
+      await expect.poll(galaxyDraw).toMatchObject({
         packed: false, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
+        packedDraws: secondRecovery.packedDraws, packedProgramAttempts: secondRecovery.packedProgramAttempts,
       })
-      const painted = await recoveredPaint()
-      assert.ok(painted.visiblePixels > 2, "The original canvas must paint visible authored stars after restoration")
-      assert.ok(painted.time > beforeLoss.time, "Context restoration must keep the original shader clock")
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
 
       // Exercise an independent ready WebView with a genuine loss held past
