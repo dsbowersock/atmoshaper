@@ -719,7 +719,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         const cometsDocument = await effectPage.evaluate(async ([primary, secondary]) => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
-          Object.defineProperty(navigator, "userAgent", { value: `Version/4.0 Chrome/${ua} Mobile Safari/537.36` })
+          Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
           const root = document.getElementById("root")
           root.style.height = "823.46875px"
           root.style.bottom = "auto"
