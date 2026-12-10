@@ -589,13 +589,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           let timelineRewound = false
           let recoveryPaintArmed = false, recoveryPaint
           let staleFramePending = false, staleFrameObserved = false
+          const timestampBeforeMount = performance.now()
           const scheduleFrame = window.requestAnimationFrame.bind(window)
           window.requestAnimationFrame = callback => scheduleFrame(timestamp => {
             if (!staleFramePending) return callback(timestamp)
             const previousDraws = ownedDraws
             // A blocked software renderer can deliver a RAF timestamp from
             // before the synchronous resize paint. Exercise that ordering.
-            callback(timestamp - 500)
+            callback(timestampBeforeMount)
             if (ownedDraws !== previousDraws) {
               staleFramePending = false
               staleFrameObserved = true
