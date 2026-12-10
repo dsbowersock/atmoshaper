@@ -203,9 +203,20 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await context.unrouteAll({ behavior: "wait" })
     await buildOfflineCore({ testPublicKeysPath: publicKeysPath, outputName: "offline-acceptance-backgrounds" })
     await context.route("**/*", serveAcceptanceAsset)
+    const bundle = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
+    const packagedFonts = new Set(bundle.files
+      .filter(({ path }) => /^core\/fonts\/(?:dseg|inter)\/[^/]+\.woff2$/.test(path))
+      .map(({ path }) => new URL("/assets/" + path, entry).href))
     const effectPage = await context.newPage()
     effectPage.on("pageerror", error => errors.push(error.message))
-    effectPage.on("console", value => { if (value.type() === "error") errors.push(value.text()) })
+    effectPage.on("console", value => {
+      if (value.type() !== "error") return
+      const message = value.text()
+      // The decorative WebView uses the shared CSS and denies bundled text
+      // fonts through its existing CSP. Keep all other console errors visible.
+      const blockedFont = /^Loading the font '([^']+)' violates the following Content Security Policy directive: "default-src 'none'"\. Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback\. The action has been blocked\.$/.exec(message)
+      if (!blockedFont || !packagedFonts.has(blockedFont[1])) errors.push(message)
+    })
     try {
       await effectPage.addInitScript(() => {
         window.clockEffectStatuses = []
