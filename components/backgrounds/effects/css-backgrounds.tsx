@@ -147,6 +147,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   bubblesClockWebGL?: boolean
   /** Allows the calibrated demanding profile in the ordinary website fullscreen Clock. */
   bubblesClockViewportTile?: boolean
+  /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
+  prismaticBurstClockStockShader?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
   /** Allows the online Clock to use the measured authored Arc Currant band atlas. */

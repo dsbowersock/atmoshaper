@@ -752,6 +752,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
           equalizerClockCanvas={category === "clock" && entry.id === "massage-lab-aurora-bars"}
           starlightClockWebGL={category === "clock" && entry.id === "massage-lab-light-speed"}
           bubblesClockWebGL={websiteClockWebGL && category === "clock" && entry.id === "massage-lab-bubble"}
+          prismaticBurstClockStockShader={websiteClockWebGL && category === "clock" && !trialEntry
+            && entry.id === "massage-lab-prismatic-burst"}
           bubblesClockViewportTile={websiteClockWebGL && category === "clock" && !trialEntry
             && entry.id === "massage-lab-bubble"}
           floatingLinesClockAtlas={

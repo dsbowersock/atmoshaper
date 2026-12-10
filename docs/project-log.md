@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-10 — S22 Ultra Kaleidoscope Rays
+
+The S22 Ultra ordinary Chrome Clock held default Kaleidoscope Rays above the approved 30 fps floor in all five sampled windows with the specialized shader. It ended at 60.00 compositor presentations per second with the intended motion speed. Three matched captures were pixel-identical. The integration selects that shader only for the measured stock fullscreen browser profile and retains the authored program for other settings and shader setup failures. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-kaleidoscope-rays-shader-comparison)
+
+The desktop browser QA retry exposed a Business Income Planner test clicking the compact navigation before the restored device draft had hydrated. The test now waits for the saved value after reloading before using navigation. The focused test passed against the unchanged compiled planner.
+
 ## 2026-12-10 — Clock startup, installed catalog, and compatibility
 
 The Note 8 demanding Bubbles correction keeps the authored motion clock running while excluding the already transparent CSS source from paint after WebGL first draws. At `327601d5`, five native samples from entry through a 20-minute hold reached 59.31–59.56 presentations per second with no sample gaps over 40 ms. Fullscreen reentry and genuine WebGL loss selected the expected renderers. The S22 Ultra displayed all 81 packaged defaults with readable native digits, and the hosted web and Android jobs passed. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-10-exact-note-8-bubbles-and-s22-catalog)

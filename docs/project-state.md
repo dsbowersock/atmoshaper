@@ -2,6 +2,8 @@
 
 ## December 10 Clock renderer acceptance
 
+The ordinary browser Clock has a scoped Kaleidoscope Rays shader for the measured stock Galaxy S22 Ultra fullscreen landscape profile. The 20-minute shader comparison ended at 60.00 compositor presentations per second with the candidate and 19.34 with the authored shader. Three matched captures, including the digits, were pixel-identical. The integrated build still needs its physical retest. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-kaleidoscope-rays-shader-comparison)
+
 Installed Descent on the Note 8 held 51.21 and 51.89 compositor presentations per second near the end of separate 20-minute tests with the measured Source and pink/light blue palettes. Both profiles recovered to moving Canvas after real WebGL context loss and reached 44.62 and 41.73 presentations per second at two minutes. The native Motion Off check held a visible still, and applying Motion On and reopening restored animation with the same saved colors. The Note 8 scope is Android 9, WebView 119.0.6045.67, fullscreen landscape, and the catalog-default geometry. The S22 Ultra Source Canvas trace measured 60.04 presentations per second after 20 minutes in installed fullscreen landscape, with a 19.73 ms p95 gap and readable digits.
 
 The S22 Ultra's installed Source Signal Comets correction ended a 20-minute hold at 55.91 presentations per second with a 34.09 ms p95 gap. Earlier Source playback reached 23.23 presentations per second. The correction retained the measured stroke and glow phases and restored the authored animation after fullscreen exit and WebGL context loss.
