@@ -1,6 +1,7 @@
 package com.atmoshaper.app
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -99,14 +100,22 @@ class HomeJourneyTest {
     }
 
     private fun returnToLauncher() {
-        val launcher = checkNotNull(device.launcherPackageName)
+        // Query HOME through the shell so instrumentation package visibility cannot hide the actual launcher.
+        val homeComponents = device.executeShellCommand(
+            "cmd package query-activities --components --user current " +
+                "-a android.intent.action.MAIN -c android.intent.category.HOME",
+        )
+        val launchers = homeComponents.lineSequence()
+            .mapNotNull { ComponentName.unflattenFromString(it.trim())?.packageName }
+            .toSet()
+        check(launchers.isNotEmpty()) { "No HOME handlers resolved: $homeComponents" }
+
         device.pressHome()
-        // The emulator launcher can own the foreground without exposing a searchable accessibility node.
         val deadline = SystemClock.elapsedRealtime() + 15_000
-        while (device.currentPackageName != launcher && SystemClock.elapsedRealtime() < deadline) {
+        while (device.currentPackageName !in launchers && SystemClock.elapsedRealtime() < deadline) {
             SystemClock.sleep(100)
         }
-        if (device.currentPackageName != launcher) failDestination("Expected launcher package $launcher")
+        if (device.currentPackageName !in launchers) failDestination("Expected a HOME handler from $launchers")
         device.waitForIdle()
     }
 
