@@ -7,10 +7,11 @@ import { OfflineBackgroundSurface } from "./offline-backgrounds"
 
 type EffectHost = Window & {
   AtmoShaperClockEffect?: { postMessage: (status: string) => void }
-  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean, skybreakFullscreen?: boolean, descentFullscreen?: boolean) => Promise<void>
+  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean, skybreakFullscreen?: boolean, descentFullscreen?: boolean, prismaticBurstFullscreen?: boolean | null) => Promise<void>
   atmoSetSignalCometsFullscreen?: (enabled: boolean) => void
   atmoSetSkybreakFullscreen?: (enabled: boolean) => void
   atmoSetDescentFullscreen?: (enabled: boolean) => void
+  atmoSetPrismaticBurstFullscreen?: (enabled: boolean) => void
 }
 
 const host = window as EffectHost
@@ -24,6 +25,7 @@ if (root && channel) {
   let installedSignalCometsFullscreen = false
   let installedSkybreakFullscreen = false
   let installedDescentFullscreen = false
+  let installedPrismaticBurstFullscreen: boolean | undefined
   let renderEffect: (() => void) | undefined
   // Native fullscreen can change while receipt verification is still pending.
   host.atmoSetSignalCometsFullscreen = (enabled) => {
@@ -39,6 +41,12 @@ if (root && channel) {
   host.atmoSetDescentFullscreen = (enabled) => {
     if (typeof enabled !== "boolean" || enabled === installedDescentFullscreen) return
     installedDescentFullscreen = enabled
+    renderEffect?.()
+  }
+  host.atmoSetPrismaticBurstFullscreen = (enabled) => {
+    if (typeof enabled !== "boolean" || installedPrismaticBurstFullscreen === undefined
+      || enabled === installedPrismaticBurstFullscreen) return
+    installedPrismaticBurstFullscreen = enabled
     renderEffect?.()
   }
   const reportFailure = () => {
@@ -99,13 +107,14 @@ if (root && channel) {
       settle()
     }, 0)
   }, true)
-  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen, descentFullscreen) => {
+  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen, descentFullscreen, prismaticBurstFullscreen) => {
     if (started) return
     started = true
     installedSignalCometsFullscreen = signalCometsFullscreen === true
     installedSkybreakFullscreen = skybreakFullscreen === true
     installedDescentFullscreen = descentFullscreen === true
     if (!/^[a-z0-9-]{1,100}$/.test(id) || !hexColor.test(primary) || !hexColor.test(secondary) || typeof motion !== "boolean") return reportFailure()
+    installedPrismaticBurstFullscreen = typeof prismaticBurstFullscreen === "boolean" ? prismaticBurstFullscreen : undefined
     const selected = getBackgroundDefinition(id)
     if (selected.id !== id || !selected.category.includes("clock") || !selected.component) return reportFailure()
     const read = () => readPackagedRecord(window.indexedDB, OFFLINE_ACCESS_DB, "access", "state")
@@ -122,6 +131,7 @@ if (root && channel) {
       mainColor={primary} orbColor={secondary} motion={motion} clockRenderer
       installedSignalCometsFullscreen={installedSignalCometsFullscreen} installedSkybreakFullscreen={installedSkybreakFullscreen}
       installedDescentFullscreen={installedDescentFullscreen}
+      installedPrismaticBurstFullscreen={installedPrismaticBurstFullscreen}
       onFailed={reportFailure} onReady={reportReady} />)
     renderEffect()
   }

@@ -440,6 +440,74 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(rasterSky.locator('[style*="--ml-light-rays-left"]').first()).not.toHaveCSS("animation-name", "none")
       await effectPage.setViewportSize(rasterViewport)
 
+      // Native fullscreen switches the installed gradient program on the same
+      // timeline. A separate custom palette keeps the authored renderer.
+      const prismViewport = effectPage.viewportSize()
+      await effectPage.setViewportSize({ width: 823, height: 384 })
+      const prismCanvas = effectPage.locator('[data-offline-background="massage-lab-prismatic-burst"] canvas')
+      const showPrism = async (firstColor, fullscreen, { failCompile = false, motion = true, ua = "158.0.8127.92" } = {}) => {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(({ firstColor, fullscreen, failCompile, motion, ua }) => {
+          Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
+          Object.defineProperty(navigator, "userAgent", { value: `Version/4.0 Chrome/${ua} Mobile Safari/537.36` })
+          if (failCompile) {
+            const prototype = WebGL2RenderingContext.prototype
+            const getShaderParameter = prototype.getShaderParameter
+            prototype.getShaderParameter = function (shader, parameter) {
+              if (parameter === this.COMPILE_STATUS && this.getShaderSource(shader)?.includes("if (product > 0.5)")) return false
+              return getShaderParameter.call(this, shader, parameter)
+            }
+          }
+          return window.atmoShowClockEffect("massage-lab-prismatic-burst", firstColor, "#ec4899", motion,
+            false, false, false, fullscreen)
+        }, { firstColor, fullscreen, failCompile, motion, ua })
+      }
+      const prismState = () => prismCanvas.evaluate(canvas => {
+        const gl = canvas.getContext("webgl2")
+        const program = gl?.getParameter(gl.CURRENT_PROGRAM)
+        if (!program) return null
+        const fragment = gl.getAttachedShaders(program)?.find(shader => gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER)
+        if (!fragment) return null
+        return {
+          specialized: gl.getShaderSource(fragment)?.includes("if (product > 0.5)"),
+          gradientColors: gl.getUniform(program, gl.getUniformLocation(program, "uColorCount")),
+          time: gl.getUniform(program, gl.getUniformLocation(program, "uTime")),
+          sameCanvas: canvas === window.prismCanvas,
+        }
+      })
+      await showPrism("#8a5cf6", false)
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await expect.poll(async () => (await prismState())?.time).toBeGreaterThan(0.1)
+      let previousPrismTime = await prismCanvas.evaluate(canvas => {
+        window.prismCanvas = canvas
+        const gl = canvas.getContext("webgl2")
+        const program = gl.getParameter(gl.CURRENT_PROGRAM)
+        return gl.getUniform(program, gl.getUniformLocation(program, "uTime"))
+      })
+      for (const fullscreen of [true, false, true]) {
+        await effectPage.evaluate(enabled => window.atmoSetPrismaticBurstFullscreen(enabled), fullscreen)
+        await expect.poll(async () => (await prismState())?.specialized).toBe(fullscreen)
+        const state = await prismState()
+        assert.equal(state.sameCanvas, true)
+        assert.equal(state.gradientColors, 4)
+        assert.ok(state.time >= previousPrismTime)
+        previousPrismTime = state.time
+      }
+      await effectPage.setViewportSize({ width: 824, height: 384 })
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await effectPage.setViewportSize({ width: 823, height: 384 })
+      await expect.poll(async () => (await prismState())?.specialized).toBe(true)
+      await showPrism("#125fa0", true)
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await showPrism("#8a5cf6", true, { failCompile: true })
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await showPrism("#8a5cf6", true, { ua: "158.0.8127.93" })
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await showPrism("#8a5cf6", true, { motion: false })
+      await expect.poll(async () => (await prismState())?.time).toBe(0)
+      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await effectPage.setViewportSize(prismViewport)
+
       // Descent only enables instancing at the measured installed viewport.
       // Use Chromium's device metrics so the CSS resolution query sees the DPR.
       const metrics = await context.newCDPSession(effectPage)
@@ -651,7 +719,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         const cometsDocument = await effectPage.evaluate(async ([primary, secondary]) => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
-          Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
+          Object.defineProperty(navigator, "userAgent", { value: `Version/4.0 Chrome/${ua} Mobile Safari/537.36` })
           const root = document.getElementById("root")
           root.style.height = "823.46875px"
           root.style.bottom = "auto"

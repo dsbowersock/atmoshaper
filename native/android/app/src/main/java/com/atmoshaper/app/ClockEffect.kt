@@ -35,6 +35,11 @@ private const val effectChannel = "AtmoShaperClockEffect"
 private const val signalCometsId = "massage-lab-background-lines"
 private const val skybreakId = "massage-lab-aerial-rays"
 private const val descentId = "massage-lab-hole"
+private const val prismaticBurstId = "massage-lab-prismatic-burst"
+
+private fun isMeasuredPrismaticBurstDevice(): Boolean =
+    Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+        Build.MODEL == "SM-S908U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -76,13 +81,16 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
                         skybreakId -> view.updateSkybreakFullscreen(enabled && Build.MODEL == "SM-N950U1")
                         descentId -> view.updateDescentFullscreen(
                             enabled && Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
+                        )
+                        prismaticBurstId -> view.updatePrismaticBurstFullscreen(
+                            enabled && isMeasuredPrismaticBurstDevice(),
                         )
                         else -> Unit
                     }
@@ -100,6 +108,8 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     var skybreakFullscreen = false
         private set
     var descentFullscreen = false
+        private set
+    var prismaticBurstFullscreen = false
         private set
 
     /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
@@ -126,6 +136,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         descentFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetDescentFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Swap only the optional program in the existing installed WebView. */
+    fun updatePrismaticBurstFullscreen(enabled: Boolean) {
+        if (released || enabled == prismaticBurstFullscreen) return
+        prismaticBurstFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetPrismaticBurstFullscreen?.($enabled)", null)
         }
     }
 
@@ -214,8 +233,11 @@ private fun configureClockEffectView(
             val signalCometsFullscreen = clock?.signalCometsFullscreen == true
             val skybreakFullscreen = clock?.skybreakFullscreen == true
             val descentFullscreen = clock?.descentFullscreen == true
+            val prismaticBurstFullscreen = if (id == prismaticBurstId && isMeasuredPrismaticBurstDevice()) {
+                clock?.prismaticBurstFullscreen == true
+            } else null
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen)",
                 null,
             )
         }

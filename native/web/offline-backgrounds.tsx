@@ -75,9 +75,9 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
-  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean
+  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean; installedPrismaticBurstFullscreen?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -95,6 +95,9 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
     && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
     ? "instanced" : undefined
+  const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && clockRenderer && entry.id === "massage-lab-prismatic-burst" && motion && !reduce
+    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
+    && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
@@ -153,6 +156,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       descentClockCompositor={descentClockCompositor}
       descentClockCompositorViewport={descentCompositorViewport}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
+      installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
       dottedGlowClockWebGL={dottedGlowClockWebGL}

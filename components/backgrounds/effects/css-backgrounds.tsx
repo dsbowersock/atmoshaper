@@ -155,6 +155,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   constellationClockPackedAtlas?: boolean
   /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
   prismaticBurstClockStockShader?: boolean
+  /** Present only for the measured installed host and saved palette, including its windowed state. */
+  installedPrismaticBurstFullscreen?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
   /** Installed Descent must still match these dimensions when it acquires WebGL. */
