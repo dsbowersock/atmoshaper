@@ -999,6 +999,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       for (const id of [
         "massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning",
         "massage-lab-faulty-terminal", "massage-lab-liquid-ether", "massage-lab-pixel-liquid",
+        "massage-lab-prismatic-burst",
       ]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)

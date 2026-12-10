@@ -228,6 +228,7 @@ ${stock ? "" : `      if (uRayCount > 0) {
 export default function MassageLabPrismaticBurstBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   prismaticBurstClockStockShader = false,
   massageLabPrismaticBurst,
 }: BackgroundEffectProps) {
@@ -280,6 +281,7 @@ export default function MassageLabPrismaticBurstBackground({
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -400,7 +402,7 @@ export default function MassageLabPrismaticBurstBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, prismaticBurstClockStockShader])
+  }, [onRenderReadyChange, options, prismaticBurstClockStockShader, reduceMotion])
 
   const mixBlendMode = options.mixBlendMode === "none" ? undefined : options.mixBlendMode
 
