@@ -245,6 +245,7 @@ export default function MassageLabGalaxyBackground({
     options: ResolvedGalaxyOptions
     visibility?: string
     restoreAttempts: number
+    installedAtlasRecovery?: "painted" | "retried"
   } | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
@@ -461,6 +462,9 @@ export default function MassageLabGalaxyBackground({
         }
         if (atlas) {
           rendered = atlas.draw(width, height, time, (time * options.starSpeed) / 10, options, mouse)
+          if (rendered && mayPackInstalled && recovery && !recovery.installedAtlasRecovery) {
+            recovery.installedAtlasRecovery = "painted"
+          }
           if (!rendered) {
             atlas.dispose()
             atlas = null
@@ -477,6 +481,13 @@ export default function MassageLabGalaxyBackground({
         canvas.style.visibility = recovery.visibility
         recovery.visibility = undefined
         if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl"
+        // Give a previously successful installed atlas one retry after the
+        // authored renderer has painted on the restored context.
+        if (mayPackInstalled && measuredViewport && animate && !savedMotionOff.current
+          && recovery.installedAtlasRecovery === "painted") {
+          recovery.installedAtlasRecovery = "retried"
+          atlas = undefined
+        }
       }
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
