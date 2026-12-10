@@ -300,7 +300,6 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         window.AtmoShaperClockEffect = { postMessage: status => {
           const renderer = document.querySelector("[data-active-renderer]")?.dataset.activeRenderer
           window.clockEffectStatuses.push({ status, renderer })
-          if (status === "failed") window.clockEffectFailureAt ??= performance.now()
         } }
       })
       await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -582,12 +581,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           const native = {
             shaderSource: prototype.shaderSource, attachShader: prototype.attachShader, useProgram: prototype.useProgram,
             getUniformLocation: prototype.getUniformLocation, uniform1f: prototype.uniform1f,
-            bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
+            bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays, createBuffer: prototype.createBuffer,
           }
           let latest, firstCanvas
           let ownedDraws = 0, packedDraws = 0, packedProgramAttempts = 0
           let timelineRewound = false
           let recoveryPaintArmed = false, recoveryPaint
+          let failRestoreBuffer = false, recoveryAllocations = 0
           let staleFramePending = false, staleFrameObserved = false
           const timestampBeforeMount = performance.now()
           const scheduleFrame = window.requestAnimationFrame.bind(window)
@@ -605,6 +605,44 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           window.armStaleGalaxyFrame = () => { staleFramePending = true }
           window.staleGalaxyFrameObserved = () => staleFrameObserved
           const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
+
+          // Leave genuine WebGL events and animation frames on the browser
+          // clock. Hold only the native bridge's pending-recovery deadline.
+          const scheduleTimeout = window.setTimeout.bind(window)
+          const cancelTimeout = window.clearTimeout.bind(window)
+          const deadlines = new Map()
+          let deadlineId = 0
+          window.setTimeout = (callback, delay, ...args) => {
+            if (delay !== 3_000 || document.querySelector(selector)?.closest("[data-active-renderer]")?.dataset.activeRenderer !== "webgl-pending") {
+              return scheduleTimeout(callback, delay, ...args)
+            }
+            const id = --deadlineId
+            deadlines.set(id, { delay, fire: () => callback(...args) })
+            return id
+          }
+          window.clearTimeout = id => {
+            if (!deadlines.delete(id)) cancelTimeout(id)
+          }
+          window.galaxyDeadlineCount = () => deadlines.size
+          window.runGalaxyDeadlinesThrough = elapsed => {
+            for (const [id, timer] of [...deadlines]) {
+              if (timer.delay <= elapsed) {
+                deadlines.delete(id)
+                timer.fire()
+              }
+            }
+          }
+
+          prototype.createBuffer = function () {
+            if (recoveryPaintArmed && this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
+              recoveryAllocations++
+              if (failRestoreBuffer) {
+                failRestoreBuffer = false
+                return null
+              }
+            }
+            return native.createBuffer.call(this)
+          }
           prototype.shaderSource = function (shader, source) {
             if (source.includes("uniform highp sampler2D uStarMetadata;")) {
               shaders.set(shader, true)
@@ -658,15 +696,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                     if (row[index + 3] > 0 && Math.max(row[index], row[index + 1], row[index + 2]) > 0) visiblePixels++
                   }
                 }
-                recoveryPaint = { ...latest, visiblePixels }
+                recoveryPaint = { ...latest, visiblePixels, recoveryAllocations }
               }
             }
             return result
           }
           window.readGalaxyAtlasDraw = () => latest
-          window.armGalaxyRecoveryRead = () => {
+          window.armGalaxyRecoveryRead = failBuffer => {
             recoveryPaint = undefined
             recoveryPaintArmed = true
+            failRestoreBuffer = failBuffer
+            recoveryAllocations = 0
           }
           window.readGalaxyRecoveryPaint = () => recoveryPaint
           return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
@@ -698,8 +738,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       const loseGalaxyContext = () => galaxyCanvas.evaluate(canvas => new Promise((resolve, reject) => {
         const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
         if (!loss) return reject(new Error("WEBGL_lose_context is unavailable"))
-        canvas.addEventListener("webglcontextlost", () => {
-          resolve({ eventAt: performance.now(), lost: canvas.getContext("webgl").isContextLost(),
+        canvas.addEventListener("webglcontextlost", event => {
+          resolve({ trusted: event.isTrusted, lost: canvas.getContext("webgl").isContextLost(),
             lastVisibleDraw: window.readGalaxyAtlasDraw() })
         }, { once: true })
         window.restoreGalaxyContext = () => loss.restoreContext()
@@ -714,19 +754,22 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       await effectPage.setViewportSize({ width: 823, height: 384 })
       await requirePackedGalaxy()
+      const galaxyDeadlineCount = () => effectPage.evaluate(() => window.galaxyDeadlineCount())
       const loseAndExpectPendingGalaxy = async () => {
         const lost = await loseGalaxyContext()
+        assert.equal(lost.trusted, true)
         assert.equal(lost.lost, true)
+        await expect.poll(galaxyDeadlineCount).toBe(1)
         assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A genuine packed loss must not immediately fail native Clock")
         await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
         return lost.lastVisibleDraw
       }
-      const restoreGalaxy = async beforeLoss => {
-        await effectPage.evaluate(() => {
-          window.armGalaxyRecoveryRead()
+      const restoreGalaxy = async (beforeLoss, failBuffer = false) => {
+        await effectPage.evaluate(failBuffer => {
+          window.armGalaxyRecoveryRead(failBuffer)
           window.restoreGalaxyContext()
-        })
-        await expect.poll(galaxyState, { timeout: 6_000 })
+        }, failBuffer)
+        await expect.poll(galaxyState, { timeout: 12_000 })
           .toEqual({ renderer: "webgl", lost: false, visibility: "visible" })
         await expect(galaxyCanvas).toBeVisible()
         const recoveredPaint = () => effectPage.evaluate(() => window.readGalaxyRecoveryPaint())
@@ -739,16 +782,18 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.equal(painted.packedDraws, beforeLoss.packedDraws, "Authored pixels must precede any further packed draw")
         assert.equal(painted.packedProgramAttempts, beforeLoss.packedProgramAttempts,
           "Authored pixels must precede any further packed program attempt")
+        assert.equal(painted.recoveryAllocations, failBuffer ? 2 : 1)
+        await expect.poll(galaxyDeadlineCount).toBe(0)
         assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
         return painted
       }
 
       const firstLoss = await loseAndExpectPendingGalaxy()
       assert.equal(firstLoss.packed, true)
-      await effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 250)))
+      await effectPage.evaluate(() => window.runGalaxyDeadlinesThrough(2_999))
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Pending loss keeps the already-ready Clock alive")
       await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
-      const firstRecovery = await restoreGalaxy(firstLoss)
+      const firstRecovery = await restoreGalaxy(firstLoss, true)
       await expect.poll(galaxyDraw, { timeout: 6_000 })
         .toMatchObject({ packed: true, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
           packedProgramAttempts: firstRecovery.packedProgramAttempts + 1 })
@@ -776,15 +821,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // the visible deadline. No synthetic context events substitute for GPU loss.
       await showGalaxy()
       await requirePackedGalaxy()
-      const terminal = await loseGalaxyContext()
-      assert.equal(terminal.lost, true)
-      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
-      await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
-      await expect.poll(readClockStatusesAfterTimers, { timeout: 6_000 }).toEqual(["ready", "failed"])
-      // Compare the receipt time because a later poll can mask an early failure.
-      const failureAt = await effectPage.evaluate(() => window.clockEffectFailureAt)
-      assert.ok(failureAt - terminal.eventAt >= 2_950,
-        "The native bridge must allow the visible Galaxy recovery grace before posting failed")
+      await loseAndExpectPendingGalaxy()
+      await effectPage.evaluate(() => window.runGalaxyDeadlinesThrough(2_999))
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Galaxy remains ready before the visible bridge deadline")
+      await effectPage.evaluate(() => window.runGalaxyDeadlinesThrough(3_000))
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "Galaxy fails once at the visible bridge deadline")
       await expect.poll(galaxyState).toMatchObject({ lost: true, visibility: "hidden" })
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"])
       await effectPage.setViewportSize(galaxyViewport)

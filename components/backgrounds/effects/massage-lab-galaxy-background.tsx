@@ -426,6 +426,14 @@ export default function MassageLabGalaxyBackground({
       }, 1200)
     }
 
+    const scheduleAuthoredRestoreRetry = () => {
+      // Retry on the next available frame only while a restored context still
+      // has an authored rebuild attempt left. Loss and cleanup cancel this frame.
+      if (recovery && recovery.restoreAttempts < MAX_AUTHORED_RESTORE_ATTEMPTS && !gl.isContextLost()) {
+        frame = window.requestAnimationFrame(render)
+      }
+    }
+
     const draw = (timestamp: number) => {
       if (disposed || !resources) {
         return
@@ -479,6 +487,7 @@ export default function MassageLabGalaxyBackground({
         if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) {
           disposeGalaxyResources(gl, resources)
           resources = null
+          scheduleAuthoredRestoreRetry()
           return
         }
         canvas.style.visibility = recovery.visibility
@@ -503,14 +512,13 @@ export default function MassageLabGalaxyBackground({
       if (disposed) return
       window.cancelAnimationFrame(frame)
       if (!resources) {
-        // A failed restore allocation can get one more attempt on a redraw,
-        // with no continuous work while the registry underlay is visible.
         if (recovery?.visibility === undefined || gl.isContextLost()
           || recovery.restoreAttempts >= MAX_AUTHORED_RESTORE_ATTEMPTS) return
         recovery.restoreAttempts += 1
         resources = createGalaxyResources(gl)
         if (!resources) {
           gl.getError()
+          scheduleAuthoredRestoreRetry()
           return
         }
         setBlend()
