@@ -451,6 +451,12 @@ export default function MassageLabGalaxyBackground({
           // Atlas allocation or its first draw can lose the shared context.
           recovery ??= { context: gl, options, restoreAttempts: 0 }
           atlasContext.current = recovery
+          // The installed bridge must leave this canvas attached while its
+          // shared WebGL context attempts to recover the authored renderer.
+          if (mayPackInstalled) {
+            canvas.dataset.webglContextFallback = "webgl"
+            canvas.dataset.activeRenderer = "webgl"
+          }
           atlas = createGalaxyPackedAtlas(gl, resources)
         }
         if (atlas) {
@@ -470,6 +476,7 @@ export default function MassageLabGalaxyBackground({
         }
         canvas.style.visibility = recovery.visibility
         recovery.visibility = undefined
+        if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl"
       }
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
@@ -508,6 +515,7 @@ export default function MassageLabGalaxyBackground({
       window.cancelAnimationFrame(frame)
       recovery.visibility ??= canvas.style.visibility
       canvas.style.visibility = "hidden"
+      if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl-pending"
       atlas = null
       resources = null
     }

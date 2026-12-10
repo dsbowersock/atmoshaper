@@ -80,19 +80,22 @@ if (root && channel) {
       const replacement = scene.querySelector("canvas[data-dotted-glow-clock-webgl]")
       return Boolean(replacement?.isConnected && replacement !== canvas)
     }
-    // The capture listener runs before the renderer's canvas handler. A
-    // hidden Shimmer leaves the marker pending until its next actual paint.
+    const pendingRenderer = fallback === "canvas-2d" || fallback === "webgl" ? `${fallback}-pending` : undefined
+    const isPending = () => pendingRenderer !== undefined && scene?.dataset.activeRenderer === pendingRenderer
+    // Capture runs before the canvas handler. Galaxy can wait for its shared
+    // context to return, while Shimmer only waits for the next Canvas paint.
+    const visibleRecoveryMs = fallback === "webgl" ? 3_000 : 750
     window.setTimeout(() => {
       if (hasRecovered()) return
-      if (!scene || scene.dataset.activeRenderer !== "canvas-2d-pending" || fallback !== "canvas-2d") {
+      if (!scene || !isPending()) {
         reportFailure()
         return
       }
       const settle = () => {
-        if (scene.dataset.activeRenderer === "canvas-2d-pending" && document.hidden) return
-        if (scene.dataset.activeRenderer === "canvas-2d-pending") {
+        if (isPending()) {
+          if (document.hidden) return
           window.clearTimeout(deadline)
-          deadline = window.setTimeout(checkVisibleFallback, 750)
+          deadline = window.setTimeout(checkVisibleFallback, visibleRecoveryMs)
           return
         }
         cleanup()
