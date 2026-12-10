@@ -34,6 +34,7 @@ private const val effectPage = "${effectBase}clock-effect.html"
 private const val effectChannel = "AtmoShaperClockEffect"
 private const val signalCometsId = "massage-lab-background-lines"
 private const val skybreakId = "massage-lab-aerial-rays"
+private const val descentId = "massage-lab-hole"
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -75,11 +76,14 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
                         skybreakId -> view.updateSkybreakFullscreen(enabled && Build.MODEL == "SM-N950U1")
+                        descentId -> view.updateDescentFullscreen(
+                            enabled && Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
+                        )
                         else -> Unit
                     }
                 }
@@ -94,6 +98,8 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     var signalCometsFullscreen = false
         private set
     var skybreakFullscreen = false
+        private set
+    var descentFullscreen = false
         private set
 
     /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
@@ -111,6 +117,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         skybreakFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetSkybreakFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Pass fullscreen eligibility without recreating Descent's saved Canvas scene. */
+    fun updateDescentFullscreen(enabled: Boolean) {
+        if (released || enabled == descentFullscreen) return
+        descentFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetDescentFullscreen?.($enabled)", null)
         }
     }
 
@@ -198,8 +213,9 @@ private fun configureClockEffectView(
             val clock = view as? DecorativeClockWebView
             val signalCometsFullscreen = clock?.signalCometsFullscreen == true
             val skybreakFullscreen = clock?.skybreakFullscreen == true
+            val descentFullscreen = clock?.descentFullscreen == true
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen)",
                 null,
             )
         }

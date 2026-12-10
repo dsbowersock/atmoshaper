@@ -32,7 +32,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-aerial-rays") {
-    return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second in the same profile with a purple backdrop (#27113E) and light blue rays (#79E5FA).`
+    return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
   }
   if (id === "massage-lab-dna") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}.`
@@ -41,10 +41,10 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} showed long pauses with alternate colors in fullscreen landscape on the ${NOTE_8_INSTALLED} in the installed Clock.`
   }
   if (id === "massage-lab-background-lines") {
-    return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 frames per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 frames per second in the same installed profile.`
+    return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 frames per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 frames per second in the same installed profile. With the default colors, the original installed renderer averaged 23 frames per second near the end of a separate 20-minute fullscreen portrait test, and the updated renderer averaged 56.`
   }
   if (id === "massage-lab-hole") {
-    return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones in fullscreen landscape on Chrome 119 with WebGL disabled, the supplied colors, 96 lines, and 96 discs.`
+    return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones in fullscreen landscape on Chrome 119 with WebGL disabled, the supplied colors, 96 lines, and 96 discs. In the installed Clock on the ${NOTE_8_INSTALLED}, the updated WebGL renderer averaged 51–52 frames per second near the end of 20-minute fullscreen landscape tests with the default colors or the saved pink and light blue pair. The original installed Canvas renderer averaged 20–24 frames per second in two-minute landscape tests with those settings.`
   }
   return null
 }

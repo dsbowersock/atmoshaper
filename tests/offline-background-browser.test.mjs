@@ -387,6 +387,76 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(rasterSky.locator('[style*="--ml-light-rays-left"]').first()).not.toHaveCSS("animation-name", "none")
       await effectPage.setViewportSize(rasterViewport)
 
+      // Descent only enables instancing at the measured installed viewport.
+      // Use Chromium's device metrics so the CSS resolution query sees the DPR.
+      const metrics = await context.newCDPSession(effectPage)
+      const setDescentViewport = width => metrics.send("Emulation.setDeviceMetricsOverride", {
+        width, height: 412, deviceScaleFactor: 3.5, mobile: false,
+      })
+      const showDescent = async (main, orb, motion, enabled) => {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(({ main, orb, motion, enabled }) => {
+          Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" })
+          // Count acquisition before the compositor builds its asynchronous atlas.
+          window.clockDescentAcquisitions = []
+          const getContext = HTMLCanvasElement.prototype.getContext
+          HTMLCanvasElement.prototype.getContext = function (...args) {
+            if (args[0] === "webgl" && this.hasAttribute("data-descent-composite-surface")) {
+              window.clockDescentAcquisitions.push(innerWidth)
+            }
+            return getContext.apply(this, args)
+          }
+          return window.atmoShowClockEffect("massage-lab-hole", main, orb, motion, false, false, enabled)
+        }, { main, orb, motion, enabled })
+      }
+      const descent = effectPage.locator('[data-offline-background="massage-lab-hole"] > *')
+      const descentGpu = descent.locator('canvas[data-webgl-context-fallback="canvas-2d"]')
+      const expectAuthoredDescent = async () => {
+        const authored = descent.locator("canvas[data-descent-authored-surface]")
+        await expect(authored).toBeVisible()
+        await expect.poll(() => authored.evaluate(canvas => canvas.width)).toBeGreaterThan(300)
+        await expect(descentGpu).toHaveCount(0)
+      }
+      try {
+        await setDescentViewport(846)
+        await showDescent("#737373", "#FFFFFF", true, false)
+        await expectAuthoredDescent()
+        const descentEpoch = await effectPage.evaluate(() => performance.timeOrigin)
+        await effectPage.evaluate(() => window.atmoSetDescentFullscreen(true))
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+        await setDescentViewport(847)
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
+        const acquisitions = await effectPage.evaluate(async () => {
+          // Both enabled and disabled paths briefly show Canvas on resize.
+          for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+          return window.clockDescentAcquisitions
+        })
+        assert.ok(acquisitions.includes(846), "Instrumentation sees the eligible GPU acquisition")
+        assert.ok(!acquisitions.includes(847), "Ineligible geometry cannot start the compositor")
+        await expectAuthoredDescent()
+        await setDescentViewport(846)
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+        assert.equal(await effectPage.evaluate(() => performance.timeOrigin), descentEpoch)
+        await descentGpu.evaluate(canvas => canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext())
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
+        const descentStatuses = await effectPage.evaluate(() => window.clockEffectStatuses.map(({ status }) => status))
+        assert.deepEqual(descentStatuses, ["ready"])
+
+        await showDescent("#F083B7", "#79E5FA", true, true)
+        await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+
+        await showDescent("#F083B7", "#79E5FA", false, true)
+        await expect(descent).toHaveAttribute("data-descent-motion-paused", "")
+        await expectAuthoredDescent()
+
+        await showDescent("#F083B8", "#79E5FA", true, true)
+        await expectAuthoredDescent()
+      } finally {
+        await metrics.send("Emulation.clearDeviceMetricsOverride")
+        await metrics.detach()
+        await effectPage.setViewportSize(rasterViewport)
+      }
+
       const roleCases = [
         {
           id: "massage-lab-aerial-rays", source: ["#020617", "#A0D2FF"], backdrop: "--ml-light-rays-background",
@@ -464,29 +534,31 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Match the measured WebView backing without changing the production gate.
       const cometsViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 384, height: 823 })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
-      const cometsDocument = await effectPage.evaluate(async () => {
-        Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
-        Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
-        const root = document.getElementById("root")
-        root.style.height = "823.46875px"
-        root.style.bottom = "auto"
-        await window.atmoShowClockEffect("massage-lab-background-lines", "#F083B7", "#79E5FA", true, false)
-        return performance.timeOrigin
-      })
-      const liveComets = effectPage.locator('[data-offline-background="massage-lab-background-lines"] > *')
-      const liveCometsCanvas = liveComets.locator("canvas")
-      await expect(liveComets.locator("svg path")).toHaveCount(26)
-      await expect(liveCometsCanvas).toHaveCount(0)
-      await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(true))
-      await expect(liveComets).toHaveAttribute("data-active-renderer", "webgl")
-      await expect(liveCometsCanvas).toHaveAttribute("height", "3088")
-      await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(false))
-      await expect(liveComets.locator("svg")).toBeVisible()
-      await expect(liveCometsCanvas).toHaveCount(0)
-      await expect.poll(() => liveComets.locator("svg").evaluate(svg =>
-        svg.getAnimations({ subtree: true }).filter(track => track.playState === "running").length)).toBe(26)
-      assert.equal(await effectPage.evaluate(() => performance.timeOrigin), cometsDocument)
+      for (const colors of [["#050505", "#46A5CA"], ["#F083B7", "#79E5FA"]]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        const cometsDocument = await effectPage.evaluate(async ([primary, secondary]) => {
+          Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
+          Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
+          const root = document.getElementById("root")
+          root.style.height = "823.46875px"
+          root.style.bottom = "auto"
+          await window.atmoShowClockEffect("massage-lab-background-lines", primary, secondary, true, false)
+          return performance.timeOrigin
+        }, colors)
+        const liveComets = effectPage.locator('[data-offline-background="massage-lab-background-lines"] > *')
+        const liveCometsCanvas = liveComets.locator("canvas")
+        await expect(liveComets.locator("svg path")).toHaveCount(26)
+        await expect(liveCometsCanvas).toHaveCount(0)
+        await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(true))
+        await expect(liveComets).toHaveAttribute("data-active-renderer", "webgl")
+        await expect(liveCometsCanvas).toHaveAttribute("height", "3088")
+        await effectPage.evaluate(() => window.atmoSetSignalCometsFullscreen(false))
+        await expect(liveComets.locator("svg")).toBeVisible()
+        await expect(liveCometsCanvas).toHaveCount(0)
+        await expect.poll(() => liveComets.locator("svg").evaluate(svg =>
+          svg.getAnimations({ subtree: true }).filter(track => track.playState === "running").length)).toBe(26)
+        assert.equal(await effectPage.evaluate(() => performance.timeOrigin), cometsDocument)
+      }
       await effectPage.setViewportSize(cometsViewport)
 
       for (const edited of [false, true]) {

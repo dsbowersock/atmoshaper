@@ -70,9 +70,9 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
-  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean
+  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -80,6 +80,16 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const [loaded, setLoaded] = useState<{ id: string; component: ComponentType<BackgroundEffectProps> } | null>(null)
   const reduce = useAmbientReducedMotion(motion ? "system" : "reduced")
   const compactViewport = useMediaQuery(BACKGROUND_COMPACT_VIEWPORT_QUERY)
+  // The Note 8 instanced path is calibrated for this installed landscape
+  // viewport and the two measured saved color pairs.
+  const descentViewport = useMediaQuery(entry.id === "massage-lab-hole"
+    ? "(width: 846px) and (height: 412px) and (resolution: 3.5dppx)" : null)
+  const descentColors = `${mainColor.toUpperCase()}:${orbColor.toUpperCase()}`
+  const descentClockCompositor = clockRenderer && installedDescentFullscreen && motion && !reduce
+    && entry.id === "massage-lab-hole" && descentViewport
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
+    && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
+    ? "instanced" : undefined
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
@@ -133,6 +143,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   }, [Effect, onReady, requiresFirstDraw])
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
     {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL}
+      descentClockCompositor={descentClockCompositor}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}

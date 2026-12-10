@@ -2727,8 +2727,8 @@ export function MassageLabBackgroundLines({
     && resolved.backgroundColor.toLowerCase() === "#f083b7"
     && resolved.colors.every((color, index) => color.toLowerCase()
       === (index === 0 ? "#79e5fa" : BACKGROUND_LINES_SOURCE_COLORS[index]?.toLowerCase()))
-  const eligiblePalette = signalCometsClockWebGL === "fullscreen"
-    ? resolved.paletteMode === "source" : installedPalette
+  const eligiblePalette = resolved.paletteMode === "source"
+    || (signalCometsClockWebGL === "installed-s22" && installedPalette)
 
   useLayoutEffect(() => {
     const root = rootRef.current
