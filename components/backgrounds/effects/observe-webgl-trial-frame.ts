@@ -73,6 +73,9 @@ export function observeWebGLTrialFrame(
       if (pending) {
         cancelAnimationFrame(frame)
         releaseSample()
+        // A still renderer may only redraw once on resume. Make that redraw
+        // eligible after the abandoned fence without refunding its attempt.
+        nextSampleAt = Math.min(nextSampleAt, now)
       }
       return false
     }

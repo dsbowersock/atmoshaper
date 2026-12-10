@@ -762,7 +762,7 @@ describe("WebGL trial pixel sampling", () => {
     assert.deepEqual(trial.reports, [true])
   })
 
-  it("cancels a hidden pending fence and preserves the remaining visible cadence", (t) => {
+  it("replaces a cancelled fence on the only visibility redraw of a still", (t) => {
     const trial = trialFrame(t, { visiblePixels: true })
     trial.setFenceReady(false)
     trial.observer.sample()
@@ -778,11 +778,6 @@ describe("WebGL trial pixel sampling", () => {
 
     trial.setTime(20_050)
     trial.setVisibility("visible")
-    trial.setTime(20_179)
-    trial.observer.sample()
-    assert.equal(trial.fences.length, 1)
-
-    trial.setTime(20_180)
     trial.setFenceReady(true)
     trial.observer.sample()
     assert.equal(trial.fences.length, 2)
