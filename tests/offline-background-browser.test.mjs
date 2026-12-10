@@ -570,66 +570,85 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Exercise the packaged WebView bridge and inspect only draws the renderer submits.
       const galaxyViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 823, height: 384 })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
-      await effectPage.evaluate(() => {
-        Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
-        Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
-        const prototype = WebGLRenderingContext.prototype
-        const shaders = new WeakMap(), programs = new WeakMap(), active = new WeakMap()
-        const clockUniforms = new WeakSet(), framebuffers = new WeakMap()
-        const native = {
-          shaderSource: prototype.shaderSource, attachShader: prototype.attachShader, useProgram: prototype.useProgram,
-          getUniformLocation: prototype.getUniformLocation, uniform1f: prototype.uniform1f,
-          bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
-        }
-        let latest, firstCanvas
-        let timelineRewound = false
-        const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
-        prototype.shaderSource = function (shader, source) {
-          if (source.includes("uniform highp sampler2D uStarMetadata;")) shaders.set(shader, true)
-          else if (source.includes("float glossLocal = tri(uStarSpeed")) shaders.set(shader, false)
-          return native.shaderSource.call(this, shader, source)
-        }
-        prototype.attachShader = function (program, shader) {
-          if (shaders.has(shader)) programs.set(program, { packed: shaders.get(shader) })
-          return native.attachShader.call(this, program, shader)
-        }
-        prototype.useProgram = function (program) {
-          active.set(this, programs.get(program))
-          return native.useProgram.call(this, program)
-        }
-        prototype.getUniformLocation = function (program, name) {
-          const location = native.getUniformLocation.call(this, program, name)
-          if (location && name === "uTime" && programs.has(program)) clockUniforms.add(location)
-          return location
-        }
-        prototype.uniform1f = function (location, value) {
-          const draw = active.get(this)
-          if (draw && clockUniforms.has(location)) draw.time = value
-          return native.uniform1f.call(this, location, value)
-        }
-        prototype.bindFramebuffer = function (target, framebuffer) {
-          if (target === this.FRAMEBUFFER) framebuffers.set(this, framebuffer)
-          return native.bindFramebuffer.call(this, target, framebuffer)
-        }
-        prototype.drawArrays = function (mode, first, count) {
-          const result = native.drawArrays.call(this, mode, first, count)
-          const draw = active.get(this)
-          if (draw && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
-              this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
-            firstCanvas ??= this.canvas
-            // Retain a rewind seen between polls. A brief reset can otherwise
-            // catch up before the assertion observes the requested program.
-            if (latest && draw.time < latest.time - 0.05) timelineRewound = true
-            latest = { ...draw, timelineRewound, sameCanvas: this.canvas === firstCanvas,
-              backing: [this.canvas.width, this.canvas.height] }
+      const showGalaxy = async () => {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(() => {
+          Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
+          Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
+          const prototype = WebGLRenderingContext.prototype
+          const shaders = new WeakMap(), programs = new WeakMap(), active = new WeakMap()
+          const clockUniforms = new WeakSet(), framebuffers = new WeakMap()
+          const native = {
+            shaderSource: prototype.shaderSource, attachShader: prototype.attachShader, useProgram: prototype.useProgram,
+            getUniformLocation: prototype.getUniformLocation, uniform1f: prototype.uniform1f,
+            bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
           }
-          return result
-        }
-        window.readGalaxyAtlasDraw = () => latest
-        return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
-          false, false, false, null, false)
-      })
+          let latest, firstCanvas
+          let timelineRewound = false
+          let recoveryPaintArmed = false, recoveryPaint
+          const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
+          prototype.shaderSource = function (shader, source) {
+            if (source.includes("uniform highp sampler2D uStarMetadata;")) shaders.set(shader, true)
+            else if (source.includes("float glossLocal = tri(uStarSpeed")) shaders.set(shader, false)
+            return native.shaderSource.call(this, shader, source)
+          }
+          prototype.attachShader = function (program, shader) {
+            if (shaders.has(shader)) programs.set(program, { packed: shaders.get(shader) })
+            return native.attachShader.call(this, program, shader)
+          }
+          prototype.useProgram = function (program) {
+            active.set(this, programs.get(program))
+            return native.useProgram.call(this, program)
+          }
+          prototype.getUniformLocation = function (program, name) {
+            const location = native.getUniformLocation.call(this, program, name)
+            if (location && name === "uTime" && programs.has(program)) clockUniforms.add(location)
+            return location
+          }
+          prototype.uniform1f = function (location, value) {
+            const draw = active.get(this)
+            if (draw && clockUniforms.has(location)) draw.time = value
+            return native.uniform1f.call(this, location, value)
+          }
+          prototype.bindFramebuffer = function (target, framebuffer) {
+            if (target === this.FRAMEBUFFER) framebuffers.set(this, framebuffer)
+            return native.bindFramebuffer.call(this, target, framebuffer)
+          }
+          prototype.drawArrays = function (mode, first, count) {
+            const result = native.drawArrays.call(this, mode, first, count)
+            const draw = active.get(this)
+            if (draw && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
+                this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
+              firstCanvas ??= this.canvas
+              // Retain a rewind seen between polls. A brief reset can otherwise
+              // catch up before the assertion observes the requested program.
+              if (latest && draw.time < latest.time - 0.05) timelineRewound = true
+              latest = { ...draw, timelineRewound, sameCanvas: this.canvas === firstCanvas,
+                backing: [this.canvas.width, this.canvas.height] }
+              if (recoveryPaintArmed && !draw.packed && !this.isContextLost()) {
+                recoveryPaintArmed = false
+                const { drawingBufferWidth: width, drawingBufferHeight: height } = this
+                const row = new Uint8Array(width * 4)
+                let visiblePixels = 0
+                for (const fraction of [0.27, 0.5, 0.73]) {
+                  this.readPixels(0, Math.floor(height * fraction), width, 1, this.RGBA, this.UNSIGNED_BYTE, row)
+                  for (let index = 0; index < row.length; index += 4) {
+                    if (row[index + 3] > 0 && Math.max(row[index], row[index + 1], row[index + 2]) > 0) visiblePixels++
+                  }
+                }
+                recoveryPaint = { ...latest, visiblePixels }
+              }
+            }
+            return result
+          }
+          window.readGalaxyAtlasDraw = () => latest
+          window.armGalaxyRecoveryRead = () => { recoveryPaintArmed = true }
+          window.readGalaxyRecoveryPaint = () => recoveryPaint
+          return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
+            false, false, false, null, false)
+        })
+      }
+      await showGalaxy()
       const galaxyDraw = () => effectPage.evaluate(() => window.readGalaxyAtlasDraw())
       await expect.poll(galaxyDraw, { timeout: 12_000 })
         .toMatchObject({ packed: false, sameCanvas: true, backing: [1646, 768] })
@@ -642,6 +661,68 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.setViewportSize({ width: 824, height: 384 })
       await expect.poll(galaxyDraw, { timeout: 12_000 })
         .toMatchObject({ packed: false, timelineRewound: false, sameCanvas: true, backing: [1648, 768] })
+      const galaxyCanvas = effectPage.locator('[data-offline-background="massage-lab-galaxy"] canvas')
+      const galaxyState = () => galaxyCanvas.evaluate(canvas => ({
+        renderer: canvas.closest("[data-active-renderer]")?.dataset.activeRenderer,
+        lost: canvas.getContext("webgl").isContextLost(),
+        visibility: getComputedStyle(canvas).visibility,
+      }))
+      const loseGalaxyContext = () => galaxyCanvas.evaluate(canvas => new Promise((resolve, reject) => {
+        const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
+        if (!loss) return reject(new Error("WEBGL_lose_context is unavailable"))
+        canvas.addEventListener("webglcontextlost", () => {
+          resolve({ eventAt: performance.now(), lost: canvas.getContext("webgl").isContextLost() })
+        }, { once: true })
+        window.restoreGalaxyContext = () => loss.restoreContext()
+        loss.loseContext()
+      }))
+      const requirePackedGalaxy = async () => {
+        await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
+        await expect.poll(galaxyDraw, { timeout: 12_000 })
+          .toMatchObject({ packed: true, timelineRewound: false, sameCanvas: true, backing: [1646, 768] })
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      }
+
+      await effectPage.setViewportSize({ width: 823, height: 384 })
+      await requirePackedGalaxy()
+      const beforeLoss = await galaxyDraw()
+      const lost = await loseGalaxyContext()
+      assert.equal(lost.lost, true)
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A genuine packed loss must not immediately fail native Clock")
+      await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+      await effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 250)))
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Pending loss keeps the already-ready Clock alive")
+      await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+
+      await effectPage.evaluate(() => {
+        window.armGalaxyRecoveryRead()
+        window.restoreGalaxyContext()
+      })
+      await expect.poll(galaxyState, { timeout: 6_000 })
+        .toEqual({ renderer: "webgl", lost: false, visibility: "visible" })
+      await expect(galaxyCanvas).toBeVisible()
+      const recoveredPaint = () => effectPage.evaluate(() => window.readGalaxyRecoveryPaint())
+      await expect.poll(recoveredPaint).toMatchObject({
+        packed: false, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
+      })
+      const painted = await recoveredPaint()
+      assert.ok(painted.visiblePixels > 2, "The original canvas must paint visible authored stars after restoration")
+      assert.ok(painted.time > beforeLoss.time, "Context restoration must keep the original shader clock")
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+
+      // Exercise an independent ready WebView with a genuine loss held past
+      // the visible deadline. No synthetic context events substitute for GPU loss.
+      await showGalaxy()
+      await requirePackedGalaxy()
+      const terminal = await loseGalaxyContext()
+      assert.equal(terminal.lost, true)
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      await expect.poll(galaxyState).toEqual({ renderer: "webgl-pending", lost: true, visibility: "hidden" })
+      await expect.poll(readClockStatusesAfterTimers, { timeout: 6_000 }).toEqual(["ready", "failed"])
+      assert.ok(await effectPage.evaluate(eventAt => performance.now() - eventAt, terminal.eventAt) >= 2_950,
+        "The native bridge must allow the visible Galaxy recovery grace before posting failed")
+      await expect.poll(galaxyState).toMatchObject({ lost: true, visibility: "hidden" })
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"])
       await effectPage.setViewportSize(galaxyViewport)
 
       // Descent only enables instancing at the measured installed viewport.
