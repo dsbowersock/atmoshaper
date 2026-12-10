@@ -158,6 +158,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
+      installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
       dottedGlowClockWebGL={dottedGlowClockWebGL}
       onDottedGlowClockFailure={dottedGlowClockWebGL ? onFailed : undefined}

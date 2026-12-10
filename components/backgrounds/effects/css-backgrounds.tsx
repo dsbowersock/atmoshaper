@@ -153,6 +153,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   bubblesClockViewportTile?: boolean
   /** Allows the measured stock Constellations atlas in the ordinary website Clock. */
   constellationClockPackedAtlas?: boolean
+  /** Native Home Clock passes its saved Motion Off preference to Constellations. */
+  installedConstellationsClock?: boolean
   /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
   prismaticBurstClockStockShader?: boolean
   /** Present only for the measured installed host and saved palette, including its windowed state. */

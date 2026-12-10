@@ -233,6 +233,7 @@ export default function MassageLabGalaxyBackground({
   className,
   onRenderReadyChange,
   constellationClockPackedAtlas = false,
+  installedConstellationsClock = false,
   reduceMotion = false,
   massageLabGalaxy,
 }: BackgroundEffectProps) {
@@ -252,7 +253,11 @@ export default function MassageLabGalaxyBackground({
   const inactiveTimer = useRef(0)
   useEffect(() => () => window.clearTimeout(inactiveTimer.current), [])
   const savedMotionOff = useRef(reduceMotion)
-  useEffect(() => { savedMotionOff.current = reduceMotion }, [reduceMotion])
+  const refreshInstalledMotion = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    savedMotionOff.current = reduceMotion
+    refreshInstalledMotion.current?.()
+  }, [reduceMotion])
   const focalX = massageLabGalaxy?.focalX
   const focalY = massageLabGalaxy?.focalY
   const rotationDeg = massageLabGalaxy?.rotationDeg
@@ -370,6 +375,7 @@ export default function MassageLabGalaxyBackground({
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: installedConstellationsClock && savedMotionOff.current ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -524,6 +530,7 @@ export default function MassageLabGalaxyBackground({
         render()
       })
     }
+    if (installedConstellationsClock) refreshInstalledMotion.current = render
     // The previous effect may have lost the context before this setup ran.
     if (awaitingRestore) suspendForContextLoss()
     render()
@@ -547,12 +554,13 @@ export default function MassageLabGalaxyBackground({
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
         canvas.removeEventListener("webglcontextrestored", render)
       }
+      if (installedConstellationsClock) refreshInstalledMotion.current = null
       atlas?.dispose()
       if (resources) disposeGalaxyResources(gl, resources)
       canvas.width = 1
       canvas.height = 1
     }
-  }, [constellationClockPackedAtlas, onRenderReadyChange, options])
+  }, [constellationClockPackedAtlas, installedConstellationsClock, onRenderReadyChange, options])
 
   return (
     <canvas
