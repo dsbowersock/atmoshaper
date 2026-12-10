@@ -48,6 +48,7 @@ export default function MassageLabLightSpeedBackground({
   className,
   massageLabLightSpeed,
   onRenderReadyChange,
+  onStarlightClockFailure,
   comparison,
   starlightClockWebGL = false,
   reduceMotion,
@@ -162,10 +163,10 @@ export default function MassageLabLightSpeedBackground({
       return cached
     }
 
-    const drawParticles = (elapsedSeconds: number, shouldMove: boolean) => {
+    const drawParticles = (elapsedSeconds: number, shouldMove: boolean): boolean => {
       if (!rayRenderer && context.isContextLost?.()) {
         if (reportRenderer) container.dataset.activeRenderer = "unavailable"
-        return
+        return false
       }
 
       const startZ = -options.cylinderLength / 2
@@ -231,7 +232,7 @@ export default function MassageLabLightSpeedBackground({
       context.globalCompositeOperation = "source-over"
       if (rayRenderer && !rayRenderer.paint(!shouldMove)) {
         fallBackToCanvas()
-        return
+        return false
       }
 
       if (reportRenderer && hasViewport) {
@@ -245,6 +246,7 @@ export default function MassageLabLightSpeedBackground({
         reportedReady = true
         onRenderReadyChange(true)
       }
+      return true
     }
 
     function fallBackToCanvas() {
@@ -253,7 +255,8 @@ export default function MassageLabLightSpeedBackground({
       rayRenderer.dispose()
       rayRenderer = undefined
       drawBackground()
-      drawParticles(0, false)
+      // Paint can observe the loss before its DOM event and detach the GPU canvas.
+      if (!drawParticles(0, false)) onStarlightClockFailure?.()
     }
 
     if (starlightClockWebGL || comparison === "gpu-shadows") {
@@ -338,7 +341,7 @@ export default function MassageLabLightSpeedBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [comparison, lightRgb, onRenderReadyChange, options, reportRenderer, starlightClockWebGL])
+  }, [comparison, lightRgb, onRenderReadyChange, onStarlightClockFailure, options, reportRenderer, starlightClockWebGL])
 
   return (
     <div

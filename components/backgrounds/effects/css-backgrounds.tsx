@@ -141,6 +141,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   equalizerClockCanvas?: boolean
   /** Clock opts into WebGL rays after resolving Starlight access. */
   starlightClockWebGL?: boolean
+  /** Reports terminal failure when installed Starlight loses both renderers. */
+  onStarlightClockFailure?: () => void
   /** Allows installed Home Clock to batch Shimmer at the measured stock landscape profile. */
   dottedGlowClockWebGL?: boolean
   /** Reports an installed Shimmer GPU failure when its visible Canvas fallback is also lost. */
@@ -1130,7 +1132,7 @@ export type MassageLabGradientHarmony = ColorHarmony
 export interface BackgroundLinesOptions {
   /** Source retains the authored compound backdrop and all authored line colors. */
   paletteMode?: "source" | "resolved"
-  /** Allows native foreground edits to retain the selected authored backdrop. */
+  /** Home Clock's two-color projection can edit Line 1 over the authored backdrop and cycle. */
   sourceBackdrop?: boolean
   backgroundColor?: string
   /** Six colors repeated across the SVG path field in Custom and Harmony modes. */
@@ -2730,9 +2732,13 @@ export function MassageLabBackgroundLines({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
   const resolved = resolveBackgroundLinesOptions(backgroundLines)
+  // Home Clock saves one foreground role. Keep the complete authored cycle
+  // when that role is edited over Source, including the cycle's later repeat.
   const lineColors = resolved.paletteMode === "source"
     ? massageLabBackgroundLineColors
-    : resolved.colors
+    : resolved.sourceBackdrop
+      ? [resolved.colors[0], ...massageLabBackgroundLineColors.slice(1)]
+      : resolved.colors
   const defaultControls = resolved.count === DEFAULT_BACKGROUND_LINES.count
     && resolved.duration === DEFAULT_BACKGROUND_LINES.duration
     && resolved.intensity === DEFAULT_BACKGROUND_LINES.intensity
@@ -3880,9 +3886,9 @@ export function MassageLabHoleBackground({
       const height = Math.floor(bounds.height)
 
       const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
-      // Redundant window and observer notifications must leave a paused
-      // frame's pixels and simulation state intact.
-      if (!shouldRun && hasCompleteCanvasFrame && nextGeometry === compositorGeometry) {
+      // Redundant window and observer notifications leave painted pixels and
+      // simulation state intact while playing and while paused.
+      if (hasCompleteCanvasFrame && nextGeometry === compositorGeometry) {
         requestLineRetry()
         return true
       }

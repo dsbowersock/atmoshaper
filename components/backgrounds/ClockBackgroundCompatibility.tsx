@@ -36,7 +36,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about ${framesPerSecond} frames per second at default settings in short fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-aerial-rays") {
-    return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
+    return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
   }
   if (id === "massage-lab-dna") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}.`

@@ -311,6 +311,42 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
 
+      for (const lostCanvas of [false, true]) {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        const handoff = await effectPage.evaluate(lostCanvas => new Promise((resolve, reject) => {
+          const deadline = window.setTimeout(() => reject(new Error("Starlight never reported ready")), 8_000)
+          const bridge = window.AtmoShaperClockEffect
+          const postMessage = bridge.postMessage
+          bridge.postMessage = status => {
+            postMessage(status)
+            if (status !== "ready") return
+            bridge.postMessage = postMessage
+            window.clearTimeout(deadline)
+            queueMicrotask(() => {
+              try {
+                const canvas = document.querySelector("canvas[data-starlight-shadows]")
+                const fallback = canvas.previousElementSibling.getContext("2d")
+                if (lostCanvas) Object.defineProperty(fallback, "isContextLost", { value: () => true })
+                const gl = canvas.getContext("webgl")
+                let eventSeen = false
+                canvas.addEventListener("webglcontextlost", () => { eventSeen = true }, { once: true })
+                gl.getExtension("WEBGL_lose_context").loseContext()
+                if (!gl.isContextLost()) throw new Error("Expected synchronous context loss")
+                // Restart the held renderer synchronously, before the browser dispatches loss.
+                document.dispatchEvent(new Event("visibilitychange"))
+                resolve({ detached: !canvas.isConnected, eventSeen })
+              } catch (error) {
+                reject(error)
+              }
+            })
+          }
+          window.atmoShowClockEffect("massage-lab-light-speed", "#D194C6", "#729EF4", false).catch(reject)
+        }), lostCanvas)
+        assert.deepEqual(handoff, { detached: true, eventSeen: false })
+        await expect(effect).toHaveAttribute("data-active-renderer", lostCanvas ? "unavailable" : "canvas-2d")
+        assert.deepEqual(await readClockStatusesAfterTimers(), lostCanvas ? ["ready", "failed"] : ["ready"])
+      }
+
       // Use the native catalog's saved backdrop and head roles. The
       // unsaved tail stays authored for either backdrop choice.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
@@ -428,6 +464,26 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const descentEpoch = await effectPage.evaluate(() => performance.timeOrigin)
         await effectPage.evaluate(() => window.atmoSetDescentFullscreen(true))
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+        const authoredBackingResets = await descent.locator("canvas[data-descent-authored-surface]").evaluate(canvas => {
+          const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")
+          let writes = 0
+          Object.defineProperty(canvas, "width", {
+            configurable: true,
+            get: () => width.get.call(canvas),
+            set: value => {
+              writes++
+              width.set.call(canvas, value)
+            },
+          })
+          try {
+            // Assigning the same width discards pixels and reveals a scene rebuild.
+            window.dispatchEvent(new Event("resize"))
+            return writes
+          } finally {
+            delete canvas.width
+          }
+        })
+        assert.equal(authoredBackingResets, 0, "Same-size resize retains the running Descent scene")
         await setDescentViewport(847)
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
         const acquisitions = await effectPage.evaluate(async () => {
@@ -492,10 +548,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         if (typeof row.backdropSource === "string") assert.equal(backdrop, row.backdropSource)
         else assert.match(backdrop, row.backdropSource)
         assert.equal(await readColor(colorNode, row.color), row.source[1].toLowerCase())
+        const readLineColors = () => host.locator("path").evaluateAll(paths => paths.map(path =>
+          getComputedStyle(path).getPropertyValue("--ml-background-line-color").trim().toLowerCase()))
+        const authoredLineColors = row.line ? await readLineColors() : []
         if (row.line) {
-          const colors = await host.locator("path").evaluateAll(paths => paths.map(path =>
-            getComputedStyle(path).getPropertyValue("--ml-background-line-color").trim()))
-          assert.ok(new Set(colors).size > 6, "Signal Comets retains its authored color cycle")
+          assert.equal(authoredLineColors.length, 26)
+          assert.equal(authoredLineColors[6], "#a534a0")
+          assert.ok(new Set(authoredLineColors).size > 6, "Signal Comets retains its authored color cycle")
         }
 
         if (row.foregroundOnly) {
@@ -504,13 +563,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           await expect(host).toBeVisible()
           assert.equal(await readColor(host, row.backdrop), backdrop)
           assert.equal(await readColor(colorNode, row.color), "#79e5fa")
+          if (row.line) {
+            const expected = authoredLineColors.map(color => color === row.source[1].toLowerCase() ? "#79e5fa" : color)
+            assert.deepEqual(await readLineColors(), expected, "The saved foreground changes only Line 1 of the authored cycle")
+          }
         }
 
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         await effectPage.evaluate(id => window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", true), row.id)
         await expect.poll(() => readColor(host, row.backdrop)).toBe("#f083b7")
         assert.equal(await readColor(colorNode, row.color), "#79e5fa")
-        if (row.line) assert.equal(await readColor(host.locator("path").nth(1), row.color), "#8c2f2f")
+        if (row.line) {
+          const resolvedCycle = ["#79e5fa", "#8c2f2f", "#4fae4d", "#d6590c", "#811010", "#247afb"]
+          assert.deepEqual(await readLineColors(), Array.from({ length: 26 }, (_, index) =>
+            resolvedCycle[index % resolvedCycle.length]), "The approved custom-backdrop cycle is preserved")
+        }
         if (row.accent) assert.equal(await readColor(host, row.accent), "#a855f7")
       }
 
@@ -694,6 +761,67 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       assert.ok(hiddenRecovery.includes("ready"))
       assert.ok(!hiddenRecovery.includes("failed"))
+
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+        const request = window.requestAnimationFrame
+        const cancel = window.cancelAnimationFrame
+        const pending = new Set()
+        let nextFrame
+        window.requestAnimationFrame = callback => {
+          const id = request(time => { pending.delete(id); callback(time) })
+          pending.add(id)
+          return id
+        }
+        window.cancelAnimationFrame = id => { pending.delete(id); cancel(id) }
+        window.clockHoldShimmerFrames = () => {
+          for (const id of pending) cancel(id)
+          pending.clear()
+          window.requestAnimationFrame = callback => { nextFrame = callback; return 1 }
+          window.cancelAnimationFrame = () => { nextFrame = undefined }
+        }
+        window.clockReleaseShimmerFrame = () => {
+          window.requestAnimationFrame = request
+          window.cancelAnimationFrame = cancel
+          nextFrame?.(performance.now())
+        }
+        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true)
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await effectPage.evaluate(() => {
+        const canvas = document.querySelector("canvas[data-dotted-glow-clock-webgl]")
+        window.clockShimmerLostSurface = canvas
+        // Let the browser deliver loss on the attached surface before any fallback paint.
+        window.clockHoldShimmerFrames()
+        Object.defineProperty(document, "hidden", { configurable: true, value: true })
+        canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      await effectPage.evaluate(() => {
+        const scene = document.querySelector('[data-offline-background="massage-lab-dotted-glow"] > *')
+        const getContext = HTMLCanvasElement.prototype.getContext
+        // Release the first visible paint only after the resized batch can finish setup.
+        HTMLCanvasElement.prototype.getContext = function (...args) {
+          const context = getContext.apply(this, args)
+          if (args[0] === "webgl" && context && this.hasAttribute("data-dotted-glow-clock-webgl")) {
+            HTMLCanvasElement.prototype.getContext = getContext
+            window.setTimeout(window.clockReleaseShimmerFrame, 0)
+          }
+          return context
+        }
+        Reflect.deleteProperty(document, "hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+        scene.style.width = "847px"
+        window.dispatchEvent(new Event("resize"))
+        scene.style.removeProperty("width")
+        window.dispatchEvent(new Event("resize"))
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await expect(shimmerGpu).toBeVisible()
+      assert.equal(await effectPage.evaluate(() => window.clockShimmerLostSurface.isConnected), false)
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A painted replacement GPU keeps native Clock ready")
 
       await effectPage.goto(new URL("clock-effect.html", entry).href)
       await effectPage.evaluate(() => {

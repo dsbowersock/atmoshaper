@@ -72,13 +72,17 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-collision-beams",
   "massage-lab-faulty-terminal",
   "massage-lab-glowing-stars",
+  "massage-lab-gradient",
   "massage-lab-gradient-animation",
   "massage-lab-gradient-blinds",
   "massage-lab-grid-distortion",
   "massage-lab-grid-motion",
+  "massage-lab-lamp-effect",
   "massage-lab-meteors",
   "massage-lab-pixel-liquid",
   "massage-lab-pixel-snow",
+  "massage-lab-spotlight",
+  "massage-lab-stars",
 ])
 
 interface BackgroundHostProps extends Omit<

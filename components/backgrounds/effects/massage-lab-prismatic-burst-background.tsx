@@ -496,10 +496,6 @@ function createPrismaticBurstResources(
     return null
   }
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer)
-  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
-  updateGradientTexture(gl, gradientTexture, colors)
-
   const handles = {
     program,
     vertexShader,
@@ -507,6 +503,17 @@ function createPrismaticBurstResources(
     vertexBuffer,
     gradientTexture,
   }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer)
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+  // A new buffer handle can exist even when its storage allocation failed.
+  // Check the stock allocation once without consuming earlier GL errors.
+  if (stock && gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== vertices.byteLength) {
+    disposePrismaticBurstResources(gl, handles)
+    return null
+  }
+  updateGradientTexture(gl, gradientTexture, colors)
+
   try {
     const attributePosition = gl.getAttribLocation(program, "position")
     if (stock && attributePosition < 0) {

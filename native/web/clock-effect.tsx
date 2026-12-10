@@ -57,10 +57,17 @@ if (root && channel) {
     const fallback = canvas.dataset.webglContextFallback
     if (!fallback) return reportFailure()
     const scene = canvas.closest<HTMLElement>("[data-active-renderer]")
+    const hasRecovered = () => {
+      if (scene?.dataset.activeRenderer === fallback) return true
+      if (scene?.dataset.activeRenderer !== "webgl" || !canvas.hasAttribute("data-dotted-glow-clock-webgl")) return false
+      // Eligible Shimmer resizes can finish a new batch before Canvas paints.
+      const replacement = scene.querySelector("canvas[data-dotted-glow-clock-webgl]")
+      return Boolean(replacement?.isConnected && replacement !== canvas)
+    }
     // The capture listener runs before the renderer's canvas handler. A
     // hidden Shimmer leaves the marker pending until its next actual paint.
     window.setTimeout(() => {
-      if (scene?.dataset.activeRenderer === fallback) return
+      if (hasRecovered()) return
       if (!scene || scene.dataset.activeRenderer !== "canvas-2d-pending" || fallback !== "canvas-2d") {
         reportFailure()
         return
@@ -73,12 +80,12 @@ if (root && channel) {
           return
         }
         cleanup()
-        if (scene.dataset.activeRenderer !== fallback) reportFailure()
+        if (!hasRecovered()) reportFailure()
       }
       const checkVisibleFallback = () => {
         if (document.hidden) return
         cleanup()
-        if (scene.dataset.activeRenderer !== fallback) reportFailure()
+        if (!hasRecovered()) reportFailure()
       }
       const cleanup = () => {
         observer.disconnect()

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { centerCarouselItem } from "./carousel-test-helpers"
 import type { BackgroundCollectionOffer } from "../../lib/commerce/background-collection"
@@ -763,7 +763,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
-  await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(guideLimitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -1081,6 +1081,8 @@ webglTrial.describe("Starlight Clock trial context recovery", () => {
     const scene = preview.getByTestId("clock-trial-background").locator("[data-active-renderer]")
     const status = preview.getByRole("status")
     await expect(scene).toHaveAttribute("data-active-renderer", "unavailable")
+    // Let both presentation frames run before the timeout can mask a false readiness signal.
+    await page.clock.runFor(100)
     await expect(status).toHaveText("Loading preview…")
     await page.clock.fastForward(15_100)
     await expect(status).toHaveText("Live preview unavailable")
@@ -1480,8 +1482,12 @@ for (const { id, label } of [
   { id: AURORA_ID, label: AURORA_NAME },
   { id: "massage-lab-background-lines", label: "Signal Comets" },
   { id: "massage-lab-collision-beams", label: "Firework Dust" },
+  { id: "massage-lab-gradient", label: "Colorfield Drift" },
   { id: "massage-lab-gradient-animation", label: "Color Drift" },
   { id: "massage-lab-glowing-stars", label: "Star Lattice" },
+  { id: "massage-lab-lamp-effect", label: "Lamp Glow" },
+  { id: "massage-lab-spotlight", label: "Spotlight" },
+  { id: "massage-lab-stars", label: "Drifting Starfield" },
   { id: "massage-lab-faulty-terminal", label: "Scanline" },
   { id: "massage-lab-pixel-liquid", label: "Simulation" },
   { id: "massage-lab-meteors", label: "Falling Sky" },
@@ -1507,18 +1513,21 @@ for (const { id, label } of [
     const preview = page.getByRole("dialog", { name: `Preview ${label}`, exact: true })
     await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
     const renderer = preview.getByTestId("clock-trial-background")
-    if (id === AURORA_ID || id === "massage-lab-background-lines" || id === "massage-lab-gradient-animation"
-      || id === "massage-lab-meteors" || id === "massage-lab-glowing-stars" || id === "massage-lab-aerial-rays"
-      || id === "massage-lab-collision-beams") {
-      const field = {
-        "massage-lab-aerial-rays": renderer.locator('[style*="--ml-light-rays-left"]').first(),
-        [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
-        "massage-lab-background-lines": renderer.locator("svg path").first(),
-        "massage-lab-collision-beams": renderer.locator('span[class*="collisionBeam"]').first(),
-        "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
-        "massage-lab-glowing-stars": renderer.locator('[class*="glowingStarsStarActive"]').first(),
-        "massage-lab-meteors": renderer.locator('[style*="--ml-meteor-left"]').first(),
-      }[id]
+    const fields: Partial<Record<string, Locator>> = {
+      "massage-lab-aerial-rays": renderer.locator('[style*="--ml-light-rays-left"]').first(),
+      [AURORA_ID]: renderer.locator('[class*="massageLabAuroraField"]'),
+      "massage-lab-background-lines": renderer.locator("svg path").first(),
+      "massage-lab-collision-beams": renderer.locator('span[class*="collisionBeam"]').first(),
+      "massage-lab-gradient": renderer.locator('[class*="massageLabGradient"]').first(),
+      "massage-lab-gradient-animation": renderer.locator('[class*="gradientAnimationBlob"]').first(),
+      "massage-lab-glowing-stars": renderer.locator('[class*="glowingStarsStarActive"]').first(),
+      "massage-lab-lamp-effect": renderer.locator('[class*="lampLine"]').first(),
+      "massage-lab-meteors": renderer.locator('[style*="--ml-meteor-left"]').first(),
+      "massage-lab-spotlight": renderer.locator('[class*="spotlightNewGroup"]').first(),
+      "massage-lab-stars": renderer.locator('[class*="starsLayerSmall"]').first(),
+    }
+    const field = fields[id]
+    if (field) {
       if (id === "massage-lab-collision-beams") {
         const impact = renderer.locator('[class*="collisionSurface"]')
         await expect(impact).toBeVisible()
@@ -3424,7 +3433,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
-  await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(limitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
