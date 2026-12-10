@@ -169,6 +169,12 @@ describe("preview WebGL draw readiness", () => {
       },
       failRead() { reportWorkerFailure() },
       elapseWithoutTimers(ms) { now += ms },
+      runEarliestTimer() {
+        const [[id, timer]] = [...timers].sort(([, first], [, second]) => first.at - second.at)
+        assert.ok(timer.at <= now)
+        timers.delete(id)
+        timer.callback()
+      },
       advance(ms) {
         now += ms
         for (const [id, timer] of timers) {
@@ -578,6 +584,32 @@ describe("preview WebGL draw readiness", () => {
     observer.release()
   })
 
+  for (const still of [false, true]) {
+    it(`hands off a settled resized bitmap when the ${still ? "still retry" : "deadline"} runs late`, async t => {
+      const frame = useFrameCapture(t)
+      let fallbacks = 0
+      const observer = observeWebGlFirstDraw(frame.context, () => assert.fail("Invalidated frame must stay unready"), {
+        fallbackOnResize: true,
+        onBitmapFailure: () => { fallbacks++ },
+      })
+      frame.paintVisiblePixels()
+      frame.holdReplies()
+      observer.drawn(still ? () => assert.fail("The expired still must not redraw") : undefined)
+      await frame.resolve()
+      frame.context.drawingBufferWidth += 4
+      frame.releaseReply()
+      assert.equal(observer.isPending(), false)
+      assert.equal(fallbacks, 0)
+
+      frame.elapseWithoutTimers(11_001)
+      frame.runEarliestTimer()
+      frame.advance(0)
+      assert.equal(fallbacks, 1)
+      assert.equal(frame.receipts.length, 1)
+      observer.release()
+    })
+  }
+
   it("reports a bitmap worker failure once and leaves readiness to the replacement canvas", async t => {
     const frame = useFrameCapture(t)
     const reports = []
@@ -643,7 +675,9 @@ describe("preview WebGL draw readiness", () => {
 })
 
 describe("WebGL trial pixel sampling", () => {
-  function trialFrame(t, { width = 1600, horizontalRange, hidden = false, visiblePixels = false } = {}) {
+  function trialFrame(t, {
+    width = 1600, horizontalRange, hidden = false, visiblePixels = false, readbackMs = 0, classificationMs = 0,
+  } = {}) {
     const reads = []
     const offsets = []
     const allocations = []
@@ -680,7 +714,7 @@ describe("WebGL trial pixel sampling", () => {
       ALREADY_SIGNALED: 0x911A,
       TIMEOUT_EXPIRED: 0x911B,
       clientWaitSync: () => fenceReady ? gl.ALREADY_SIGNALED : gl.TIMEOUT_EXPIRED,
-      getBufferSubData: () => { readbacks++ },
+      getBufferSubData: () => { readbacks++; now += readbackMs },
       getError: () => 0,
       isContextLost: () => false,
       createBuffer() {
@@ -705,7 +739,10 @@ describe("WebGL trial pixel sampling", () => {
       deleteBuffer: buffer => releasedBuffers.push(buffer),
     }
 
-    const observer = observeWebGLTrialFrame(gl, () => visiblePixels, ready => reports.push(ready), horizontalRange)
+    const observer = observeWebGLTrialFrame(gl, () => {
+      now += classificationMs
+      return visiblePixels
+    }, ready => reports.push(ready), horizontalRange)
     t.after(() => {
       observer.dispose()
       for (const [key, descriptor] of Object.entries(previous)) {
@@ -841,6 +878,25 @@ describe("WebGL trial pixel sampling", () => {
     trial.observer.sample()
     assert.equal(trial.fences.length, 1)
   })
+
+  for (const [stage, readbackMs, classificationMs, ready] of [
+    ["in time", 2, 2, true],
+    ["after slow readback", 6, 0, false],
+    ["after slow classification", 0, 6, false],
+  ]) {
+    it(`reports verified pixels only within the sample deadline (${stage})`, t => {
+      const trial = trialFrame(t, { visiblePixels: true, readbackMs, classificationMs })
+      trial.observer.sample()
+      trial.setTime(3_495)
+      trial.runFrame()
+
+      assert.deepEqual(trial.reports, ready ? [true] : [])
+      assert.equal(trial.readbacks, 1)
+      assert.equal(trial.observer.isPending(), false)
+      assert.deepEqual(trial.releasedBuffers, trial.buffers)
+      assert.deepEqual(trial.releasedFences, trial.fences)
+    })
+  }
 
   it("enforces the lifetime cap after excluding a hidden interval", (t) => {
     const trial = trialFrame(t, { visiblePixels: true })

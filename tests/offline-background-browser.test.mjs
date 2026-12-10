@@ -9,6 +9,7 @@ import sharp from "sharp"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
 import { backgroundRegistry } from "../components/backgrounds/backgroundRegistry.ts"
 import { signOfflineBackgroundReceipt } from "../lib/server/offline-background-receipt.ts"
+import { settlesWithin } from "./helpers/async-control.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url)), core = path.join(root, "output/offline-acceptance-backgrounds/core")
 const entry = "https://appassets.androidplatform.net/assets/core/index.html"
@@ -534,11 +535,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, { firstColor, fullscreen, failCompile, motion, ua })
       }
       const prismState = () => effectPage.evaluate(() => window.readPrismState())
+      const requirePrismBridgeReady = () => expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
       await showPrism("#8a5cf6", false)
       await expect(prismCanvas).toBeVisible({ timeout: 12_000 })
       await expect.poll(prismState, { timeout: 12_000 })
         .toMatchObject({ specialized: false, gradientColors: 4 })
       await expect.poll(async () => (await prismState()).time).toBeGreaterThan(0.1)
+      await requirePrismBridgeReady()
       let previousPrismTime = await effectPage.evaluate(() => window.readPrismState(true).time)
       for (const fullscreen of [true, false, true]) {
         await effectPage.evaluate(enabled => window.atmoSetPrismaticBurstFullscreen(enabled), fullscreen)
@@ -548,11 +551,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.equal(state.gradientColors, 4)
         assert.ok(state.time >= previousPrismTime)
         previousPrismTime = state.time
+        await requirePrismBridgeReady()
       }
       await effectPage.setViewportSize({ width: 824, height: 384 })
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await requirePrismBridgeReady()
       await effectPage.setViewportSize({ width: 823, height: 384 })
       await expect.poll(async () => (await prismState())?.specialized).toBe(true)
+      await requirePrismBridgeReady()
       await showPrism("#125fa0", true)
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await showPrism("#8a5cf6", true)
@@ -560,6 +566,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await showPrism("#8a5cf6", true, { failCompile: true })
       await expect.poll(() => effectPage.evaluate(() => window.prismCompileRejected)).toBe(true)
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await requirePrismBridgeReady()
       await showPrism("#8a5cf6", true, { ua: "158.0.8127.93" })
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await showPrism("#8a5cf6", true, { motion: false })
@@ -735,7 +742,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         lost: canvas.getContext("webgl").isContextLost(),
         visibility: getComputedStyle(canvas).visibility,
       }))
-      const loseGalaxyContext = () => galaxyCanvas.evaluate(canvas => new Promise((resolve, reject) => {
+      const loseGalaxyContext = () => settlesWithin(galaxyCanvas.evaluate(canvas => new Promise((resolve, reject) => {
         const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
         if (!loss) return reject(new Error("WEBGL_lose_context is unavailable"))
         canvas.addEventListener("webglcontextlost", event => {
@@ -744,7 +751,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, { once: true })
         window.restoreGalaxyContext = () => loss.restoreContext()
         loss.loseContext()
-      }))
+      })), 12_000, "Constellations did not report genuine WebGL context loss")
       const requirePackedGalaxy = async () => {
         await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
         await expect.poll(galaxyDraw, { timeout: 12_000 })
@@ -1242,6 +1249,24 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.evaluate(() => {
         const scene = document.querySelector('[data-offline-background="massage-lab-dotted-glow"] > *')
         const getContext = HTMLCanvasElement.prototype.getContext
+        const schedule = window.setTimeout
+        const clear = window.clearTimeout
+        const heldDeadlines = new Set()
+        let nextHeldDeadline = 0
+        // Hold only the native 750 ms deadline while the genuine replacement paints.
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay !== 750) return schedule(callback, delay, ...args)
+          heldDeadlines.add(--nextHeldDeadline)
+          return nextHeldDeadline
+        }
+        window.clearTimeout = timer => {
+          if (!heldDeadlines.delete(timer)) clear(timer)
+        }
+        window.finishShimmerSuccessDeadline = () => {
+          window.setTimeout = schedule
+          window.clearTimeout = clear
+          return heldDeadlines.size
+        }
         // Release the first visible paint only after the resized batch can finish setup.
         HTMLCanvasElement.prototype.getContext = function (...args) {
           const context = getContext.apply(this, args)
@@ -1253,6 +1278,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }
         Reflect.deleteProperty(document, "hidden")
         document.dispatchEvent(new Event("visibilitychange"))
+        if (heldDeadlines.size !== 1) throw new Error("Expected the visible Shimmer recovery deadline")
         scene.style.width = "847px"
         window.dispatchEvent(new Event("resize"))
         scene.style.removeProperty("width")
@@ -1262,6 +1288,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmerGpu).toBeVisible()
       assert.equal(await effectPage.evaluate(() => window.clockShimmerLostSurface.isConnected), false)
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A painted replacement GPU keeps native Clock ready")
+      assert.equal(await effectPage.evaluate(() => window.finishShimmerSuccessDeadline()), 0,
+        "Shimmer replacement cancels the native deadline")
 
       await loseShimmerWithFramesHeld()
       const expectHealthyPendingCanvas = async () => {
@@ -1324,7 +1352,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
-      await shimmerGpu.evaluate(async canvas => {
+      await settlesWithin(shimmerGpu.evaluate(async canvas => {
         const fallback = canvas.previousElementSibling.getContext("2d")
         Object.defineProperty(fallback, "isContextLost", { value: () => true })
         const loss = canvas.getContext("webgl").getExtension("WEBGL_lose_context")
@@ -1334,7 +1362,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         if (canvas.isConnected) throw new Error("Shimmer must detach before this loss")
         loss.loseContext()
         await lost
-      })
+      }), 12_000, "Detached Shimmer did not report genuine WebGL context loss")
       await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Detached loss waits for the visible fallback")
       await effectPage.evaluate(() => {
@@ -1534,7 +1562,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.close()
     }
   } catch (error) {
-    const body = page.isClosed() ? completedCatalogBody : await page.locator("body").innerText()
+    // A crashed or unresponsive page must not replace the test's failure.
+    const body = page.isClosed() ? completedCatalogBody
+      : await page.locator("body").innerText({ timeout: 3_000 }).catch(() => completedCatalogBody)
     console.error(JSON.stringify({ errors, foreign, body }))
     throw error
   } finally {

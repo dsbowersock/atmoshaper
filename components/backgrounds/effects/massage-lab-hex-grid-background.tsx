@@ -181,6 +181,11 @@ export default function MassageLabHexGridBackground({
       delete canvas.dataset.hexGridRenderer
     }
 
+    const configureContext = () => {
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      context.imageSmoothingEnabled = false
+    }
+
     const resize = () => {
       const bounds = container.getBoundingClientRect()
       const nextWidth = Math.max(1, Math.floor(bounds.width))
@@ -202,8 +207,7 @@ export default function MassageLabHexGridBackground({
         pixelRatio = nextDpr
         canvas.width = Math.max(1, Math.floor(width * pixelRatio))
         canvas.height = Math.max(1, Math.floor(height * pixelRatio))
-        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
-        context.imageSmoothingEnabled = false
+        configureContext()
         buildCells()
       }
       if (eligible && !attemptedCache && canvas.width === 1269 && canvas.height === 618) {
@@ -306,12 +310,19 @@ export default function MassageLabHexGridBackground({
       schedule()
     }
 
+    const restoreContext = () => {
+      // Canvas restoration resets drawing state even at the same backing size.
+      configureContext()
+      if (animationFrame === null) draw(false)
+    }
+
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(container)
     window.addEventListener("resize", resize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    canvas.addEventListener("contextrestored", restoreContext)
     resize()
     schedule()
     if (mayUseCache) {
@@ -341,6 +352,7 @@ export default function MassageLabHexGridBackground({
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
+      canvas.removeEventListener("contextrestored", restoreContext)
     }
   }, [hexGridClockRaster, onRenderReadyChange, resolved])
 

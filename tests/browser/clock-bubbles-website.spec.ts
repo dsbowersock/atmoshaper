@@ -134,6 +134,8 @@ testWebGL("ordinary Chimer and Music visualizer keep authored Bubbles CSS", asyn
 })
 
 testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CSS when WebGL is lost", async ({ page }) => {
+  const trialClockStart = Date.now()
+  await page.clock.install({ time: trialClockStart })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.route("**/api/auth/session", route => route.fulfill({ json: { user: null, expires: null } }))
   await page.addInitScript(() => {
@@ -158,14 +160,20 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
   const original = await savedSettings(page)
   await panel.getByRole("button", { name: "Unlock Bubbles background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock Bubbles" })
+  // Give the GPU handoffs their visible trial budget even on a slow runner.
+  await page.clock.pauseAt(trialClockStart + 5 * 60_000)
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const preview = page.getByRole("dialog", { name: "Preview Bubbles" })
   const host = preview.getByTestId("clock-trial-background")
   const effect = host.locator(bubbleEffect)
   const status = preview.getByRole("status")
-  await expect(status).toHaveText("Preview playing")
-  await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
+  const pollFrame = <T,>(read: () => Promise<T>) => expect.poll(async () => {
+    await page.clock.fastForward(50)
+    return read()
+  }, { intervals: [100], timeout: 20_000 })
+  await pollFrame(() => status.textContent()).toBe("Preview playing")
+  await pollFrame(() => effect.getAttribute("data-active-renderer")).toBe("webgl")
   await expect(page.locator("html")).toHaveAttribute("data-bubbles-trial-first-paint",
     JSON.stringify({ opacity: "1", status: "Preview playing" }))
   await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
@@ -176,8 +184,9 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
   await expect(host.locator('[class*="bubbleOrbOne"]')).toHaveCSS("animation-duration", "60s")
   await expect(status).toHaveText("Preview playing")
   await preview.getByRole("button", { name: "Reset to defaults" }).click()
-  await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
+  await pollFrame(() => effect.getAttribute("data-active-renderer")).toBe("webgl")
   await loseWebGL(host.locator("canvas"))
+  await pollFrame(() => host.locator("canvas").count()).toBe(0)
   await expectCss(host, 40)
   await expect(status).toHaveText("Preview playing")
   await preview.getByRole("button", { name: "End preview" }).click()
@@ -373,5 +382,23 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
     const rgb = await canvas.evaluate((element: HTMLCanvasElement) =>
       Array.from(element.getContext("2d")!.getImageData(590, 280, 1, 1).data))
     expect(rgb.slice(0, 3).some(channel => channel > 0)).toBe(true)
+
+    // Emulate the drawing-state reset of a restored 2D context at unchanged size.
+    await canvas.evaluate((element: HTMLCanvasElement) => {
+      element.getContext("2d")!.reset()
+      element.dispatchEvent(new Event("contextrestored"))
+      window.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => {
+      const context = element.getContext("2d")!
+      return {
+        scale: context.getTransform().a,
+        smoothing: context.imageSmoothingEnabled,
+        farEdgeAlpha: context.getImageData(element.width - 1, element.height - 1, 1, 1).data[3],
+      }
+    })).toEqual({ scale: 1.5, smoothing: false, farEdgeAlpha: 255 })
+    await expect(canvas).toHaveJSProperty("width", 1269)
+    await expect(canvas).toHaveJSProperty("height", 618)
+    await expect(clock).toBeVisible()
   })
 })

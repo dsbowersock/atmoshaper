@@ -303,6 +303,7 @@ export default function MassageLabPrismaticBurstBackground({
     const readiness = onRenderReadyChange && canObserveWebGlBitmap()
       ? observeWebGlFirstDraw(gl, onRenderReadyChange, {
         fallbackOnResize: true,
+        fallbackOnDrawError: true,
         onBitmapFailure: () => {
           // Prismatic Burst already owns a WebGL 2 context. Verify the next
           // frame on that context, including a redraw when motion is paused.
@@ -409,8 +410,10 @@ export default function MassageLabPrismaticBurstBackground({
         }
       }
       const shouldContinue = animate && (options.speed > 1e-6 || options.animationType === "hover")
-      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
+      // Bitmap verification can install the GPU observer after a failed draw.
+      // The new observer must wait for a separate frame.
       gpuReadiness?.sample()
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
       if (shouldContinue) {
         frame = window.requestAnimationFrame(draw)

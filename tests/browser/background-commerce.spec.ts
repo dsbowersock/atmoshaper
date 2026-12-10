@@ -763,6 +763,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated WebGL renderer averaged 51–52 frames per second")
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
+  await expect(guideLimitations.getByText(/With WebGL at default settings, Bubbles averaged about 53/)).toContainText("The power and temperature safeguard stopped the test before fifteen minutes")
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119), it averaged about 8 frames per second")
@@ -3524,6 +3525,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
+  await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("Bubbles averaged about 53 displayed frames per second at ten minutes in fullscreen landscape")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -3585,7 +3587,7 @@ for (const {id,label} of [
     // Let software WebGL paint once per clock step. Replaying every queued
     // animation callback can exhaust runner time before the authored reveal.
     await expect.poll(async () => {
-      await page.clock.fastForward(250)
+      await page.clock.fastForward(50)
       return status.textContent()
     }, { intervals: [100], timeout: 25_000 }).toBe("Preview playing")
     await expect(preview.getByTestId("clock-trial-background").locator("canvas")).toBeVisible()
@@ -3632,6 +3634,51 @@ for (const { id, label, readyStatus } of [
     await expect(preview).toHaveCount(0)
   })
 }
+
+test("Kaleidoscope Rays Clock trial verifies a fresh draw after an isolated WebGL error", async ({ page }) => {
+  await page.setViewportSize({ width: 350, height: 420 })
+  await page.addInitScript(() => {
+    const draw = WebGL2RenderingContext.prototype.drawArrays
+    const read = WebGL2RenderingContext.prototype.readPixels
+    const failedPrograms = new WeakMap<WebGLProgram, number>()
+    const proof = { draws: 0, failedDraws: 0, samples: [] as Array<{ draw: number; failedDraw?: number }> }
+    Object.assign(window, { prismDrawProof: proof })
+    const inTrial = (gl: WebGL2RenderingContext) => gl.canvas instanceof HTMLCanvasElement
+      && gl.canvas.closest('[data-testid="clock-trial-background"]') !== null
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      Reflect.apply(draw, this, args)
+      if (!inTrial(this)) return
+      proof.draws += 1
+      const program = this.getParameter(this.CURRENT_PROGRAM) as WebGLProgram
+      if (failedPrograms.has(program)) return
+      // Queue a genuine error once per renderer setup, including a dev remount.
+      this.enable(this.TRIANGLES)
+      failedPrograms.set(program, proof.draws)
+      proof.failedDraws += 1
+    }
+    WebGL2RenderingContext.prototype.readPixels = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+      if (inTrial(this)) {
+        const program = this.getParameter(this.CURRENT_PROGRAM) as WebGLProgram
+        proof.samples.push({ draw: proof.draws, failedDraw: failedPrograms.get(program) })
+      }
+      return Reflect.apply(read, this, args)
+    }
+  })
+  const preview = await openControlledClockTrial(page, "massage-lab-prismatic-burst", "Kaleidoscope Rays")
+  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Still preview")
+  const proof = await page.evaluate(() => Reflect.get(window, "prismDrawProof")) as {
+    failedDraws: number; samples: Array<{ draw: number; failedDraw?: number }>
+  }
+  expect(proof.failedDraws).toBeGreaterThan(0)
+  expect(proof.samples.length).toBeGreaterThan(0)
+  for (const { draw, failedDraw } of proof.samples) {
+    expect(failedDraw).toBeDefined()
+    expect(draw).toBeGreaterThan(failedDraw!)
+  }
+  await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
 
 test("Scanline Clock trial retries a failed bitmap worker on a fresh WebGL 2 canvas", async ({ page }) => {
   await page.setViewportSize({ width: 350, height: 420 })

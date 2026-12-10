@@ -123,6 +123,7 @@ export function observeWebGLTrialFrame(
       return
     }
 
+    const sampleDeadline = pending.deadline
     const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null
     const pixels = new Uint8Array(pending.byteLength)
     try {
@@ -139,7 +140,13 @@ export function observeWebGLTrialFrame(
       stop()
       return
     }
-    if (isVisible(pixels)) {
+    const visible = isVisible(pixels)
+    // Readback and classification can finish after the fence's deadline.
+    if (performance.now() >= sampleDeadline) {
+      stop()
+      return
+    }
+    if (visible) {
       stop()
       ready = true
       onReadyChange(true)

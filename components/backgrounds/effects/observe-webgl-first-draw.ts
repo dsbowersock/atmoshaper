@@ -91,7 +91,7 @@ export function observeWebGlFirstDraw(
       timeout = undefined
       if (document.visibilityState !== "visible") return
       if (pending) failBitmap()
-      else stop()
+      else finishExhaustedSamples()
     }, Math.max(0, deadline - performance.now()))
   }
 
@@ -138,7 +138,8 @@ export function observeWebGlFirstDraw(
     retryTimeout = window.setTimeout(() => {
       retryTimeout = undefined
       if (document.visibilityState !== "visible") return
-      if (performance.now() >= deadline || context.isContextLost()) stop()
+      if (context.isContextLost()) stop()
+      else if (performance.now() >= deadline) finishExhaustedSamples()
       else redrawStill?.()
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }

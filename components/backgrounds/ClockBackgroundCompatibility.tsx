@@ -26,7 +26,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about 10 frames per second at its default settings with the original renderer in fullscreen landscape on the ${MOTO_X_BROWSER}.`
   }
   if (id === "massage-lab-bubble") {
-    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}.`
+    return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}. With WebGL at default settings, ${label} averaged about 53 displayed frames per second at ten minutes in fullscreen landscape on that Moto X. The power and temperature safeguard stopped the test before fifteen minutes.`
   }
   if (id === "massage-lab-twisted-cubes") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${MOTO_X_BROWSER}.`
