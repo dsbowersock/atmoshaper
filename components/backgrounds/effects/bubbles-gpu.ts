@@ -128,6 +128,7 @@ export function mountBubblesGpu(
   let stopScheduling: (() => void) | undefined
   let disposed = false
   const oldOpacity = hidden.style.opacity
+  const oldVisibility = viewportTile ? hidden.style.visibility : null
   const uniformCache = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
   const buffer = gl.createBuffer()
   if (!buffer) {
@@ -435,6 +436,8 @@ export function mountBubblesGpu(
       return null
     }
     hidden.style.opacity = "0"
+    // Keep the authored motion live while excluding the hidden legacy layer from paint.
+    if (viewportTile) hidden.style.visibility = "hidden"
 
     const motionHost = effect.closest<HTMLElement>(`.${styles.host}`)
     let request = 0
@@ -496,6 +499,7 @@ export function mountBubblesGpu(
     disposed = true
     stopScheduling?.()
     hidden.style.opacity = oldOpacity
+    if (oldVisibility !== null) hidden.style.visibility = oldVisibility
     canvas.removeEventListener("webglcontextlost", onContextLost)
     for (const item of targets) {
       gl.deleteFramebuffer(item.fb)

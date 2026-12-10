@@ -231,6 +231,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     const assertCss = async () => {
       await expect(effect).toHaveAttribute("data-active-renderer", "css")
       await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
+      await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "visible")
       await expect(host.locator(bubbleLayer)).toHaveCSS("filter", /blur\(40px\)$/)
       await expect(host.locator("canvas")).toHaveCount(0)
       await expect(clock).toBeVisible()
@@ -242,6 +243,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     await fullscreen.click()
     await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
     await expect(host.locator("canvas")).toBeVisible()
+    await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "hidden")
     await expect.poll(() => page.locator("html").getAttribute("data-tile-width"))
       .toMatch(/^[1-9][0-9]*(?:\.[0-9]+)?$/)
     expect(Number(await page.locator("html").getAttribute("data-tile-width"))).toBeLessThanOrEqual(4096)
@@ -297,6 +299,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
       await expect(effect).toHaveAttribute("data-active-renderer", "css")
       await expect(host.locator("canvas")).toHaveCount(0)
       await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
+      await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "visible")
       await expect(page.getByTestId("running-current-time")).toBeVisible()
     })
   }

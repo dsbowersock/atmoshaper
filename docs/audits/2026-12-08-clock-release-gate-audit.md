@@ -306,3 +306,9 @@ The verified `7ea92531` isolated app ran the installed CSS renderer in fullscree
 ### Note 8 Convergence anchored scheduling discriminator
 
 A follow-up signed scratch fixture retained the same warmed trail, head, and lane caches across the three arms. Original scheduling, fixed 30 Hz deadlines with logical catch-up, and original scheduling again delivered 27.69, 29.98, and 26.10 actual Canvas draws per second. Their draw-gap p95 values were 55.70, 53.30, and 57.90 ms. The middle arm raised integrated signal speed from 0.921× and 0.869× in the two controls to 1.002×. It still missed the steady pacing floor. The physical pinned-phase capture failed after the completed timing runs, so those runs establish cadence and speed only. The fixture was removed and the original device state was restored.
+
+### Note 8 Bubbles startup paint isolation
+
+With the same exact Chrome build, geometry, saved settings, and GPU program, a fresh-mount alternating comparison changed only visibility of the already transparent CSS source. The normal opacity-only controls opened at 22.79 and 20.94 native presentations per second. The two paint-suppression trials opened at 57.42 and 57.34, with p95 gaps of 16.77 and 16.81 ms. The five authored tracks advanced at the intended speed in all four samples. The probe restored the original tab, foreground, rotation, radios, and display.
+
+The viewport-tile mode now excludes the source layer from paint only after its first successful GPU draw. The DOM stays attached to supply the authored animation transforms. The renderer saves and restores the source visibility and opacity on CSS handoff. This change needs a repeat against the exact compiled candidate.
