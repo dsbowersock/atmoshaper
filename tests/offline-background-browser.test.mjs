@@ -15,7 +15,8 @@ const entry = "https://appassets.androidplatform.net/assets/core/index.html"
 const evidence = process.env.ATMOSHAPER_OFFLINE_EVIDENCE_DIR
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" }
 
-test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 240000 }, async () => {
+// Two bundle builds and the signed catalog walk share this budget. Individual browser assertions retain their timeouts.
+test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 360_000 }, async () => {
   // Ephemeral authority exists only in this acceptance bundle. The final normal
   // Android build is rebuilt without it and its manifest proves that boundary.
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
@@ -454,7 +455,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             const prototype = WebGL2RenderingContext.prototype
             const getShaderParameter = prototype.getShaderParameter
             prototype.getShaderParameter = function (shader, parameter) {
-              if (parameter === this.COMPILE_STATUS && this.getShaderSource(shader)?.includes("if (product > 0.5)")) return false
+              if (parameter === this.COMPILE_STATUS && this.getShaderSource(shader)?.includes("if (product > 0.5)")) {
+                window.prismCompileRejected = true
+                return false
+              }
               return getShaderParameter.call(this, shader, parameter)
             }
           }
@@ -499,7 +503,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(async () => (await prismState())?.specialized).toBe(true)
       await showPrism("#125fa0", true)
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
+      await showPrism("#8a5cf6", true)
+      await expect.poll(async () => (await prismState())?.specialized).toBe(true)
       await showPrism("#8a5cf6", true, { failCompile: true })
+      await expect.poll(() => effectPage.evaluate(() => window.prismCompileRejected)).toBe(true)
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await showPrism("#8a5cf6", true, { ua: "158.0.8127.93" })
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
