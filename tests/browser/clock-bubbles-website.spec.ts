@@ -258,6 +258,8 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     // Fullscreen exit can retain the same CSS dimensions in headless Chrome.
     await page.evaluate(() => document.exitFullscreen())
     await assertCss()
+    // Touch layouts return to the Clock display after a browser fullscreen exit.
+    await clock.click()
     await fullscreen.click()
     await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
     await host.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {

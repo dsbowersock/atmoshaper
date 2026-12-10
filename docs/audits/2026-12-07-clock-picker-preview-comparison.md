@@ -63,3 +63,15 @@ The recorded result measures the first video-frame callback. The live result mea
 | Ripple Grid | live | warm | 7,186 | 2,375 | 100.2 | 0 |
 
 The warm recorded preview was ready sooner in all three paired runs and had lower callback p95. Cold live browsing transferred fewer catalog bytes. Every warm close restored the prior Clock effect. The synthesized physical swipe did not move the centered item in this harness. The separate desktop and emulated-mobile runs established carousel movement under scripted touch. Newer physical-device and longer picker browsing measurements remain open. The Note 8 original Clock was reactivated after removing the temporary tab and port.
+
+## Galaxy S22 Ultra physical picker comparison
+
+The S22 Ultra ran Chrome 158 with a 748 × 298 CSS-pixel picker at DPR 3.75. The local fixture supplied the approved preview media and verified their checksums. Cold navigation bypassed HTTP caching. Warm navigation followed a priming navigation in the same tab. The three scenes exercised CSS, Canvas 2D and WebGL.
+
+| Scene | Cold panel, recorded / live | Cold preview after panel, recorded / live | Warm preview after panel, recorded / live | Warm swipe, recorded / live |
+| --- | ---: | ---: | ---: | ---: |
+| Bubbles | 1,331 / 1,265 ms | 592 / 444 ms | 225 / 373 ms | 742 / 613 ms |
+| Geometric Current | 1,255 / 1,342 ms | 236 / 423 ms | 360 / 436 ms | 727 / 748 ms |
+| Ripple Grid | 1,372 / 1,415 ms | 350 / 503 ms | 327 / 524 ms | 870 / 781 ms |
+
+The recorded preview became ready sooner in all three warm pairs. The live preview became ready sooner in the cold Bubbles sample. All six warm swipes advanced the picker and each close restored the prior Clock. The short callback samples measured about 16.7–16.8 ms at p95 for both treatments. Local media fulfillment and short sampling limit conclusions about external transfer and sustained playback under input. Recorded previews remain the selected policy, with still images when animation is unavailable or explicitly disabled.
