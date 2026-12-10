@@ -3249,7 +3249,7 @@ export function MassageLabHoleBackground({
     let resizeRetryFrame = 0
     let lineRetryFrame = 0
     let lineRetriesRemaining = 2
-    let pendingLineSets: MassageLabHolePoint[][] | undefined
+    let sceneLineSets: MassageLabHolePoint[][] | undefined
     let fallbackGlow: DescentCanvasGlow | null = null
     let fallbackGlowRequest: AbortController | null = null
     let failedGlowGeometry: string | undefined
@@ -3264,6 +3264,7 @@ export function MassageLabHoleBackground({
     let clipDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
     let clipPath = new Path2D()
     let linesCanvas: HTMLCanvasElement | null = null
+    let lineRasterReady = false
     let particleArea = {
       sx: 0,
       sw: 0,
@@ -3364,10 +3365,17 @@ export function MassageLabHoleBackground({
       return lineSets
     }
 
+    const releaseLineRaster = () => {
+      linesCanvas?.removeEventListener("contextlost", handleLineContextChange)
+      linesCanvas?.removeEventListener("contextrestored", handleLineContextChange)
+      linesCanvas = null
+      lineRasterReady = false
+    }
+
     const paintLines = (lineSets: MassageLabHolePoint[][]) => {
       // Keep a previous same-size raster if its replacement cannot be painted.
       if (linesCanvas && (linesCanvas.width !== canvasWidth || linesCanvas.height !== canvasHeight)) {
-        linesCanvas = null
+        releaseLineRaster()
       }
       const offscreenCanvas = document.createElement("canvas")
       offscreenCanvas.width = canvasWidth
@@ -3410,7 +3418,11 @@ export function MassageLabHoleBackground({
       }
 
       if (offscreenContext.isContextLost?.()) return false
+      releaseLineRaster()
       linesCanvas = offscreenCanvas
+      lineRasterReady = true
+      offscreenCanvas.addEventListener("contextlost", handleLineContextChange)
+      offscreenCanvas.addEventListener("contextrestored", handleLineContextChange)
       return true
     }
 
@@ -3429,9 +3441,10 @@ export function MassageLabHoleBackground({
 
     const rebuildScene = () => {
       setDiscs()
-      const lineSets = getLineSets()
-      paintLines(lineSets)
-      pendingLineSets = !linesCanvas && lineRetriesRemaining ? lineSets : undefined
+      // Keep the wire's original geometry for backing-store recovery while
+      // the displayed discs and particles continue on their own timeline.
+      sceneLineSets = getLineSets()
+      paintLines(sceneLineSets)
       setParticles()
     }
 
@@ -3472,7 +3485,7 @@ export function MassageLabHoleBackground({
     }
 
     const drawLines = () => {
-      if (linesCanvas) {
+      if (linesCanvas && lineRasterReady) {
         context.drawImage(linesCanvas, 0, 0)
       }
     }
@@ -3670,7 +3683,7 @@ export function MassageLabHoleBackground({
       context.restore()
       if (context.isContextLost?.()) return false
       // The host can continue a trial only after the same scene draws a Canvas fallback.
-      if (linesCanvas && !compositor?.canvas.isConnected
+      if (lineRasterReady && !compositor?.canvas.isConnected
         && (onRenderReadyChange || compositorEnabled.current || container.dataset.activeRenderer)
         && container.dataset.activeRenderer !== "canvas-2d") {
         container.dataset.activeRenderer = "canvas-2d"
@@ -3699,7 +3712,7 @@ export function MassageLabHoleBackground({
     // Keep the live CSS glow until a 2D atlas frame is ready. The original CSS
     // animation advances even while hidden so both renderer paths share a phase.
     const composeFallbackGlow = (mode: DescentCompositorMode | undefined) => {
-      if (!mode || !linesCanvas || (compositorFailed.current !== mode && rejectedGeometry !== compositorGeometry)) {
+      if (!mode || !lineRasterReady || (compositorFailed.current !== mode && rejectedGeometry !== compositorGeometry)) {
         if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
         return
       }
@@ -3771,6 +3784,8 @@ export function MassageLabHoleBackground({
       compositorMode = undefined
     }
 
+    const instancedOwnsWire = () => compositorMode === "instanced" && compositor?.canvas.isConnected
+
     const restoreAuthoredCanvas = (paintStill = false) => {
       const replacingCompositor = compositor?.canvas.isConnected
       stopCompositor()
@@ -3824,7 +3839,7 @@ export function MassageLabHoleBackground({
         }
         return
       }
-      if (compositorRequest) return
+      if (compositorRequest || !lineRasterReady) return
       const glow = glowRef.current
       const animation = glow?.getAnimations?.()[0]
       if (!glow || !animation) return
@@ -3870,7 +3885,7 @@ export function MassageLabHoleBackground({
 
     const reportCanvasReady = (paintedCanvas: boolean) => {
       // Rings and particles alone cannot replace a missing wire raster.
-      const ready = Boolean(linesCanvas && paintedCanvas)
+      const ready = lineRasterReady && paintedCanvas
       hasCompleteCanvasFrame = ready
       if (onRenderReadyChange && reportedReady !== ready) {
         reportedReady = ready
@@ -3885,21 +3900,28 @@ export function MassageLabHoleBackground({
     }
 
     const requestLineRetry = () => {
-      if (lineRetryFrame || !pendingLineSets || !lineRetriesRemaining || document.hidden) return
+      if (lineRetryFrame || !sceneLineSets || lineRasterReady || !lineRetriesRemaining || document.hidden) return
       lineRetryFrame = window.requestAnimationFrame(() => {
         lineRetryFrame = 0
-        if (!pendingLineSets || document.hidden) return
+        if (!sceneLineSets || lineRasterReady || document.hidden) return
         lineRetriesRemaining--
-        // Use the resized scene's original line positions. The live discs
-        // may already have moved, and their animation clock must keep running.
-        if (paintLines(pendingLineSets)) {
-          pendingLineSets = undefined
-          reportCanvasReady(drawFrame(0))
+        if (paintLines(sceneLineSets)) {
+          if (!instancedOwnsWire()) reportCanvasReady(drawFrame(0))
         } else {
-          if (!lineRetriesRemaining) pendingLineSets = undefined
           requestLineRetry()
         }
       })
+    }
+
+    const handleLineContextChange = () => {
+      lineRasterReady = false
+      lineRetriesRemaining = 2
+      if (!instancedOwnsWire()) {
+        if (compositorRequest && !compositor) stopCompositor()
+        if (container.dataset.activeRenderer === "canvas-2d") container.dataset.activeRenderer = "unavailable"
+        reportCanvasReady(false)
+      }
+      requestLineRetry()
     }
 
     const resizeCanvas = () => {
@@ -3908,15 +3930,17 @@ export function MassageLabHoleBackground({
       const height = Math.floor(bounds.height)
 
       const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
-      // Redundant window and observer notifications leave painted pixels and
-      // simulation state intact while playing and while paused.
-      if (hasCompleteCanvasFrame && nextGeometry === compositorGeometry) {
+      // An incomplete authored backing does not invalidate initialized geometry.
+      // A running renderer keeps its state through redundant window resizes.
+      if (width > 0 && height > 0 && nextGeometry === compositorGeometry) {
+        if (lineRasterReady && linesCanvas?.getContext("2d")?.isContextLost?.()) handleLineContextChange()
+        if (!hasCompleteCanvasFrame && !shouldRun && lineRasterReady) reportCanvasReady(drawFrame(0))
         requestLineRetry()
         return true
       }
       if (nextGeometry !== compositorGeometry) {
         cancelLineRetry()
-        pendingLineSets = undefined
+        sceneLineSets = undefined
         lineRetriesRemaining = 2
         stopFallbackGlow()
         disposeParticleLayer()
@@ -3972,9 +3996,8 @@ export function MassageLabHoleBackground({
       lastFrameTime = time
       const mode = compositorEnabled.current
       if (compositorRequest && mode !== compositorMode) stopCompositor()
-      const gpuOwnsWire = compositorMode === "instanced" && compositor?.canvas.isConnected
-      const paintedCanvas = drawFrame(elapsedFrames, !gpuOwnsWire)
-      if (!hasCompleteCanvasFrame && paintedCanvas && linesCanvas) reportCanvasReady(paintedCanvas)
+      const paintedCanvas = drawFrame(elapsedFrames, !instancedOwnsWire())
+      if (!hasCompleteCanvasFrame && paintedCanvas && lineRasterReady) reportCanvasReady(paintedCanvas)
       composeFrame(mode)
       composeFallbackGlow(mode)
       animationFrame = window.requestAnimationFrame(draw)
@@ -4056,6 +4079,7 @@ export function MassageLabHoleBackground({
     return () => {
       reconcileMotion.current = null
       stopAnimation()
+      releaseLineRaster()
       delete container.dataset.activeRenderer
       delete container.dataset.descentCompositeLimit
       if (reportedReady) onRenderReadyChange?.(false)

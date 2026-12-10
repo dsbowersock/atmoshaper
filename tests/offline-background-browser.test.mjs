@@ -871,17 +871,34 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
       await expectHealthyPendingCanvas()
       await effectPage.evaluate(() => {
-        Reflect.deleteProperty(document, "hidden")
-        document.dispatchEvent(new Event("visibilitychange"))
-        // Leave the scheduled paint held so the healthy renderer never reports its own failure.
+        // Control only the timers armed by the visibility event. The paint stays held.
+        const schedule = window.setTimeout
+        const timers = []
+        window.setTimeout = (callback, delay, ...args) => {
+          timers.push({ delay, fire: () => callback(...args) })
+          return -timers.length
+        }
+        try {
+          Reflect.deleteProperty(document, "hidden")
+          document.dispatchEvent(new Event("visibilitychange"))
+        } finally {
+          window.setTimeout = schedule
+        }
+        window.clockRunShimmerTimersThrough = elapsed => {
+          for (const timer of timers) {
+            if (timer.delay <= elapsed) {
+              timer.fire?.()
+              timer.fire = undefined
+            }
+          }
+        }
       })
       await expect(shimmer.locator("canvas")).toBeVisible()
       await expectHealthyPendingCanvas()
-      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
-      await expect.poll(readClockStatusesAfterTimers, {
-        message: "The visible pending Shimmer fallback reaches the native bridge deadline",
-        timeout: 2500,
-      }).toEqual(["ready", "failed"])
+      await effectPage.evaluate(() => window.clockRunShimmerTimersThrough(749))
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "The visible Shimmer fallback remains ready at 749 ms")
+      await effectPage.evaluate(() => window.clockRunShimmerTimersThrough(750))
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "The visible pending Shimmer fallback reaches the native bridge deadline at 750 ms")
       await expectHealthyPendingCanvas()
 
       await effectPage.goto(new URL("clock-effect.html", entry).href)

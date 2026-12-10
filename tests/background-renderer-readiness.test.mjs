@@ -133,8 +133,9 @@ describe("preview WebGL draw readiness", () => {
           assert.ok(minimumChannel >= 1 && minimumPixels >= 1)
           assert.deepEqual(transfer, [bitmap])
           bitmap.close()
-          if (holdReplies) workerReply = () => this.onmessage({ data: visible })
-          else this.onmessage({ data: visible })
+          const reply = () => this.onmessage({ data: bitmap.painted })
+          if (holdReplies) workerReply = reply
+          else reply()
         }
         terminate() {}
       },
@@ -150,8 +151,11 @@ describe("preview WebGL draw readiness", () => {
         disconnect() {}
       },
       createImageBitmap(source, options) {
+        const painted = visible
         receipts.push({ source, options })
-        return new Promise(resolve => { resolution = resolve })
+        return new Promise(resolve => {
+          resolution = () => resolve({ width: 64, height: 64, painted, close() { disposed.push(true) } })
+        })
       },
     })
     t.after(() => Object.assign(globalThis, originals))
@@ -178,7 +182,7 @@ describe("preview WebGL draw readiness", () => {
         workerReply()
       },
       async resolve() {
-        resolution({ width: 64, height: 64, close() { disposed.push(true) } })
+        resolution()
         await Promise.resolve()
       },
       paintVisiblePixels() { visible = true },
@@ -284,8 +288,8 @@ describe("preview WebGL draw readiness", () => {
     observer.drawn()
     assert.equal(frame.receipts.length, 1)
     frame.advance(180)
-    observer.drawn()
     frame.paintVisiblePixels()
+    observer.drawn()
     await frame.resolve()
     assert.deepEqual(reports, [true])
     assert.deepEqual(frame.disposed, [true, true])
@@ -296,6 +300,25 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(frame.receipts.length, 2)
     assert.equal(frame.receipts[0].options.resizeWidth, 64)
     assert.equal(frame.receipts[0].options.resizeHeight, 64)
+  })
+
+  it("does not promote a blank capture when pixels change before the bitmap or worker reply arrives", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+
+    frame.holdReplies()
+    observer.drawn()
+    frame.paintVisiblePixels()
+    await frame.resolve()
+    frame.releaseReply()
+    assert.deepEqual(reports, [])
+
+    frame.advance(180)
+    observer.drawn()
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    observer.release()
   })
 
   it("closes a bitmap that resolves after release", async t => {
@@ -402,10 +425,9 @@ describe("preview WebGL draw readiness", () => {
     assert.equal(frame.receipts.length, 1)
     frame.advance(129)
     assert.equal(frame.receipts.length, 1)
+    frame.paintVisiblePixels()
     frame.advance(1)
     assert.equal(frame.receipts.length, 2)
-
-    frame.paintVisiblePixels()
     await frame.resolve()
     assert.deepEqual(reports, [true])
     observer.release()
@@ -449,6 +471,35 @@ describe("preview WebGL draw readiness", () => {
     frame.advance(11_000)
     assert.equal(frame.receipts.length, 4)
     assert.deepEqual(reports, [])
+    observer.release()
+  })
+
+  it("keeps a sample for the visible still when the last attempt crossed a hidden interval", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    const redraw = () => observer.drawn(redraw)
+
+    redraw()
+    for (let completed = 0; completed < 3; completed++) {
+      await frame.resolve()
+      frame.advance(180)
+    }
+    assert.equal(frame.receipts.length, 4)
+    frame.holdReplies()
+    await frame.resolve()
+    frame.setVisibility("hidden")
+    frame.releaseReply()
+    assert.deepEqual(reports, [])
+
+    frame.advance(12_000)
+    frame.setVisibility("visible")
+    frame.paintVisiblePixels()
+    redraw()
+    frame.advance(180)
+    assert.equal(frame.receipts.length, 5)
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
     observer.release()
   })
 

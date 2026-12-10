@@ -1554,10 +1554,15 @@ for (const { id, label } of [
 }
 
 test("Scanline Clock trial keeps acquisition available without WebGL", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  const pauseClock = await installControlledTrialClock(page)
+  await page.emulateMedia({ reducedMotion: "reduce" })
   await installGuestFixture(page)
   await page.addInitScript(() => {
+    localStorage.setItem("massagelab-background-preview-autoplay-v1", "false")
+    // Exercise the supported preview dialog independently of native fullscreen.
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Fullscreen denied by the fixture")),
+    })
     const getContext = HTMLCanvasElement.prototype.getContext
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       value(this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
@@ -1567,7 +1572,7 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
     })
   })
 
-  await openClockBackground(page)
+  await openClockBackground(page, "/clock?panel=background")
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
   await centerPremium(page, "massage-lab-faulty-terminal")
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()
@@ -1575,9 +1580,13 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   await expect(acquisition).toBeVisible()
   await expect(acquisition.getByRole("button", { name: "Use free credit" })).toBeVisible()
   await expect(acquisition.getByRole("link", { name: "Unlock all" })).toBeVisible()
+  // Keep picker navigation immediate and use ordinary motion for the trial.
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const pauseClock = await installControlledTrialClock(page)
   await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   const preview = page.getByRole("dialog", { name: "Preview Scanline" })
+  await page.clock.runFor(100)
   await expect(preview.getByRole("status")).toHaveText("Loading preview…")
   await page.clock.fastForward(16_000)
   await expect(preview.getByRole("status")).toHaveText("Live preview unavailable")
@@ -1589,6 +1598,9 @@ test("Scanline Clock trial keeps acquisition available without WebGL", async ({ 
   // verify the failed renderer did not disable either purchase entry point.
   await expect(panel).toHaveCount(0)
   await page.clock.resume()
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const revealControls = page.getByRole("button", { name: "Reveal clock controls", exact: true })
+  if (await revealControls.isVisible()) await revealControls.click()
   await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
   await centerPremium(page, "massage-lab-faulty-terminal")
   await panel.getByRole("button", { name: "Unlock Scanline background" }).click()

@@ -141,7 +141,7 @@ export function observeWebGlFirstDraw(
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
-  function sampleMissed(revision: number) {
+  function sampleMissed(revision: number, sampleVisibility: number) {
     if (stopped) return
     const now = performance.now()
     // A pending capture timed out even when its reply beats the timer callback.
@@ -149,10 +149,11 @@ export function observeWebGlFirstDraw(
       failBitmap()
       return
     }
-    if (observeFramebuffer() !== revision) {
+    // A capture invalidated by visibility or resize cannot prove a blank frame.
+    // Retry with the existing cadence and visible deadline.
+    if (sampleVisibility !== visibilityRevision) samples -= 1
+    else if (observeFramebuffer() !== revision) {
       if (fallbackOnResize) sampleInvalidated = true
-      // A retired backing cannot prove a blank frame on the active backing.
-      // Retry with the existing cadence and visible deadline.
       else samples -= 1
     }
     pending = false
@@ -215,7 +216,7 @@ export function observeWebGlFirstDraw(
             ready = true
             onReady(true)
           } else {
-            sampleMissed(revision)
+            sampleMissed(revision, sampleVisibility)
           }
         }
 
@@ -223,7 +224,7 @@ export function observeWebGlFirstDraw(
           .then(bitmap => {
             if (!reader || !isCurrent()) {
               bitmap.close()
-              sampleMissed(revision)
+              sampleMissed(revision, sampleVisibility)
               return
             }
             try {

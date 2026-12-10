@@ -12,6 +12,8 @@ import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "
 
 type ResolvedGalaxyOptions = Required<MassageLabGalaxyOptions>
 
+const MAX_AUTHORED_RESTORE_ATTEMPTS = 2
+
 type GalaxyResources = {
   program: WebGLProgram
   vertexShader: WebGLShader
@@ -236,11 +238,14 @@ export default function MassageLabGalaxyBackground({
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   // The shared context belongs to the canvas across option-driven effect runs.
-  const atlasContext = useRef<{ context: WebGLRenderingContext; visibility?: string } | null>(null)
+  const atlasContext = useRef<{ context: WebGLRenderingContext; visibility?: string; restoreAttempts: number } | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const targetActiveRef = useRef(0)
   const smoothActiveRef = useRef(0)
+  // Option edits rebuild resources without ending the current pointer interval.
+  const inactiveTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(inactiveTimer.current), [])
   const savedMotionOff = useRef(reduceMotion)
   useEffect(() => { savedMotionOff.current = reduceMotion }, [reduceMotion])
   const focalX = massageLabGalaxy?.focalX
@@ -351,7 +356,6 @@ export default function MassageLabGalaxyBackground({
     let width = 1
     let height = 1
     let lastFrameTime = startTime
-    let inactiveTimer = 0
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
@@ -389,8 +393,8 @@ export default function MassageLabGalaxyBackground({
         Math.min(1, Math.max(0, y)),
       ]
       targetActiveRef.current = 1
-      window.clearTimeout(inactiveTimer)
-      inactiveTimer = window.setTimeout(() => {
+      window.clearTimeout(inactiveTimer.current)
+      inactiveTimer.current = window.setTimeout(() => {
         targetActiveRef.current = 0
       }, 1200)
     }
@@ -419,7 +423,7 @@ export default function MassageLabGalaxyBackground({
       if (measuredViewport && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
         if (atlas === undefined) {
           // Atlas allocation or its first draw can lose the shared context.
-          recovery ??= { context: gl }
+          recovery ??= { context: gl, restoreAttempts: 0 }
           atlasContext.current = recovery
           atlas = createGalaxyPackedAtlas(gl, resources)
         }
@@ -432,6 +436,15 @@ export default function MassageLabGalaxyBackground({
         }
       }
       if (!rendered) renderGalaxy(gl, resources, width, height, time, mouse, mouseActive, animate, options)
+      if (recovery?.visibility !== undefined) {
+        if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) {
+          disposeGalaxyResources(gl, resources)
+          resources = null
+          return
+        }
+        canvas.style.visibility = recovery.visibility
+        recovery.visibility = undefined
+      }
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
@@ -441,8 +454,22 @@ export default function MassageLabGalaxyBackground({
     }
 
     const render = () => {
+      if (disposed) return
       window.cancelAnimationFrame(frame)
-      if (!resources) return
+      if (!resources) {
+        // A failed restore allocation can get one more attempt on a redraw,
+        // with no continuous work while the registry underlay is visible.
+        if (recovery?.visibility === undefined || gl.isContextLost()
+          || recovery.restoreAttempts >= MAX_AUTHORED_RESTORE_ATTEMPTS) return
+        recovery.restoreAttempts += 1
+        resources = createGalaxyResources(gl)
+        if (!resources) {
+          gl.getError()
+          return
+        }
+        setBlend()
+      }
+
       resize()
       lastFrameTime = performance.now()
       draw(lastFrameTime)
@@ -461,17 +488,8 @@ export default function MassageLabGalaxyBackground({
     const handleContextLoss = (event: Event) => {
       if (!recovery || disposed) return
       event.preventDefault()
+      recovery.restoreAttempts = 0
       suspendForContextLoss()
-    }
-    const handleContextRestore = () => {
-      if (!recovery || disposed || resources || gl.isContextLost()) return
-      resources = createGalaxyResources(gl)
-      if (!resources) return
-      atlas = null
-      setBlend()
-      render()
-      canvas.style.visibility = recovery.visibility ?? ""
-      recovery.visibility = undefined
     }
 
     const resizeObserver = new ResizeObserver(render)
@@ -483,7 +501,7 @@ export default function MassageLabGalaxyBackground({
     compactViewportQuery.addEventListener("change", render)
     if (mayPack || recovery) {
       canvas.addEventListener("webglcontextlost", handleContextLoss)
-      canvas.addEventListener("webglcontextrestored", handleContextRestore)
+      canvas.addEventListener("webglcontextrestored", render)
     }
     if (mayPack) {
       document.addEventListener("fullscreenchange", render)
@@ -495,19 +513,14 @@ export default function MassageLabGalaxyBackground({
         render()
       })
     }
-    if (awaitingRestore) {
-      // The previous effect may have lost the context before this setup ran.
-      suspendForContextLoss()
-      if (!gl.isContextLost()) handleContextRestore()
-    } else {
-      render()
-    }
+    // The previous effect may have lost the context before this setup ran.
+    if (awaitingRestore) suspendForContextLoss()
+    render()
 
     return () => {
       readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
-      window.clearTimeout(inactiveTimer)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
       window.removeEventListener("pointermove", handlePointerMove)
@@ -521,7 +534,7 @@ export default function MassageLabGalaxyBackground({
       }
       if (mayPack || recovery) {
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
-        canvas.removeEventListener("webglcontextrestored", handleContextRestore)
+        canvas.removeEventListener("webglcontextrestored", render)
       }
       atlas?.dispose()
       if (resources) disposeGalaxyResources(gl, resources)
