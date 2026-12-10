@@ -567,6 +567,82 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await effectPage.setViewportSize(prismViewport)
 
+      // Exercise the packaged WebView bridge and inspect only draws the renderer submits.
+      const galaxyViewport = effectPage.viewportSize()
+      await effectPage.setViewportSize({ width: 823, height: 384 })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
+        Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
+        const prototype = WebGLRenderingContext.prototype
+        const shaders = new WeakMap(), programs = new WeakMap(), active = new WeakMap()
+        const clockUniforms = new WeakSet(), framebuffers = new WeakMap()
+        const native = {
+          shaderSource: prototype.shaderSource, attachShader: prototype.attachShader, useProgram: prototype.useProgram,
+          getUniformLocation: prototype.getUniformLocation, uniform1f: prototype.uniform1f,
+          bindFramebuffer: prototype.bindFramebuffer, drawArrays: prototype.drawArrays,
+        }
+        let latest, firstCanvas
+        const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
+        prototype.shaderSource = function (shader, source) {
+          if (source.includes("uniform highp sampler2D uStarMetadata;")) shaders.set(shader, true)
+          else if (source.includes("float glossLocal = tri(uStarSpeed")) shaders.set(shader, false)
+          return native.shaderSource.call(this, shader, source)
+        }
+        prototype.attachShader = function (program, shader) {
+          if (shaders.has(shader)) programs.set(program, { packed: shaders.get(shader) })
+          return native.attachShader.call(this, program, shader)
+        }
+        prototype.useProgram = function (program) {
+          active.set(this, programs.get(program))
+          return native.useProgram.call(this, program)
+        }
+        prototype.getUniformLocation = function (program, name) {
+          const location = native.getUniformLocation.call(this, program, name)
+          if (location && name === "uTime" && programs.has(program)) clockUniforms.add(location)
+          return location
+        }
+        prototype.uniform1f = function (location, value) {
+          const draw = active.get(this)
+          if (draw && clockUniforms.has(location)) draw.time = value
+          return native.uniform1f.call(this, location, value)
+        }
+        prototype.bindFramebuffer = function (target, framebuffer) {
+          if (target === this.FRAMEBUFFER) framebuffers.set(this, framebuffer)
+          return native.bindFramebuffer.call(this, target, framebuffer)
+        }
+        prototype.drawArrays = function (mode, first, count) {
+          const result = native.drawArrays.call(this, mode, first, count)
+          const draw = active.get(this)
+          if (draw && !framebuffers.get(this) && mode === this.TRIANGLES && first === 0 && count === 6 &&
+              this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
+            firstCanvas ??= this.canvas
+            latest = { ...draw, sameCanvas: this.canvas === firstCanvas, backing: [this.canvas.width, this.canvas.height] }
+          }
+          return result
+        }
+        window.readGalaxyAtlasDraw = () => latest
+        return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
+          false, false, false, null, false)
+      })
+      const galaxyDraw = () => effectPage.evaluate(() => window.readGalaxyAtlasDraw())
+      await expect.poll(galaxyDraw, { timeout: 12_000 })
+        .toMatchObject({ packed: false, sameCanvas: true, backing: [1646, 768] })
+      await expect.poll(async () => (await galaxyDraw())?.time).toBeGreaterThan(0.1)
+      const authoredTime = (await galaxyDraw()).time
+      await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
+      await expect.poll(galaxyDraw, { timeout: 12_000 })
+        .toMatchObject({ packed: true, sameCanvas: true, backing: [1646, 768] })
+      const packedTime = (await galaxyDraw()).time
+      assert.ok(packedTime >= authoredTime, "Native fullscreen must retain the Galaxy timeline")
+
+      // Native fullscreen is still requested, but this geometry was not admitted.
+      await effectPage.setViewportSize({ width: 824, height: 384 })
+      await expect.poll(galaxyDraw, { timeout: 12_000 })
+        .toMatchObject({ packed: false, sameCanvas: true, backing: [1648, 768] })
+      assert.ok((await galaxyDraw()).time >= packedTime, "Fallback must retain the Galaxy timeline")
+      await effectPage.setViewportSize(galaxyViewport)
+
       // Descent only enables instancing at the measured installed viewport.
       // Use Chromium's device metrics so the CSS resolution query sees the DPR.
       const metrics = await context.newCDPSession(effectPage)
